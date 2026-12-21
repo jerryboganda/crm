@@ -27,6 +27,7 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm test
+      - run: npm run test:verified-auth
       - if: inputs.release_gate
         run: npm run release:check
 
@@ -57,3 +58,4 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:postgres
+      - run: npm run test:verified-auth

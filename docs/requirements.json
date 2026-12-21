@@ -14,15 +14,17 @@
       "verification": "fixture",
       "tests": [
         "browser.spec.ts",
-        "sale.spec.ts"
+        "sale.spec.ts",
+        "auth-verified.spec.ts"
       ],
       "build": "0.1.0-fixture",
       "evidence": [
+        "POSTGRES.md",
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Email verification, resumable provisioning and authentic invitation delivery are open."
+        "Local email ownership is verified before sign-in. Approved mailbox delivery, resumable provisioning and authentic invitation delivery remain open."
       ],
       "title": "Self-service signup",
       "approach": "Build",
@@ -210,15 +212,17 @@
       "implementation": "partial",
       "verification": "fixture",
       "tests": [
-        "sale.spec.ts"
+        "sale.spec.ts",
+        "auth-verified.spec.ts"
       ],
       "build": "0.1.0-fixture",
       "evidence": [
+        "POSTGRES.md",
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Privileged MFA, recovery and live staff identity are open."
+        "Local password recovery and session revocation pass. Privileged MFA and live staff identity remain open."
       ],
       "title": "Identity and staff access",
       "approach": "Build",

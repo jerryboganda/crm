@@ -3,9 +3,11 @@
     "implementation": "partial",
     "verification": "fixture",
     "build": "0.1.0-fixture",
-    "tests": ["browser.spec.ts", "sale.spec.ts"],
-    "evidence": ["evidence/VERIFICATION.md"],
-    "blockers": ["Email verification, resumable provisioning and authentic invitation delivery are open."]
+    "tests": ["browser.spec.ts", "sale.spec.ts", "auth-verified.spec.ts"],
+    "evidence": ["POSTGRES.md", "evidence/VERIFICATION.md"],
+    "blockers": [
+      "Local email ownership is verified before sign-in. Approved mailbox delivery, resumable provisioning and authentic invitation delivery remain open."
+    ]
   },
   "S1.02": {
     "implementation": "partial",
@@ -22,9 +24,11 @@
     "implementation": "partial",
     "verification": "fixture",
     "build": "0.1.0-fixture",
-    "tests": ["sale.spec.ts"],
-    "evidence": ["evidence/VERIFICATION.md"],
-    "blockers": ["Privileged MFA, recovery and live staff identity are open."]
+    "tests": ["sale.spec.ts", "auth-verified.spec.ts"],
+    "evidence": ["POSTGRES.md", "evidence/VERIFICATION.md"],
+    "blockers": [
+      "Local password recovery and session revocation pass. Privileged MFA and live staff identity remain open."
+    ]
   },
   "S1.04/02": {
     "implementation": "implemented",

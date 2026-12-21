@@ -19,16 +19,18 @@
       "implementation": "partial",
       "verification": "fixture",
       "files": [
+        "POSTGRES.md",
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
         "browser.spec.ts",
-        "sale.spec.ts"
+        "sale.spec.ts",
+        "auth-verified.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and workspace administrators",
-      "blocker": "Email verification, resumable provisioning and authentic invitation delivery are open.",
-      "next": "Email verification, resumable provisioning and authentic invitation delivery are open.",
+      "blocker": "Local email ownership is verified before sign-in. Approved mailbox delivery, resumable provisioning and authentic invitation delivery remain open.",
+      "next": "Local email ownership is verified before sign-in. Approved mailbox delivery, resumable provisioning and authentic invitation delivery remain open.",
       "subcases": [
         "S1.01/01",
         "S1.01/02"
@@ -94,15 +96,17 @@
       "implementation": "partial",
       "verification": "fixture",
       "files": [
+        "POSTGRES.md",
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "sale.spec.ts"
+        "sale.spec.ts",
+        "auth-verified.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and workspace administrators",
-      "blocker": "Privileged MFA, recovery and live staff identity are open.",
-      "next": "Privileged MFA, recovery and live staff identity are open.",
+      "blocker": "Local password recovery and session revocation pass. Privileged MFA and live staff identity remain open.",
+      "next": "Local password recovery and session revocation pass. Privileged MFA and live staff identity remain open.",
       "subcases": [
         "S1.04/01",
         "S1.04/02"

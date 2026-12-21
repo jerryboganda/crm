@@ -39,7 +39,7 @@ const lossReasons = {
 const timeZones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
 const weekdays = [1, 2, 3, 4, 5, 6, 7];
 
-export default function Workspace() {
+export default function Workspace({ emailRecovery }: { emailRecovery: boolean }) {
   const [locale, setLocale] = useState<Locale>('en');
   const [snapshot, setSnapshot] = useState<Snapshot | null>();
   const [view, setView] = useState<View>('today');
@@ -48,6 +48,8 @@ export default function Workspace() {
   const [opportunity, setOpportunity] = useState('');
   const [search, setSearch] = useState('');
   const [signup, setSignup] = useState(false);
+  const [requestingReset, setRequestingReset] = useState(false);
+  const [resetToken, setResetToken] = useState<string>();
   const [setup, setSetup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<keyof typeof en>();
@@ -78,14 +80,22 @@ export default function Workspace() {
     refresh(localStorage.getItem('crm:active') ?? '').catch(() =>
       refresh().catch(() => setFeedback('unavailable')),
     );
-    const opened = new URLSearchParams(location.search).get('checkout');
+    const address = new URL(location.href);
+    const opened = address.searchParams.get('checkout');
     if (opened) setCheckout(opened);
+    if (emailRecovery && address.searchParams.get('reset') === '1') {
+      const token = address.searchParams.get('token');
+      if (token) setResetToken(token);
+      else setFeedback('invalidResetLink');
+      for (const key of ['reset', 'token', 'error']) address.searchParams.delete(key);
+      history.replaceState(null, '', address);
+    }
     const invite = location.hash.match(/^#invite=([a-f0-9-]{36})\.([a-f0-9]{64})$/);
     if (invite) {
       setInvitation({ workspace: invite[1], token: invite[2] });
       history.replaceState(null, '', location.pathname + location.search);
     }
-  }, []);
+  }, [emailRecovery]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -159,6 +169,9 @@ export default function Workspace() {
       body: JSON.stringify(body),
     });
     const result = await response.json();
+    if (!response.ok && result.code === 'EMAIL_NOT_VERIFIED') throw new Error('verifyEmailNotice');
+    if (!response.ok && path === '/api/auth/reset-password' && result.code === 'INVALID_TOKEN')
+      throw new Error('invalidResetLink');
     if (!response.ok) throw new Error(path.startsWith('/api/auth/') ? 'signInError' : result.error);
     return result;
   }
@@ -190,7 +203,19 @@ export default function Workspace() {
   );
   const status = (
     <p
-      className={feedback && !['saved', 'positive'].includes(feedback) ? 'notice warning' : 'notice'}
+      className={
+        feedback &&
+        ![
+          'saved',
+          'positive',
+          'verifyEmailNotice',
+          'resetLinkNotice',
+          'passwordUpdated',
+          'otherSessionsRevoked',
+        ].includes(feedback)
+          ? 'notice warning'
+          : 'notice'
+      }
       role="status"
     >
       {feedback ? t[feedback] : busy ? t.loading : ''}
@@ -204,7 +229,7 @@ export default function Workspace() {
         <p>{feedback ? t[feedback] : t.loading}</p>
       </main>
     );
-  if (snapshot === null)
+  if (snapshot === null || resetToken)
     return (
       <main className="entry">
         <header>
@@ -219,49 +244,108 @@ export default function Workspace() {
           </div>
           <form
             className="card stack"
+            key={resetToken ? 'reset' : requestingReset ? 'recover' : signup ? 'signup' : 'signin'}
             onSubmit={(event) =>
               submit(event, async (fields) => {
+                if (resetToken) {
+                  await post('/api/auth/reset-password', {
+                    token: resetToken,
+                    newPassword: fields.get('password'),
+                  });
+                  setResetToken(undefined);
+                  setRequestingReset(false);
+                  await refresh();
+                  setFeedback('passwordUpdated');
+                  return;
+                }
+                if (requestingReset) {
+                  await post('/api/auth/request-password-reset', {
+                    email: fields.get('email'),
+                    redirectTo: `${location.origin}/?reset=1`,
+                  });
+                  setRequestingReset(false);
+                  setFeedback('resetLinkNotice');
+                  return;
+                }
                 await post(`/api/auth/${signup ? 'sign-up' : 'sign-in'}/email`, Object.fromEntries(fields));
+                if (signup && emailRecovery) {
+                  setSignup(false);
+                  setFeedback('verifyEmailNotice');
+                  return;
+                }
                 await refresh();
               })
             }
           >
-            <h2>{signup ? t.signUp : t.signIn}</h2>
-            {signup && (
+            <h2>
+              {resetToken ? t.newPassword : requestingReset ? t.forgotPassword : signup ? t.signUp : t.signIn}
+            </h2>
+            {signup && !requestingReset && !resetToken && (
               <label>
                 {t.name}
                 <input name="name" autoComplete="name" maxLength={140} required />
               </label>
             )}
-            <label>
-              {t.email}
-              <input
-                name="email"
-                type="email"
-                autoComplete="email"
-                placeholder={t.exampleEmail}
-                maxLength={254}
-                required
-              />
-            </label>
-            <label>
-              {t.password}
-              <input
-                name="password"
-                type="password"
-                autoComplete={signup ? 'new-password' : 'current-password'}
-                minLength={12}
-                maxLength={128}
-                required
-              />
-            </label>
-            {signup && <p className="muted small">{t.synthetic}</p>}
+            {!resetToken && (
+              <label>
+                {t.email}
+                <input
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder={t.exampleEmail}
+                  maxLength={254}
+                  required
+                />
+              </label>
+            )}
+            {!requestingReset && (
+              <label>
+                {resetToken ? t.newPassword : t.password}
+                <input
+                  name="password"
+                  type="password"
+                  autoComplete={signup || resetToken ? 'new-password' : 'current-password'}
+                  minLength={12}
+                  maxLength={128}
+                  required
+                />
+              </label>
+            )}
+            {signup && !requestingReset && !resetToken && <p className="muted small">{t.synthetic}</p>}
             <button className="primary" disabled={busy}>
-              {signup ? t.signUp : t.signIn}
+              {resetToken
+                ? t.saveNewPassword
+                : requestingReset
+                  ? t.sendResetLink
+                  : signup
+                    ? t.signUp
+                    : t.signIn}
             </button>
-            <button className="quiet" disabled={busy} type="button" onClick={() => setSignup(!signup)}>
-              {signup ? t.signIn : t.signUp}
+            <button
+              className="quiet"
+              disabled={busy}
+              type="button"
+              onClick={() => {
+                if (requestingReset || resetToken) {
+                  setRequestingReset(false);
+                  setResetToken(undefined);
+                  setSignup(false);
+                } else setSignup(!signup);
+              }}
+            >
+              {requestingReset || resetToken || signup ? t.signIn : t.signUp}
             </button>
+            {emailRecovery && !signup && !requestingReset && !resetToken && (
+              <button
+                className="quiet"
+                disabled={busy}
+                type="button"
+                onClick={() => setRequestingReset(true)}
+              >
+                {t.forgotPassword}
+              </button>
+            )}
             {status}
           </form>
         </div>
@@ -539,6 +623,17 @@ export default function Workspace() {
         <div className="nav-footer">
           <button disabled={busy} onClick={() => setSetup(true)}>
             {t.newWorkspace}
+          </button>
+          <button
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await post('/api/auth/revoke-other-sessions', {});
+                setFeedback('otherSessionsRevoked');
+              })
+            }
+          >
+            {t.signOutOthers}
           </button>
           <button
             disabled={busy}
