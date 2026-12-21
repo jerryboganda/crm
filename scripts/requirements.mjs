@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { executionFiles } from './execution-register.mjs';
 
 const path = (name) => new URL(`../docs/${name}`, import.meta.url);
 const text = readFileSync(path('BRIEF.md'), 'utf8');
@@ -127,6 +128,7 @@ for (const row of all) {
 }
 
 const files = {
+  ...executionFiles(entries, required.length),
   'requirements.json': JSON.stringify({ acceptanceCount: required.length, entries }, null, 2) + '\n',
   'ACCEPTANCE.md':
     '# Acceptance checklist\n\nGenerated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evidence.json).\n\n' +

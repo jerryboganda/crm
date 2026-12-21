@@ -1,8 +1,8 @@
 # Project status
 
-**Build** `0.1.0-postgres-fixture` on `main` in `D:\All Projects\CRM\conversation-sales`. The previous checkpoint `78f0315` is on [jerryboganda/crm](https://github.com/jerryboganda/crm) and passed its [GitHub workflow](https://github.com/jerryboganda/crm/actions/runs/50882062541). This checkpoint includes the subsequent PostgreSQL and reminder work.
+**Build** `0.1.0-private-integrations` on `main` in `D:\All Projects\CRM\conversation-sales`. The published checkpoint `78f0315` is on [jerryboganda/crm](https://github.com/jerryboganda/crm) and passed its [GitHub workflow](https://github.com/jerryboganda/crm/actions/runs/50882062541). The PostgreSQL and reminder checkpoint `93ff9bf` and subsequent private integration work are local. There were no open GitHub issues or pull requests at the audit.
 
-**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Implementation stands at 2 implemented, 23 partial and 55 open. Verification stands at 23 with local evidence and 57 pending. All 80 still need final acceptance and approval. Subcases generated from sentences and semicolon-separated clauses still need review for individual clauses that share a sentence. See the [evidence ledger](requirement-evidence.json).
+**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Two cases have local implementations, 36 are partial and 42 are open. Thirty-six cases have scoped local evidence and 44 await verification evidence. The generated [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance. The [evidence ledger](requirement-evidence.json) keeps fixture, sandbox, live and human evidence separate.
 
 ## Working locally
 
@@ -12,7 +12,11 @@
 - The local PostgreSQL worker uses durable jobs to raise due staff alerts. It rechecks scope and task state, skips cancelled reminders and processes a reschedule once. The business time zone controls later-today, tomorrow and specific times. Existing workspaces default to UTC until the owner selects their zone.
 - A signed settlement confirms one sale and cancels only the paid opportunity’s reminders. A late checkout leaves the paid state intact. A duplicated partial refund is ignored. Separate fulfilment can arrive later, and the staff credit stays with the first sent offer after an assignment changes.
 - Local one-use invitations, assignment and revocation. Owner-only settled sales CSV, isolated per workspace, excludes buyer details, protects catalogue cells from formula interpretation and records an audit event.
-- Community Chatwoot adapter and separate loopback harness selected against the pinned API. Vendor contract verification is against documentation and a deterministic boundary double.
+- Private conversation file upload and authorized download. The test suite uses an authenticated loopback S3-compatible store and also exercises the local object fixture. Cross-workspace requests and previously issued grants after revocation are denied.
+- Owner-approved bilingual saved replies, manually inserted into editable message drafts, and separate conversation consent histories for marketing and sales follow-up. Recording consent or inserting text does not send a message. Drafts are bound to the authenticated viewer. Legacy drafts with no author remain outside the new lookup.
+- Manager reports track period and channel, first manual replies, current pending work, opportunity conversion and confirmed receipts by currency and credited staff. Local loss reasons stay linked to their opportunity after reopening and recovery.
+- Owner catalogue CSV import includes column matching, scoped preview, atomic commit, stale-preview detection and replay protection. The separate demo trial tracks active seats and rejects a new invitation redemption when capacity is full. It has no charge or auto-renewal.
+- Pinned Community Chatwoot API adapter and separate harness. An inbound receiver checks the signed message-event envelope and stores scoped, deduplicated receipt metadata. The branded timeline remains on the synthetic sink pending live verification.
 
 ## Resume
 
@@ -30,14 +34,14 @@ npm.cmd run build
 npm.cmd run release:check
 ```
 
-The release command intentionally exits 1 while any mandatory row is unresolved. See [verification](evidence/VERIFICATION.md) for the last passing builds and skipped checks. To use the build, run `npm.cmd run bootstrap` and open [the loopback app](http://127.0.0.1:3100). For the native suite, use the [PostgreSQL guide](POSTGRES.md) and run `npm.cmd run test:postgres`.
+The release command intentionally exits 1 while any mandatory row is unresolved. See [verification](evidence/VERIFICATION.md) for the current builds and skipped checks. To use the build, run `npm.cmd run bootstrap` and open [the loopback app](http://127.0.0.1:3100). For the native suite, use the [PostgreSQL guide](POSTGRES.md) and [private S3 integration](ATTACHMENTS.md), then run `npm.cmd run test:postgres`.
 
 ## Next executable work
 
 On an available Docker host, run the three Compose commands and then `npm.cmd run test:chatwoot` from [the provider recipe](PROVIDERS.md). The current host’s missing container runtime blocks that live test. Use its two synthetic accounts to prove account and inbox binding, then connect the verified provider path to the branded UI with signed ingress, a transactional send outbox and safe reconciliation.
 
-The next independent implementation task is to add private attachment storage in `migrations/005-*`, a scoped upload/download route and a local S3-compatible integration harness. Tie every file to a workspace-qualified conversation, set limits, validate content and require a short-lived authorised download. Write the negative cross-workspace and revoked-membership download cases first and run both database suites. Next, add configurable working calendars, escalation and approved outreach after reminder job and audit behaviour is stable.
+For the next independent slice, add working calendars and holiday overrides, then build five-/ten-working-minute internal warning and escalation cases around the durable reminder worker. Compute due time in the workspace time zone and test weekends, holidays, DST, duplicate execution and cancellation after a human reply. Keep those alerts separate from provider sends. Another independent track is verified email and privileged MFA with a local restricted mail sink and session revocation tests before any staging deployment.
 
 ## Open work and evidence
 
-Production authentication, verified email, MFA, full operator and team controls, channel eligibility, coexistence and import, signed ingress for real channels, attachments, delivery tracking, safe retries and recovery, real merchant catalogue/checkout, stock, manual order review, renewals and reconciliation remain open. The billing lifecycle, metering, outreach rules, AI and transcription, marketing analytics, comprehensive accessibility and operations exercises, and first-time staff and pilot sign-offs are also open. Provider owners, scope and test requirements are in [PROVIDERS.md](PROVIDERS.md). The IDs and original requirement text live in the [checklist](ACCEPTANCE.md).
+Production authentication, verified email, MFA, full operator and team controls, channel eligibility, coexistence and import, live ingress and timeline reconciliation, voice and provider media, delivery tracking, safe retries, real merchant catalogue/checkout, stock, manual order review and renewals remain open. Other work includes hosted billing, complete metering, consent enforcement for eventual provider sends, working-hour escalation, AI and transcription, marketing attribution, comprehensive accessibility and recovery exercises, and first-time staff and pilot sign-offs. Provider owners, scope and test requirements are in [PROVIDERS.md](PROVIDERS.md). The IDs and original requirement text live in the [checklist](ACCEPTANCE.md).

@@ -3,6 +3,7 @@ import { z } from 'zod';
 const number = z.number().int().positive();
 const record = z.object({ id: number });
 const message = record.extend({ content: z.string().nullable(), private: z.boolean() });
+export const chatwootMessageEvents = ['message_created', 'message_updated'] as const;
 
 export class Chatwoot {
   readonly #origin: string;
@@ -72,6 +73,26 @@ export class Chatwoot {
         body: { name, enable_auto_assignment: false, channel: { type: 'api' } },
       },
     );
+  }
+
+  async subscribeMessageEvents(account: number, token: string, callback: string) {
+    const accountId = number.parse(account);
+    const url = new URL(callback);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash) {
+      throw new Error('Invalid Chatwoot webhook destination');
+    }
+    const webhook = record.extend({ account_id: z.literal(accountId), secret: z.string().min(24) });
+    const result = await this.#request(
+      z.object({ payload: z.object({ webhook }) }),
+      `/api/v1/accounts/${accountId}/webhooks`,
+      {
+        token,
+        body: {
+          webhook: { name: 'Conversation Sales', url: url.href, subscriptions: chatwootMessageEvents },
+        },
+      },
+    );
+    return result.payload.webhook;
   }
 
   #publicContact(inbox: string, source: string) {

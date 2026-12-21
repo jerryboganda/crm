@@ -42,11 +42,21 @@
   "S1.06": {
     "implementation": "partial",
     "verification": "fixture",
-    "build": "0.1.0-postgres-fixture",
-    "tests": ["postgres.spec.ts", "storage.spec.ts"],
+    "build": "0.1.0-private-integrations",
+    "tests": ["attachments.spec.ts", "postgres.spec.ts", "storage.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "Private files, live notification transport, cache and AI isolation, and a single-workspace restore remain open."
+      "Workspace file scope and revoked grants pass. Notification transport, cache and AI isolation, retention and single-workspace restore are open."
+    ]
+  },
+  "S1.07": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["chatwoot.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Local signed callbacks enforce workspace, account and inbox bindings. Live channel ownership and revocation need provider verification."
     ]
   },
   "S1.09": {
@@ -64,6 +74,46 @@
     "tests": ["sale.spec.ts", "browser.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": ["The independent retail pilot, stock, quantity, dispatch and merchant approval remain open."]
+  },
+  "S2.01": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["billing.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "The no-charge Core demo trial and seat allowance work locally. Number allowances, real plans, invoices and renewal terms are open."
+    ]
+  },
+  "S2.03": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["billing.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Active seat usage and capacity checks pass. Channel, message and AI cost events, forecasts and spend limits are open."
+    ]
+  },
+  "S2.04": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["billing.spec.ts", "sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Merchant settlement leaves the trial and capacity record unchanged. Hosted billing and reverse monetary isolation need a separate billing sandbox."
+    ]
+  },
+  "S2.05": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["catalogue-import.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Catalogue CSV mapping, preview, validation, stale review and atomic replay pass. More import types, durable catalogue version history and signed outbound integration remain open."
+    ]
   },
   "S2.08": {
     "implementation": "partial",
@@ -88,10 +138,22 @@
   "0.01": {
     "implementation": "partial",
     "verification": "fixture",
-    "build": "0.1.0-fixture",
+    "build": "0.1.0-private-integrations",
     "tests": ["chatwoot.spec.ts"],
-    "evidence": ["REUSE.md", "evidence/VERIFICATION.md"],
-    "blockers": ["A disposable Docker host is unavailable. Real CE runtime and license approval are pending."]
+    "evidence": ["REUSE.md", "PROVIDERS.md", "evidence/VERIFICATION.md"],
+    "blockers": [
+      "Pinned Community transport and signed-receipt contracts were exercised locally. Full live CE verification needs a disposable runtime and authorised token."
+    ]
+  },
+  "0.05": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["attachments.spec.ts", "browser.spec.ts"],
+    "evidence": ["ATTACHMENTS.md", "evidence/VERIFICATION.md"],
+    "blockers": [
+      "Private workspace upload and download for PNG, JPEG and PDF pass. Voice playback and real Chatwoot inbound/outbound media remain open."
+    ]
   },
   "0.07": {
     "implementation": "partial",
@@ -127,13 +189,25 @@
       "Assignment and private notes are available as separate fixture actions. Mentions and live note delivery still need evidence."
     ]
   },
+  "1.08": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["saved-replies.spec.ts", "attachments.spec.ts", "browser.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "An owner can approve or archive English and Arabic snippets, and staff can insert them into a draft and attach a private file. Channel acknowledgement, working hours and provider template approval remain open."
+    ]
+  },
   "1.09": {
     "implementation": "partial",
     "verification": "fixture",
-    "build": "0.1.0-fixture",
-    "tests": ["sale.spec.ts"],
+    "build": "0.1.0-private-integrations",
+    "tests": ["sale.spec.ts", "attachments.spec.ts", "reporting.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
-    "blockers": ["Team scope, files, sensitive-read and denial audit and operator support access are open."]
+    "blockers": [
+      "Scoped files, private notes, agent assignment, masked export and workspace reporting boundaries have local evidence. Team scope, denial audit and operator support grants remain open."
+    ]
   },
   "1.10": {
     "implementation": "partial",
@@ -209,6 +283,66 @@
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
       "Separate new versus unanswered counts and urgency across the full paginated workload remain open."
+    ]
+  },
+  "3.06": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["consent.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Purpose-specific opt-in and opt-out record source and verified time with precedence for opt-out. Inbound stop detection, quiet hours, frequency caps and live send enforcement remain open."
+    ]
+  },
+  "3.08": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["chatwoot.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Local receipt intake verifies authenticated status and replay deduplication. Customer-facing status, channel failures and safe delivery recovery need live evidence."
+    ]
+  },
+  "5.01": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["reporting.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Daily/weekly workspace reporting covers activity, current unanswered and overdue counts, first replies and settled sales. Quality, satisfaction and source drill-down remain open."
+    ]
+  },
+  "5.02": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["reporting.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Manual first-response timing excludes private notes and unproven authors. Team-level filters, business-hours response timing, quality and satisfaction remain open."
+    ]
+  },
+  "5.03": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["reporting.spec.ts", "sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Distinct 30-day opportunity conversion, maturity, net confirmed receipts and frozen credit pass local fixtures. Eligibility, FX and authoritative finance reconciliation remain open."
+    ]
+  },
+  "5.06": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["losses.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Scoped lost reasons and reopen are supported, and a subsequent verified payment links a recovered sale to the same opportunity. Course and source comparison remain open."
     ]
   },
   "5.07": {

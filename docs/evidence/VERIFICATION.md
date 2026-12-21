@@ -1,27 +1,37 @@
 # Local verification
 
-`0.1.0-postgres-fixture` passed on Windows with Node 26.12.1, npm 11.20.0, Chromium 161.0.8219.4 and native PostgreSQL 18.7. The preceding fixture checkpoint `78f0315` also passed its [GitHub Actions run](https://github.com/jerryboganda/crm/actions/runs/50882062541).
+`0.1.0-private-integrations` was exercised on Windows with Node 26.12.1, npm 11.20.0, Chromium 161.0.8219.4, native PostgreSQL 18.7 and SeaweedFS 4.59 over loopback. The published fixture checkpoint `78f0315` passed its [GitHub Actions run](https://github.com/jerryboganda/crm/actions/runs/50882062541). The current verification is local.
 
 | Command | Result |
 | --- | --- |
-| `npm.cmd ci` | Clean install from the lockfile. npm audit reported zero known vulnerabilities at execution time |
+| `npm.cmd ci` | Clean install from the lockfile. npm reported zero known vulnerabilities across 99 packages at execution time |
 | `npm.cmd run types` | Passed |
 | `npm.cmd run format` | Passed |
-| `npm.cmd run build` | Next.js 16.5.3 compiled the app and seven routes. Fixture database access remains disabled in production mode |
-| `npm.cmd test` | Five tests passed in 20.9 seconds against PGlite. The manifest validated 80 acceptance IDs |
-| `npm.cmd run test:postgres` | Six tests passed in 13.6 seconds against native PostgreSQL 18.7, after migrations ran twice on a new disposable database |
+| `npm.cmd run build` | Next.js 16.5.3 compiled the app. Fixture database access remains disabled in production mode |
+| `npm.cmd test` | 14 tests passed in 31.2 seconds against PGlite and private local filesystem storage. The case and execution registers validated 80 acceptance IDs |
+| `npm.cmd run test:postgres` | 15 tests passed in 23.5 seconds against native PostgreSQL and authenticated SeaweedFS. Migrations ran twice on the fresh disposable database. Anonymous bucket request returned 403 |
+| axe-core 4.14.1 exploratory pass | No automated A/AA violations reported on sign-in, Today, Inbox and the 390-pixel Arabic Inbox using WCAG 2, 2.1 and 2.2 tags |
 | `npm.cmd run release:check` | Exit 1 as expected. All final acceptance IDs are open |
 | `npm.cmd run test:chatwoot` | Exit 2. A disposable Chatwoot runtime and its local provisioning token are unavailable |
 
 ## Automated results
 
-- `browser.spec.ts` rehearsed signup, a retail workspace, exact Today drill-down with two tasks on the same thread, an edited catalogue-backed reply, draft retention, scheduling, rescheduling, completion, sandbox payment and cancellation. It rejected a skipped local date and checked horizontal overflow in English and Arabic at 360, 390, 768, 1280 and 1440 pixels. [Desktop inbox](demo-desktop.png) · [Arabic mobile inbox](demo-mobile-ar.png)
+- `browser.spec.ts` rehearsed signup, a retail workspace, private upload/download, exact Today drill-down with two tasks on the same thread, an edited catalogue-backed reply, draft retention, scheduling, rescheduling, completion, sandbox payment and cancellation. It rejected a skipped local date and checked horizontal overflow in English and Arabic at 360, 390, 768, 1280 and 1440 pixels. [Desktop inbox](demo-desktop.png) · [Arabic mobile inbox](demo-mobile-ar.png)
 - `calendar.spec.ts` exercised tomorrow across a daylight-saving transition, late-evening scheduling in a half-hour time zone, explicit UTC compatibility and rejection of skipped and ambiguous local times.
 - `sale.spec.ts` exercised real HTTP routes and authenticated sessions. It checked synthetic education, retail and blank workspaces, mismatched tenant and price, one-use invitations, staff task assignment, immediate access revocation, frozen sales credit, signature enforcement, delivery replay, partial-refund deduplication, settlement after a refund arrives, concurrent settlement using one merchant order ID, delayed fulfilment, stale checkout, one opportunity-specific reminder cancellation and owner-only masked CSV. The shared synthetic phone, catalogue code and merchant order reference stayed separate between workspaces.
 - `storage.spec.ts` closed and reopened a disk-backed baseline database, applied later migrations twice and restored its archive into a fresh PGlite process. Both tenants kept separate amounts under the same catalogue code. A missing tenant context returned no tenant rows.
 - `postgres.spec.ts` verified separate logins, denial of the other login’s tables and role, same-connection rollback cleanup, row-level denial of an incorrectly scoped write, and both workspaces remaining isolated. Two concurrent worker iterations delivered one alert per workspace for tasks with the same task ID. Cancellation suppressed delivery and rescheduling requeued exactly one alert.
-- `chatwoot.spec.ts` checked documented Platform and Application API paths, separate bearer credentials, rejection of redirects and response validation using a deterministic transport fixture. Real CE startup and API exchange are separate checks.
+- `attachments.spec.ts` denied invalid and oversized files, verified storage bytes, private response headers, another workspace, the wrong actor and access revoked after grant issuance. A targeted run exposed a reused connection after 413 rejection. Returning 413 with connection close fixed the subsequent upload, and both full suites passed that path.
+- `chatwoot.spec.ts` checked documented Platform and Application API paths and webhook registration. Signed multilingual receipt tests verified timestamp, raw-body HMAC, workspace/account/inbox isolation, stable replay, status and size, with no message text retained in the receipt ledger. Real CE startup, callback reachability, timeline reconciliation and delivery are separate checks.
+- `billing.spec.ts` checked trial creation, owner access, retry after a seat is freed, seat limits and isolation from signed merchant settlement. The demo trial performs no charges.
+- `catalogue-import.spec.ts` checked read-only preview, explicit mapping, atomic invalid-batch rejection, stale previews, ID preservation, scoped commit, replay and audit on native PostgreSQL.
+- `reporting.spec.ts` exercised authorized daily/weekly overview and first manual replies, known time buckets, 30-day distinct opportunity conversion, frozen staff credit and net settled receipts after confirmed refunds. Attribution, satisfaction, review quality and ROAS remain uncollected.
+- `losses.spec.ts` kept the lost-sales reason through reopen and linked a verified later purchase to its prior opportunity. Course and acquisition-source comparisons remain open.
+- `saved-replies.spec.ts` checked owner approval/archive, finance and cross-workspace denial, and Arabic snippet insertion into an editable draft without sending. Changing the authenticated staff member on the same browser and conversation showed an empty draft for the new viewer.
+- `consent.spec.ts` checked assigned access, separate marketing and sales-follow-up purposes, verified source and time, append-only history, opt-out precedence and independent manual support replies. The fixture does not exercise real provider STOP commands or scheduling policy enforcement.
 
 ## Verification still open
 
-The embedded backup test runs only in the fixture suite. Native login, connection reuse and competing worker tests run only in the PostgreSQL suite. The live Chatwoot harness is still blocked on a disposable runtime and token. Real connector and merchant verification, production PostgreSQL and worker deployment, single-workspace restore, accessibility beyond browser checks, bilingual AI calibration and real-user acceptance remain open. See [status](../STATUS.md) and [provider gates](../PROVIDERS.md).
+The embedded backup test runs only in the fixture suite. Native login, connection reuse, competing workers and some audit checks run only in the PostgreSQL suite. The targeted axe-core check is separate from the Playwright counts. Manual keyboard, screen-reader, browser zoom and slow-connection checks are pending. The live Chatwoot harness is still blocked on a disposable runtime and token. Real connector and merchant verification, production PostgreSQL and worker deployment, single-workspace restore, bilingual AI calibration and real-user acceptance remain open. See [status](../STATUS.md) and [provider gates](../PROVIDERS.md).
+
+The supplemental accessibility scan loaded the npm `axe-core@4.14.1` bundle into a disposable Chromium session and selected `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa` rules. The four scanned states reported no violations. File picker dialogs, downloaded files, manual assistive technology and human usability were outside that scan.

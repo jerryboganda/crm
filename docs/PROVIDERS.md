@@ -21,7 +21,8 @@ The current Windows host has neither Docker nor a working WSL installation. The 
    npm.cmd run test:chatwoot
    ```
 
-4. Verify the harness creates two separate accounts, creates an API inbox, posts an enquiry, sends a reply and a private note, reads the resulting message state and gets a denial when the other account’s token tries to read it. The harness leaves only synthetic records on the disposable instance. If a write times out, inspect the instance before retrying. The script has no automatic POST retry. The app uses its local sink until its own provision, mapping, signed ingestion, relay status and reconciliation pass on this runtime.
+4. Verify the harness creates two separate accounts, creates an API inbox, posts an enquiry, sends a reply and a private note, reads the resulting message state and gets a denial when the other account’s token tries to read it. The harness leaves only synthetic records on the disposable instance. If a write times out, inspect the instance before retrying. The script has no automatic POST retry.
+5. The application now includes `POST /api/webhooks/chatwoot`. A server-only `CHATWOOT_WEBHOOK_BINDINGS` JSON array binds an explicit workspace UUID, Chatwoot account ID, permitted inbox IDs and that account’s webhook secret. Register the account-level subscription and deliver synthetic messages to verify the network path and update events. The receiver verifies the timestamp and HMAC of the exact bytes, checks the server-side binding and persists scoped event metadata for replay protection. It discards text and contact details. Test the URL route with the pinned build's SafeFetch rules before approving a callback. The application still uses its local conversation sink pending provider-backed timeline, delivery and reconciliation verification.
 
 ## Approvals and missing contracts
 

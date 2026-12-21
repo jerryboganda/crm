@@ -20,7 +20,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [S1.05/02](BRIEF.md#L131) Verify queries, exports and reports stay separate.
 - [ ] **S1.06 Isolation beyond screens** · partial / fixture
   - [ ] [S1.06/01](BRIEF.md#L135) Verify files, live notifications, search results, queues, cached data, backups and AI retrieval never return a second company’s content.
-- [ ] **S1.07 Channel ownership** · open / pending
+- [ ] **S1.07 Channel ownership** · partial / fixture
   - [ ] [S1.07/01](BRIEF.md#L139) Link separate test numbers and accounts.
   - [ ] [S1.07/02](BRIEF.md#L139) Reject conflicting ownership, route incoming events correctly and revoke one token without affecting the other.
 - [ ] **S1.08 Support access** · open / pending
@@ -32,19 +32,19 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **S1.10 Second industry** · partial / fixture
   - [ ] [S1.10/01](BRIEF.md#L151) Run an unrelated retailer with no OET account or software.
   - [ ] [S1.10/02](BRIEF.md#L151) Sell an item using the standard catalogue, record payment and show fulfilment without course labels.
-- [ ] **S2.01 Plans and trials** · open / pending
+- [ ] **S2.01 Plans and trials** · partial / fixture
   - [ ] [S2.01/01](BRIEF.md#L158) Create a trial, apply a seat allowance, add a number, change plan and check future renewal terms.
   - [ ] [S2.01/02](BRIEF.md#L158) No developer or deployment is required.
 - [ ] **S2.02 Hosted subscription billing** · open / pending
   - [ ] [S2.02/01](BRIEF.md#L162) Test successful renewal, failed payment, grace period, recovery, invoice, cancellation, refund and resubscription in a provider sandbox.
-- [ ] **S2.03 Usage and cost controls** · open / pending
+- [ ] **S2.03 Usage and cost controls** · partial / fixture
   - [ ] [S2.03/01](BRIEF.md#L166) Reconcile unique billable events for seats, channels, AI and messaging.
   - [ ] [S2.03/02](BRIEF.md#L166) Show remaining allowance, forecast, alerts and spending cap behaviour.
-- [ ] **S2.04 Separate money flows** · open / pending
+- [ ] **S2.04 Separate money flows** · partial / fixture
   - [ ] [S2.04/01](BRIEF.md#L170) A client’s customer pays for a product.
   - [ ] [S2.04/02](BRIEF.md#L170) Platform subscription revenue must not change.
   - [ ] [S2.04/03](BRIEF.md#L170) Paying the SaaS invoice must not change merchant sales.
-- [ ] **S2.05 Imports and integrations** · open / pending
+- [ ] **S2.05 Imports and integrations** · partial / fixture
   - [ ] [S2.05/01](BRIEF.md#L174) Preview a CSV, map fields, reject errors and replay safely.
   - [ ] [S2.05/02](BRIEF.md#L174) Test signed API events, scoped keys, outbound webhooks, retries and revocation.
 - [ ] **S2.06 Optional WhatsApp history** · open / pending
@@ -75,7 +75,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [0.04/01](BRIEF.md#L213) Document what remains on the phone.
   - [ ] [0.04/02](BRIEF.md#L213) Demonstrate any authorised archive separately.
   - [ ] [0.04/03](BRIEF.md#L213) Never mark group or old-chat sync as working without evidence.
-- [ ] **0.05 Voice and files** · open / pending
+- [ ] **0.05 Voice and files** · partial / fixture
   - [ ] [0.05/01](BRIEF.md#L217) Receive, play and send supported audio, photos and documents.
   - [ ] [0.05/02](BRIEF.md#L217) Show a useful retry or file-type message on failure.
 - [ ] **0.06 Identity and access** · open / pending
@@ -114,7 +114,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [1.07/01](BRIEF.md#L268) Search by name, phone or verified email.
   - [ ] [1.07/02](BRIEF.md#L268) Save views by owner, channel, status, course and pending reply.
   - [ ] [1.07/03](BRIEF.md#L268) Check restricted results.
-- [ ] **1.08 Fast replies and hours** · open / pending
+- [ ] **1.08 Fast replies and hours** · partial / fixture
   - [ ] [1.08/01](BRIEF.md#L272) Insert an approved Arabic or English saved reply, attach a file, and trigger an out-of-hours acknowledgement without counting it as human.
 - [ ] **1.09 Permissions and audit** · partial / fixture
   - [ ] [1.09/01](BRIEF.md#L276) Exercise each role against UI, API and files.
@@ -170,14 +170,14 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **3.05 Checkout recovery** · open / pending
   - [ ] [3.05/01](BRIEF.md#L346) A stale checkout triggers one eligible reminder.
   - [ ] [3.05/02](BRIEF.md#L346) Recheck payment immediately before sending and suppress it if finance data is unavailable.
-- [ ] **3.06 Consent and limits** · open / pending
+- [ ] **3.06 Consent and limits** · partial / fixture
   - [ ] [3.06/01](BRIEF.md#L350) Record consent source, scope and time.
   - [ ] [3.06/02](BRIEF.md#L350) Test English and Arabic stop requests, quiet hours, frequency caps and immediate suppression.
 - [ ] **3.07 WhatsApp rules** · open / pending
   - [ ] [3.07/01](BRIEF.md#L354) Test both sides of the 24-hour window.
   - [ ] [3.07/02](BRIEF.md#L354) Require approved templates outside it.
   - [ ] [3.07/03](BRIEF.md#L354) If unavailable, create an internal task and explain why.
-- [ ] **3.08 Delivery failures** · open / pending
+- [ ] **3.08 Delivery failures** · partial / fixture
   - [ ] [3.08/01](BRIEF.md#L358) Display sent, delivered, read where supported, and failed.
   - [ ] [3.08/02](BRIEF.md#L358) Avoid repeat sends on uncertain delivery.
   - [ ] [3.08/03](BRIEF.md#L358) Offer a safe manual resolution.
@@ -222,13 +222,13 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **4.10 Quality calibration** · open / pending
   - [ ] [4.10/01](BRIEF.md#L409) Compare with bilingual human labels before launch.
   - [ ] [4.10/02](BRIEF.md#L409) Record false flags and missed errors by language, medium and category after every model change.
-- [ ] **5.01 Manager overview** · open / pending
+- [ ] **5.01 Manager overview** · partial / fixture
   - [ ] [5.01/01](BRIEF.md#L416) Show daily and weekly volumes, pending replies, overdue work, follow-ups, quality and payment counts.
   - [ ] [5.01/02](BRIEF.md#L416) Drill into supporting records.
-- [ ] **5.02 Team performance** · open / pending
+- [ ] **5.02 Team performance** · partial / fixture
   - [ ] [5.02/01](BRIEF.md#L420) Compare employees by date, team and channel.
   - [ ] [5.02/02](BRIEF.md#L420) Verify first human response, unanswered count, reviewed quality and satisfaction with test chats.
-- [ ] **5.03 Conversion and revenue** · open / pending
+- [ ] **5.03 Conversion and revenue** · partial / fixture
   - [ ] [5.03/01](BRIEF.md#L424) Verify per-agent sales, conversion and net receipts after a transfer, refund and repeat order.
   - [ ] [5.03/02](BRIEF.md#L424) Team totals must reconcile to finance.
 - [ ] **5.04 Ad attribution** · open / pending
@@ -238,7 +238,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [5.05/01](BRIEF.md#L432) Import spend by campaign, date and currency.
   - [ ] [5.05/02](BRIEF.md#L432) Reimport the same file without duplicates.
   - [ ] [5.05/03](BRIEF.md#L432) Missing or zero spend shows an unavailable ratio.
-- [ ] **5.06 Lost sales** · open / pending
+- [ ] **5.06 Lost sales** · partial / fixture
   - [ ] [5.06/01](BRIEF.md#L436) Select a reason in one tap.
   - [ ] [5.06/02](BRIEF.md#L436) Compare reasons by course and source, allow reopening and link a recovered sale to the original opportunity.
 - [ ] **5.07 Reports and exports** · partial / fixture

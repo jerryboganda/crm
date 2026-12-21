@@ -333,16 +333,17 @@
       "implementation": "partial",
       "verification": "fixture",
       "tests": [
+        "attachments.spec.ts",
         "postgres.spec.ts",
         "storage.spec.ts"
       ],
-      "build": "0.1.0-postgres-fixture",
+      "build": "0.1.0-private-integrations",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Private files, live notification transport, cache and AI isolation, and a single-workspace restore remain open."
+        "Workspace file scope and revoked grants pass. Notification transport, cache and AI isolation, retention and single-workspace restore are open."
       ],
       "title": "Isolation beyond screens",
       "approach": "Build",
@@ -375,13 +376,19 @@
       "component": "Workspace, access, setup",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "chatwoot.spec.ts"
+      ],
+      "build": "0.1.0-private-integrations",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Local signed callbacks enforce workspace, account and inbox bindings. Live channel ownership and revocation need provider verification."
+      ],
       "title": "Channel ownership",
       "approach": "Build",
       "children": [
@@ -609,13 +616,19 @@
       "component": "Billing and operations",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "billing.spec.ts"
+      ],
+      "build": "0.1.0-private-integrations",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The no-charge Core demo trial and seat allowance work locally. Number allowances, real plans, invoices and renewal terms are open."
+      ],
       "title": "Plans and trials",
       "approach": "Build",
       "children": [
@@ -702,13 +715,19 @@
       "component": "Billing and operations",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "billing.spec.ts"
+      ],
+      "build": "0.1.0-private-integrations",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Active seat usage and capacity checks pass. Channel, message and AI cost events, forecasts and spend limits are open."
+      ],
       "title": "Usage and cost controls",
       "approach": "Build",
       "children": [
@@ -757,13 +776,20 @@
       "component": "Billing and operations",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "billing.spec.ts",
+        "sale.spec.ts"
+      ],
+      "build": "0.1.0-private-integrations",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Merchant settlement leaves the trial and capacity record unchanged. Hosted billing and reverse monetary isolation need a separate billing sandbox."
+      ],
       "title": "Separate money flows",
       "approach": "Build",
       "children": [
@@ -829,13 +855,19 @@
       "component": "Billing and operations",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "catalogue-import.spec.ts"
+      ],
+      "build": "0.1.0-private-integrations",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Catalogue CSV mapping, preview, validation, stale review and atomic replay pass. More import types, durable catalogue version history and signed outbound integration remain open."
+      ],
       "title": "Imports and integrations",
       "approach": "Build",
       "children": [
@@ -1177,14 +1209,15 @@
       "tests": [
         "chatwoot.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-private-integrations",
       "evidence": [
         "REUSE.md",
+        "PROVIDERS.md",
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "A disposable Docker host is unavailable. Real CE runtime and license approval are pending."
+        "Pinned Community transport and signed-receipt contracts were exercised locally. Full live CE verification needs a disposable runtime and authorised token."
       ],
       "title": "Open-source baseline",
       "approach": "Reuse",
@@ -1416,13 +1449,21 @@
       "component": "Integration and baseline",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "attachments.spec.ts",
+        "browser.spec.ts"
+      ],
+      "build": "0.1.0-private-integrations",
+      "evidence": [
+        "ATTACHMENTS.md",
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Private workspace upload and download for PNG, JPEG and PDF pass. Voice playback and real Chatwoot inbound/outbound media remain open."
+      ],
       "title": "Voice and files",
       "approach": "Verify",
       "children": [
@@ -2154,13 +2195,21 @@
       "component": "Inbox and customers",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "saved-replies.spec.ts",
+        "attachments.spec.ts",
+        "browser.spec.ts"
+      ],
+      "build": "0.1.0-private-integrations",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "An owner can approve or archive English and Arabic snippets, and staff can insert them into a draft and attach a private file. Channel acknowledgement, working hours and provider template approval remain open."
+      ],
       "title": "Fast replies and hours",
       "approach": "Reuse",
       "children": [
@@ -2195,15 +2244,17 @@
       "implementation": "partial",
       "verification": "fixture",
       "tests": [
-        "sale.spec.ts"
+        "sale.spec.ts",
+        "attachments.spec.ts",
+        "reporting.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-private-integrations",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Team scope, files, sensitive-read and denial audit and operator support access are open."
+        "Scoped files, private notes, agent assignment, masked export and workspace reporting boundaries have local evidence. Team scope, denial audit and operator support grants remain open."
       ],
       "title": "Permissions and audit",
       "approach": "Build",
@@ -3244,13 +3295,19 @@
       "component": "Tasks and automation",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "consent.spec.ts"
+      ],
+      "build": "0.1.0-private-integrations",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Purpose-specific opt-in and opt-out record source and verified time with precedence for opt-out. Inbound stop detection, quiet hours, frequency caps and live send enforcement remain open."
+      ],
       "title": "Consent and limits",
       "approach": "Build",
       "children": [
@@ -3371,13 +3428,19 @@
       "component": "Tasks and automation",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "chatwoot.spec.ts"
+      ],
+      "build": "0.1.0-private-integrations",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Local receipt intake verifies authenticated status and replay deduplication. Customer-facing status, channel failures and safe delivery recovery need live evidence."
+      ],
       "title": "Delivery failures",
       "approach": "Adapt",
       "children": [
@@ -4188,13 +4251,19 @@
       "component": "Reporting and release",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "reporting.spec.ts"
+      ],
+      "build": "0.1.0-private-integrations",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Daily/weekly workspace reporting covers activity, current unanswered and overdue counts, first replies and settled sales. Quality, satisfaction and source drill-down remain open."
+      ],
       "title": "Manager overview",
       "approach": "Adapt",
       "children": [
@@ -4243,13 +4312,19 @@
       "component": "Reporting and release",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "reporting.spec.ts"
+      ],
+      "build": "0.1.0-private-integrations",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Manual first-response timing excludes private notes and unproven authors. Team-level filters, business-hours response timing, quality and satisfaction remain open."
+      ],
       "title": "Team performance",
       "approach": "Adapt",
       "children": [
@@ -4298,13 +4373,20 @@
       "component": "Reporting and release",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "reporting.spec.ts",
+        "sale.spec.ts"
+      ],
+      "build": "0.1.0-private-integrations",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Distinct 30-day opportunity conversion, maturity, net confirmed receipts and frozen credit pass local fixtures. Eligibility, FX and authoritative finance reconciliation remain open."
+      ],
       "title": "Conversion and revenue",
       "approach": "Build",
       "children": [
@@ -4480,13 +4562,19 @@
       "component": "Reporting and release",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "losses.spec.ts"
+      ],
+      "build": "0.1.0-private-integrations",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Scoped lost reasons and reopen are supported, and a subsequent verified payment links a recovered sale to the same opportunity. Course and source comparison remain open."
+      ],
       "title": "Lost sales",
       "approach": "Build",
       "children": [

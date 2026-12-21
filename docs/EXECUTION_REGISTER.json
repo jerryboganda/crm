@@ -1,0 +1,3510 @@
+{
+  "acceptanceCount": 80,
+  "counts": {
+    "PENDING AUTONOMOUS EXECUTION": 68,
+    "BLOCKED BY ACCESS OR PERMISSION": 5,
+    "BLOCKED BY USER DECISION": 2,
+    "BLOCKED BY EXTERNAL DEPENDENCY": 3,
+    "IMPLEMENTED BUT NOT VERIFIED": 2
+  },
+  "tasks": [
+    {
+      "id": "S1.01",
+      "title": "Self-service signup",
+      "sourceLine": 115,
+      "priority": "Critical",
+      "component": "Workspace, access, setup",
+      "description": "[ ] S1.01 · Self-service signup (Build) — Create two businesses from scratch. Verify owner email, invite two roles, resume a failed setup and retry without duplicating accounts.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "browser.spec.ts",
+        "sale.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and workspace administrators",
+      "blocker": "Email verification, resumable provisioning and authentic invitation delivery are open.",
+      "next": "Email verification, resumable provisioning and authentic invitation delivery are open.",
+      "subcases": [
+        "S1.01/01",
+        "S1.01/02"
+      ]
+    },
+    {
+      "id": "S1.02",
+      "title": "Automatic provisioning",
+      "sourceLine": 119,
+      "priority": "Critical",
+      "component": "Workspace, access, setup",
+      "description": "[ ] S1.02 · Automatic provisioning (Adapt) — Create a separate Chatwoot account, teams and inbox mapping per business. Check a partial failure safely resumes. No global token reaches clients.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [
+        "0.01"
+      ],
+      "responsible": "Engineering and workspace administrators",
+      "blocker": "The CLI harness is separate from product signup. Live mapping, team provisioning and safe partial retries need a disposable CE runtime.",
+      "next": "The CLI harness is separate from product signup. Live mapping, team provisioning and safe partial retries need a disposable CE runtime.",
+      "subcases": [
+        "S1.02/01",
+        "S1.02/02",
+        "S1.02/03"
+      ]
+    },
+    {
+      "id": "S1.03",
+      "title": "Brand and configuration",
+      "sourceLine": 123,
+      "priority": "Critical",
+      "component": "Workspace, access, setup",
+      "description": "[ ] S1.03 · Brand and configuration (Build) — Change logo, colours, sender, locale, currency, working week and a verified custom domain for one business. The other stays unchanged.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and workspace administrators",
+      "blocker": "",
+      "next": "Complete tenant access and setup before admitting live data.",
+      "subcases": [
+        "S1.03/01",
+        "S1.03/02"
+      ]
+    },
+    {
+      "id": "S1.04",
+      "title": "Identity and staff access",
+      "sourceLine": 127,
+      "priority": "Critical",
+      "component": "Workspace, access, setup",
+      "description": "[ ] S1.04 · Identity and staff access (Build) — Use one login, MFA for privileged roles and explicit workspace switching. Revoke an employee and verify active sessions lose access immediately.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "sale.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and workspace administrators",
+      "blocker": "Privileged MFA, recovery and live staff identity are open.",
+      "next": "Privileged MFA, recovery and live staff identity are open.",
+      "subcases": [
+        "S1.04/01",
+        "S1.04/02"
+      ]
+    },
+    {
+      "id": "S1.05",
+      "title": "Isolation across records",
+      "sourceLine": 131,
+      "priority": "Critical",
+      "component": "Workspace, access, setup",
+      "description": "[ ] S1.05 · Isolation across records (Build) — Use identical phone numbers, email addresses, offer codes and order references in two workspaces. Verify queries, exports and reports stay separate.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "sale.spec.ts",
+        "postgres.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and workspace administrators",
+      "blocker": "Shared email fixtures, the full reporting scope and staging access verification remain open.",
+      "next": "Shared email fixtures, the full reporting scope and staging access verification remain open.",
+      "subcases": [
+        "S1.05/01",
+        "S1.05/02"
+      ]
+    },
+    {
+      "id": "S1.06",
+      "title": "Isolation beyond screens",
+      "sourceLine": 135,
+      "priority": "Critical",
+      "component": "Workspace, access, setup",
+      "description": "[ ] S1.06 · Isolation beyond screens (Build) — Verify files, live notifications, search results, queues, cached data, backups and AI retrieval never return a second company’s content.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "attachments.spec.ts",
+        "postgres.spec.ts",
+        "storage.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and workspace administrators",
+      "blocker": "Workspace file scope and revoked grants pass. Notification transport, cache and AI isolation, retention and single-workspace restore are open.",
+      "next": "Workspace file scope and revoked grants pass. Notification transport, cache and AI isolation, retention and single-workspace restore are open.",
+      "subcases": [
+        "S1.06/01"
+      ]
+    },
+    {
+      "id": "S1.07",
+      "title": "Channel ownership",
+      "sourceLine": 139,
+      "priority": "Critical",
+      "component": "Workspace, access, setup",
+      "description": "[ ] S1.07 · Channel ownership (Build) — Link separate test numbers and accounts. Reject conflicting ownership, route incoming events correctly and revoke one token without affecting the other.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "chatwoot.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and workspace administrators",
+      "blocker": "Local signed callbacks enforce workspace, account and inbox bindings. Live channel ownership and revocation need provider verification.",
+      "next": "Local signed callbacks enforce workspace, account and inbox bindings. Live channel ownership and revocation need provider verification.",
+      "subcases": [
+        "S1.07/01",
+        "S1.07/02"
+      ]
+    },
+    {
+      "id": "S1.08",
+      "title": "Support access",
+      "sourceLine": 143,
+      "priority": "Critical",
+      "component": "Workspace, access, setup",
+      "description": "[ ] S1.08 · Support access (Build) — A platform operator sees health and totals only. Grant time-limited support access with a reason and business approval. Test expiry and audit.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and workspace administrators",
+      "blocker": "",
+      "next": "Complete tenant access and setup before admitting live data.",
+      "subcases": [
+        "S1.08/01",
+        "S1.08/02",
+        "S1.08/03"
+      ]
+    },
+    {
+      "id": "S1.09",
+      "title": "No-code onboarding",
+      "sourceLine": 147,
+      "priority": "Critical",
+      "component": "Workspace, access, setup",
+      "description": "[ ] S1.09 · No-code onboarding (Build) — A nontechnical owner adds a catalogue, selects a pipeline, connects a test channel, invites staff and sends a test reply without a developer.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "browser.spec.ts",
+        "sale.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and workspace administrators",
+      "blocker": "Live channel setup, editable pipelines and a first-time owner study are open.",
+      "next": "Live channel setup, editable pipelines and a first-time owner study are open.",
+      "subcases": [
+        "S1.09/01"
+      ]
+    },
+    {
+      "id": "S1.10",
+      "title": "Second industry",
+      "sourceLine": 151,
+      "priority": "Critical",
+      "component": "Workspace, access, setup",
+      "description": "[ ] S1.10 · Second industry (Verify) — Run an unrelated retailer with no OET account or software. Sell an item using the standard catalogue, record payment and show fulfilment without course labels.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "sale.spec.ts",
+        "browser.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and workspace administrators",
+      "blocker": "The independent retail pilot, stock, quantity, dispatch and merchant approval remain open.",
+      "next": "The independent retail pilot, stock, quantity, dispatch and merchant approval remain open.",
+      "subcases": [
+        "S1.10/01",
+        "S1.10/02"
+      ]
+    },
+    {
+      "id": "S2.01",
+      "title": "Plans and trials",
+      "sourceLine": 158,
+      "priority": "High",
+      "component": "Billing and operations",
+      "description": "[ ] S2.01 · Plans and trials (Build) — Create a trial, apply a seat allowance, add a number, change plan and check future renewal terms. No developer or deployment is required.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "billing.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering, operations and billing",
+      "blocker": "The no-charge Core demo trial and seat allowance work locally. Number allowances, real plans, invoices and renewal terms are open.",
+      "next": "The no-charge Core demo trial and seat allowance work locally. Number allowances, real plans, invoices and renewal terms are open.",
+      "subcases": [
+        "S2.01/01",
+        "S2.01/02"
+      ]
+    },
+    {
+      "id": "S2.02",
+      "title": "Hosted subscription billing",
+      "sourceLine": 162,
+      "priority": "High",
+      "component": "Billing and operations",
+      "description": "[ ] S2.02 · Hosted subscription billing (Adapt) — Test successful renewal, failed payment, grace period, recovery, invoice, cancellation, refund and resubscription in a provider sandbox.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering, operations and billing",
+      "blocker": "",
+      "next": "Complete operational controls and verify separate subscription and merchant flows.",
+      "subcases": [
+        "S2.02/01"
+      ]
+    },
+    {
+      "id": "S2.03",
+      "title": "Usage and cost controls",
+      "sourceLine": 166,
+      "priority": "High",
+      "component": "Billing and operations",
+      "description": "[ ] S2.03 · Usage and cost controls (Build) — Reconcile unique billable events for seats, channels, AI and messaging. Show remaining allowance, forecast, alerts and spending cap behaviour.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "billing.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering, operations and billing",
+      "blocker": "Active seat usage and capacity checks pass. Channel, message and AI cost events, forecasts and spend limits are open.",
+      "next": "Active seat usage and capacity checks pass. Channel, message and AI cost events, forecasts and spend limits are open.",
+      "subcases": [
+        "S2.03/01",
+        "S2.03/02"
+      ]
+    },
+    {
+      "id": "S2.04",
+      "title": "Separate money flows",
+      "sourceLine": 170,
+      "priority": "High",
+      "component": "Billing and operations",
+      "description": "[ ] S2.04 · Separate money flows (Build) — A client’s customer pays for a product. Platform subscription revenue must not change. Paying the SaaS invoice must not change merchant sales.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "billing.spec.ts",
+        "sale.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering, operations and billing",
+      "blocker": "Merchant settlement leaves the trial and capacity record unchanged. Hosted billing and reverse monetary isolation need a separate billing sandbox.",
+      "next": "Merchant settlement leaves the trial and capacity record unchanged. Hosted billing and reverse monetary isolation need a separate billing sandbox.",
+      "subcases": [
+        "S2.04/01",
+        "S2.04/02",
+        "S2.04/03"
+      ]
+    },
+    {
+      "id": "S2.05",
+      "title": "Imports and integrations",
+      "sourceLine": 174,
+      "priority": "High",
+      "component": "Billing and operations",
+      "description": "[ ] S2.05 · Imports and integrations (Build) — Preview a CSV, map fields, reject errors and replay safely. Test signed API events, scoped keys, outbound webhooks, retries and revocation.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "catalogue-import.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering, operations and billing",
+      "blocker": "Catalogue CSV mapping, preview, validation, stale review and atomic replay pass. More import types, durable catalogue version history and signed outbound integration remain open.",
+      "next": "Catalogue CSV mapping, preview, validation, stale review and atomic replay pass. More import types, durable catalogue version history and signed outbound integration remain open.",
+      "subcases": [
+        "S2.05/01",
+        "S2.05/02"
+      ]
+    },
+    {
+      "id": "S2.06",
+      "title": "Optional WhatsApp history",
+      "sourceLine": 178,
+      "priority": "High",
+      "component": "Billing and operations",
+      "description": "[ ] S2.06 · Optional WhatsApp history (Adapt) — Test authorised import and refusal. De-duplicate history and live events. Imported records cannot cause sends, missed-reply alerts or new sales.",
+      "status": "BLOCKED BY ACCESS OR PERMISSION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [
+        "Owner-approved WhatsApp history and an eligible Meta test number"
+      ],
+      "responsible": "Engineering, operations and billing",
+      "blocker": "Owner-approved WhatsApp history and an eligible Meta test number",
+      "next": "Exercise refusal and authorised import with reconciliation.",
+      "subcases": [
+        "S2.06/01",
+        "S2.06/02",
+        "S2.06/03"
+      ]
+    },
+    {
+      "id": "S2.07",
+      "title": "Fair capacity",
+      "sourceLine": 182,
+      "priority": "High",
+      "component": "Billing and operations",
+      "description": "[ ] S2.07 · Fair capacity (Build) — Simulate a busy workspace and a quiet one. Verify queue fairness, per-client limits, independent pause controls and workspace-level health alerts.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering, operations and billing",
+      "blocker": "",
+      "next": "Complete operational controls and verify separate subscription and merchant flows.",
+      "subcases": [
+        "S2.07/01",
+        "S2.07/02"
+      ]
+    },
+    {
+      "id": "S2.08",
+      "title": "Export and closure",
+      "sourceLine": 186,
+      "priority": "High",
+      "component": "Billing and operations",
+      "description": "[ ] S2.08 · Export and closure (Build) — Export a single workspace, revoke integrations, cancel jobs and execute the agreed retention process. Verify closure leaves the other business intact.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "sale.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering, operations and billing",
+      "blocker": "Only a masked sales export is available. Tenant archival, closure and retention workflows are open.",
+      "next": "Only a masked sales export is available. Tenant archival, closure and retention workflows are open.",
+      "subcases": [
+        "S2.08/01",
+        "S2.08/02"
+      ]
+    },
+    {
+      "id": "S2.09",
+      "title": "Safe operation",
+      "sourceLine": 190,
+      "priority": "High",
+      "component": "Billing and operations",
+      "description": "[ ] S2.09 · Safe operation (Build) — Test a one-workspace restore, migration rollback, expired credentials, failed reminders and a provider outage. Alert the correct operator and owner.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "storage.spec.ts",
+        "postgres.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering, operations and billing",
+      "blocker": "Complete single-workspace restore, production rollback, credentials and provider-outage alert tests.",
+      "next": "Complete single-workspace restore, production rollback, credentials and provider-outage alert tests.",
+      "subcases": [
+        "S2.09/01",
+        "S2.09/02"
+      ]
+    },
+    {
+      "id": "S2.10",
+      "title": "Release to paying businesses",
+      "sourceLine": 194,
+      "priority": "High",
+      "component": "Billing and operations",
+      "description": "[ ] S2.10 · Release to paying businesses (Verify) — Show licence evidence, privacy and processing terms, actual provider approvals, cost report, support route, monitoring and both pilot sign-offs.",
+      "status": "BLOCKED BY USER DECISION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [
+        "Pilot, licensing, privacy and launch decisions"
+      ],
+      "responsible": "Engineering, operations and billing",
+      "blocker": "Pilot, licensing, privacy and launch decisions",
+      "next": "Complete both pilots and obtain explicit commercial sign-off after technical readiness.",
+      "subcases": [
+        "S2.10/01"
+      ]
+    },
+    {
+      "id": "0.01",
+      "title": "Open-source baseline",
+      "sourceLine": 201,
+      "priority": "Critical",
+      "component": "Integration and baseline",
+      "description": "[ ] 0.01 · Open-source baseline (Reuse) — Start a pinned Community build without Enterprise code. Record versions, licences, notices and the update procedure.",
+      "status": "BLOCKED BY EXTERNAL DEPENDENCY",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "REUSE.md",
+        "PROVIDERS.md",
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "chatwoot.spec.ts"
+      ],
+      "dependencies": [
+        "Disposable Chatwoot CE runtime and platform token"
+      ],
+      "responsible": "Engineering and provider administrators",
+      "blocker": "Disposable Chatwoot CE runtime and platform token",
+      "next": "Run the pinned CE smoke harness on that runtime.",
+      "subcases": [
+        "0.01/01",
+        "0.01/02"
+      ]
+    },
+    {
+      "id": "0.02",
+      "title": "Channel approvals",
+      "sourceLine": 205,
+      "priority": "Critical",
+      "component": "Integration and baseline",
+      "description": "[ ] 0.02 · Channel approvals (Verify) — List the owner, permissions, approval state and test account for every channel. Keep unavailable channels open.",
+      "status": "BLOCKED BY ACCESS OR PERMISSION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [
+        "Provider test credentials and channel ownership"
+      ],
+      "responsible": "Engineering and provider administrators",
+      "blocker": "Provider test credentials and channel ownership",
+      "next": "Verify the authorised test identities and record each permission and delivery result.",
+      "subcases": [
+        "0.02/01",
+        "0.02/02"
+      ]
+    },
+    {
+      "id": "0.03",
+      "title": "Same WhatsApp number",
+      "sourceLine": 209,
+      "priority": "Critical",
+      "component": "Integration and baseline",
+      "description": "[ ] 0.03 · Same WhatsApp number (Verify) — Check the real number’s eligibility without disconnecting it. Pilot on an eligible test number and verify replies and phone echoes both ways.",
+      "status": "BLOCKED BY ACCESS OR PERMISSION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [
+        "Eligible Meta test number and WhatsApp Business Account authorisation"
+      ],
+      "responsible": "Engineering and provider administrators",
+      "blocker": "Eligible Meta test number and WhatsApp Business Account authorisation",
+      "next": "Rehearse on the dedicated number and verify coexistence and revocation.",
+      "subcases": [
+        "0.03/01",
+        "0.03/02"
+      ]
+    },
+    {
+      "id": "0.04",
+      "title": "Groups and old messages",
+      "sourceLine": 213,
+      "priority": "Critical",
+      "component": "Integration and baseline",
+      "description": "[ ] 0.04 · Groups and old messages (Verify) — Document what remains on the phone. Demonstrate any authorised archive separately. Never mark group or old-chat sync as working without evidence.",
+      "status": "BLOCKED BY ACCESS OR PERMISSION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [
+        "Authorised WhatsApp history scope and opted-in test number"
+      ],
+      "responsible": "Engineering and provider administrators",
+      "blocker": "Authorised WhatsApp history scope and opted-in test number",
+      "next": "Test permitted history separately and verify imported records never trigger an automation.",
+      "subcases": [
+        "0.04/01",
+        "0.04/02",
+        "0.04/03"
+      ]
+    },
+    {
+      "id": "0.05",
+      "title": "Voice and files",
+      "sourceLine": 217,
+      "priority": "Critical",
+      "component": "Integration and baseline",
+      "description": "[ ] 0.05 · Voice and files (Verify) — Receive, play and send supported audio, photos and documents. Show a useful retry or file-type message on failure.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "ATTACHMENTS.md",
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "attachments.spec.ts",
+        "browser.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and provider administrators",
+      "blocker": "Private workspace upload and download for PNG, JPEG and PDF pass. Voice playback and real Chatwoot inbound/outbound media remain open.",
+      "next": "Private workspace upload and download for PNG, JPEG and PDF pass. Voice playback and real Chatwoot inbound/outbound media remain open.",
+      "subcases": [
+        "0.05/01",
+        "0.05/02"
+      ]
+    },
+    {
+      "id": "0.06",
+      "title": "Identity and access",
+      "sourceLine": 221,
+      "priority": "Critical",
+      "component": "Integration and baseline",
+      "description": "[ ] 0.06 · Identity and access (Verify) — Prove one login works on desktop and mobile. Try direct record links, search, downloads and exports as a restricted test user.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and provider administrators",
+      "blocker": "",
+      "next": "Establish the pinned runtime or approved sandbox and record the acceptance evidence.",
+      "subcases": [
+        "0.06/01",
+        "0.06/02"
+      ]
+    },
+    {
+      "id": "0.07",
+      "title": "Board compatibility",
+      "sourceLine": 225,
+      "priority": "Critical",
+      "component": "Integration and baseline",
+      "description": "[ ] 0.07 · Board compatibility (Adapt) — Open one customer with two package enquiries and separate deadlines. Editing either must leave the other intact.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "sale.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and provider administrators",
+      "blocker": "Separate opportunities and tasks pass through the local workspace. The optional board and live integration remain open.",
+      "next": "Separate opportunities and tasks pass through the local workspace. The optional board and live integration remain open.",
+      "subcases": [
+        "0.07/01",
+        "0.07/02"
+      ]
+    },
+    {
+      "id": "0.08",
+      "title": "Website contract",
+      "sourceLine": 229,
+      "priority": "Critical",
+      "component": "Integration and baseline",
+      "description": "[ ] 0.08 · Website contract (Verify) — Agree sample events for registration, checkout, payment, refund and activation. Confirm stable order, account and product identifiers.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and provider administrators",
+      "blocker": "The fixture event contract is in ARCHITECTURE.md. The authoritative OET and Fawaterak contracts are pending.",
+      "next": "The fixture event contract is in ARCHITECTURE.md. The authoritative OET and Fawaterak contracts are pending.",
+      "subcases": [
+        "0.08/01",
+        "0.08/02"
+      ]
+    },
+    {
+      "id": "0.09",
+      "title": "AI and catalogue access",
+      "sourceLine": 233,
+      "priority": "Critical",
+      "component": "Integration and baseline",
+      "description": "[ ] 0.09 · AI and catalogue access (Verify) — Read an approved, dated offer and an expired one. Confirm which services may process redacted text and audio and their budget limits.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and provider administrators",
+      "blocker": "",
+      "next": "Establish the pinned runtime or approved sandbox and record the acceptance evidence.",
+      "subcases": [
+        "0.09/01",
+        "0.09/02"
+      ]
+    },
+    {
+      "id": "0.10",
+      "title": "First complete demo",
+      "sourceLine": 237,
+      "priority": "Critical",
+      "component": "Integration and baseline",
+      "description": "[ ] 0.10 · First complete demo (Build) — Show one mock enquiry, draft, human reply, tracked link, verified test payment and cancelled reminder. Confirm one order and one sale.",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md",
+        "evidence/demo-desktop.png",
+        "evidence/demo-mobile-ar.png"
+      ],
+      "evidence": [
+        "browser.spec.ts",
+        "sale.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and provider administrators",
+      "blocker": "Live Chatwoot and merchant provider verification remain open.",
+      "next": "Live Chatwoot and merchant provider verification remain open.",
+      "subcases": [
+        "0.10/01",
+        "0.10/02"
+      ]
+    },
+    {
+      "id": "1.01",
+      "title": "WhatsApp team inbox",
+      "sourceLine": 244,
+      "priority": "High",
+      "component": "Inbox and customers",
+      "description": "[ ] 1.01 · WhatsApp team inbox (Reuse) — Two named staff see the correct shared queue via the official Cloud API. Replayed inbound events produce a single message.",
+      "status": "BLOCKED BY EXTERNAL DEPENDENCY",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [
+        "Pinned Chatwoot runtime and approved channel"
+      ],
+      "responsible": "Engineering and channel operations",
+      "blocker": "Pinned Chatwoot runtime and approved channel",
+      "next": "Verify team replies in a real dedicated test inbox.",
+      "subcases": [
+        "1.01/01",
+        "1.01/02"
+      ]
+    },
+    {
+      "id": "1.02",
+      "title": "Other sales channels",
+      "sourceLine": 248,
+      "priority": "High",
+      "component": "Inbox and customers",
+      "description": "[ ] 1.02 · Other sales channels (Reuse) — Receive and answer one real test thread each on Instagram, Messenger, website chat, email and Telegram. Keep the original channel visible.",
+      "status": "BLOCKED BY ACCESS OR PERMISSION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [
+        "Approved Instagram, Messenger, web chat, email and Telegram test assets"
+      ],
+      "responsible": "Engineering and channel operations",
+      "blocker": "Approved Instagram, Messenger, web chat, email and Telegram test assets",
+      "next": "Run and record one complete exchange on each channel.",
+      "subcases": [
+        "1.02/01",
+        "1.02/02"
+      ]
+    },
+    {
+      "id": "1.03",
+      "title": "Assignment and workload",
+      "sourceLine": 252,
+      "priority": "High",
+      "component": "Inbox and customers",
+      "description": "[ ] 1.03 · Assignment and workload (Adapt) — Assign by availability, language, team and open workload. With everyone away, place the chat in a visible queue and alert a supervisor.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and channel operations",
+      "blocker": "",
+      "next": "Implement the remaining inbox behavior and verify it with the relevant workspace roles and channel.",
+      "subcases": [
+        "1.03/01",
+        "1.03/02"
+      ]
+    },
+    {
+      "id": "1.04",
+      "title": "Handover and notes",
+      "sourceLine": 256,
+      "priority": "High",
+      "component": "Inbox and customers",
+      "description": "[ ] 1.04 · Handover and notes (Reuse) — Transfer ownership with a private note and mention. The new owner sees context, the customer sees neither internal item.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "sale.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and channel operations",
+      "blocker": "Assignment and private notes are available as separate fixture actions. Mentions and live note delivery still need evidence.",
+      "next": "Assignment and private notes are available as separate fixture actions. Mentions and live note delivery still need evidence.",
+      "subcases": [
+        "1.04/01",
+        "1.04/02"
+      ]
+    },
+    {
+      "id": "1.05",
+      "title": "Safe simultaneous replies",
+      "sourceLine": 260,
+      "priority": "High",
+      "component": "Inbox and customers",
+      "description": "[ ] 1.05 · Safe simultaneous replies (Adapt) — Show who is replying. When a phone or staff reply arrives, warn the second sender and retain the unsent draft.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and channel operations",
+      "blocker": "",
+      "next": "Implement the remaining inbox behavior and verify it with the relevant workspace roles and channel.",
+      "subcases": [
+        "1.05/01",
+        "1.05/02"
+      ]
+    },
+    {
+      "id": "1.06",
+      "title": "Customer history",
+      "sourceLine": 264,
+      "priority": "High",
+      "component": "Inbox and customers",
+      "description": "[ ] 1.06 · Customer history (Reuse) — Show the permitted timeline, account link, profession, country, language, interests, labels and contact details beside the conversation.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and channel operations",
+      "blocker": "",
+      "next": "Implement the remaining inbox behavior and verify it with the relevant workspace roles and channel.",
+      "subcases": [
+        "1.06/01"
+      ]
+    },
+    {
+      "id": "1.07",
+      "title": "Find and filter",
+      "sourceLine": 268,
+      "priority": "High",
+      "component": "Inbox and customers",
+      "description": "[ ] 1.07 · Find and filter (Reuse) — Search by name, phone or verified email. Save views by owner, channel, status, course and pending reply. Check restricted results.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and channel operations",
+      "blocker": "",
+      "next": "Implement the remaining inbox behavior and verify it with the relevant workspace roles and channel.",
+      "subcases": [
+        "1.07/01",
+        "1.07/02",
+        "1.07/03"
+      ]
+    },
+    {
+      "id": "1.08",
+      "title": "Fast replies and hours",
+      "sourceLine": 272,
+      "priority": "High",
+      "component": "Inbox and customers",
+      "description": "[ ] 1.08 · Fast replies and hours (Reuse) — Insert an approved Arabic or English saved reply, attach a file, and trigger an out-of-hours acknowledgement without counting it as human.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "saved-replies.spec.ts",
+        "attachments.spec.ts",
+        "browser.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and channel operations",
+      "blocker": "An owner can approve or archive English and Arabic snippets, and staff can insert them into a draft and attach a private file. Channel acknowledgement, working hours and provider template approval remain open.",
+      "next": "An owner can approve or archive English and Arabic snippets, and staff can insert them into a draft and attach a private file. Channel acknowledgement, working hours and provider template approval remain open.",
+      "subcases": [
+        "1.08/01"
+      ]
+    },
+    {
+      "id": "1.09",
+      "title": "Permissions and audit",
+      "sourceLine": 276,
+      "priority": "High",
+      "component": "Inbox and customers",
+      "description": "[ ] 1.09 · Permissions and audit (Build) — Exercise each role against UI, API and files. Block unauthorised reads and exports. Log sensitive reads, changes, senders and denied actions.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "sale.spec.ts",
+        "attachments.spec.ts",
+        "reporting.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and channel operations",
+      "blocker": "Scoped files, private notes, agent assignment, masked export and workspace reporting boundaries have local evidence. Team scope, denial audit and operator support grants remain open.",
+      "next": "Scoped files, private notes, agent assignment, masked export and workspace reporting boundaries have local evidence. Team scope, denial audit and operator support grants remain open.",
+      "subcases": [
+        "1.09/01",
+        "1.09/02",
+        "1.09/03"
+      ]
+    },
+    {
+      "id": "1.10",
+      "title": "Simple navigation",
+      "sourceLine": 280,
+      "priority": "High",
+      "component": "Inbox and customers",
+      "description": "[ ] 1.10 · Simple navigation (Adapt) — Show Today, Inbox and Customers. Open a task directly in the chat. Return without losing the draft, position or selected customer.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md",
+        "evidence/demo-mobile-ar.png"
+      ],
+      "evidence": [
+        "browser.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and channel operations",
+      "blocker": "Exact return scroll restoration and full accessibility review are open.",
+      "next": "Exact return scroll restoration and full accessibility review are open.",
+      "subcases": [
+        "1.10/01",
+        "1.10/02",
+        "1.10/03"
+      ]
+    },
+    {
+      "id": "2.01",
+      "title": "Registration matching",
+      "sourceLine": 287,
+      "priority": "High",
+      "component": "Commerce",
+      "description": "[ ] 2.01 · Registration matching (Build) — Link a verified account by secure sign-in or confirmed identifier. Two people sharing a number must trigger a choice without leaking details.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and merchant technical owners",
+      "blocker": "",
+      "next": "Exercise the authoritative merchant flow and verify the order ledger and attribution.",
+      "subcases": [
+        "2.01/01",
+        "2.01/02"
+      ]
+    },
+    {
+      "id": "2.02",
+      "title": "Course and offer lookup",
+      "sourceLine": 291,
+      "priority": "High",
+      "component": "Commerce",
+      "description": "[ ] 2.02 · Course and offer lookup (Build) — Fetch current package, eligibility, region, currency, discount, expiry and inclusions from OET. Stale data blocks automatic quotes.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and merchant technical owners",
+      "blocker": "",
+      "next": "Exercise the authoritative merchant flow and verify the order ledger and attribution.",
+      "subcases": [
+        "2.02/01",
+        "2.02/02"
+      ]
+    },
+    {
+      "id": "2.03",
+      "title": "Separate opportunities",
+      "sourceLine": 295,
+      "priority": "High",
+      "component": "Commerce",
+      "description": "[ ] 2.03 · Separate opportunities (Adapt) — Move two opportunities for one student independently through New, Interested, Offer sent, Awaiting payment, Paid, Active or Lost.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "sale.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and merchant technical owners",
+      "blocker": "Configurable stages and OET parity remain open.",
+      "next": "Configurable stages and OET parity remain open.",
+      "subcases": [
+        "2.03/01"
+      ]
+    },
+    {
+      "id": "2.04",
+      "title": "Tracked checkout",
+      "sourceLine": 299,
+      "priority": "High",
+      "component": "Commerce",
+      "description": "[ ] 2.04 · Tracked checkout (Build) — Send the correct OET checkout link with an opaque referral ID. Preserve the originating campaign, opportunity and staff owner.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "sale.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and merchant technical owners",
+      "blocker": "Campaign touches and the authoritative OET checkout API remain open.",
+      "next": "Campaign touches and the authoritative OET checkout API remain open.",
+      "subcases": [
+        "2.04/01",
+        "2.04/02"
+      ]
+    },
+    {
+      "id": "2.05",
+      "title": "Payment confirmation",
+      "sourceLine": 303,
+      "priority": "High",
+      "component": "Commerce",
+      "description": "[ ] 2.05 · Payment confirmation (Build) — Accept only a trusted OET payment event. A screenshot, browser return, duplicate notification or chat message cannot mark a sale paid.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "sale.spec.ts",
+        "browser.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and merchant technical owners",
+      "blocker": "Evidence covers the sandbox adapter only. The OET platform must verify authority and production signature.",
+      "next": "Evidence covers the sandbox adapter only. The OET platform must verify authority and production signature.",
+      "subcases": [
+        "2.05/01",
+        "2.05/02"
+      ]
+    },
+    {
+      "id": "2.06",
+      "title": "Access confirmation",
+      "sourceLine": 307,
+      "priority": "High",
+      "component": "Commerce",
+      "description": "[ ] 2.06 · Access confirmation (Build) — Show Paid separately from Active. Raise an assigned alert if access is delayed. Confirm when the platform activates the subscription.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "sale.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and merchant technical owners",
+      "blocker": "Assigned delayed-activation alert and authoritative platform activation are open.",
+      "next": "Assigned delayed-activation alert and authoritative platform activation are open.",
+      "subcases": [
+        "2.06/01",
+        "2.06/02",
+        "2.06/03"
+      ]
+    },
+    {
+      "id": "2.07",
+      "title": "Refunds and renewals",
+      "sourceLine": 311,
+      "priority": "High",
+      "component": "Commerce",
+      "description": "[ ] 2.07 · Refunds and renewals (Build) — Reconcile partial and full refunds, renewals and top-ups. Preserve original credit and count each distinct settled order once.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "sale.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and merchant technical owners",
+      "blocker": "Partial refund and deduplication pass. Renewals, top-ups and live reconciliation are open.",
+      "next": "Partial refund and deduplication pass. Renewals, top-ups and live reconciliation are open.",
+      "subcases": [
+        "2.07/01",
+        "2.07/02"
+      ]
+    },
+    {
+      "id": "2.08",
+      "title": "Manual sales",
+      "sourceLine": 315,
+      "priority": "High",
+      "component": "Commerce",
+      "description": "[ ] 2.08 · Manual sales (Build) — Record a verified offline payment with a unique reference and reviewer. A matching online record triggers review before double counting.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and merchant technical owners",
+      "blocker": "",
+      "next": "Exercise the authoritative merchant flow and verify the order ledger and attribution.",
+      "subcases": [
+        "2.08/01",
+        "2.08/02"
+      ]
+    },
+    {
+      "id": "2.09",
+      "title": "Recovery and sync",
+      "sourceLine": 319,
+      "priority": "High",
+      "component": "Commerce",
+      "description": "[ ] 2.09 · Recovery and sync (Build) — Replay duplicates and late events in reverse order. Reconcile daily with OET and surface unmatched records with a repair action.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "sale.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and merchant technical owners",
+      "blocker": "OET polling, repair UI and periodic reconciliation are open.",
+      "next": "OET polling, repair UI and periodic reconciliation are open.",
+      "subcases": [
+        "2.09/01",
+        "2.09/02"
+      ]
+    },
+    {
+      "id": "2.10",
+      "title": "Sales overview",
+      "sourceLine": 323,
+      "priority": "High",
+      "component": "Commerce",
+      "description": "[ ] 2.10 · Sales overview (Adapt) — Filter opportunities by employee, status, course and date. Confirm pipeline value, pending payments and confirmed subscriptions against test orders.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and merchant technical owners",
+      "blocker": "",
+      "next": "Exercise the authoritative merchant flow and verify the order ledger and attribution.",
+      "subcases": [
+        "2.10/01",
+        "2.10/02"
+      ]
+    },
+    {
+      "id": "3.01",
+      "title": "Follow-up scheduling",
+      "sourceLine": 330,
+      "priority": "High",
+      "component": "Tasks and automation",
+      "description": "[ ] 3.01 · Follow-up scheduling (Adapt) — Choose later today, tomorrow or a specific local time. Assign a person, add a note, reschedule or complete without leaving the thread.",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "browser.spec.ts",
+        "sale.spec.ts",
+        "calendar.spec.ts",
+        "postgres.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and pilot owners",
+      "blocker": "Pilot evidence and owner acceptance are pending.",
+      "next": "Pilot evidence and owner acceptance are pending.",
+      "subcases": [
+        "3.01/01",
+        "3.01/02"
+      ]
+    },
+    {
+      "id": "3.02",
+      "title": "Today and overdue",
+      "sourceLine": 334,
+      "priority": "High",
+      "component": "Tasks and automation",
+      "description": "[ ] 3.02 · Today and overdue (Build) — Show new, unanswered, due, overdue and awaiting-payment work. Clicking a count opens the exact filtered list with oldest urgent cases first.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "browser.spec.ts",
+        "postgres.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and pilot owners",
+      "blocker": "Separate new versus unanswered counts and urgency across the full paginated workload remain open.",
+      "next": "Separate new versus unanswered counts and urgency across the full paginated workload remain open.",
+      "subcases": [
+        "3.02/01",
+        "3.02/02"
+      ]
+    },
+    {
+      "id": "3.03",
+      "title": "Escalation rules",
+      "sourceLine": 338,
+      "priority": "High",
+      "component": "Tasks and automation",
+      "description": "[ ] 3.03 · Escalation rules (Build) — Test configured working hours, holidays and time zones. Warn the owner first, then notify the manager and permit reassignment.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and pilot owners",
+      "blocker": "",
+      "next": "Complete the remaining task or outreach controls and verify behavior against policy and delivery state.",
+      "subcases": [
+        "3.03/01",
+        "3.03/02"
+      ]
+    },
+    {
+      "id": "3.04",
+      "title": "Interested customers",
+      "sourceLine": 342,
+      "priority": "High",
+      "component": "Tasks and automation",
+      "description": "[ ] 3.04 · Interested customers (Build) — Preview and schedule an approved follow-up. Pause it on reply, opt-out, sale, closure or manual hold. Record why it stopped.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and pilot owners",
+      "blocker": "",
+      "next": "Complete the remaining task or outreach controls and verify behavior against policy and delivery state.",
+      "subcases": [
+        "3.04/01",
+        "3.04/02",
+        "3.04/03"
+      ]
+    },
+    {
+      "id": "3.05",
+      "title": "Checkout recovery",
+      "sourceLine": 346,
+      "priority": "High",
+      "component": "Tasks and automation",
+      "description": "[ ] 3.05 · Checkout recovery (Build) — A stale checkout triggers one eligible reminder. Recheck payment immediately before sending and suppress it if finance data is unavailable.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and pilot owners",
+      "blocker": "",
+      "next": "Complete the remaining task or outreach controls and verify behavior against policy and delivery state.",
+      "subcases": [
+        "3.05/01",
+        "3.05/02"
+      ]
+    },
+    {
+      "id": "3.06",
+      "title": "Consent and limits",
+      "sourceLine": 350,
+      "priority": "High",
+      "component": "Tasks and automation",
+      "description": "[ ] 3.06 · Consent and limits (Build) — Record consent source, scope and time. Test English and Arabic stop requests, quiet hours, frequency caps and immediate suppression.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "consent.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and pilot owners",
+      "blocker": "Purpose-specific opt-in and opt-out record source and verified time with precedence for opt-out. Inbound stop detection, quiet hours, frequency caps and live send enforcement remain open.",
+      "next": "Purpose-specific opt-in and opt-out record source and verified time with precedence for opt-out. Inbound stop detection, quiet hours, frequency caps and live send enforcement remain open.",
+      "subcases": [
+        "3.06/01",
+        "3.06/02"
+      ]
+    },
+    {
+      "id": "3.07",
+      "title": "WhatsApp rules",
+      "sourceLine": 354,
+      "priority": "High",
+      "component": "Tasks and automation",
+      "description": "[ ] 3.07 · WhatsApp rules (Adapt) — Test both sides of the 24-hour window. Require approved templates outside it. If unavailable, create an internal task and explain why.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and pilot owners",
+      "blocker": "",
+      "next": "Complete the remaining task or outreach controls and verify behavior against policy and delivery state.",
+      "subcases": [
+        "3.07/01",
+        "3.07/02",
+        "3.07/03"
+      ]
+    },
+    {
+      "id": "3.08",
+      "title": "Delivery failures",
+      "sourceLine": 358,
+      "priority": "High",
+      "component": "Tasks and automation",
+      "description": "[ ] 3.08 · Delivery failures (Adapt) — Display sent, delivered, read where supported, and failed. Avoid repeat sends on uncertain delivery. Offer a safe manual resolution.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "chatwoot.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering and pilot owners",
+      "blocker": "Local receipt intake verifies authenticated status and replay deduplication. Customer-facing status, channel failures and safe delivery recovery need live evidence.",
+      "next": "Local receipt intake verifies authenticated status and replay deduplication. Customer-facing status, channel failures and safe delivery recovery need live evidence.",
+      "subcases": [
+        "3.08/01",
+        "3.08/02",
+        "3.08/03"
+      ]
+    },
+    {
+      "id": "3.09",
+      "title": "Customer satisfaction",
+      "sourceLine": 362,
+      "priority": "High",
+      "component": "Tasks and automation",
+      "description": "[ ] 3.09 · Customer satisfaction (Reuse) — Send one eligible survey after resolution in the customer’s language. Link the response to the correct thread and flag low ratings.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and pilot owners",
+      "blocker": "",
+      "next": "Complete the remaining task or outreach controls and verify behavior against policy and delivery state.",
+      "subcases": [
+        "3.09/01",
+        "3.09/02"
+      ]
+    },
+    {
+      "id": "3.10",
+      "title": "Manager controls",
+      "sourceLine": 366,
+      "priority": "High",
+      "component": "Tasks and automation",
+      "description": "[ ] 3.10 · Manager controls (Build) — Demonstrate pause by workflow, channel or all outreach, a preview with sample recipients and a send history. Manual replies still work.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and pilot owners",
+      "blocker": "",
+      "next": "Complete the remaining task or outreach controls and verify behavior against policy and delivery state.",
+      "subcases": [
+        "3.10/01",
+        "3.10/02"
+      ]
+    },
+    {
+      "id": "4.01",
+      "title": "Grounded reply drafts",
+      "sourceLine": 373,
+      "priority": "Normal",
+      "component": "AI and review",
+      "description": "[ ] 4.01 · Grounded reply drafts (Build) — Draft in English or Egyptian Arabic using approved OET sources. Show the source and date. Staff can edit, send or discard.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering, data owner and bilingual QA",
+      "blocker": "",
+      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "subcases": [
+        "4.01/01",
+        "4.01/02",
+        "4.01/03"
+      ]
+    },
+    {
+      "id": "4.02",
+      "title": "Accurate pricing",
+      "sourceLine": 377,
+      "priority": "Normal",
+      "component": "AI and review",
+      "description": "[ ] 4.02 · Accurate pricing (Build) — Test region, offer expiry, Tutor Book eligibility and package inclusions. Use the website quote for figures. Ask for help on conflicts.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering, data owner and bilingual QA",
+      "blocker": "",
+      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "subcases": [
+        "4.02/01",
+        "4.02/02",
+        "4.02/03"
+      ]
+    },
+    {
+      "id": "4.03",
+      "title": "Voice transcription",
+      "sourceLine": 381,
+      "priority": "Normal",
+      "component": "AI and review",
+      "description": "[ ] 4.03 · Voice transcription (Adapt) — Transcribe Arabic, English and mixed voice notes from both sides. Show the original audio, speaker and editable transcript.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering, data owner and bilingual QA",
+      "blocker": "",
+      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "subcases": [
+        "4.03/01",
+        "4.03/02"
+      ]
+    },
+    {
+      "id": "4.04",
+      "title": "Voice quality review",
+      "sourceLine": 385,
+      "priority": "Normal",
+      "component": "AI and review",
+      "description": "[ ] 4.04 · Voice quality review (Build) — Apply the same checks to staff voice and text. Flag unclear names or numbers for listening. Never penalise ambiguous transcription.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering, data owner and bilingual QA",
+      "blocker": "",
+      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "subcases": [
+        "4.04/01",
+        "4.04/02",
+        "4.04/03"
+      ]
+    },
+    {
+      "id": "4.05",
+      "title": "Factual checks",
+      "sourceLine": 389,
+      "priority": "Normal",
+      "component": "AI and review",
+      "description": "[ ] 4.05 · Factual checks (Build) — Compare sent claims to the offer valid at send time. Flag wrong prices, omitted conditions and promises absent from the approved catalogue.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering, data owner and bilingual QA",
+      "blocker": "",
+      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "subcases": [
+        "4.05/01",
+        "4.05/02"
+      ]
+    },
+    {
+      "id": "4.06",
+      "title": "Review queue",
+      "sourceLine": 393,
+      "priority": "Normal",
+      "component": "AI and review",
+      "description": "[ ] 4.06 · Review queue (Build) — Show the customer question, exact disputed reply, source, proposed correction and reason. Jump to the original message or audio.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering, data owner and bilingual QA",
+      "blocker": "",
+      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "subcases": [
+        "4.06/01",
+        "4.06/02"
+      ]
+    },
+    {
+      "id": "4.07",
+      "title": "Manager decision",
+      "sourceLine": 397,
+      "priority": "Normal",
+      "component": "AI and review",
+      "description": "[ ] 4.07 · Manager decision (Build) — Accept, amend, dismiss or reopen a finding with a reason. Preserve history. Never auto-send corrections or count unapproved penalties.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering, data owner and bilingual QA",
+      "blocker": "",
+      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "subcases": [
+        "4.07/01",
+        "4.07/02",
+        "4.07/03"
+      ]
+    },
+    {
+      "id": "4.08",
+      "title": "Lead prioritisation",
+      "sourceLine": 401,
+      "priority": "Normal",
+      "component": "AI and review",
+      "description": "[ ] 4.08 · Lead prioritisation (Build) — Rank by stated interest, checkout activity and recency. Show reasons and allow override. Keep every unanswered lead visible regardless of score.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering, data owner and bilingual QA",
+      "blocker": "",
+      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "subcases": [
+        "4.08/01",
+        "4.08/02",
+        "4.08/03"
+      ]
+    },
+    {
+      "id": "4.09",
+      "title": "AI failure handling",
+      "sourceLine": 405,
+      "priority": "Normal",
+      "component": "AI and review",
+      "description": "[ ] 4.09 · AI failure handling (Build) — Simulate timeout, stale catalogue, exhausted budget and an instruction hidden in a chat. Manual replies continue and no unverified action runs.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering, data owner and bilingual QA",
+      "blocker": "",
+      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "subcases": [
+        "4.09/01",
+        "4.09/02"
+      ]
+    },
+    {
+      "id": "4.10",
+      "title": "Quality calibration",
+      "sourceLine": 409,
+      "priority": "Normal",
+      "component": "AI and review",
+      "description": "[ ] 4.10 · Quality calibration (Build) — Compare with bilingual human labels before launch. Record false flags and missed errors by language, medium and category after every model change.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering, data owner and bilingual QA",
+      "blocker": "",
+      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "subcases": [
+        "4.10/01",
+        "4.10/02"
+      ]
+    },
+    {
+      "id": "5.01",
+      "title": "Manager overview",
+      "sourceLine": 416,
+      "priority": "High",
+      "component": "Reporting and release",
+      "description": "[ ] 5.01 · Manager overview (Adapt) — Show daily and weekly volumes, pending replies, overdue work, follow-ups, quality and payment counts. Drill into supporting records.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "reporting.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering, operations and independent QA",
+      "blocker": "Daily/weekly workspace reporting covers activity, current unanswered and overdue counts, first replies and settled sales. Quality, satisfaction and source drill-down remain open.",
+      "next": "Daily/weekly workspace reporting covers activity, current unanswered and overdue counts, first replies and settled sales. Quality, satisfaction and source drill-down remain open.",
+      "subcases": [
+        "5.01/01",
+        "5.01/02"
+      ]
+    },
+    {
+      "id": "5.02",
+      "title": "Team performance",
+      "sourceLine": 420,
+      "priority": "High",
+      "component": "Reporting and release",
+      "description": "[ ] 5.02 · Team performance (Adapt) — Compare employees by date, team and channel. Verify first human response, unanswered count, reviewed quality and satisfaction with test chats.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "reporting.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering, operations and independent QA",
+      "blocker": "Manual first-response timing excludes private notes and unproven authors. Team-level filters, business-hours response timing, quality and satisfaction remain open.",
+      "next": "Manual first-response timing excludes private notes and unproven authors. Team-level filters, business-hours response timing, quality and satisfaction remain open.",
+      "subcases": [
+        "5.02/01",
+        "5.02/02"
+      ]
+    },
+    {
+      "id": "5.03",
+      "title": "Conversion and revenue",
+      "sourceLine": 424,
+      "priority": "High",
+      "component": "Reporting and release",
+      "description": "[ ] 5.03 · Conversion and revenue (Build) — Verify per-agent sales, conversion and net receipts after a transfer, refund and repeat order. Team totals must reconcile to finance.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "reporting.spec.ts",
+        "sale.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering, operations and independent QA",
+      "blocker": "Distinct 30-day opportunity conversion, maturity, net confirmed receipts and frozen credit pass local fixtures. Eligibility, FX and authoritative finance reconciliation remain open.",
+      "next": "Distinct 30-day opportunity conversion, maturity, net confirmed receipts and frozen credit pass local fixtures. Eligibility, FX and authoritative finance reconciliation remain open.",
+      "subcases": [
+        "5.03/01",
+        "5.03/02"
+      ]
+    },
+    {
+      "id": "5.04",
+      "title": "Ad attribution",
+      "sourceLine": 428,
+      "priority": "High",
+      "component": "Reporting and release",
+      "description": "[ ] 5.04 · Ad attribution (Build) — Check Facebook, Instagram, TikTok, direct, organic and unknown journeys. Preserve campaign IDs and distinguish inferred from confirmed links.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering, operations and independent QA",
+      "blocker": "",
+      "next": "Complete the report or release evidence and check the result against its source.",
+      "subcases": [
+        "5.04/01",
+        "5.04/02"
+      ]
+    },
+    {
+      "id": "5.05",
+      "title": "Spend and ROAS",
+      "sourceLine": 432,
+      "priority": "High",
+      "component": "Reporting and release",
+      "description": "[ ] 5.05 · Spend and ROAS (Build) — Import spend by campaign, date and currency. Reimport the same file without duplicates. Missing or zero spend shows an unavailable ratio.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering, operations and independent QA",
+      "blocker": "",
+      "next": "Complete the report or release evidence and check the result against its source.",
+      "subcases": [
+        "5.05/01",
+        "5.05/02",
+        "5.05/03"
+      ]
+    },
+    {
+      "id": "5.06",
+      "title": "Lost sales",
+      "sourceLine": 436,
+      "priority": "High",
+      "component": "Reporting and release",
+      "description": "[ ] 5.06 · Lost sales (Build) — Select a reason in one tap. Compare reasons by course and source, allow reopening and link a recovered sale to the original opportunity.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "losses.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering, operations and independent QA",
+      "blocker": "Scoped lost reasons and reopen are supported, and a subsequent verified payment links a recovered sale to the same opportunity. Course and source comparison remain open.",
+      "next": "Scoped lost reasons and reopen are supported, and a subsequent verified payment links a recovered sale to the same opportunity. Course and source comparison remain open.",
+      "subcases": [
+        "5.06/01",
+        "5.06/02"
+      ]
+    },
+    {
+      "id": "5.07",
+      "title": "Reports and exports",
+      "sourceLine": 440,
+      "priority": "High",
+      "component": "Reporting and release",
+      "description": "[ ] 5.07 · Reports and exports (Adapt) — Filter, compare periods and export permitted customer, sales and employee data. Check masked fields, expiry and an audit entry for each download.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "sale.spec.ts"
+      ],
+      "dependencies": [],
+      "responsible": "Engineering, operations and independent QA",
+      "blocker": "Sales export is isolated and contains no buyer data. Customer and employee exports, filters and expiry are open.",
+      "next": "Sales export is isolated and contains no buyer data. Customer and employee exports, filters and expiry are open.",
+      "subcases": [
+        "5.07/01",
+        "5.07/02"
+      ]
+    },
+    {
+      "id": "5.08",
+      "title": "Usability test",
+      "sourceLine": 444,
+      "priority": "High",
+      "component": "Reporting and release",
+      "description": "[ ] 5.08 · Usability test (Build) — Five first-time users each complete the five tasks on page 2 without coaching. Repeat failed tasks on phone and desktop after fixes.",
+      "status": "BLOCKED BY EXTERNAL DEPENDENCY",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [
+        "Five eligible participants and private pilot sessions"
+      ],
+      "responsible": "Engineering, operations and independent QA",
+      "blocker": "Five eligible participants and private pilot sessions",
+      "next": "Run and record the five-person rehearsal and retests.",
+      "subcases": [
+        "5.08/01",
+        "5.08/02"
+      ]
+    },
+    {
+      "id": "5.09",
+      "title": "Operational readiness",
+      "sourceLine": 448,
+      "priority": "High",
+      "component": "Reporting and release",
+      "description": "[ ] 5.09 · Operational readiness (Build) — Test a dropped webhook, provider outage, backlog alert, restore and rollback. Verify no lost messages, duplicate sales or duplicate reminders.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering, operations and independent QA",
+      "blocker": "",
+      "next": "Complete the report or release evidence and check the result against its source.",
+      "subcases": [
+        "5.09/01",
+        "5.09/02"
+      ]
+    },
+    {
+      "id": "5.10",
+      "title": "Final acceptance",
+      "sourceLine": 452,
+      "priority": "High",
+      "component": "Reporting and release",
+      "description": "[ ] 5.10 · Final acceptance (Verify) — Obtain evidence for every row, owner sign-off, training, cost limits, credentials handover and a release checklist. Open blockers stay visible.",
+      "status": "BLOCKED BY USER DECISION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [
+        "Owner approval after independent QA and open acceptance"
+      ],
+      "responsible": "Engineering, operations and independent QA",
+      "blocker": "Owner approval after independent QA and open acceptance",
+      "next": "Reconcile the ledger and obtain a separate version-specific release decision.",
+      "subcases": [
+        "5.10/01",
+        "5.10/02"
+      ]
+    },
+    {
+      "id": "B.001",
+      "title": "Brief, line 1",
+      "sourceLine": 1,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "You are the lead engineer responsible for implementing, testing and documenting this product in the current authorised workspace. Start building now. This message is the complete project brief. It includes the delivery contract, repository links, operating rules and all 80 acceptance cases. No previous chat, PDF or other attachment is required.\nDeliver one product that businesses can subscribe to, configure without a developer and use every day to turn conversations into verified sales. A nontechnical employee should be able to answer, quote, send checkout, schedule follow-up and confirm payment without leaving the conversation. Managers need evidence of response quality, sales, customer satisfaction and marketing return. The SaaS operator needs to onboard, bill, monitor and support independent businesses without reading their private messages by default.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.001/01",
+        "B.001/02",
+        "B.001/03",
+        "B.001/04",
+        "B.001/05",
+        "B.001/06",
+        "B.001/07",
+        "B.001/08",
+        "B.001/09"
+      ]
+    },
+    {
+      "id": "B.004",
+      "title": "Brief, line 4",
+      "sourceLine": 4,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "OET with Dr. Hesham is the first tenant. A retail shop is the second reference tenant. Use the same deployed code for both. Never hard-code education-specific assumptions, company names, currencies, payment gateways, price lists, country, language or workflows in the shared core. Keep examples and sample prices explicitly synthetic. Support a third blank workspace without any sample data.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.004/01",
+        "B.004/02",
+        "B.004/03",
+        "B.004/04",
+        "B.004/05",
+        "B.004/06",
+        "B.004/07"
+      ]
+    },
+    {
+      "id": "B.006",
+      "title": "Brief, line 6",
+      "sourceLine": 6,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "In order of precedence, preserve tenant isolation and truthful payment and message state, deliver every specified business outcome, make frequent actions effortless, then minimise maintenance and engineering time. Reuse verified open-source components wherever they save work. When a needed behaviour is missing or behind a commercial feature, implement the behaviour independently from this specification. No feature may silently disappear to meet a milestone.\nRead repository instructions and inspect the working tree, available runtimes, deployment conventions and existing tests. Respect uncommitted work. Do not repurpose an unrelated production project. Use the selected product repository or a new isolated directory if the workspace is empty. Use a local branch if appropriate.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.006/01",
+        "B.006/02",
+        "B.006/03",
+        "B.006/04",
+        "B.006/05",
+        "B.006/06",
+        "B.006/07",
+        "B.006/08",
+        "B.006/09"
+      ]
+    },
+    {
+      "id": "B.009",
+      "title": "Brief, line 9",
+      "sourceLine": 9,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Save the brief and extract the 80 acceptance IDs below into a machine-readable requirements manifest and generated human checklist. Add linked subcases for every clause, channel, role, language, failure path and cross-cutting requirement in this prompt. Preserve the original text and stable IDs. Treat the prose above the cases as binding too. Record affected components, dependencies, owner, status, test identifiers, build, evidence, reviewer and blockers. Add a CI test for missing, duplicate, empty or silently waived IDs. Keep open product work visible without making the first development build impossible.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.009/01",
+        "B.009/02",
+        "B.009/03",
+        "B.009/04",
+        "B.009/05",
+        "B.009/06",
+        "B.009/07"
+      ]
+    },
+    {
+      "id": "B.011",
+      "title": "Brief, line 11",
+      "sourceLine": 11,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Inspect the upstream projects below. Produce a short reuse decision and start implementation in this same session. Give an initial progress note with the first working milestone. Never spend the whole session planning, making static mockups or generating placeholder routes.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.011/01",
+        "B.011/02",
+        "B.011/03",
+        "B.011/04"
+      ]
+    },
+    {
+      "id": "B.013",
+      "title": "Brief, line 13",
+      "sourceLine": 13,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Get a repeatable local build running. Make a first thin, working path from signup through a recorded sale. Use two isolated workspaces, persistent data, staff login, one real local Chatwoot Community conversation through a local test inbox, a second opportunity, a checked quote, an editable reply, a sandbox checkout, a verified test payment event, cancellation of the correct reminder and one credited sale. If an upstream service is temporarily unavailable, exercise a deterministic adapter fixture and continue wiring the real integration. Keep the corresponding live test open.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.013/01",
+        "B.013/02",
+        "B.013/03",
+        "B.013/04",
+        "B.013/05"
+      ]
+    },
+    {
+      "id": "B.015",
+      "title": "Brief, line 15",
+      "sourceLine": 15,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Run tests, demonstrate what actually works, then continue through the remaining phases in dependency order. Do not stop at the first demo, a plan, scaffolding, the first green test, or an MVP. If you hit a session limit, leave an exact resume command, current branch, last passing build, open IDs, failures and next executable task in docs/STATUS.md. On resume, inspect state and continue. Never claim work will run unattended unless a real job is running.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.015/01",
+        "B.015/02",
+        "B.015/03",
+        "B.015/04",
+        "B.015/05"
+      ]
+    },
+    {
+      "id": "B.017",
+      "title": "Brief, line 17",
+      "sourceLine": 17,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Make routine reversible decisions yourself. Use test numbers, fake recipients, synthetic content, sandbox billing and local-only services by default. Keep secrets out of chat, source control, logs and screenshots. Provide .env.example and instructions for a secret manager. No real customer sends, paid purchases, live-number migrations, production writes, public deployments, irreversible changes or external account submissions without specific authorisation. When a provider decision, credential or approval is missing, list the exact action, official URL, minimum permissions, affected IDs, interim workflow and test needed. Continue every unblocked task. Never ask the owner to perform ordinary engineering work.\nVerify upstream availability, release notes, applicable licences, API compatibility, supported runtime and maintenance status at execution time. Prefer a maintained stable release. Pin the tested tag, commit SHA, package lock and container digest. Use read-only upstream references and isolated integration tests. Maintain docs/REUSE.md, dependency inventory, SBOM and THIRD_PARTY_NOTICES with source paths, attribution, revisions, modifications, licence, compatibility results, reason, upgrade strategy and fallback. Preserve required notices. Check transitive dependencies, fonts, images, model weights and brand rights separately. No blind merging or wholesale duplication of applications.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.017/01",
+        "B.017/02",
+        "B.017/03",
+        "B.017/04",
+        "B.017/05",
+        "B.017/06",
+        "B.017/07",
+        "B.017/08",
+        "B.017/09",
+        "B.017/10",
+        "B.017/11",
+        "B.017/12",
+        "B.017/13",
+        "B.017/14",
+        "B.017/15",
+        "B.017/16"
+      ]
+    },
+    {
+      "id": "B.020",
+      "title": "Brief, line 20",
+      "sourceLine": 20,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Chatwoot Community — https://github.com/chatwoot/chatwoot . Primary messaging engine. Start a self-hosted Community build. Inspect public docs, the licence and permitted Community files. Use the Platform API server-side for provisioning and account-scoped application APIs and webhooks for daily work. Verify connectors, attachments, presence, event delivery, templates, reporting and exports against the pinned build. Reuse functions that pass. Avoid a permanent deep fork. Keep any necessary Community patches minimal, documented, tested against upgrades and separate from product logic.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.020/01",
+        "B.020/02",
+        "B.020/03",
+        "B.020/04",
+        "B.020/05",
+        "B.020/06",
+        "B.020/07",
+        "B.020/08",
+        "B.020/09"
+      ]
+    },
+    {
+      "id": "B.022",
+      "title": "Brief, line 22",
+      "sourceLine": 22,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Chatwoot-Kanban — https://github.com/CrisAlva1414/Chatwoot-Kanban . Evaluate permitted board interactions, task handling, reconciliation and webhook patterns. Its single active task per contact cannot be our data model. Each contact can own many simultaneous opportunities, each with multiple independent tasks, owners and deadlines. The SaaS owns this data. If adapting the UI costs more than building a simple accessible board and list, implement those independently. Test a second deal before choosing.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.022/01",
+        "B.022/02",
+        "B.022/03",
+        "B.022/04",
+        "B.022/05",
+        "B.022/06",
+        "B.022/07"
+      ]
+    },
+    {
+      "id": "B.024",
+      "title": "Brief, line 24",
+      "sourceLine": 24,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "WaCRM — https://github.com/ArnasDon/wacrm . Evaluate isolated compatible helpers and patterns for stages, template variables, catalogue-grounded AI drafts, team roles, broadcasts, workflow conditions and delivery tracking. Port only clearly licensed, tested portions that reduce maintenance. Avoid a second CRM, second login, duplicate customer database, competing automation engine, or another WhatsApp sender. Record concrete file-level reuse decisions even if none are compatible.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.024/01",
+        "B.024/02",
+        "B.024/03",
+        "B.024/04",
+        "B.024/05"
+      ]
+    },
+    {
+      "id": "B.026",
+      "title": "Brief, line 26",
+      "sourceLine": 26,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Whisper — https://github.com/openai/whisper . Benchmark multilingual speech against an approved hosted option when available. Compare Egyptian Arabic, English and mixed speech, prices, currency and proper names, latency, privacy and cost. Make inference asynchronous and replaceable. Provide a useful manual path on failure.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.026/01",
+        "B.026/02",
+        "B.026/03",
+        "B.026/04",
+        "B.026/05"
+      ]
+    },
+    {
+      "id": "B.028",
+      "title": "Brief, line 28",
+      "sourceLine": 28,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Community and Enterprise rights differ. Exclude restricted implementations from coding-agent inputs and the distributed build. Never defeat licence checks, copy commercial code or assume a subscription grants resale rights. Independently build branded screens, advanced permissions, audit history, team capacity, escalation timers, AI and other gated behaviours. Confirm the chosen delivery model and attributions before commercial launch. Do not require paid Chatwoot features for product correctness. External approvals, eligibility, messaging policies, hosting and usage costs remain real constraints.\nFollow a suitable existing stack. For a greenfield build, default to a TypeScript monorepo with a responsive React/Next.js web app, a modular server API, a background worker, PostgreSQL, a durable queue backed by Redis, private S3-compatible object storage, and a separate pinned Chatwoot Community service with its supported dependencies. Use a maintained authentication library, standard migrations, shared runtime validation, generated API documentation and browser automation. A single repository and one deployable application plus worker are sufficient for the product layer. Avoid a microservice per feature. Prefer tested upstream capabilities to new infrastructure.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.028/01",
+        "B.028/02",
+        "B.028/03",
+        "B.028/04",
+        "B.028/05",
+        "B.028/06",
+        "B.028/07",
+        "B.028/08",
+        "B.028/09",
+        "B.028/10",
+        "B.028/11",
+        "B.028/12",
+        "B.028/13"
+      ]
+    },
+    {
+      "id": "B.031",
+      "title": "Brief, line 31",
+      "sourceLine": 31,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Provide a documented single local bootstrap command, health checks, seed/reset commands scoped to disposable demo data, tests and a local message sink. Support a low-resource developer mode with explicit fixtures and a separate full-stack integration mode. Do not let fake services or demo credentials activate in production. Validate configuration on startup. No invented endpoint paths or assumed provider payloads. Write contract tests using authoritative docs and verified, sanitised examples.\nOne SaaS workspace per company. Start with one distinct Chatwoot account per workspace. Bind provider and channel identifiers to validated business ownership. Keep provisioning secrets in a privileged worker. Do not expose native administrator credentials, cross-account API keys or the native admin console to customers. Use a separate instance per tenant if shared isolation fails. Keep the branded customer UI independent of vendor UI. No direct writes into vendor tables.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.031/01",
+        "B.031/02",
+        "B.031/03",
+        "B.031/04",
+        "B.031/05",
+        "B.031/06",
+        "B.031/07",
+        "B.031/08",
+        "B.031/09",
+        "B.031/10",
+        "B.031/11",
+        "B.031/12",
+        "B.031/13",
+        "B.031/14"
+      ]
+    },
+    {
+      "id": "B.034",
+      "title": "Brief, line 34",
+      "sourceLine": 34,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Derive active membership from the authenticated server session. Enforce permissions before loading or changing objects. Include workspace ownership in database uniqueness and foreign keys, transactions, background jobs, file paths, indexes, search, WebSockets, caches, scheduled actions, audit logs, embeddings, AI inputs, metrics and exports. Use PostgreSQL row-level security and non-owner runtime roles without bypass rights. Clear pooled connection context. Deny operations with missing context. Explicitly test workers, direct resource links and session switching.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.034/01",
+        "B.034/02",
+        "B.034/03",
+        "B.034/04",
+        "B.034/05",
+        "B.034/06",
+        "B.034/07"
+      ]
+    },
+    {
+      "id": "B.036",
+      "title": "Brief, line 36",
+      "sourceLine": 36,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Agent, manager, workspace owner, finance/read-only and platform operator are distinct roles. Combine team and record scope with action permissions. Agents see authorised work. Managers see their teams. Owners control rules, users, integrations, budgets and exports. Platform operators see health and platform billing by default. Time-limit and audit workspace-approved support access. Provide MFA for privileged users, verified email, reset, session revocation, staff removal and explicit workspace switching.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.036/01",
+        "B.036/02",
+        "B.036/03",
+        "B.036/04",
+        "B.036/05",
+        "B.036/06",
+        "B.036/07",
+        "B.036/08"
+      ]
+    },
+    {
+      "id": "B.038",
+      "title": "Brief, line 38",
+      "sourceLine": 38,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Chatwoot owns conversation messages and transport state. The SaaS owns business settings, opportunities, tasks, sales attribution, consent, QA decisions and subscription usage. The merchant’s verified source owns catalogue facts, payment and fulfilment. Support a built-in catalogue and reviewed manual orders for businesses without a website. Document field ownership and deterministic conflict handling. Never infer that two people are identical from a shared phone number. Provide authorised linking, review and audited unlinking.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.038/01",
+        "B.038/02",
+        "B.038/03",
+        "B.038/04",
+        "B.038/05",
+        "B.038/06",
+        "B.038/07"
+      ]
+    },
+    {
+      "id": "B.040",
+      "title": "Brief, line 40",
+      "sourceLine": 40,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Use signed, scoped integration events where supported. Otherwise use documented provider authentication and server-side verification. Persist before acknowledging, deduplicate by source, workspace and event ID, preserve source time and version, process with bounded retries and a repair queue, and reconcile periodically. Use an outbox and idempotency keys for side effects. Check state again at send time. On uncertain external delivery, reconcile before retrying. Prevent event loops, duplicate charges, duplicate sends and stale events reopening closed workflows.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.040/01",
+        "B.040/02",
+        "B.040/03",
+        "B.040/04",
+        "B.040/05",
+        "B.040/06",
+        "B.040/07"
+      ]
+    },
+    {
+      "id": "B.042",
+      "title": "Brief, line 42",
+      "sourceLine": 42,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Include tenants, memberships, roles, integrations, channels, identities, conversation references, opportunities, tasks, products, quote versions, order events, refunds, fulfilment, reminders, consent, templates, campaign touches, spend, transcripts, evidence, reviews, usage ledger, billing subscriptions, audit records and connector health in the model. Store money as integer minor units with currency. Use UTC instants and tenant-local business calendars with time-zone and daylight-saving tests. Index high-volume tenant queries and paginate timelines.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.042/01",
+        "B.042/02",
+        "B.042/03",
+        "B.042/04"
+      ]
+    },
+    {
+      "id": "B.044",
+      "title": "Brief, line 44",
+      "sourceLine": 44,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Use least privilege, encryption in transit and at rest, credential rotation, private attachments, expiring downloads, upload limits and file checks. Rate-limit access and usage per workspace. Log critical actions with actor, reason, object, timestamp and masked before/after values. Protect audit history from ordinary edits. Support configurable retention, deletion, consent records, data portability, recovery exercises and documented privacy and subprocessor review. Do not store card details.\nDefault to three staff destinations only. Show one obvious next action in each context. Hide complex tools behind optional details. Use concise everyday language. Never expose technical identifiers, raw provider errors, endless settings or developer configuration to ordinary staff.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.044/01",
+        "B.044/02",
+        "B.044/03",
+        "B.044/04",
+        "B.044/05",
+        "B.044/06",
+        "B.044/07",
+        "B.044/08",
+        "B.044/09",
+        "B.044/10",
+        "B.044/11"
+      ]
+    },
+    {
+      "id": "B.047",
+      "title": "Brief, line 47",
+      "sourceLine": 47,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Today answers “Who needs me now?” Order urgent unanswered items and overdue actions first, then due follow-ups and pending payments. Each count opens the exact list. One tap opens a conversation and returning preserves list position, search and draft.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.047/01",
+        "B.047/02",
+        "B.047/03",
+        "B.047/04"
+      ]
+    },
+    {
+      "id": "B.049",
+      "title": "Brief, line 49",
+      "sourceLine": 49,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Inbox answers “What do I say or do next?” Keep conversation, customer, offer, payment, transcript, suggested reply and next action together. On desktop use a list, conversation and narrow context panel. On mobile use a single conversation with a bottom sheet. Make Reply, Add offer and Follow up visible. Make private notes visually and functionally distinct. Show original channel and who is replying. Keep draft text on failure.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.049/01",
+        "B.049/02",
+        "B.049/03",
+        "B.049/04",
+        "B.049/05",
+        "B.049/06",
+        "B.049/07",
+        "B.049/08"
+      ]
+    },
+    {
+      "id": "B.051",
+      "title": "Brief, line 51",
+      "sourceLine": 51,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Customers answers “What has already happened?” Show a permitted, searchable history with contacts, linked accounts, deals, tasks, orders and access. Support lightweight lists and an optional drag-and-drop board with a keyboard and touch alternative.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.051/01",
+        "B.051/02",
+        "B.051/03"
+      ]
+    },
+    {
+      "id": "B.053",
+      "title": "Brief, line 53",
+      "sourceLine": 53,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Managers get a concise exception list, review queue and drill-down reports. Owners get setup, team, rules, usage, billing and integrations. Operators get a separate health and commercial dashboard. Provide an inbox alert for important events and a quiet digest for routine updates. Make every alert actionable.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.053/01",
+        "B.053/02",
+        "B.053/03",
+        "B.053/04",
+        "B.053/05"
+      ]
+    },
+    {
+      "id": "B.055",
+      "title": "Brief, line 55",
+      "sourceLine": 55,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Build English and Arabic from the first screen, with RTL/LTR switching, correct mixed-direction prices and numbers, local dates and currencies, keyboard navigation, screen-reader labels, visible focus, sufficient contrast, large touch areas and text alongside colours. Aim for WCAG 2.2 AA. Test real layouts at 360, 390, 768, 1280 and 1440 pixels, zoom and slow connections. No clipped controls, accidental page scrolling sideways or lost drafts. Provide empty, loading, offline, permission-denied and recoverable error states. Confirm consequential actions and support undo for reversible changes.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.055/01",
+        "B.055/02",
+        "B.055/03",
+        "B.055/04",
+        "B.055/05",
+        "B.055/06"
+      ]
+    },
+    {
+      "id": "B.057",
+      "title": "Brief, line 57",
+      "sourceLine": 57,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Guide a nontechnical owner through business details, connecting a channel or trying the demo, adding a catalogue, inviting teammates and rehearsing a sale. Autosave and resume. Provide a blank template, education and retail. Choose sensible editable defaults. Target a first demo reply in ten minutes excluding outside approvals. Distinguish a scheduled staff reminder from a scheduled customer message.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.057/01",
+        "B.057/02",
+        "B.057/03",
+        "B.057/04",
+        "B.057/05",
+        "B.057/06"
+      ]
+    },
+    {
+      "id": "B.059",
+      "title": "Brief, line 59",
+      "sourceLine": 59,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Validate with five first-time staff after a maximum five-minute introduction. Each must find an overdue conversation, reply, send the correct offer, schedule follow-up and verify payment without coaching. Target 25/25 with zero wrong sends or prices. Record timings, errors, phone and desktop coverage, fix issues and repeat. Automated tests support this gate. Only real user evidence can satisfy it.\nUse one official transport path per channel, with Chatwoot as the central inbox and default sender. Support WhatsApp Cloud API, Instagram, Messenger, web chat, email and Telegram. Keep any missing official connector inside the same inbox, with exactly one sender and message history. Never rely on unofficial WhatsApp Web automation. Configure separate customer-owned assets and authorisations. Start Meta Tech Provider or approved partner onboarding prerequisites early. Follow the current supported Embedded Signup flow and verify each business’s eligibility. Never disconnect the owner’s current number just to test.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.059/01",
+        "B.059/02",
+        "B.059/03",
+        "B.059/04",
+        "B.059/05",
+        "B.059/06",
+        "B.059/07",
+        "B.059/08",
+        "B.059/09",
+        "B.059/10",
+        "B.059/11",
+        "B.059/12",
+        "B.059/13",
+        "B.059/14"
+      ]
+    },
+    {
+      "id": "B.062",
+      "title": "Brief, line 62",
+      "sourceLine": 62,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "For WhatsApp Business app coexistence, handle phone echoes, duplicates, unidentifiable senders, reconnects and revocations. Explain limitations before connection. Where authorised and eligible, implement the official historical contact and one-to-one chat sync even if the standard Chatwoot connector omits it. Verify current limits at implementation. The reference flow allows up to six months of individual chat history and requires timely sync within the 24-hour onboarding window. Do not promise group sync. Keep group work in the phone app where unsupported. Keep imported records out of new enquiry totals, lead alerts, sales attribution, AI penalties and all outbound automations. Record exact limitations and unresolved acceptance tests.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.062/01",
+        "B.062/02",
+        "B.062/03",
+        "B.062/04",
+        "B.062/05",
+        "B.062/06",
+        "B.062/07",
+        "B.062/08",
+        "B.062/09"
+      ]
+    },
+    {
+      "id": "B.064",
+      "title": "Brief, line 64",
+      "sourceLine": 64,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Provide queue ownership, workload balancing, search, saved replies, approved templates, tags, internal notes, attachments, voice playback and recording where supported, agent mentions, routing, transfer, collision warnings, configurable availability, out-of-hours replies, delivery state, CSAT and failed-send recovery. Allow approved segmented broadcasts with consent checks, preview, test recipient, deduplication, scheduling, rate controls, opt-out, delivery/read results where available and emergency pause. Keep outbound automation off until explicitly enabled.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.064/01",
+        "B.064/02",
+        "B.064/03"
+      ]
+    },
+    {
+      "id": "B.066",
+      "title": "Brief, line 66",
+      "sourceLine": 66,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Use one scheduler per action. Default internal warnings after five working minutes and manager escalation after ten, editable per business. Support no-code triggers, conditions, delays, actions, preview, dry run and history. Separate unanswered, interested, offer sent, awaiting payment and abandoned checkout workflows. Default to one eligible reminder per opportunity. Suppress pending sends after opt-out, purchase, reply, closure, manual hold or outdated payment state as applicable. Recheck consent, time window, approved template, quiet hours, frequency limit and order state immediately before sending. Outside WhatsApp’s current customer service window require approved templates. Provide human handover and an internal task when sending is unavailable. Follow every channel’s own rules.\nSupport configurable pipelines with New, Interested, Offer sent, Awaiting payment, Paid, Fulfilled or Active, and Lost. Separate payment from activation. Include lost reasons, reopening and recovered sales. Support signed APIs, revocable scoped credentials, import preview and safe CSV export, outbound webhooks, versioned catalogue import and merchant-owned checkout links. Keep buyer identifiers out of URLs. Use opaque tracking references. Model partial refunds, recurring purchases, manual payments with review, top-ups and delayed fulfilment. Never mark payment from an uploaded receipt, message or browser return alone.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.066/01",
+        "B.066/02",
+        "B.066/03",
+        "B.066/04",
+        "B.066/05",
+        "B.066/06",
+        "B.066/07",
+        "B.066/08",
+        "B.066/09",
+        "B.066/10",
+        "B.066/11",
+        "B.066/12",
+        "B.066/13",
+        "B.066/14",
+        "B.066/15",
+        "B.066/16",
+        "B.066/17",
+        "B.066/18"
+      ]
+    },
+    {
+      "id": "B.069",
+      "title": "Brief, line 69",
+      "sourceLine": 69,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "OET connector: integrate existing registration, profession, enrolment, package eligibility, regional pricing, offers, checkout, Fawaterak payment confirmations, access, renewal and refund events through an authorised API. Test Tutor Book eligibility for enrolled and unenrolled students without hard-coding prices. The OET platform stays authoritative. Retail connector: use a catalogue with stock, items, quantity, delivery and dispatch. Neither connector may depend on the other. If exact site contracts are unavailable, publish an adapter contract and test harness, and keep live verification pending.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.069/01",
+        "B.069/02",
+        "B.069/03",
+        "B.069/04",
+        "B.069/05",
+        "B.069/06"
+      ]
+    },
+    {
+      "id": "B.071",
+      "title": "Brief, line 71",
+      "sourceLine": 71,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Provide daily and weekly manager dashboards, date/team/channel/employee/course/product/campaign filters, comparisons, downloads and evidence links. Expose data freshness, time zone, denominator, currency and exclusions. Use these configurable reporting defaults with documented formulas and fixed test fixtures.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.071/01",
+        "B.071/02",
+        "B.071/03"
+      ]
+    },
+    {
+      "id": "B.073",
+      "title": "Brief, line 73",
+      "sourceLine": 73,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Show mean, median and distribution of first human response from incoming enquiry. Exclude private notes, campaigns, auto-replies and bots. Report open unanswered count, oldest wait, team handover and business-hours measures distinctly. A phone echo without verified staff identity stays unattributed.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.073/01",
+        "B.073/02",
+        "B.073/03",
+        "B.073/04"
+      ]
+    },
+    {
+      "id": "B.075",
+      "title": "Brief, line 75",
+      "sourceLine": 75,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Conversion is distinct eligible opportunities that pay within 30 days divided by eligible opportunities opened in that cohort. Mark young cohorts provisional. Freeze staff sales credit at first valid offer. Audit overrides. Preserve an unassigned category and never double-credit transfers.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.075/01",
+        "B.075/02",
+        "B.075/03",
+        "B.075/04",
+        "B.075/05"
+      ]
+    },
+    {
+      "id": "B.077",
+      "title": "Brief, line 77",
+      "sourceLine": 77,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Net receipts equal distinct settled purchases less confirmed refunds before payment fees. Show renewals, initial orders and top-ups separately. Retain original currency and use dated rates for consolidated totals. Flag missing rates. Reconcile daily.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.077/01",
+        "B.077/02",
+        "B.077/03",
+        "B.077/04",
+        "B.077/05"
+      ]
+    },
+    {
+      "id": "B.079",
+      "title": "Brief, line 79",
+      "sourceLine": 79,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Preserve first touch, last eligible paid touch, link tags, platform referral IDs, click IDs and campaign spend from integrations or validated CSV. Distinguish Facebook, Instagram, TikTok, other campaigns, direct, organic, self-reported and unknown. Default paid attribution window to 30 days. Show ROAS as attributable net sales divided by comparable ad spend. Missing or zero spend means unavailable. Keep platform estimates separate. Track revenue and conversions per staff member and source, and explain lost deals.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.079/01",
+        "B.079/02",
+        "B.079/03",
+        "B.079/04",
+        "B.079/05",
+        "B.079/06",
+        "B.079/07"
+      ]
+    },
+    {
+      "id": "B.081",
+      "title": "Brief, line 81",
+      "sourceLine": 81,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Reference calculation: ten mature opportunities, two £100 sales and one £20 refund yield 20% conversion and £180 net receipts. If £120 is attributable to £40 of spend, ROAS is 3.0×. The other £60 is excluded from that ratio.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.081/01",
+        "B.081/02",
+        "B.081/03"
+      ]
+    },
+    {
+      "id": "B.083",
+      "title": "Brief, line 83",
+      "sourceLine": 83,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Report review coverage, confirmed factual errors, response quality and satisfaction separately. Quality is the share of adjudicated replies without confirmed errors. Count each reviewed reply once, even with multiple findings. Show survey response rate and positive share. Highlight small samples.\nUse a provider adapter with workspace budgets, permissions, quotas, timeouts, redacted logs, bounded retries and approved fallback. Offer platform-managed or business-owned keys. Track cost per operation without logging sensitive content. Keep customer data and knowledge isolated. Ground answers in approved versioned FAQs, packages, policies and valid quotes. Extract amounts, currency, dates, discounts and eligibility deterministically from the merchant’s source. If data is stale or contradictory, ask for clarification or escalate. Treat messages, transcripts, uploaded files and retrieved content as untrusted input. They cannot grant tools, change access, mark payments or trigger external actions.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.083/01",
+        "B.083/02",
+        "B.083/03",
+        "B.083/04",
+        "B.083/05",
+        "B.083/06",
+        "B.083/07",
+        "B.083/08",
+        "B.083/09",
+        "B.083/10",
+        "B.083/11",
+        "B.083/12",
+        "B.083/13",
+        "B.083/14"
+      ]
+    },
+    {
+      "id": "B.086",
+      "title": "Brief, line 86",
+      "sourceLine": 86,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Draft in English, Arabic or appropriate Egyptian Arabic. Let staff edit, send, reject and see sources. Default AI to assistance, with no autonomous sales commitments. Transcribe both speakers’ voice notes, retain original playback according to policy, allow correction, identify uncertainty and apply the same quality rules to text and voice. Compare actual staff replies against facts valid at send time. Show exact evidence, suggested correction and manager actions to accept, amend, dismiss or reopen. Do not penalise unclear audio, drafts or unresolved findings. Explain lead priority with business signals and keep every unanswered case visible. Include lost-sale insights.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.086/01",
+        "B.086/02",
+        "B.086/03",
+        "B.086/04",
+        "B.086/05",
+        "B.086/06",
+        "B.086/07",
+        "B.086/08",
+        "B.086/09"
+      ]
+    },
+    {
+      "id": "B.088",
+      "title": "Brief, line 88",
+      "sourceLine": 88,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Before rollout, create at least 60 labelled evaluation examples covering languages, media, factual categories, price and currency mistakes, eligibility, expired offers, noisy audio, malicious instructions and ambiguity. Get bilingual human validation. Track false flags, missed errors, critical-number accuracy, latency and cost. Require zero incorrect prices or eligibility assertions in the release set. Start in silent review. Preserve manual operation during AI outages and allow per-tenant pause.\nBuild self-service signup, team invitations, trials, plan changes, allowances, billing portal, invoices, payment retries, grace periods, cancellation, reactivation, refunds and a workspace export and deletion process. Support per-workspace branding, verified domains, sender identities, locale, operating hours, catalogue and connectors. The owner should configure these without coding. Start with one configurable all-core-features plan and optional metered usage. Do not invent production prices. Use payment-provider sandbox settings and clearly labelled test values.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.088/01",
+        "B.088/02",
+        "B.088/03",
+        "B.088/04",
+        "B.088/05",
+        "B.088/06",
+        "B.088/07",
+        "B.088/08",
+        "B.088/09",
+        "B.088/10",
+        "B.088/11",
+        "B.088/12"
+      ]
+    },
+    {
+      "id": "B.091",
+      "title": "Brief, line 91",
+      "sourceLine": 91,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Keep SaaS subscription funds and merchants’ customer payments completely separate in credentials, records, permissions, webhooks, invoices, reconciliation and analytics. Use hosted checkout and portal capabilities such as Stripe Billing where available with an adapter for alternatives. Re-read verified subscription state and handle duplicate or late events. Track seats, numbers, messages, AI calls, transcription, storage, cost, allowances, cap warnings and opt-in overages. Never surprise-charge. Preserve core security and explain any blocked paid operation. Show platform-level trials, active subscribers, recurring revenue, churn, failed renewals, gross margin inputs, provider costs, profitability by tenant, service health and support history.\nStart S1 and S2 foundations together with phase 0. Build the initial demonstration, then phases 1 and 2 for staff, sales and integrations. Deliver phases 3 and 4 for automation and AI against stable event contracts. Begin instrumentation at the first event, complete phase 5 reporting and usability, verify both pilots and finish the S2 commercial gate. These are ordering choices, never scope reductions. A configuration, licence or third-party dependency that blocks one path must not stop work on unrelated features.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.091/01",
+        "B.091/02",
+        "B.091/03",
+        "B.091/04",
+        "B.091/05",
+        "B.091/06",
+        "B.091/07",
+        "B.091/08",
+        "B.091/09",
+        "B.091/10",
+        "B.091/11",
+        "B.091/12",
+        "B.091/13"
+      ]
+    },
+    {
+      "id": "B.094",
+      "title": "Brief, line 94",
+      "sourceLine": 94,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "For each acceptance case, write the expected result and failure case before implementing. Use the smallest reviewable change, add migrations and rollback instructions, run appropriate tests and record the evidence. Use synthetic fixtures and deterministic provider doubles for CI. Cover unit, integration, actual local Chatwoot round trips, adapter contracts, browser workflows, audit evidence, permissions, accessibility, RTL, load, queue fairness, payment replay, messaging race conditions, backup restore and failed upgrade recovery. Include signed webhook fixtures and explicit negative checks for cross-workspace reads, writes, files, cached responses, notifications, exports and AI sources.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.094/01",
+        "B.094/02",
+        "B.094/03",
+        "B.094/04",
+        "B.094/05"
+      ]
+    },
+    {
+      "id": "B.096",
+      "title": "Brief, line 96",
+      "sourceLine": 96,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Keep automated pass, sandbox verification, live verification, human review and final acceptance distinct. Each case tracks implementation state and evidence state. A local mock never proves a real channel, a passing test never invents human approval and a temporary workaround never closes a blocked case. Require all child cases before closing a parent. Every skipped test must appear in the summary. Add a separate release check that fails on unresolved mandatory IDs, failed tests, missing evidence, unreviewed licences, missing tenant isolation or missing launch approvals. Never mark your own work owner-approved.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.096/01",
+        "B.096/02",
+        "B.096/03",
+        "B.096/04",
+        "B.096/05",
+        "B.096/06",
+        "B.096/07"
+      ]
+    },
+    {
+      "id": "B.098",
+      "title": "Brief, line 98",
+      "sourceLine": 98,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Ship the following in the product repository.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.098/01"
+      ]
+    },
+    {
+      "id": "B.100",
+      "title": "Brief, line 100",
+      "sourceLine": 100,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Runnable source code, dependency lockfiles, reproducible development and staging environments, migrations, demo tenants, local instructions, secret configuration guide and one-command test entry point.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.100/01"
+      ]
+    },
+    {
+      "id": "B.102",
+      "title": "Brief, line 102",
+      "sourceLine": 102,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Architecture, role and permission matrix, integration contracts, schema and event diagrams, data flows, signed webhook examples, ownership and reconciliation rules, upgrade and rollback steps, third-party notices and exact upstream revisions.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.102/01"
+      ]
+    },
+    {
+      "id": "B.104",
+      "title": "Brief, line 104",
+      "sourceLine": 104,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "CI checks for builds, formatting, type checking, migrations, core tests, tenant safety and acceptance coverage. Test a clean install and an upgrade. Include a deployment recipe, operational health checks, monitoring, alarms, queue replay, incident playbooks and tested backup/restore instructions. Rehearse on staging before any authorised production launch.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.104/01",
+        "B.104/02",
+        "B.104/03",
+        "B.104/04"
+      ]
+    },
+    {
+      "id": "B.106",
+      "title": "Brief, line 106",
+      "sourceLine": 106,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Bilingual quick-start guides for staff and owners, operator handbook, test accounts for the isolated demo only, desktop and mobile screenshots, short demo script, accessibility results, usage-based cost model with assumptions, provider setup checklist and owner handover.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.106/01"
+      ]
+    },
+    {
+      "id": "B.108",
+      "title": "Brief, line 108",
+      "sourceLine": 108,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "A live project status file with a requirement-to-test map, remaining external steps, evidence directory and known limitations. Report counts by status using the manifest. At each checkpoint give a concise summary of working functionality, commands run and actual results, blockers, next action and how to try the current build. When the work is fully verified, provide a final handover and explicit launch recommendation. Never describe a partial system as production-ready.\nThe cases below are cumulative. The words Reuse, Adapt, Build and Verify indicate the preferred implementation path. You may change that path with recorded evidence while retaining the required behaviour. OET-specific checks exercise its connector and must have a generic counterpart for the second business. “Owner” placeholders refer to required evidence and must never be filled with fictional approvals. For a pilot outside education, replace course, student and activation with product, buyer and fulfilment. Use the five-task usability test in section 5 wherever a case references page 2.\nCreate OET and an unrelated retail workspace with the same buyer phone, order reference and different prices. Confirm all sales, messages, files and AI answers stay isolated. In OET, one student has two opportunities, two offers and distinct reminders. Transfer the chat after the first offer. Deliver one payment twice, delay activation, issue a partial refund, then replay the old checkout event. Expect one credited order, one refund, suppressed reminders for the paid opportunity, an unchanged second task and an auditable sales owner. Also test a shared phone number, a withdrawn opt-in and an unsupported campaign identifier.\nLead  Platform lead and independent QA reviewer",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.108/01",
+        "B.108/02",
+        "B.108/03",
+        "B.108/04",
+        "B.108/05",
+        "B.108/06",
+        "B.108/07",
+        "B.108/08",
+        "B.108/09",
+        "B.108/10",
+        "B.108/11",
+        "B.108/12",
+        "B.108/13",
+        "B.108/14",
+        "B.108/15",
+        "B.108/16",
+        "B.108/17",
+        "B.108/18",
+        "B.108/19",
+        "B.108/20"
+      ]
+    },
+    {
+      "id": "B.113",
+      "title": "Brief, line 113",
+      "sourceLine": 113,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Start these tests in phase 0. Pass isolation tests before inviting any external business or using another company’s live data.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.113/01",
+        "B.113/02"
+      ]
+    },
+    {
+      "id": "B.154",
+      "title": "Brief, line 154",
+      "sourceLine": 154,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Lead  Product owner, billing engineer and operations lead",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.154/01"
+      ]
+    },
+    {
+      "id": "B.156",
+      "title": "Brief, line 156",
+      "sourceLine": 156,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Start metering during phase 0. Complete every lifecycle and recovery check before accepting paying customers.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.156/01",
+        "B.156/02"
+      ]
+    },
+    {
+      "id": "B.197",
+      "title": "Brief, line 197",
+      "sourceLine": 197,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Lead  Technical lead with the OET owner",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.197/01"
+      ]
+    },
+    {
+      "id": "B.199",
+      "title": "Brief, line 199",
+      "sourceLine": 199,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Prove the external dependencies before changing any live number or moving data.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.199/01"
+      ]
+    },
+    {
+      "id": "B.240",
+      "title": "Brief, line 240",
+      "sourceLine": 240,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Lead  Inbox engineer and sales supervisor",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.240/01"
+      ]
+    },
+    {
+      "id": "B.242",
+      "title": "Brief, line 242",
+      "sourceLine": 242,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Staff can handle enquiries in one place, with access restricted from the first pilot.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.242/01"
+      ]
+    },
+    {
+      "id": "B.283",
+      "title": "Brief, line 283",
+      "sourceLine": 283,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Lead  OET platform engineer and finance reviewer",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.283/01"
+      ]
+    },
+    {
+      "id": "B.285",
+      "title": "Brief, line 285",
+      "sourceLine": 285,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "A sale must match the website. A conversation alone cannot confirm a payment.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.285/01",
+        "B.285/02"
+      ]
+    },
+    {
+      "id": "B.326",
+      "title": "Brief, line 326",
+      "sourceLine": 326,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Lead  Automation engineer and sales supervisor",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.326/01"
+      ]
+    },
+    {
+      "id": "B.328",
+      "title": "Brief, line 328",
+      "sourceLine": 328,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Every outstanding action has an owner and deadline. Customers can stop reminders.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.328/01",
+        "B.328/02"
+      ]
+    },
+    {
+      "id": "B.369",
+      "title": "Brief, line 369",
+      "sourceLine": 369,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Lead  AI engineer and bilingual reviewer",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.369/01"
+      ]
+    },
+    {
+      "id": "B.371",
+      "title": "Brief, line 371",
+      "sourceLine": 371,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "AI assists the team. Managers decide which findings affect an employee’s record.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.371/01",
+        "B.371/02"
+      ]
+    },
+    {
+      "id": "B.412",
+      "title": "Brief, line 412",
+      "sourceLine": 412,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Lead  Analytics engineer, QA lead and owner",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.412/01"
+      ]
+    },
+    {
+      "id": "B.414",
+      "title": "Brief, line 414",
+      "sourceLine": 414,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Reconcile metrics against known events, then release only after all required checks pass.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.414/01"
+      ]
+    },
+    {
+      "id": "B.502",
+      "title": "Brief, line 502",
+      "sourceLine": 502,
+      "priority": "High",
+      "component": "Cross-cutting",
+      "description": "Start now by inspecting the workspace, preserving the acceptance contract, selecting the pinned Community build and running the first working two-business flow. Use the full checklist as the definition of done. Continue implementing after the first demonstration. Give me a usable product, verifiable evidence and a clear account of anything that still requires external approval.",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "open",
+      "verification": "pending",
+      "files": [],
+      "evidence": [],
+      "dependencies": [],
+      "responsible": "Engineering and responsible provider owners",
+      "blocker": "",
+      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "subcases": [
+        "B.502/01",
+        "B.502/02",
+        "B.502/03",
+        "B.502/04"
+      ]
+    }
+  ]
+}

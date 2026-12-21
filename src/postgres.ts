@@ -69,6 +69,12 @@ const tenantTables = [
   'refunds',
   'tenant_audit',
   'reminder_jobs',
+  'attachments',
+  'chatwoot_events',
+  'opportunity_losses',
+  'workspace_billing',
+  'saved_replies',
+  'conversation_consent_events',
 ];
 
 async function verifyLogin(pool: Pool, role: 'crm_runtime' | 'crm_identity') {

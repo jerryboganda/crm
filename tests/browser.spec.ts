@@ -16,6 +16,24 @@ test('1.10 · staff can rehearse a sale, preserve a draft and use the Arabic lay
   await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Needs a reply 1' }).click();
   await page.getByRole('button', { name: /Sam Example/ }).click();
+  const privateFiles = page
+    .locator('details.thread-files')
+    .filter({ has: page.getByText('Private files', { exact: true }) });
+  await privateFiles.locator('summary').click();
+  await privateFiles.getByLabel('Choose a file').setInputFiles({
+    name: 'Synthetic receipt.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jq8YAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  });
+  await privateFiles.getByRole('button', { name: 'Add private file' }).click();
+  await expect(privateFiles.getByText('Synthetic receipt.png')).toBeVisible();
+  const downloading = page.waitForEvent('download');
+  await privateFiles.getByRole('button', { name: 'Download' }).click();
+  expect((await downloading).suggestedFilename()).toBe('Synthetic receipt.png');
+  await privateFiles.locator('summary').click();
   await page.locator('summary').getByText('Add opportunity', { exact: true }).click();
   await page.getByLabel('Opportunity name').fill('Synthetic tote order');
   await page.getByRole('button', { name: 'Add opportunity' }).click();

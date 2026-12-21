@@ -4,4 +4,6 @@ No upstream application source was vendored. The npm lockfile and [CycloneDX SBO
 
 The optional local Chatwoot Community container is referenced by digest. Its upstream copyright and licence terms are recorded in [CHATWOOT-LICENSE.txt](docs/CHATWOOT-LICENSE.txt). The Chatwoot source licence distinguishes Community code, Enterprise code and third-party components. The application uses the documented Community HTTP surface, with no Chatwoot source modifications. A container-layer licence inventory and review of third-party, hosted, branding and commercial distribution terms are pending.
 
+Optional SeaweedFS storage verification used an unmodified, digest-checked Apache-2.0 Windows binary. It is a development fixture service and is excluded from distribution here. The AWS SDK S3 client and CSV Parse dependency retain their upstream notices in the locked dependency inventory. [Upstream decisions](docs/REUSE.md)
+
 The UI uses installed system fonts and contains no downloaded artwork, commercial logos, model weights, or third-party sample conversations. The included screenshots were produced from synthetic browser data. See [upstream decisions](docs/REUSE.md) for the other evaluated repositories and their revisions.

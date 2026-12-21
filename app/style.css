@@ -323,6 +323,7 @@ button.quiet:hover {
 .thread {
   padding: 0;
 }
+.thread-files,
 .thread-head,
 .compose {
   padding: 1rem;

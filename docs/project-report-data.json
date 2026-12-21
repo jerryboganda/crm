@@ -1,0 +1,691 @@
+{
+  "phase": "Local engineering checkpoint and controlled-integration preparation",
+  "known_published": "78f0315",
+  "known_ci": "https://github.com/jerryboganda/crm/actions/runs/50882062541",
+  "workspace": "D:/All Projects/CRM/conversation-sales",
+  "new_work": [
+    [
+      "Private conversation files",
+      "@checkpoint",
+      "Authorized staff can upload limited PNG, JPEG and PDF files. Downloads use a short-lived grant bound to the authenticated caller, with authorization rechecked on redemption. File side effects and lookup stay scoped to the workspace. Storage remains private and separate from external channel delivery. Authenticated SeaweedFS 4.59 verified object reads and writes using native PostgreSQL, while direct anonymous bucket access was denied. Higher-level scanning, quota, retention and live channel media remain pending.",
+      [
+        "src/attachments.ts",
+        "src/object-store.ts",
+        "migrations/005-private-attachments.sql",
+        "tests/attachments.spec.ts",
+        "docs/ATTACHMENTS.md"
+      ]
+    ],
+    [
+      "Chatwoot signed intake",
+      "@checkpoint",
+      "The v4.21 account adapter registers a webhook and accepts scoped event envelopes only after signing and replay checks. Durable receipts retain delivery metadata while discarding message content and sender details. The work establishes intake and does not move the live conversation timeline or authorize outbound sends.",
+      [
+        "src/chatwoot.ts",
+        "src/chatwoot-webhook.ts",
+        "migrations/006-chatwoot-events.sql",
+        "tests/chatwoot.spec.ts"
+      ]
+    ],
+    [
+      "Workspace reports",
+      "@checkpoint",
+      "The manager overview aggregates first-human response, unanswered threads, conversion and net receipts across a selected business-time-zone window. Conversion counts distinct opportunities, first-offer credit stays frozen, and merchant receipt math stays currency-specific. Campaign imports and live source attribution are separate work. The fixed fixture reconciles two conversions from ten opportunities and GBP 180 net after a GBP 20 refund, while repeated settlement does not inflate distinct conversion.",
+      [
+        "src/reporting.ts",
+        "app/api/reports/overview/route.ts",
+        "app/reporting.tsx",
+        "tests/reporting.spec.ts"
+      ]
+    ],
+    [
+      "Lost opportunities and recovery",
+      "@checkpoint",
+      "Closing an opportunity records the reason and suppresses its pending task. Reopening and a later verified settlement link the recovery to the original opportunity. Related opportunities remain independent.",
+      [
+        "src/workspace.ts",
+        "migrations/007-opportunity-losses.sql",
+        "tests/losses.spec.ts"
+      ]
+    ],
+    [
+      "Catalogue preview and no-charge trials",
+      "@checkpoint",
+      "Catalogue imports preview and validate CSV before applying workspace-scoped changes. A no-charge, idempotent 14-day trial has a tenant-local seat limit with concurrent join protection. Merchant funds and sales continue through their separate path.",
+      [
+        "src/catalogue-import.ts",
+        "app/api/catalogue/import/route.ts",
+        "src/billing.ts",
+        "migrations/008-workspace-trial.sql",
+        "tests/billing.spec.ts"
+      ]
+    ],
+    [
+      "Approved bilingual replies and scoped consent",
+      "@checkpoint",
+      "Owners can approve or archive English and Arabic saved text. Staff insert it into the current editable draft by choice. Marketing and follow-up consent records retain source, actor, event time and history, favour withdrawals at a tied time, and allow independent manual support. Live sending templates, keyword capture and dispatch-time quiet-hour or frequency controls are separate.",
+      [
+        "src/saved-replies.ts",
+        "src/consent.ts",
+        "migrations/009-saved-replies.sql",
+        "migrations/010-conversation-consent.sql",
+        "tests/saved-replies.spec.ts",
+        "tests/consent.spec.ts"
+      ]
+    ],
+    [
+      "Shared-device drafts and execution tracking",
+      "@checkpoint",
+      "Staff drafts now include the signed-in viewer identity in their local lookup, keeping separately scoped accounts from recovering one another’s drafts on the same browser. The generated master execution register joins case and cross-cutting IDs to concrete pending, blocked or implemented states and evidence.",
+      [
+        "app/workspace.tsx",
+        "tests/browser.spec.ts",
+        "scripts/execution-register.mjs",
+        "docs/EXECUTION_REGISTER.json"
+      ]
+    ]
+  ],
+  "new_checks": [
+    [
+      "Native S3 rehearsal",
+      "Authenticated file upload/download through the API and browser, anonymous direct bucket check",
+      "PostgreSQL 18.7 and SeaweedFS 4.59 on loopback",
+      "PASSED",
+      "Intermediate run 13/13 before saved replies and consent. Anonymous bucket returned HTTP 403. This is local object storage evidence, not live channel media."
+    ],
+    [
+      "Storage launcher recovery",
+      "Verify actual listener bindings before adding files",
+      "Windows disposable SeaweedFS",
+      "PASSED",
+      "An unquoted IP argument briefly allowed a default admin listener on an empty fixture. The process stopped before file upload. Re-run with explicit string flags verified all listeners on loopback."
+    ]
+  ],
+  "modules": [
+    {
+      "name": "Workspace, identity and support",
+      "ids": "S1.01–S1.10, 0.06, 1.09",
+      "need": "Self-serve setup, team- and record-scoped access, branding, safe support and independent businesses.",
+      "previous": "Demo signup, role grants and switching in isolated workspaces.",
+      "built": "One-use invitations, staff assignment and revocation, finance boundary and separately scoped PostgreSQL logins. One-use invitation capacity is guarded during active trials.",
+      "evidence": "Browser, sales and PostgreSQL fixtures exercise separation and permission denials.",
+      "open": "Verified email, privileged MFA, reset, team scopes, verified domains, support grants and comprehensive isolation. Live sender verification and delivery remain gated.",
+      "dependency": "Email sender and authorised test infrastructure for end-to-end checks.",
+      "owner": "Engineering and workspace administrators"
+    },
+    {
+      "name": "Messaging and upstream reuse",
+      "ids": "0.01–0.05, 1.01–1.02, 1.05, S2.06",
+      "need": "Official Chatwoot Community transport with account ownership, delivery, signed events and approved channels.",
+      "previous": "Pinned Chatwoot API adapter and deterministic contract fixture.",
+      "built": "Release, license and image/revision inventory plus an isolated smoke harness. The local message sink supports the rehearsal. Signed v4.21 intake records replay-safe metadata without message text or sender data.",
+      "evidence": "Contract fixture covers documented request/authentication boundaries. Live runtime evidence is tracked separately. Scoped ingress contract work adds a signed negative path.",
+      "open": "Full provisioning, live conversations, delivery/presence, one sender, reconciliation, WhatsApp coexistence and history, replay and revocation. Automated workspace provisioning and live delivery still need the pinned runtime.",
+      "dependency": "Disposable CE runtime and channel-specific owner approvals and test assets.",
+      "owner": "Engineering and channel account owners"
+    },
+    {
+      "name": "Inbox, people and files",
+      "ids": "1.03–1.10, 0.05, 0.07, S1.06",
+      "need": "Fast staff workflow, conversation history, accessible customer views and scoped media.",
+      "previous": "Today, Inbox and Customers were connected to local records with bilingual views.",
+      "built": "Work assignment, editable replies and drafts, private notes, opportunities and exact drill-down for follow-ups. A private attachment path adds a size/type gate and expiring access rechecked on redemption. Workspace-owned approved English and Arabic snippets insert into an editable draft on explicit staff action.",
+      "evidence": "Chromium exercised the local workflow at five widths in LTR and RTL. Attachment tests cover permitted retrieval and cross-tenant and revoked denials. Browser coverage verifies saved reply insertion without a send, archive behavior and role denial. The authenticated live local S3-compatible object path passed HTTP and browser checks with native PostgreSQL. Direct anonymous bucket access returned HTTP 403.",
+      "open": "Collisions and capacity at scale, paging and search, real channel files and voice, contact links/unlinks, customer history and full accessibility. External channel media and voice playback remain open.",
+      "dependency": "Private object lifecycle and authorised test conversations for channel media.",
+      "owner": "Engineering and QA"
+    },
+    {
+      "name": "Commerce and reconciliation",
+      "ids": "0.08, 0.10, 2.01–2.10",
+      "need": "Merchant-authoritative catalogue, quote, checkout, signed events, fulfilment, refunds, renewals and reliable credit.",
+      "previous": "Signed synthetic merchant events allowed a thin sale path.",
+      "built": "Multiple opportunities, checked quotes, opaque checkout, one credited settlement with replay, competing settlement handling, refunds and independent fulfilment state. Catalogue CSV preview validates and imports workspace-scoped products.",
+      "evidence": "HTTP sale rehearsal in both storage modes. Verified provider settlement remains a separate test.",
+      "open": "Live OET enrolment and pricing, Fawaterak settlement, reconciled stock/dispatch for retail, manual review, renewals, polling and repair operations.",
+      "dependency": "OET and Fawaterak sandbox and retail pilot data.",
+      "owner": "Engineering, OET technical owner and retail owner"
+    },
+    {
+      "name": "Tasks and customer automation",
+      "ids": "3.01–3.10, S2.07",
+      "need": "Independent task ownership, business calendars, safe scheduled outreach and manager controls.",
+      "previous": "Internal scheduled tasks and payment-suppressed follow-up in the isolated demo.",
+      "built": "Native PostgreSQL durable staff reminder jobs, time-zone-aware scheduling, exact Today sections and follow-up reassignment. Purpose-scoped append-only conversation consent records preserve withdrawals when stale evidence arrives.",
+      "evidence": "Competing worker fixture and cross-zone scheduling checks. Alerting is internal. Recorded consent and basic role boundaries can be exercised locally. Live opt-out and send-time policy remain open.",
+      "open": "Working-hours SLA, approved outbound workflows and templates, consent/limits, handover, pause, attribution-safe delivery and satisfaction surveys.",
+      "dependency": "Verified provider transport and approved sandbox policies for outbound flows.",
+      "owner": "Engineering and pilot owners"
+    },
+    {
+      "name": "AI, speech and review",
+      "ids": "0.09, 4.01–4.10",
+      "need": "Source-grounded bilingual drafts, speech transcription, human quality review and validated accuracy.",
+      "previous": "Catalogue quote can populate an editable reply. Whisper and reuse candidates were reviewed.",
+      "built": "Provider and license choices recorded. Editable verified quote path supports manual work.",
+      "evidence": "Local catalogue values are checked. Speech benchmark and real review labels are pending.",
+      "open": "Provider adapter, budgets and tenant-grounded retrieval, transcription, evidence/review and approved validation set with real bilingual annotators.",
+      "dependency": "Approved materials, provenance, labelling participants and privacy boundary.",
+      "owner": "Engineering, bilingual QA and data owner"
+    },
+    {
+      "name": "Manager reports and attribution",
+      "ids": "5.01–5.07",
+      "need": "Daily and weekly metrics, source and currency traceability, accurate conversion/receipts, attribution and ROAS.",
+      "previous": "Owner-only settled-sales CSV and frozen first-offer credit.",
+      "built": "Synthetic settled receipts respect refund deltas, currency and opportunity-specific payment credit. Manager overview adds first-human response, distinct conversions, windowed receipt data and loss recovery counts.",
+      "evidence": "Sales fixture covers credit and CSV denial. Platform reporting reconciliation is pending. Reporting tests exercise aggregate scope, filtered windows and role denial.",
+      "open": "Complete operational and financial analytics, timezone business-hours metrics, attribution/import sources, cross-currency rules and lost-deal analysis. Campaign spend and source data need complete ingestion and provider verification.",
+      "dependency": "Permitted campaign spend/referral fixtures and agreed real data source.",
+      "owner": "Engineering and marketing-data owner"
+    },
+    {
+      "name": "Billing, usage and operations",
+      "ids": "S2.01–S2.10, 5.09",
+      "need": "Independent subscription funds, hosted billing, resource usage, safe export/delete and operational controls.",
+      "previous": "Clear boundaries between commerce and future billing. Staging and operator work gated.",
+      "built": "Private tenant database path and synthetic cash-flow boundary. Native development recovery and local reset instructions are documented. No-charge trials add idempotent starts and a tenant-scoped seat limit.",
+      "evidence": "Clean install, repeatable migration, rollback scope and fixture archive checks. Production recovery is unverified. Scoped capacity and merchant-receipt separation are exercised independently.",
+      "open": "Billing webhook and portal, plans/invoices/grace periods, spend limits, fairness, notification and operator views, canary, incident and single-tenant restore. Live paid billing and hosted lifecycle remain open.",
+      "dependency": "Dedicated billing sandbox, staging account and launch financial approvals.",
+      "owner": "Engineering, operations and billing admin"
+    },
+    {
+      "name": "Pilots, accessibility and launch",
+      "ids": "5.08–5.10, S2.10, S1.10",
+      "need": "Five first-time staff, separate pilot tenants, independent QA, license/brand and security release gates.",
+      "previous": "Local demonstration and an intentionally failing release gate.",
+      "built": "Generated acceptance ledger, synthetic screenshots, bilingual workflow checks and traceable build evidence.",
+      "evidence": "Automated rendering and tasks passed locally. The five-person 25-action criterion requires people.",
+      "open": "Pilot sign-offs, complete accessibility test and human performance results, privacy, support, cost and launch approval.",
+      "dependency": "Five participants, decision authority and approved staging/pilot assets.",
+      "owner": "Product owner, pilot leads and independent QA"
+    }
+  ],
+  "tech": [
+    [
+      "TD-001",
+      "Keep one Next.js application plus workers and PostgreSQL tenant boundaries.",
+      "Retain the existing architecture and same product code for education and retail.",
+      "Separate services would duplicate identity and integration boundaries.",
+      "Boot, health and scope tests can run locally. PostgreSQL runtime credentials remain independent.",
+      "A passing local environment cannot establish live uptime or legal data residency.",
+      "Reversible through a staged migration. Confirm only a future staging region or hosting commitment."
+    ],
+    [
+      "TD-002",
+      "Keep PGlite for low-resource fixtures and use native PostgreSQL for privilege, lock and connection tests.",
+      "Use real database evidence where emulation would be misleading.",
+      "A native-only bootstrap costs more setup for routine development.",
+      "Separate identity/storage roles, tenant RLS and race-safe jobs have native coverage.",
+      "Production recovery, secret rotation and telemetry still require staging.",
+      "Reversible. No owner approval for the development split."
+    ],
+    [
+      "TD-003",
+      "Pin unmodified Chatwoot Community and keep provider code behind scoped interfaces.",
+      "The SaaS owns business data and Chatwoot owns production message transport.",
+      "A deep fork or a second sender creates unnecessary upgrade and message integrity risk.",
+      "Contracts can be tested independently and licensing stays inspectable.",
+      "Connector, edition and feature behaviour still require the pinned runtime and compliant licensing.",
+      "Reversible through the provider boundary. Commercial delivery rights require separate confirmation."
+    ],
+    [
+      "TD-004",
+      "Keep signed merchant fixtures and hosted subscription billing on separate trust paths.",
+      "A successful message or browser return cannot prove a purchase.",
+      "Combining flows makes reconciliation and authorization ambiguous.",
+      "Tests can assert one order, one credited sale and correct reminder cancellation.",
+      "A fixture pass leaves real signatures, merchant contracts and disputes open.",
+      "Reversible by provider integration without joining funds. Confirm sandbox authority."
+    ],
+    [
+      "TD-005",
+      "Represent local evidence, provider proof, human acceptance and deployment independently.",
+      "Preserve a truthful release gate and original requirement IDs.",
+      "An overall completion percentage would blur these different gates.",
+      "Each case keeps review and evidence traceability.",
+      "A newly passing slice can leave its broader parent and mandatory release evidence open.",
+      "Evidence is additive. Owner approval remains a separate sign-off."
+    ]
+  ],
+  "decisions": [
+    {
+      "id": "DEC-001",
+      "title": "Designate an isolated staging environment",
+      "short": "Which private staging environment may be used?",
+      "priority": "Critical",
+      "category": "Infrastructure / Approval",
+      "background": "The project has local fixtures and native database tests. A real integration rehearsal needs a named private environment with a disposable database, private object store, Chatwoot and a dedicated secret store.",
+      "why": "Only the account owner can approve a hosting account, region, spending limit and permission to provision resources there.",
+      "prepared": "The repository contains a pinned Chatwoot recipe, native PostgreSQL checks, configuration guidance and an explicit release gate.",
+      "question": "Which environment may engineering use for the private, synthetic-data-only integration and staging rehearsal?",
+      "options": [
+        [
+          "A",
+          "Use an existing organisation-approved non-production environment.",
+          "Uses existing billing, region and access policy.",
+          "An authorised administrator must designate the namespace, approved region and cap. Engineering provisions isolated components within that scope."
+        ],
+        [
+          "B",
+          "Keep verification local until you designate an approved environment.",
+          "No external resource spending or data transfer.",
+          "Staging restore, monitoring, credentials and deployment rehearsal stay pending."
+        ]
+      ],
+      "recommend": "A",
+      "reason": "An isolated approved space can exercise recovery and real service boundaries without using customer data.",
+      "delay": "Production-like recovery and partner callback tests remain open.",
+      "after": "Connect only the named staging resources, provision disposable services, verify secret separation and exercise deploy, rollback and restore.",
+      "tasks": "0.01, S2.09, 5.09"
+    },
+    {
+      "id": "DEC-002",
+      "title": "Authorize the OET and Fawaterak sandbox contract",
+      "short": "May we use the OET and Fawaterak sandboxes?",
+      "priority": "Critical",
+      "category": "Access / Information",
+      "background": "OET is the education authority for enrolment, eligibility, price, checkout and activation. Fawaterak is the payment authority for the education flow.",
+      "why": "Site-specific contracts, partner access and consent to use dedicated test identities must come from the service owners.",
+      "prepared": "The core separates merchant data from CRM state. Signed synthetic settlement, refund, fulfilment and duplicate-event behaviour are tested.",
+      "question": "Which authorized test contract may engineering use to verify OET registration, Tutor Book eligibility, quote and Fawaterak settlement?",
+      "options": [
+        [
+          "A",
+          "Designate existing authorised OET and Fawaterak sandboxes and a contract contact.",
+          "Can prove the education flow end to end without live charges.",
+          "Supply contract documentation and isolated permissions. Sandbox plan conditions remain subject to the account owner."
+        ],
+        [
+          "B",
+          "Authorize only reviewed, sanitized fixtures until a sandbox is available.",
+          "Protects customer records and requires no new account permissions.",
+          "The connector can be shaped against exact documented payloads. Real contract and settlement verification stay blocked."
+        ]
+      ],
+      "recommend": "A",
+      "reason": "Provider-authoritative state, amount and activation can be reconciled without reading production accounts.",
+      "delay": "The education pilot and exact offer and payment acceptance remain open.",
+      "after": "Implement the authorised adapter contract, test enrolled and unenrolled cases, and reconcile signed sandbox checkout, activation, refund and renewal events.",
+      "tasks": "0.08–0.10, 2.01–2.10, 4.01–4.02"
+    },
+    {
+      "id": "DEC-003",
+      "title": "Approve disposable messaging assets and onboarding authority",
+      "short": "Which messaging test assets may we connect?",
+      "priority": "Critical",
+      "category": "Access / Approval",
+      "background": "Real messaging needs customer-owned test assets, official channel onboarding, and a verified Chatwoot path. The original production number must remain undisturbed.",
+      "why": "Only the business asset administrator can approve OAuth and partner permissions, designate test numbers and permit a test-history import.",
+      "prepared": "Chatwoot CE is pinned and the contract fixture uses separate scoped accounts. Local message-state rehearsal is available.",
+      "question": "Which authority and asset set may be used for the official messaging pilot?",
+      "options": [
+        [
+          "A",
+          "Authorize dedicated test assets under the business's official connector approvals. Leave history off unless separately authorized.",
+          "Allows a clean proof of two-way messaging and revocation.",
+          "Account administrator completes required partner/app approvals. Test-channel usage is subject to approved caps."
+        ],
+        [
+          "B",
+          "Keep the local sink and disposable CE rehearsal as the only allowed messaging path for now.",
+          "No contact, Page or number changes.",
+          "WhatsApp, Instagram and Messenger verification and coexistence remain open."
+        ]
+      ],
+      "recommend": "A",
+      "reason": "A dedicated number and test-owned Pages isolate delivery and consent checks from production traffic.",
+      "delay": "The live-channel gate, reply attribution and contact-history cases stay open.",
+      "after": "Verify two directions, denials and revocation on the chosen assets. Exercise coexistence and test-history only with explicit opt-in and eligible accounts.",
+      "tasks": "S1.07, S2.06, 0.02–0.05, 1.01–1.05, 3.07–3.09"
+    },
+    {
+      "id": "DEC-004",
+      "title": "Provide the retail pilot owner and test source",
+      "short": "Which retail catalogue and fulfilment source may we test?",
+      "priority": "High",
+      "category": "Business / Information",
+      "background": "The second pilot must use the same product with real retail-specific stock, quantity, delivery and dispatch rules.",
+      "why": "A named retail owner must provide permitted sandbox catalogue and fulfilment evidence and approve any independent test merchant account.",
+      "prepared": "The generic product supports isolated synthetic retail catalogue, quotes, opportunity payments and separate fulfilment state.",
+      "question": "What authorised retail test source may engineering use for the second pilot?",
+      "options": [
+        [
+          "A",
+          "Use a named retail lead and an approved sanitized catalogue with a built-in test merchant flow.",
+          "Start without provider integration dependencies or external charges.",
+          "The owner supplies stock and dispatch cases and a signed-off reconciliation artefact."
+        ],
+        [
+          "B",
+          "Use an existing retailer's isolated merchant sandbox and a scoped stock/dispatch API.",
+          "Can compare event state with an existing system.",
+          "Requires a contract and sandbox permissions from the retailer. No production merchant credentials."
+        ]
+      ],
+      "recommend": "A",
+      "reason": "The first mixed-industry proof can use one product and a sharply bounded dataset while provider credentials remain optional.",
+      "delay": "The second-industry pilot and commerce/fulfilment comparison cannot be accepted.",
+      "after": "Load the approved retail fixture, test stock and quantity, send a sandbox checkout, reconcile dispatch and refunds, and capture the pilot operator's trace.",
+      "tasks": "S1.10, S2.10, 2.04–2.09"
+    },
+    {
+      "id": "DEC-005",
+      "title": "Authorize a dedicated SaaS billing sandbox",
+      "short": "May we use a dedicated Stripe billing sandbox?",
+      "priority": "High",
+      "category": "Financial / Access",
+      "background": "SaaS plan and usage charges must remain separate from the OET and retail merchant settlement. This choice covers test billing only.",
+      "why": "The Stripe account administrator must approve the sandbox app and restrict its permissions. A real commercial price or subscription requires separate future approval.",
+      "prepared": "The scope separates SaaS and merchant funds. The merchant rehearsal uses signed synthetic events. Hosted SaaS subscription and portal evidence is tracked separately.",
+      "question": "Which dedicated SaaS subscription verification path may engineering use?",
+      "options": [
+        [
+          "A",
+          "Authorize a Stripe sandbox dedicated to platform billing with restricted test access.",
+          "Uses hosted checkout and portal with observable signed subscription events.",
+          "Grant only necessary test resources and events. No live price, card or subscription changes."
+        ],
+        [
+          "B",
+          "Keep billing adapter work and signed test fixtures local pending sandbox access.",
+          "No Stripe environment change.",
+          "Hosted subscription lifecycle and independent reconciliation remain open."
+        ]
+      ],
+      "recommend": "A",
+      "reason": "Hosted test billing can prove independent credentials, lifecycle and notification semantics without a real charge.",
+      "delay": "Commercial billing and separation-of-funds verification cannot be signed off.",
+      "after": "Prepare a sandbox plan, validate checkout, portal, duplicate/out-of-order events, failed-payment grace, cancellation and separation from merchant proceeds.",
+      "tasks": "S2.01–S2.04, S2.07, S2.10"
+    },
+    {
+      "id": "DEC-006",
+      "title": "Choose the AI and speech data boundary",
+      "short": "May evaluation stay local, or use approved hosted processing?",
+      "priority": "High",
+      "category": "Security / Legal",
+      "background": "The project needs valid English, Arabic and mixed speech examples plus approved reference sources. Hosted processing adds a data transfer, cost and retention decision.",
+      "why": "Only the data controller can approve recordings, reference material, provider processing and a spending cap.",
+      "prepared": "Whisper licensing and reuse reviewed. A human-edited catalogue reply remains available. No unapproved processing is required for local engineering.",
+      "question": "Which data-handling boundary applies to the quality and transcription evaluation?",
+      "options": [
+        [
+          "A",
+          "Use locally processed synthetic or expressly consented and redacted examples first.",
+          "Limits data exposure and avoids a hosted usage bill.",
+          "Requires local runtime and bilingual labelling. A hosted comparison can be decided when justified."
+        ],
+        [
+          "B",
+          "Allow a nominated hosted provider only for an approved redacted dataset within a documented region, retention and budget.",
+          "Can compare timeliness and language accuracy under an approved service agreement.",
+          "Requires explicit hosted-processing approval, subprocessors review and an opt-out before uploading any material."
+        ]
+      ],
+      "recommend": "A",
+      "reason": "Local validation can establish a baseline while disclosure terms and hosted value remain open.",
+      "delay": "Calibration and accuracy acceptance stay pending even if synthetic engineering proceeds.",
+      "after": "Use only approved examples and reference versions, validate bilingual labels and test latency, failure recovery and zero critical pricing or eligibility errors.",
+      "tasks": "0.09, 4.01–4.10"
+    },
+    {
+      "id": "DEC-007",
+      "title": "Nominate pilot participants and sign-off authority",
+      "short": "Who will coordinate both pilots and five staff participants?",
+      "priority": "Critical",
+      "category": "Business / Approval",
+      "background": "The brief requires five first-time staff to complete five tasks each after a short introduction, plus independent QA and both pilot sign-offs.",
+      "why": "Engineering cannot recruit or create genuine representative users, consent, permissions or owner acceptance.",
+      "prepared": "The walkthrough, bilingual UI, synthetic fixtures and browser scenarios support a supervised rehearsal.",
+      "question": "Who may coordinate the two pilot groups and name five first-time staff and the accountable acceptance reviewer?",
+      "options": [
+        [
+          "A",
+          "Nominate one lead per workspace, five first-time staff across the pilots, and an independent reviewer.",
+          "Enables the required 25-action human evidence with independent oversight.",
+          "Leads arrange participants, consent and representative devices. No pilot is launched before technical gates pass."
+        ],
+        [
+          "B",
+          "Postpone recruitment until the live integrations and staging rehearsal are complete.",
+          "Avoids soliciting participants before the pipeline is ready.",
+          "Human usability and commercial release remain unscheduled."
+        ]
+      ],
+      "recommend": "A",
+      "reason": "Names and availability can be agreed without prematurely exposing participants to unfinished systems.",
+      "delay": "The 25/25 human gate, both pilot sign-offs and commercial readiness cannot be verified.",
+      "after": "Prepare distinct sandbox tenants, run and record all five tasks per participant, fix issues, repeat failed actions and obtain independent sign-off.",
+      "tasks": "S1.10, S2.10, 5.08–5.10"
+    },
+    {
+      "id": "DEC-008",
+      "title": "Define commercial release review and policy",
+      "short": "Which commercial readiness package should engineering prepare?",
+      "priority": "High",
+      "category": "Financial / Legal",
+      "background": "Commercial release requires approved price, usage limits, opt-in overages, legal rights and processing terms, support, monitoring, and two pilot sign-offs.",
+      "why": "Only accountable owners can authorize pricing and financial commitments or approve license, privacy and production release terms.",
+      "prepared": "Open-source versions, reuse exclusions, notices and the evidence gate are recorded. Paid onboarding and public deployment remain gated.",
+      "question": "Should engineering prepare a gated one-plan launch package or retain sandbox-only operation pending a commercial policy decision?",
+      "options": [
+        [
+          "A",
+          "Prepare one all-core-features plan for review, with no default paid overage and with a later explicit launch decision.",
+          "Matches the brief's simple initial model and prevents surprise billing.",
+          "Supply approved plan terms, price and caps when available. Counsel, privacy and support owners must review before launch."
+        ],
+        [
+          "B",
+          "Keep all environments sandbox-only until commercial terms and responsible owners are defined.",
+          "Avoids prematurely committing scope or funds.",
+          "No pricing, subscriptions, public deployment or paid-pilot acceptance can be completed."
+        ]
+      ],
+      "recommend": "A",
+      "reason": "Engineering can prepare and test a gated plan while rights, prices and deployment remain owner-approved separately.",
+      "delay": "Paid onboarding, commercial claims and production launch remain blocked.",
+      "after": "Prepare plan/usage evidence and legal, privacy, support and recovery checklist. Request separate go-live approval after review and pilot acceptance.",
+      "tasks": "S2.01–S2.10, 5.09–5.10"
+    },
+    {
+      "id": "DEC-009",
+      "title": "Choose an authorised attribution benchmark source",
+      "short": "Which campaign spend and referral data may verify reporting?",
+      "priority": "Medium",
+      "category": "Information / Access",
+      "background": "Attribution and ROAS verification need comparable spend and referral data with currencies, dates and authorised identifiers.",
+      "why": "Only the merchant or marketing account owner can authorize access or release a permitted data export.",
+      "prepared": "The sales ledger records settlement and refund deltas. Synthetic reporting examples can be verified independently.",
+      "question": "Which approved campaign data path may engineering use to reconcile attribution and ROAS for the pilots?",
+      "options": [
+        [
+          "A",
+          "Provide sanitized campaign, spend and referral exports with date range, time zone and currency.",
+          "Keeps marketing accounts untouched and allows deterministic reconciliation.",
+          "Owners export permitted fields and remove personal or unnecessary identifiers."
+        ],
+        [
+          "B",
+          "Authorize read-only sandbox/API access to a named campaign dataset.",
+          "Can verify connector freshness and reconciliation as well as formulas.",
+          "Requires minimal dataset scope, authorised credentials and separate connector validation."
+        ]
+      ],
+      "recommend": "A",
+      "reason": "The team can verify formula accuracy and comparability independently before adding external account access.",
+      "delay": "Live attribution and ad-spend reconciliation stay pending. Synthetic formula work can still proceed.",
+      "after": "Validate comparable spend, currencies and dates, reconcile deterministic conversion and net-settlement evidence and test missing spend, refund, transfers and duplicate imports.",
+      "tasks": "2.10, 5.03–5.07"
+    }
+  ],
+  "access": [
+    [
+      "ACC-001",
+      "DEC-001",
+      "Private staging account",
+      "Specify the approved account, region, namespace, resource cap and secret-store role for an isolated synthetic rehearsal.",
+      "A dedicated project role for non-production PostgreSQL, private storage, Chatwoot, queue, DNS or approved callback ingress and observability only.",
+      "Approve the named staging namespace. Grant least-privilege access in the provider console. Reference the approved vault path and record scope in the answer sheet.",
+      "Pinned recipes and fixtures exist. Verify service health, two-tenant separation, restore, rollback and alarms.",
+      "0.01, S2.09, 5.09",
+      "https://developers.chatwoot.com/self-hosted/deployment/architecture"
+    ],
+    [
+      "ACC-002",
+      "DEC-002",
+      "OET and Fawaterak test service",
+      "Supply the permitted integration contract location, isolated staging tenant, test merchant and authorised technical contact.",
+      "Read eligibility, registration, catalogue and order state. Limit writes to staging checkout and approved test event/reconciliation actions.",
+      "Share contract and redacted sample references. Grant staging-specific access in the source systems. Load signing keys and API access through the vault.",
+      "Signed fixtures exist. Verify issued amounts and identities, one credited payment after replay, fulfilment and refund.",
+      "0.08–0.10, 2.01–2.10",
+      "https://fawaterak-api.readme.io/reference/initiate-and-process-payments-step-2"
+    ],
+    [
+      "ACC-003",
+      "DEC-003",
+      "Meta Business, WhatsApp and Pages",
+      "Designate an authorized business admin, dedicated test WABA/number and eligible Instagram/Page test assets, if included.",
+      "Grant exact messaging, business management and webhook subscriptions through the official onboarding flow. Avoid unrestricted owner tokens and any production-number changes.",
+      "In approved business accounts choose test assets. Complete App Review/partner approvals where required. Approve asset scope in OAuth. Keep any history sync disabled until explicit consent.",
+      "Pinned CE contract fixture exists. Verify two-way messages, echoed events, denied scopes and revocation for only the chosen tenant.",
+      "S1.07, S2.06, 0.02–0.04, 1.01–1.05",
+      "https://developers.facebook.com/documentation/business-messaging/whatsapp/overview"
+    ],
+    [
+      "ACC-004",
+      "DEC-003",
+      "Web chat, email and Telegram test assets",
+      "Confirm an owner-approved disposable site, test mailbox or sender domain and dedicated bot for any included non-Meta channels.",
+      "Limit access to the isolated test site, mailbox or sender and only the dedicated bot. Use scoped accounts and DNS changes in named test zones only.",
+      "Designate the test URLs and owners. Authorize mailbox/bot access through vendor tools. Put credentials directly into the non-production vault.",
+      "Shell recipe is documented. Verify inbound/outbound round trip, attachment, failure route and revocation per channel.",
+      "0.02, 0.05, 1.02, 1.08",
+      "https://developers.chatwoot.com/api-reference/inboxes/create-an-inbox"
+    ],
+    [
+      "ACC-005",
+      "DEC-004",
+      "Retail pilot data and test merchant",
+      "Confirm a lead, authorized sanitized catalogue with quantities, dispatch rules and sandbox checkout policy.",
+      "Permission to use named synthetic or sanitized fixtures. If an API is selected, read stock and fulfilment with checkout restricted to a test account.",
+      "Provide a private catalogue reference and scenario expectations. Grant scoped sandbox access only if using the provider option.",
+      "Retail fixture exists. Verify stock, delivery, refunds and dispatch reconciliation with the pilot owner.",
+      "S1.10, S2.10, 2.04–2.09",
+      ""
+    ],
+    [
+      "ACC-006",
+      "DEC-005",
+      "Stripe SaaS sandbox",
+      "Authorize a separate test account for platform subscriptions and endpoint registration.",
+      "Restrict test resources to the subscriptions, customers, hosted checkout, portal and events required by the selected integration. No live keys, price or customer changes.",
+      "Open a dedicated sandbox in Stripe. Create scoped test access and a test webhook. Store restricted key and endpoint signing secret in separate vault references.",
+      "Merchant separation exists. Verify event ordering, independent funds and subscription recovery.",
+      "S2.01–S2.04, S2.07, S2.10",
+      "https://docs.stripe.com/keys"
+    ],
+    [
+      "ACC-007",
+      "DEC-006",
+      "Approved benchmark, policy and AI access",
+      "Confirm permission to use the reference versions and synthetic or consented redacted media. Name a hosted boundary only if selected.",
+      "Local input access only by default. Any approved hosted test requires a restricted project key, processing restrictions, usage cap and authorized residency/retention.",
+      "Record consent or the synthetic source and approved data reference. Confirm local or hosted boundary. Grant only the minimum project scope through a secure vault.",
+      "Whisper and source policy reviewed. Verify bilingual labels and accuracy, privacy, cost and failure behaviour.",
+      "0.09, 4.01–4.10",
+      "https://github.com/openai/whisper/blob/v20250625/model-card.md"
+    ],
+    [
+      "ACC-008",
+      "DEC-007, DEC-008",
+      "Pilot and commercial sign-off evidence",
+      "Nominate two pilot leads, five first-time staff and an independent reviewer. Name the legal, privacy, financial, support and final approval authorities.",
+      "Permission to run a synthetic rehearsal with consent. No production launch authority is implied.",
+      "Return team leads and reviewer roles, indicative availability and report references. Review rights, processing, pricing, support and monitoring before the later launch gate.",
+      "Bilingual demo evidence exists. Verify 25/25 tasks with zero wrong sends/prices and sign-off for each tenant and release.",
+      "S1.10, S2.10, 5.08–5.10",
+      ""
+    ],
+    [
+      "ACC-009",
+      "DEC-009",
+      "Approved attribution and ad spend data",
+      "Provide a sanitized dated spend/referral export or designate authorised read-only sandbox datasets.",
+      "Date, network/identifier, amount/currency and referral metadata only as required. No editable campaigns or broad account access.",
+      "Use the reporting export option or grant a scoped read-only test role. Reference the file in the approved workspace and name the time zone and currency.",
+      "Synthetic accounting baseline exists. Reconcile missing/zero spend and eligible net attributed sales.",
+      "2.10, 5.03–5.07",
+      ""
+    ]
+  ],
+  "approvals": [
+    [
+      "APR-001",
+      "DEC-001",
+      "Authorize provisioning only in the named non-production staging environment within the approved cap."
+    ],
+    [
+      "APR-002",
+      "DEC-002–DEC-004",
+      "Authorize the stated education, retail and messaging test assets. Existing production assets stay connected and unchanged."
+    ],
+    [
+      "APR-003",
+      "DEC-005",
+      "Authorize the named SaaS billing sandbox for test subscriptions only."
+    ],
+    [
+      "APR-004",
+      "DEC-006",
+      "Authorize the selected dataset; hosted processing only if specifically selected with an approved provider, retention, region and cap."
+    ]
+  ],
+  "checks_latest": [
+    [
+      "Clean install",
+      "npm ci installed from the locked dependency tree",
+      "Windows / Node 26",
+      "PASSED",
+      "99 packages audited, zero advisories reported at execution time. This does not assess every infrastructure or operational risk."
+    ],
+    [
+      "Formatting and types",
+      "Prettier and TypeScript against the integrated changes",
+      "Windows / local checkout",
+      "PASSED",
+      "No style or type errors in the final local run."
+    ],
+    [
+      "Embedded integration",
+      "Full Playwright suite, PGlite and filesystem fixtures",
+      "Windows / Chromium",
+      "PASSED",
+      "14 of 14 in 31.2 seconds. First integrated attachment locator was ambiguous; rerun passed after scoping the Private files control."
+    ],
+    [
+      "Native integration",
+      "Full Playwright suite, native PostgreSQL 18.7 and authenticated SeaweedFS 4.59",
+      "Windows / Chromium / loopback services",
+      "PASSED",
+      "15 of 15 in 23.5 seconds. Includes role expiry, migrations and the same application routes over authenticated private object storage."
+    ],
+    [
+      "Production bundle",
+      "Next.js 16.5.3 build with isolated fixture behavior",
+      "Windows / Node 26",
+      "PASSED",
+      "Bundle compiled. Public deployment and production operation are separate."
+    ],
+    [
+      "Accessibility scan",
+      "axe-core 4.14.1 WCAG 2/2.1/2.2 A/AA tags",
+      "Chromium at 390px, Sign-in, Today, Inbox and Arabic Inbox",
+      "PARTIALLY VERIFIED",
+      "One audit passed with zero automated violations found on these screens. Manual assistive technology and human task evidence are open."
+    ]
+  ]
+}

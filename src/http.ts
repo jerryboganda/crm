@@ -16,7 +16,17 @@ export async function jsonRoute(fn: () => Promise<unknown>) {
     if (result instanceof Response) return result;
     return Response.json(result, { headers: { 'cache-control': 'no-store' } });
   } catch (error) {
-    if (error instanceof ClientError) return Response.json({ error: error.code }, { status: error.status });
+    if (error instanceof ClientError)
+      return Response.json(
+        { error: error.code },
+        {
+          status: error.status,
+          headers:
+            error.status === 413
+              ? { connection: 'close', 'cache-control': 'no-store' }
+              : { 'cache-control': 'no-store' },
+        },
+      );
     if (error instanceof ZodError || error instanceof SyntaxError)
       return Response.json({ error: 'invalid' }, { status: 400 });
     console.error('Request failed', error instanceof Error ? error.name : 'unknown');

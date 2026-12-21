@@ -22,8 +22,10 @@
     "release:check": "node scripts/requirements.mjs release"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1195.0",
     "@electric-sql/pglite": "0.6.4",
     "better-auth": "1.7.31",
+    "csv-parse": "7.0.3",
     "drizzle-orm": "0.45.4",
     "next": "16.5.3",
     "pg": "8.23.1",

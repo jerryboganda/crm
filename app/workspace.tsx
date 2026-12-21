@@ -3,6 +3,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Snapshot } from '../src/workspace';
 import { ar, en } from './language';
+import Attachments from './attachments';
+import Billing from './billing';
+import CatalogueImport from './catalogue-import';
+import Consent from './consent';
+import Reporting from './reporting';
+import SavedReplies from './saved-replies';
 
 type Locale = 'en' | 'ar';
 type View = 'today' | 'inbox' | 'customers';
@@ -22,6 +28,14 @@ const taskStates: Record<string, keyof typeof en> = {
   cancelled: 'cancelled',
   done: 'completed',
 };
+const lossReasons = {
+  price: 'lossPrice',
+  timing: 'lossTiming',
+  no_reply: 'lossNoReply',
+  not_eligible: 'lossNotEligible',
+  alternative: 'lossAlternative',
+  other: 'lossOther',
+} as const;
 const timeZones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
 
 export default function Workspace() {
@@ -45,7 +59,7 @@ export default function Workspace() {
   const [schedule, setSchedule] = useState('specific');
   const t = locale === 'ar' ? ar : en;
   const activeId = snapshot?.active?.id ?? '';
-  const draftKey = `crm:draft:${activeId}:${selected}`;
+  const draftKey = `crm:draft:${snapshot?.viewer ?? ''}:${activeId}:${selected}`;
 
   async function refresh(id = '') {
     const response = await fetch('/api/workspace', { headers: { 'x-workspace': id }, cache: 'no-store' });
@@ -344,6 +358,7 @@ export default function Workspace() {
     orders,
     summary,
     staff,
+    losses,
   } = snapshot;
   const conversation = conversations.find(({ id }) => id === selected);
   const timeline = messages.filter(({ conversation_id }) => conversation_id === selected);
@@ -430,6 +445,10 @@ export default function Workspace() {
     await post('/api/workspace', action);
     await refresh(activeId);
     setFeedback('saved');
+  };
+  const labelForLoss = (reason: string) => {
+    const key = lossReasons[reason as keyof typeof lossReasons];
+    return key ? t[key] : reason;
   };
 
   return (
@@ -632,6 +651,22 @@ export default function Workspace() {
                 ))}
               </section>
             )}
+            {(active.role === 'owner' || active.role === 'manager') && (
+              <Reporting key={`reporting:${activeId}`} workspace={activeId} locale={locale} />
+            )}
+            {losses.length > 0 && (
+              <details className="card">
+                <summary>{t.lossReasons}</summary>
+                {losses.map((row) => (
+                  <div className="list-row" key={row.reason}>
+                    <span>{labelForLoss(row.reason)}</span>
+                    <span>
+                      {row.total} · {t.recovered} {row.recovered}
+                    </span>
+                  </div>
+                ))}
+              </details>
+            )}
             <section className="card sales">
               <h2>{t.paid}</h2>
               <strong className="total">{summary.sales}</strong>
@@ -670,6 +705,17 @@ export default function Workspace() {
                 </button>
               )}
             </section>
+            {active.role === 'owner' && (
+              <Billing
+                key={`billing:${activeId}`}
+                workspace={activeId}
+                locale={locale}
+                timeZone={active.time_zone}
+              />
+            )}
+            {active.role === 'owner' && (
+              <SavedReplies key={`saved:${activeId}`} workspace={activeId} locale={locale} manage />
+            )}
             {active.role === 'owner' && (
               <details className="card">
                 <summary>{t.team}</summary>
@@ -797,6 +843,16 @@ export default function Workspace() {
             </section>
             <section className="card stack">
               <h2>{t.catalogue}</h2>
+              {active.role === 'owner' && (
+                <CatalogueImport
+                  key={activeId}
+                  workspace={activeId}
+                  locale={locale}
+                  onImported={async () => {
+                    await refresh(activeId);
+                  }}
+                />
+              )}
               {products.map((row) => (
                 <div key={row.id} className="list-row">
                   <span>{row.name}</span>
@@ -889,6 +945,31 @@ export default function Workspace() {
                       </li>
                     ))}
                   </ol>
+                  <Attachments
+                    key={`${activeId}:${selected}`}
+                    workspace={activeId}
+                    conversation={selected}
+                    locale={locale}
+                  />
+                  <SavedReplies
+                    key={`saved:${activeId}:${selected}`}
+                    workspace={activeId}
+                    locale={locale}
+                    onInsert={(reply) => {
+                      const next = draft ? `${draft}\n\n${reply}` : reply;
+                      if (next.length > 4000) return false;
+                      edit(next);
+                    }}
+                  />
+                  <div className="thread-files">
+                    <Consent
+                      key={`consent:${activeId}:${selected}`}
+                      workspace={activeId}
+                      conversation={selected}
+                      locale={locale}
+                      timeZone={active.time_zone}
+                    />
+                  </div>
                   <form
                     className="stack compose"
                     onSubmit={(event) =>
@@ -1009,6 +1090,76 @@ export default function Workspace() {
                         </select>
                       </label>
                       <span className="flag">{t[stages[deal.stage]]}</span>
+                      {deal.stage === 'New' && (
+                        <button
+                          className="quiet"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(() =>
+                              write({ action: 'stage', opportunity: deal.id, stage: 'Interested' }),
+                            )
+                          }
+                        >
+                          {t.markInterested}
+                        </button>
+                      )}
+                      {deal.stage === 'Lost' ? (
+                        <>
+                          {deal.lost_reason && (
+                            <p className="small muted">
+                              {t.lossReason} · {labelForLoss(deal.lost_reason)}
+                            </p>
+                          )}
+                          <button
+                            className="quiet"
+                            disabled={busy}
+                            onClick={() =>
+                              void run(() =>
+                                write({ action: 'stage', opportunity: deal.id, stage: 'Interested' }),
+                              )
+                            }
+                          >
+                            {t.reopen}
+                          </button>
+                        </>
+                      ) : (
+                        !['Paid', 'Fulfilled'].includes(deal.stage) && (
+                          <details>
+                            <summary>{t.markLost}</summary>
+                            <form
+                              className="stack"
+                              onSubmit={(event) => {
+                                if (!confirm(t.confirmLoss)) {
+                                  event.preventDefault();
+                                  return;
+                                }
+                                submit(event, async (fields) =>
+                                  write({
+                                    action: 'stage',
+                                    opportunity: deal.id,
+                                    stage: 'Lost',
+                                    reason: fields.get('reason'),
+                                  }),
+                                );
+                              }}
+                            >
+                              <label>
+                                {t.lossReason}
+                                <select name="reason">
+                                  {Object.entries(lossReasons).map(([key, label]) => (
+                                    <option value={key} key={key}>
+                                      {t[label]}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <button className="quiet" disabled={busy}>
+                                {t.markLost}
+                              </button>
+                            </form>
+                          </details>
+                        )
+                      )}
                       <form
                         className="stack"
                         onSubmit={(event) =>

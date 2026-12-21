@@ -145,6 +145,12 @@ async function applyEvent(tx: Transaction, workspace: string, order: Order, even
       order.opportunity_id,
     ]);
     await tx.query(
+      `update opportunity_losses set recovered_order_ref=$1 where workspace_id=$2 and id=(
+      select id from opportunity_losses where workspace_id=$2 and opportunity_id=$3 and lost_at<=$4
+      order by lost_at desc,id desc limit 1) and recovered_order_ref is null`,
+      [event.ref, workspace, order.opportunity_id, occurred],
+    );
+    await tx.query(
       "update tasks set status='cancelled',reason='Payment confirmed' where opportunity_id=$1 and status='scheduled'",
       [order.opportunity_id],
     );

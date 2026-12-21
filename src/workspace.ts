@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { assertInvitedSeat } from './billing';
 import { followupInstant } from './calendar.mjs';
 import { origin, scoped, type Transaction } from './db';
 import { seedExample } from './fixtures';
@@ -109,6 +110,7 @@ type Opportunity = {
   name: string;
   stage: string;
   sales_owner: string | null;
+  lost_reason: string | null;
 };
 type Product = { id: string; name: string; amount: number; currency: string; sku: string };
 type Task = {
@@ -134,7 +136,7 @@ type Order = {
 };
 type Staff = { user_id: string; name: string; role: Membership['role'] };
 
-async function membership(tx: Transaction, workspace: string, actor: string) {
+export async function membership(tx: Transaction, workspace: string, actor: string) {
   const row = (
     await tx.query<Membership>(
       `select w.id,w.name,w.locale,w.currency,w.time_zone,m.role from memberships m join workspaces w on w.id=m.workspace_id
@@ -157,7 +159,7 @@ export async function readWorkspace(actor: string, workspace: string) {
     ).rows;
     const active = workspace ? workspaces.find(({ id }) => id === workspace) : workspaces[0];
     if (workspace && !active) throw new ClientError(403, 'denied');
-    if (!active) return { workspaces, active: null };
+    if (!active) return { workspaces, active: null, viewer: actor };
     await directory.query("select set_config('crm.workspace', $1, true)", [active.id]);
     const checked = await membership(directory, active.id, actor);
     const assignment = checked.role === 'agent' ? actor : null;
@@ -186,7 +188,7 @@ export async function readWorkspace(actor: string, workspace: string) {
     const opportunities = canReadInbox
       ? (
           await directory.query<Opportunity>(
-            `select id,conversation_id,name,stage,sales_owner from opportunities
+            `select id,conversation_id,name,stage,sales_owner,lost_reason from opportunities
       where conversation_id=any($1::uuid[]) order by created_at,id`,
             [conversationIds],
           )
@@ -233,8 +235,19 @@ export async function readWorkspace(actor: string, workspace: string) {
           )
         ).rows
       : [];
+    const losses = ['owner', 'manager'].includes(checked.role)
+      ? (
+          await directory.query<{ reason: string; total: number; recovered: number }>(
+            `select reason,count(*)::int total,
+        count(recovered_order_ref)::int recovered from opportunity_losses where workspace_id=$1
+        group by reason order by total desc,reason`,
+            [active.id],
+          )
+        ).rows
+      : [];
     return {
       active: checked,
+      viewer: actor,
       workspaces,
       conversations,
       messages,
@@ -244,13 +257,14 @@ export async function readWorkspace(actor: string, workspace: string) {
       orders,
       summary,
       staff,
+      losses,
     };
   });
 }
 
 export type Snapshot = Awaited<ReturnType<typeof readWorkspace>>;
 
-async function requireConversation(tx: Transaction, id: string, actor: string, member: Membership) {
+export async function requireConversation(tx: Transaction, id: string, actor: string, member: Membership) {
   const query = await tx.query(
     'select id from conversations where id=$1 and ($2::text is null or assignee=$2) for update',
     [id, member.role === 'agent' ? actor : null],
@@ -309,8 +323,12 @@ export async function actWorkspace(
         [digest, user.email.toLowerCase()],
       );
       if (!result.rows.length) throw new ClientError(403, 'denied');
+      await assertInvitedSeat(tx, workspace, actor);
       await tx.query(
-        `insert into memberships (workspace_id,user_id,role,name) values ($1,$2,$3,$4)
+        `insert into memberships (workspace_id,user_id,role,name)
+        select $1::uuid,$2::text,$3::text,$4::text where not exists (
+          select 1 from memberships where workspace_id=$1 and user_id=$2 and revoked_at is null
+        )
         on conflict (workspace_id,user_id) do update set role=excluded.role,name=excluded.name,revoked_at=null
         where memberships.revoked_at is not null`,
         [workspace, actor, result.rows[0].role, user.name],
@@ -420,14 +438,27 @@ export async function actWorkspace(
         if (action.stage === 'Lost' && !action.reason) throw new ClientError(400, 'invalid');
         await tx.query('update opportunities set stage=$1,lost_reason=$2 where id=$3', [
           action.stage,
-          action.reason ?? null,
+          action.stage === 'Lost' ? action.reason : null,
           action.opportunity,
         ]);
-        if (action.stage === 'Lost')
+        if (action.stage === 'Lost') {
+          await tx.query(
+            `insert into opportunity_losses (workspace_id,id,opportunity_id,actor_id,reason)
+            values ($1,$2,$3,$4,$5)`,
+            [workspace, id, action.opportunity, actor, action.reason],
+          );
           await tx.query(
             "update tasks set status='cancelled',reason='Opportunity closed' where opportunity_id=$1 and status='scheduled'",
             [action.opportunity],
           );
+        } else if (opportunity.stage === 'Lost') {
+          await tx.query(
+            `update opportunity_losses set reopened_at=now() where workspace_id=$1 and id=(
+            select id from opportunity_losses where workspace_id=$1 and opportunity_id=$2
+            order by lost_at desc,id desc limit 1) and reopened_at is null`,
+            [workspace, action.opportunity],
+          );
+        }
         await audit(tx, workspace, actor, `opportunity.${action.stage}`, action.opportunity);
         return { id: action.opportunity };
       }

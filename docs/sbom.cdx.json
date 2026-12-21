@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:408efed6-2759-4f8f-8212-c0838039efc0",
+  "serialNumber": "urn:uuid:3885f842-8314-4806-9492-ae28480bbd72",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-21T19:47:33.265Z",
+    "timestamp": "2026-12-21T20:08:54.601Z",
     "lifecycles": [
       {
         "phase": "pre-build"
@@ -35,6 +35,510 @@
     }
   },
   "components": [
+    {
+      "bom-ref": "@aws-sdk/checksums@3.1003.0",
+      "type": "library",
+      "name": "@aws-sdk/checksums",
+      "version": "3.1003.0",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/checksums@3.1003.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/checksums/-/checksums-3.1003.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "5bca87a1b8a8604089887ed9e95be416192fa452af37452ea7830c62f49d5b2a59bc7c9dd9b99e4708e923f5163c73946d8814e91ce85b7f69af9613925a23e5"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/client-s3@3.1195.0",
+      "type": "library",
+      "name": "@aws-sdk/client-s3",
+      "version": "3.1195.0",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/client-s3@3.1195.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/client-s3/-/client-s3-3.1195.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "0b3e88a65c6143797041f7a4346fdb1f0ba074c6d5936f7e1ad49b3c215318f562d7cbccb673853a6c313639a8f9dd479ca067339a155bb4b2345a1ae01d5cdc"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/core@3.982.2",
+      "type": "library",
+      "name": "@aws-sdk/core",
+      "version": "3.982.2",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/core@3.982.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/core/-/core-3.982.2.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "1df47cc114574405c2d7f6da297de82e14ddf68932f5945a0cb491171f30b9f347d1e88e80b05b89a689e9c2276cd78f43951d9787653fc2aa5fb7f8c1270542"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/credential-provider-env@3.972.91",
+      "type": "library",
+      "name": "@aws-sdk/credential-provider-env",
+      "version": "3.972.91",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-env@3.972.91",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/credential-provider-env/-/credential-provider-env-3.972.91.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "1a045d60fa06ae491c34cb3b3cd74bb87a43b1abd5d8c0a4f04b1522d34121f8e89241d5b757d0c4d957932f83bea442251505c27e1ccdc22ac8b95bc8a1c154"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/credential-provider-http@3.973.2",
+      "type": "library",
+      "name": "@aws-sdk/credential-provider-http",
+      "version": "3.973.2",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-http@3.973.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/credential-provider-http/-/credential-provider-http-3.973.2.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "e898576681cf730b5d4bc7ba17d2a1961f93211fd9b2a60b3549a5cd748d3934873b96b326b9f5db63b29e1b031c701d293e2d22d53c302981ca0a835f3313a4"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/credential-provider-ini@3.974.2",
+      "type": "library",
+      "name": "@aws-sdk/credential-provider-ini",
+      "version": "3.974.2",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-ini@3.974.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/credential-provider-ini/-/credential-provider-ini-3.974.2.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "de17a794a0f9adb38515447d4b5ce2b851d63169bf4b9baa9be7207eae90065d8ad1f3b07464738e6417fca735b44c45fca652fbc170ee32bf69625f9ee6664b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/credential-provider-login@3.973.2",
+      "type": "library",
+      "name": "@aws-sdk/credential-provider-login",
+      "version": "3.973.2",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-login@3.973.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/credential-provider-login/-/credential-provider-login-3.973.2.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2f2f740d968fbe891a941464b07bddd7883e657cc039457babf69412929db648445adafcbfb376c17cbd455d651a888f8ab0ee8bb1f504fa7be6c10dfcef9534"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/credential-provider-node@3.973.2",
+      "type": "library",
+      "name": "@aws-sdk/credential-provider-node",
+      "version": "3.973.2",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-node@3.973.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/credential-provider-node/-/credential-provider-node-3.973.2.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "882866f31d0d17009749f6330ae035212df77e75b83771190aec08b4ccb5a4e08cc151f938b088c633bcd9bb52e39a10bcc8270ce6d4b127fdb3cd18a31f1731"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/credential-provider-process@3.972.91",
+      "type": "library",
+      "name": "@aws-sdk/credential-provider-process",
+      "version": "3.972.91",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-process@3.972.91",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/credential-provider-process/-/credential-provider-process-3.972.91.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "bdf7a13997d83b2db0e6efd831a614410ebce40b3d5011d2537e21dde92c2bb581c5d2af0d06aa2e9bf316de3c1942bb46427fe78e787837ad259710e6c311fd"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/credential-provider-sso@3.974.2",
+      "type": "library",
+      "name": "@aws-sdk/credential-provider-sso",
+      "version": "3.974.2",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-sso@3.974.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/credential-provider-sso/-/credential-provider-sso-3.974.2.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "15bd74632b5ba919f385555da44328a236dcba82a9838efd7f12eb87ded3bfce0f744c8bb6f9096799e1bc8ed5aee2b1adaeec3249c921731269b63ff98185ea"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/credential-provider-web-identity@3.973.2",
+      "type": "library",
+      "name": "@aws-sdk/credential-provider-web-identity",
+      "version": "3.973.2",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-web-identity@3.973.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/credential-provider-web-identity/-/credential-provider-web-identity-3.973.2.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "6d92d967192e0e1d2198140f2a5fb53d04c2315f85840a3bccab7754d435689b8a6fa34de6465424c54afcb420a3d284b416d18fb6f8212932dcf1aa3dc77a6c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/middleware-sdk-s3@3.972.98",
+      "type": "library",
+      "name": "@aws-sdk/middleware-sdk-s3",
+      "version": "3.972.98",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/middleware-sdk-s3@3.972.98",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/middleware-sdk-s3/-/middleware-sdk-s3-3.972.98.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "110a0d078b091795acb7f7cf54b3f7c9cb7fa7f0e3a408b656eaa23534fef976974fe075a914679b1f311efa9a13ba5636731efe63a7b150b10619c17af26564"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/nested-clients@3.998.10",
+      "type": "library",
+      "name": "@aws-sdk/nested-clients",
+      "version": "3.998.10",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/nested-clients@3.998.10",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/nested-clients/-/nested-clients-3.998.10.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "58c2aa72db3e6d1f85ead594b900fb93f0755b9b30ac7cc1dac074cebabe0aac1e51deb22d8b003d51d75c0783678dffca2af4a498969a649901bdfce09679e6"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/signature-v4-multi-region@3.996.53",
+      "type": "library",
+      "name": "@aws-sdk/signature-v4-multi-region",
+      "version": "3.996.53",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/signature-v4-multi-region@3.996.53",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/signature-v4-multi-region/-/signature-v4-multi-region-3.996.53.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "42ccb63626c2542a1a719937b61433589f4e22c79ceb87024611feeaf3bfba0aadcbbd4a9bfc3ebe7a97e1d709ce3e84c5a4e61380b5b7aa9e8bc5e0e88d16ef"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/token-providers@3.1195.0",
+      "type": "library",
+      "name": "@aws-sdk/token-providers",
+      "version": "3.1195.0",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/token-providers@3.1195.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/token-providers/-/token-providers-3.1195.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a67cfd9ba43c675e1e6f010e3716b599b1edfee698118960e51aa9eff2ee6dd1a3aac4ab1aa97acb94cd4c33650a779ee1e25f70420f85623a6d0aba5f05d9de"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/types@3.975.2",
+      "type": "library",
+      "name": "@aws-sdk/types",
+      "version": "3.975.2",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/types@3.975.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/types/-/types-3.975.2.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "8b9c77ae7545c0cdc82d5443c02603105304fe28f5a5e6aa5f24b4422429ad3325512923203a7f610e782af5242928e8c28bc9b2d1d592a69fa20db94737d34e"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws-sdk/xml-builder@3.972.45",
+      "type": "library",
+      "name": "@aws-sdk/xml-builder",
+      "version": "3.972.45",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws-sdk/xml-builder@3.972.45",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws-sdk/xml-builder/-/xml-builder-3.972.45.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b1442825d9bac7b5133586661c51be801895ec0eba4fe7b83a573516ea539a2813d306c045dfe798b664d3f2a40b8aa2f585c713a45a00b1a24997f48844e29d"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@aws/lambda-invoke-store@0.3.0",
+      "type": "library",
+      "name": "@aws/lambda-invoke-store",
+      "version": "0.3.0",
+      "scope": "required",
+      "purl": "pkg:npm/%40aws/lambda-invoke-store@0.3.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@aws/lambda-invoke-store/-/lambda-invoke-store-0.3.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b25e019baca230d62b64a92aa8315637451f9d68654bc8af2b1ad897eeadd2008baeaafccb707622a6596c54647da555a7b0bf6da029ca1ef53fe2de135036b1"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
     {
       "bom-ref": "@better-auth/core@1.7.31",
       "type": "library",
@@ -1764,6 +2268,174 @@
       ]
     },
     {
+      "bom-ref": "@smithy/core@3.43.3",
+      "type": "library",
+      "name": "@smithy/core",
+      "version": "3.43.3",
+      "scope": "required",
+      "purl": "pkg:npm/%40smithy/core@3.43.3",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@smithy/core/-/core-3.43.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "ac22388b357249ab87a3c4c3b083482ff89a368a1bb001b78c3242fbbfaf0efef3d66e5108369547b903e4b6c0095006e9fd90eb63ba0f960e3d842c214a6eb7"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@smithy/credential-provider-imds@4.6.0",
+      "type": "library",
+      "name": "@smithy/credential-provider-imds",
+      "version": "4.6.0",
+      "scope": "required",
+      "purl": "pkg:npm/%40smithy/credential-provider-imds@4.6.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@smithy/credential-provider-imds/-/credential-provider-imds-4.6.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "72a23397a5242a5d8efcabc684ed046e0abbd8f380b18a7a9fae67e598760ad08270268cb1a1b40fc7f9f23d2e23f33b625627f4ba6573a7bf8ed43309cfdb38"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@smithy/fetch-http-handler@5.8.1",
+      "type": "library",
+      "name": "@smithy/fetch-http-handler",
+      "version": "5.8.1",
+      "scope": "required",
+      "purl": "pkg:npm/%40smithy/fetch-http-handler@5.8.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@smithy/fetch-http-handler/-/fetch-http-handler-5.8.1.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "87c05d314ad406132131a78aed0a8074835165ecc21ae60e0a970e659d5ec316c7493f6b753774f71c0da6f2d361fcc345e87142245e2b848a6dd619c4103e7b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@smithy/node-http-handler@4.14.2",
+      "type": "library",
+      "name": "@smithy/node-http-handler",
+      "version": "4.14.2",
+      "scope": "required",
+      "purl": "pkg:npm/%40smithy/node-http-handler@4.14.2",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@smithy/node-http-handler/-/node-http-handler-4.14.2.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "8b5b8e455d6fdea06a3f8ddac912b321d9b5ab9c75e2d7fc3780ddd3afd0517d52ce6e95c4732b4ecbb6d17e44eb7505b1a3590918c8e125c6d230e6a986bedf"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@smithy/signature-v4@5.7.6",
+      "type": "library",
+      "name": "@smithy/signature-v4",
+      "version": "5.7.6",
+      "scope": "required",
+      "purl": "pkg:npm/%40smithy/signature-v4@5.7.6",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@smithy/signature-v4/-/signature-v4-5.7.6.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a540f8ad80723d3d09cde6a5a056c83b95e4c9e271623ad70a330074a2f5ea938a1f8695218dcf9c3dd151f5ab1efd3f34bc500d5e2bfee4ba4550dd077b0037"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@smithy/types@4.21.0",
+      "type": "library",
+      "name": "@smithy/types",
+      "version": "4.21.0",
+      "scope": "required",
+      "purl": "pkg:npm/%40smithy/types@4.21.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@smithy/types/-/types-4.21.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "e335eaab108f645510e41c9aa9a0ab30289a2a8d9a27b75fd39b15132fa175632d0f33572243e8cbc4b4669818652ac10228bfdd8b4b00091fabdda535e11dd2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "@standard-schema/spec@1.1.0",
       "type": "library",
       "name": "@standard-schema/spec",
@@ -2719,6 +3391,34 @@
       ]
     },
     {
+      "bom-ref": "bowser@2.15.1",
+      "type": "library",
+      "name": "bowser",
+      "version": "2.15.1",
+      "scope": "required",
+      "purl": "pkg:npm/bowser@2.15.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/bowser/-/bowser-2.15.1.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "99ae3b001794893b261b831c283b460a041289309ab4cf7b3256e7d772b8d8dd643d2144d78a0ddd614c8edc8be0ab9b846bd04ea62178a978431d9b26d3172d"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "caniuse-lite@1.0.30001835",
       "type": "library",
       "name": "caniuse-lite",
@@ -2797,6 +3497,34 @@
         {
           "alg": "SHA-512",
           "content": "3e829aa0fcd06a99c4a2a5129c7c75bba5ba92ef0254480ab27a669b35379b59f09227693c143c57f66adbe6d636bb0e2a828bc1319d6f1eb117b0573f5ccb55"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "csv-parse@7.0.3",
+      "type": "library",
+      "name": "csv-parse",
+      "version": "7.0.3",
+      "scope": "required",
+      "purl": "pkg:npm/csv-parse@7.0.3",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/csv-parse/-/csv-parse-7.0.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "60577740cff2a35eef1fdd4bd48399baf974f73334cc412d75f4dc38229670c74cfbe30d6904b2a74f6c957c8508b68f5ef1ecb50171ff10bc9b28851d2314bf"
         }
       ],
       "licenses": [
@@ -3797,7 +4525,7 @@
       "type": "library",
       "name": "tslib",
       "version": "2.9.1",
-      "scope": "optional",
+      "scope": "required",
       "purl": "pkg:npm/tslib@2.9.1",
       "properties": [],
       "externalReferences": [
@@ -3942,8 +4670,10 @@
     {
       "ref": "conversation-sales@0.1.0",
       "dependsOn": [
+        "@aws-sdk/client-s3@3.1195.0",
         "@electric-sql/pglite@0.6.4",
         "better-auth@1.7.31",
+        "csv-parse@7.0.3",
         "drizzle-orm@0.45.4",
         "next@16.5.3",
         "pg@8.23.1",
@@ -3958,6 +4688,208 @@
         "prettier@3.10.3",
         "typescript@7.1.2"
       ]
+    },
+    {
+      "ref": "@aws-sdk/checksums@3.1003.0",
+      "dependsOn": [
+        "@aws-sdk/core@3.982.2",
+        "@aws-sdk/types@3.975.2",
+        "@smithy/core@3.43.3",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws-sdk/client-s3@3.1195.0",
+      "dependsOn": [
+        "@aws-sdk/checksums@3.1003.0",
+        "@aws-sdk/core@3.982.2",
+        "@aws-sdk/credential-provider-node@3.973.2",
+        "@aws-sdk/middleware-sdk-s3@3.972.98",
+        "@aws-sdk/signature-v4-multi-region@3.996.53",
+        "@aws-sdk/types@3.975.2",
+        "@smithy/core@3.43.3",
+        "@smithy/fetch-http-handler@5.8.1",
+        "@smithy/node-http-handler@4.14.2",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws-sdk/core@3.982.2",
+      "dependsOn": [
+        "@aws-sdk/types@3.975.2",
+        "@aws-sdk/xml-builder@3.972.45",
+        "@aws/lambda-invoke-store@0.3.0",
+        "@smithy/core@3.43.3",
+        "@smithy/signature-v4@5.7.6",
+        "@smithy/types@4.21.0",
+        "bowser@2.15.1",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws-sdk/credential-provider-env@3.972.91",
+      "dependsOn": [
+        "@aws-sdk/core@3.982.2",
+        "@aws-sdk/types@3.975.2",
+        "@smithy/core@3.43.3",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws-sdk/credential-provider-http@3.973.2",
+      "dependsOn": [
+        "@aws-sdk/core@3.982.2",
+        "@aws-sdk/types@3.975.2",
+        "@smithy/core@3.43.3",
+        "@smithy/fetch-http-handler@5.8.1",
+        "@smithy/node-http-handler@4.14.2",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws-sdk/credential-provider-ini@3.974.2",
+      "dependsOn": [
+        "@aws-sdk/core@3.982.2",
+        "@aws-sdk/credential-provider-env@3.972.91",
+        "@aws-sdk/credential-provider-http@3.973.2",
+        "@aws-sdk/credential-provider-login@3.973.2",
+        "@aws-sdk/credential-provider-process@3.972.91",
+        "@aws-sdk/credential-provider-sso@3.974.2",
+        "@aws-sdk/credential-provider-web-identity@3.973.2",
+        "@aws-sdk/nested-clients@3.998.10",
+        "@aws-sdk/types@3.975.2",
+        "@smithy/core@3.43.3",
+        "@smithy/credential-provider-imds@4.6.0",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws-sdk/credential-provider-login@3.973.2",
+      "dependsOn": [
+        "@aws-sdk/core@3.982.2",
+        "@aws-sdk/nested-clients@3.998.10",
+        "@aws-sdk/types@3.975.2",
+        "@smithy/core@3.43.3",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws-sdk/credential-provider-node@3.973.2",
+      "dependsOn": [
+        "@aws-sdk/core@3.982.2",
+        "@aws-sdk/credential-provider-env@3.972.91",
+        "@aws-sdk/credential-provider-http@3.973.2",
+        "@aws-sdk/credential-provider-ini@3.974.2",
+        "@aws-sdk/credential-provider-process@3.972.91",
+        "@aws-sdk/credential-provider-sso@3.974.2",
+        "@aws-sdk/credential-provider-web-identity@3.973.2",
+        "@aws-sdk/types@3.975.2",
+        "@smithy/core@3.43.3",
+        "@smithy/credential-provider-imds@4.6.0",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws-sdk/credential-provider-process@3.972.91",
+      "dependsOn": [
+        "@aws-sdk/core@3.982.2",
+        "@aws-sdk/types@3.975.2",
+        "@smithy/core@3.43.3",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws-sdk/credential-provider-sso@3.974.2",
+      "dependsOn": [
+        "@aws-sdk/core@3.982.2",
+        "@aws-sdk/nested-clients@3.998.10",
+        "@aws-sdk/token-providers@3.1195.0",
+        "@aws-sdk/types@3.975.2",
+        "@smithy/core@3.43.3",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws-sdk/credential-provider-web-identity@3.973.2",
+      "dependsOn": [
+        "@aws-sdk/core@3.982.2",
+        "@aws-sdk/nested-clients@3.998.10",
+        "@aws-sdk/types@3.975.2",
+        "@smithy/core@3.43.3",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws-sdk/middleware-sdk-s3@3.972.98",
+      "dependsOn": [
+        "@aws-sdk/core@3.982.2",
+        "@aws-sdk/signature-v4-multi-region@3.996.53",
+        "@aws-sdk/types@3.975.2",
+        "@smithy/core@3.43.3",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws-sdk/nested-clients@3.998.10",
+      "dependsOn": [
+        "@aws-sdk/core@3.982.2",
+        "@aws-sdk/signature-v4-multi-region@3.996.53",
+        "@aws-sdk/types@3.975.2",
+        "@smithy/core@3.43.3",
+        "@smithy/fetch-http-handler@5.8.1",
+        "@smithy/node-http-handler@4.14.2",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws-sdk/signature-v4-multi-region@3.996.53",
+      "dependsOn": [
+        "@aws-sdk/types@3.975.2",
+        "@smithy/signature-v4@5.7.6",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws-sdk/token-providers@3.1195.0",
+      "dependsOn": [
+        "@aws-sdk/core@3.982.2",
+        "@aws-sdk/nested-clients@3.998.10",
+        "@aws-sdk/types@3.975.2",
+        "@smithy/core@3.43.3",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws-sdk/types@3.975.2",
+      "dependsOn": [
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws-sdk/xml-builder@3.972.45",
+      "dependsOn": [
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@aws/lambda-invoke-store@0.3.0",
+      "dependsOn": []
     },
     {
       "ref": "@better-auth/core@1.7.31",
@@ -4282,6 +5214,51 @@
       ]
     },
     {
+      "ref": "@smithy/core@3.43.3",
+      "dependsOn": [
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@smithy/credential-provider-imds@4.6.0",
+      "dependsOn": [
+        "@smithy/core@3.43.3",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@smithy/fetch-http-handler@5.8.1",
+      "dependsOn": [
+        "@smithy/core@3.43.3",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@smithy/node-http-handler@4.14.2",
+      "dependsOn": [
+        "@smithy/core@3.43.3",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@smithy/signature-v4@5.7.6",
+      "dependsOn": [
+        "@smithy/core@3.43.3",
+        "@smithy/types@4.21.0",
+        "tslib@2.9.1"
+      ]
+    },
+    {
+      "ref": "@smithy/types@4.21.0",
+      "dependsOn": [
+        "tslib@2.9.1"
+      ]
+    },
+    {
       "ref": "@standard-schema/spec@1.1.0",
       "dependsOn": []
     },
@@ -4441,6 +5418,10 @@
       ]
     },
     {
+      "ref": "bowser@2.15.1",
+      "dependsOn": []
+    },
+    {
       "ref": "caniuse-lite@1.0.30001835",
       "dependsOn": []
     },
@@ -4450,6 +5431,10 @@
     },
     {
       "ref": "csstype@3.2.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "csv-parse@7.0.3",
       "dependsOn": []
     },
     {

@@ -15,6 +15,12 @@ Reviewed the pinned `swagger/tag_groups/platform_swagger.json`, `application_swa
 
 Whisper candidate `v20250625`, commit `31243bad24cc746f07d4c8bfdd2d974872cb1803`. The upstream code and weights are MIT. `whisper/transcribe.py` and the pinned runtime are candidates for a separate local worker. No installation, weights, speech benchmark or hosted disclosure review in this build. The operator needs approved test audio and a hosting decision before comparative testing. [Whisper release and licence](https://github.com/openai/whisper/tree/v20250625)
 
+## Object storage and imports
+
+The unmodified SeaweedFS `4.59` Windows binary at `60e76eee9075655a9020b59f1251431b2241f40a` ran the authenticated loopback S3 test. The binary is a local test dependency under its Apache-2.0 licence and is absent from the repository. Its digest, launch constraints and integration recipe are recorded in [private conversation files](ATTACHMENTS.md). `src/object-store.ts` uses the standard AWS SDK v3 S3 client at `3.1195.0` for private writes and reads. The application authorizes downloads itself. Local filesystem fixtures remain available for deterministic tests. [SeaweedFS licence](https://github.com/seaweedfs/seaweedfs/blob/4.59/LICENSE) · [AWS SDK licence](https://github.com/aws/aws-sdk-js-v3/blob/main/LICENSE)
+
+`src/catalogue-import.ts` uses `csv-parse@7.0.3` (MIT) for quoting, BOM and record boundaries. The application owns schema checks, workspace scope and import transactions. Review dependency changes against the lockfile and rerun preview, replay, rejection and stale-revision tests before upgrading. [CSV Parse source](https://github.com/adaltas/node-csv/tree/master/packages/csv-parse)
+
 ## Upgrade
 
 Record candidate tag, commit and digests in an isolated checkout. Review release notes and Community availability, check notices against the current dependency tree, start a clean disposable stack and run the local contract and real smoke. Also restore an exported test database into the candidate and rerun the checks. A failed migration requires restoring the matching pre-upgrade volumes and image digests together. The current Chatwoot recipe has yet to pass that exercise.
