@@ -32,11 +32,21 @@
   "S1.05": {
     "implementation": "partial",
     "verification": "fixture",
-    "build": "0.1.0-fixture",
-    "tests": ["sale.spec.ts"],
+    "build": "0.1.0-postgres-fixture",
+    "tests": ["sale.spec.ts", "postgres.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "Live Postgres role and pooling tests, shared email fixtures and the full reporting scope remain open."
+      "Shared email fixtures, the full reporting scope and staging access verification remain open."
+    ]
+  },
+  "S1.06": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-postgres-fixture",
+    "tests": ["postgres.spec.ts", "storage.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Private files, live notification transport, cache and AI isolation, and a single-workspace restore remain open."
     ]
   },
   "S1.09": {
@@ -68,10 +78,12 @@
   "S2.09": {
     "implementation": "partial",
     "verification": "fixture",
-    "build": "0.1.0-fixture",
-    "tests": ["storage.spec.ts"],
+    "build": "0.1.0-postgres-fixture",
+    "tests": ["storage.spec.ts", "postgres.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
-    "blockers": ["Complete single-workspace restore, production rollback, credentials and provider-outage alert tests."]
+    "blockers": [
+      "Complete single-workspace restore, production rollback, credentials and provider-outage alert tests."
+    ]
   },
   "0.01": {
     "implementation": "partial",
@@ -182,20 +194,22 @@
     "blockers": ["OET polling, repair UI and periodic reconciliation are open."]
   },
   "3.01": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-fixture",
-    "tests": ["browser.spec.ts", "sale.spec.ts"],
+    "build": "0.1.0-postgres-fixture",
+    "tests": ["browser.spec.ts", "sale.spec.ts", "calendar.spec.ts", "postgres.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
-    "blockers": ["Tenant business calendars, quick dates, reassignment and due notification are open."]
+    "blockers": ["Pilot evidence and owner acceptance are pending."]
   },
   "3.02": {
     "implementation": "partial",
     "verification": "fixture",
-    "build": "0.1.0-fixture",
-    "tests": ["browser.spec.ts"],
+    "build": "0.1.0-postgres-fixture",
+    "tests": ["browser.spec.ts", "postgres.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
-    "blockers": ["Exact count drill-down with multiple tasks on one conversation remains open."]
+    "blockers": [
+      "Separate new versus unanswered counts and urgency across the full paginated workload remain open."
+    ]
   },
   "5.07": {
     "implementation": "partial",

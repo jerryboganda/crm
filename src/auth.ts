@@ -1,6 +1,7 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { drizzle } from 'drizzle-orm/pglite';
+import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
 import { pgTable, text, timestamp, boolean } from 'drizzle-orm/pg-core';
 import { database, origin } from './db';
 import { ClientError } from './http';
@@ -50,11 +51,15 @@ const schema = {
 };
 
 async function makeAuth() {
-  const { db, secret } = await database();
+  const connection = await database();
+  const db =
+    connection.mode === 'postgres-fixture'
+      ? drizzlePg(connection.identityDb, { schema })
+      : drizzle(connection.db, { schema });
   return betterAuth({
-    database: drizzleAdapter(drizzle(db, { schema }), { provider: 'pg', schema }),
+    database: drizzleAdapter(db, { provider: 'pg', schema }),
     baseURL: origin,
-    secret,
+    secret: connection.secret,
     emailAndPassword: { enabled: true, minPasswordLength: 12 },
     session: { expiresIn: 60 * 60 * 12 },
   });

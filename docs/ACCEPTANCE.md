@@ -18,7 +18,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **S1.05 Isolation across records** · partial / fixture
   - [ ] [S1.05/01](BRIEF.md#L131) Use identical phone numbers, email addresses, offer codes and order references in two workspaces.
   - [ ] [S1.05/02](BRIEF.md#L131) Verify queries, exports and reports stay separate.
-- [ ] **S1.06 Isolation beyond screens** · open / pending
+- [ ] **S1.06 Isolation beyond screens** · partial / fixture
   - [ ] [S1.06/01](BRIEF.md#L135) Verify files, live notifications, search results, queues, cached data, backups and AI retrieval never return a second company’s content.
 - [ ] **S1.07 Channel ownership** · open / pending
   - [ ] [S1.07/01](BRIEF.md#L139) Link separate test numbers and accounts.
@@ -154,7 +154,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **2.10 Sales overview** · open / pending
   - [ ] [2.10/01](BRIEF.md#L323) Filter opportunities by employee, status, course and date.
   - [ ] [2.10/02](BRIEF.md#L323) Confirm pipeline value, pending payments and confirmed subscriptions against test orders.
-- [ ] **3.01 Follow-up scheduling** · partial / fixture
+- [ ] **3.01 Follow-up scheduling** · implemented / fixture
   - [ ] [3.01/01](BRIEF.md#L330) Choose later today, tomorrow or a specific local time.
   - [ ] [3.01/02](BRIEF.md#L330) Assign a person, add a note, reschedule or complete without leaving the thread.
 - [ ] **3.02 Today and overdue** · partial / fixture

@@ -11,6 +11,7 @@ test('1.10 · staff can rehearse a sale, preserve a draft and use the Arabic lay
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.getByLabel('Business name').fill('Synthetic Demo Store');
   await page.getByLabel('Starting point').selectOption('retail');
+  await page.getByLabel('Business time zone').selectOption('America/New_York');
   await page.getByRole('button', { name: 'Create workspace' }).click();
   await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Needs a reply 1' }).click();
@@ -29,13 +30,35 @@ test('1.10 · staff can rehearse a sale, preserve a draft and use the Arabic lay
   await page.getByLabel('Local date and time').fill('2040-01-01T10:00');
   await page.getByLabel('What should happen next?').fill('Check the synthetic order');
   await page.getByRole('button', { name: 'Schedule follow-up' }).click();
+  await expect(page.getByText('Check the synthetic order', { exact: true })).toBeVisible();
+  await page.getByLabel('When to follow up').selectOption('tomorrow');
+  await page.getByLabel('What should happen next?').fill('Call back about delivery');
+  await page.getByRole('button', { name: 'Schedule follow-up' }).click();
+  await expect(page.getByText('Call back about delivery', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Today', exact: true }).click();
+  await page.getByRole('button', { name: 'Scheduled follow-ups 2' }).click();
+  await expect(page.getByRole('button', { name: /Check the synthetic order/ })).toBeVisible();
+  await page.getByRole('button', { name: /Call back about delivery/ }).click();
+  await expect(reply).toHaveValue(/^Hello Sam,/);
+  const reminder = page.locator('.reminder').filter({ hasText: 'Call back about delivery' });
+  await reminder.locator('summary').click();
+  await reminder.getByLabel('New follow-up time').fill('2040-03-11T02:30');
+  await reminder.locator('form').getByRole('button', { name: 'Reschedule' }).click();
+  await expect(page.getByRole('status')).toHaveText(
+    'That local time is skipped or repeats. Choose a different time.',
+  );
+  await reminder.getByLabel('New follow-up time').fill('2040-03-11T03:30');
+  await reminder.locator('form').getByRole('button', { name: 'Reschedule' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await reminder.getByRole('button', { name: 'Complete', exact: true }).click();
+  await expect(reminder.getByText(/Completed/)).toBeVisible();
   await page.getByRole('button', { name: 'Send to demo inbox' }).click();
   await expect(page.getByText(/^Hello Sam,/)).toBeVisible();
   await page.getByRole('button', { name: /Open checkout/ }).click();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Simulate verified payment' }).click();
   await expect(page.getByRole('status')).toHaveText('Payment confirmed');
-  await expect(page.getByText(/Cancelled/)).toBeVisible();
+  await expect(page.getByText(/Cancelled/)).toHaveCount(1);
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: info.outputPath('demo-desktop.png'), fullPage: true });

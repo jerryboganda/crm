@@ -29,3 +29,31 @@ jobs:
       - run: npm test
       - if: inputs.release_gate
         run: npm run release:check
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+        env:
+          POSTGRES_PASSWORD: ephemeral-ci-db-owner
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CRM_TEST_ADMIN_URL: postgresql://postgres:ephemeral-ci-db-owner@127.0.0.1:5432/postgres
+      CRM_TEST_RUNTIME_PASSWORD: ephemeral-ci-runtime-login
+      CRM_TEST_IDENTITY_PASSWORD: ephemeral-ci-identity-login
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26.12.1
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:postgres

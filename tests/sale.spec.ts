@@ -79,8 +79,25 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
   expect((await read(agent, eduId)).conversations).toEqual([]);
   const ownerView = await read(edu, eduId);
   const agentMember = ownerView.staff.find((person: { role: string }) => person.role === 'agent');
+  const independent = ownerView.tasks.find(
+    (row: { opportunity_id: string }) => row.opportunity_id === two.id,
+  );
+  const reschedule = {
+    action: 'followup',
+    opportunity: two.id,
+    task: independent.id,
+    due: '2040-01-02T10:00:00Z',
+    note: 'Call on the second day',
+    assignedTo: agentMember.user_id,
+  };
+  await act(reschedule, 404);
   await act({ action: 'assign', conversation, member: agentMember.user_id });
-  expect((await read(agent, eduId)).conversations[0].id).toBe(conversation);
+  await act(reschedule);
+  const assigned = await read(agent, eduId);
+  expect(assigned.conversations[0].id).toBe(conversation);
+  expect(assigned.tasks).toMatchObject([
+    { id: independent.id, owner_id: agentMember.user_id, note: 'Call on the second day' },
+  ]);
   expect((await read(edu, eduId)).summary.sales).toBe(0);
   expect((await edu.post(`/api/webhooks/merchant/${eduId}`, { data: { ref: quote.ref } })).status()).toBe(
     401,
@@ -181,6 +198,35 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
   expect(exported).toContain('2500,100,2400');
   expect(exported).not.toContain('Sample study pack');
   expect(exported).not.toContain(b.conversations[0].phone);
+  const competingQuotes: { url: string; ref: string }[] = [];
+  for (const name of ['Second retail offer', 'Third retail offer']) {
+    const opportunity = await retailAct({ action: 'opportunity', conversation: b.conversations[0].id, name });
+    competingQuotes.push(
+      await retailAct({ action: 'quote', opportunity: opportunity.id, product: b.products[0].id }),
+    );
+  }
+  await retailAct({
+    action: 'reply',
+    conversation: b.conversations[0].id,
+    text: competingQuotes.map(({ url }) => url).join('\n'),
+    lastMessage: (await read(retail, retailId)).messages.at(-1).id,
+    request: crypto.randomUUID(),
+  });
+  const settled = await Promise.all(
+    competingQuotes.map(({ ref }, index) =>
+      deliver(retailId, {
+        ...otherEvent,
+        id: `concurrent-retail-${index}`,
+        ref,
+        occurredAt: new Date().toISOString(),
+        orderId: 'shared-concurrent-retail-order',
+        event: 'payment',
+        amount: 2500,
+      }),
+    ),
+  );
+  expect(settled.map(({ status }) => status).sort()).toEqual(['applied', 'needs_review']);
+  expect((await read(retail, retailId)).summary).toMatchObject({ sales: 2, net: 4900 });
   await act({ action: 'revoke', member: agentMember.user_id });
   expect((await agent.get('/api/workspace', { headers: { 'x-workspace': eduId } })).status()).toBe(403);
 });

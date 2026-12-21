@@ -271,15 +271,16 @@
       "implementation": "partial",
       "verification": "fixture",
       "tests": [
-        "sale.spec.ts"
+        "sale.spec.ts",
+        "postgres.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-postgres-fixture",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Live Postgres role and pooling tests, shared email fixtures and the full reporting scope remain open."
+        "Shared email fixtures, the full reporting scope and staging access verification remain open."
       ],
       "title": "Isolation across records",
       "approach": "Build",
@@ -329,13 +330,20 @@
       "component": "Workspace, access, setup",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "postgres.spec.ts",
+        "storage.spec.ts"
+      ],
+      "build": "0.1.0-postgres-fixture",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Private files, live notification transport, cache and AI isolation, and a single-workspace restore remain open."
+      ],
       "title": "Isolation beyond screens",
       "approach": "Build",
       "children": [
@@ -1067,9 +1075,10 @@
       "implementation": "partial",
       "verification": "fixture",
       "tests": [
-        "storage.spec.ts"
+        "storage.spec.ts",
+        "postgres.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-postgres-fixture",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
@@ -2927,19 +2936,21 @@
       "component": "Tasks and automation",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
         "browser.spec.ts",
-        "sale.spec.ts"
+        "sale.spec.ts",
+        "calendar.spec.ts",
+        "postgres.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-postgres-fixture",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Tenant business calendars, quick dates, reassignment and due notification are open."
+        "Pilot evidence and owner acceptance are pending."
       ],
       "title": "Follow-up scheduling",
       "approach": "Adapt",
@@ -2992,15 +3003,16 @@
       "implementation": "partial",
       "verification": "fixture",
       "tests": [
-        "browser.spec.ts"
+        "browser.spec.ts",
+        "postgres.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-postgres-fixture",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Exact count drill-down with multiple tasks on one conversation remains open."
+        "Separate new versus unanswered counts and urgency across the full paginated workload remain open."
       ],
       "title": "Today and overdue",
       "approach": "Build",

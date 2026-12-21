@@ -4,13 +4,16 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 3100",
     "bootstrap": "npm ci && npm run dev",
     "build": "next build",
     "test": "node scripts/requirements.mjs check && playwright test",
+    "test:postgres": "node scripts/test-postgres.mjs",
+    "db:migrate": "node scripts/migrate-postgres.mjs",
+    "worker:reminders": "node scripts/staff-reminders.mjs",
     "types": "tsc --noEmit",
     "format": "prettier --check --single-quote --print-width 110 app src scripts tests infra/*.yml *.ts",
     "demo:reset": "node scripts/reset-demo.mjs",
@@ -23,6 +26,7 @@
     "better-auth": "1.7.31",
     "drizzle-orm": "0.45.4",
     "next": "16.5.3",
+    "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"
@@ -30,6 +34,7 @@
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "prettier": "3.10.3",

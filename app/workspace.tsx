@@ -22,6 +22,7 @@ const taskStates: Record<string, keyof typeof en> = {
   cancelled: 'cancelled',
   done: 'completed',
 };
+const timeZones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
 
 export default function Workspace() {
   const [locale, setLocale] = useState<Locale>('en');
@@ -41,6 +42,7 @@ export default function Workspace() {
   const [checkout, setCheckout] = useState('');
   const [invitation, setInvitation] = useState<{ workspace: string; token: string }>();
   const [inviteLink, setInviteLink] = useState('');
+  const [schedule, setSchedule] = useState('specific');
   const t = locale === 'ar' ? ar : en;
   const activeId = snapshot?.active?.id ?? '';
   const draftKey = `crm:draft:${activeId}:${selected}`;
@@ -116,10 +118,10 @@ export default function Workspace() {
     void run(() => operation(new FormData(event.currentTarget)));
   }
 
-  function open(id: string) {
+  function open(id: string, nextOpportunity = '') {
     setSelected(id);
     setView('inbox');
-    setOpportunity('');
+    setOpportunity(nextOpportunity);
     setQuote(undefined);
     setNote(false);
   }
@@ -296,6 +298,14 @@ export default function Workspace() {
               ))}
             </select>
           </label>
+          <label>
+            {t.timeZone}
+            <select name="timeZone" defaultValue={Intl.DateTimeFormat().resolvedOptions().timeZone}>
+              {timeZones.map((zone) => (
+                <option key={zone}>{zone}</option>
+              ))}
+            </select>
+          </label>
           <button className="primary" disabled={busy}>
             {t.create}
           </button>
@@ -340,6 +350,18 @@ export default function Workspace() {
   const deals = opportunities.filter(({ conversation_id }) => conversation_id === selected);
   const deal = deals.find(({ id }) => id === opportunity) ?? deals[0];
   const dealTasks = tasks.filter(({ opportunity_id }) => opportunity_id === deal?.id);
+  const reminderAssignees = staff
+    .filter(
+      (person) =>
+        person.role === 'owner' ||
+        person.role === 'manager' ||
+        (person.role === 'agent' && person.user_id === conversation?.assignee),
+    )
+    .map((person) => (
+      <option value={person.user_id} key={person.user_id}>
+        {person.name}
+      </option>
+    ));
   const now = Date.now();
   const assignedTasks = tasks.filter(({ status }) => status === 'scheduled');
   const overdue = assignedTasks.filter(({ due_at }) => Date.parse(due_at) <= now);
@@ -350,29 +372,52 @@ export default function Workspace() {
       messages.filter((row) => row.conversation_id === id && row.direction !== 'note').at(-1)?.direction ===
       'incoming',
   );
-  const unpaidIds = new Set(unpaid.map(({ conversation_id }) => conversation_id));
-  const taskIds = (rows: typeof tasks) =>
-    new Set(
-      opportunities
-        .filter(({ id }) => rows.some(({ opportunity_id }) => opportunity_id === id))
-        .map(({ conversation_id }) => conversation_id),
-    );
-  const filtered = {
-    all: conversations,
-    unread: unanswered,
-    followups: conversations.filter(({ id }) => taskIds(overdue).has(id)),
-    due: conversations.filter(({ id }) => taskIds(due).has(id)),
-    awaiting: conversations.filter(({ id }) => unpaidIds.has(id)),
-  };
-  const results = filtered[view === 'customers' ? 'all' : filter].filter(({ name, phone }) =>
-    `${name} ${phone ?? ''}`.toLocaleLowerCase(locale).includes(search.trim().toLocaleLowerCase(locale)),
-  );
   const money = (amount: number, currency: string) => {
     const format = new Intl.NumberFormat(locale, { style: 'currency', currency });
     return format.format(amount / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2));
   };
   const date = (iso: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+    new Intl.DateTimeFormat(locale, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: active.time_zone,
+    }).format(new Date(iso));
+  const matches = (value: string) =>
+    value.toLocaleLowerCase(locale).includes(search.trim().toLocaleLowerCase(locale));
+  const results = conversations.filter(({ name, phone }) => matches(`${name} ${phone ?? ''}`));
+  const taskRows = (items: typeof tasks) =>
+    items.flatMap((task) => {
+      const deal = opportunities.find(({ id }) => id === task.opportunity_id);
+      return deal
+        ? [
+            {
+              key: task.id,
+              id: deal.conversation_id,
+              opportunity: deal.id,
+              detail: `${task.note} · ${date(task.due_at)}`,
+            },
+          ]
+        : [];
+    });
+  const filtered = {
+    all: conversations.map(({ id }) => ({ key: id, id, opportunity: '', detail: t.original })),
+    unread: unanswered.map(({ id }) => ({ key: id, id, opportunity: '', detail: t.original })),
+    followups: taskRows(overdue),
+    due: taskRows(due),
+    awaiting: unpaid.map((deal) => ({
+      key: deal.id,
+      id: deal.conversation_id,
+      opportunity: deal.id,
+      detail: deal.name,
+    })),
+  };
+  const queue = filtered[filter].flatMap((row) => {
+    const contact = conversations.find(({ id }) => id === row.id);
+    return contact && matches(`${contact.name} ${contact.phone ?? ''} ${row.detail}`)
+      ? [{ ...row, name: contact.name }]
+      : [];
+  });
+  const alerts = taskRows(overdue.filter(({ notified_at }) => notified_at !== null));
   const order = orders.find(({ ref }) => ref === checkout);
   const pending = orders.filter(({ opportunity_id }) => opportunity_id === deal?.id);
   const work = [
@@ -568,6 +613,25 @@ export default function Workspace() {
                 <p className="muted">{t.noItems}</p>
               )}
             </section>
+            {alerts.length > 0 && (
+              <section className="card priority">
+                <h2>{t.reminderAlerts}</h2>
+                {alerts.map((row) => (
+                  <div className="list-row" key={row.key}>
+                    <span>{row.detail}</span>
+                    <button
+                      className="quiet"
+                      onClick={() => {
+                        setFilter('followups');
+                        open(row.id, row.opportunity);
+                      }}
+                    >
+                      {t.open}
+                    </button>
+                  </div>
+                ))}
+              </section>
+            )}
             <section className="card sales">
               <h2>{t.paid}</h2>
               <strong className="total">{summary.sales}</strong>
@@ -675,6 +739,31 @@ export default function Workspace() {
                 ))}
               </details>
             )}
+            {active.role === 'owner' && (
+              <details className="card">
+                <summary>{t.timeZone}</summary>
+                <form
+                  className="stack"
+                  onSubmit={(event) =>
+                    submit(event, async (fields) => {
+                      await write({ action: 'time-zone', timeZone: fields.get('timeZone') });
+                    })
+                  }
+                >
+                  <label>
+                    {t.timeZone}
+                    <select name="timeZone" key={active.time_zone} defaultValue={active.time_zone}>
+                      {[...new Set([active.time_zone, ...timeZones])].map((zone) => (
+                        <option key={zone}>{zone}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <button disabled={busy} className="primary">
+                    {t.saveTimeZone}
+                  </button>
+                </form>
+              </details>
+            )}
           </>
         )}
         {view === 'customers' && (
@@ -764,18 +853,18 @@ export default function Workspace() {
                   {t.all}
                 </button>
               )}
-              {results.map((row) => (
+              {queue.map((row) => (
                 <button
                   className="thread-link"
-                  onClick={() => open(row.id)}
-                  aria-pressed={row.id === selected}
-                  key={row.id}
+                  onClick={() => open(row.id, row.opportunity)}
+                  aria-pressed={row.id === selected && (!row.opportunity || row.opportunity === opportunity)}
+                  key={row.key}
                 >
                   <strong>{row.name}</strong>
-                  <span className="muted">{t.original}</span>
+                  <span className="muted">{row.detail}</span>
                 </button>
               ))}
-              {!results.length && <p className="muted">{t.empty}</p>}
+              {!queue.length && <p className="muted">{t.empty}</p>}
             </section>
             {!conversation ? (
               <section className="card empty">
@@ -988,20 +1077,43 @@ export default function Workspace() {
                               await write({
                                 action: 'followup',
                                 opportunity: deal.id,
-                                due: new Date(String(fields.get('due'))).toISOString(),
+                                due: schedule === 'specific' ? fields.get('due') : schedule,
                                 note: fields.get('note'),
+                                assignedTo: fields.get('assignedTo') || undefined,
                               });
                             })
                           }
                         >
                           <label>
-                            {t.time}
-                            <input name="due" type="datetime-local" required />
+                            {t.chooseTime}
+                            <select value={schedule} onChange={(event) => setSchedule(event.target.value)}>
+                              <option value="specific">{t.specificTime}</option>
+                              <option value="later-today">{t.laterToday}</option>
+                              <option value="tomorrow">{t.tomorrow}</option>
+                            </select>
                           </label>
+                          {schedule === 'specific' && (
+                            <label>
+                              {t.time}
+                              <input name="due" type="datetime-local" required />
+                            </label>
+                          )}
+                          <p className="small muted">
+                            <bdi>{active.time_zone}</bdi>
+                          </p>
                           <label>
                             {t.taskNote}
                             <input name="note" required maxLength={4000} />
                           </label>
+                          {reminderAssignees.length > 1 && (
+                            <label>
+                              {t.reminderOwner}
+                              <select name="assignedTo">
+                                <option value="">{t.me}</option>
+                                {reminderAssignees}
+                              </select>
+                            </label>
+                          )}
                           <button
                             disabled={busy || ['Lost', 'Paid', 'Fulfilled'].includes(deal.stage)}
                             className="primary"
@@ -1015,15 +1127,54 @@ export default function Workspace() {
                           <strong>{task.note}</strong>
                           <div className="small muted">
                             {date(task.due_at)} · {t[taskStates[task.status]]}
+                            {staff.some(({ user_id }) => user_id === task.owner_id) &&
+                              ` · ${staff.find(({ user_id }) => user_id === task.owner_id)?.name}`}
                           </div>
                           {task.status === 'scheduled' && (
-                            <button
-                              className="quiet"
-                              disabled={busy}
-                              onClick={() => void run(() => write({ action: 'complete', task: task.id }))}
-                            >
-                              {t.done}
-                            </button>
+                            <>
+                              <details>
+                                <summary>{t.reschedule}</summary>
+                                <form
+                                  className="stack"
+                                  onSubmit={(event) =>
+                                    submit(event, async (fields) => {
+                                      await write({
+                                        action: 'followup',
+                                        opportunity: deal.id,
+                                        task: task.id,
+                                        due: fields.get('due'),
+                                        note: task.note,
+                                        assignedTo: fields.get('assignedTo') || undefined,
+                                      });
+                                    })
+                                  }
+                                >
+                                  <label>
+                                    {t.newTime}
+                                    <input name="due" type="datetime-local" required />
+                                  </label>
+                                  {reminderAssignees.length > 1 && (
+                                    <label>
+                                      {t.reminderOwner}
+                                      <select name="assignedTo">
+                                        <option value="">{t.keepAssignee}</option>
+                                        {reminderAssignees}
+                                      </select>
+                                    </label>
+                                  )}
+                                  <button className="quiet" disabled={busy}>
+                                    {t.reschedule}
+                                  </button>
+                                </form>
+                              </details>
+                              <button
+                                className="quiet"
+                                disabled={busy}
+                                onClick={() => void run(() => write({ action: 'complete', task: task.id }))}
+                              >
+                                {t.done}
+                              </button>
+                            </>
                           )}
                         </div>
                       ))}

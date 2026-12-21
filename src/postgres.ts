@@ -1,0 +1,122 @@
+import { Pool, type PoolClient } from 'pg';
+import type { Transaction } from './migrations';
+
+export function localPostgresUrl(value: string) {
+  const url = new URL(value);
+  if (
+    !['postgres:', 'postgresql:'].includes(url.protocol) ||
+    url.hostname !== '127.0.0.1' ||
+    !url.port ||
+    !url.username ||
+    !url.password ||
+    !/^\/[a-z][a-z0-9_]*$/.test(url.pathname) ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error('PostgreSQL integration requires an explicit loopback database URL');
+  }
+  return url;
+}
+
+export function poolFor(connectionString: string, max = 5) {
+  const pool = new Pool({ connectionString, max, connectionTimeoutMillis: 5000, statement_timeout: 12_000 });
+  pool.on('error', () => console.error('An idle PostgreSQL connection closed unexpectedly'));
+  return pool;
+}
+
+function handle(client: PoolClient): Transaction {
+  return {
+    query: async <T>(sql: string, args?: unknown[]) => {
+      const result = await client.query(sql, args);
+      return { rows: result.rows as T[] };
+    },
+    exec: (sql) => client.query(sql),
+  };
+}
+
+export async function pgTransaction<T>(pool: Pool, fn: (tx: Transaction) => Promise<T>) {
+  const client = await pool.connect();
+  let destroy = false;
+  try {
+    await client.query('begin');
+    const result = await fn(handle(client));
+    await client.query('commit');
+    return result;
+  } catch (error) {
+    try {
+      await client.query('rollback');
+    } catch {
+      destroy = true;
+    }
+    throw error;
+  } finally {
+    client.release(destroy);
+  }
+}
+
+const tenantTables = [
+  'workspaces',
+  'memberships',
+  'invitations',
+  'conversations',
+  'messages',
+  'opportunities',
+  'products',
+  'quotes',
+  'tasks',
+  'merchant_events',
+  'orders',
+  'refunds',
+  'tenant_audit',
+  'reminder_jobs',
+];
+
+async function verifyLogin(pool: Pool, role: 'crm_runtime' | 'crm_identity') {
+  const { rows } = await pool.query<{ valid: boolean }>(
+    `select session_user = $1 and current_user = $1
+    and not (rolsuper or rolbypassrls or rolcreaterole or rolcreatedb or rolreplication)
+    and not exists (select 1 from pg_auth_members where member = r.oid)
+    and not has_schema_privilege('public','CREATE')
+    and has_table_privilege('public.workspaces', 'SELECT') = ($1 = 'crm_runtime')
+    and has_table_privilege('public."user"', 'SELECT') = ($1 = 'crm_identity') valid
+    from pg_roles r where rolname=session_user`,
+    [role],
+  );
+  if (!rows[0]?.valid) throw new Error(`PostgreSQL requires an independent restricted ${role} login`);
+}
+
+export async function openPostgres(dataUrl: string, identityUrl: string) {
+  const data = localPostgresUrl(dataUrl);
+  const identity = localPostgresUrl(identityUrl);
+  if (data.host !== identity.host || data.pathname !== identity.pathname) {
+    throw new Error('Product and identity pools must use the same PostgreSQL database');
+  }
+  const db = await openWorkspacePool(dataUrl);
+  const identityDb = poolFor(identityUrl);
+  try {
+    await verifyLogin(identityDb, 'crm_identity');
+    return { db, identityDb };
+  } catch (error) {
+    await Promise.all([db.end(), identityDb.end()]);
+    throw error;
+  }
+}
+
+export async function openWorkspacePool(url: string) {
+  const db = poolFor(localPostgresUrl(url).href);
+  try {
+    await verifyLogin(db, 'crm_runtime');
+    const { rows } = await db.query<{ valid: boolean }>(
+      `select count(*) = $2 and bool_and(
+      c.relrowsecurity and c.relforcerowsecurity and pg_get_userbyid(c.relowner) <> current_user
+    ) valid from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public' and c.relname=any($1::text[])`,
+      [tenantTables, tenantTables.length],
+    );
+    if (!rows[0]?.valid) throw new Error('PostgreSQL tenant table ownership or row security is invalid');
+    return db;
+  } catch (error) {
+    await db.end();
+    throw error;
+  }
+}

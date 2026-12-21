@@ -1,6 +1,7 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { expect, test } from '@playwright/test';
+import { migrate } from '../src/migrations';
 
 test('S2.09 · fixture records survive restart and restore with row security enabled', async ({}, testInfo) => {
   const location = testInfo.outputPath('fixture-pgdata');
@@ -10,6 +11,8 @@ test('S2.09 · fixture records survive restart and restore with row security ena
   const migrated = await PGlite.create(location);
   try {
     await migrated.exec(await readFile('migrations/001-local.sql', 'utf8'));
+    await migrated.exec(`create table schema_migrations (id text primary key);
+      insert into schema_migrations values ('001-local')`);
     await migrated.query(
       `insert into workspaces (id,name,locale,currency) values ($1,'One','en','GBP'),($2,'Two','ar','GBP')`,
       [first, second],
@@ -23,6 +26,14 @@ test('S2.09 · fixture records survive restart and restore with row security ena
     await migrated.close();
   }
   const reopened = await PGlite.create(location);
+  await reopened.transaction(migrate);
+  await reopened.transaction(migrate);
+  expect((await reopened.query('select id from schema_migrations order by id')).rows).toEqual([
+    { id: '001-local' },
+    { id: '002-identity-role' },
+    { id: '003-staff-reminders' },
+    { id: '004-workspace-time-zone' },
+  ]);
   const archive = await reopened.dumpDataDir().finally(() => reopened.close());
   const restored = await PGlite.create({ loadDataDir: archive });
   try {

@@ -60,18 +60,26 @@ export async function receiveMerchant(workspace: string, timestamp: string, sign
   }
   const event = payment.parse(JSON.parse(raw));
   return scoped('', workspace, async (tx) => {
+    // shortcut: serialize merchant events within a workspace, switch to a provider-order claim table when event volume requires finer locks.
+    await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 6943182))', [workspace]);
     const inserted = await tx.query(
       `insert into merchant_events (workspace_id,event_id,payload) values ($1,$2,$3)
       on conflict do nothing returning event_id`,
       [workspace, event.id, raw],
     );
     if (!inserted.rows.length) return { status: 'duplicate' };
+    // Replies lock the opportunity before its order when attaching a checkout.
+    await tx.query(
+      `select p.id from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
+      join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
+      where o.ref=$1 for update of p`,
+      [event.ref],
+    );
     const order = (
       await tx.query<Order>(
         `select o.status,o.provider_ref,o.refunded,o.sent_at,o.settled_at,q.amount,q.currency,q.created_at,q.expires_at,q.opportunity_id
       from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
-      join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
-      where o.ref=$1 for update of o,p`,
+      where o.ref=$1 for update of o`,
         [event.ref],
       )
     ).rows[0];

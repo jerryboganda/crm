@@ -1,0 +1,37 @@
+# PostgreSQL integration
+
+The local integration path uses regular PostgreSQL through node-postgres. Staff and merchant events remain synthetic. The app rejects public origins and production mode. The embedded database remains the default for a quick local rehearsal.
+
+## Disposable integration test
+
+Start an isolated PostgreSQL 18.7 cluster on `127.0.0.1`. This Windows run used EDB’s PostgreSQL `18.7-4` x64 archive with SHA-256 `c9bf7cec5fc3943bd89a3212db22d23394b1b14fa021432395bd1cbd05e77347`. The GitHub workflow uses the digest-pinned official PostgreSQL 18.7 image. [PostgreSQL Windows binaries](https://www.postgresql.org/download/windows/) · [18.7 release notes](https://www.postgresql.org/docs/release/18.7/)
+
+Use a secret manager to set `CRM_TEST_ADMIN_URL` to the dedicated maintenance database `/postgres` and provide `CRM_TEST_RUNTIME_PASSWORD` and `CRM_TEST_IDENTITY_PASSWORD` as distinct test-only credentials. Run `npm.cmd run test:postgres`. Only the disposable test cluster should have these roles. The runner creates `crm_runtime` and `crm_identity` if absent, preserves existing role credentials and applies migrations twice to a fresh randomly named database. The application and browser subprocess receive the two restricted application URLs. The runner drops the database it created after the suite completes. It retains the role logins for subsequent disposable runs.
+
+To reproduce from the local cluster created in this workspace, use the files in the ignored `.pg-local` directory. Keep the database on loopback and store the credentials privately. The PowerShell commands read the values without displaying them.
+
+If the disposable cluster is stopped, start it before setting the credentials.
+
+```powershell
+$pgRoot = (Resolve-Path -LiteralPath '.pg-local').Path
+& (Join-Path $pgRoot 'binaries/pgsql/bin/pg_ctl.exe') -D (Join-Path $pgRoot 'cluster') -l (Join-Path $pgRoot 'postgres.log') -o '-h 127.0.0.1 -p 55432' -w start
+```
+
+```powershell
+$pgSecret = Get-Content -Raw -LiteralPath '.pg-local/admin-password'
+$pgRoles = Get-Content -Raw -LiteralPath '.pg-local/roles.json' | ConvertFrom-Json
+$env:CRM_TEST_ADMIN_URL = 'postgresql://crm_test_admin:' + $pgSecret + '@127.0.0.1:55432/postgres'
+$env:CRM_TEST_RUNTIME_PASSWORD = $pgRoles.runtime
+$env:CRM_TEST_IDENTITY_PASSWORD = $pgRoles.identity
+npm.cmd run test:postgres
+```
+
+## Run the application against a dedicated local database
+
+Use a separate database for persistent integration work. The database owner applies `npm.cmd run db:migrate` with `CRM_MIGRATION_DATABASE_URL`. The migration session holds a PostgreSQL advisory transaction lock while it applies versioned scripts. A database administrator enables login for `crm_runtime` and `crm_identity` with independently managed passwords. Run the app with `CRM_DATABASE_URL` pointing to `crm_runtime`, `CRM_AUTH_DATABASE_URL` pointing to `crm_identity`, and an explicit `AUTH_SECRET` of at least 32 characters. Both connection URLs must refer to the same database. Pass the migration credentials only to the migration command.
+
+The runtime startup checks reject role memberships, dangerous role attributes, `CREATE` access to the application schema and access across the product and identity pools. It verifies forced row-level security and non-owner access for all workspace tables. Product transactions set both actor and workspace for the duration of a single checked-out connection. Connection reuse after a rollback is included in the test. [node-postgres transactions](https://node-postgres.com/features/transactions) · [PostgreSQL row security](https://www.postgresql.org/docs/18/ddl-rowsecurity.html)
+
+Run `npm.cmd run worker:reminders` alongside a persistent local PostgreSQL app with the same `CRM_DATABASE_URL`. This worker uses only the restricted product login. It wakes due internal staff reminders, records alerts and releases jobs cancelled by payment or closure. When a staff member refreshes Today, ready alerts open directly to their opportunity. The worker and tests reuse the same transaction processor. The embedded demo lists due tasks without running the separate worker.
+
+Back up the dedicated integration database before changing schemas. Roll back with the pre-upgrade dump restored to a new offline database and switch the two connection URLs together after testing. Automated checks apply migrations twice on a fresh PostgreSQL database and upgrade and restore the embedded fixture. Single-workspace restoration, migration rollback rehearsal, production TLS, service hosts, retention and recovery alarms are open.

@@ -33,6 +33,8 @@ npm.cmd run release:check
 
 The release check is expected to fail while mandatory work is open. See [current status](docs/STATUS.md), the [generated checklist](docs/ACCEPTANCE.md), the [provider gates](docs/PROVIDERS.md), [upstream decisions](docs/REUSE.md) and the [local operating notes](docs/ARCHITECTURE.md).
 
+The [PostgreSQL integration guide](docs/POSTGRES.md) covers the standard database runtime and the separate `npm.cmd run test:postgres` acceptance suite.
+
 ## بدء الاستخدام بالعربية
 
 افتح [العرض المحلي](http://127.0.0.1:3100) واختر **العربية**. أنشئ حساباً ببريد ينتهي بـ `.test` وكلمة مرور من ١٢ حرفاً على الأقل. اختر المثال التعليمي أو مثال المتجر لاستخدام بيانات وأسعار تجريبية، أو اختر مساحة فارغة.

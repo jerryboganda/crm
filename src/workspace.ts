@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { followupInstant } from './calendar.mjs';
 import { origin, scoped, type Transaction } from './db';
 import { seedExample } from './fixtures';
 import { ClientError, uuid } from './http';
@@ -8,15 +9,28 @@ import { audit, checkoutRef, receiveMerchant, signMerchant } from './merchant';
 const name = z.string().trim().min(1).max(140);
 const text = z.string().trim().min(1).max(4000);
 const currency = z.enum(Intl.supportedValuesOf('currency'));
+const timeZone = z
+  .string()
+  .regex(/^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/)
+  .refine((value) => {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: value });
+      return true;
+    } catch {
+      return false;
+    }
+  });
 export const actions = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('create'),
     name,
     locale: z.enum(['en', 'ar']),
     currency,
+    timeZone: timeZone.default('UTC'),
     template: z.enum(['blank', 'education', 'retail']),
   }),
   z.object({ action: z.literal('opportunity'), conversation: uuid, name }),
+  z.object({ action: z.literal('time-zone'), timeZone }),
   z.object({
     action: z.literal('product'),
     sku: name,
@@ -33,9 +47,14 @@ export const actions = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('followup'),
     opportunity: uuid,
-    due: z.iso.datetime(),
+    due: z.union([
+      z.iso.datetime(),
+      z.iso.datetime({ local: true, precision: -1 }),
+      z.enum(['later-today', 'tomorrow']),
+    ]),
     note: text,
     task: uuid.optional(),
+    assignedTo: z.string().min(1).max(100).optional(),
   }),
   z.object({ action: z.literal('complete'), task: uuid }),
   z.object({
@@ -67,6 +86,7 @@ type Membership = {
   id: string;
   locale: 'en' | 'ar';
   currency: string;
+  time_zone: string;
 };
 type Conversation = {
   id: string;
@@ -94,7 +114,9 @@ type Product = { id: string; name: string; amount: number; currency: string; sku
 type Task = {
   id: string;
   opportunity_id: string;
+  owner_id: string;
   due_at: string;
+  notified_at: string | null;
   note: string;
   status: string;
   reason: string | null;
@@ -115,7 +137,7 @@ type Staff = { user_id: string; name: string; role: Membership['role'] };
 async function membership(tx: Transaction, workspace: string, actor: string) {
   const row = (
     await tx.query<Membership>(
-      `select w.id,w.name,w.locale,w.currency,m.role from memberships m join workspaces w on w.id=m.workspace_id
+      `select w.id,w.name,w.locale,w.currency,w.time_zone,m.role from memberships m join workspaces w on w.id=m.workspace_id
     where m.workspace_id=$1 and m.user_id=$2 and m.revoked_at is null for share of m`,
       [workspace, actor],
     )
@@ -128,7 +150,7 @@ export async function readWorkspace(actor: string, workspace: string) {
   return scoped(actor, '', async (directory) => {
     const workspaces = (
       await directory.query<Membership>(
-        `select w.id,w.name,w.locale,w.currency,m.role from memberships m
+        `select w.id,w.name,w.locale,w.currency,w.time_zone,m.role from memberships m
       join workspaces w on w.id=m.workspace_id where m.user_id=$1 and m.revoked_at is null order by w.created_at,w.id`,
         [actor],
       )
@@ -137,8 +159,9 @@ export async function readWorkspace(actor: string, workspace: string) {
     if (workspace && !active) throw new ClientError(403, 'denied');
     if (!active) return { workspaces, active: null };
     await directory.query("select set_config('crm.workspace', $1, true)", [active.id]);
-    const assignment = active.role === 'agent' ? actor : null;
-    const canReadInbox = active.role !== 'finance';
+    const checked = await membership(directory, active.id, actor);
+    const assignment = checked.role === 'agent' ? actor : null;
+    const canReadInbox = checked.role !== 'finance';
     const conversations = canReadInbox
       ? (
           await directory.query<Conversation>(
@@ -172,9 +195,9 @@ export async function readWorkspace(actor: string, workspace: string) {
     const tasks = canReadInbox
       ? (
           await directory.query<Task>(
-            `select id,opportunity_id,due_at,note,status,reason from tasks
-      where opportunity_id=any($1::uuid[]) order by due_at,id`,
-            [opportunities.map(({ id }) => id)],
+            `select id,opportunity_id,owner_id,due_at,notified_at,note,status,reason from tasks
+      where opportunity_id=any($1::uuid[]) and ($2::text is null or owner_id=$2) order by due_at,id`,
+            [opportunities.map(({ id }) => id), assignment],
           )
         ).rows
       : [];
@@ -201,7 +224,7 @@ export async function readWorkspace(actor: string, workspace: string) {
         [assignment],
       )
     ).rows[0];
-    const staff = ['owner', 'manager'].includes(active.role)
+    const staff = ['owner', 'manager'].includes(checked.role)
       ? (
           await directory.query<Staff>(
             `select user_id,name,role from memberships
@@ -211,7 +234,7 @@ export async function readWorkspace(actor: string, workspace: string) {
         ).rows
       : [];
     return {
-      active,
+      active: checked,
       workspaces,
       conversations,
       messages,
@@ -237,8 +260,8 @@ async function requireConversation(tx: Transaction, id: string, actor: string, m
 
 async function requireOpportunity(tx: Transaction, id: string, actor: string, member: Membership) {
   const row = (
-    await tx.query<{ stage: string }>(
-      `select p.stage from opportunities p join conversations c
+    await tx.query<{ stage: string; assignee: string }>(
+      `select p.stage,c.assignee from opportunities p join conversations c
     on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
     where p.id=$1 and ($2::text is null or c.assignee=$2) for update of p`,
       [id, member.role === 'agent' ? actor : null],
@@ -257,11 +280,12 @@ export async function actWorkspace(
   if (action.action === 'create') {
     const id = crypto.randomUUID();
     return scoped(actor, id, async (tx) => {
-      await tx.query('insert into workspaces (id,name,locale,currency) values ($1,$2,$3,$4)', [
+      await tx.query('insert into workspaces (id,name,locale,currency,time_zone) values ($1,$2,$3,$4,$5)', [
         id,
         action.name,
         action.locale,
         action.currency,
+        action.timeZone,
       ]);
       await tx.query("insert into memberships (workspace_id,user_id,role,name) values ($1,$2,'owner',$3)", [
         id,
@@ -327,6 +351,12 @@ export async function actWorkspace(
     if (member.role === 'finance') throw new ClientError(403, 'denied');
     const id = crypto.randomUUID();
     switch (action.action) {
+      case 'time-zone': {
+        if (member.role !== 'owner') throw new ClientError(403, 'denied');
+        await tx.query('update workspaces set time_zone=$1 where id=$2', [action.timeZone, workspace]);
+        await audit(tx, workspace, actor, 'workspace.time-zone', workspace);
+        return { id: workspace };
+      }
       case 'invite': {
         if (member.role !== 'owner') throw new ClientError(403, 'denied');
         const token = randomBytes(32).toString('hex');
@@ -427,11 +457,35 @@ export async function actWorkspace(
       case 'followup': {
         const opportunity = await requireOpportunity(tx, action.opportunity, actor, member);
         allowOpen(opportunity.stage);
-        if (Date.parse(action.due) <= Date.now()) throw new ClientError(400, 'past');
+        if (action.assignedTo && action.assignedTo !== actor) {
+          if (member.role === 'agent') throw new ClientError(403, 'denied');
+          const candidate = await tx.query(
+            `select user_id from memberships where workspace_id=$1 and user_id=$2
+            and revoked_at is null and (role in ('manager','owner') or (role='agent' and user_id=$3)) for share`,
+            [workspace, action.assignedTo, opportunity.assignee],
+          );
+          if (!candidate.rows.length) throw new ClientError(404, 'missing');
+        }
+        let due: string;
+        try {
+          due = followupInstant(action.due, member.time_zone);
+        } catch (error) {
+          if (!(error instanceof RangeError)) throw error;
+          throw new ClientError(400, 'invalidTime');
+        }
+        if (Date.parse(due) <= Date.now()) throw new ClientError(400, 'past');
         if (action.task) {
           const updated = await tx.query(
-            `update tasks set due_at=$1,note=$2 where id=$3 and opportunity_id=$4 and status='scheduled' returning id`,
-            [action.due, action.note, action.task, action.opportunity],
+            `update tasks set due_at=$1,note=$2,owner_id=coalesce($3,owner_id) where id=$4 and opportunity_id=$5
+            and status='scheduled' and ($6::text is null or owner_id=$6) returning id`,
+            [
+              due,
+              action.note,
+              action.assignedTo ?? null,
+              action.task,
+              action.opportunity,
+              member.role === 'agent' ? actor : null,
+            ],
           );
           if (!updated.rows.length) throw new ClientError(404, 'missing');
           await audit(tx, workspace, actor, 'task.rescheduled', action.task);
@@ -439,21 +493,22 @@ export async function actWorkspace(
         }
         await tx.query(
           `insert into tasks (workspace_id,id,opportunity_id,owner_id,due_at,note) values ($1,$2,$3,$4,$5,$6)`,
-          [workspace, id, action.opportunity, actor, action.due, action.note],
+          [workspace, id, action.opportunity, action.assignedTo ?? actor, due, action.note],
         );
         break;
       }
       case 'complete': {
         const task = (
-          await tx.query<{ opportunity_id: string }>('select opportunity_id from tasks where id=$1', [
-            action.task,
-          ])
+          await tx.query<{ opportunity_id: string }>(
+            'select opportunity_id from tasks where id=$1 and ($2::text is null or owner_id=$2)',
+            [action.task, member.role === 'agent' ? actor : null],
+          )
         ).rows[0];
         if (!task) throw new ClientError(404, 'missing');
         await requireOpportunity(tx, task.opportunity_id, actor, member);
         const updated = await tx.query(
-          "update tasks set status='done' where id=$1 and status='scheduled' returning id",
-          [action.task],
+          "update tasks set status='done' where id=$1 and status='scheduled' and ($2::text is null or owner_id=$2) returning id",
+          [action.task, member.role === 'agent' ? actor : null],
         );
         if (!updated.rows.length) throw new ClientError(409, 'closed');
         await audit(tx, workspace, actor, 'task.completed', action.task);
