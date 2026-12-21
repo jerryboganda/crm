@@ -1,11 +1,11 @@
 {
   "acceptanceCount": 80,
   "counts": {
-    "PENDING AUTONOMOUS EXECUTION": 68,
-    "BLOCKED BY ACCESS OR PERMISSION": 5,
+    "PENDING AUTONOMOUS EXECUTION": 69,
+    "BLOCKED BY ACCESS OR PERMISSION": 6,
     "BLOCKED BY USER DECISION": 2,
-    "BLOCKED BY EXTERNAL DEPENDENCY": 3,
-    "IMPLEMENTED BUT NOT VERIFIED": 2
+    "IMPLEMENTED BUT NOT VERIFIED": 2,
+    "BLOCKED BY EXTERNAL DEPENDENCY": 1
   },
   "tasks": [
     {
@@ -43,15 +43,19 @@
       "description": "[ ] S1.02 · Automatic provisioning (Adapt) — Create a separate Chatwoot account, teams and inbox mapping per business. Check a partial failure safely resumes. No global token reaches clients.",
       "status": "PENDING AUTONOMOUS EXECUTION",
       "implementation": "partial",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "verification": "sandbox",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "chatwoot-smoke.mjs"
+      ],
       "dependencies": [
         "0.01"
       ],
       "responsible": "Engineering and workspace administrators",
-      "blocker": "The CLI harness is separate from product signup. Live mapping, team provisioning and safe partial retries need a disposable CE runtime.",
-      "next": "The CLI harness is separate from product signup. Live mapping, team provisioning and safe partial retries need a disposable CE runtime.",
+      "blocker": "The CLI harness provisioned synthetic accounts and API inboxes on disposable CE. Product signup, live mapping, team provisioning and safe partial retries remain open.",
+      "next": "The CLI harness provisioned synthetic accounts and API inboxes on disposable CE. Product signup, live mapping, team provisioning and safe partial retries remain open.",
       "subcases": [
         "S1.02/01",
         "S1.02/02",
@@ -501,23 +505,22 @@
       "priority": "Critical",
       "component": "Integration and baseline",
       "description": "[ ] 0.01 · Open-source baseline (Reuse) — Start a pinned Community build without Enterprise code. Record versions, licences, notices and the update procedure.",
-      "status": "BLOCKED BY EXTERNAL DEPENDENCY",
+      "status": "PENDING AUTONOMOUS EXECUTION",
       "implementation": "partial",
-      "verification": "fixture",
+      "verification": "sandbox",
       "files": [
         "REUSE.md",
         "PROVIDERS.md",
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "chatwoot.spec.ts"
+        "chatwoot.spec.ts",
+        "chatwoot-smoke.mjs"
       ],
-      "dependencies": [
-        "Disposable Chatwoot CE runtime and platform token"
-      ],
+      "dependencies": [],
       "responsible": "Engineering and provider administrators",
-      "blocker": "Disposable Chatwoot CE runtime and platform token",
-      "next": "Run the pinned CE smoke harness on that runtime.",
+      "blocker": "The isolated pinned Community instance passed the synthetic API inbox round trip. Signed callback reachability, provider delivery, and branded timeline reconciliation remain open.",
+      "next": "The isolated pinned Community instance passed the synthetic API inbox round trip. Signed callback reachability, provider delivery, and branded timeline reconciliation remain open.",
       "subcases": [
         "0.01/01",
         "0.01/02"
@@ -743,16 +746,16 @@
       "priority": "High",
       "component": "Inbox and customers",
       "description": "[ ] 1.01 · WhatsApp team inbox (Reuse) — Two named staff see the correct shared queue via the official Cloud API. Replayed inbound events produce a single message.",
-      "status": "BLOCKED BY EXTERNAL DEPENDENCY",
+      "status": "BLOCKED BY ACCESS OR PERMISSION",
       "implementation": "open",
       "verification": "pending",
       "files": [],
       "evidence": [],
       "dependencies": [
-        "Pinned Chatwoot runtime and approved channel"
+        "Approved dedicated production-like channel assets"
       ],
       "responsible": "Engineering and channel operations",
-      "blocker": "Pinned Chatwoot runtime and approved channel",
+      "blocker": "Approved dedicated production-like channel assets",
       "next": "Verify team replies in a real dedicated test inbox.",
       "subcases": [
         "1.01/01",

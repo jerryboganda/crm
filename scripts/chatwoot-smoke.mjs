@@ -23,7 +23,7 @@ async function tenant(label) {
     token,
     `Local ${label}`,
     `${crypto.randomUUID()}@example.test`,
-    randomBytes(24).toString('hex'),
+    `Aa1!${randomBytes(24).toString('hex')}`,
   );
   await client.addAccountAdmin(token, account.id, user.id);
   const inbox = await client.createTestInbox(account.id, user.access_token, `Synthetic API ${label}`);

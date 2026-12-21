@@ -2,7 +2,7 @@
 
 ## Disposable Chatwoot Community environment
 
-The current Windows host has neither Docker nor a working WSL installation. The image manifest and contracts were verified without starting a container. Run this recipe on an authorised local host with a Docker engine. Never reuse an existing business’s Chatwoot server for this smoke test.
+The Windows workstation has neither Docker nor a working WSL installation. On the approved server, the pinned image passed this smoke test using a separate Compose project, an internal network and an SSH tunnel. Use a disposable Chatwoot instance on an authorised Docker host. See [verification](evidence/VERIFICATION.md) for the evidence and cleanup status.
 
 1. Copy `infra/.env.chatwoot.example` to `infra/.env.chatwoot.local`. Fill `SECRET_KEY_BASE`, `POSTGRES_PASSWORD` and `REDIS_PASSWORD` with independent random secrets from a local password manager. Mount provider credentials from a secret manager in any future staging setup. Keep credentials and unmasked payloads out of files tracked by Git and out of screenshots and shell transcripts.
 2. Start Chatwoot’s dependencies and prepare the database. [Chatwoot Docker guide](https://developers.chatwoot.com/self-hosted/deployment/docker)

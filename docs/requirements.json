@@ -75,13 +75,17 @@
       ],
       "owner": null,
       "implementation": "partial",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "verification": "sandbox",
+      "tests": [
+        "chatwoot-smoke.mjs"
+      ],
+      "build": "0.1.0-private-integrations",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
       "blockers": [
-        "The CLI harness is separate from product signup. Live mapping, team provisioning and safe partial retries need a disposable CE runtime."
+        "The CLI harness provisioned synthetic accounts and API inboxes on disposable CE. Product signup, live mapping, team provisioning and safe partial retries remain open."
       ],
       "title": "Automatic provisioning",
       "approach": "Adapt",
@@ -1205,9 +1209,10 @@
       "dependencies": [],
       "owner": null,
       "implementation": "partial",
-      "verification": "fixture",
+      "verification": "sandbox",
       "tests": [
-        "chatwoot.spec.ts"
+        "chatwoot.spec.ts",
+        "chatwoot-smoke.mjs"
       ],
       "build": "0.1.0-private-integrations",
       "evidence": [
@@ -1217,7 +1222,7 @@
       ],
       "reviewer": null,
       "blockers": [
-        "Pinned Community transport and signed-receipt contracts were exercised locally. Full live CE verification needs a disposable runtime and authorised token."
+        "The isolated pinned Community instance passed the synthetic API inbox round trip. Signed callback reachability, provider delivery, and branded timeline reconciliation remain open."
       ],
       "title": "Open-source baseline",
       "approach": "Reuse",
@@ -1231,11 +1236,16 @@
           "component": "Integration and baseline",
           "dependencies": [],
           "owner": null,
-          "implementation": "open",
-          "verification": "pending",
-          "tests": [],
-          "build": null,
-          "evidence": [],
+          "implementation": "implemented",
+          "verification": "sandbox",
+          "tests": [
+            "chatwoot-smoke.mjs"
+          ],
+          "build": "0.1.0-private-integrations",
+          "evidence": [
+            "PROVIDERS.md",
+            "evidence/VERIFICATION.md"
+          ],
           "reviewer": null,
           "blockers": []
         },

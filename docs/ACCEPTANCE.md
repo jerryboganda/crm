@@ -5,7 +5,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **S1.01 Self-service signup** · partial / fixture
   - [ ] [S1.01/01](BRIEF.md#L115) Create two businesses from scratch.
   - [ ] [S1.01/02](BRIEF.md#L115) Verify owner email, invite two roles, resume a failed setup and retry without duplicating accounts.
-- [ ] **S1.02 Automatic provisioning** · partial / pending
+- [ ] **S1.02 Automatic provisioning** · partial / sandbox
   - [ ] [S1.02/01](BRIEF.md#L119) Create a separate Chatwoot account, teams and inbox mapping per business.
   - [ ] [S1.02/02](BRIEF.md#L119) Check a partial failure safely resumes.
   - [ ] [S1.02/03](BRIEF.md#L119) No global token reaches clients.
@@ -62,7 +62,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [S2.09/02](BRIEF.md#L190) Alert the correct operator and owner.
 - [ ] **S2.10 Release to paying businesses** · open / pending
   - [ ] [S2.10/01](BRIEF.md#L194) Show licence evidence, privacy and processing terms, actual provider approvals, cost report, support route, monitoring and both pilot sign-offs.
-- [ ] **0.01 Open-source baseline** · partial / fixture
+- [ ] **0.01 Open-source baseline** · partial / sandbox
   - [ ] [0.01/01](BRIEF.md#L201) Start a pinned Community build without Enterprise code.
   - [ ] [0.01/02](BRIEF.md#L201) Record versions, licences, notices and the update procedure.
 - [ ] **0.02 Channel approvals** · open / pending

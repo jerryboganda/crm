@@ -2,7 +2,7 @@
 
 **Build** `0.1.0-private-integrations` on `main` in `D:\All Projects\CRM\conversation-sales`. The published checkpoint `78f0315` is on [jerryboganda/crm](https://github.com/jerryboganda/crm) and passed its [GitHub workflow](https://github.com/jerryboganda/crm/actions/runs/50882062541). The PostgreSQL and reminder checkpoint `93ff9bf` and subsequent private integration work are local. There were no open GitHub issues or pull requests at the audit.
 
-**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Two cases have local implementations, 36 are partial and 42 are open. Thirty-six cases have scoped local evidence and 44 await verification evidence. The generated [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance. The [evidence ledger](requirement-evidence.json) keeps fixture, sandbox, live and human evidence separate.
+**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Two cases have local implementations, 36 are partial and 42 are open. Thirty-seven cases have scoped fixture or sandbox evidence and 43 await verification evidence. The generated [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance. The [evidence ledger](requirement-evidence.json) keeps fixture, sandbox, live and human evidence separate.
 
 ## Working locally
 
@@ -16,7 +16,7 @@
 - Owner-approved bilingual saved replies, manually inserted into editable message drafts, and separate conversation consent histories for marketing and sales follow-up. Recording consent or inserting text does not send a message. Drafts are bound to the authenticated viewer. Legacy drafts with no author remain outside the new lookup.
 - Manager reports track period and channel, first manual replies, current pending work, opportunity conversion and confirmed receipts by currency and credited staff. Local loss reasons stay linked to their opportunity after reopening and recovery.
 - Owner catalogue CSV import includes column matching, scoped preview, atomic commit, stale-preview detection and replay protection. The separate demo trial tracks active seats and rejects a new invitation redemption when capacity is full. It has no charge or auto-renewal.
-- Pinned Community Chatwoot API adapter and separate harness. An inbound receiver checks the signed message-event envelope and stores scoped, deduplicated receipt metadata. The branded timeline remains on the synthetic sink pending live verification.
+- Pinned Community Chatwoot API adapter and separate harness. A disposable CE instance on the approved server passed the synthetic inquiry, reply, private note and cross-account denial checks through SSH. An inbound receiver checks the signed message-event envelope and stores scoped, deduplicated receipt metadata in the fixture.
 
 ## Resume
 
@@ -38,7 +38,7 @@ The release command intentionally exits 1 while any mandatory row is unresolved.
 
 ## Next executable work
 
-On an available Docker host, run the three Compose commands and then `npm.cmd run test:chatwoot` from [the provider recipe](PROVIDERS.md). The current host’s missing container runtime blocks that live test. Use its two synthetic accounts to prove account and inbox binding, then connect the verified provider path to the branded UI with signed ingress, a transactional send outbox and safe reconciliation.
+The [provider smoke test](PROVIDERS.md) has verified the isolated Chatwoot API round trip. Connect the verified provider path to the branded UI with signed ingress, a transactional send outbox and safe reconciliation. Verify callback reachability and exercise actual messaging channels only on confirmed dedicated assets.
 
 For the next independent slice, add working calendars and holiday overrides, then build five-/ten-working-minute internal warning and escalation cases around the durable reminder worker. Compute due time in the workspace time zone and test weekends, holidays, DST, duplicate execution and cancellation after a human reply. Keep those alerts separate from provider sends. Another independent track is verified email and privileged MFA with a local restricted mail sink and session revocation tests before any staging deployment.
 
@@ -46,6 +46,18 @@ For the next independent slice, add working calendars and holiday overrides, the
 
 Production authentication, verified email, MFA, full operator and team controls, channel eligibility, coexistence and import, live ingress and timeline reconciliation, voice and provider media, delivery tracking, safe retries, real merchant catalogue/checkout, stock, manual order review and renewals remain open. Other work includes hosted billing, complete metering, consent enforcement for eventual provider sends, working-hour escalation, AI and transcription, marketing attribution, comprehensive accessibility and recovery exercises, and first-time staff and pilot sign-offs. Provider owners, scope and test requirements are in [PROVIDERS.md](PROVIDERS.md). The IDs and original requirement text live in the [checklist](ACCEPTANCE.md).
 
-## Decision handoff
+## Owner decisions
 
-The [fillable project report](../output/pdf/PROJECT_COMPLETION_AND_PENDING_DECISIONS_REPORT.pdf) reviews application checkpoint `ac7a11a` and consolidates owner decisions, approval boxes and access actions. On receipt of the filled PDF, match responses to the published decision IDs in [the report data](project-report-data.json), update the register and start the newly authorised work. Unanswered approvals remain pending. Secrets belong in the selected secret manager.
+The owner answered the 22 questions from the [checkpoint report](../output/pdf/PROJECT_COMPLETION_AND_PENDING_DECISIONS_REPORT.pdf) in the project popups. The identifiers below match [the report data](project-report-data.json).
+
+| Decisions and access | Approved scope and next verification |
+| --- | --- |
+| DEC-001, APR-001, ACC-001 | Private staging with synthetic data on the designated existing host. SSH access was verified using the saved key. Use existing capacity for a loopback rehearsal. A public release and spending require separate approval. |
+| DEC-002, APR-002, ACC-002 | Verify education and payment behaviour in this project using repository fixtures. OET and Fawaterak provider-side acceptance still needs authorised test contracts or evidence. |
+| DEC-003, APR-002, ACC-003–004 | Use only dedicated test messaging assets from the OET project when they can be verified. Keep history import off and use local fixtures where dedicated assets are unavailable. |
+| DEC-004, APR-002, ACC-005 | Use the repository's sanitized retail fixtures for engineering verification. Retail pilot sign-off still needs a business lead. |
+| DEC-005, APR-003, ACC-006 | Verify local billing and a dedicated Stripe test sandbox. Use local tests until an eligible sandbox is available. |
+| DEC-006, APR-004, ACC-007 | Generate synthetic English, Arabic and mixed speech examples and process them locally. Human-labelled accuracy evidence remains part of acceptance. |
+| DEC-007, ACC-008 | Assign the two pilot leads by domain and prepare the tests for five first-time staff and an independent reviewer. Human participation and sign-off require actual participants. |
+| DEC-008, ACC-008 | Prepare the full enterprise launch scope. Commercial sign-off needs the accountable product, privacy, pricing and support owners. Production release is a separate gate. |
+| DEC-009, ACC-009 | Start with synthetic spend and referral fixtures. Use a sanitized, dated export with currency and time zone for the final pilot reconciliation when one is available. |

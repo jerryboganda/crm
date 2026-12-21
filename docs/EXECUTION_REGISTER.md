@@ -2,16 +2,16 @@
 
 Generated with the requirements manifest. Counts use the 80 acceptance cases. Cross-cutting obligations and linked subcases are tracked separately. Fixture evidence describes a verified local slice. Final acceptance remains a separate milestone.
 
-- PENDING AUTONOMOUS EXECUTION · 68
-- BLOCKED BY ACCESS OR PERMISSION · 5
+- PENDING AUTONOMOUS EXECUTION · 69
+- BLOCKED BY ACCESS OR PERMISSION · 6
 - BLOCKED BY USER DECISION · 2
-- BLOCKED BY EXTERNAL DEPENDENCY · 3
 - IMPLEMENTED BUT NOT VERIFIED · 2
+- BLOCKED BY EXTERNAL DEPENDENCY · 1
 
 | ID and source | Priority | Execution status | Implementation and verification | Responsible | Evidence | Dependency or next action |
 | --- | --- | --- | --- | --- | --- | --- |
 | [S1.01](BRIEF.md#L115) Self-service signup | Critical | PENDING AUTONOMOUS EXECUTION | partial / fixture | Engineering and workspace administrators | browser.spec.ts, sale.spec.ts | Email verification, resumable provisioning and authentic invitation delivery are open. |
-| [S1.02](BRIEF.md#L119) Automatic provisioning | Critical | PENDING AUTONOMOUS EXECUTION | partial / pending | Engineering and workspace administrators | Pending | The CLI harness is separate from product signup. Live mapping, team provisioning and safe partial retries need a disposable CE runtime. |
+| [S1.02](BRIEF.md#L119) Automatic provisioning | Critical | PENDING AUTONOMOUS EXECUTION | partial / sandbox | Engineering and workspace administrators | chatwoot-smoke.mjs | The CLI harness provisioned synthetic accounts and API inboxes on disposable CE. Product signup, live mapping, team provisioning and safe partial retries remain open. |
 | [S1.03](BRIEF.md#L123) Brand and configuration | Critical | PENDING AUTONOMOUS EXECUTION | open / pending | Engineering and workspace administrators | Pending | Complete tenant access and setup before admitting live data. |
 | [S1.04](BRIEF.md#L127) Identity and staff access | Critical | PENDING AUTONOMOUS EXECUTION | partial / fixture | Engineering and workspace administrators | sale.spec.ts | Privileged MFA, recovery and live staff identity are open. |
 | [S1.05](BRIEF.md#L131) Isolation across records | Critical | PENDING AUTONOMOUS EXECUTION | partial / fixture | Engineering and workspace administrators | sale.spec.ts, postgres.spec.ts | Shared email fixtures, the full reporting scope and staging access verification remain open. |
@@ -30,7 +30,7 @@ Generated with the requirements manifest. Counts use the 80 acceptance cases. Cr
 | [S2.08](BRIEF.md#L186) Export and closure | High | PENDING AUTONOMOUS EXECUTION | partial / fixture | Engineering, operations and billing | sale.spec.ts | Only a masked sales export is available. Tenant archival, closure and retention workflows are open. |
 | [S2.09](BRIEF.md#L190) Safe operation | High | PENDING AUTONOMOUS EXECUTION | partial / fixture | Engineering, operations and billing | storage.spec.ts, postgres.spec.ts | Complete single-workspace restore, production rollback, credentials and provider-outage alert tests. |
 | [S2.10](BRIEF.md#L194) Release to paying businesses | High | BLOCKED BY USER DECISION | open / pending | Engineering, operations and billing | Pending | Pilot, licensing, privacy and launch decisions Complete both pilots and obtain explicit commercial sign-off after technical readiness. |
-| [0.01](BRIEF.md#L201) Open-source baseline | Critical | BLOCKED BY EXTERNAL DEPENDENCY | partial / fixture | Engineering and provider administrators | chatwoot.spec.ts | Disposable Chatwoot CE runtime and platform token Run the pinned CE smoke harness on that runtime. |
+| [0.01](BRIEF.md#L201) Open-source baseline | Critical | PENDING AUTONOMOUS EXECUTION | partial / sandbox | Engineering and provider administrators | chatwoot.spec.ts, chatwoot-smoke.mjs | The isolated pinned Community instance passed the synthetic API inbox round trip. Signed callback reachability, provider delivery, and branded timeline reconciliation remain open. |
 | [0.02](BRIEF.md#L205) Channel approvals | Critical | BLOCKED BY ACCESS OR PERMISSION | open / pending | Engineering and provider administrators | Pending | Provider test credentials and channel ownership Verify the authorised test identities and record each permission and delivery result. |
 | [0.03](BRIEF.md#L209) Same WhatsApp number | Critical | BLOCKED BY ACCESS OR PERMISSION | open / pending | Engineering and provider administrators | Pending | Eligible Meta test number and WhatsApp Business Account authorisation Rehearse on the dedicated number and verify coexistence and revocation. |
 | [0.04](BRIEF.md#L213) Groups and old messages | Critical | BLOCKED BY ACCESS OR PERMISSION | open / pending | Engineering and provider administrators | Pending | Authorised WhatsApp history scope and opted-in test number Test permitted history separately and verify imported records never trigger an automation. |
@@ -40,7 +40,7 @@ Generated with the requirements manifest. Counts use the 80 acceptance cases. Cr
 | [0.08](BRIEF.md#L229) Website contract | Critical | PENDING AUTONOMOUS EXECUTION | partial / pending | Engineering and provider administrators | Pending | The fixture event contract is in ARCHITECTURE.md. The authoritative OET and Fawaterak contracts are pending. |
 | [0.09](BRIEF.md#L233) AI and catalogue access | Critical | PENDING AUTONOMOUS EXECUTION | open / pending | Engineering and provider administrators | Pending | Establish the pinned runtime or approved sandbox and record the acceptance evidence. |
 | [0.10](BRIEF.md#L237) First complete demo | Critical | IMPLEMENTED BUT NOT VERIFIED | implemented / fixture | Engineering and provider administrators | browser.spec.ts, sale.spec.ts | Live Chatwoot and merchant provider verification remain open. |
-| [1.01](BRIEF.md#L244) WhatsApp team inbox | High | BLOCKED BY EXTERNAL DEPENDENCY | open / pending | Engineering and channel operations | Pending | Pinned Chatwoot runtime and approved channel Verify team replies in a real dedicated test inbox. |
+| [1.01](BRIEF.md#L244) WhatsApp team inbox | High | BLOCKED BY ACCESS OR PERMISSION | open / pending | Engineering and channel operations | Pending | Approved dedicated production-like channel assets Verify team replies in a real dedicated test inbox. |
 | [1.02](BRIEF.md#L248) Other sales channels | High | BLOCKED BY ACCESS OR PERMISSION | open / pending | Engineering and channel operations | Pending | Approved Instagram, Messenger, web chat, email and Telegram test assets Run and record one complete exchange on each channel. |
 | [1.03](BRIEF.md#L252) Assignment and workload | High | PENDING AUTONOMOUS EXECUTION | open / pending | Engineering and channel operations | Pending | Implement the remaining inbox behavior and verify it with the relevant workspace roles and channel. |
 | [1.04](BRIEF.md#L256) Handover and notes | High | PENDING AUTONOMOUS EXECUTION | partial / fixture | Engineering and channel operations | sale.spec.ts | Assignment and private notes are available as separate fixture actions. Mentions and live note delivery still need evidence. |

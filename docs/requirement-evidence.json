@@ -9,9 +9,13 @@
   },
   "S1.02": {
     "implementation": "partial",
+    "verification": "sandbox",
+    "build": "0.1.0-private-integrations",
+    "tests": ["chatwoot-smoke.mjs"],
+    "evidence": ["evidence/VERIFICATION.md"],
     "dependencies": ["0.01"],
     "blockers": [
-      "The CLI harness is separate from product signup. Live mapping, team provisioning and safe partial retries need a disposable CE runtime."
+      "The CLI harness provisioned synthetic accounts and API inboxes on disposable CE. Product signup, live mapping, team provisioning and safe partial retries remain open."
     ]
   },
   "S1.04": {
@@ -137,13 +141,20 @@
   },
   "0.01": {
     "implementation": "partial",
-    "verification": "fixture",
+    "verification": "sandbox",
     "build": "0.1.0-private-integrations",
-    "tests": ["chatwoot.spec.ts"],
+    "tests": ["chatwoot.spec.ts", "chatwoot-smoke.mjs"],
     "evidence": ["REUSE.md", "PROVIDERS.md", "evidence/VERIFICATION.md"],
     "blockers": [
-      "Pinned Community transport and signed-receipt contracts were exercised locally. Full live CE verification needs a disposable runtime and authorised token."
+      "The isolated pinned Community instance passed the synthetic API inbox round trip. Signed callback reachability, provider delivery, and branded timeline reconciliation remain open."
     ]
+  },
+  "0.01/01": {
+    "implementation": "implemented",
+    "verification": "sandbox",
+    "build": "0.1.0-private-integrations",
+    "tests": ["chatwoot-smoke.mjs"],
+    "evidence": ["PROVIDERS.md", "evidence/VERIFICATION.md"]
   },
   "0.05": {
     "implementation": "partial",

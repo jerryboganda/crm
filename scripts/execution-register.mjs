@@ -47,11 +47,6 @@ const profiles = {
 };
 
 const external = {
-  0.01: [
-    'BLOCKED BY EXTERNAL DEPENDENCY',
-    'Disposable Chatwoot CE runtime and platform token',
-    'Run the pinned CE smoke harness on that runtime.',
-  ],
   0.02: [
     'BLOCKED BY ACCESS OR PERMISSION',
     'Provider test credentials and channel ownership',
@@ -68,8 +63,8 @@ const external = {
     'Test permitted history separately and verify imported records never trigger an automation.',
   ],
   1.01: [
-    'BLOCKED BY EXTERNAL DEPENDENCY',
-    'Pinned Chatwoot runtime and approved channel',
+    'BLOCKED BY ACCESS OR PERMISSION',
+    'Approved dedicated production-like channel assets',
     'Verify team replies in a real dedicated test inbox.',
   ],
   1.02: [
