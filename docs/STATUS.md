@@ -2,7 +2,7 @@
 
 **Build** `0.1.0-private-integrations` on `main` in `D:\All Projects\CRM\conversation-sales`. Checkpoint `8938ae5` is on [jerryboganda/crm](https://github.com/jerryboganda/crm). Its [GitHub workflow](https://github.com/jerryboganda/crm/actions/runs/50895003183) passed both the fixture and PostgreSQL jobs. The working-hours escalation slice follows that checkpoint.
 
-**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Three cases have implementations, 36 are partial and 41 are open. Thirty-eight cases have scoped fixture or sandbox evidence and 42 await verification evidence. The [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance.
+**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Three cases have implementations, 37 are partial and 40 are open. Thirty-nine cases have scoped fixture or sandbox evidence and 41 await verification evidence. The [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance.
 
 ## Working locally
 
@@ -16,6 +16,7 @@
 - Local one-use invitations, assignment and revocation. Owner-only settled sales CSV, isolated per workspace, excludes buyer details, protects catalogue cells from formula interpretation and records an audit event.
 - Private conversation file upload and authorized download. The test suite uses an authenticated loopback S3-compatible store and also exercises the local object fixture. Cross-workspace requests and previously issued grants after revocation are denied.
 - Owner-approved bilingual saved replies, manually inserted into editable message drafts, and separate conversation consent histories for marketing and sales follow-up. Recording consent or inserting text does not send a message. Drafts are bound to the authenticated viewer. Legacy drafts with no author remain outside the new lookup.
+- An unsent reply retains the conversation version it was written against, including after reload. If the thread changes, staff must review the newer messages before sending the saved draft. The send request also checks the conversation version in its transaction.
 - Manager reports track period and channel, first manual replies, current pending work, opportunity conversion and confirmed receipts by currency and credited staff. Local loss reasons stay linked to their opportunity after reopening and recovery.
 - Owner catalogue CSV import includes column matching, scoped preview, atomic commit, stale-preview detection and replay protection. The separate demo trial tracks active seats and rejects a new invitation redemption when capacity is full. It has no charge or auto-renewal.
 - Pinned Community Chatwoot API adapter and separate harness. A disposable CE instance on the approved server passed the synthetic inquiry, reply, private note and cross-account denial checks through SSH. An inbound receiver checks the signed message-event envelope and stores scoped, deduplicated receipt metadata in the fixture.

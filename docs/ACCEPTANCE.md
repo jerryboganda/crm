@@ -105,7 +105,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **1.04 Handover and notes** · partial / fixture
   - [ ] [1.04/01](BRIEF.md#L256) Transfer ownership with a private note and mention.
   - [ ] [1.04/02](BRIEF.md#L256) The new owner sees context, the customer sees neither internal item.
-- [ ] **1.05 Safe simultaneous replies** · open / pending
+- [ ] **1.05 Safe simultaneous replies** · partial / fixture
   - [ ] [1.05/01](BRIEF.md#L260) Show who is replying.
   - [ ] [1.05/02](BRIEF.md#L260) When a phone or staff reply arrives, warn the second sender and retain the unsent draft.
 - [ ] **1.06 Customer history** · open / pending

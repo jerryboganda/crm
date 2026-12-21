@@ -2044,13 +2044,20 @@
       "component": "Inbox and customers",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "reply-collision.spec.ts",
+        "browser.spec.ts"
+      ],
+      "build": "0.1.0-private-integrations",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Staff reply collisions retain the draft and require a fresh review. Live typing presence and provider-origin phone replies remain open."
+      ],
       "title": "Safe simultaneous replies",
       "approach": "Adapt",
       "children": [

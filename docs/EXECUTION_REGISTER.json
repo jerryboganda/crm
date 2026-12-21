@@ -843,14 +843,19 @@
       "component": "Inbox and customers",
       "description": "[ ] 1.05 · Safe simultaneous replies (Adapt) — Show who is replying. When a phone or staff reply arrives, warn the second sender and retain the unsent draft.",
       "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "reply-collision.spec.ts",
+        "browser.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and channel operations",
-      "blocker": "",
-      "next": "Implement the remaining inbox behavior and verify it with the relevant workspace roles and channel.",
+      "blocker": "Staff reply collisions retain the draft and require a fresh review. Live typing presence and provider-origin phone replies remain open.",
+      "next": "Staff reply collisions retain the draft and require a fresh review. Live typing presence and provider-origin phone replies remain open.",
       "subcases": [
         "1.05/01",
         "1.05/02"

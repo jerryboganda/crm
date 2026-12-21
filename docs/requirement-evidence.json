@@ -204,6 +204,16 @@
       "Assignment and private notes are available as separate fixture actions. Mentions and live note delivery still need evidence."
     ]
   },
+  "1.05": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["reply-collision.spec.ts", "browser.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Staff reply collisions retain the draft and require a fresh review. Live typing presence and provider-origin phone replies remain open."
+    ]
+  },
   "1.08": {
     "implementation": "partial",
     "verification": "fixture",

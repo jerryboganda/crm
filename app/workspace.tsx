@@ -53,7 +53,10 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
   const [setup, setSetup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<keyof typeof en>();
-  const [draft, setDraft] = useState('');
+  const [{ text: draft, base: draftBase }, setDraft] = useState<{ text: string; base: string | null }>({
+    text: '',
+    base: null,
+  });
   const [note, setNote] = useState(false);
   const [quote, setQuote] = useState<Quote>();
   const [checkout, setCheckout] = useState('');
@@ -64,6 +67,7 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
   const activeId = snapshot?.active?.id ?? '';
   const viewer = snapshot?.viewer;
   const draftKey = `crm:draft:${snapshot?.viewer ?? ''}:${activeId}:${selected}`;
+  const draftBaseKey = `${draftKey}:base`;
 
   async function refresh(id = '') {
     const response = await fetch('/api/workspace', { headers: { 'x-workspace': id }, cache: 'no-store' });
@@ -137,13 +141,21 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
   }, [activeId, view, viewer]);
 
   useEffect(() => {
-    setDraft(localStorage.getItem(draftKey) ?? '');
-  }, [draftKey]);
+    setDraft({ text: localStorage.getItem(draftKey) ?? '', base: localStorage.getItem(draftBaseKey) });
+  }, [draftKey, draftBaseKey]);
 
   function edit(value: string) {
-    setDraft(value);
-    if (value) localStorage.setItem(draftKey, value);
-    else localStorage.removeItem(draftKey);
+    if (!value) {
+      localStorage.removeItem(draftKey);
+      localStorage.removeItem(draftBaseKey);
+      setDraft({ text: '', base: null });
+      return;
+    }
+    const storedDraft = localStorage.getItem(draftKey);
+    const base = storedDraft ? localStorage.getItem(draftBaseKey) : latestMessage;
+    if (!storedDraft) localStorage.setItem(draftBaseKey, latestMessage);
+    localStorage.setItem(draftKey, value);
+    setDraft({ text: value, base });
   }
 
   async function run(operation: () => Promise<void>) {
@@ -485,6 +497,8 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' });
   const conversation = conversations.find(({ id }) => id === selected);
   const timeline = messages.filter(({ conversation_id }) => conversation_id === selected);
+  const latestMessage = timeline.at(-1)?.id ?? '';
+  const reviewDraft = !!draft && draftBase !== latestMessage;
   const deals = opportunities.filter(({ conversation_id }) => conversation_id === selected);
   const deal = deals.find(({ id }) => id === opportunity) ?? deals[0];
   const dealTasks = tasks.filter(({ opportunity_id }) => opportunity_id === deal?.id);
@@ -1232,11 +1246,12 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                     className="stack compose"
                     onSubmit={(event) =>
                       submit(event, async () => {
+                        if (reviewDraft) throw new Error('changed');
                         await write({
                           action: 'reply',
                           conversation: selected,
                           text: draft,
-                          lastMessage: timeline.at(-1)?.id ?? null,
+                          lastMessage: draftBase || null,
                           request: crypto.randomUUID(),
                           private: note,
                         });
@@ -1263,7 +1278,31 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                         rows={4}
                       />
                     </label>
-                    <button disabled={busy || !draft.trim()} className={note ? 'quiet' : 'primary'}>
+                    {reviewDraft && (
+                      <>
+                        {feedback !== 'changed' && (
+                          <p className="notice warning" role="status">
+                            {t.changed}
+                          </p>
+                        )}
+                        <button
+                          className="quiet"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            localStorage.setItem(draftBaseKey, latestMessage);
+                            setDraft({ text: draft, base: latestMessage });
+                            setFeedback(undefined);
+                          }}
+                        >
+                          {t.reviewLatest}
+                        </button>
+                      </>
+                    )}
+                    <button
+                      disabled={busy || !draft.trim() || reviewDraft}
+                      className={note ? 'quiet' : 'primary'}
+                    >
                       {note ? t.saveNote : t.send}
                     </button>
                   </form>
