@@ -85,7 +85,8 @@ async function verifyLogin(pool: Pool, role: 'crm_runtime' | 'crm_identity') {
     and not exists (select 1 from pg_auth_members where member = r.oid)
     and not has_schema_privilege('public','CREATE')
     and has_table_privilege('public.workspaces', 'SELECT') = ($1 = 'crm_runtime')
-    and has_table_privilege('public."user"', 'SELECT') = ($1 = 'crm_identity') valid
+    and has_table_privilege('public."user"', 'SELECT') = ($1 = 'crm_identity')
+    and has_table_privilege('public."twoFactor"', 'SELECT') = ($1 = 'crm_identity') valid
     from pg_roles r where rolname=session_user`,
     [role],
   );

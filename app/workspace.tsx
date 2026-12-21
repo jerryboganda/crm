@@ -48,6 +48,8 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
   const [opportunity, setOpportunity] = useState('');
   const [search, setSearch] = useState('');
   const [signup, setSignup] = useState(false);
+  const [mfa, setMfa] = useState<'mfaRequired' | 'mfaSignIn' | 'challenge'>();
+  const [authenticator, setAuthenticator] = useState<{ key: string; backupCodes: string[] }>();
   const [requestingReset, setRequestingReset] = useState(false);
   const [resetToken, setResetToken] = useState<string>();
   const [setup, setSetup] = useState(false);
@@ -72,7 +74,15 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
   async function refresh(id = '') {
     const response = await fetch('/api/workspace', { headers: { 'x-workspace': id }, cache: 'no-store' });
     if (response.status === 401) return setSnapshot(null);
-    if (!response.ok) throw new Error((await response.json()).error);
+    if (!response.ok) {
+      const { error } = await response.json();
+      if (error === 'mfaRequired' || error === 'mfaSignIn') {
+        setSnapshot(null);
+        setMfa(error);
+        return;
+      }
+      throw new Error(error);
+    }
     const current: Snapshot = await response.json();
     setSnapshot(current);
     if (current.active) localStorage.setItem('crm:active', current.active.id);
@@ -165,6 +175,7 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
       await operation();
     } catch (error) {
       const key = error instanceof Error ? error.message : 'unavailable';
+      if (key === 'mfaRequired' || key === 'mfaSignIn') setMfa(key);
       setFeedback(
         !navigator.onLine ? 'offline' : Object.hasOwn(t, key) ? (key as keyof typeof en) : 'unavailable',
       );
@@ -234,6 +245,78 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
     </p>
   );
 
+  if (mfa)
+    return (
+      <main className="entry">
+        <form
+          className="card stack"
+          onSubmit={(event) =>
+            submit(event, async (fields) => {
+              if (mfa === 'mfaSignIn') {
+                await post('/api/auth/sign-out', {});
+                setSnapshot(null);
+                setMfa(undefined);
+                return;
+              }
+              if (mfa === 'mfaRequired' && !authenticator) {
+                const result = await post('/api/auth/two-factor/enable', {
+                  password: fields.get('password'),
+                });
+                const key = new URL(result.totpURI).searchParams.get('secret');
+                if (!key) throw new Error('unavailable');
+                setAuthenticator({ key, backupCodes: result.backupCodes });
+                return;
+              }
+              const code = String(fields.get('code')).trim();
+              const method =
+                mfa === 'challenge' && !/^\d{6}$/.test(code) ? 'verify-backup-code' : 'verify-totp';
+              await post(`/api/auth/two-factor/${method}`, { code });
+              setAuthenticator(undefined);
+              setMfa(undefined);
+              await refresh(activeId);
+            })
+          }
+        >
+          <h1>{mfa === 'challenge' ? t.mfaVerify : t[mfa]}</h1>
+          {authenticator && (
+            <>
+              <p>{t.mfaKey}</p>
+              <code dir="ltr" aria-label={t.mfaKey}>
+                {authenticator.key}
+              </code>
+              <p>{t.mfaRecoveryCodes}</p>
+              <ul dir="ltr">
+                {authenticator.backupCodes.map((code) => (
+                  <li key={code}>{code}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {mfa === 'mfaRequired' && !authenticator ? (
+            <label>
+              {t.password}
+              <input name="password" type="password" autoComplete="current-password" required />
+            </label>
+          ) : (
+            mfa !== 'mfaSignIn' && (
+              <label>
+                {t.mfaCode}
+                <input name="code" autoComplete="one-time-code" required />
+              </label>
+            )
+          )}
+          <button className="primary" disabled={busy}>
+            {mfa === 'mfaSignIn'
+              ? t.signOut
+              : mfa === 'mfaRequired' && !authenticator
+                ? t.mfaRequired
+                : t.mfaVerify}
+          </button>
+          {status}
+        </form>
+      </main>
+    );
+
   if (snapshot === undefined)
     return (
       <main className="entry">
@@ -279,7 +362,14 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                   setFeedback('resetLinkNotice');
                   return;
                 }
-                await post(`/api/auth/${signup ? 'sign-up' : 'sign-in'}/email`, Object.fromEntries(fields));
+                const result = await post(
+                  `/api/auth/${signup ? 'sign-up' : 'sign-in'}/email`,
+                  Object.fromEntries(fields),
+                );
+                if (result.twoFactorRedirect) {
+                  setMfa('challenge');
+                  return;
+                }
                 if (signup && emailRecovery) {
                   setSignup(false);
                   setFeedback('verifyEmailNotice');

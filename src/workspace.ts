@@ -346,12 +346,14 @@ async function requireOpportunity(tx: Transaction, id: string, actor: string, me
 }
 
 export async function actWorkspace(
-  user: { id: string; name: string; email: string },
+  user: { id: string; name: string; email: string; mfaVerified: boolean; mfaEnrolled: boolean },
   workspace: string,
   action: Action,
 ) {
   const actor = user.id;
+  const needsMfa = process.env.CRM_LOCAL_AUTH_MAIL_DIR && !user.mfaVerified;
   if (action.action === 'create') {
+    if (needsMfa) throw new ClientError(403, user.mfaEnrolled ? 'mfaSignIn' : 'mfaRequired');
     const id = crypto.randomUUID();
     return scoped(actor, id, async (tx) => {
       await tx.query('insert into workspaces (id,name,locale,currency,time_zone) values ($1,$2,$3,$4,$5)', [
@@ -383,6 +385,8 @@ export async function actWorkspace(
         [digest, user.email.toLowerCase()],
       );
       if (!result.rows.length) throw new ClientError(403, 'denied');
+      if (result.rows[0].role === 'manager' && needsMfa)
+        throw new ClientError(403, user.mfaEnrolled ? 'mfaSignIn' : 'mfaRequired');
       await assertInvitedSeat(tx, workspace, actor);
       await tx.query(
         `insert into memberships (workspace_id,user_id,role,name)

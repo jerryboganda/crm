@@ -1,6 +1,6 @@
 # Project status
 
-**Build** `0.1.0-private-integrations` on `main` in `D:\All Projects\CRM\conversation-sales`. Checkpoint `8938ae5` is on [jerryboganda/crm](https://github.com/jerryboganda/crm). Its [GitHub workflow](https://github.com/jerryboganda/crm/actions/runs/50895003183) passed both the fixture and PostgreSQL jobs. The working-hours escalation slice follows that checkpoint.
+**Build** `0.1.0-private-integrations` on `main` in `D:\All Projects\CRM\conversation-sales`. Checkpoint `c05b6d9` is on [jerryboganda/crm](https://github.com/jerryboganda/crm), with a passing [GitHub workflow](https://github.com/jerryboganda/crm/actions/runs/50899640479). The local MFA checkpoint follows it.
 
 **Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Three cases have implementations, 37 are partial and 40 are open. Thirty-nine cases have scoped fixture or sandbox evidence and 41 await verification evidence. The [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance.
 
@@ -8,6 +8,7 @@
 
 - Persistent loopback dev mode with passwords handled by Better Auth, education and retail samples, and a third blank workspace.
 - The optional local identity mailbox exercises verified signup and password recovery with synthetic addresses. Reset revokes active sessions, and staff can sign out other sessions from the current browser.
+- The verified identity profile requires an authenticator or a recovery code for owner and manager sessions. Workspace creation and manager invitation redemption require a session that completed MFA. A password-only session cannot inherit privileged access.
 - English and Arabic Today, Inbox and Customers screens. An editable reply, private note, catalogue-backed quote, opaque checkout and internal task can be used from a single conversation. Staff can assign, schedule, reschedule and complete a follow-up from the thread, and Today opens the exact list even when there are multiple tasks on one conversation.
 - The native PostgreSQL path uses separate non-owner identity and business pools, schema migration tooling, forced row-level security and transaction-local tenant context. The tests run the same sales rehearsal on PostgreSQL 18.7 and verify denials and context reset on a reused connection.
 - The local PostgreSQL worker uses durable jobs to raise due staff alerts. It rechecks scope and task state, skips cancelled reminders and processes a reschedule once. The business time zone controls later-today, tomorrow and specific times. Existing workspaces default to UTC until the owner selects their zone.
@@ -43,11 +44,11 @@ The release command intentionally exits 1 while any mandatory row is unresolved.
 
 The [provider smoke test](PROVIDERS.md) has verified the isolated Chatwoot API round trip. Connect the verified provider path to the branded UI with signed ingress, a transactional send outbox and safe reconciliation. Verify callback reachability and exercise actual messaging channels only on confirmed dedicated assets.
 
-Add privileged MFA enrollment and challenges. Local verified signup and recovery pass through a private fixture mailbox. Stage rollout still needs a protected runtime and approved staff mail delivery. Evaluate escalation with real pilot staff in the next private rehearsal.
+Prepare the protected staging runtime and approved staff mail delivery. Rehearse the privileged sign-in, recovery, and operator-assisted authenticator replacement procedures before admitting pilot staff. Evaluate business-hours escalation in the private pilot.
 
 ## Open work and evidence
 
-Production authentication and email delivery, privileged MFA, full operator and team controls, channel eligibility, coexistence and import, live ingress and timeline reconciliation, voice and provider media, delivery tracking, safe retries, real merchant catalogue/checkout, stock, manual order review and renewals remain open. Other work includes hosted billing, complete metering, consent enforcement for eventual provider sends, AI and transcription, marketing attribution, comprehensive accessibility and recovery exercises, and first-time staff and pilot sign-offs. Provider owners, scope and test requirements are in [PROVIDERS.md](PROVIDERS.md). The IDs and original requirement text live in the [checklist](ACCEPTANCE.md).
+Production identity and email delivery, administrator-assisted MFA recovery, full operator and team controls, channel eligibility, coexistence and import, live ingress and timeline reconciliation, voice and provider media, delivery tracking, safe retries, real merchant catalogue/checkout, stock, manual order review and renewals remain open. Other work includes hosted billing, complete metering, consent enforcement for eventual provider sends, AI and transcription, marketing attribution, comprehensive accessibility and recovery exercises, and first-time staff and pilot sign-offs. Provider owners, scope and test requirements are in [PROVIDERS.md](PROVIDERS.md). The IDs and original requirement text live in the [checklist](ACCEPTANCE.md).
 
 ## Owner decisions
 

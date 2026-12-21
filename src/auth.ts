@@ -3,10 +3,11 @@ import { join } from 'node:path';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError } from 'better-auth/api';
+import { twoFactor } from 'better-auth/plugins/two-factor';
 import { drizzle } from 'drizzle-orm/pglite';
 import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
-import { pgTable, text, timestamp, boolean } from 'drizzle-orm/pg-core';
-import { database, origin } from './db';
+import { pgTable, text, timestamp, boolean, integer } from 'drizzle-orm/pg-core';
+import { database, origin, scoped } from './db';
 import { ClientError } from './http';
 
 const mailDirectory = process.env.CRM_LOCAL_AUTH_MAIL_DIR;
@@ -29,6 +30,7 @@ const schema = {
     name: text().notNull(),
     email: text().notNull().unique(),
     emailVerified: boolean().notNull(),
+    twoFactorEnabled: boolean().notNull().default(false),
     image: text(),
     ...created(),
   }),
@@ -39,6 +41,7 @@ const schema = {
     expiresAt: time('expiresAt').notNull(),
     ipAddress: text(),
     userAgent: text(),
+    mfaVerified: boolean().notNull().default(false),
     ...created(),
   }),
   account: pgTable('account', {
@@ -62,6 +65,15 @@ const schema = {
     expiresAt: time('expiresAt').notNull(),
     ...created(),
   }),
+  twoFactor: pgTable('twoFactor', {
+    id: id(),
+    userId: text().notNull(),
+    secret: text().notNull(),
+    backupCodes: text().notNull(),
+    verified: boolean().notNull().default(true),
+    failedVerificationCount: integer().notNull().default(0),
+    lockedUntil: time('lockedUntil'),
+  }),
 };
 
 async function makeAuth() {
@@ -74,6 +86,9 @@ async function makeAuth() {
     database: drizzleAdapter(db, { provider: 'pg', schema, transaction: !!mailDirectory }),
     baseURL: origin,
     secret: connection.secret,
+    appName: 'Conversation Sales',
+    plugins: mailDirectory ? [twoFactor()] : [],
+    disabledPaths: ['/two-factor/disable', '/two-factor/get-totp-uri', '/two-factor/generate-backup-codes'],
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 12,
@@ -92,6 +107,18 @@ async function makeAuth() {
       : undefined,
     databaseHooks: mailDirectory
       ? {
+          session: {
+            create: {
+              before: async (session, context) => ({
+                data: {
+                  ...session,
+                  mfaVerified:
+                    context?.path === '/two-factor/verify-totp' ||
+                    context?.path === '/two-factor/verify-backup-code',
+                },
+              }),
+            },
+          },
           user: {
             create: {
               before: async ({ email }) => {
@@ -106,7 +133,10 @@ async function makeAuth() {
           },
         }
       : undefined,
-    session: { expiresIn: 60 * 60 * 12 },
+    session: {
+      expiresIn: 60 * 60 * 12,
+      additionalFields: { mfaVerified: { type: 'boolean', defaultValue: false, input: false } },
+    },
   });
 }
 let service: ReturnType<typeof makeAuth> | undefined;
@@ -115,5 +145,21 @@ export const auth = () => (service ??= makeAuth());
 export async function requireUser(request: Request) {
   const session = await (await auth()).api.getSession({ headers: request.headers });
   if (!session || (mailDirectory && !session.user.emailVerified)) throw new ClientError(401, 'signIn');
-  return session.user;
+  const enrolled = 'twoFactorEnabled' in session.user && session.user.twoFactorEnabled === true;
+  const mfaVerified = enrolled && session.session.mfaVerified === true;
+  if (mailDirectory && !mfaVerified) {
+    const privileged = await scoped(
+      session.user.id,
+      '',
+      async (tx) =>
+        (
+          await tx.query(
+            "select 1 from memberships where user_id=$1 and revoked_at is null and role in ('owner','manager') limit 1",
+            [session.user.id],
+          )
+        ).rows.length,
+    );
+    if (privileged) throw new ClientError(403, enrolled ? 'mfaSignIn' : 'mfaRequired');
+  }
+  return { ...session.user, mfaVerified, mfaEnrolled: enrolled };
 }

@@ -105,8 +105,8 @@
       ],
       "dependencies": [],
       "responsible": "Engineering and workspace administrators",
-      "blocker": "Local password recovery and session revocation pass. Privileged MFA and live staff identity remain open.",
-      "next": "Local password recovery and session revocation pass. Privileged MFA and live staff identity remain open.",
+      "blocker": "Verified fixture sessions enforce TOTP or a recovery code for privileged access. Live staff identity, operator-assisted authenticator replacement and pilot acceptance remain open.",
+      "next": "Verified fixture sessions enforce TOTP or a recovery code for privileged access. Live staff identity, operator-assisted authenticator replacement and pilot acceptance remain open.",
       "subcases": [
         "S1.04/01",
         "S1.04/02"

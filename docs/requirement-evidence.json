@@ -27,8 +27,16 @@
     "tests": ["sale.spec.ts", "auth-verified.spec.ts"],
     "evidence": ["POSTGRES.md", "evidence/VERIFICATION.md"],
     "blockers": [
-      "Local password recovery and session revocation pass. Privileged MFA and live staff identity remain open."
+      "Verified fixture sessions enforce TOTP or a recovery code for privileged access. Live staff identity, operator-assisted authenticator replacement and pilot acceptance remain open."
     ]
+  },
+  "S1.04/01": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["auth-verified.spec.ts"],
+    "evidence": ["POSTGRES.md", "evidence/VERIFICATION.md"],
+    "blockers": ["Privileged MFA was exercised in the verified fixture. The staging identity flow still needs verification."]
   },
   "S1.04/02": {
     "implementation": "implemented",
