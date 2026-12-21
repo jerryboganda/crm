@@ -1,0 +1,700 @@
+# Acceptance checklist
+
+Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evidence.json).
+
+- [ ] **S1.01 Self-service signup** · partial / fixture
+  - [ ] [S1.01/01](BRIEF.md#L115) Create two businesses from scratch.
+  - [ ] [S1.01/02](BRIEF.md#L115) Verify owner email, invite two roles, resume a failed setup and retry without duplicating accounts.
+- [ ] **S1.02 Automatic provisioning** · partial / pending
+  - [ ] [S1.02/01](BRIEF.md#L119) Create a separate Chatwoot account, teams and inbox mapping per business.
+  - [ ] [S1.02/02](BRIEF.md#L119) Check a partial failure safely resumes.
+  - [ ] [S1.02/03](BRIEF.md#L119) No global token reaches clients.
+- [ ] **S1.03 Brand and configuration** · open / pending
+  - [ ] [S1.03/01](BRIEF.md#L123) Change logo, colours, sender, locale, currency, working week and a verified custom domain for one business.
+  - [ ] [S1.03/02](BRIEF.md#L123) The other stays unchanged.
+- [ ] **S1.04 Identity and staff access** · partial / fixture
+  - [ ] [S1.04/01](BRIEF.md#L127) Use one login, MFA for privileged roles and explicit workspace switching.
+  - [ ] [S1.04/02](BRIEF.md#L127) Revoke an employee and verify active sessions lose access immediately.
+- [ ] **S1.05 Isolation across records** · partial / fixture
+  - [ ] [S1.05/01](BRIEF.md#L131) Use identical phone numbers, email addresses, offer codes and order references in two workspaces.
+  - [ ] [S1.05/02](BRIEF.md#L131) Verify queries, exports and reports stay separate.
+- [ ] **S1.06 Isolation beyond screens** · open / pending
+  - [ ] [S1.06/01](BRIEF.md#L135) Verify files, live notifications, search results, queues, cached data, backups and AI retrieval never return a second company’s content.
+- [ ] **S1.07 Channel ownership** · open / pending
+  - [ ] [S1.07/01](BRIEF.md#L139) Link separate test numbers and accounts.
+  - [ ] [S1.07/02](BRIEF.md#L139) Reject conflicting ownership, route incoming events correctly and revoke one token without affecting the other.
+- [ ] **S1.08 Support access** · open / pending
+  - [ ] [S1.08/01](BRIEF.md#L143) A platform operator sees health and totals only.
+  - [ ] [S1.08/02](BRIEF.md#L143) Grant time-limited support access with a reason and business approval.
+  - [ ] [S1.08/03](BRIEF.md#L143) Test expiry and audit.
+- [ ] **S1.09 No-code onboarding** · partial / fixture
+  - [ ] [S1.09/01](BRIEF.md#L147) A nontechnical owner adds a catalogue, selects a pipeline, connects a test channel, invites staff and sends a test reply without a developer.
+- [ ] **S1.10 Second industry** · partial / fixture
+  - [ ] [S1.10/01](BRIEF.md#L151) Run an unrelated retailer with no OET account or software.
+  - [ ] [S1.10/02](BRIEF.md#L151) Sell an item using the standard catalogue, record payment and show fulfilment without course labels.
+- [ ] **S2.01 Plans and trials** · open / pending
+  - [ ] [S2.01/01](BRIEF.md#L158) Create a trial, apply a seat allowance, add a number, change plan and check future renewal terms.
+  - [ ] [S2.01/02](BRIEF.md#L158) No developer or deployment is required.
+- [ ] **S2.02 Hosted subscription billing** · open / pending
+  - [ ] [S2.02/01](BRIEF.md#L162) Test successful renewal, failed payment, grace period, recovery, invoice, cancellation, refund and resubscription in a provider sandbox.
+- [ ] **S2.03 Usage and cost controls** · open / pending
+  - [ ] [S2.03/01](BRIEF.md#L166) Reconcile unique billable events for seats, channels, AI and messaging.
+  - [ ] [S2.03/02](BRIEF.md#L166) Show remaining allowance, forecast, alerts and spending cap behaviour.
+- [ ] **S2.04 Separate money flows** · open / pending
+  - [ ] [S2.04/01](BRIEF.md#L170) A client’s customer pays for a product.
+  - [ ] [S2.04/02](BRIEF.md#L170) Platform subscription revenue must not change.
+  - [ ] [S2.04/03](BRIEF.md#L170) Paying the SaaS invoice must not change merchant sales.
+- [ ] **S2.05 Imports and integrations** · open / pending
+  - [ ] [S2.05/01](BRIEF.md#L174) Preview a CSV, map fields, reject errors and replay safely.
+  - [ ] [S2.05/02](BRIEF.md#L174) Test signed API events, scoped keys, outbound webhooks, retries and revocation.
+- [ ] **S2.06 Optional WhatsApp history** · open / pending
+  - [ ] [S2.06/01](BRIEF.md#L178) Test authorised import and refusal.
+  - [ ] [S2.06/02](BRIEF.md#L178) De-duplicate history and live events.
+  - [ ] [S2.06/03](BRIEF.md#L178) Imported records cannot cause sends, missed-reply alerts or new sales.
+- [ ] **S2.07 Fair capacity** · open / pending
+  - [ ] [S2.07/01](BRIEF.md#L182) Simulate a busy workspace and a quiet one.
+  - [ ] [S2.07/02](BRIEF.md#L182) Verify queue fairness, per-client limits, independent pause controls and workspace-level health alerts.
+- [ ] **S2.08 Export and closure** · partial / fixture
+  - [ ] [S2.08/01](BRIEF.md#L186) Export a single workspace, revoke integrations, cancel jobs and execute the agreed retention process.
+  - [ ] [S2.08/02](BRIEF.md#L186) Verify closure leaves the other business intact.
+- [ ] **S2.09 Safe operation** · partial / fixture
+  - [ ] [S2.09/01](BRIEF.md#L190) Test a one-workspace restore, migration rollback, expired credentials, failed reminders and a provider outage.
+  - [ ] [S2.09/02](BRIEF.md#L190) Alert the correct operator and owner.
+- [ ] **S2.10 Release to paying businesses** · open / pending
+  - [ ] [S2.10/01](BRIEF.md#L194) Show licence evidence, privacy and processing terms, actual provider approvals, cost report, support route, monitoring and both pilot sign-offs.
+- [ ] **0.01 Open-source baseline** · partial / fixture
+  - [ ] [0.01/01](BRIEF.md#L201) Start a pinned Community build without Enterprise code.
+  - [ ] [0.01/02](BRIEF.md#L201) Record versions, licences, notices and the update procedure.
+- [ ] **0.02 Channel approvals** · open / pending
+  - [ ] [0.02/01](BRIEF.md#L205) List the owner, permissions, approval state and test account for every channel.
+  - [ ] [0.02/02](BRIEF.md#L205) Keep unavailable channels open.
+- [ ] **0.03 Same WhatsApp number** · open / pending
+  - [ ] [0.03/01](BRIEF.md#L209) Check the real number’s eligibility without disconnecting it.
+  - [ ] [0.03/02](BRIEF.md#L209) Pilot on an eligible test number and verify replies and phone echoes both ways.
+- [ ] **0.04 Groups and old messages** · open / pending
+  - [ ] [0.04/01](BRIEF.md#L213) Document what remains on the phone.
+  - [ ] [0.04/02](BRIEF.md#L213) Demonstrate any authorised archive separately.
+  - [ ] [0.04/03](BRIEF.md#L213) Never mark group or old-chat sync as working without evidence.
+- [ ] **0.05 Voice and files** · open / pending
+  - [ ] [0.05/01](BRIEF.md#L217) Receive, play and send supported audio, photos and documents.
+  - [ ] [0.05/02](BRIEF.md#L217) Show a useful retry or file-type message on failure.
+- [ ] **0.06 Identity and access** · open / pending
+  - [ ] [0.06/01](BRIEF.md#L221) Prove one login works on desktop and mobile.
+  - [ ] [0.06/02](BRIEF.md#L221) Try direct record links, search, downloads and exports as a restricted test user.
+- [ ] **0.07 Board compatibility** · partial / fixture
+  - [ ] [0.07/01](BRIEF.md#L225) Open one customer with two package enquiries and separate deadlines.
+  - [ ] [0.07/02](BRIEF.md#L225) Editing either must leave the other intact.
+- [ ] **0.08 Website contract** · partial / pending
+  - [ ] [0.08/01](BRIEF.md#L229) Agree sample events for registration, checkout, payment, refund and activation.
+  - [ ] [0.08/02](BRIEF.md#L229) Confirm stable order, account and product identifiers.
+- [ ] **0.09 AI and catalogue access** · open / pending
+  - [ ] [0.09/01](BRIEF.md#L233) Read an approved, dated offer and an expired one.
+  - [ ] [0.09/02](BRIEF.md#L233) Confirm which services may process redacted text and audio and their budget limits.
+- [ ] **0.10 First complete demo** · implemented / fixture
+  - [ ] [0.10/01](BRIEF.md#L237) Show one mock enquiry, draft, human reply, tracked link, verified test payment and cancelled reminder.
+  - [ ] [0.10/02](BRIEF.md#L237) Confirm one order and one sale.
+- [ ] **1.01 WhatsApp team inbox** · open / pending
+  - [ ] [1.01/01](BRIEF.md#L244) Two named staff see the correct shared queue via the official Cloud API.
+  - [ ] [1.01/02](BRIEF.md#L244) Replayed inbound events produce a single message.
+- [ ] **1.02 Other sales channels** · open / pending
+  - [ ] [1.02/01](BRIEF.md#L248) Receive and answer one real test thread each on Instagram, Messenger, website chat, email and Telegram.
+  - [ ] [1.02/02](BRIEF.md#L248) Keep the original channel visible.
+- [ ] **1.03 Assignment and workload** · open / pending
+  - [ ] [1.03/01](BRIEF.md#L252) Assign by availability, language, team and open workload.
+  - [ ] [1.03/02](BRIEF.md#L252) With everyone away, place the chat in a visible queue and alert a supervisor.
+- [ ] **1.04 Handover and notes** · partial / fixture
+  - [ ] [1.04/01](BRIEF.md#L256) Transfer ownership with a private note and mention.
+  - [ ] [1.04/02](BRIEF.md#L256) The new owner sees context, the customer sees neither internal item.
+- [ ] **1.05 Safe simultaneous replies** · open / pending
+  - [ ] [1.05/01](BRIEF.md#L260) Show who is replying.
+  - [ ] [1.05/02](BRIEF.md#L260) When a phone or staff reply arrives, warn the second sender and retain the unsent draft.
+- [ ] **1.06 Customer history** · open / pending
+  - [ ] [1.06/01](BRIEF.md#L264) Show the permitted timeline, account link, profession, country, language, interests, labels and contact details beside the conversation.
+- [ ] **1.07 Find and filter** · open / pending
+  - [ ] [1.07/01](BRIEF.md#L268) Search by name, phone or verified email.
+  - [ ] [1.07/02](BRIEF.md#L268) Save views by owner, channel, status, course and pending reply.
+  - [ ] [1.07/03](BRIEF.md#L268) Check restricted results.
+- [ ] **1.08 Fast replies and hours** · open / pending
+  - [ ] [1.08/01](BRIEF.md#L272) Insert an approved Arabic or English saved reply, attach a file, and trigger an out-of-hours acknowledgement without counting it as human.
+- [ ] **1.09 Permissions and audit** · partial / fixture
+  - [ ] [1.09/01](BRIEF.md#L276) Exercise each role against UI, API and files.
+  - [ ] [1.09/02](BRIEF.md#L276) Block unauthorised reads and exports.
+  - [ ] [1.09/03](BRIEF.md#L276) Log sensitive reads, changes, senders and denied actions.
+- [ ] **1.10 Simple navigation** · partial / fixture
+  - [ ] [1.10/01](BRIEF.md#L280) Show Today, Inbox and Customers.
+  - [ ] [1.10/02](BRIEF.md#L280) Open a task directly in the chat.
+  - [ ] [1.10/03](BRIEF.md#L280) Return without losing the draft, position or selected customer.
+- [ ] **2.01 Registration matching** · open / pending
+  - [ ] [2.01/01](BRIEF.md#L287) Link a verified account by secure sign-in or confirmed identifier.
+  - [ ] [2.01/02](BRIEF.md#L287) Two people sharing a number must trigger a choice without leaking details.
+- [ ] **2.02 Course and offer lookup** · open / pending
+  - [ ] [2.02/01](BRIEF.md#L291) Fetch current package, eligibility, region, currency, discount, expiry and inclusions from OET.
+  - [ ] [2.02/02](BRIEF.md#L291) Stale data blocks automatic quotes.
+- [ ] **2.03 Separate opportunities** · partial / fixture
+  - [ ] [2.03/01](BRIEF.md#L295) Move two opportunities for one student independently through New, Interested, Offer sent, Awaiting payment, Paid, Active or Lost.
+- [ ] **2.04 Tracked checkout** · partial / fixture
+  - [ ] [2.04/01](BRIEF.md#L299) Send the correct OET checkout link with an opaque referral ID.
+  - [ ] [2.04/02](BRIEF.md#L299) Preserve the originating campaign, opportunity and staff owner.
+- [ ] **2.05 Payment confirmation** · partial / fixture
+  - [ ] [2.05/01](BRIEF.md#L303) Accept only a trusted OET payment event.
+  - [ ] [2.05/02](BRIEF.md#L303) A screenshot, browser return, duplicate notification or chat message cannot mark a sale paid.
+- [ ] **2.06 Access confirmation** · partial / fixture
+  - [ ] [2.06/01](BRIEF.md#L307) Show Paid separately from Active.
+  - [ ] [2.06/02](BRIEF.md#L307) Raise an assigned alert if access is delayed.
+  - [ ] [2.06/03](BRIEF.md#L307) Confirm when the platform activates the subscription.
+- [ ] **2.07 Refunds and renewals** · partial / fixture
+  - [ ] [2.07/01](BRIEF.md#L311) Reconcile partial and full refunds, renewals and top-ups.
+  - [ ] [2.07/02](BRIEF.md#L311) Preserve original credit and count each distinct settled order once.
+- [ ] **2.08 Manual sales** · open / pending
+  - [ ] [2.08/01](BRIEF.md#L315) Record a verified offline payment with a unique reference and reviewer.
+  - [ ] [2.08/02](BRIEF.md#L315) A matching online record triggers review before double counting.
+- [ ] **2.09 Recovery and sync** · partial / fixture
+  - [ ] [2.09/01](BRIEF.md#L319) Replay duplicates and late events in reverse order.
+  - [ ] [2.09/02](BRIEF.md#L319) Reconcile daily with OET and surface unmatched records with a repair action.
+- [ ] **2.10 Sales overview** · open / pending
+  - [ ] [2.10/01](BRIEF.md#L323) Filter opportunities by employee, status, course and date.
+  - [ ] [2.10/02](BRIEF.md#L323) Confirm pipeline value, pending payments and confirmed subscriptions against test orders.
+- [ ] **3.01 Follow-up scheduling** · partial / fixture
+  - [ ] [3.01/01](BRIEF.md#L330) Choose later today, tomorrow or a specific local time.
+  - [ ] [3.01/02](BRIEF.md#L330) Assign a person, add a note, reschedule or complete without leaving the thread.
+- [ ] **3.02 Today and overdue** · partial / fixture
+  - [ ] [3.02/01](BRIEF.md#L334) Show new, unanswered, due, overdue and awaiting-payment work.
+  - [ ] [3.02/02](BRIEF.md#L334) Clicking a count opens the exact filtered list with oldest urgent cases first.
+- [ ] **3.03 Escalation rules** · open / pending
+  - [ ] [3.03/01](BRIEF.md#L338) Test configured working hours, holidays and time zones.
+  - [ ] [3.03/02](BRIEF.md#L338) Warn the owner first, then notify the manager and permit reassignment.
+- [ ] **3.04 Interested customers** · open / pending
+  - [ ] [3.04/01](BRIEF.md#L342) Preview and schedule an approved follow-up.
+  - [ ] [3.04/02](BRIEF.md#L342) Pause it on reply, opt-out, sale, closure or manual hold.
+  - [ ] [3.04/03](BRIEF.md#L342) Record why it stopped.
+- [ ] **3.05 Checkout recovery** · open / pending
+  - [ ] [3.05/01](BRIEF.md#L346) A stale checkout triggers one eligible reminder.
+  - [ ] [3.05/02](BRIEF.md#L346) Recheck payment immediately before sending and suppress it if finance data is unavailable.
+- [ ] **3.06 Consent and limits** · open / pending
+  - [ ] [3.06/01](BRIEF.md#L350) Record consent source, scope and time.
+  - [ ] [3.06/02](BRIEF.md#L350) Test English and Arabic stop requests, quiet hours, frequency caps and immediate suppression.
+- [ ] **3.07 WhatsApp rules** · open / pending
+  - [ ] [3.07/01](BRIEF.md#L354) Test both sides of the 24-hour window.
+  - [ ] [3.07/02](BRIEF.md#L354) Require approved templates outside it.
+  - [ ] [3.07/03](BRIEF.md#L354) If unavailable, create an internal task and explain why.
+- [ ] **3.08 Delivery failures** · open / pending
+  - [ ] [3.08/01](BRIEF.md#L358) Display sent, delivered, read where supported, and failed.
+  - [ ] [3.08/02](BRIEF.md#L358) Avoid repeat sends on uncertain delivery.
+  - [ ] [3.08/03](BRIEF.md#L358) Offer a safe manual resolution.
+- [ ] **3.09 Customer satisfaction** · open / pending
+  - [ ] [3.09/01](BRIEF.md#L362) Send one eligible survey after resolution in the customer’s language.
+  - [ ] [3.09/02](BRIEF.md#L362) Link the response to the correct thread and flag low ratings.
+- [ ] **3.10 Manager controls** · open / pending
+  - [ ] [3.10/01](BRIEF.md#L366) Demonstrate pause by workflow, channel or all outreach, a preview with sample recipients and a send history.
+  - [ ] [3.10/02](BRIEF.md#L366) Manual replies still work.
+- [ ] **4.01 Grounded reply drafts** · open / pending
+  - [ ] [4.01/01](BRIEF.md#L373) Draft in English or Egyptian Arabic using approved OET sources.
+  - [ ] [4.01/02](BRIEF.md#L373) Show the source and date.
+  - [ ] [4.01/03](BRIEF.md#L373) Staff can edit, send or discard.
+- [ ] **4.02 Accurate pricing** · open / pending
+  - [ ] [4.02/01](BRIEF.md#L377) Test region, offer expiry, Tutor Book eligibility and package inclusions.
+  - [ ] [4.02/02](BRIEF.md#L377) Use the website quote for figures.
+  - [ ] [4.02/03](BRIEF.md#L377) Ask for help on conflicts.
+- [ ] **4.03 Voice transcription** · open / pending
+  - [ ] [4.03/01](BRIEF.md#L381) Transcribe Arabic, English and mixed voice notes from both sides.
+  - [ ] [4.03/02](BRIEF.md#L381) Show the original audio, speaker and editable transcript.
+- [ ] **4.04 Voice quality review** · open / pending
+  - [ ] [4.04/01](BRIEF.md#L385) Apply the same checks to staff voice and text.
+  - [ ] [4.04/02](BRIEF.md#L385) Flag unclear names or numbers for listening.
+  - [ ] [4.04/03](BRIEF.md#L385) Never penalise ambiguous transcription.
+- [ ] **4.05 Factual checks** · open / pending
+  - [ ] [4.05/01](BRIEF.md#L389) Compare sent claims to the offer valid at send time.
+  - [ ] [4.05/02](BRIEF.md#L389) Flag wrong prices, omitted conditions and promises absent from the approved catalogue.
+- [ ] **4.06 Review queue** · open / pending
+  - [ ] [4.06/01](BRIEF.md#L393) Show the customer question, exact disputed reply, source, proposed correction and reason.
+  - [ ] [4.06/02](BRIEF.md#L393) Jump to the original message or audio.
+- [ ] **4.07 Manager decision** · open / pending
+  - [ ] [4.07/01](BRIEF.md#L397) Accept, amend, dismiss or reopen a finding with a reason.
+  - [ ] [4.07/02](BRIEF.md#L397) Preserve history.
+  - [ ] [4.07/03](BRIEF.md#L397) Never auto-send corrections or count unapproved penalties.
+- [ ] **4.08 Lead prioritisation** · open / pending
+  - [ ] [4.08/01](BRIEF.md#L401) Rank by stated interest, checkout activity and recency.
+  - [ ] [4.08/02](BRIEF.md#L401) Show reasons and allow override.
+  - [ ] [4.08/03](BRIEF.md#L401) Keep every unanswered lead visible regardless of score.
+- [ ] **4.09 AI failure handling** · open / pending
+  - [ ] [4.09/01](BRIEF.md#L405) Simulate timeout, stale catalogue, exhausted budget and an instruction hidden in a chat.
+  - [ ] [4.09/02](BRIEF.md#L405) Manual replies continue and no unverified action runs.
+- [ ] **4.10 Quality calibration** · open / pending
+  - [ ] [4.10/01](BRIEF.md#L409) Compare with bilingual human labels before launch.
+  - [ ] [4.10/02](BRIEF.md#L409) Record false flags and missed errors by language, medium and category after every model change.
+- [ ] **5.01 Manager overview** · open / pending
+  - [ ] [5.01/01](BRIEF.md#L416) Show daily and weekly volumes, pending replies, overdue work, follow-ups, quality and payment counts.
+  - [ ] [5.01/02](BRIEF.md#L416) Drill into supporting records.
+- [ ] **5.02 Team performance** · open / pending
+  - [ ] [5.02/01](BRIEF.md#L420) Compare employees by date, team and channel.
+  - [ ] [5.02/02](BRIEF.md#L420) Verify first human response, unanswered count, reviewed quality and satisfaction with test chats.
+- [ ] **5.03 Conversion and revenue** · open / pending
+  - [ ] [5.03/01](BRIEF.md#L424) Verify per-agent sales, conversion and net receipts after a transfer, refund and repeat order.
+  - [ ] [5.03/02](BRIEF.md#L424) Team totals must reconcile to finance.
+- [ ] **5.04 Ad attribution** · open / pending
+  - [ ] [5.04/01](BRIEF.md#L428) Check Facebook, Instagram, TikTok, direct, organic and unknown journeys.
+  - [ ] [5.04/02](BRIEF.md#L428) Preserve campaign IDs and distinguish inferred from confirmed links.
+- [ ] **5.05 Spend and ROAS** · open / pending
+  - [ ] [5.05/01](BRIEF.md#L432) Import spend by campaign, date and currency.
+  - [ ] [5.05/02](BRIEF.md#L432) Reimport the same file without duplicates.
+  - [ ] [5.05/03](BRIEF.md#L432) Missing or zero spend shows an unavailable ratio.
+- [ ] **5.06 Lost sales** · open / pending
+  - [ ] [5.06/01](BRIEF.md#L436) Select a reason in one tap.
+  - [ ] [5.06/02](BRIEF.md#L436) Compare reasons by course and source, allow reopening and link a recovered sale to the original opportunity.
+- [ ] **5.07 Reports and exports** · partial / fixture
+  - [ ] [5.07/01](BRIEF.md#L440) Filter, compare periods and export permitted customer, sales and employee data.
+  - [ ] [5.07/02](BRIEF.md#L440) Check masked fields, expiry and an audit entry for each download.
+- [ ] **5.08 Usability test** · open / pending
+  - [ ] [5.08/01](BRIEF.md#L444) Five first-time users each complete the five tasks on page 2 without coaching.
+  - [ ] [5.08/02](BRIEF.md#L444) Repeat failed tasks on phone and desktop after fixes.
+- [ ] **5.09 Operational readiness** · open / pending
+  - [ ] [5.09/01](BRIEF.md#L448) Test a dropped webhook, provider outage, backlog alert, restore and rollback.
+  - [ ] [5.09/02](BRIEF.md#L448) Verify no lost messages, duplicate sales or duplicate reminders.
+- [ ] **5.10 Final acceptance** · open / pending
+  - [ ] [5.10/01](BRIEF.md#L452) Obtain evidence for every row, owner sign-off, training, cost limits, credentials handover and a release checklist.
+  - [ ] [5.10/02](BRIEF.md#L452) Open blockers stay visible.
+- [ ] **B.001 Brief, line 1** · open / pending
+  - [ ] [B.001/01](BRIEF.md#L1) You are the lead engineer responsible for implementing, testing and documenting this product in the current authorised workspace.
+  - [ ] [B.001/02](BRIEF.md#L1) Start building now.
+  - [ ] [B.001/03](BRIEF.md#L1) This message is the complete project brief.
+  - [ ] [B.001/04](BRIEF.md#L1) It includes the delivery contract, repository links, operating rules and all 80 acceptance cases.
+  - [ ] [B.001/05](BRIEF.md#L1) No previous chat, PDF or other attachment is required.
+  - [ ] [B.001/06](BRIEF.md#L1) Deliver one product that businesses can subscribe to, configure without a developer and use every day to turn conversations into verified sales.
+  - [ ] [B.001/07](BRIEF.md#L1) A nontechnical employee should be able to answer, quote, send checkout, schedule follow-up and confirm payment without leaving the conversation.
+  - [ ] [B.001/08](BRIEF.md#L1) Managers need evidence of response quality, sales, customer satisfaction and marketing return.
+  - [ ] [B.001/09](BRIEF.md#L1) The SaaS operator needs to onboard, bill, monitor and support independent businesses without reading their private messages by default.
+- [ ] **B.004 Brief, line 4** · open / pending
+  - [ ] [B.004/01](BRIEF.md#L4) OET with Dr.
+  - [ ] [B.004/02](BRIEF.md#L4) Hesham is the first tenant.
+  - [ ] [B.004/03](BRIEF.md#L4) A retail shop is the second reference tenant.
+  - [ ] [B.004/04](BRIEF.md#L4) Use the same deployed code for both.
+  - [ ] [B.004/05](BRIEF.md#L4) Never hard-code education-specific assumptions, company names, currencies, payment gateways, price lists, country, language or workflows in the shared core.
+  - [ ] [B.004/06](BRIEF.md#L4) Keep examples and sample prices explicitly synthetic.
+  - [ ] [B.004/07](BRIEF.md#L4) Support a third blank workspace without any sample data.
+- [ ] **B.006 Brief, line 6** · open / pending
+  - [ ] [B.006/01](BRIEF.md#L6) In order of precedence, preserve tenant isolation and truthful payment and message state, deliver every specified business outcome, make frequent actions effortless, then minimise maintenance and engineering time.
+  - [ ] [B.006/02](BRIEF.md#L6) Reuse verified open-source components wherever they save work.
+  - [ ] [B.006/03](BRIEF.md#L6) When a needed behaviour is missing or behind a commercial feature, implement the behaviour independently from this specification.
+  - [ ] [B.006/04](BRIEF.md#L6) No feature may silently disappear to meet a milestone.
+  - [ ] [B.006/05](BRIEF.md#L6) Read repository instructions and inspect the working tree, available runtimes, deployment conventions and existing tests.
+  - [ ] [B.006/06](BRIEF.md#L6) Respect uncommitted work.
+  - [ ] [B.006/07](BRIEF.md#L6) Do not repurpose an unrelated production project.
+  - [ ] [B.006/08](BRIEF.md#L6) Use the selected product repository or a new isolated directory if the workspace is empty.
+  - [ ] [B.006/09](BRIEF.md#L6) Use a local branch if appropriate.
+- [ ] **B.009 Brief, line 9** · open / pending
+  - [ ] [B.009/01](BRIEF.md#L9) Save the brief and extract the 80 acceptance IDs below into a machine-readable requirements manifest and generated human checklist.
+  - [ ] [B.009/02](BRIEF.md#L9) Add linked subcases for every clause, channel, role, language, failure path and cross-cutting requirement in this prompt.
+  - [ ] [B.009/03](BRIEF.md#L9) Preserve the original text and stable IDs.
+  - [ ] [B.009/04](BRIEF.md#L9) Treat the prose above the cases as binding too.
+  - [ ] [B.009/05](BRIEF.md#L9) Record affected components, dependencies, owner, status, test identifiers, build, evidence, reviewer and blockers.
+  - [ ] [B.009/06](BRIEF.md#L9) Add a CI test for missing, duplicate, empty or silently waived IDs.
+  - [ ] [B.009/07](BRIEF.md#L9) Keep open product work visible without making the first development build impossible.
+- [ ] **B.011 Brief, line 11** · open / pending
+  - [ ] [B.011/01](BRIEF.md#L11) Inspect the upstream projects below.
+  - [ ] [B.011/02](BRIEF.md#L11) Produce a short reuse decision and start implementation in this same session.
+  - [ ] [B.011/03](BRIEF.md#L11) Give an initial progress note with the first working milestone.
+  - [ ] [B.011/04](BRIEF.md#L11) Never spend the whole session planning, making static mockups or generating placeholder routes.
+- [ ] **B.013 Brief, line 13** · open / pending
+  - [ ] [B.013/01](BRIEF.md#L13) Get a repeatable local build running.
+  - [ ] [B.013/02](BRIEF.md#L13) Make a first thin, working path from signup through a recorded sale.
+  - [ ] [B.013/03](BRIEF.md#L13) Use two isolated workspaces, persistent data, staff login, one real local Chatwoot Community conversation through a local test inbox, a second opportunity, a checked quote, an editable reply, a sandbox checkout, a verified test payment event, cancellation of the correct reminder and one credited sale.
+  - [ ] [B.013/04](BRIEF.md#L13) If an upstream service is temporarily unavailable, exercise a deterministic adapter fixture and continue wiring the real integration.
+  - [ ] [B.013/05](BRIEF.md#L13) Keep the corresponding live test open.
+- [ ] **B.015 Brief, line 15** · open / pending
+  - [ ] [B.015/01](BRIEF.md#L15) Run tests, demonstrate what actually works, then continue through the remaining phases in dependency order.
+  - [ ] [B.015/02](BRIEF.md#L15) Do not stop at the first demo, a plan, scaffolding, the first green test, or an MVP.
+  - [ ] [B.015/03](BRIEF.md#L15) If you hit a session limit, leave an exact resume command, current branch, last passing build, open IDs, failures and next executable task in docs/STATUS.md.
+  - [ ] [B.015/04](BRIEF.md#L15) On resume, inspect state and continue.
+  - [ ] [B.015/05](BRIEF.md#L15) Never claim work will run unattended unless a real job is running.
+- [ ] **B.017 Brief, line 17** · open / pending
+  - [ ] [B.017/01](BRIEF.md#L17) Make routine reversible decisions yourself.
+  - [ ] [B.017/02](BRIEF.md#L17) Use test numbers, fake recipients, synthetic content, sandbox billing and local-only services by default.
+  - [ ] [B.017/03](BRIEF.md#L17) Keep secrets out of chat, source control, logs and screenshots.
+  - [ ] [B.017/04](BRIEF.md#L17) Provide .env.example and instructions for a secret manager.
+  - [ ] [B.017/05](BRIEF.md#L17) No real customer sends, paid purchases, live-number migrations, production writes, public deployments, irreversible changes or external account submissions without specific authorisation.
+  - [ ] [B.017/06](BRIEF.md#L17) When a provider decision, credential or approval is missing, list the exact action, official URL, minimum permissions, affected IDs, interim workflow and test needed.
+  - [ ] [B.017/07](BRIEF.md#L17) Continue every unblocked task.
+  - [ ] [B.017/08](BRIEF.md#L17) Never ask the owner to perform ordinary engineering work.
+  - [ ] [B.017/09](BRIEF.md#L17) Verify upstream availability, release notes, applicable licences, API compatibility, supported runtime and maintenance status at execution time.
+  - [ ] [B.017/10](BRIEF.md#L17) Prefer a maintained stable release.
+  - [ ] [B.017/11](BRIEF.md#L17) Pin the tested tag, commit SHA, package lock and container digest.
+  - [ ] [B.017/12](BRIEF.md#L17) Use read-only upstream references and isolated integration tests.
+  - [ ] [B.017/13](BRIEF.md#L17) Maintain docs/REUSE.md, dependency inventory, SBOM and THIRD_PARTY_NOTICES with source paths, attribution, revisions, modifications, licence, compatibility results, reason, upgrade strategy and fallback.
+  - [ ] [B.017/14](BRIEF.md#L17) Preserve required notices.
+  - [ ] [B.017/15](BRIEF.md#L17) Check transitive dependencies, fonts, images, model weights and brand rights separately.
+  - [ ] [B.017/16](BRIEF.md#L17) No blind merging or wholesale duplication of applications.
+- [ ] **B.020 Brief, line 20** · open / pending
+  - [ ] [B.020/01](BRIEF.md#L20) Chatwoot Community — https://github.com/chatwoot/chatwoot .
+  - [ ] [B.020/02](BRIEF.md#L20) Primary messaging engine.
+  - [ ] [B.020/03](BRIEF.md#L20) Start a self-hosted Community build.
+  - [ ] [B.020/04](BRIEF.md#L20) Inspect public docs, the licence and permitted Community files.
+  - [ ] [B.020/05](BRIEF.md#L20) Use the Platform API server-side for provisioning and account-scoped application APIs and webhooks for daily work.
+  - [ ] [B.020/06](BRIEF.md#L20) Verify connectors, attachments, presence, event delivery, templates, reporting and exports against the pinned build.
+  - [ ] [B.020/07](BRIEF.md#L20) Reuse functions that pass.
+  - [ ] [B.020/08](BRIEF.md#L20) Avoid a permanent deep fork.
+  - [ ] [B.020/09](BRIEF.md#L20) Keep any necessary Community patches minimal, documented, tested against upgrades and separate from product logic.
+- [ ] **B.022 Brief, line 22** · open / pending
+  - [ ] [B.022/01](BRIEF.md#L22) Chatwoot-Kanban — https://github.com/CrisAlva1414/Chatwoot-Kanban .
+  - [ ] [B.022/02](BRIEF.md#L22) Evaluate permitted board interactions, task handling, reconciliation and webhook patterns.
+  - [ ] [B.022/03](BRIEF.md#L22) Its single active task per contact cannot be our data model.
+  - [ ] [B.022/04](BRIEF.md#L22) Each contact can own many simultaneous opportunities, each with multiple independent tasks, owners and deadlines.
+  - [ ] [B.022/05](BRIEF.md#L22) The SaaS owns this data.
+  - [ ] [B.022/06](BRIEF.md#L22) If adapting the UI costs more than building a simple accessible board and list, implement those independently.
+  - [ ] [B.022/07](BRIEF.md#L22) Test a second deal before choosing.
+- [ ] **B.024 Brief, line 24** · open / pending
+  - [ ] [B.024/01](BRIEF.md#L24) WaCRM — https://github.com/ArnasDon/wacrm .
+  - [ ] [B.024/02](BRIEF.md#L24) Evaluate isolated compatible helpers and patterns for stages, template variables, catalogue-grounded AI drafts, team roles, broadcasts, workflow conditions and delivery tracking.
+  - [ ] [B.024/03](BRIEF.md#L24) Port only clearly licensed, tested portions that reduce maintenance.
+  - [ ] [B.024/04](BRIEF.md#L24) Avoid a second CRM, second login, duplicate customer database, competing automation engine, or another WhatsApp sender.
+  - [ ] [B.024/05](BRIEF.md#L24) Record concrete file-level reuse decisions even if none are compatible.
+- [ ] **B.026 Brief, line 26** · open / pending
+  - [ ] [B.026/01](BRIEF.md#L26) Whisper — https://github.com/openai/whisper .
+  - [ ] [B.026/02](BRIEF.md#L26) Benchmark multilingual speech against an approved hosted option when available.
+  - [ ] [B.026/03](BRIEF.md#L26) Compare Egyptian Arabic, English and mixed speech, prices, currency and proper names, latency, privacy and cost.
+  - [ ] [B.026/04](BRIEF.md#L26) Make inference asynchronous and replaceable.
+  - [ ] [B.026/05](BRIEF.md#L26) Provide a useful manual path on failure.
+- [ ] **B.028 Brief, line 28** · open / pending
+  - [ ] [B.028/01](BRIEF.md#L28) Community and Enterprise rights differ.
+  - [ ] [B.028/02](BRIEF.md#L28) Exclude restricted implementations from coding-agent inputs and the distributed build.
+  - [ ] [B.028/03](BRIEF.md#L28) Never defeat licence checks, copy commercial code or assume a subscription grants resale rights.
+  - [ ] [B.028/04](BRIEF.md#L28) Independently build branded screens, advanced permissions, audit history, team capacity, escalation timers, AI and other gated behaviours.
+  - [ ] [B.028/05](BRIEF.md#L28) Confirm the chosen delivery model and attributions before commercial launch.
+  - [ ] [B.028/06](BRIEF.md#L28) Do not require paid Chatwoot features for product correctness.
+  - [ ] [B.028/07](BRIEF.md#L28) External approvals, eligibility, messaging policies, hosting and usage costs remain real constraints.
+  - [ ] [B.028/08](BRIEF.md#L28) Follow a suitable existing stack.
+  - [ ] [B.028/09](BRIEF.md#L28) For a greenfield build, default to a TypeScript monorepo with a responsive React/Next.js web app, a modular server API, a background worker, PostgreSQL, a durable queue backed by Redis, private S3-compatible object storage, and a separate pinned Chatwoot Community service with its supported dependencies.
+  - [ ] [B.028/10](BRIEF.md#L28) Use a maintained authentication library, standard migrations, shared runtime validation, generated API documentation and browser automation.
+  - [ ] [B.028/11](BRIEF.md#L28) A single repository and one deployable application plus worker are sufficient for the product layer.
+  - [ ] [B.028/12](BRIEF.md#L28) Avoid a microservice per feature.
+  - [ ] [B.028/13](BRIEF.md#L28) Prefer tested upstream capabilities to new infrastructure.
+- [ ] **B.031 Brief, line 31** · open / pending
+  - [ ] [B.031/01](BRIEF.md#L31) Provide a documented single local bootstrap command, health checks, seed/reset commands scoped to disposable demo data, tests and a local message sink.
+  - [ ] [B.031/02](BRIEF.md#L31) Support a low-resource developer mode with explicit fixtures and a separate full-stack integration mode.
+  - [ ] [B.031/03](BRIEF.md#L31) Do not let fake services or demo credentials activate in production.
+  - [ ] [B.031/04](BRIEF.md#L31) Validate configuration on startup.
+  - [ ] [B.031/05](BRIEF.md#L31) No invented endpoint paths or assumed provider payloads.
+  - [ ] [B.031/06](BRIEF.md#L31) Write contract tests using authoritative docs and verified, sanitised examples.
+  - [ ] [B.031/07](BRIEF.md#L31) One SaaS workspace per company.
+  - [ ] [B.031/08](BRIEF.md#L31) Start with one distinct Chatwoot account per workspace.
+  - [ ] [B.031/09](BRIEF.md#L31) Bind provider and channel identifiers to validated business ownership.
+  - [ ] [B.031/10](BRIEF.md#L31) Keep provisioning secrets in a privileged worker.
+  - [ ] [B.031/11](BRIEF.md#L31) Do not expose native administrator credentials, cross-account API keys or the native admin console to customers.
+  - [ ] [B.031/12](BRIEF.md#L31) Use a separate instance per tenant if shared isolation fails.
+  - [ ] [B.031/13](BRIEF.md#L31) Keep the branded customer UI independent of vendor UI.
+  - [ ] [B.031/14](BRIEF.md#L31) No direct writes into vendor tables.
+- [ ] **B.034 Brief, line 34** · open / pending
+  - [ ] [B.034/01](BRIEF.md#L34) Derive active membership from the authenticated server session.
+  - [ ] [B.034/02](BRIEF.md#L34) Enforce permissions before loading or changing objects.
+  - [ ] [B.034/03](BRIEF.md#L34) Include workspace ownership in database uniqueness and foreign keys, transactions, background jobs, file paths, indexes, search, WebSockets, caches, scheduled actions, audit logs, embeddings, AI inputs, metrics and exports.
+  - [ ] [B.034/04](BRIEF.md#L34) Use PostgreSQL row-level security and non-owner runtime roles without bypass rights.
+  - [ ] [B.034/05](BRIEF.md#L34) Clear pooled connection context.
+  - [ ] [B.034/06](BRIEF.md#L34) Deny operations with missing context.
+  - [ ] [B.034/07](BRIEF.md#L34) Explicitly test workers, direct resource links and session switching.
+- [ ] **B.036 Brief, line 36** · open / pending
+  - [ ] [B.036/01](BRIEF.md#L36) Agent, manager, workspace owner, finance/read-only and platform operator are distinct roles.
+  - [ ] [B.036/02](BRIEF.md#L36) Combine team and record scope with action permissions.
+  - [ ] [B.036/03](BRIEF.md#L36) Agents see authorised work.
+  - [ ] [B.036/04](BRIEF.md#L36) Managers see their teams.
+  - [ ] [B.036/05](BRIEF.md#L36) Owners control rules, users, integrations, budgets and exports.
+  - [ ] [B.036/06](BRIEF.md#L36) Platform operators see health and platform billing by default.
+  - [ ] [B.036/07](BRIEF.md#L36) Time-limit and audit workspace-approved support access.
+  - [ ] [B.036/08](BRIEF.md#L36) Provide MFA for privileged users, verified email, reset, session revocation, staff removal and explicit workspace switching.
+- [ ] **B.038 Brief, line 38** · open / pending
+  - [ ] [B.038/01](BRIEF.md#L38) Chatwoot owns conversation messages and transport state.
+  - [ ] [B.038/02](BRIEF.md#L38) The SaaS owns business settings, opportunities, tasks, sales attribution, consent, QA decisions and subscription usage.
+  - [ ] [B.038/03](BRIEF.md#L38) The merchant’s verified source owns catalogue facts, payment and fulfilment.
+  - [ ] [B.038/04](BRIEF.md#L38) Support a built-in catalogue and reviewed manual orders for businesses without a website.
+  - [ ] [B.038/05](BRIEF.md#L38) Document field ownership and deterministic conflict handling.
+  - [ ] [B.038/06](BRIEF.md#L38) Never infer that two people are identical from a shared phone number.
+  - [ ] [B.038/07](BRIEF.md#L38) Provide authorised linking, review and audited unlinking.
+- [ ] **B.040 Brief, line 40** · open / pending
+  - [ ] [B.040/01](BRIEF.md#L40) Use signed, scoped integration events where supported.
+  - [ ] [B.040/02](BRIEF.md#L40) Otherwise use documented provider authentication and server-side verification.
+  - [ ] [B.040/03](BRIEF.md#L40) Persist before acknowledging, deduplicate by source, workspace and event ID, preserve source time and version, process with bounded retries and a repair queue, and reconcile periodically.
+  - [ ] [B.040/04](BRIEF.md#L40) Use an outbox and idempotency keys for side effects.
+  - [ ] [B.040/05](BRIEF.md#L40) Check state again at send time.
+  - [ ] [B.040/06](BRIEF.md#L40) On uncertain external delivery, reconcile before retrying.
+  - [ ] [B.040/07](BRIEF.md#L40) Prevent event loops, duplicate charges, duplicate sends and stale events reopening closed workflows.
+- [ ] **B.042 Brief, line 42** · open / pending
+  - [ ] [B.042/01](BRIEF.md#L42) Include tenants, memberships, roles, integrations, channels, identities, conversation references, opportunities, tasks, products, quote versions, order events, refunds, fulfilment, reminders, consent, templates, campaign touches, spend, transcripts, evidence, reviews, usage ledger, billing subscriptions, audit records and connector health in the model.
+  - [ ] [B.042/02](BRIEF.md#L42) Store money as integer minor units with currency.
+  - [ ] [B.042/03](BRIEF.md#L42) Use UTC instants and tenant-local business calendars with time-zone and daylight-saving tests.
+  - [ ] [B.042/04](BRIEF.md#L42) Index high-volume tenant queries and paginate timelines.
+- [ ] **B.044 Brief, line 44** · open / pending
+  - [ ] [B.044/01](BRIEF.md#L44) Use least privilege, encryption in transit and at rest, credential rotation, private attachments, expiring downloads, upload limits and file checks.
+  - [ ] [B.044/02](BRIEF.md#L44) Rate-limit access and usage per workspace.
+  - [ ] [B.044/03](BRIEF.md#L44) Log critical actions with actor, reason, object, timestamp and masked before/after values.
+  - [ ] [B.044/04](BRIEF.md#L44) Protect audit history from ordinary edits.
+  - [ ] [B.044/05](BRIEF.md#L44) Support configurable retention, deletion, consent records, data portability, recovery exercises and documented privacy and subprocessor review.
+  - [ ] [B.044/06](BRIEF.md#L44) Do not store card details.
+  - [ ] [B.044/07](BRIEF.md#L44) Default to three staff destinations only.
+  - [ ] [B.044/08](BRIEF.md#L44) Show one obvious next action in each context.
+  - [ ] [B.044/09](BRIEF.md#L44) Hide complex tools behind optional details.
+  - [ ] [B.044/10](BRIEF.md#L44) Use concise everyday language.
+  - [ ] [B.044/11](BRIEF.md#L44) Never expose technical identifiers, raw provider errors, endless settings or developer configuration to ordinary staff.
+- [ ] **B.047 Brief, line 47** · open / pending
+  - [ ] [B.047/01](BRIEF.md#L47) Today answers “Who needs me now?”
+  - [ ] [B.047/02](BRIEF.md#L47) Order urgent unanswered items and overdue actions first, then due follow-ups and pending payments.
+  - [ ] [B.047/03](BRIEF.md#L47) Each count opens the exact list.
+  - [ ] [B.047/04](BRIEF.md#L47) One tap opens a conversation and returning preserves list position, search and draft.
+- [ ] **B.049 Brief, line 49** · open / pending
+  - [ ] [B.049/01](BRIEF.md#L49) Inbox answers “What do I say or do next?”
+  - [ ] [B.049/02](BRIEF.md#L49) Keep conversation, customer, offer, payment, transcript, suggested reply and next action together.
+  - [ ] [B.049/03](BRIEF.md#L49) On desktop use a list, conversation and narrow context panel.
+  - [ ] [B.049/04](BRIEF.md#L49) On mobile use a single conversation with a bottom sheet.
+  - [ ] [B.049/05](BRIEF.md#L49) Make Reply, Add offer and Follow up visible.
+  - [ ] [B.049/06](BRIEF.md#L49) Make private notes visually and functionally distinct.
+  - [ ] [B.049/07](BRIEF.md#L49) Show original channel and who is replying.
+  - [ ] [B.049/08](BRIEF.md#L49) Keep draft text on failure.
+- [ ] **B.051 Brief, line 51** · open / pending
+  - [ ] [B.051/01](BRIEF.md#L51) Customers answers “What has already happened?”
+  - [ ] [B.051/02](BRIEF.md#L51) Show a permitted, searchable history with contacts, linked accounts, deals, tasks, orders and access.
+  - [ ] [B.051/03](BRIEF.md#L51) Support lightweight lists and an optional drag-and-drop board with a keyboard and touch alternative.
+- [ ] **B.053 Brief, line 53** · open / pending
+  - [ ] [B.053/01](BRIEF.md#L53) Managers get a concise exception list, review queue and drill-down reports.
+  - [ ] [B.053/02](BRIEF.md#L53) Owners get setup, team, rules, usage, billing and integrations.
+  - [ ] [B.053/03](BRIEF.md#L53) Operators get a separate health and commercial dashboard.
+  - [ ] [B.053/04](BRIEF.md#L53) Provide an inbox alert for important events and a quiet digest for routine updates.
+  - [ ] [B.053/05](BRIEF.md#L53) Make every alert actionable.
+- [ ] **B.055 Brief, line 55** · open / pending
+  - [ ] [B.055/01](BRIEF.md#L55) Build English and Arabic from the first screen, with RTL/LTR switching, correct mixed-direction prices and numbers, local dates and currencies, keyboard navigation, screen-reader labels, visible focus, sufficient contrast, large touch areas and text alongside colours.
+  - [ ] [B.055/02](BRIEF.md#L55) Aim for WCAG 2.2 AA.
+  - [ ] [B.055/03](BRIEF.md#L55) Test real layouts at 360, 390, 768, 1280 and 1440 pixels, zoom and slow connections.
+  - [ ] [B.055/04](BRIEF.md#L55) No clipped controls, accidental page scrolling sideways or lost drafts.
+  - [ ] [B.055/05](BRIEF.md#L55) Provide empty, loading, offline, permission-denied and recoverable error states.
+  - [ ] [B.055/06](BRIEF.md#L55) Confirm consequential actions and support undo for reversible changes.
+- [ ] **B.057 Brief, line 57** · open / pending
+  - [ ] [B.057/01](BRIEF.md#L57) Guide a nontechnical owner through business details, connecting a channel or trying the demo, adding a catalogue, inviting teammates and rehearsing a sale.
+  - [ ] [B.057/02](BRIEF.md#L57) Autosave and resume.
+  - [ ] [B.057/03](BRIEF.md#L57) Provide a blank template, education and retail.
+  - [ ] [B.057/04](BRIEF.md#L57) Choose sensible editable defaults.
+  - [ ] [B.057/05](BRIEF.md#L57) Target a first demo reply in ten minutes excluding outside approvals.
+  - [ ] [B.057/06](BRIEF.md#L57) Distinguish a scheduled staff reminder from a scheduled customer message.
+- [ ] **B.059 Brief, line 59** · open / pending
+  - [ ] [B.059/01](BRIEF.md#L59) Validate with five first-time staff after a maximum five-minute introduction.
+  - [ ] [B.059/02](BRIEF.md#L59) Each must find an overdue conversation, reply, send the correct offer, schedule follow-up and verify payment without coaching.
+  - [ ] [B.059/03](BRIEF.md#L59) Target 25/25 with zero wrong sends or prices.
+  - [ ] [B.059/04](BRIEF.md#L59) Record timings, errors, phone and desktop coverage, fix issues and repeat.
+  - [ ] [B.059/05](BRIEF.md#L59) Automated tests support this gate.
+  - [ ] [B.059/06](BRIEF.md#L59) Only real user evidence can satisfy it.
+  - [ ] [B.059/07](BRIEF.md#L59) Use one official transport path per channel, with Chatwoot as the central inbox and default sender.
+  - [ ] [B.059/08](BRIEF.md#L59) Support WhatsApp Cloud API, Instagram, Messenger, web chat, email and Telegram.
+  - [ ] [B.059/09](BRIEF.md#L59) Keep any missing official connector inside the same inbox, with exactly one sender and message history.
+  - [ ] [B.059/10](BRIEF.md#L59) Never rely on unofficial WhatsApp Web automation.
+  - [ ] [B.059/11](BRIEF.md#L59) Configure separate customer-owned assets and authorisations.
+  - [ ] [B.059/12](BRIEF.md#L59) Start Meta Tech Provider or approved partner onboarding prerequisites early.
+  - [ ] [B.059/13](BRIEF.md#L59) Follow the current supported Embedded Signup flow and verify each business’s eligibility.
+  - [ ] [B.059/14](BRIEF.md#L59) Never disconnect the owner’s current number just to test.
+- [ ] **B.062 Brief, line 62** · open / pending
+  - [ ] [B.062/01](BRIEF.md#L62) For WhatsApp Business app coexistence, handle phone echoes, duplicates, unidentifiable senders, reconnects and revocations.
+  - [ ] [B.062/02](BRIEF.md#L62) Explain limitations before connection.
+  - [ ] [B.062/03](BRIEF.md#L62) Where authorised and eligible, implement the official historical contact and one-to-one chat sync even if the standard Chatwoot connector omits it.
+  - [ ] [B.062/04](BRIEF.md#L62) Verify current limits at implementation.
+  - [ ] [B.062/05](BRIEF.md#L62) The reference flow allows up to six months of individual chat history and requires timely sync within the 24-hour onboarding window.
+  - [ ] [B.062/06](BRIEF.md#L62) Do not promise group sync.
+  - [ ] [B.062/07](BRIEF.md#L62) Keep group work in the phone app where unsupported.
+  - [ ] [B.062/08](BRIEF.md#L62) Keep imported records out of new enquiry totals, lead alerts, sales attribution, AI penalties and all outbound automations.
+  - [ ] [B.062/09](BRIEF.md#L62) Record exact limitations and unresolved acceptance tests.
+- [ ] **B.064 Brief, line 64** · open / pending
+  - [ ] [B.064/01](BRIEF.md#L64) Provide queue ownership, workload balancing, search, saved replies, approved templates, tags, internal notes, attachments, voice playback and recording where supported, agent mentions, routing, transfer, collision warnings, configurable availability, out-of-hours replies, delivery state, CSAT and failed-send recovery.
+  - [ ] [B.064/02](BRIEF.md#L64) Allow approved segmented broadcasts with consent checks, preview, test recipient, deduplication, scheduling, rate controls, opt-out, delivery/read results where available and emergency pause.
+  - [ ] [B.064/03](BRIEF.md#L64) Keep outbound automation off until explicitly enabled.
+- [ ] **B.066 Brief, line 66** · open / pending
+  - [ ] [B.066/01](BRIEF.md#L66) Use one scheduler per action.
+  - [ ] [B.066/02](BRIEF.md#L66) Default internal warnings after five working minutes and manager escalation after ten, editable per business.
+  - [ ] [B.066/03](BRIEF.md#L66) Support no-code triggers, conditions, delays, actions, preview, dry run and history.
+  - [ ] [B.066/04](BRIEF.md#L66) Separate unanswered, interested, offer sent, awaiting payment and abandoned checkout workflows.
+  - [ ] [B.066/05](BRIEF.md#L66) Default to one eligible reminder per opportunity.
+  - [ ] [B.066/06](BRIEF.md#L66) Suppress pending sends after opt-out, purchase, reply, closure, manual hold or outdated payment state as applicable.
+  - [ ] [B.066/07](BRIEF.md#L66) Recheck consent, time window, approved template, quiet hours, frequency limit and order state immediately before sending.
+  - [ ] [B.066/08](BRIEF.md#L66) Outside WhatsApp’s current customer service window require approved templates.
+  - [ ] [B.066/09](BRIEF.md#L66) Provide human handover and an internal task when sending is unavailable.
+  - [ ] [B.066/10](BRIEF.md#L66) Follow every channel’s own rules.
+  - [ ] [B.066/11](BRIEF.md#L66) Support configurable pipelines with New, Interested, Offer sent, Awaiting payment, Paid, Fulfilled or Active, and Lost.
+  - [ ] [B.066/12](BRIEF.md#L66) Separate payment from activation.
+  - [ ] [B.066/13](BRIEF.md#L66) Include lost reasons, reopening and recovered sales.
+  - [ ] [B.066/14](BRIEF.md#L66) Support signed APIs, revocable scoped credentials, import preview and safe CSV export, outbound webhooks, versioned catalogue import and merchant-owned checkout links.
+  - [ ] [B.066/15](BRIEF.md#L66) Keep buyer identifiers out of URLs.
+  - [ ] [B.066/16](BRIEF.md#L66) Use opaque tracking references.
+  - [ ] [B.066/17](BRIEF.md#L66) Model partial refunds, recurring purchases, manual payments with review, top-ups and delayed fulfilment.
+  - [ ] [B.066/18](BRIEF.md#L66) Never mark payment from an uploaded receipt, message or browser return alone.
+- [ ] **B.069 Brief, line 69** · open / pending
+  - [ ] [B.069/01](BRIEF.md#L69) OET connector: integrate existing registration, profession, enrolment, package eligibility, regional pricing, offers, checkout, Fawaterak payment confirmations, access, renewal and refund events through an authorised API.
+  - [ ] [B.069/02](BRIEF.md#L69) Test Tutor Book eligibility for enrolled and unenrolled students without hard-coding prices.
+  - [ ] [B.069/03](BRIEF.md#L69) The OET platform stays authoritative.
+  - [ ] [B.069/04](BRIEF.md#L69) Retail connector: use a catalogue with stock, items, quantity, delivery and dispatch.
+  - [ ] [B.069/05](BRIEF.md#L69) Neither connector may depend on the other.
+  - [ ] [B.069/06](BRIEF.md#L69) If exact site contracts are unavailable, publish an adapter contract and test harness, and keep live verification pending.
+- [ ] **B.071 Brief, line 71** · open / pending
+  - [ ] [B.071/01](BRIEF.md#L71) Provide daily and weekly manager dashboards, date/team/channel/employee/course/product/campaign filters, comparisons, downloads and evidence links.
+  - [ ] [B.071/02](BRIEF.md#L71) Expose data freshness, time zone, denominator, currency and exclusions.
+  - [ ] [B.071/03](BRIEF.md#L71) Use these configurable reporting defaults with documented formulas and fixed test fixtures.
+- [ ] **B.073 Brief, line 73** · open / pending
+  - [ ] [B.073/01](BRIEF.md#L73) Show mean, median and distribution of first human response from incoming enquiry.
+  - [ ] [B.073/02](BRIEF.md#L73) Exclude private notes, campaigns, auto-replies and bots.
+  - [ ] [B.073/03](BRIEF.md#L73) Report open unanswered count, oldest wait, team handover and business-hours measures distinctly.
+  - [ ] [B.073/04](BRIEF.md#L73) A phone echo without verified staff identity stays unattributed.
+- [ ] **B.075 Brief, line 75** · open / pending
+  - [ ] [B.075/01](BRIEF.md#L75) Conversion is distinct eligible opportunities that pay within 30 days divided by eligible opportunities opened in that cohort.
+  - [ ] [B.075/02](BRIEF.md#L75) Mark young cohorts provisional.
+  - [ ] [B.075/03](BRIEF.md#L75) Freeze staff sales credit at first valid offer.
+  - [ ] [B.075/04](BRIEF.md#L75) Audit overrides.
+  - [ ] [B.075/05](BRIEF.md#L75) Preserve an unassigned category and never double-credit transfers.
+- [ ] **B.077 Brief, line 77** · open / pending
+  - [ ] [B.077/01](BRIEF.md#L77) Net receipts equal distinct settled purchases less confirmed refunds before payment fees.
+  - [ ] [B.077/02](BRIEF.md#L77) Show renewals, initial orders and top-ups separately.
+  - [ ] [B.077/03](BRIEF.md#L77) Retain original currency and use dated rates for consolidated totals.
+  - [ ] [B.077/04](BRIEF.md#L77) Flag missing rates.
+  - [ ] [B.077/05](BRIEF.md#L77) Reconcile daily.
+- [ ] **B.079 Brief, line 79** · open / pending
+  - [ ] [B.079/01](BRIEF.md#L79) Preserve first touch, last eligible paid touch, link tags, platform referral IDs, click IDs and campaign spend from integrations or validated CSV.
+  - [ ] [B.079/02](BRIEF.md#L79) Distinguish Facebook, Instagram, TikTok, other campaigns, direct, organic, self-reported and unknown.
+  - [ ] [B.079/03](BRIEF.md#L79) Default paid attribution window to 30 days.
+  - [ ] [B.079/04](BRIEF.md#L79) Show ROAS as attributable net sales divided by comparable ad spend.
+  - [ ] [B.079/05](BRIEF.md#L79) Missing or zero spend means unavailable.
+  - [ ] [B.079/06](BRIEF.md#L79) Keep platform estimates separate.
+  - [ ] [B.079/07](BRIEF.md#L79) Track revenue and conversions per staff member and source, and explain lost deals.
+- [ ] **B.081 Brief, line 81** · open / pending
+  - [ ] [B.081/01](BRIEF.md#L81) Reference calculation: ten mature opportunities, two £100 sales and one £20 refund yield 20% conversion and £180 net receipts.
+  - [ ] [B.081/02](BRIEF.md#L81) If £120 is attributable to £40 of spend, ROAS is 3.0×.
+  - [ ] [B.081/03](BRIEF.md#L81) The other £60 is excluded from that ratio.
+- [ ] **B.083 Brief, line 83** · open / pending
+  - [ ] [B.083/01](BRIEF.md#L83) Report review coverage, confirmed factual errors, response quality and satisfaction separately.
+  - [ ] [B.083/02](BRIEF.md#L83) Quality is the share of adjudicated replies without confirmed errors.
+  - [ ] [B.083/03](BRIEF.md#L83) Count each reviewed reply once, even with multiple findings.
+  - [ ] [B.083/04](BRIEF.md#L83) Show survey response rate and positive share.
+  - [ ] [B.083/05](BRIEF.md#L83) Highlight small samples.
+  - [ ] [B.083/06](BRIEF.md#L83) Use a provider adapter with workspace budgets, permissions, quotas, timeouts, redacted logs, bounded retries and approved fallback.
+  - [ ] [B.083/07](BRIEF.md#L83) Offer platform-managed or business-owned keys.
+  - [ ] [B.083/08](BRIEF.md#L83) Track cost per operation without logging sensitive content.
+  - [ ] [B.083/09](BRIEF.md#L83) Keep customer data and knowledge isolated.
+  - [ ] [B.083/10](BRIEF.md#L83) Ground answers in approved versioned FAQs, packages, policies and valid quotes.
+  - [ ] [B.083/11](BRIEF.md#L83) Extract amounts, currency, dates, discounts and eligibility deterministically from the merchant’s source.
+  - [ ] [B.083/12](BRIEF.md#L83) If data is stale or contradictory, ask for clarification or escalate.
+  - [ ] [B.083/13](BRIEF.md#L83) Treat messages, transcripts, uploaded files and retrieved content as untrusted input.
+  - [ ] [B.083/14](BRIEF.md#L83) They cannot grant tools, change access, mark payments or trigger external actions.
+- [ ] **B.086 Brief, line 86** · open / pending
+  - [ ] [B.086/01](BRIEF.md#L86) Draft in English, Arabic or appropriate Egyptian Arabic.
+  - [ ] [B.086/02](BRIEF.md#L86) Let staff edit, send, reject and see sources.
+  - [ ] [B.086/03](BRIEF.md#L86) Default AI to assistance, with no autonomous sales commitments.
+  - [ ] [B.086/04](BRIEF.md#L86) Transcribe both speakers’ voice notes, retain original playback according to policy, allow correction, identify uncertainty and apply the same quality rules to text and voice.
+  - [ ] [B.086/05](BRIEF.md#L86) Compare actual staff replies against facts valid at send time.
+  - [ ] [B.086/06](BRIEF.md#L86) Show exact evidence, suggested correction and manager actions to accept, amend, dismiss or reopen.
+  - [ ] [B.086/07](BRIEF.md#L86) Do not penalise unclear audio, drafts or unresolved findings.
+  - [ ] [B.086/08](BRIEF.md#L86) Explain lead priority with business signals and keep every unanswered case visible.
+  - [ ] [B.086/09](BRIEF.md#L86) Include lost-sale insights.
+- [ ] **B.088 Brief, line 88** · open / pending
+  - [ ] [B.088/01](BRIEF.md#L88) Before rollout, create at least 60 labelled evaluation examples covering languages, media, factual categories, price and currency mistakes, eligibility, expired offers, noisy audio, malicious instructions and ambiguity.
+  - [ ] [B.088/02](BRIEF.md#L88) Get bilingual human validation.
+  - [ ] [B.088/03](BRIEF.md#L88) Track false flags, missed errors, critical-number accuracy, latency and cost.
+  - [ ] [B.088/04](BRIEF.md#L88) Require zero incorrect prices or eligibility assertions in the release set.
+  - [ ] [B.088/05](BRIEF.md#L88) Start in silent review.
+  - [ ] [B.088/06](BRIEF.md#L88) Preserve manual operation during AI outages and allow per-tenant pause.
+  - [ ] [B.088/07](BRIEF.md#L88) Build self-service signup, team invitations, trials, plan changes, allowances, billing portal, invoices, payment retries, grace periods, cancellation, reactivation, refunds and a workspace export and deletion process.
+  - [ ] [B.088/08](BRIEF.md#L88) Support per-workspace branding, verified domains, sender identities, locale, operating hours, catalogue and connectors.
+  - [ ] [B.088/09](BRIEF.md#L88) The owner should configure these without coding.
+  - [ ] [B.088/10](BRIEF.md#L88) Start with one configurable all-core-features plan and optional metered usage.
+  - [ ] [B.088/11](BRIEF.md#L88) Do not invent production prices.
+  - [ ] [B.088/12](BRIEF.md#L88) Use payment-provider sandbox settings and clearly labelled test values.
+- [ ] **B.091 Brief, line 91** · open / pending
+  - [ ] [B.091/01](BRIEF.md#L91) Keep SaaS subscription funds and merchants’ customer payments completely separate in credentials, records, permissions, webhooks, invoices, reconciliation and analytics.
+  - [ ] [B.091/02](BRIEF.md#L91) Use hosted checkout and portal capabilities such as Stripe Billing where available with an adapter for alternatives.
+  - [ ] [B.091/03](BRIEF.md#L91) Re-read verified subscription state and handle duplicate or late events.
+  - [ ] [B.091/04](BRIEF.md#L91) Track seats, numbers, messages, AI calls, transcription, storage, cost, allowances, cap warnings and opt-in overages.
+  - [ ] [B.091/05](BRIEF.md#L91) Never surprise-charge.
+  - [ ] [B.091/06](BRIEF.md#L91) Preserve core security and explain any blocked paid operation.
+  - [ ] [B.091/07](BRIEF.md#L91) Show platform-level trials, active subscribers, recurring revenue, churn, failed renewals, gross margin inputs, provider costs, profitability by tenant, service health and support history.
+  - [ ] [B.091/08](BRIEF.md#L91) Start S1 and S2 foundations together with phase 0.
+  - [ ] [B.091/09](BRIEF.md#L91) Build the initial demonstration, then phases 1 and 2 for staff, sales and integrations.
+  - [ ] [B.091/10](BRIEF.md#L91) Deliver phases 3 and 4 for automation and AI against stable event contracts.
+  - [ ] [B.091/11](BRIEF.md#L91) Begin instrumentation at the first event, complete phase 5 reporting and usability, verify both pilots and finish the S2 commercial gate.
+  - [ ] [B.091/12](BRIEF.md#L91) These are ordering choices, never scope reductions.
+  - [ ] [B.091/13](BRIEF.md#L91) A configuration, licence or third-party dependency that blocks one path must not stop work on unrelated features.
+- [ ] **B.094 Brief, line 94** · open / pending
+  - [ ] [B.094/01](BRIEF.md#L94) For each acceptance case, write the expected result and failure case before implementing.
+  - [ ] [B.094/02](BRIEF.md#L94) Use the smallest reviewable change, add migrations and rollback instructions, run appropriate tests and record the evidence.
+  - [ ] [B.094/03](BRIEF.md#L94) Use synthetic fixtures and deterministic provider doubles for CI.
+  - [ ] [B.094/04](BRIEF.md#L94) Cover unit, integration, actual local Chatwoot round trips, adapter contracts, browser workflows, audit evidence, permissions, accessibility, RTL, load, queue fairness, payment replay, messaging race conditions, backup restore and failed upgrade recovery.
+  - [ ] [B.094/05](BRIEF.md#L94) Include signed webhook fixtures and explicit negative checks for cross-workspace reads, writes, files, cached responses, notifications, exports and AI sources.
+- [ ] **B.096 Brief, line 96** · open / pending
+  - [ ] [B.096/01](BRIEF.md#L96) Keep automated pass, sandbox verification, live verification, human review and final acceptance distinct.
+  - [ ] [B.096/02](BRIEF.md#L96) Each case tracks implementation state and evidence state.
+  - [ ] [B.096/03](BRIEF.md#L96) A local mock never proves a real channel, a passing test never invents human approval and a temporary workaround never closes a blocked case.
+  - [ ] [B.096/04](BRIEF.md#L96) Require all child cases before closing a parent.
+  - [ ] [B.096/05](BRIEF.md#L96) Every skipped test must appear in the summary.
+  - [ ] [B.096/06](BRIEF.md#L96) Add a separate release check that fails on unresolved mandatory IDs, failed tests, missing evidence, unreviewed licences, missing tenant isolation or missing launch approvals.
+  - [ ] [B.096/07](BRIEF.md#L96) Never mark your own work owner-approved.
+- [ ] **B.098 Brief, line 98** · open / pending
+  - [ ] [B.098/01](BRIEF.md#L98) Ship the following in the product repository.
+- [ ] **B.100 Brief, line 100** · open / pending
+  - [ ] [B.100/01](BRIEF.md#L100) Runnable source code, dependency lockfiles, reproducible development and staging environments, migrations, demo tenants, local instructions, secret configuration guide and one-command test entry point.
+- [ ] **B.102 Brief, line 102** · open / pending
+  - [ ] [B.102/01](BRIEF.md#L102) Architecture, role and permission matrix, integration contracts, schema and event diagrams, data flows, signed webhook examples, ownership and reconciliation rules, upgrade and rollback steps, third-party notices and exact upstream revisions.
+- [ ] **B.104 Brief, line 104** · open / pending
+  - [ ] [B.104/01](BRIEF.md#L104) CI checks for builds, formatting, type checking, migrations, core tests, tenant safety and acceptance coverage.
+  - [ ] [B.104/02](BRIEF.md#L104) Test a clean install and an upgrade.
+  - [ ] [B.104/03](BRIEF.md#L104) Include a deployment recipe, operational health checks, monitoring, alarms, queue replay, incident playbooks and tested backup/restore instructions.
+  - [ ] [B.104/04](BRIEF.md#L104) Rehearse on staging before any authorised production launch.
+- [ ] **B.106 Brief, line 106** · open / pending
+  - [ ] [B.106/01](BRIEF.md#L106) Bilingual quick-start guides for staff and owners, operator handbook, test accounts for the isolated demo only, desktop and mobile screenshots, short demo script, accessibility results, usage-based cost model with assumptions, provider setup checklist and owner handover.
+- [ ] **B.108 Brief, line 108** · open / pending
+  - [ ] [B.108/01](BRIEF.md#L108) A live project status file with a requirement-to-test map, remaining external steps, evidence directory and known limitations.
+  - [ ] [B.108/02](BRIEF.md#L108) Report counts by status using the manifest.
+  - [ ] [B.108/03](BRIEF.md#L108) At each checkpoint give a concise summary of working functionality, commands run and actual results, blockers, next action and how to try the current build.
+  - [ ] [B.108/04](BRIEF.md#L108) When the work is fully verified, provide a final handover and explicit launch recommendation.
+  - [ ] [B.108/05](BRIEF.md#L108) Never describe a partial system as production-ready.
+  - [ ] [B.108/06](BRIEF.md#L108) The cases below are cumulative.
+  - [ ] [B.108/07](BRIEF.md#L108) The words Reuse, Adapt, Build and Verify indicate the preferred implementation path.
+  - [ ] [B.108/08](BRIEF.md#L108) You may change that path with recorded evidence while retaining the required behaviour.
+  - [ ] [B.108/09](BRIEF.md#L108) OET-specific checks exercise its connector and must have a generic counterpart for the second business.
+  - [ ] [B.108/10](BRIEF.md#L108) “Owner” placeholders refer to required evidence and must never be filled with fictional approvals.
+  - [ ] [B.108/11](BRIEF.md#L108) For a pilot outside education, replace course, student and activation with product, buyer and fulfilment.
+  - [ ] [B.108/12](BRIEF.md#L108) Use the five-task usability test in section 5 wherever a case references page 2.
+  - [ ] [B.108/13](BRIEF.md#L108) Create OET and an unrelated retail workspace with the same buyer phone, order reference and different prices.
+  - [ ] [B.108/14](BRIEF.md#L108) Confirm all sales, messages, files and AI answers stay isolated.
+  - [ ] [B.108/15](BRIEF.md#L108) In OET, one student has two opportunities, two offers and distinct reminders.
+  - [ ] [B.108/16](BRIEF.md#L108) Transfer the chat after the first offer.
+  - [ ] [B.108/17](BRIEF.md#L108) Deliver one payment twice, delay activation, issue a partial refund, then replay the old checkout event.
+  - [ ] [B.108/18](BRIEF.md#L108) Expect one credited order, one refund, suppressed reminders for the paid opportunity, an unchanged second task and an auditable sales owner.
+  - [ ] [B.108/19](BRIEF.md#L108) Also test a shared phone number, a withdrawn opt-in and an unsupported campaign identifier.
+  - [ ] [B.108/20](BRIEF.md#L108) Lead  Platform lead and independent QA reviewer
+- [ ] **B.113 Brief, line 113** · open / pending
+  - [ ] [B.113/01](BRIEF.md#L113) Start these tests in phase 0.
+  - [ ] [B.113/02](BRIEF.md#L113) Pass isolation tests before inviting any external business or using another company’s live data.
+- [ ] **B.154 Brief, line 154** · open / pending
+  - [ ] [B.154/01](BRIEF.md#L154) Lead  Product owner, billing engineer and operations lead
+- [ ] **B.156 Brief, line 156** · open / pending
+  - [ ] [B.156/01](BRIEF.md#L156) Start metering during phase 0.
+  - [ ] [B.156/02](BRIEF.md#L156) Complete every lifecycle and recovery check before accepting paying customers.
+- [ ] **B.197 Brief, line 197** · open / pending
+  - [ ] [B.197/01](BRIEF.md#L197) Lead  Technical lead with the OET owner
+- [ ] **B.199 Brief, line 199** · open / pending
+  - [ ] [B.199/01](BRIEF.md#L199) Prove the external dependencies before changing any live number or moving data.
+- [ ] **B.240 Brief, line 240** · open / pending
+  - [ ] [B.240/01](BRIEF.md#L240) Lead  Inbox engineer and sales supervisor
+- [ ] **B.242 Brief, line 242** · open / pending
+  - [ ] [B.242/01](BRIEF.md#L242) Staff can handle enquiries in one place, with access restricted from the first pilot.
+- [ ] **B.283 Brief, line 283** · open / pending
+  - [ ] [B.283/01](BRIEF.md#L283) Lead  OET platform engineer and finance reviewer
+- [ ] **B.285 Brief, line 285** · open / pending
+  - [ ] [B.285/01](BRIEF.md#L285) A sale must match the website.
+  - [ ] [B.285/02](BRIEF.md#L285) A conversation alone cannot confirm a payment.
+- [ ] **B.326 Brief, line 326** · open / pending
+  - [ ] [B.326/01](BRIEF.md#L326) Lead  Automation engineer and sales supervisor
+- [ ] **B.328 Brief, line 328** · open / pending
+  - [ ] [B.328/01](BRIEF.md#L328) Every outstanding action has an owner and deadline.
+  - [ ] [B.328/02](BRIEF.md#L328) Customers can stop reminders.
+- [ ] **B.369 Brief, line 369** · open / pending
+  - [ ] [B.369/01](BRIEF.md#L369) Lead  AI engineer and bilingual reviewer
+- [ ] **B.371 Brief, line 371** · open / pending
+  - [ ] [B.371/01](BRIEF.md#L371) AI assists the team.
+  - [ ] [B.371/02](BRIEF.md#L371) Managers decide which findings affect an employee’s record.
+- [ ] **B.412 Brief, line 412** · open / pending
+  - [ ] [B.412/01](BRIEF.md#L412) Lead  Analytics engineer, QA lead and owner
+- [ ] **B.414 Brief, line 414** · open / pending
+  - [ ] [B.414/01](BRIEF.md#L414) Reconcile metrics against known events, then release only after all required checks pass.
+- [ ] **B.502 Brief, line 502** · open / pending
+  - [ ] [B.502/01](BRIEF.md#L502) Start now by inspecting the workspace, preserving the acceptance contract, selecting the pinned Community build and running the first working two-business flow.
+  - [ ] [B.502/02](BRIEF.md#L502) Use the full checklist as the definition of done.
+  - [ ] [B.502/03](BRIEF.md#L502) Continue implementing after the first demonstration.
+  - [ ] [B.502/04](BRIEF.md#L502) Give me a usable product, verifiable evidence and a clear account of anything that still requires external approval.

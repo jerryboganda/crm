@@ -1,0 +1,38 @@
+{
+  "name": "conversation-sales",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 3100",
+    "bootstrap": "npm ci && npm run dev",
+    "build": "next build",
+    "test": "node scripts/requirements.mjs check && playwright test",
+    "types": "tsc --noEmit",
+    "format": "prettier --check --single-quote --print-width 110 app src scripts tests infra/*.yml *.ts",
+    "demo:reset": "node scripts/reset-demo.mjs",
+    "test:chatwoot": "node scripts/chatwoot-smoke.mjs",
+    "requirements": "node scripts/requirements.mjs generate",
+    "release:check": "node scripts/requirements.mjs release"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "better-auth": "1.7.31",
+    "drizzle-orm": "0.45.4",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2"
+  }
+}

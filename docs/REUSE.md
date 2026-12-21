@@ -1,0 +1,20 @@
+# Upstream decisions
+
+## Chatwoot Community
+
+Use the Community container for messaging. Candidate `v4.21.0`, commit `75a09870f9df4f885a09608ade7b6d524aa57c5a`, image `chatwoot/chatwoot:v4.21.0-ce@sha256:e27f75dd02652da0da511d5f19cf025272ef883937be5e6da145b4e136232a95`. The tag and registry digest resolved. The upstream image pins Ruby 3.4.13 and Node 24.22.1. Companion PostgreSQL 16 with pgvector and Redis images are digest-pinned in the local Compose recipe. The release and licence were reviewed. [Release](https://github.com/chatwoot/chatwoot/releases/tag/v4.21.0) · [Community licence](https://github.com/chatwoot/chatwoot/blob/v4.21.0/LICENSE)
+
+Reviewed the pinned `swagger/tag_groups/platform_swagger.json`, `application_swagger.json` and `client_swagger.json`, Community `app/views/api/v1/models/_inbox.json.jbuilder`, `app/listeners/webhook_listener.rb` and API conversation routing. Keep provisioning credentials in the local CLI only. Use distinct per-account credentials for inbox messages. The adapter contract test exercises the documented paths and bearer authentication. Live provisioning, both directions of message exchange, signed deliveries, connectors, attachments, presence, templates, CSAT, reporting and exports still require runtime evidence. No fork or patches. [API documentation](https://developers.chatwoot.com/introduction)
+
+## Chatwoot-Kanban and WaCRM
+
+- Chatwoot-Kanban `f1b466efb9db31bdb8a8475b03a1b8c458a57384`, MIT. `app/routers/kanban.py` writes tasks to contact-scoped attributes and uses one active task per contact. `app/routers/webhooks.py` uses contact-scoped reconciliation, which is incompatible with independent opportunity deadlines. The product owns independent opportunities and tasks. The two-opportunity test passed. No code imported. [Kanban repository](https://github.com/CrisAlva1414/Chatwoot-Kanban/tree/f1b466efb9db31bdb8a8475b03a1b8c458a57384)
+- WaCRM `187492f8ec4f1c6da1d76c37e88981af76c69aca`, MIT. `src/lib/ai/context.ts` reads WaCRM-specific message rows through Supabase and excludes non-text media. `src/lib/ai/knowledge.ts` uses WaCRM’s storage and retrieval layer. The dashboard broadcast and flow editors depend on its separate sender and storage. These components are coupled to its authentication, teams and customer database. Build the quote draft and remaining controls against the product’s own records. No code imported. [WaCRM repository](https://github.com/ArnasDon/wacrm/tree/187492f8ec4f1c6da1d76c37e88981af76c69aca)
+
+## Speech
+
+Whisper candidate `v20250625`, commit `31243bad24cc746f07d4c8bfdd2d974872cb1803`. The upstream code and weights are MIT. `whisper/transcribe.py` and the pinned runtime are candidates for a separate local worker. No installation, weights, speech benchmark or hosted disclosure review in this build. The operator needs approved test audio and a hosting decision before comparative testing. [Whisper release and licence](https://github.com/openai/whisper/tree/v20250625)
+
+## Upgrade
+
+Record candidate tag, commit and digests in an isolated checkout. Review release notes and Community availability, check notices against the current dependency tree, start a clean disposable stack and run the local contract and real smoke. Also restore an exported test database into the candidate and rerun the checks. A failed migration requires restoring the matching pre-upgrade volumes and image digests together. The current Chatwoot recipe has yet to pass that exercise.

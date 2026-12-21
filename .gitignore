@@ -1,0 +1,12 @@
+node_modules/
+.next/
+.next-fixture/
+.data/
+.data-archive-*/
+.env*
+!.env.example
+!infra/.env.chatwoot.example
+playwright-report/
+test-results/
+*.tsbuildinfo
+next-env.d.ts

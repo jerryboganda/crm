@@ -1,0 +1,213 @@
+{
+  "S1.01": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["browser.spec.ts", "sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Email verification, resumable provisioning and authentic invitation delivery are open."]
+  },
+  "S1.02": {
+    "implementation": "partial",
+    "dependencies": ["0.01"],
+    "blockers": [
+      "The CLI harness is separate from product signup. Live mapping, team provisioning and safe partial retries need a disposable CE runtime."
+    ]
+  },
+  "S1.04": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Privileged MFA, recovery and live staff identity are open."]
+  },
+  "S1.04/02": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"]
+  },
+  "S1.05": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Live Postgres role and pooling tests, shared email fixtures and the full reporting scope remain open."
+    ]
+  },
+  "S1.09": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["browser.spec.ts", "sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Live channel setup, editable pipelines and a first-time owner study are open."]
+  },
+  "S1.10": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["sale.spec.ts", "browser.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["The independent retail pilot, stock, quantity, dispatch and merchant approval remain open."]
+  },
+  "S2.08": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Only a masked sales export is available. Tenant archival, closure and retention workflows are open."
+    ]
+  },
+  "S2.09": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["storage.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Complete single-workspace restore, production rollback, credentials and provider-outage alert tests."]
+  },
+  "0.01": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["chatwoot.spec.ts"],
+    "evidence": ["REUSE.md", "evidence/VERIFICATION.md"],
+    "blockers": ["A disposable Docker host is unavailable. Real CE runtime and license approval are pending."]
+  },
+  "0.07": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Separate opportunities and tasks pass through the local workspace. The optional board and live integration remain open."
+    ]
+  },
+  "0.08": {
+    "implementation": "partial",
+    "blockers": [
+      "The fixture event contract is in ARCHITECTURE.md. The authoritative OET and Fawaterak contracts are pending."
+    ]
+  },
+  "0.10": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["browser.spec.ts", "sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md", "evidence/demo-desktop.png", "evidence/demo-mobile-ar.png"],
+    "blockers": ["Live Chatwoot and merchant provider verification remain open."]
+  },
+  "1.04": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Assignment and private notes are available as separate fixture actions. Mentions and live note delivery still need evidence."
+    ]
+  },
+  "1.09": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Team scope, files, sensitive-read and denial audit and operator support access are open."]
+  },
+  "1.10": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["browser.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md", "evidence/demo-mobile-ar.png"],
+    "blockers": ["Exact return scroll restoration and full accessibility review are open."]
+  },
+  "2.03": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Configurable stages and OET parity remain open."]
+  },
+  "2.04": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Campaign touches and the authoritative OET checkout API remain open."]
+  },
+  "2.05": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["sale.spec.ts", "browser.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Evidence covers the sandbox adapter only. The OET platform must verify authority and production signature."
+    ]
+  },
+  "2.06": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Assigned delayed-activation alert and authoritative platform activation are open."]
+  },
+  "2.07": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Partial refund and deduplication pass. Renewals, top-ups and live reconciliation are open."]
+  },
+  "2.09": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["OET polling, repair UI and periodic reconciliation are open."]
+  },
+  "3.01": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["browser.spec.ts", "sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Tenant business calendars, quick dates, reassignment and due notification are open."]
+  },
+  "3.02": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["browser.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Exact count drill-down with multiple tasks on one conversation remains open."]
+  },
+  "5.07": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-fixture",
+    "tests": ["sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Sales export is isolated and contains no buyer data. Customer and employee exports, filters and expiry are open."
+    ]
+  },
+  "5.08": {
+    "blockers": ["Automated browser evidence cannot replace five first-time staff and follow-up interviews."]
+  }
+}

@@ -1,0 +1,61 @@
+import { expect, test } from '@playwright/test';
+
+test('1.10 · staff can rehearse a sale, preserve a draft and use the Arabic layout', async ({
+  page,
+}, info) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Demo Staff');
+  await page.getByLabel('Email').fill('browser-staff@example.test');
+  await page.getByLabel('Password').fill('local-browser-test-password');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByLabel('Business name').fill('Synthetic Demo Store');
+  await page.getByLabel('Starting point').selectOption('retail');
+  await page.getByRole('button', { name: 'Create workspace' }).click();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Needs a reply 1' }).click();
+  await page.getByRole('button', { name: /Sam Example/ }).click();
+  await page.locator('summary').getByText('Add opportunity', { exact: true }).click();
+  await page.getByLabel('Opportunity name').fill('Synthetic tote order');
+  await page.getByRole('button', { name: 'Add opportunity' }).click();
+  await page.getByRole('button', { name: 'Check offer' }).click();
+  await page.getByRole('button', { name: 'Use checkout in reply' }).click();
+  const reply = page.getByLabel('Write a reply');
+  await reply.fill(`Hello Sam,\n${await reply.inputValue()}`);
+  await page.getByRole('button', { name: 'Today', exact: true }).click();
+  await page.getByRole('button', { name: 'Inbox', exact: true }).click();
+  await expect(reply).toHaveValue(/^Hello Sam,/);
+  await page.getByText('Staff reminder', { exact: true }).click();
+  await page.getByLabel('Local date and time').fill('2040-01-01T10:00');
+  await page.getByLabel('What should happen next?').fill('Check the synthetic order');
+  await page.getByRole('button', { name: 'Schedule follow-up' }).click();
+  await page.getByRole('button', { name: 'Send to demo inbox' }).click();
+  await expect(page.getByText(/^Hello Sam,/)).toBeVisible();
+  await page.getByRole('button', { name: /Open checkout/ }).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Simulate verified payment' }).click();
+  await expect(page.getByRole('status')).toHaveText('Payment confirmed');
+  await expect(page.getByText(/Cancelled/)).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.screenshot({ path: info.outputPath('demo-desktop.png'), fullPage: true });
+  const widths = [360, 390, 768, 1280, 1440];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await page.locator('body').evaluate((body) => body.scrollWidth),
+      `LTR overflow at ${width}px`,
+    ).toBeLessThanOrEqual(width);
+  }
+  await page.getByRole('button', { name: 'العربية' }).click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await page.locator('body').evaluate((body) => body.scrollWidth),
+      `RTL overflow at ${width}px`,
+    ).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.screenshot({ path: info.outputPath('demo-mobile-ar.png'), fullPage: true });
+});

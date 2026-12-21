@@ -1,0 +1,69 @@
+import { betterAuth } from 'better-auth';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { drizzle } from 'drizzle-orm/pglite';
+import { pgTable, text, timestamp, boolean } from 'drizzle-orm/pg-core';
+import { database, origin } from './db';
+import { ClientError } from './http';
+
+const id = () => text('id').primaryKey();
+const time = (name: string) => timestamp(name, { withTimezone: true });
+const created = () => ({ createdAt: time('createdAt').notNull(), updatedAt: time('updatedAt').notNull() });
+const schema = {
+  user: pgTable('user', {
+    id: id(),
+    name: text().notNull(),
+    email: text().notNull().unique(),
+    emailVerified: boolean().notNull(),
+    image: text(),
+    ...created(),
+  }),
+  session: pgTable('session', {
+    id: id(),
+    token: text().notNull().unique(),
+    userId: text().notNull(),
+    expiresAt: time('expiresAt').notNull(),
+    ipAddress: text(),
+    userAgent: text(),
+    ...created(),
+  }),
+  account: pgTable('account', {
+    id: id(),
+    userId: text().notNull(),
+    accountId: text().notNull(),
+    providerId: text().notNull(),
+    password: text(),
+    accessToken: text(),
+    refreshToken: text(),
+    idToken: text(),
+    accessTokenExpiresAt: time('accessTokenExpiresAt'),
+    refreshTokenExpiresAt: time('refreshTokenExpiresAt'),
+    scope: text(),
+    ...created(),
+  }),
+  verification: pgTable('verification', {
+    id: id(),
+    identifier: text().notNull(),
+    value: text().notNull(),
+    expiresAt: time('expiresAt').notNull(),
+    ...created(),
+  }),
+};
+
+async function makeAuth() {
+  const { db, secret } = await database();
+  return betterAuth({
+    database: drizzleAdapter(drizzle(db, { schema }), { provider: 'pg', schema }),
+    baseURL: origin,
+    secret,
+    emailAndPassword: { enabled: true, minPasswordLength: 12 },
+    session: { expiresIn: 60 * 60 * 12 },
+  });
+}
+let service: ReturnType<typeof makeAuth> | undefined;
+export const auth = () => (service ??= makeAuth());
+
+export async function requireUser(request: Request) {
+  const session = await (await auth()).api.getSession({ headers: request.headers });
+  if (!session) throw new ClientError(401, 'signIn');
+  return session.user;
+}

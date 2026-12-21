@@ -1,0 +1,47 @@
+name: conversation-sales-chatwoot-test
+services:
+  rails: &chatwoot
+    image: chatwoot/chatwoot:v4.21.0-ce@sha256:e27f75dd02652da0da511d5f19cf025272ef883937be5e6da145b4e136232a95
+    env_file: .env.chatwoot.local
+    environment:
+      RAILS_ENV: production
+      NODE_ENV: production
+      INSTALLATION_ENV: docker
+      FRONTEND_URL: http://127.0.0.1:3200
+      POSTGRES_HOST: postgres
+      POSTGRES_USERNAME: postgres
+      POSTGRES_DATABASE: chatwoot
+      REDIS_URL: redis://redis:6379
+      ACTIVE_STORAGE_SERVICE: local
+      ENABLE_ACCOUNT_SIGNUP: 'false'
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - attachments:/app/storage
+    ports:
+      - 127.0.0.1:3200:3000
+    entrypoint: docker/entrypoints/rails.sh
+    command: [bundle, exec, rails, s, -p, '3000', -b, 0.0.0.0]
+  sidekiq:
+    <<: *chatwoot
+    ports: []
+    entrypoint: []
+    command: [bundle, exec, sidekiq, -C, config/sidekiq.yml]
+  postgres:
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+    env_file: .env.chatwoot.local
+    environment:
+      POSTGRES_DB: chatwoot
+    volumes:
+      - postgres:/var/lib/postgresql/data
+  redis:
+    image: redis:alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    env_file: .env.chatwoot.local
+    command: [sh, -c, 'exec redis-server --requirepass "$$REDIS_PASSWORD"']
+    volumes:
+      - redis:/data
+volumes:
+  attachments:
+  postgres:
+  redis:
