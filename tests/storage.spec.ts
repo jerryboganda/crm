@@ -39,6 +39,7 @@ test('S2.09 · fixture records survive restart and restore with row security ena
     { id: '008-workspace-trial' },
     { id: '009-saved-replies' },
     { id: '010-conversation-consent' },
+    { id: '011-inbox-escalations' },
   ]);
   const archive = await reopened.dumpDataDir().finally(() => reopened.close());
   const restored = await PGlite.create({ loadDataDir: archive });
@@ -48,6 +49,16 @@ test('S2.09 · fixture records survive restart and restore with row security ena
       expect((await tx.query('select amount from products')).rows).toEqual([]);
       await tx.query("select set_config('crm.workspace',$1,true)", [first]);
       expect((await tx.query('select amount from products')).rows).toEqual([{ amount: 10000 }]);
+      expect((await tx.query('select escalation_policy from workspaces')).rows).toEqual([
+        {
+          escalation_policy: {
+            hours: [1, 2, 3, 4, 5].map((day) => ({ day, opens: '09:00', closes: '17:00' })),
+            holidays: [],
+            warningMinutes: 5,
+            escalationMinutes: 10,
+          },
+        },
+      ]);
     });
     await restored.transaction(async (tx) => {
       await tx.exec('set local role crm_runtime');

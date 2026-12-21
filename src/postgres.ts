@@ -69,6 +69,7 @@ const tenantTables = [
   'refunds',
   'tenant_audit',
   'reminder_jobs',
+  'inbox_escalations',
   'attachments',
   'chatwoot_events',
   'opportunity_losses',

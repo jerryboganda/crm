@@ -37,6 +37,7 @@ const lossReasons = {
   other: 'lossOther',
 } as const;
 const timeZones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
+const weekdays = [1, 2, 3, 4, 5, 6, 7];
 
 export default function Workspace() {
   const [locale, setLocale] = useState<Locale>('en');
@@ -59,6 +60,7 @@ export default function Workspace() {
   const [schedule, setSchedule] = useState('specific');
   const t = locale === 'ar' ? ar : en;
   const activeId = snapshot?.active?.id ?? '';
+  const viewer = snapshot?.viewer;
   const draftKey = `crm:draft:${snapshot?.viewer ?? ''}:${activeId}:${selected}`;
 
   async function refresh(id = '') {
@@ -89,6 +91,40 @@ export default function Workspace() {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
   }, [locale]);
+
+  useEffect(() => {
+    if (!activeId || view !== 'today') return;
+    const controller = new AbortController();
+    let timer: number;
+    async function poll() {
+      try {
+        if (document.visibilityState === 'hidden') return;
+        const response = await fetch('/api/workspace/escalations', {
+          headers: { 'x-workspace': activeId },
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const updates = await response.json();
+        if (!controller.signal.aborted) {
+          setSnapshot((current) =>
+            current?.active?.id === activeId && current.viewer === viewer
+              ? { ...current, escalationAlerts: updates }
+              : current,
+          );
+        }
+      } catch {
+        // A later poll or manual refresh can recover a transient connection failure.
+      } finally {
+        if (!controller.signal.aborted) timer = window.setTimeout(poll, 15_000);
+      }
+    }
+    void poll();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [activeId, view, viewer]);
 
   useEffect(() => {
     setDraft(localStorage.getItem(draftKey) ?? '');
@@ -359,7 +395,10 @@ export default function Workspace() {
     summary,
     staff,
     losses,
+    escalationAlerts,
+    escalationPolicy,
   } = snapshot;
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' });
   const conversation = conversations.find(({ id }) => id === selected);
   const timeline = messages.filter(({ conversation_id }) => conversation_id === selected);
   const deals = opportunities.filter(({ conversation_id }) => conversation_id === selected);
@@ -651,6 +690,39 @@ export default function Workspace() {
                 ))}
               </section>
             )}
+            {escalationAlerts.length > 0 && (
+              <section className="card priority" aria-labelledby="escalation-alerts">
+                <h2 id="escalation-alerts">{t.escalationAlerts}</h2>
+                {escalationAlerts.map(({ conversation_id, name, kind, alerted_at }) => (
+                  <div className="list-row" key={conversation_id}>
+                    <div>
+                      <strong>{name}</strong>
+                      <div className="muted small">
+                        {kind === 'escalation' ? t.managerEscalation : t.responseWarning} · {date(alerted_at)}
+                      </div>
+                    </div>
+                    <button
+                      className="quiet"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          const current = await refresh(activeId);
+                          if (
+                            !current?.active ||
+                            !current.conversations.some(({ id }) => id === conversation_id)
+                          )
+                            throw new Error('changed');
+                          setFilter('all');
+                          open(conversation_id);
+                        })
+                      }
+                    >
+                      {t.open}
+                    </button>
+                  </div>
+                ))}
+              </section>
+            )}
             {(active.role === 'owner' || active.role === 'manager') && (
               <Reporting key={`reporting:${activeId}`} workspace={activeId} locale={locale} />
             )}
@@ -712,6 +784,97 @@ export default function Workspace() {
                 locale={locale}
                 timeZone={active.time_zone}
               />
+            )}
+            {escalationPolicy && (
+              <details className="card">
+                <summary>{t.escalationSettings}</summary>
+                <form
+                  className="stack"
+                  key={`${activeId}:${JSON.stringify(escalationPolicy)}`}
+                  onSubmit={(event) =>
+                    submit(event, (fields) =>
+                      write({
+                        action: 'escalation-policy',
+                        policy: {
+                          hours: weekdays
+                            .filter((day) => fields.has(`working-${day}`))
+                            .map((day) => ({
+                              day,
+                              opens: fields.get(`opens-${day}`),
+                              closes: fields.get(`closes-${day}`),
+                            })),
+                          holidays: String(fields.get('holidays')).split(/\s+/).filter(Boolean),
+                          warningMinutes: Number(fields.get('warningMinutes')),
+                          escalationMinutes: Number(fields.get('escalationMinutes')),
+                        },
+                      }),
+                    )
+                  }
+                >
+                  <p className="muted small">{t.workHourHelp}</p>
+                  <div className="schedule-grid">
+                    {weekdays.map((day) => {
+                      const shift = escalationPolicy.hours.find((item) => item.day === day);
+                      return (
+                        <fieldset className="stack workday" key={day}>
+                          <legend>{weekday.format(new Date(Date.UTC(2026, 0, day + 4)))}</legend>
+                          <label className="toggle">
+                            <input name={`working-${day}`} type="checkbox" defaultChecked={!!shift} />
+                            {t.workingDay}
+                          </label>
+                          <label>
+                            {t.opensAt}
+                            <input
+                              name={`opens-${day}`}
+                              type="time"
+                              dir="ltr"
+                              defaultValue={shift?.opens ?? '09:00'}
+                            />
+                          </label>
+                          <label>
+                            {t.closesAt}
+                            <input
+                              name={`closes-${day}`}
+                              type="time"
+                              dir="ltr"
+                              defaultValue={shift?.closes ?? '17:00'}
+                            />
+                          </label>
+                        </fieldset>
+                      );
+                    })}
+                  </div>
+                  <label>
+                    {t.holidayDates}
+                    <textarea name="holidays" dir="ltr" defaultValue={escalationPolicy.holidays.join('\n')} />
+                  </label>
+                  <label>
+                    {t.warningMinutes}
+                    <input
+                      name="warningMinutes"
+                      type="number"
+                      min={1}
+                      max={1440}
+                      required
+                      defaultValue={escalationPolicy.warningMinutes}
+                    />
+                  </label>
+                  <label>
+                    {t.escalationMinutes}
+                    <input
+                      name="escalationMinutes"
+                      type="number"
+                      min={2}
+                      max={1440}
+                      required
+                      defaultValue={escalationPolicy.escalationMinutes}
+                    />
+                  </label>
+                  <button className="primary" disabled={busy}>
+                    {t.saveEscalationSettings}
+                  </button>
+                </form>
+              </details>
             )}
             {active.role === 'owner' && (
               <SavedReplies key={`saved:${activeId}`} workspace={activeId} locale={locale} manage />

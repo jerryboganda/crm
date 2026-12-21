@@ -3123,13 +3123,21 @@
       "component": "Tasks and automation",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "calendar.spec.ts",
+        "postgres.spec.ts"
+      ],
+      "build": "0.1.0-private-integrations",
+      "evidence": [
+        "POSTGRES.md",
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Pilot evidence and owner acceptance are pending."
+      ],
       "title": "Escalation rules",
       "approach": "Build",
       "children": [
@@ -3142,11 +3150,16 @@
           "component": "Tasks and automation",
           "dependencies": [],
           "owner": null,
-          "implementation": "open",
-          "verification": "pending",
-          "tests": [],
-          "build": null,
-          "evidence": [],
+          "implementation": "implemented",
+          "verification": "fixture",
+          "tests": [
+            "calendar.spec.ts",
+            "postgres.spec.ts"
+          ],
+          "build": "0.1.0-private-integrations",
+          "evidence": [
+            "evidence/VERIFICATION.md"
+          ],
           "reviewer": null,
           "blockers": []
         },
@@ -3159,11 +3172,15 @@
           "component": "Tasks and automation",
           "dependencies": [],
           "owner": null,
-          "implementation": "open",
-          "verification": "pending",
-          "tests": [],
-          "build": null,
-          "evidence": [],
+          "implementation": "implemented",
+          "verification": "fixture",
+          "tests": [
+            "postgres.spec.ts"
+          ],
+          "build": "0.1.0-private-integrations",
+          "evidence": [
+            "evidence/VERIFICATION.md"
+          ],
           "reviewer": null,
           "blockers": []
         }

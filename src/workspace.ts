@@ -10,6 +10,22 @@ import { audit, checkoutRef, receiveMerchant, signMerchant } from './merchant';
 const name = z.string().trim().min(1).max(140);
 const text = z.string().trim().min(1).max(4000);
 const currency = z.enum(Intl.supportedValuesOf('currency'));
+const workingTime = z.iso.time({ precision: -1 });
+const escalationPolicySchema = z
+  .object({
+    hours: z
+      .object({ day: z.number().int().min(1).max(7), opens: workingTime, closes: workingTime })
+      .refine(({ opens, closes }) => opens < closes || closes === '00:00')
+      .array()
+      .min(1)
+      .max(7)
+      .refine((hours) => new Set(hours.map(({ day }) => day)).size === hours.length),
+    holidays: z.iso.date().array().max(366),
+    warningMinutes: z.number().int().min(1).max(1440),
+    escalationMinutes: z.number().int().min(2).max(1440),
+  })
+  .refine(({ warningMinutes, escalationMinutes }) => warningMinutes < escalationMinutes);
+export type EscalationPolicy = z.infer<typeof escalationPolicySchema>;
 const timeZone = z
   .string()
   .regex(/^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/)
@@ -32,6 +48,7 @@ export const actions = z.discriminatedUnion('action', [
   }),
   z.object({ action: z.literal('opportunity'), conversation: uuid, name }),
   z.object({ action: z.literal('time-zone'), timeZone }),
+  z.object({ action: z.literal('escalation-policy'), policy: escalationPolicySchema }),
   z.object({
     action: z.literal('product'),
     sku: name,
@@ -135,6 +152,28 @@ type Order = {
   settled_at: string | null;
 };
 type Staff = { user_id: string; name: string; role: Membership['role'] };
+type EscalationAlert = {
+  conversation_id: string;
+  name: string;
+  kind: 'warning' | 'escalation';
+  alerted_at: string;
+};
+
+async function escalationAlertsFor(tx: Transaction, actor: string, role: Membership['role']) {
+  if (role === 'finance') return [];
+  const canManage = role === 'owner' || role === 'manager';
+  return (
+    await tx.query<EscalationAlert>(
+      `select e.conversation_id,c.name,
+        case when $2::boolean and e.escalated_at is not null then 'escalation' else 'warning' end kind,
+        case when $2::boolean then coalesce(e.escalated_at,e.warned_at) else e.warned_at end alerted_at
+       from inbox_escalations e join conversations c on (c.workspace_id,c.id)=(e.workspace_id,e.conversation_id)
+       where (c.assignee=$1 and e.warned_at is not null) or ($2::boolean and e.escalated_at is not null)
+       order by alerted_at desc,e.conversation_id limit 100`,
+      [actor, canManage],
+    )
+  ).rows;
+}
 
 export async function membership(tx: Transaction, workspace: string, actor: string) {
   const row = (
@@ -146,6 +185,14 @@ export async function membership(tx: Transaction, workspace: string, actor: stri
   ).rows[0];
   if (!row) throw new ClientError(403, 'denied');
   return row;
+}
+
+export async function readEscalationAlerts(actor: string, workspace: string) {
+  uuid.parse(workspace);
+  return scoped(actor, workspace, async (tx) => {
+    const member = await membership(tx, workspace, actor);
+    return escalationAlertsFor(tx, actor, member.role);
+  });
 }
 
 export async function readWorkspace(actor: string, workspace: string) {
@@ -164,12 +211,23 @@ export async function readWorkspace(actor: string, workspace: string) {
     const checked = await membership(directory, active.id, actor);
     const assignment = checked.role === 'agent' ? actor : null;
     const canReadInbox = checked.role !== 'finance';
+    const escalationAlerts = await escalationAlertsFor(directory, actor, checked.role);
+    const escalationPolicy =
+      checked.role === 'owner'
+        ? (
+            await directory.query<{ escalation_policy: EscalationPolicy }>(
+              'select escalation_policy from workspaces where id=$1',
+              [active.id],
+            )
+          ).rows[0].escalation_policy
+        : null;
     const conversations = canReadInbox
       ? (
           await directory.query<Conversation>(
             `select id,name,phone,channel,assignee,created_at from conversations
-      where ($1::text is null or assignee=$1) order by created_at,id limit 100`,
-            [assignment],
+      where ($1::text is null or assignee=$1)
+      order by (id=any($2::uuid[])) desc,created_at,id limit 100`,
+            [assignment, escalationAlerts.map(({ conversation_id }) => conversation_id)],
           )
         ).rows
       : [];
@@ -258,6 +316,8 @@ export async function readWorkspace(actor: string, workspace: string) {
       summary,
       staff,
       losses,
+      escalationAlerts,
+      escalationPolicy,
     };
   });
 }
@@ -369,10 +429,19 @@ export async function actWorkspace(
     if (member.role === 'finance') throw new ClientError(403, 'denied');
     const id = crypto.randomUUID();
     switch (action.action) {
-      case 'time-zone': {
+      case 'time-zone':
+      case 'escalation-policy': {
         if (member.role !== 'owner') throw new ClientError(403, 'denied');
-        await tx.query('update workspaces set time_zone=$1 where id=$2', [action.timeZone, workspace]);
-        await audit(tx, workspace, actor, 'workspace.time-zone', workspace);
+        if (action.action === 'time-zone') {
+          await tx.query('update workspaces set time_zone=$1 where id=$2', [action.timeZone, workspace]);
+        } else {
+          await tx.query('update workspaces set escalation_policy=$1 where id=$2', [
+            action.policy,
+            workspace,
+          ]);
+        }
+        await tx.query('update inbox_escalations set due_at=now() where due_at is not null');
+        await audit(tx, workspace, actor, `workspace.${action.action}`, workspace);
         return { id: workspace };
       }
       case 'invite': {

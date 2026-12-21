@@ -160,7 +160,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **3.02 Today and overdue** · partial / fixture
   - [ ] [3.02/01](BRIEF.md#L334) Show new, unanswered, due, overdue and awaiting-payment work.
   - [ ] [3.02/02](BRIEF.md#L334) Clicking a count opens the exact filtered list with oldest urgent cases first.
-- [ ] **3.03 Escalation rules** · open / pending
+- [ ] **3.03 Escalation rules** · implemented / fixture
   - [ ] [3.03/01](BRIEF.md#L338) Test configured working hours, holidays and time zones.
   - [ ] [3.03/02](BRIEF.md#L338) Warn the owner first, then notify the manager and permit reassignment.
 - [ ] **3.04 Interested customers** · open / pending

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { poolFor, pgTransaction, openPostgres } from '../src/postgres';
-import { deliverStaffReminders } from '../src/reminders';
+import { deliverInboxEscalations, deliverStaffReminders } from '../src/reminders';
 
 test('S1.05 and S1.06 · PostgreSQL rejects cross-workspace ownership and clears a reused connection after rollback', async ({
   request,
@@ -50,6 +50,156 @@ test('S1.05 and S1.06 · PostgreSQL rejects cross-workspace ownership and clears
     expect((await runtime.query('select id from products')).rows).toEqual([]);
   } finally {
     await Promise.all([runtime.end(), identity.end()]);
+  }
+});
+
+test('3.03 · a warning reaches the assigned agent before the manager can reassign the unanswered conversation', async ({
+  page,
+  playwright,
+}) => {
+  const request = page.request;
+  const origin = 'http://127.0.0.1:3101';
+  const agent = await playwright.request.newContext({ baseURL: origin });
+  const manager = await playwright.request.newContext({ baseURL: origin });
+  const pool = poolFor(process.env.CRM_TEST_DATABASE_URL!, 2);
+  const signUp = async (client: typeof request, role: string) => {
+    const email = `escalation-${role}@example.test`;
+    const response = await client.post('/api/auth/sign-up/email', {
+      headers: { origin },
+      data: { email, name: role, password: 'a-long-haul-test-password' },
+    });
+    expect(response.ok()).toBeTruthy();
+    return { email, id: (await response.json()).user.id as string };
+  };
+  try {
+    const owner = await signUp(request, 'owner');
+    const create = await request.post('/api/workspace', {
+      headers: { origin },
+      data: {
+        action: 'create',
+        name: 'Business hours test',
+        template: 'blank',
+        locale: 'en',
+        currency: 'GBP',
+        timeZone: 'America/New_York',
+      },
+    });
+    expect(create.ok()).toBeTruthy();
+    const { id: workspace } = await create.json();
+    const headers = { origin, 'x-workspace': workspace };
+    const write = (client: typeof request, data: object) => client.post('/api/workspace', { headers, data });
+    const state = async (client: typeof request) => {
+      const response = await client.get('/api/workspace', { headers });
+      expect(response.ok()).toBeTruthy();
+      return response.json();
+    };
+    const invite = async (client: typeof request, role: 'agent' | 'manager') => {
+      const user = await signUp(client, role);
+      const invitation = await write(request, { action: 'invite', role, email: user.email });
+      expect(invitation.ok()).toBeTruthy();
+      const token = new URL((await invitation.json()).url).hash.split('.')[1];
+      expect((await write(client, { action: 'join', token })).ok()).toBeTruthy();
+      return user.id;
+    };
+    const agentId = await invite(agent, 'agent');
+    await invite(manager, 'manager');
+    const hours = [1, 2, 3, 4, 5].map((day) => ({ day, opens: '09:00', closes: '17:00' }));
+    const policy = { hours, holidays: ['2026-03-09'], warningMinutes: 5, escalationMinutes: 10 };
+    expect((await write(manager, { action: 'escalation-policy', policy })).status()).toBe(403);
+    expect(
+      (await write(request, { action: 'escalation-policy', policy: { ...policy, hours: [] } })).status(),
+    ).toBe(400);
+    await page.goto('/');
+    await page.getByText('Working hours and escalations', { exact: true }).click();
+    await page.getByLabel('Holidays (YYYY-MM-DD, one per line)').fill('2026-03-09');
+    await page.getByRole('button', { name: 'Save escalation settings' }).click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    expect((await state(request)).escalationPolicy).toEqual(policy);
+
+    const conversation = crypto.randomUUID();
+    const lastMessage = crypto.randomUUID();
+    const answered = crypto.randomUUID();
+    const answeredMessage = crypto.randomUUID();
+    await pgTransaction(pool, async (tx) => {
+      await tx.query("select set_config('crm.workspace',$1,true)", [workspace]);
+      await tx.query(
+        `insert into conversations (workspace_id,id,channel,name,assignee)
+         values ($1,$2,'web','Synthetic enquiry',$3),($1,$4,'web','Answered in time',$3)`,
+        [workspace, conversation, agentId, answered],
+      );
+      await tx.query(
+        `insert into messages (workspace_id,id,conversation_id,direction,text,created_at) values
+         ($1,$2,$3,'incoming','First question','2026-03-06T21:58:00Z'),
+         ($1,$4,$3,'incoming','Additional detail','2026-03-10T13:00:00Z'),
+         ($1,$5,$6,'incoming','Another question','2026-03-06T21:58:00Z')`,
+        [workspace, crypto.randomUUID(), conversation, lastMessage, answeredMessage, answered],
+      );
+    });
+    const runAt = (value: string) => deliverInboxEscalations(pool, new Date(value));
+    expect(await runAt('2026-03-10T13:02:59Z')).toBe(0);
+    expect((await state(agent)).escalationAlerts).toEqual([]);
+    const warning = '2026-03-10T13:03:00.000Z';
+    const times = await Promise.all([runAt(warning), runAt(warning)]);
+    expect(times[0] + times[1]).toBe(2);
+    const warnings = await agent.get('/api/workspace/escalations', { headers });
+    expect(warnings.ok()).toBeTruthy();
+    expect(await warnings.json()).toEqual(
+      expect.arrayContaining([
+        { conversation_id: conversation, name: 'Synthetic enquiry', kind: 'warning', alerted_at: warning },
+        { conversation_id: answered, name: 'Answered in time', kind: 'warning', alerted_at: warning },
+      ]),
+    );
+    expect((await state(manager)).escalationAlerts).toEqual([]);
+    expect(
+      (
+        await write(agent, {
+          action: 'reply',
+          conversation: answered,
+          lastMessage: answeredMessage,
+          request: crypto.randomUUID(),
+          text: 'Here is the answer.',
+        })
+      ).ok(),
+    ).toBeTruthy();
+    const note = await write(agent, {
+      action: 'reply',
+      conversation,
+      lastMessage,
+      private: true,
+      request: crypto.randomUUID(),
+      text: 'Internal note',
+    });
+    expect(note.ok()).toBeTruthy();
+    expect(await runAt('2026-03-10T13:07:59Z')).toBe(0);
+    const escalation = '2026-03-10T13:08:00.000Z';
+    expect(await runAt(escalation)).toBe(1);
+    expect(await runAt(escalation)).toBe(0);
+    expect((await state(manager)).escalationAlerts).toEqual([
+      {
+        conversation_id: conversation,
+        name: 'Synthetic enquiry',
+        kind: 'escalation',
+        alerted_at: escalation,
+      },
+    ]);
+    await page.reload();
+    const escalations = page.getByRole('region', { name: 'Unanswered conversations' });
+    await expect(escalations.getByText('Escalated to manager')).toBeVisible();
+    await escalations.getByRole('button', { name: 'Open' }).click();
+    await expect(page.getByRole('heading', { name: 'Synthetic enquiry', exact: true })).toBeVisible();
+    expect((await write(manager, { action: 'assign', conversation, member: owner.id })).ok()).toBeTruthy();
+    expect((await state(agent)).escalationAlerts).toEqual([]);
+    const reply = await write(request, {
+      action: 'reply',
+      conversation,
+      lastMessage: (await note.json()).id,
+      request: crypto.randomUUID(),
+      text: 'We can help.',
+    });
+    expect(reply.ok()).toBeTruthy();
+    expect((await state(manager)).escalationAlerts).toEqual([]);
+  } finally {
+    await Promise.all([pool.end(), agent.dispose(), manager.dispose()]);
   }
 });
 

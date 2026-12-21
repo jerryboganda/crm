@@ -296,6 +296,28 @@
       "Separate new versus unanswered counts and urgency across the full paginated workload remain open."
     ]
   },
+  "3.03": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["calendar.spec.ts", "postgres.spec.ts"],
+    "evidence": ["POSTGRES.md", "evidence/VERIFICATION.md"],
+    "blockers": ["Pilot evidence and owner acceptance are pending."]
+  },
+  "3.03/01": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["calendar.spec.ts", "postgres.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"]
+  },
+  "3.03/02": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-private-integrations",
+    "tests": ["postgres.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"]
+  },
   "3.06": {
     "implementation": "partial",
     "verification": "fixture",

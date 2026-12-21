@@ -2,10 +2,10 @@
 
 Generated with the requirements manifest. Counts use the 80 acceptance cases. Cross-cutting obligations and linked subcases are tracked separately. Fixture evidence describes a verified local slice. Final acceptance remains a separate milestone.
 
-- PENDING AUTONOMOUS EXECUTION · 69
+- PENDING AUTONOMOUS EXECUTION · 68
 - BLOCKED BY ACCESS OR PERMISSION · 6
 - BLOCKED BY USER DECISION · 2
-- IMPLEMENTED BUT NOT VERIFIED · 2
+- IMPLEMENTED BUT NOT VERIFIED · 3
 - BLOCKED BY EXTERNAL DEPENDENCY · 1
 
 | ID and source | Priority | Execution status | Implementation and verification | Responsible | Evidence | Dependency or next action |
@@ -62,7 +62,7 @@ Generated with the requirements manifest. Counts use the 80 acceptance cases. Cr
 | [2.10](BRIEF.md#L323) Sales overview | High | PENDING AUTONOMOUS EXECUTION | open / pending | Engineering and merchant technical owners | Pending | Exercise the authoritative merchant flow and verify the order ledger and attribution. |
 | [3.01](BRIEF.md#L330) Follow-up scheduling | High | IMPLEMENTED BUT NOT VERIFIED | implemented / fixture | Engineering and pilot owners | browser.spec.ts, sale.spec.ts, calendar.spec.ts, postgres.spec.ts | Pilot evidence and owner acceptance are pending. |
 | [3.02](BRIEF.md#L334) Today and overdue | High | PENDING AUTONOMOUS EXECUTION | partial / fixture | Engineering and pilot owners | browser.spec.ts, postgres.spec.ts | Separate new versus unanswered counts and urgency across the full paginated workload remain open. |
-| [3.03](BRIEF.md#L338) Escalation rules | High | PENDING AUTONOMOUS EXECUTION | open / pending | Engineering and pilot owners | Pending | Complete the remaining task or outreach controls and verify behavior against policy and delivery state. |
+| [3.03](BRIEF.md#L338) Escalation rules | High | IMPLEMENTED BUT NOT VERIFIED | implemented / fixture | Engineering and pilot owners | calendar.spec.ts, postgres.spec.ts | Pilot evidence and owner acceptance are pending. |
 | [3.04](BRIEF.md#L342) Interested customers | High | PENDING AUTONOMOUS EXECUTION | open / pending | Engineering and pilot owners | Pending | Complete the remaining task or outreach controls and verify behavior against policy and delivery state. |
 | [3.05](BRIEF.md#L346) Checkout recovery | High | PENDING AUTONOMOUS EXECUTION | open / pending | Engineering and pilot owners | Pending | Complete the remaining task or outreach controls and verify behavior against policy and delivery state. |
 | [3.06](BRIEF.md#L350) Consent and limits | High | PENDING AUTONOMOUS EXECUTION | partial / fixture | Engineering and pilot owners | consent.spec.ts | Purpose-specific opt-in and opt-out record source and verified time with precedence for opt-out. Inbound stop detection, quiet hours, frequency caps and live send enforcement remain open. |

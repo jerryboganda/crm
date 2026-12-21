@@ -123,6 +123,17 @@ button.quiet:hover {
   align-content: start;
   min-width: 0;
 }
+.schedule-grid {
+  display: grid;
+  gap: 0.85rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+}
+.workday {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.65rem;
+}
 .card {
   border: 1px solid var(--line);
   background: var(--paper);

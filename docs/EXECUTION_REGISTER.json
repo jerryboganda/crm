@@ -1,10 +1,10 @@
 {
   "acceptanceCount": 80,
   "counts": {
-    "PENDING AUTONOMOUS EXECUTION": 69,
+    "PENDING AUTONOMOUS EXECUTION": 68,
     "BLOCKED BY ACCESS OR PERMISSION": 6,
     "BLOCKED BY USER DECISION": 2,
-    "IMPLEMENTED BUT NOT VERIFIED": 2,
+    "IMPLEMENTED BUT NOT VERIFIED": 3,
     "BLOCKED BY EXTERNAL DEPENDENCY": 1
   },
   "tasks": [
@@ -1271,15 +1271,21 @@
       "priority": "High",
       "component": "Tasks and automation",
       "description": "[ ] 3.03 · Escalation rules (Build) — Test configured working hours, holidays and time zones. Warn the owner first, then notify the manager and permit reassignment.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "POSTGRES.md",
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "calendar.spec.ts",
+        "postgres.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and pilot owners",
-      "blocker": "",
-      "next": "Complete the remaining task or outreach controls and verify behavior against policy and delivery state.",
+      "blocker": "Pilot evidence and owner acceptance are pending.",
+      "next": "Pilot evidence and owner acceptance are pending.",
       "subcases": [
         "3.03/01",
         "3.03/02"
