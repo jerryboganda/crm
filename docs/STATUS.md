@@ -45,3 +45,7 @@ For the next independent slice, add working calendars and holiday overrides, the
 ## Open work and evidence
 
 Production authentication, verified email, MFA, full operator and team controls, channel eligibility, coexistence and import, live ingress and timeline reconciliation, voice and provider media, delivery tracking, safe retries, real merchant catalogue/checkout, stock, manual order review and renewals remain open. Other work includes hosted billing, complete metering, consent enforcement for eventual provider sends, working-hour escalation, AI and transcription, marketing attribution, comprehensive accessibility and recovery exercises, and first-time staff and pilot sign-offs. Provider owners, scope and test requirements are in [PROVIDERS.md](PROVIDERS.md). The IDs and original requirement text live in the [checklist](ACCEPTANCE.md).
+
+## Decision handoff
+
+The [fillable project report](../output/pdf/PROJECT_COMPLETION_AND_PENDING_DECISIONS_REPORT.pdf) reviews application checkpoint `ac7a11a` and consolidates owner decisions, approval boxes and access actions. On receipt of the filled PDF, match responses to the published decision IDs in [the report data](project-report-data.json), update the register and start the newly authorised work. Unanswered approvals remain pending. Secrets belong in the selected secret manager.

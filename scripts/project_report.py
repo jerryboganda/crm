@@ -107,14 +107,14 @@ def sub(title, value, style='body'):
     return p(f'<b>{txt(title)}</b> {txt(value)}', style, markup=True)
 
 
-def table(headers, rows, widths, band_headers=()):
+def table(headers, rows, widths, band_headers=(), padding=6):
     t = LongTable([[p(x, 'table_head') for x in headers], *rows], colWidths=widths, repeatRows=1,
                   hAlign='LEFT', splitByRow=1, spaceAfter=12)
     t.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), NAVY), ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, LIGHT]),
         ('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LINEBELOW', (0, 1), (-1, -1), .45, LINE),
         ('LEFTPADDING', (0, 0), (-1, -1), 8), ('RIGHTPADDING', (0, 0), (-1, -1), 8),
-        ('TOPPADDING', (0, 0), (-1, -1), 6), ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+        ('TOPPADDING', (0, 0), (-1, -1), padding), ('BOTTOMPADDING', (0, 0), (-1, -1), padding),
     ]))
     for index in band_headers:
         r = index + 1
@@ -366,8 +366,8 @@ def render(data, manifest, register, output, draft):
     for title, sha, detail, paths in [*baseline, *data['new_work']]:
         if sha == '@checkpoint':
             sha = commit
-        story.extend([p(title, 'h2'), p(detail), p(txt(f'Checkpoint {sha}') + ' | ' +
-                     ' | '.join(code_point(path, sha) for path in paths), 'small', markup=True)])
+        story.append(KeepTogether([p(title, 'h2'), p(detail), p(txt(f'Checkpoint {sha}') + ' | ' +
+                     ' | '.join(code_point(path, sha) for path in paths), 'small', markup=True)]))
     story.extend([p('Architecture and browser evidence', 'h2'), Architecture(), Spacer(1, 9)])
     image = DOCS / 'evidence' / 'demo-desktop.png'
     if image.is_file():
@@ -399,7 +399,7 @@ def render(data, manifest, register, output, draft):
                        [[p(a, 'cell'), p(f'{b}. {c}', 'cell'),
                          p(f'<font color="{palette[d].hexval()}"><b>{d}</b></font>', 'cell', markup=True),
                          p(e, 'cell')] for a, b, c, d, e in check_rows],
-                       [100, 140, 92, COLUMN - 332]))
+                       [100, 140, 92, COLUMN - 332], padding=3.5))
     story.append(p(f'Full evidence and exact command results are in {code_point("docs/evidence/VERIFICATION.md", commit)}.', 'small', markup=True))
 
     section(story, 5, 'Technical decisions and assumptions', 'These decisions were made within the existing engineering scope. Commercial, data-disclosure and deployment decisions remain with their owners.')
