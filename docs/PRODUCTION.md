@@ -14,6 +14,7 @@ The app starts in production only when every setting below is present and valid.
 | `CRM_TRUSTED_PROXIES` | Addresses or CIDR ranges of the reverse proxy and the CDN |
 | `CRM_SIGNUP` | Set to `open` to allow public registration. While it is closed, invited people and owners approved in the service console can register |
 | `CRM_CHATWOOT_URL`, `CRM_CHATWOOT_PLATFORM_TOKEN` | Optional pair. Message server address and platform app token. With them each new business gets its own message account. The token reaches every client account, so it stays on the server |
+| `CRM_META_APP_SECRET` | Optional. Secret of the platform's Meta app. Checks deliveries of past WhatsApp chats |
 | `CRM_CLIENT_DOMAIN` | Optional. Parent of one address per client, such as `clients.example.com`. Needs a wildcard DNS record and certificate |
 | `CRM_DOMAIN_TARGET` | Optional. Host name that a client's own domain points to. Needs a certificate for each client domain |
 | `CRM_DNS_SERVERS` | Optional. Resolver addresses for the ownership check. The system resolver is used otherwise |
@@ -24,7 +25,7 @@ Keep `CRM_CREDENTIAL_KEYS` in a password manager outside the server and its back
 
 ## Worker
 
-Run `npm run worker` beside the app with the same settings. It sets up message accounts, sends queued mail, checks client domains, raises due alerts and escalations, applies authenticator resets and removes expired counters. Several workers can run together. The service console reports when no worker has checked in for two minutes. `CRM_WORKER` starts the same work inside the local app and belongs to development only.
+Run `npm run worker` beside the app with the same settings. It sets up message accounts, sends replies, copies customers' files, recovers missed messages, shares out new conversations, sends queued mail, checks client domains, raises due alerts and escalations, applies authenticator resets and removes expired counters. Several workers can run together. The service console reports when no worker has checked in for two minutes. `CRM_WORKER` starts the same work inside the local app and belongs to development only.
 
 ## Operators
 
@@ -52,7 +53,7 @@ Limits live in `request_limits`, so every app process shares them. The figures a
 
 A refused read, export or change is written to the audit log of the workspace it targeted as `access.denied`, with the attempted action. One account adds at most about 100 such rows per workspace each hour.
 
-## Rollback for migrations 013 to 022
+## Rollback for migrations 013 to 024
 
 Migrations run forward only. Take a dump before upgrading.
 
@@ -63,5 +64,7 @@ Migrations run forward only. Take a dump before upgrading.
 | `017-contact-profile`, `018-jobs`, `020-chatwoot-provisioning`, `021-branding-and-addresses` | Additive. The earlier app ignores the new columns and tables. Client addresses stop opening, and queued jobs wait until the newer worker returns. Message accounts already created stay on the message server |
 | `019-invitations-and-setup` | Changes existing invitation and business rows. Restore the dump, or fix forward |
 | `022-operators-and-support` | Additive. End open support grants before going back, because the earlier app cannot show or end them. It does not honour them either |
+| `023-messaging` | Restore the dump, or fix forward. It moves the chat's channel, message states and alerts into new columns and triggers that the earlier app does not fill. Stop the worker first, so no reply is half sent. Messages stay on the message server, and the next catch-up reads them again |
+| `024-live-access` | Additive. Drop its two triggers to go back |
 
 A rollback has not been rehearsed on production data. That belongs to S2.09 and 5.09.

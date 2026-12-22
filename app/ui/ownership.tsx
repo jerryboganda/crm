@@ -1,0 +1,112 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import type { ConversationRecord } from '../../src/records';
+import { fill, useText } from './preferences';
+import { useWorkspace } from './session';
+
+/** Who has this chat, shown beside the customer's name. An unowned chat can be taken from here. */
+export function Handler({
+  record: { conversation },
+  silent,
+}: {
+  record: ConversationRecord;
+  silent: boolean;
+}) {
+  const t = useText();
+  const { snapshot, busy, run, write } = useWorkspace();
+  if (!conversation.assignee)
+    return silent ? (
+      <span className="small muted">{t.sharedQueue}</span>
+    ) : (
+      <button
+        className="primary"
+        disabled={busy}
+        onClick={() => void run(() => write({ action: 'take', conversation: conversation.id }))}
+      >
+        {t.take}
+      </button>
+    );
+  if (snapshot.colleagues.length < 2) return null;
+  return (
+    <span className="small muted">
+      {conversation.assignee === snapshot.viewer
+        ? t.handledByYou
+        : fill(t.handledByName, { name: conversation.assignee_name ?? '' })}
+    </span>
+  );
+}
+
+export function HandOver({ record: { conversation }, back }: { record: ConversationRecord; back: string }) {
+  const t = useText();
+  const router = useRouter();
+  const { snapshot, active, busy, submit, post, refresh, notify } = useWorkspace();
+  const { colleagues, teams, viewer } = snapshot;
+  const supervises = active.role === 'owner' || active.role === 'manager';
+  const mine = conversation.assignee === viewer;
+  if (colleagues.length < 2 || (!supervises && !mine)) return null;
+  const others = colleagues.filter(({ user_id }) => supervises || user_id !== viewer);
+  return (
+    <section>
+      <h3>{t.assignment}</h3>
+      <form
+        className="stack"
+        key={`${conversation.assignee}:${conversation.team_id}`}
+        onSubmit={(event) =>
+          submit(event, async (fields) => {
+            const member = String(fields.get('member')) || null;
+            const note = String(fields.get('note')).trim();
+            await post('/api/workspace', {
+              action: 'assign',
+              conversation: conversation.id,
+              member,
+              ...(supervises && teams.length > 0 && { team: fields.get('team') || null }),
+              ...(note && { note }),
+            });
+            // Staff cannot open it once it belongs to a colleague, so the screen moves on before it reloads.
+            if (!supervises && member !== viewer) router.push(back);
+            await refresh();
+            notify('handedOver');
+          })
+        }
+      >
+        <label>
+          {t.handOverTo}
+          <select
+            name="member"
+            required={!supervises}
+            defaultValue={supervises ? (conversation.assignee ?? '') : ''}
+          >
+            <option value="">{supervises ? t.sharedQueue : t.chooseColleague}</option>
+            {others.map(({ user_id, name, here, away }) => (
+              <option key={user_id} value={user_id}>
+                {here ? name : fill(away ? t.personAway : t.personOffline, { name })}
+              </option>
+            ))}
+          </select>
+        </label>
+        {supervises && teams.length > 0 && (
+          <label>
+            {t.assignedTeam}
+            <select name="team" defaultValue={conversation.team_id ?? ''}>
+              <option value="">{t.noTeam}</option>
+              {teams.map((team) => (
+                <option key={team.id} value={team.id}>
+                  {team.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
+          {t.handOverNote}
+          <textarea name="note" dir="auto" rows={2} maxLength={4000} />
+          <span className="hint">{t.handOverHint}</span>
+        </label>
+        <button className="quiet" disabled={busy}>
+          {t.handOver}
+        </button>
+      </form>
+    </section>
+  );
+}

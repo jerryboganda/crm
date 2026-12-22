@@ -12,13 +12,14 @@ import { load, useRecord } from './data';
 import { Deals } from './deals';
 import { useQueue } from './inbox';
 import { Person } from './frame';
+import { type Message, MessageContent } from './message';
+import { HandOver, Handler } from './ownership';
 import { useChannelName, usePreferences, useText } from './preferences';
-import { useFormats, useWorkspace } from './session';
+import { AlsoHere, usePresence, useWriting } from './presence';
+import { useWorkspace } from './session';
 import { Sheet, useMedia } from './sheet';
 import { useReadOnly } from './support';
 import { ThreadLoader } from './thread-line';
-
-type Message = ConversationRecord['messages'][number];
 
 export function Conversation({ id }: { id: string }) {
   const t = useText();
@@ -71,23 +72,29 @@ function OpenConversation({ record, back }: { record: ConversationRecord; back: 
   const { conversation, contact } = record;
   const readOnly = useReadOnly();
   const wide = useMedia('(min-width: 1100px)');
-  const draft = useDraft(conversation.id, record.messages.at(-1)?.id ?? '');
-  const context = (close?: () => void) => <Context record={record} draft={draft} onUsed={close} />;
+  const draft = useDraft(conversation.id, record.latest ?? '');
+  const people = usePresence(conversation.id, useWriting(draft.text) && !draft.note, readOnly);
+  useReadNotices(conversation.id);
+  const context = (close?: () => void) => (
+    <Context record={record} draft={draft} back={back} onUsed={close} />
+  );
   return (
     <div className="conversation">
       <section className="thread" aria-label={contact.name}>
         <header className="thread-head">
-          <Link className="button quiet phone-only" href={back}>
-            {t.back}
-          </Link>
+          <Link className="button back phone-only" href={back} aria-label={t.back} title={t.back} />
           <h2>
             <Person id={conversation.id} name={contact.name} travels />
           </h2>
-          <span className="channel muted small">{channelName(conversation.channel)}</span>
+          <div className="thread-facts">
+            <span className="muted small">{channelName(conversation.channel)}</span>
+            <Handler record={record} silent={readOnly} />
+            <AlsoHere people={people} />
+          </div>
           {!wide && <Sheet label={t.customerAndOffers}>{(close) => context(close)}</Sheet>}
         </header>
         <Timeline record={record} />
-        {!readOnly && <Composer record={record} draft={draft} />}
+        {!readOnly && <Composer record={record} draft={draft} people={people} />}
       </section>
       {wide && (
         <aside className="context" aria-label={t.customerAndOffers}>
@@ -98,10 +105,21 @@ function OpenConversation({ record, back }: { record: ConversationRecord; back: 
   );
 }
 
+/** Opening the chat is reading what was said about it. */
+function useReadNotices(conversation: string) {
+  const { snapshot, post, refresh } = useWorkspace();
+  const waiting = snapshot.notices.some((notice) => notice.conversation === conversation);
+  useEffect(() => {
+    if (!waiting) return;
+    void post('/api/workspace', { action: 'read-notices', conversation })
+      .then(() => refresh())
+      .catch(() => {});
+  }, [waiting, conversation, post, refresh]);
+}
+
 function Timeline({ record }: { record: ConversationRecord }) {
   const t = useText();
   const { active, cache, run } = useWorkspace();
-  const { date } = useFormats(active.time_zone);
   const { id } = record.conversation;
   const [older, setOlder] = useState<Message[]>([]);
   const [earlier, setEarlier] = useState(record.earlier);
@@ -182,14 +200,7 @@ function Timeline({ record }: { record: ConversationRecord }) {
             animate={{ opacity: 1, y: 0 }}
             onAnimationComplete={() => known.current.add(message.id)}
           >
-            {message.direction === 'note' && <strong className="meta">{t.note}</strong>}
-            <p dir="auto">{message.text}</p>
-            <span className="meta">
-              <time dateTime={message.created_at}>{date(message.created_at)}</time>
-              {message.direction === 'outgoing' &&
-                record.conversation.channel === 'Demo inbox' &&
-                ` · ${t.sentDemo}`}
-            </span>
+            <MessageContent message={message} record={record} />
           </m.li>
         );
       })}
@@ -200,10 +211,12 @@ function Timeline({ record }: { record: ConversationRecord }) {
 function Context({
   record,
   draft,
+  back,
   onUsed,
 }: {
   record: ConversationRecord;
   draft: Draft;
+  back: string;
   onUsed?: () => void;
 }) {
   const t = useText();
@@ -249,7 +262,7 @@ function Context({
       </p>
       {!readOnly && (
         <>
-          <Assignment record={record} />
+          <HandOver record={record} back={back} />
           <Consent
             workspace={active.id}
             conversation={record.conversation.id}
@@ -259,58 +272,5 @@ function Context({
         </>
       )}
     </div>
-  );
-}
-
-function Assignment({ record: { conversation } }: { record: ConversationRecord }) {
-  const t = useText();
-  const { snapshot, busy, submit, write } = useWorkspace();
-  const { staff, teams } = snapshot;
-  if (staff.length < 2) return null;
-  return (
-    <form
-      className="stack"
-      key={`${conversation.assignee}:${conversation.team_id}`}
-      onSubmit={(event) =>
-        submit(event, (fields) =>
-          write({
-            action: 'assign',
-            conversation: conversation.id,
-            member: fields.get('member'),
-            team: teams.length ? fields.get('team') || null : undefined,
-          }),
-        )
-      }
-    >
-      <h3>{t.assignment}</h3>
-      <label>
-        {t.assignee}
-        <select name="member" defaultValue={conversation.assignee ?? ''}>
-          {staff
-            .filter(({ role }) => role !== 'finance')
-            .map((person) => (
-              <option key={person.user_id} value={person.user_id}>
-                {person.name}
-              </option>
-            ))}
-        </select>
-      </label>
-      {teams.length > 0 && (
-        <label>
-          {t.assignedTeam}
-          <select name="team" defaultValue={conversation.team_id ?? ''}>
-            <option value="">{t.noTeam}</option>
-            {teams.map((team) => (
-              <option key={team.id} value={team.id}>
-                {team.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <button className="quiet" disabled={busy}>
-        {t.assign}
-      </button>
-    </form>
   );
 }

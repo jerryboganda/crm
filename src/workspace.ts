@@ -179,7 +179,13 @@ type Staff = {
   languages: ('en' | 'ar')[];
 };
 /** Everyone a chat can be handed to. Any member of staff who answers customers may see who is here. */
-type Colleague = { user_id: string; name: string; here: boolean; away: boolean };
+type Colleague = {
+  user_id: string;
+  name: string;
+  languages: ('en' | 'ar')[];
+  here: boolean;
+  away: boolean;
+};
 type Team = { id: string; name: string; members: string[] };
 type ReminderAlert = {
   id: string;
@@ -354,7 +360,7 @@ async function snapshotOf(
     const colleagues = works
       ? (
           await directory.query<Colleague>(
-            `select user_id,name,away_since is not null away,
+            `select user_id,name,languages,away_since is not null away,
                away_since is null and (user_id=$2 or coalesce(seen_at>now()-make_interval(mins=>${presentMinutes}),false)) here
              from memberships where workspace_id=$1 and revoked_at is null and role<>'finance' order by name,user_id`,
             [active.id, actor],

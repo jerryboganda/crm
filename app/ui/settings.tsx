@@ -14,6 +14,7 @@ import { ProductForm } from './product-form';
 import { ManageReplies } from './saved-replies';
 import { AuthenticatorSettings } from './security';
 import { useFormats, useWorkspace } from './session';
+import { MyLanguages } from './sharing';
 import { ThemeChoice } from './shell';
 import Teams from './teams';
 
@@ -25,6 +26,8 @@ const sections: { slug: string; label: keyof typeof en; owner: boolean }[] = [
   { slug: 'catalogue', label: 'catalogue', owner: false },
   { slug: 'team', label: 'team', owner: true },
   { slug: 'teams', label: 'teams', owner: true },
+  { slug: 'channels', label: 'channelsTitle', owner: true },
+  { slug: 'sharing', label: 'routingSettings', owner: true },
   { slug: 'hours', label: 'escalationSettings', owner: true },
   { slug: 'replies', label: 'manageReplies', owner: true },
   { slug: 'connections', label: 'connections', owner: true },
@@ -88,6 +91,7 @@ export function MyPreferences() {
         </label>
         <ThemeChoice />
       </div>
+      <MyLanguages />
       <section className="section">
         <h2>{t.security}</h2>
         <p className="muted">{t.securityHelp}</p>

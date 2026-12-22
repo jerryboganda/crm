@@ -368,13 +368,13 @@
         "jobs.spec.ts",
         "storage.spec.ts"
       ],
-      "build": "0.1.0-workspaces",
+      "build": "0.1.0-messaging",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Screens, search, files, reports, exports, payment events and jobs stay apart. Live events, AI context and single-workspace restore arrive in later milestones and join the same test."
+        "Screens, search, files, reports, exports, payment events, jobs and live events stay apart. AI context and single-workspace restore arrive in later milestones and join the same test."
       ],
       "title": "Isolation beyond screens",
       "approach": "Build",
@@ -407,18 +407,22 @@
       "component": "Workspace, access, setup",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "chatwoot.spec.ts"
+        "channels.spec.ts",
+        "messaging.spec.ts",
+        "chatwoot.spec.ts",
+        "live-screens.spec.ts"
       ],
-      "build": "0.1.0-private-integrations",
+      "build": "0.1.0-messaging",
       "evidence": [
+        "PROVIDERS.md",
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Local signed callbacks enforce workspace, account and inbox bindings. Live channel ownership and revocation need provider verification."
+        "Proved against a stand-in message server. Needs two separate real test numbers and independent review."
       ],
       "title": "Channel ownership",
       "approach": "Build",
@@ -955,13 +959,21 @@
       "component": "Billing and operations",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "channels.spec.ts",
+        "live-screens.spec.ts"
+      ],
+      "build": "0.1.0-messaging",
+      "evidence": [
+        "PROVIDERS.md",
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Proved with deliveries built from Meta's published format. Needs an authorised import and a refusal on a real number."
+      ],
       "title": "Optional WhatsApp history",
       "approach": "Adapt",
       "children": [
@@ -1243,13 +1255,13 @@
       "component": "Integration and baseline",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "sandbox",
       "tests": [
         "chatwoot.spec.ts",
         "chatwoot-smoke.mjs"
       ],
-      "build": "0.1.0-private-integrations",
+      "build": "0.1.0-messaging",
       "evidence": [
         "REUSE.md",
         "PROVIDERS.md",
@@ -1257,7 +1269,7 @@
       ],
       "reviewer": null,
       "blockers": [
-        "The isolated pinned Community instance passed the synthetic API inbox round trip. Signed callback reachability, provider delivery, and branded timeline reconciliation remain open."
+        "The pinned Community build passed the sandbox round trip. The update procedure is written and not rehearsed. Needs independent review."
       ],
       "title": "Open-source baseline",
       "approach": "Reuse",
@@ -1312,13 +1324,21 @@
       "component": "Integration and baseline",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "channels.spec.ts",
+        "live-screens.spec.ts"
+      ],
+      "build": "0.1.0-messaging",
+      "evidence": [
+        "PROVIDERS.md",
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The list works. The owner has to enter the real accounts, keepers and approval states."
+      ],
       "title": "Channel approvals",
       "approach": "Verify",
       "children": [
@@ -1367,13 +1387,21 @@
       "component": "Integration and baseline",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "messaging.spec.ts",
+        "live-screens.spec.ts"
+      ],
+      "build": "0.1.0-messaging",
+      "evidence": [
+        "PROVIDERS.md",
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Phone echoes appear once and unattributed against the stand-in. The real number's eligibility and a live pilot number are open."
+      ],
       "title": "Same WhatsApp number",
       "approach": "Verify",
       "children": [
@@ -1422,13 +1450,20 @@
       "component": "Integration and baseline",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "channels.spec.ts"
+      ],
+      "build": "0.1.0-messaging",
+      "evidence": [
+        "PROVIDERS.md",
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "What stays on the phone is documented from Meta's published rules and shown in the app. An authorised archive on a real number has not been demonstrated."
+      ],
       "title": "Groups and old messages",
       "approach": "Verify",
       "children": [
@@ -1494,20 +1529,21 @@
       "component": "Integration and baseline",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
+        "messaging.spec.ts",
         "attachments.spec.ts",
-        "browser.spec.ts"
+        "live-screens.spec.ts"
       ],
-      "build": "0.1.0-private-integrations",
+      "build": "0.1.0-messaging",
       "evidence": [
         "ATTACHMENTS.md",
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Private workspace upload and download for PNG, JPEG and PDF pass. Voice playback and real Chatwoot inbound/outbound media remain open."
+        "Needs files in both directions on a real channel and independent review."
       ],
       "title": "Voice and files",
       "approach": "Verify",
@@ -1858,13 +1894,20 @@
       "component": "Inbox and customers",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "messaging.spec.ts",
+        "live-screens.spec.ts"
+      ],
+      "build": "0.1.0-messaging",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Needs the official Cloud API with a real test number and independent review."
+      ],
       "title": "WhatsApp team inbox",
       "approach": "Reuse",
       "children": [
@@ -1913,13 +1956,22 @@
       "component": "Inbox and customers",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "channels.spec.ts",
+        "messaging.spec.ts",
+        "live-screens.spec.ts"
+      ],
+      "build": "0.1.0-messaging",
+      "evidence": [
+        "PROVIDERS.md",
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Website chat, Telegram and email connect from the app against the stand-in. Instagram and Messenger wait for Meta app review. No real thread has been answered."
+      ],
       "title": "Other sales channels",
       "approach": "Reuse",
       "children": [
@@ -1968,13 +2020,20 @@
       "component": "Inbox and customers",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "messaging.spec.ts",
+        "live-screens.spec.ts"
+      ],
+      "build": "0.1.0-messaging",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Awaiting independent review."
+      ],
       "title": "Assignment and workload",
       "approach": "Adapt",
       "children": [
@@ -2023,18 +2082,20 @@
       "component": "Inbox and customers",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
+        "messaging.spec.ts",
+        "live-screens.spec.ts",
         "sale.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-messaging",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Assignment and private notes are available as separate fixture actions. Mentions and live note delivery still need evidence."
+        "Awaiting independent review and a real customer view."
       ],
       "title": "Handover and notes",
       "approach": "Reuse",
@@ -2084,19 +2145,20 @@
       "component": "Inbox and customers",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
+        "messaging.spec.ts",
         "reply-collision.spec.ts",
-        "browser.spec.ts"
+        "live-screens.spec.ts"
       ],
-      "build": "0.1.0-private-integrations",
+      "build": "0.1.0-messaging",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Staff reply collisions retain the draft and require a fresh review. Live typing presence and provider-origin phone replies remain open."
+        "Needs a reply from a real phone and independent review."
       ],
       "title": "Safe simultaneous replies",
       "approach": "Adapt",
@@ -2270,20 +2332,20 @@
       "component": "Inbox and customers",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
+        "messaging.spec.ts",
         "saved-replies.spec.ts",
-        "attachments.spec.ts",
-        "browser.spec.ts"
+        "live-screens.spec.ts"
       ],
-      "build": "0.1.0-private-integrations",
+      "build": "0.1.0-messaging",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "An owner can approve or archive English and Arabic snippets, and staff can insert them into a draft and attach a private file. Channel acknowledgement, working hours and provider template approval remain open."
+        "Needs a real channel and independent review."
       ],
       "title": "Fast replies and hours",
       "approach": "Reuse",
@@ -3526,18 +3588,19 @@
       "component": "Tasks and automation",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "chatwoot.spec.ts"
+        "messaging.spec.ts",
+        "live-screens.spec.ts"
       ],
-      "build": "0.1.0-private-integrations",
+      "build": "0.1.0-messaging",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Local receipt intake verifies authenticated status and replay deduplication. Customer-facing status, channel failures and safe delivery recovery need live evidence."
+        "Needs delivery reports from real channels and independent review."
       ],
       "title": "Delivery failures",
       "approach": "Adapt",
@@ -4839,13 +4902,19 @@
       "component": "Reporting and release",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "messaging.spec.ts"
+      ],
+      "build": "0.1.0-messaging",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Missed webhooks are recovered and lost answers never send twice. Outage, backup and rollback exercises belong to the deployed service."
+      ],
       "title": "Operational readiness",
       "approach": "Build",
       "children": [

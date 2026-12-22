@@ -14,6 +14,34 @@ const [port, distDir] = production
 const origin = `http://127.0.0.1:${port}`;
 process.env.CRM_TEST_ORIGIN = origin;
 
+const local = {
+  STARTUP_DB: 'memory://',
+  AUTH_SECRET: 'local-test-only-fixed-random-looking-31ef8a8b',
+};
+/** A second app that has a message server, so screens can be tested both with and without one. */
+export const live = {
+  origin: 'http://127.0.0.1:3106',
+  chatwootPort: 3107,
+  metaPort: 3108,
+  platformToken: 'live-screens-platform-token',
+};
+const liveServer = {
+  command: 'npx next dev --hostname 127.0.0.1 --port 3106',
+  url: `${live.origin}/api/health`,
+  timeout: 90_000,
+  env: {
+    ...local,
+    APP_ORIGIN: live.origin,
+    CRM_DIST_DIR: '.next-fixture-live',
+    CRM_DATABASE_URL: '',
+    CRM_AUTH_DATABASE_URL: '',
+    CRM_CHATWOOT_URL: `http://127.0.0.1:${live.chatwootPort}`,
+    CRM_CHATWOOT_PLATFORM_TOKEN: live.platformToken,
+    CRM_WORKER: 'inline',
+    CRM_META_GRAPH_URL: `http://127.0.0.1:${live.metaPort}`,
+  },
+};
+
 export default defineConfig({
   testDir: 'tests',
   testMatch: production ? '**/production.spec.ts' : mail ? '**/auth-verified.spec.ts' : undefined,
@@ -23,7 +51,7 @@ export default defineConfig({
       : [
           '**/production.spec.ts',
           '**/auth-verified.spec.ts',
-          postgres ? '**/storage.spec.ts' : '**/postgres.spec.ts',
+          ...(postgres ? ['**/storage.spec.ts', '**/live-screens.spec.ts'] : ['**/postgres.spec.ts']),
         ],
   // Each spec file makes its own people and workspaces, so files can share a server.
   workers: production || mail ? 1 : process.env.CI ? 2 : 4,
@@ -32,39 +60,41 @@ export default defineConfig({
   webServer:
     process.env.CRM_TEST_SERVER === 'none'
       ? undefined
-      : {
-          command: `npx next ${production ? 'start' : 'dev'} --hostname 127.0.0.1 --port ${port}`,
-          url: `${origin}/api/health`,
-          timeout: 90_000,
-          env: production
-            ? {
-                APP_ORIGIN: 'https://crm.example.test',
-                CRM_DIST_DIR: distDir,
-                CRM_SIGNUP: 'open',
-                AUTH_SECRET: 'local-test-only-fixed-random-looking-31ef8a8b',
-                CRM_CREDENTIAL_KEYS: `1:${Buffer.alloc(32, 7).toString('base64')}`,
-                CRM_DATABASE_URL: process.env.CRM_TEST_DATABASE_URL ?? '',
-                CRM_AUTH_DATABASE_URL: process.env.CRM_TEST_AUTH_DATABASE_URL ?? '',
-                CRM_SMTP_URL: 'smtp://127.0.0.1:3105',
-                CRM_MAIL_FROM: 'Conversation Sales <no-reply@example.test>',
-                CRM_S3_ENDPOINT: 'http://127.0.0.1:9000',
-                CRM_S3_BUCKET: 'crm-files',
-                CRM_S3_ACCESS_KEY: 'unused',
-                CRM_S3_SECRET_KEY: 'unused',
-                CRM_TRUSTED_PROXIES: '172.18.0.0/16',
-              }
-            : {
-                APP_ORIGIN: origin,
-                CRM_DIST_DIR: distDir,
-                STARTUP_DB: 'memory://',
-                AUTH_SECRET: 'local-test-only-fixed-random-looking-31ef8a8b',
-                CRM_DATABASE_URL: process.env.CRM_TEST_DATABASE_URL ?? '',
-                CRM_AUTH_DATABASE_URL: process.env.CRM_TEST_AUTH_DATABASE_URL ?? '',
-                CRM_LOCAL_AUTH_MAIL_DIR: mail ?? '',
-                CRM_WORKER: mail ? 'jobs' : '',
-                CRM_CLIENT_DOMAIN: 'clients.localhost',
-                CRM_DOMAIN_TARGET: 'clients.localhost',
-                CRM_DNS_SERVERS: `127.0.0.1:${port + 1000}`,
-              },
-        },
+      : [
+          {
+            command: `npx next ${production ? 'start' : 'dev'} --hostname 127.0.0.1 --port ${port}`,
+            url: `${origin}/api/health`,
+            timeout: 90_000,
+            env: production
+              ? {
+                  APP_ORIGIN: 'https://crm.example.test',
+                  CRM_DIST_DIR: distDir,
+                  CRM_SIGNUP: 'open',
+                  AUTH_SECRET: 'local-test-only-fixed-random-looking-31ef8a8b',
+                  CRM_CREDENTIAL_KEYS: `1:${Buffer.alloc(32, 7).toString('base64')}`,
+                  CRM_DATABASE_URL: process.env.CRM_TEST_DATABASE_URL ?? '',
+                  CRM_AUTH_DATABASE_URL: process.env.CRM_TEST_AUTH_DATABASE_URL ?? '',
+                  CRM_SMTP_URL: 'smtp://127.0.0.1:3105',
+                  CRM_MAIL_FROM: 'Conversation Sales <no-reply@example.test>',
+                  CRM_S3_ENDPOINT: 'http://127.0.0.1:9000',
+                  CRM_S3_BUCKET: 'crm-files',
+                  CRM_S3_ACCESS_KEY: 'unused',
+                  CRM_S3_SECRET_KEY: 'unused',
+                  CRM_TRUSTED_PROXIES: '172.18.0.0/16',
+                }
+              : {
+                  APP_ORIGIN: origin,
+                  CRM_DIST_DIR: distDir,
+                  ...local,
+                  CRM_DATABASE_URL: process.env.CRM_TEST_DATABASE_URL ?? '',
+                  CRM_AUTH_DATABASE_URL: process.env.CRM_TEST_AUTH_DATABASE_URL ?? '',
+                  CRM_LOCAL_AUTH_MAIL_DIR: mail ?? '',
+                  CRM_WORKER: mail ? 'jobs' : '',
+                  CRM_CLIENT_DOMAIN: 'clients.localhost',
+                  CRM_DOMAIN_TARGET: 'clients.localhost',
+                  CRM_DNS_SERVERS: `127.0.0.1:${port + 1000}`,
+                },
+          },
+          ...(production || mail || postgres ? [] : [liveServer]),
+        ],
 });

@@ -153,7 +153,7 @@ for (const [locale, theme, t] of [
     await staff.getByRole('link', { name: t.openConversation }).click();
     await expect(staff.getByRole('list', { name: t.timeline })).toBeVisible();
     await expect(staff.locator('textarea')).toHaveCount(0);
-    for (const hidden of [t.addDeal, t.editProfile, t.addPhone, t.assign])
+    for (const hidden of [t.addDeal, t.editProfile, t.addPhone, t.handOver])
       await expect(staff.getByText(hidden, { exact: true }).filter({ visible: true })).toHaveCount(0);
     await screen(staff, 'support-conversation');
     await staff.goto('/customers');

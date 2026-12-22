@@ -33,6 +33,24 @@ export async function asOwner(sql: string, args: unknown[] = []) {
   }
 }
 
+/**
+ * Specs that run queued work share one queue on PostgreSQL, where they run side by side and would take each
+ * other's jobs. Each waits here for its turn. A worker that dies lets go of it.
+ */
+export function takesTurns(test: typeof import('@playwright/test').test) {
+  const url = process.env.CRM_TEST_OWNER_URL;
+  if (!url) return;
+  let client: import('pg').Client;
+  test.beforeAll(async () => {
+    test.setTimeout(180_000);
+    const { Client } = await import('pg');
+    client = new Client({ connectionString: url });
+    await client.connect();
+    await client.query('select pg_advisory_lock(7201)');
+  });
+  test.afterAll(() => client.end());
+}
+
 export async function operator(name: string) {
   const user = await person(name);
   await asOwner('insert into operators (user_id) values ($1)', [user.id]);

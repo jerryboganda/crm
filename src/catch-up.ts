@@ -23,7 +23,7 @@ export async function scheduleCatchUp(clock = Date.now()) {
   for (const { workspace_id } of rows)
     await scoped('', workspace_id, (tx) =>
       tx.query(
-        `insert into jobs (workspace_id,kind,subject) values ($1,'inbox.catch-up',$1::text)
+        `insert into jobs (workspace_id,kind,subject) values ($1::uuid,'inbox.catch-up',$1::uuid::text)
          on conflict (workspace_id,kind,subject) do update
            set run_at=now(),attempts=0,failed_at=null,last_error=null,id=gen_random_uuid()
            where jobs.failed_at<now()-interval '5 minutes'`,

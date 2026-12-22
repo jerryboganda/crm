@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Checkout } from './checkout';
 import { Icon, type IconName } from './icons';
+import { NewNotice } from './notices';
 import { usePreferences, useText, type Theme } from './preferences';
 import { Rolling } from './rolling';
 import { inboxPlace, useWorkspace } from './session';
@@ -28,7 +29,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const sells = active.role !== 'finance';
   const leads = active.role === 'owner' || active.role === 'manager';
   const links: { href: string; name: IconName; count?: number }[] = [
-    { href: '/today', name: 'today' },
+    { href: '/today', name: 'today', count: snapshot.notices.length },
     ...(sells
       ? ([
           { href: inbox, name: 'inbox', count: snapshot.counts?.unanswered },
@@ -88,7 +89,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span>{t[name]}</span>
                 {!!count && (
                   <span className="tab-count">
-                    <span className="sr-only">{t.unread}: </span>
+                    <span className="sr-only">{name === 'today' ? t.alerts : t.unread}: </span>
                     <Rolling value={count} />
                   </span>
                 )}
@@ -113,6 +114,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <Suspense>
         <Checkout />
       </Suspense>
+      <NewNotice key={active.id} open={/^\/inbox\/([^/]+)/.exec(path)?.[1]} />
       <Toast />
     </div>
   );

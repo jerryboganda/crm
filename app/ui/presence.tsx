@@ -1,0 +1,134 @@
+'use client';
+
+import { AnimatePresence } from 'motion/react';
+import * as m from 'motion/react-m';
+import { useEffect, useRef, useState } from 'react';
+import type { Presence } from '../../src/live';
+import { presenceChanged } from './live';
+import { fill, usePreferences, useText } from './preferences';
+import { useWorkspace } from './session';
+
+/** True for a few seconds after each change to a draft. */
+export function useWriting(text: string) {
+  const [writing, setWriting] = useState(false);
+  const seen = useRef(text);
+  useEffect(() => {
+    if (text === seen.current) return;
+    seen.current = text;
+    setWriting(!!text);
+    const timer = window.setTimeout(() => setWriting(false), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [text]);
+  return writing;
+}
+
+/** Tells colleagues that this chat is open here, and learns who else has it open. `silent` only looks. */
+export function usePresence(conversation: string, writing: boolean, silent: boolean) {
+  const { active } = useWorkspace();
+  const [people, setPeople] = useState<Presence[]>([]);
+  const workspace = active.id;
+  const address = `/api/conversations/${conversation}/presence`;
+
+  useEffect(() => {
+    if (silent) return;
+    const leave = () =>
+      void fetch(address, {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'content-type': 'application/json', 'x-workspace': workspace },
+        body: JSON.stringify({ left: true }),
+      }).catch(() => {});
+    window.addEventListener('pagehide', leave);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      leave();
+    };
+  }, [address, workspace, silent]);
+
+  useEffect(() => {
+    let over = false;
+    let timer: number | undefined;
+    const tell = async () => {
+      window.clearTimeout(timer);
+      let wait = writing ? 8_000 : 25_000;
+      if (document.visibilityState === 'visible')
+        try {
+          const response = await fetch(address, {
+            cache: 'no-store',
+            headers: { 'content-type': 'application/json', 'x-workspace': workspace },
+            ...(!silent && { method: 'POST', body: JSON.stringify({ replying: writing }) }),
+          });
+          if (over) return;
+          if (response.ok) {
+            const found: Presence[] = await response.json();
+            if (over) return;
+            setPeople(found);
+            // Someone who stops writing sends nothing, so their mark has to be checked after it runs out.
+            if (found.some(({ replying }) => replying)) wait = Math.min(wait, 12_500);
+          }
+        } catch {}
+      if (over) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void tell(), wait);
+    };
+    const changed = (event: Event) => {
+      if ((event as CustomEvent<string[]>).detail.includes(conversation)) void look();
+    };
+    // Answering every change with an announcement of our own would never end.
+    const look = async () => {
+      try {
+        const response = await fetch(address, { cache: 'no-store', headers: { 'x-workspace': workspace } });
+        if (response.ok && !over) setPeople(await response.json());
+      } catch {}
+    };
+    void tell();
+    window.addEventListener(presenceChanged, changed);
+    return () => {
+      over = true;
+      window.clearTimeout(timer);
+      window.removeEventListener(presenceChanged, changed);
+    };
+  }, [address, conversation, workspace, writing, silent]);
+
+  return people;
+}
+
+const useNames = () => {
+  const { locale } = usePreferences();
+  return (people: string[]) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(people);
+};
+
+export function AlsoHere({ people }: { people: Presence[] }) {
+  const t = useText();
+  const names = useNames();
+  if (!people.length) return null;
+  return (
+    <span className="muted small">{fill(t.alsoHere, { names: names(people.map(({ name }) => name)) })}</span>
+  );
+}
+
+/** Stands directly above the draft, where the second person would otherwise start the same answer. */
+export function WhoIsReplying({ people }: { people: Presence[] }) {
+  const t = useText();
+  const names = useNames();
+  const writers = people.filter(({ replying }) => replying).map(({ name }) => name);
+  return (
+    <div role="status">
+      <AnimatePresence initial={false}>
+        {writers.length > 0 && (
+          <m.p
+            key="writers"
+            className="replying"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+          >
+            {writers.length === 1
+              ? fill(t.isReplying, { name: writers[0] })
+              : fill(t.areReplying, { names: names(writers) })}
+          </m.p>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

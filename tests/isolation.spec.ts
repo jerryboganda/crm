@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { person, type User } from './people';
+import { person, type User, takesTurns } from './people';
 import { listAttachments } from '../src/attachments';
 import { scoped } from '../src/db';
 import { listInbox } from '../src/inbox';
 import { commerceKey } from '../src/integrations';
 import { enqueue, runJobs } from '../src/jobs';
+import { follow, present } from '../src/live';
 import { receiveMerchant, signMerchant } from '../src/merchant';
 import { tenantTables } from '../src/postgres';
 import { listContacts, readContact, readConversation } from '../src/records';
@@ -12,6 +13,8 @@ import { overview } from '../src/reporting';
 import { savedReplies } from '../src/saved-replies';
 import { savedViews } from '../src/saved-views';
 import { actions, actWorkspace, exportSales, readWorkspace } from '../src/workspace';
+
+takesTurns(test);
 
 const phone = '+201005550123';
 const act = (user: User, workspace: string, data: object) =>
@@ -150,6 +153,43 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
       expect((await readWorkspace(reader.id, mine.id, { order: theirs.ref })).active?.id).toBe(mine.id);
     }
     await expect(readWorkspace(mine.owner.id, theirs.id)).rejects.toMatchObject({ status: 403 });
+  }
+
+  // Open screens: a change in one business is heard there and nowhere else, even by someone who works at both.
+  const heard: Record<string, string[]> = { a: [], b: [], both: [], intruder: [] };
+  const refused: unknown[] = [];
+  const stops = await Promise.all(
+    (
+      [
+        ['a', a.owner, a.id],
+        ['b', b.owner, b.id],
+        ['both', both, a.id],
+        ['intruder', b.owner, a.id],
+      ] as const
+    ).map(([name, reader, workspace]) =>
+      follow(
+        reader.id,
+        workspace,
+        (update) => heard[name].push(...update.messages, ...update.presence),
+        (reason) => refused.push(reason),
+        10,
+      ),
+    ),
+  );
+  try {
+    await present(b.owner.id, b.id, b.conversation, true);
+    await expect.poll(() => heard.b).toContain(b.conversation);
+    await present(a.owner.id, a.id, a.conversation, true);
+    await expect
+      .poll(() => heard.a.includes(a.conversation) && heard.both.includes(a.conversation))
+      .toBe(true);
+    await expect.poll(() => refused).toMatchObject([{ status: 403 }]);
+    expect(JSON.stringify([heard.a, heard.both, heard.intruder])).not.toContain(b.conversation);
+    expect(heard.b).not.toContain(a.conversation);
+    expect(heard.intruder).toEqual([]);
+    await expect(present(b.owner.id, a.id, a.conversation, true)).rejects.toMatchObject({ status: 403 });
+  } finally {
+    stops.forEach((stop) => stop());
   }
 
   // Every tenant table, read without any filter of its own. A table added later is covered the day it is listed.

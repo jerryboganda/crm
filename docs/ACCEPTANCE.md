@@ -20,7 +20,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [S1.05/02](BRIEF.md#L131) Verify queries, exports and reports stay separate.
 - [ ] **S1.06 Isolation beyond screens** · partial / fixture
   - [ ] [S1.06/01](BRIEF.md#L135) Verify files, live notifications, search results, queues, cached data, backups and AI retrieval never return a second company’s content.
-- [ ] **S1.07 Channel ownership** · partial / fixture
+- [ ] **S1.07 Channel ownership** · implemented / fixture
   - [ ] [S1.07/01](BRIEF.md#L139) Link separate test numbers and accounts.
   - [ ] [S1.07/02](BRIEF.md#L139) Reject conflicting ownership, route incoming events correctly and revoke one token without affecting the other.
 - [ ] **S1.08 Support access** · implemented / fixture
@@ -47,7 +47,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **S2.05 Imports and integrations** · partial / fixture
   - [ ] [S2.05/01](BRIEF.md#L174) Preview a CSV, map fields, reject errors and replay safely.
   - [ ] [S2.05/02](BRIEF.md#L174) Test signed API events, scoped keys, outbound webhooks, retries and revocation.
-- [ ] **S2.06 Optional WhatsApp history** · open / pending
+- [ ] **S2.06 Optional WhatsApp history** · implemented / fixture
   - [ ] [S2.06/01](BRIEF.md#L178) Test authorised import and refusal.
   - [ ] [S2.06/02](BRIEF.md#L178) De-duplicate history and live events.
   - [ ] [S2.06/03](BRIEF.md#L178) Imported records cannot cause sends, missed-reply alerts or new sales.
@@ -62,20 +62,20 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [S2.09/02](BRIEF.md#L190) Alert the correct operator and owner.
 - [ ] **S2.10 Release to paying businesses** · open / pending
   - [ ] [S2.10/01](BRIEF.md#L194) Show licence evidence, privacy and processing terms, actual provider approvals, cost report, support route, monitoring and both pilot sign-offs.
-- [ ] **0.01 Open-source baseline** · partial / sandbox
+- [ ] **0.01 Open-source baseline** · implemented / sandbox
   - [ ] [0.01/01](BRIEF.md#L201) Start a pinned Community build without Enterprise code.
   - [ ] [0.01/02](BRIEF.md#L201) Record versions, licences, notices and the update procedure.
-- [ ] **0.02 Channel approvals** · open / pending
+- [ ] **0.02 Channel approvals** · implemented / fixture
   - [ ] [0.02/01](BRIEF.md#L205) List the owner, permissions, approval state and test account for every channel.
   - [ ] [0.02/02](BRIEF.md#L205) Keep unavailable channels open.
-- [ ] **0.03 Same WhatsApp number** · open / pending
+- [ ] **0.03 Same WhatsApp number** · partial / fixture
   - [ ] [0.03/01](BRIEF.md#L209) Check the real number’s eligibility without disconnecting it.
   - [ ] [0.03/02](BRIEF.md#L209) Pilot on an eligible test number and verify replies and phone echoes both ways.
-- [ ] **0.04 Groups and old messages** · open / pending
+- [ ] **0.04 Groups and old messages** · partial / fixture
   - [ ] [0.04/01](BRIEF.md#L213) Document what remains on the phone.
   - [ ] [0.04/02](BRIEF.md#L213) Demonstrate any authorised archive separately.
   - [ ] [0.04/03](BRIEF.md#L213) Never mark group or old-chat sync as working without evidence.
-- [ ] **0.05 Voice and files** · partial / fixture
+- [ ] **0.05 Voice and files** · implemented / fixture
   - [ ] [0.05/01](BRIEF.md#L217) Receive, play and send supported audio, photos and documents.
   - [ ] [0.05/02](BRIEF.md#L217) Show a useful retry or file-type message on failure.
 - [ ] **0.06 Identity and access** · implemented / fixture
@@ -93,19 +93,19 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **0.10 First complete demo** · implemented / fixture
   - [ ] [0.10/01](BRIEF.md#L237) Show one mock enquiry, draft, human reply, tracked link, verified test payment and cancelled reminder.
   - [ ] [0.10/02](BRIEF.md#L237) Confirm one order and one sale.
-- [ ] **1.01 WhatsApp team inbox** · open / pending
+- [ ] **1.01 WhatsApp team inbox** · implemented / fixture
   - [ ] [1.01/01](BRIEF.md#L244) Two named staff see the correct shared queue via the official Cloud API.
   - [ ] [1.01/02](BRIEF.md#L244) Replayed inbound events produce a single message.
-- [ ] **1.02 Other sales channels** · open / pending
+- [ ] **1.02 Other sales channels** · partial / fixture
   - [ ] [1.02/01](BRIEF.md#L248) Receive and answer one real test thread each on Instagram, Messenger, website chat, email and Telegram.
   - [ ] [1.02/02](BRIEF.md#L248) Keep the original channel visible.
-- [ ] **1.03 Assignment and workload** · open / pending
+- [ ] **1.03 Assignment and workload** · implemented / fixture
   - [ ] [1.03/01](BRIEF.md#L252) Assign by availability, language, team and open workload.
   - [ ] [1.03/02](BRIEF.md#L252) With everyone away, place the chat in a visible queue and alert a supervisor.
-- [ ] **1.04 Handover and notes** · partial / fixture
+- [ ] **1.04 Handover and notes** · implemented / fixture
   - [ ] [1.04/01](BRIEF.md#L256) Transfer ownership with a private note and mention.
   - [ ] [1.04/02](BRIEF.md#L256) The new owner sees context, the customer sees neither internal item.
-- [ ] **1.05 Safe simultaneous replies** · partial / fixture
+- [ ] **1.05 Safe simultaneous replies** · implemented / fixture
   - [ ] [1.05/01](BRIEF.md#L260) Show who is replying.
   - [ ] [1.05/02](BRIEF.md#L260) When a phone or staff reply arrives, warn the second sender and retain the unsent draft.
 - [ ] **1.06 Customer history** · partial / fixture
@@ -114,7 +114,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [1.07/01](BRIEF.md#L268) Search by name, phone or verified email.
   - [ ] [1.07/02](BRIEF.md#L268) Save views by owner, channel, status, course and pending reply.
   - [ ] [1.07/03](BRIEF.md#L268) Check restricted results.
-- [ ] **1.08 Fast replies and hours** · partial / fixture
+- [ ] **1.08 Fast replies and hours** · implemented / fixture
   - [ ] [1.08/01](BRIEF.md#L272) Insert an approved Arabic or English saved reply, attach a file, and trigger an out-of-hours acknowledgement without counting it as human.
 - [ ] **1.09 Permissions and audit** · partial / fixture
   - [ ] [1.09/01](BRIEF.md#L276) Exercise each role against UI, API and files.
@@ -177,7 +177,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [3.07/01](BRIEF.md#L354) Test both sides of the 24-hour window.
   - [ ] [3.07/02](BRIEF.md#L354) Require approved templates outside it.
   - [ ] [3.07/03](BRIEF.md#L354) If unavailable, create an internal task and explain why.
-- [ ] **3.08 Delivery failures** · partial / fixture
+- [ ] **3.08 Delivery failures** · implemented / fixture
   - [ ] [3.08/01](BRIEF.md#L358) Display sent, delivered, read where supported, and failed.
   - [ ] [3.08/02](BRIEF.md#L358) Avoid repeat sends on uncertain delivery.
   - [ ] [3.08/03](BRIEF.md#L358) Offer a safe manual resolution.
@@ -247,7 +247,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **5.08 Usability test** · open / pending
   - [ ] [5.08/01](BRIEF.md#L444) Five first-time users each complete the five tasks on page 2 without coaching.
   - [ ] [5.08/02](BRIEF.md#L444) Repeat failed tasks on phone and desktop after fixes.
-- [ ] **5.09 Operational readiness** · open / pending
+- [ ] **5.09 Operational readiness** · partial / fixture
   - [ ] [5.09/01](BRIEF.md#L448) Test a dropped webhook, provider outage, backlog alert, restore and rollback.
   - [ ] [5.09/02](BRIEF.md#L448) Verify no lost messages, duplicate sales or duplicate reminders.
 - [ ] **5.10 Final acceptance** · open / pending

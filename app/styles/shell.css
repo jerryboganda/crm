@@ -280,6 +280,48 @@
 .toast.is-bad {
   border-inline-start: 6px solid var(--danger);
 }
+.new-notice {
+  position: fixed;
+  z-index: 21;
+  inset-block-start: var(--s3);
+  inset-inline: var(--s3);
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.new-notice > div {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 100%;
+  padding-inline: var(--s4) var(--s2);
+  border-inline-start: 6px solid var(--signal);
+  border-radius: var(--r-panel);
+  background: var(--rail);
+  color: var(--on-rail);
+  box-shadow: var(--lift);
+  pointer-events: auto;
+}
+.new-notice a {
+  display: grid;
+  min-width: 0;
+  padding-block: var(--s3);
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.new-notice a:hover strong {
+  text-decoration: underline;
+}
+.new-notice .text {
+  color: var(--signal);
+}
+.new-notice .text:hover {
+  background: var(--rail-raised);
+}
+.new-notice :focus-visible {
+  outline-color: var(--on-rail);
+}
 .rolling > [aria-hidden] {
   display: inline-flex;
   overflow: hidden;

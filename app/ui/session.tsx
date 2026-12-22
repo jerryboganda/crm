@@ -16,6 +16,7 @@ import type { Snapshot } from '../../src/workspace';
 import type { en } from '../language';
 import { ConfirmDialog, type Question } from './dialog';
 import { Gate } from './gate';
+import { useLive } from './live';
 import { usePreferences, useText } from './preferences';
 import { Shell } from './shell';
 import { ThreadLoader } from './thread-line';
@@ -34,6 +35,7 @@ const good: Notice[] = [
   'resetLinkNotice',
   'passwordUpdated',
   'otherSessionsRevoked',
+  'handedOver',
 ];
 export const inboxPlace = 'crm:inbox';
 
@@ -132,11 +134,13 @@ export function SessionProvider({
   const [question, setQuestion] = useState<Question>();
   const [cache] = useState(() => new Map<string, unknown>());
   const current = useRef('');
+  const turns = useRef({ asked: 0, shown: 0 });
   const texts = useRef(t);
   texts.current = t;
 
   const refresh = useCallback(
     async (workspace = current.current) => {
+      const turn = ++turns.current.asked;
       const order = new URLSearchParams(window.location.search).get('checkout');
       const response = await fetch(`/api/workspace${order ? `?order=${encodeURIComponent(order)}` : ''}`, {
         headers: { 'x-workspace': workspace },
@@ -157,6 +161,9 @@ export function SessionProvider({
         throw new Error(result.error);
       }
       const loaded: Snapshot = result;
+      // Two loads can answer out of order, and the older one must not put old counts back.
+      if (turn < turns.current.shown) return loaded;
+      turns.current.shown = turn;
       const id = loaded.active?.id ?? '';
       if (id !== current.current) cache.clear();
       current.current = id;
@@ -177,23 +184,16 @@ export function SessionProvider({
 
   useEffect(() => void load(), [load]);
 
-  const open = !!snapshot?.active;
-  useEffect(() => {
-    if (!open || busy) return;
-    const look = () => {
-      if (document.visibilityState !== 'visible') return;
-      // Access that ended takes its open records off the screen. A lost connection keeps them.
+  useLive({
+    workspace: snapshot?.active?.id ?? '',
+    streams: snapshot?.active?.role !== 'finance',
+    busy,
+    // Access that ended takes its open records off the screen. A lost connection keeps them.
+    look: () =>
       void refresh().catch((error) => {
         if (error instanceof Error && error.message === 'denied') void refresh('').catch(() => {});
-      });
-    };
-    const timer = window.setInterval(look, 15_000);
-    document.addEventListener('visibilitychange', look);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', look);
-    };
-  }, [open, busy, refresh]);
+      }),
+  });
 
   const run = useCallback(
     async (work: () => Promise<void>) => {

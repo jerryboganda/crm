@@ -82,7 +82,10 @@ test('1.08 · approved bilingual saved replies are scoped and inserted into edit
     await page.context().addCookies((await owner.api.storageState()).cookies);
     await page.goto('/');
     await page.getByRole('link', { name: /^Inbox/ }).click();
-    await page.getByRole('link', { name: /Sam Example/ }).click();
+    await page
+      .getByRole('link', { name: /Sam Example/ })
+      .first()
+      .click();
     const draft = page.getByLabel('Write a reply');
     await draft.fill('My editable draft');
     const library = page.locator('details').filter({ hasText: 'Saved replies' });
@@ -113,7 +116,10 @@ test('1.08 · approved bilingual saved replies are scoped and inserted into edit
     await page.context().addCookies((await agent.api.storageState()).cookies);
     await page.goto('/');
     await page.getByRole('link', { name: /^Inbox/ }).click();
-    await page.getByRole('link', { name: /Sam Example/ }).click();
+    await page
+      .getByRole('link', { name: /Sam Example/ })
+      .first()
+      .click();
     await expect(page.getByLabel('Write a reply')).toHaveValue('');
 
     const archive = () => owner.api.post(route, { headers, data: { action: 'archive', id: arReply.id } });

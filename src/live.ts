@@ -6,7 +6,7 @@ import { ClientError } from './http.ts';
 type Change = {
   /** Null after a gap, when anything may have changed. */
   w: string | null;
-  k?: 'message' | 'conversation' | 'presence' | 'notice';
+  k?: 'message' | 'conversation' | 'presence' | 'notice' | 'access';
   c?: string;
   u?: string | null;
 };
@@ -16,6 +16,8 @@ export type LiveUpdate = {
   presence: string[];
   /** Lists and counts may be out of date. */
   lists: boolean;
+  /** Something was addressed to this person by name. */
+  notices: boolean;
 };
 
 const listeners = new Set<(change: Change) => void>();
@@ -62,18 +64,26 @@ export async function follow(
   actor: string,
   workspace: string,
   send: (update: LiveUpdate) => void,
-  stop: (reason: unknown) => void,
+  ended: (reason: unknown) => void,
   pause = 150,
 ) {
   shared.crmLive ??= connect();
   await shared.crmLive;
   let waiting: Change[] = [];
   let timer: NodeJS.Timeout | undefined;
+  const leave = () => {
+    clearTimeout(timer);
+    return listeners.delete(listener);
+  };
+  const stop = (reason: unknown) => {
+    if (leave()) ended(reason);
+  };
   const flush = async () => {
     timer = undefined;
     const changes = waiting;
     waiting = [];
-    if (changes.some(({ w }) => w === null)) return send({ messages: [], presence: [], lists: true });
+    if (changes.some(({ w }) => w === null))
+      return send({ messages: [], presence: [], lists: true, notices: false });
     const ids = [...new Set(changes.map(({ c }) => c).filter((id) => id !== undefined))];
     const open = new Set(
       await scoped(actor, workspace, async (tx) => {
@@ -94,20 +104,22 @@ export async function follow(
       presence: of('presence'),
       // Losing a chat has to reach the person who lost it, so a hand-over is announced without saying which chat.
       lists: messages.length > 0 || changes.some(({ k }) => k === 'conversation' || k === 'notice'),
+      notices: changes.some(({ k }) => k === 'notice'),
     };
-    if (update.lists || update.presence.length) send(update);
+    if (listeners.has(listener) && (update.lists || update.presence.length)) send(update);
   };
   const listener = (change: Change) => {
     if (change.w !== null && change.w !== workspace) return;
-    if (change.k === 'notice' && change.u !== actor) return;
+    if ((change.k === 'notice' || change.k === 'access') && change.u !== actor) return;
+    if (change.k === 'access') {
+      send({ messages: [], presence: [], lists: true, notices: false });
+      return stop(new ClientError(403, 'denied'));
+    }
     waiting.push(change);
     timer ??= setTimeout(() => void flush().catch(stop), pause);
   };
   listeners.add(listener);
-  return () => {
-    clearTimeout(timer);
-    listeners.delete(listener);
-  };
+  return () => void leave();
 }
 
 export type Presence = { user_id: string; name: string; replying: boolean };

@@ -1,9 +1,9 @@
 import { createHmac } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { fakeChatwoot } from './fake-chatwoot';
-import { asOwner, person, type User } from './people';
+import { asOwner, person, type User, takesTurns } from './people';
 import { readAll } from './records-of';
-import { catchUp } from '../src/catch-up';
+import { catchUp, scheduleCatchUp } from '../src/catch-up';
 import { receiveChatwoot } from '../src/chatwoot-webhook';
 import { scoped } from '../src/db';
 import { credentialsFor, integrations } from '../src/integrations';
@@ -13,6 +13,8 @@ import { overview, reportFilters } from '../src/reporting';
 import { acknowledge } from '../src/routing';
 import { handlers } from '../src/worker';
 import { actWorkspace, readWorkspace } from '../src/workspace';
+
+takesTurns(test);
 
 type Fake = Awaited<ReturnType<typeof fakeChatwoot>>;
 let server: Fake;
@@ -58,11 +60,11 @@ async function shop(name: string, number = `+2010${Math.floor(1e7 + Math.random(
     phone_number: number,
   });
   await catchUp({ workspace_id: workspace } as never);
-  const deliver = async (event: object) => {
+  const deliver = async (event: object, later = 0) => {
     const secret = (await scoped('', workspace, (tx) => credentialsFor(tx, workspace, 'chatwoot')))!
       .secrets[0];
     const body = JSON.stringify(event);
-    const stamp = String(Math.floor(Date.now() / 1000));
+    const stamp = String(Math.floor(Date.now() / 1000) + later);
     return receiveChatwoot(
       workspace,
       new Request('http://127.0.0.1/hook', {
@@ -239,22 +241,29 @@ test('3.08 · a person settles a reply whose fate is unknown, and a refusal offe
   expect(await state(at, id)).toMatchObject({ state: 'unsure' });
   await settle('arrived');
   expect(await state(at, id)).toMatchObject({ state: 'sent' });
-  await expect(settle('resend')).rejects.toMatchObject({ code: 'closed' });
+  await expect(settle('resend')).rejects.toMatchObject({ code: 'alreadySettled' });
 
   const refused = await reply(at, 'Refused by the provider');
   await work();
   const message = server.messages.at(-1)!;
-  Object.assign(message, {
-    status: 'failed',
-    content_attributes: { ...message.content_attributes, external_error: '131026: Message undeliverable' },
-  });
   const chat = server.chat(at.account, at.inbox.id, at.customer);
-  await at.deliver(server.event('message_updated', chat, message));
+  const refuse = (later = 0) => {
+    Object.assign(message, {
+      status: 'failed',
+      content_attributes: { ...message.content_attributes, external_error: '131026: Message undeliverable' },
+    });
+    return at.deliver(server.event('message_updated', chat, message), later);
+  };
+  await refuse();
   expect(await state(at, refused.id)).toEqual({ state: 'failed', failure: 'refused:131026' });
   await settle('resend', refused.id);
   await work();
   expect(await state(at, refused.id)).toEqual({ state: 'sent', failure: null });
   expect(sentTimes('Refused by the provider')).toBe(1);
+  // The second refusal is worded exactly like the first and must still be seen.
+  expect(await refuse(5)).toEqual({ status: 'received' });
+  expect(await refuse(5)).toEqual({ status: 'duplicate' });
+  expect(await state(at, refused.id)).toEqual({ state: 'failed', failure: 'refused:131026' });
 });
 
 test('5.09 · a webhook that never arrived is recovered, and older messages do not count as new work', async () => {
@@ -270,7 +279,12 @@ test('5.09 · a webhook that never arrived is recovered, and older messages do n
     );
   expect(await waiting()).toEqual([{ waiting: false }]);
   for (let turn = 1; turn <= 45; turn++) await at.says(`Missed ${turn}`);
-  await catchUp({ workspace_id: at.workspace } as never);
+  await query(at.workspace, "delete from jobs where kind='inbox.catch-up'");
+  await scheduleCatchUp();
+  expect(await query(at.workspace, "select subject from jobs where kind='inbox.catch-up'")).toEqual([
+    { subject: at.workspace },
+  ]);
+  await work();
   const { messages } = await only(at);
   expect(messages.map(({ text }) => text)).toEqual([
     'Sent long ago',
@@ -503,6 +517,7 @@ test('1.05 · colleagues see who is writing, and live updates name only chats a 
   const { id } = (await only(at)).conversation;
   await actWorkspace(one, at.workspace, { action: 'take', conversation: id });
   const heard: Record<string, LiveUpdate[]> = { one: [], two: [] };
+  const ended: unknown[] = [];
   const stops = [
     await follow(
       one.id,
@@ -515,7 +530,7 @@ test('1.05 · colleagues see who is writing, and live updates name only chats a 
       two.id,
       at.workspace,
       (update) => heard.two.push(update),
-      () => {},
+      (reason) => ended.push(reason),
       10,
     ),
   ];
@@ -529,6 +544,17 @@ test('1.05 · colleagues see who is writing, and live updates name only chats a 
     ]);
     await expect(present(two.id, at.workspace, id, true)).rejects.toMatchObject({ status: 404 });
     expect(JSON.stringify(heard.two)).not.toContain(id);
+
+    // Losing access reaches an open screen at once and ends its stream.
+    const before = heard.two.length;
+    await actWorkspace(at.owner, at.workspace, { action: 'revoke', member: two.id });
+    await expect.poll(() => ended).toMatchObject([{ status: 403 }]);
+    expect(heard.two.slice(before)).toContainEqual({
+      messages: [],
+      presence: [],
+      lists: true,
+      notices: false,
+    });
   } finally {
     stops.forEach((stop) => stop());
   }

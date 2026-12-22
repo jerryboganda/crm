@@ -165,8 +165,8 @@ export function readConversation(actor: string, workspace: string, id: string, b
         }>(
           `select c.id,c.contact_id,c.channel,c.assignee,m.name assignee_name,c.team_id,t.name team_name,h.kind,
              ${canSend} live,
-             case when h.kind=any($2::text[]) then (select max(i.created_at) from messages i
-               where i.conversation_id=c.id and i.direction='incoming')+make_interval(hours=>${replyWindowHours}) end window_until
+             case when h.kind=any($2::text[]) then coalesce((select max(i.created_at) from messages i
+               where i.conversation_id=c.id and i.direction='incoming'),to_timestamp(0))+make_interval(hours=>${replyWindowHours}) end window_until
            from conversations c
            left join memberships m on (m.workspace_id,m.user_id)=(c.workspace_id,c.assignee)
            left join teams t on (t.workspace_id,t.id)=(c.workspace_id,c.team_id)

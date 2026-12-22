@@ -6,7 +6,7 @@ export type Fault = 'refuse' | 'lose-answer' | 'reject';
 type Person = { id: number; name?: string; phone_number?: string; email?: string };
 
 /** Follows the create and list behaviour of the pinned Chatwoot v4.21.0 source, including what it does not deduplicate. */
-export async function fakeChatwoot(platformToken: string) {
+export async function fakeChatwoot(platformToken: string, port = 0) {
   const accounts: Row[] = [];
   const users: Row[] = [];
   const items: Record<'teams' | 'inboxes' | 'webhooks', Row[]> = { teams: [], inboxes: [], webhooks: [] };
@@ -15,6 +15,7 @@ export async function fakeChatwoot(platformToken: string) {
   let nextId = 100 + Math.floor(Math.random() * 1e9);
   let fault: { at: number; kind: Fault } | undefined;
   let sendFault: Fault | undefined;
+  let deaf = false;
   const conversations: Row[] = [];
   const messages: Row[] = [];
   const relayed: { url: string; body: any }[] = [];
@@ -71,6 +72,7 @@ export async function fakeChatwoot(platformToken: string) {
     const url = new URL(path, 'http://local');
     const list = /\/conversations$/.exec(url.pathname);
     if (list) {
+      if (deaf) return [503, {}];
       const since = Date.now() - Number(url.searchParams.get('updated_within')) * 1000;
       const mine = conversations.filter((chat) => chat.account_id === account && chat.updated_at >= since);
       return [
@@ -212,7 +214,8 @@ export async function fakeChatwoot(platformToken: string) {
     const input = await body(request);
     requests.push({ call: `${request.method} ${request.url}`, token });
     const failing = fault?.at === requests.length ? fault.kind : undefined;
-    const sending = request.method === 'POST' && /\/messages$/.test(request.url!) ? sendFault : undefined;
+    const sending =
+      request.method === 'POST' && /\/messages(\/\d+\/retry)?$/.test(request.url!) ? sendFault : undefined;
     if (sending) sendFault = undefined;
     if (sending === 'refuse') return void response.writeHead(503).end();
     if (sending === 'reject') return void response.writeHead(422).end();
@@ -221,7 +224,7 @@ export async function fakeChatwoot(platformToken: string) {
     if (failing || sending) return void response.destroy();
     response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(result));
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
@@ -269,6 +272,8 @@ export async function fakeChatwoot(platformToken: string) {
       };
     },
     failNextSend: (kind: Fault) => void (sendFault = kind),
+    /** Refuses to list changed conversations, so nothing is recovered behind a test's back. */
+    stopListing: (stopped: boolean) => void (deaf = stopped),
     failAt(at: number, kind: Fault) {
       requests.length = 0;
       fault = { at, kind };

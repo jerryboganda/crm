@@ -1,6 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 export function proxy(request: NextRequest) {
+  // The API returns data and people's files, never a page of ours, so nothing in an answer may run.
+  if (request.nextUrl.pathname.startsWith('/api/')) {
+    const response = NextResponse.next();
+    response.headers.set('content-security-policy', "default-src 'none'; frame-ancestors 'none'; sandbox");
+    return response;
+  }
   const nonce = crypto.randomUUID().replaceAll('-', '');
   const development = process.env.NODE_ENV === 'development';
   const policy = [

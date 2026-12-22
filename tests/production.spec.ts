@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'node:net';
 import { expect, test } from '@playwright/test';
+import { asOwner } from './people';
 
 const local = process.env.CRM_TEST_ORIGIN!;
 const publicOrigin = 'https://crm.example.test';
@@ -125,6 +126,40 @@ test('1.09 · production verifies email, secures the session and limits password
   expect(simulated.status).toBe(404);
   const foreign = await post('/api/workspace', create, { ...signed, origin: 'https://evil.example' });
   expect(foreign.status).toBe(403);
+
+  // Live updates have to arrive as they happen, so nothing may hold the stream back to compress or buffer it.
+  const workspace = crypto.randomUUID();
+  await asOwner("insert into workspaces (id,name,locale,currency) values ($1,'Live','en','GBP')", [
+    workspace,
+  ]);
+  await asOwner(
+    `insert into memberships (workspace_id,user_id,role,name)
+     select $1,id,'agent',name from "user" where email=$2`,
+    [workspace, email],
+  );
+  const live = await fetch(`${local}/api/live?workspace=${workspace}`, {
+    headers: { cookie: signed.cookie, 'accept-encoding': 'gzip' },
+    signal: AbortSignal.timeout(20_000),
+  });
+  expect(live.status).toBe(200);
+  expect(live.headers.get('content-type')).toContain('text/event-stream');
+  const reader = live.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let stream = '';
+  const until = async (wanted: string) => {
+    while (!stream.includes(wanted)) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error(`The stream ended before ${wanted}`);
+      stream += value;
+    }
+  };
+  await until('event: ready');
+  await asOwner('update memberships set revoked_at=now() where workspace_id=$1', [workspace]);
+  await until('"lists":true');
+  while (!(await reader.read()).done);
+  const after = await fetch(`${local}/api/live?workspace=${workspace}`, {
+    headers: { cookie: signed.cookie },
+  });
+  expect(after.status).toBe(403);
 
   const guesses = [];
   for (let attempt = 0; attempt < 5; attempt++)

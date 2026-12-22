@@ -1,0 +1,132 @@
+'use client';
+
+import type { ConversationRecord, Delivery } from '../../src/records';
+import type { en } from '../language';
+import { SentFile } from './files';
+import { fill, usePreferences, useText } from './preferences';
+import { useFormats, useWorkspace } from './session';
+import { useReadOnly } from './support';
+
+export type Message = ConversationRecord['messages'][number];
+
+const stateLabels: Record<Delivery, keyof typeof en> = {
+  queued: 'queuedState',
+  sending: 'queuedState',
+  sent: 'sentState',
+  delivered: 'deliveredState',
+  read: 'readState',
+  failed: 'failedState',
+  unsure: 'unsureState',
+};
+const reached: Partial<Record<Delivery, number>> = { sent: 1, delivered: 2, read: 3 };
+
+const reasons: Record<string, keyof typeof en> = {
+  channelOff: 'channelOff',
+  windowClosed: 'windowClosed',
+  'refused:131026': 'refusedPerson',
+  'refused:131051': 'refusedFile',
+  'refused:131053': 'refusedFile',
+  'refused:130429': 'refusedBusy',
+  'refused:131056': 'refusedBusy',
+};
+
+export function MessageContent({ message, record }: { message: Message; record: ConversationRecord }) {
+  const t = useText();
+  const { locale } = usePreferences();
+  const { active } = useWorkspace();
+  const { date } = useFormats(active.time_zone);
+  const { direction, state } = message;
+  const origin = message.automated
+    ? t.automaticReply
+    : direction === 'incoming'
+      ? null
+      : (message.author ??
+        (message.sent_from === 'phone' ? t.fromPhone : message.sent_from && t.fromElsewhere));
+  const names = new Intl.ListFormat(locale, { type: 'conjunction' }).format(message.mentions);
+  return (
+    <>
+      {direction === 'note' && (
+        <strong className="meta">
+          {t.note}
+          {message.mentions.length > 0 && ` · ${fill(t.mentioned, { names })}`}
+        </strong>
+      )}
+      {message.text && <p dir="auto">{message.text}</p>}
+      {message.files.map((file) => (
+        <SentFile file={file} key={file.id} />
+      ))}
+      <span className="meta">
+        <time dateTime={message.created_at}>{date(message.created_at)}</time>
+        {origin && (
+          <>
+            {' · '}
+            <bdi>{origin}</bdi>
+          </>
+        )}
+        {message.imported && ` · ${t.pastMessage}`}
+        {direction === 'outgoing' && !state && !record.conversation.kind && ` · ${t.sentDemo}`}
+        {state && state !== 'failed' && state !== 'unsure' && (
+          <span className="delivery" data-reached={reached[state] ?? 0}>
+            <span className="delivery-line" aria-hidden="true" />
+            {t[stateLabels[state]]}
+          </span>
+        )}
+      </span>
+      {(state === 'failed' || state === 'unsure') && <Undelivered message={message} record={record} />}
+    </>
+  );
+}
+
+/** Says why a reply did not get through and offers only the steps that can still help. */
+function Undelivered({ message, record }: { message: Message; record: ConversationRecord }) {
+  const t = useText();
+  const { busy, run, write, ask } = useWorkspace();
+  const readOnly = useReadOnly();
+  const unsure = message.state === 'unsure';
+  const { live, window_until: until } = record.conversation;
+  const open = live && (!until || Date.parse(until) > Date.now());
+  const code = /^refused:(\d+)$/.exec(message.failure ?? '')?.[1];
+  const known = reasons[message.failure ?? ''];
+  const step = (name: 'check' | 'arrived' | 'resend') =>
+    void run(() => write({ action: 'delivery', message: message.id, step: name }));
+  return (
+    <div className="undelivered stack tight">
+      <p>
+        <strong>{t[stateLabels[message.state!]]}</strong>
+        <br />
+        {unsure ? t.unsureHelp : known ? t[known] : code ? fill(t.refusedCode, { code }) : t.refusedPlain}
+      </p>
+      {!readOnly && !message.imported && (
+        <div className="row">
+          {unsure && (
+            <>
+              <button className="quiet" disabled={busy} onClick={() => step('check')}>
+                {t.lookAgain}
+              </button>
+              <button className="quiet" disabled={busy} onClick={() => step('arrived')}>
+                {t.itArrived}
+              </button>
+            </>
+          )}
+          {open && (
+            <button
+              className="quiet"
+              disabled={busy}
+              onClick={() =>
+                unsure
+                  ? void ask({ title: t.sendAgain, detail: t.sendAgainConfirm, confirm: t.sendAgain }).then(
+                      (agreed) => {
+                        if (agreed) step('resend');
+                      },
+                    )
+                  : step('resend')
+              }
+            >
+              {t.sendAgain}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

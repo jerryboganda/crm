@@ -233,7 +233,7 @@ export async function resolveDelivery(
   if (!message) throw new ClientError(404, 'missing', { subject: id });
   await requireConversation(tx, message.conversation_id);
   if (step === 'resend' ? !['failed', 'unsure'].includes(message.state ?? '') : message.state !== 'unsure')
-    throw new ClientError(409, 'closed');
+    throw new ClientError(409, 'alreadySettled');
   if (step === 'check') await enqueue(tx, workspace, 'message.check', id);
   else if (step === 'arrived') await tx.query("update messages set state='sent' where id=$1", [id]);
   else {

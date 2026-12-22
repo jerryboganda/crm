@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { fakeChatwoot, type Fault } from './fake-chatwoot';
-import { person } from './people';
+import { person, takesTurns } from './people';
 import { productionProblems } from '../src/config';
 import { scoped } from '../src/db';
 import { credentialsFor, integrations } from '../src/integrations';
 import { runJobs } from '../src/jobs';
 import { provisionChatwoot } from '../src/provisioning';
 import { actWorkspace, readWorkspace } from '../src/workspace';
+
+takesTurns(test);
 
 const platformToken = 'platform-token-that-no-client-may-see';
 let chatwoot: Awaited<ReturnType<typeof fakeChatwoot>>;

@@ -104,7 +104,10 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
                   <span className="detail">
                     <span dir="auto">{row.detail}</span>
                   </span>
-                  <time dateTime={row.at}>{date(row.at)}</time>
+                  <span className="when">
+                    <time dateTime={row.at}>{date(row.at)}</time>
+                    {!row.assignee && <strong className="unowned">{t.sharedQueue}</strong>}
+                  </span>
                 </Link>
               </m.li>
             );
@@ -148,7 +151,7 @@ function Narrow({ filters, onChange }: { filters: Filters; onChange: (filters: F
   const [busy, setBusy] = useState(false);
   const channelName = useChannelName();
   const readOnly = useReadOnly();
-  const { staff, products, channels } = snapshot;
+  const { colleagues: people, viewer, products, channels } = snapshot;
   const count = Object.keys(filters).length;
   const view = views?.find(({ id }) => id === chosen);
 
@@ -217,18 +220,19 @@ function Narrow({ filters, onChange }: { filters: Filters; onChange: (filters: F
             </select>
           </label>
         )}
-        {staff.length > 1 && (
+        {people.length > 1 && (
           <label>
             {t.handledBy}
             <select value={filters.owner ?? ''} onChange={(event) => pick('owner', event.target.value)}>
               <option value="">{t.anyone}</option>
-              {staff
-                .filter(({ role }) => role !== 'finance')
-                .map((person) => (
+              <option value="none">{t.sharedQueue}</option>
+              {(active.role === 'agent' ? people.filter(({ user_id }) => user_id === viewer) : people).map(
+                (person) => (
                   <option key={person.user_id} value={person.user_id}>
                     {person.name}
                   </option>
-                ))}
+                ),
+              )}
             </select>
           </label>
         )}

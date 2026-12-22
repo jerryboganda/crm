@@ -1,0 +1,119 @@
+'use client';
+
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { ChannelKind } from '../../src/channels';
+import { fill, useText } from './preferences';
+import { useWorkspace } from './session';
+
+const formats = [
+  { type: 'audio/mp4;codecs=mp4a.40.2', ending: 'm4a' },
+  { type: 'audio/ogg;codecs=opus', ending: 'ogg' },
+  { type: 'audio/webm;codecs=opus', ending: 'weba' },
+];
+const longest = 5 * 60;
+
+/** WhatsApp plays AAC and Ogg but refuses WebM, so a browser that records only WebM offers no recorder there. */
+const formatFor = (kind: ChannelKind | null) =>
+  typeof MediaRecorder === 'undefined'
+    ? undefined
+    : formats.find(
+        ({ type, ending }) =>
+          MediaRecorder.isTypeSupported(type) && !(kind === 'whatsapp' && ending === 'weba'),
+      );
+const never = () => () => {};
+
+export function Recorder({
+  kind,
+  onDone,
+}: {
+  kind: ChannelKind | null;
+  onDone: (sound: Blob, name: string) => void;
+}) {
+  const t = useText();
+  const { busy, notify } = useWorkspace();
+  const able = useSyncExternalStore(
+    never,
+    () => !!formatFor(kind),
+    () => false,
+  );
+  const [seconds, setSeconds] = useState<number>();
+  const session = useRef<{ stop: (keep: boolean) => void }>(undefined);
+  const level = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => () => session.current?.stop(false), []);
+  if (!able) return null;
+
+  async function start() {
+    const format = formatFor(kind)!;
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      const missing = error instanceof DOMException && error.name === 'NotFoundError';
+      return notify(missing ? 'microphoneMissing' : 'microphoneBlocked');
+    }
+    const recorder = new MediaRecorder(stream, { mimeType: format.type });
+    const parts: Blob[] = [];
+    let kept = false;
+    let frame = 0;
+    const began = Date.now();
+    const sound = new AudioContext();
+    const meter = sound.createAnalyser();
+    meter.fftSize = 512;
+    sound.createMediaStreamSource(stream).connect(meter);
+    const wave = new Uint8Array(meter.fftSize);
+    const draw = () => {
+      meter.getByteTimeDomainData(wave);
+      const loudest = wave.reduce((most, value) => Math.max(most, Math.abs(value - 128)), 0) / 128;
+      if (level.current) level.current.style.transform = `scaleX(${Math.min(1, loudest * 1.6)})`;
+      frame = requestAnimationFrame(draw);
+    };
+    const clock = window.setInterval(() => {
+      const passed = Math.floor((Date.now() - began) / 1000);
+      setSeconds(passed);
+      if (passed >= longest) session.current?.stop(true);
+    }, 250);
+    recorder.ondataavailable = ({ data }) => parts.push(data);
+    recorder.onstop = () => {
+      window.clearInterval(clock);
+      cancelAnimationFrame(frame);
+      stream.getTracks().forEach((track) => track.stop());
+      void sound.close();
+      session.current = undefined;
+      setSeconds(undefined);
+      if (kept && parts.length)
+        onDone(new Blob(parts, { type: format.type.split(';')[0] }), `voice-note.${format.ending}`);
+    };
+    session.current = {
+      stop(keep) {
+        kept = keep;
+        if (recorder.state !== 'inactive') recorder.stop();
+      },
+    };
+    setSeconds(0);
+    recorder.start();
+    draw();
+  }
+
+  if (seconds === undefined)
+    return (
+      <button type="button" className="quiet" disabled={busy} onClick={() => void start()}>
+        {t.recordVoice}
+      </button>
+    );
+  const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  return (
+    <div className="recorder" role="group" aria-label={t.recordVoice}>
+      <span className="small">{fill(t.recording, { time: `\u2066${time}\u2069` })}</span>
+      <span className="level" role="img" aria-label={t.recordingLevel}>
+        <span ref={level} />
+      </span>
+      <button type="button" className="primary" onClick={() => session.current?.stop(true)}>
+        {t.stopRecording}
+      </button>
+      <button type="button" className="text" onClick={() => session.current?.stop(false)}>
+        {t.discardRecording}
+      </button>
+    </div>
+  );
+}

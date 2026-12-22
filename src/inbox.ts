@@ -165,7 +165,8 @@ export function listInbox(actor: string, workspace: string, filters: z.infer<typ
         (select i.value from conversations c join contact_identities i
           on (i.workspace_id,i.contact_id)=(c.workspace_id,c.contact_id)
           where c.id=page.conversation and i.kind='phone' order by i.created_at,i.id limit 1) phone,
-        coalesce(detail,(select left(m.text,160) from messages m where m.conversation_id=page.conversation
+        coalesce(detail,(select case when m.text='' then (select f.name from attachments f where f.message_id=m.id
+            order by f.created_at,f.id limit 1) else left(m.text,160) end from messages m where m.conversation_id=page.conversation
           and m.direction<>'note' order by m.created_at desc,m.arrival desc limit 1)) detail,
         to_char(at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,waiting_since "waitingSince"
       from page order by page.at ${direction},key ${direction}`,

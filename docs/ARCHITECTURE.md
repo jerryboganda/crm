@@ -8,10 +8,13 @@ flowchart LR
   Scope --> DB[(PostgreSQL or embedded PGlite)]
   Worker[Background worker] --> Jobs[Due job IDs]
   Jobs --> Scope
-  App --> Local[Local inbox fixture]
+  App --> Local[Demo inbox]
+  CW -- signed webhook --> App
+  Worker -- outbox --> CW[Chatwoot Community]
+  DB -- names of changed records --> Live[Open screens]
   Sandbox[Signed sandbox merchant event] --> Verify[Verify timestamp and signature]
   Verify --> Scope
-  Smoke[Local integration harness] --> CW[Chatwoot Community API]
+  Smoke[Local integration harness] --> CW
 ```
 
 The browser sends a requested workspace ID. The server checks and locks active membership using the authenticated user before reading protected data. PostgreSQL row-level security and composite foreign keys constrain tenant tables. The embedded fixture uses one migration and authentication connection and `SET LOCAL ROLE crm_runtime` for product transactions. The [standard PostgreSQL mode](POSTGRES.md) uses two separately authenticated non-owner pools and verifies their privileges at startup. A separate process applies schema migrations with an administrative connection. Both modes set and clear tenant context at transaction boundaries.
@@ -27,7 +30,7 @@ The browser sends a requested workspace ID. The server checks and locks active m
 
 ## Business state
 
-Chatwoot will own message history and transport. Until the live mapping is verified, the local message sink holds synthetic incoming, outgoing and private messages. A reply compares the last known message ID with the current conversation before saving. The request ID prevents duplicate inserts for replayed requests. A checked quote snapshots the catalogue price and currency. An opaque checkout reference points to the quote. Recording the first sent checkout freezes the opportunity’s sales owner. Editing a catalogue row leaves existing quotes intact.
+Chatwoot owns message transport. Each workspace also has a demo inbox that sends nothing. A reply compares the last known message ID with the current conversation before saving. The request ID prevents duplicate inserts for replayed requests. A checked quote snapshots the catalogue price and currency. An opaque checkout reference points to the quote. Recording the first sent checkout freezes the opportunity’s sales owner. Editing a catalogue row leaves existing quotes intact.
 
 The merchant owns the commerce events. The fixture contract requires `x-event-time` (Unix seconds within five minutes) and `x-event-signature` (hex HMAC-SHA256 of `time.raw_body`). The isolated test harness derives its workspace key from the local fixture secret. A real merchant must use its published signature or another documented verification path before mapping events into this contract. Example synthetic body follows.
 
@@ -36,6 +39,26 @@ The merchant owns the commerce events. The fixture contract requires `x-event-ti
 ```
 
 The receiver persists a scoped event and updates the order in the same transaction. It serializes settlement decisions within each workspace and takes order locks in the same order as replies. It matches the sent quote amount, currency and expiry. An event with the wrong amount or unmapped reference is retained for review. A mismatched signature fails before writes. Payment credits a settled order once and cancels scheduled tasks on its opportunity. Fulfilment is a separate event. Refunds are append-only by merchant refund reference and cannot exceed receipts. Pending refund or fulfilment can apply after a preceding settlement arrives. Checkout events leave settled state intact. Subscription billing remains open.
+
+## Messages
+
+Chatwoot is the only sender. No other part of the product can write to a customer.
+
+1. Chatwoot signs each event. The receiver checks the signature, account and channel, and stores the message once, whatever number of times it is delivered.
+2. A reply is written with a job in one transaction. The worker sends it with a marker, and looks for that marker before it tries again. A lost answer therefore never sends twice by itself.
+3. When the marker cannot be found and the reply may have left, the reply is shown as not confirmed. A person decides to look again, mark it as arrived or send it again.
+4. Chatwoot sends each webhook once. Every minute the worker also reads the conversations that changed since its last complete read, which recovers anything missed while this app was down.
+5. States only move forward: sent, delivered, read. A refusal carries the provider's reason.
+
+New conversations go by presence, then team, language and open work. With nobody there, the conversation stays in the shared queue and supervisors get an alert. The out-of-hours answer goes once in each closed period and does not count as a reply. WhatsApp refuses a free reply 24 hours after the customer last wrote, and so does this app.
+
+Files from customers are copied into private storage by the worker, by type and size, from the message server's address only.
+
+## Live updates
+
+Triggers announce the names of changed records with `NOTIFY`. Each open screen holds one stream at `/api/live`, and each change passes through that person's own access rules before its ID is sent. The screen then loads the record as usual. Losing access ends the stream at once. If the stream is down, the screen asks every 15 seconds.
+
+A proxy in front of the app must not buffer `/api/live`. The response says so with `X-Accel-Buffering: no`.
 
 ## Background jobs
 

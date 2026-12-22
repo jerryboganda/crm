@@ -44,10 +44,10 @@ export async function listAttachments(actor: string, workspace: string, conversa
     async (tx) => {
       await access(tx, actor, workspace, conversation);
       return (
-        await tx.query<Attachment>(
-          `select ${fields} from attachments where workspace_id=$1
+        await tx.query<Attachment & { sendable: boolean }>(
+          `select ${fields},message_id is null and uploaded_by=$3 sendable from attachments where workspace_id=$1
       and conversation_id=$2 and ready_at is not null order by created_at desc,id desc limit 100`,
-          [workspace, conversation],
+          [workspace, conversation, actor],
         )
       ).rows;
     },
@@ -185,7 +185,6 @@ export async function viewAttachment(actor: string, workspace: string, id: strin
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'private, max-age=300',
     'Content-Disposition': 'inline',
-    'Content-Security-Policy': "default-src 'none'; sandbox",
     'Content-Type': meta.media_type,
     'Cross-Origin-Resource-Policy': 'same-origin',
     'X-Content-Type-Options': 'nosniff',

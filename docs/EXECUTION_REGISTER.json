@@ -1,8 +1,8 @@
 {
   "acceptanceCount": 80,
   "counts": {
-    "IMPLEMENTED BUT NOT VERIFIED": 16,
-    "PENDING AUTONOMOUS EXECUTION": 55,
+    "IMPLEMENTED BUT NOT VERIFIED": 24,
+    "PENDING AUTONOMOUS EXECUTION": 47,
     "BLOCKED BY ACCESS OR PERMISSION": 6,
     "BLOCKED BY USER DECISION": 2,
     "BLOCKED BY EXTERNAL DEPENDENCY": 1
@@ -172,8 +172,8 @@
       ],
       "dependencies": [],
       "responsible": "Engineering and workspace administrators",
-      "blocker": "Screens, search, files, reports, exports, payment events and jobs stay apart. Live events, AI context and single-workspace restore arrive in later milestones and join the same test.",
-      "next": "Screens, search, files, reports, exports, payment events and jobs stay apart. Live events, AI context and single-workspace restore arrive in later milestones and join the same test.",
+      "blocker": "Screens, search, files, reports, exports, payment events, jobs and live events stay apart. AI context and single-workspace restore arrive in later milestones and join the same test.",
+      "next": "Screens, search, files, reports, exports, payment events, jobs and live events stay apart. AI context and single-workspace restore arrive in later milestones and join the same test.",
       "subcases": [
         "S1.06/01"
       ]
@@ -185,19 +185,23 @@
       "priority": "Critical",
       "component": "Workspace, access, setup",
       "description": "[ ] S1.07 · Channel ownership (Build) — Link separate test numbers and accounts. Reject conflicting ownership, route incoming events correctly and revoke one token without affecting the other.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
+        "PROVIDERS.md",
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "chatwoot.spec.ts"
+        "channels.spec.ts",
+        "messaging.spec.ts",
+        "chatwoot.spec.ts",
+        "live-screens.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and workspace administrators",
-      "blocker": "Local signed callbacks enforce workspace, account and inbox bindings. Live channel ownership and revocation need provider verification.",
-      "next": "Local signed callbacks enforce workspace, account and inbox bindings. Live channel ownership and revocation need provider verification.",
+      "blocker": "Proved against a stand-in message server. Needs two separate real test numbers and independent review.",
+      "next": "Proved against a stand-in message server. Needs two separate real test numbers and independent review.",
       "subcases": [
         "S1.07/01",
         "S1.07/02"
@@ -412,10 +416,16 @@
       "component": "Billing and operations",
       "description": "[ ] S2.06 · Optional WhatsApp history (Adapt) — Test authorised import and refusal. De-duplicate history and live events. Imported records cannot cause sends, missed-reply alerts or new sales.",
       "status": "BLOCKED BY ACCESS OR PERMISSION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "PROVIDERS.md",
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "channels.spec.ts",
+        "live-screens.spec.ts"
+      ],
       "dependencies": [
         "Owner-approved WhatsApp history and an eligible Meta test number"
       ],
@@ -529,8 +539,8 @@
       "priority": "Critical",
       "component": "Integration and baseline",
       "description": "[ ] 0.01 · Open-source baseline (Reuse) — Start a pinned Community build without Enterprise code. Record versions, licences, notices and the update procedure.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "sandbox",
       "files": [
         "REUSE.md",
@@ -543,8 +553,8 @@
       ],
       "dependencies": [],
       "responsible": "Engineering and provider administrators",
-      "blocker": "The isolated pinned Community instance passed the synthetic API inbox round trip. Signed callback reachability, provider delivery, and branded timeline reconciliation remain open.",
-      "next": "The isolated pinned Community instance passed the synthetic API inbox round trip. Signed callback reachability, provider delivery, and branded timeline reconciliation remain open.",
+      "blocker": "The pinned Community build passed the sandbox round trip. The update procedure is written and not rehearsed. Needs independent review.",
+      "next": "The pinned Community build passed the sandbox round trip. The update procedure is written and not rehearsed. Needs independent review.",
       "subcases": [
         "0.01/01",
         "0.01/02"
@@ -558,10 +568,16 @@
       "component": "Integration and baseline",
       "description": "[ ] 0.02 · Channel approvals (Verify) — List the owner, permissions, approval state and test account for every channel. Keep unavailable channels open.",
       "status": "BLOCKED BY ACCESS OR PERMISSION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "PROVIDERS.md",
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "channels.spec.ts",
+        "live-screens.spec.ts"
+      ],
       "dependencies": [
         "Provider test credentials and channel ownership"
       ],
@@ -581,10 +597,16 @@
       "component": "Integration and baseline",
       "description": "[ ] 0.03 · Same WhatsApp number (Verify) — Check the real number’s eligibility without disconnecting it. Pilot on an eligible test number and verify replies and phone echoes both ways.",
       "status": "BLOCKED BY ACCESS OR PERMISSION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "PROVIDERS.md",
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "messaging.spec.ts",
+        "live-screens.spec.ts"
+      ],
       "dependencies": [
         "Eligible Meta test number and WhatsApp Business Account authorisation"
       ],
@@ -604,10 +626,15 @@
       "component": "Integration and baseline",
       "description": "[ ] 0.04 · Groups and old messages (Verify) — Document what remains on the phone. Demonstrate any authorised archive separately. Never mark group or old-chat sync as working without evidence.",
       "status": "BLOCKED BY ACCESS OR PERMISSION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "PROVIDERS.md",
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "channels.spec.ts"
+      ],
       "dependencies": [
         "Authorised WhatsApp history scope and opted-in test number"
       ],
@@ -627,21 +654,22 @@
       "priority": "Critical",
       "component": "Integration and baseline",
       "description": "[ ] 0.05 · Voice and files (Verify) — Receive, play and send supported audio, photos and documents. Show a useful retry or file-type message on failure.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "ATTACHMENTS.md",
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
+        "messaging.spec.ts",
         "attachments.spec.ts",
-        "browser.spec.ts"
+        "live-screens.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and provider administrators",
-      "blocker": "Private workspace upload and download for PNG, JPEG and PDF pass. Voice playback and real Chatwoot inbound/outbound media remain open.",
-      "next": "Private workspace upload and download for PNG, JPEG and PDF pass. Voice playback and real Chatwoot inbound/outbound media remain open.",
+      "blocker": "Needs files in both directions on a real channel and independent review.",
+      "next": "Needs files in both directions on a real channel and independent review.",
       "subcases": [
         "0.05/01",
         "0.05/02"
@@ -778,10 +806,15 @@
       "component": "Inbox and customers",
       "description": "[ ] 1.01 · WhatsApp team inbox (Reuse) — Two named staff see the correct shared queue via the official Cloud API. Replayed inbound events produce a single message.",
       "status": "BLOCKED BY ACCESS OR PERMISSION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "messaging.spec.ts",
+        "live-screens.spec.ts"
+      ],
       "dependencies": [
         "Approved dedicated production-like channel assets"
       ],
@@ -801,10 +834,17 @@
       "component": "Inbox and customers",
       "description": "[ ] 1.02 · Other sales channels (Reuse) — Receive and answer one real test thread each on Instagram, Messenger, website chat, email and Telegram. Keep the original channel visible.",
       "status": "BLOCKED BY ACCESS OR PERMISSION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "PROVIDERS.md",
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "channels.spec.ts",
+        "messaging.spec.ts",
+        "live-screens.spec.ts"
+      ],
       "dependencies": [
         "Approved Instagram, Messenger, web chat, email and Telegram test assets"
       ],
@@ -823,15 +863,20 @@
       "priority": "High",
       "component": "Inbox and customers",
       "description": "[ ] 1.03 · Assignment and workload (Adapt) — Assign by availability, language, team and open workload. With everyone away, place the chat in a visible queue and alert a supervisor.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "messaging.spec.ts",
+        "live-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and channel operations",
-      "blocker": "",
-      "next": "Implement the remaining inbox behavior and verify it with the relevant workspace roles and channel.",
+      "blocker": "Awaiting independent review.",
+      "next": "Awaiting independent review.",
       "subcases": [
         "1.03/01",
         "1.03/02"
@@ -844,19 +889,21 @@
       "priority": "High",
       "component": "Inbox and customers",
       "description": "[ ] 1.04 · Handover and notes (Reuse) — Transfer ownership with a private note and mention. The new owner sees context, the customer sees neither internal item.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
+        "messaging.spec.ts",
+        "live-screens.spec.ts",
         "sale.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and channel operations",
-      "blocker": "Assignment and private notes are available as separate fixture actions. Mentions and live note delivery still need evidence.",
-      "next": "Assignment and private notes are available as separate fixture actions. Mentions and live note delivery still need evidence.",
+      "blocker": "Awaiting independent review and a real customer view.",
+      "next": "Awaiting independent review and a real customer view.",
       "subcases": [
         "1.04/01",
         "1.04/02"
@@ -869,20 +916,21 @@
       "priority": "High",
       "component": "Inbox and customers",
       "description": "[ ] 1.05 · Safe simultaneous replies (Adapt) — Show who is replying. When a phone or staff reply arrives, warn the second sender and retain the unsent draft.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
+        "messaging.spec.ts",
         "reply-collision.spec.ts",
-        "browser.spec.ts"
+        "live-screens.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and channel operations",
-      "blocker": "Staff reply collisions retain the draft and require a fresh review. Live typing presence and provider-origin phone replies remain open.",
-      "next": "Staff reply collisions retain the draft and require a fresh review. Live typing presence and provider-origin phone replies remain open.",
+      "blocker": "Needs a reply from a real phone and independent review.",
+      "next": "Needs a reply from a real phone and independent review.",
       "subcases": [
         "1.05/01",
         "1.05/02"
@@ -947,21 +995,21 @@
       "priority": "High",
       "component": "Inbox and customers",
       "description": "[ ] 1.08 · Fast replies and hours (Reuse) — Insert an approved Arabic or English saved reply, attach a file, and trigger an out-of-hours acknowledgement without counting it as human.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
+        "messaging.spec.ts",
         "saved-replies.spec.ts",
-        "attachments.spec.ts",
-        "browser.spec.ts"
+        "live-screens.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and channel operations",
-      "blocker": "An owner can approve or archive English and Arabic snippets, and staff can insert them into a draft and attach a private file. Channel acknowledgement, working hours and provider template approval remain open.",
-      "next": "An owner can approve or archive English and Arabic snippets, and staff can insert them into a draft and attach a private file. Channel acknowledgement, working hours and provider template approval remain open.",
+      "blocker": "Needs a real channel and independent review.",
+      "next": "Needs a real channel and independent review.",
       "subcases": [
         "1.08/01"
       ]
@@ -1440,19 +1488,20 @@
       "priority": "High",
       "component": "Tasks and automation",
       "description": "[ ] 3.08 · Delivery failures (Adapt) — Display sent, delivered, read where supported, and failed. Avoid repeat sends on uncertain delivery. Offer a safe manual resolution.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "chatwoot.spec.ts"
+        "messaging.spec.ts",
+        "live-screens.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and pilot owners",
-      "blocker": "Local receipt intake verifies authenticated status and replay deduplication. Customer-facing status, channel failures and safe delivery recovery need live evidence.",
-      "next": "Local receipt intake verifies authenticated status and replay deduplication. Customer-facing status, channel failures and safe delivery recovery need live evidence.",
+      "blocker": "Needs delivery reports from real channels and independent review.",
+      "next": "Needs delivery reports from real channels and independent review.",
       "subcases": [
         "3.08/01",
         "3.08/02",
@@ -1916,14 +1965,18 @@
       "component": "Reporting and release",
       "description": "[ ] 5.09 · Operational readiness (Build) — Test a dropped webhook, provider outage, backlog alert, restore and rollback. Verify no lost messages, duplicate sales or duplicate reminders.",
       "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "messaging.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering, operations and independent QA",
-      "blocker": "",
-      "next": "Complete the report or release evidence and check the result against its source.",
+      "blocker": "Missed webhooks are recovered and lost answers never send twice. Outage, backup and rollback exercises belong to the deployed service.",
+      "next": "Missed webhooks are recovered and lost answers never send twice. Outage, backup and rollback exercises belong to the deployed service.",
       "subcases": [
         "5.09/01",
         "5.09/02"

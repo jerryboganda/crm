@@ -51,7 +51,7 @@ test('S1.06 · private conversation attachments survive storage round trips and 
   const route = `/api/attachments/${meta.id}`;
   const fileList = `/api/attachments?conversation=${first.conversation}`;
   const listed = await owner.api.get(fileList, { headers: first.headers });
-  expect(await listed.json()).toEqual([meta]);
+  expect(await listed.json()).toEqual([{ ...meta, sendable: true }]);
   expect((await stranger.api.get(fileList, { headers: second.headers })).status()).toBe(404);
   expect(
     (await stranger.api.post(route, { headers: second.headers, data: { action: 'grant' } })).status(),

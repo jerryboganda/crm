@@ -1,5 +1,25 @@
 # Local verification
 
+## Milestone 4, 2026-12-23, build `0.1.0-messaging`
+
+Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only. The message server and Meta were stand-ins that follow the pinned Chatwoot source and Meta's public documents.
+
+| Command | Result |
+| --- | --- |
+| `npm test` | 97 passed, 3 skipped because they need PostgreSQL |
+| `npm run test:postgres` | 100 passed. Migrations ran twice on a fresh database |
+| `npm run test:verified-auth` | 2 passed on the embedded database |
+| `npm run test:production` | Production build compiled, 2 passed |
+| `npm run types`, `npm run format` | Passed |
+
+- `messaging.spec.ts`: a repeated webhook makes one message. A reply is sent once even when the answer is lost, and its state never moves backwards. The same refusal twice is seen twice. Missed webhooks are recovered through the scheduler. New chats go by presence, team, language and load, and wait visibly when everyone is away. A phone reply appears once without a staff name. A hand-over note and mention never reach the customer. The out-of-hours answer goes once and is not a human reply.
+- `channels.spec.ts`: a number held by one business is refused to another, and removing one connection leaves the rest working. A past-chat import stores each message once and starts no alert, reply, assignment or report figure. A refusal by the owner is shown.
+- `live-screens.spec.ts`: two people work one live conversation in English and Arabic, with files, a voice note, delivery states, a refusal, an unconfirmed reply, a hand-over, a stale draft and a closed reply window. [Delivery Gate](../../anti-slop/gate-m4-2026-12-23.md)
+- `isolation.spec.ts`: a change in one business reaches no open screen of another. A person who works at both hears only the business they have open.
+- `production.spec.ts`: live updates arrive through the production build without being held back, and stop when access ends.
+
+Not covered: a deployed server, a live Chatwoot account, any real channel, a real phone, a real past-chat import, browsers other than Chromium, and people using screen readers.
+
 ## Milestone 3, 2026-12-23, build `0.1.0-workspaces`
 
 Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only.

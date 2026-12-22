@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { person } from './people';
+import { person, takesTurns } from './people';
 import { scoped } from '../src/db';
 import { enqueue, PermanentFailure, runJobs, type Job } from '../src/jobs';
+
+takesTurns(test);
 
 async function workspace() {
   const id = crypto.randomUUID();

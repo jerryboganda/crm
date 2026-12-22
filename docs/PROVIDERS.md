@@ -22,7 +22,44 @@ The Windows workstation has neither Docker nor a working WSL installation. On th
    ```
 
 4. Verify the harness creates two separate accounts, creates an API inbox, posts an enquiry, sends a reply and a private note, reads the resulting message state and gets a denial when the other account’s token tries to read it. The harness leaves only synthetic records on the disposable instance. If a write times out, inspect the instance before retrying. The script has no automatic POST retry.
-5. The application receives Chatwoot events at `POST /api/webhooks/chatwoot/<workspace>`. With `CRM_CHATWOOT_URL` and `CRM_CHATWOOT_PLATFORM_TOKEN` set, the worker creates the account, teams, inbox and webhook for each business and stores the secrets encrypted. Without them, the workspace owner stores the account ID, its permitted inbox IDs and its webhook secret through `POST /api/integrations`. See [client connections](PRODUCTION.md#client-connections). Register the account-level subscription and deliver synthetic messages to verify the network path and update events. The receiver verifies the timestamp and HMAC of the exact bytes, checks the server-side binding and persists scoped event metadata for replay protection. It discards text and contact details. Test the URL route with the pinned build's SafeFetch rules before approving a callback. The application still uses its local conversation sink pending provider-backed timeline, delivery and reconciliation verification.
+5. The application receives Chatwoot events at `POST /api/webhooks/chatwoot/<workspace>`. With `CRM_CHATWOOT_URL` and `CRM_CHATWOOT_PLATFORM_TOKEN` set, the worker creates the account, teams, inbox and webhook for each business and stores the secrets encrypted. Without them, the workspace owner stores the account ID, its permitted inbox IDs and its webhook secret through `POST /api/integrations`. See [client connections](PRODUCTION.md#client-connections). Register the account-level subscription and deliver synthetic messages to verify the network path and update events. The receiver verifies the timestamp and HMAC of the exact bytes, checks the account and channel, and stores each message once. See [the message path](ARCHITECTURE.md#messages). Test the callback address with the pinned build's SafeFetch rules before approving it.
+
+## Pinned message server
+
+| Part | Pin |
+| --- | --- |
+| Chatwoot Community | `v4.21.0-ce`, commit `75a09870f9df4f885a09608ade7b6d524aa57c5a`, image digest in `infra/compose.chatwoot.yml` |
+| PostgreSQL with pgvector, Redis | Image digests in the same file |
+| Licence and notices | [CHATWOOT-LICENSE.txt](CHATWOOT-LICENSE.txt), [REUSE.md](REUSE.md) and [the software list](sbom.cdx.json). No Enterprise source is used, copied or enabled |
+
+To update, read the release notes and licence of the new Community tag, then compare the files listed in [REUSE.md](REUSE.md) for changes to messages, webhooks and inboxes. Restore a copy of the database into a disposable stack on the new digest. Run `npm run test:chatwoot` against it, and correct the stand-in in `tests/fake-chatwoot.ts` where the new source differs. Keep the old volumes and digests until the new version has carried real messages for a week. Going back means restoring the old volumes and digests together. This has not been rehearsed yet.
+
+## Channels and what each provider must grant
+
+**Settings → Channels** keeps the owner, approval state, test account and permissions of every channel. A channel without approval stays listed as not connected.
+
+| Channel | Connected from the app | Permissions | Still needed |
+| --- | --- | --- | --- |
+| WhatsApp Cloud API | Yes | `whatsapp_business_messaging`, `whatsapp_business_management`, `business_management` | A verified Meta business, app review and an eligible test number |
+| Instagram | No. Waits for Meta app review | `instagram_business_basic`, `instagram_business_manage_messages` | App review and a professional test account |
+| Messenger | No. Waits for Meta app review | `pages_messaging`, `pages_show_list`, `pages_manage_metadata`, `pages_read_engagement`, `business_management` | App review and a test Page |
+| Website chat | Yes. The app shows the code to paste | None | A test site |
+| Telegram | Yes | None | A test bot |
+| Email | Yes | None | A test mailbox |
+
+One number, page or mailbox belongs to one business. A second business that tries to connect it is refused, and removing it from one business leaves every other connection alone.
+
+### What stays on the WhatsApp phone
+
+A number can keep using the WhatsApp Business app beside the Cloud API. Meta documents these limits. None has been tried on a real number here.
+
+- Group chats, calls, status updates and broadcast lists are not sent to the API. They stay on the phone, and this product makes no promise to show them.
+- Disappearing messages, view-once messages and live location are turned off for the connected number's one-to-one chats.
+- A reply typed on the phone arrives here as sent from the phone, with no staff name, because Meta does not say who typed it. It does not open the 24-hour reply window.
+- Past one-to-one chats, up to 180 days, can be imported once, within 24 hours of connecting, and only if the owner agrees on the phone. Import is a separate choice from connecting. Older chats and refused imports stay on the phone.
+- Imported messages are marked as past messages. They start no alert, reply, assignment, report figure or sale.
+
+`CRM_META_APP_SECRET` checks the signature on import deliveries. When the message server holds an app secret for one number, that secret is used first. Whether Meta sends history to a callback set on one number has not been confirmed on a live account.
 
 ## Approvals and missing contracts
 

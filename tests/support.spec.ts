@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { asOwner, operator, person, type User } from './people';
+import { asOwner, operator, person, type User, takesTurns } from './people';
 import { listAttachments } from '../src/attachments';
 import { branding } from '../src/branding';
 import { conversationConsent } from '../src/consent';
@@ -18,6 +18,8 @@ import { savedReplies } from '../src/saved-replies';
 import { savedViews } from '../src/saved-views';
 import { notifyOwners, supportAccess } from '../src/support';
 import { actions, actWorkspace, exportSales, readWorkspace } from '../src/workspace';
+
+takesTurns(test);
 
 test.describe.configure({ mode: 'serial' });
 

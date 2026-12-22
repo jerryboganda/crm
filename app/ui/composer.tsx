@@ -2,10 +2,14 @@
 
 import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
-import { useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
+import type { Presence } from '../../src/live';
 import type { ConversationRecord } from '../../src/records';
 import Attachments from './attachments';
-import { fill, usePreferences, useText } from './preferences';
+import { type FileSummary, useFileAddress, useUpload } from './files';
+import { fill, useChannelName, usePreferences, useText } from './preferences';
+import { WhoIsReplying } from './presence';
+import { Recorder } from './recorder';
 import SavedReplies from './saved-replies';
 import { useFormats, useWorkspace } from './session';
 
@@ -16,9 +20,19 @@ export type Quote = {
   offer: { name: string; amount: number; currency: string };
 };
 type Attached = { id: string; name: string };
-type Stored = { text: string; base: string | null; offers: Attached[] };
+type AttachedFile = Attached & { type: string };
+type Stored = {
+  text: string;
+  base: string | null;
+  offers: Attached[];
+  files: AttachedFile[];
+  mentions: Attached[];
+};
 
 const longest = 4000;
+const mostFiles = 10;
+const without = <T extends Attached>(items: T[], id: string) => items.filter((item) => item.id !== id);
+const started = ({ text, files }: Stored) => !!text || files.length > 0;
 
 /** Drafts live on this device, one for each person, workspace and conversation. */
 export function useDraft(conversation: string, shown: string) {
@@ -29,69 +43,136 @@ export function useDraft(conversation: string, shown: string) {
   const { active, snapshot } = useWorkspace();
   const { money } = useFormats(active.time_zone);
   const key = `crm:draft:${snapshot.viewer}:${active.id}:${conversation}`;
-  const [stored, setStored] = useState<Stored>(() => ({
-    text: localStorage.getItem(key) ?? '',
-    base: localStorage.getItem(`${key}:base`),
-    offers: JSON.parse(localStorage.getItem(`${key}:offers`) ?? '[]'),
-  }));
+  const [stored, setStored] = useState<Stored>(() => {
+    const list = (name: string) => JSON.parse(localStorage.getItem(`${key}:${name}`) ?? '[]');
+    return {
+      text: localStorage.getItem(key) ?? '',
+      base: localStorage.getItem(`${key}:base`),
+      offers: list('offers'),
+      files: list('files'),
+      mentions: list('mentions'),
+    };
+  });
   const [note, setNote] = useState(false);
+  // An upload can finish after more was typed, so changes start from the newest draft and not the one on screen.
+  const newest = useRef(stored);
 
   function save(next: Stored) {
+    const list = (items: unknown[]) => (items.length ? JSON.stringify(items) : '');
     const values = {
       [key]: next.text,
       [`${key}:base`]: next.base,
-      [`${key}:offers`]: next.offers.length ? JSON.stringify(next.offers) : '',
+      [`${key}:offers`]: list(next.offers),
+      [`${key}:files`]: list(next.files),
+      [`${key}:mentions`]: list(next.mentions),
     };
     for (const [name, value] of Object.entries(values))
       if (value) localStorage.setItem(name, value);
       else localStorage.removeItem(name);
+    newest.current = next;
     setStored(next);
   }
-  function edit(text: string, offers = stored.offers) {
-    save(
-      text
-        ? {
-            text,
-            base: stored.text ? stored.base : latest,
-            offers: offers.filter(({ name }) => text.includes(name)),
-          }
-        : { text: '', base: null, offers: [] },
-    );
+  function change(part: (held: Stored) => Partial<Stored>) {
+    const held = newest.current;
+    const next = { ...held, ...part(held) };
+    next.offers = next.offers.filter(({ name }) => next.text.includes(name));
+    next.base = started(next) ? (started(held) ? held.base : latest) : null;
+    save(next);
   }
 
   return {
     ...stored,
     note,
     setNote,
-    edit,
+    edit: (text: string) => change(() => ({ text })),
     /** Someone wrote after this draft was started. */
-    stale: !!stored.text && (stored.base ?? '') !== latest,
-    review: () => save({ ...stored, base: latest }),
+    stale: started(stored) && (stored.base ?? '') !== latest,
+    review: () => save({ ...newest.current, base: latest }),
     finish(id: string) {
       setSent({ after: shown, id });
-      edit('');
+      save({ text: '', base: null, offers: [], files: [], mentions: [] });
     },
-    drop: (id: string) => save({ ...stored, offers: stored.offers.filter((offer) => offer.id !== id) }),
+    drop: (id: string) => change(({ offers }) => ({ offers: without(offers, id) })),
+    addFile: ({ id, name, media_type }: FileSummary) =>
+      change(({ files }) => ({ files: [...without(files, id), { id, name, type: media_type }] })),
+    dropFile: (id: string) => change(({ files }) => ({ files: without(files, id) })),
+    call: (person: Attached) =>
+      change(({ mentions }) => ({ mentions: [...without(mentions, person.id), person] })),
+    uncall: (id: string) => change(({ mentions }) => ({ mentions: without(mentions, id) })),
     useOffer({ id, offer }: Quote, link?: string) {
       const line = fill(t.offerLine, { name: offer.name, price: money(offer.amount, offer.currency) });
-      const missing = [line, link].filter((part) => part && !stored.text.includes(part));
-      edit([stored.text.trim(), ...missing].filter(Boolean).join('\n'), [
-        ...stored.offers.filter((attached) => attached.id !== id),
-        { id, name: offer.name },
-      ]);
+      change(({ text, offers }) => ({
+        text: [text.trim(), ...[line, link].filter((part) => part && !text.includes(part))]
+          .filter(Boolean)
+          .join('\n'),
+        offers: [...without(offers, id), { id, name: offer.name }],
+      }));
       setNote(false);
     },
   };
 }
 export type Draft = ReturnType<typeof useDraft>;
 
-export function Composer({ record, draft }: { record: ConversationRecord; draft: Draft }) {
+export function Composer({
+  record,
+  draft,
+  people,
+}: {
+  record: ConversationRecord;
+  draft: Draft;
+  people: Presence[];
+}) {
   const t = useText();
   const { locale } = usePreferences();
-  const { active, busy, notice, submit, write, notify } = useWorkspace();
-  const { id } = record.conversation;
+  const { active, snapshot, busy, notice, run, submit, write, notify } = useWorkspace();
+  const { date } = useFormats(active.time_zone);
+  const channelName = useChannelName();
+  const { id, kind, live, channel, window_until: until } = record.conversation;
+  const upload = useUpload(id);
+  const address = useFileAddress();
+  const [adding, setAdding] = useState('');
+  const [over, setOver] = useState(false);
+
+  const off = kind && !live ? 'channelOff' : null;
+  const closed = until && Date.parse(until) <= Date.now() ? 'windowClosed' : null;
+  const blocked = draft.note ? null : (off ?? closed);
+  const ready = draft.note ? !!draft.text.trim() : !!draft.text.trim() || draft.files.length > 0;
+  const colleagues = snapshot.colleagues.filter(
+    ({ user_id }) => user_id !== snapshot.viewer && !draft.mentions.some((person) => person.id === user_id),
+  );
+
+  function attach(chosen: { file: Blob; name: string; voice?: boolean }[]) {
+    if (!chosen.length) return;
+    if (draft.files.length + chosen.length > mostFiles) return notify('tooManyFiles');
+    draft.setNote(false);
+    void run(async () => {
+      for (const { file, name, voice } of chosen) {
+        setAdding(name);
+        draft.addFile(await upload(file, name, voice));
+      }
+    }).finally(() => setAdding(''));
+  }
+  const named = (files: FileList) => [...files].map((file) => ({ file, name: file.name }));
+
   return (
-    <div className="composer">
+    <div
+      className={`composer ${over ? 'is-over' : ''}`}
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes('Files') || busy) return;
+        event.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.files.length) return;
+        event.preventDefault();
+        setOver(false);
+        attach(named(event.dataTransfer.files));
+      }}
+    >
+      <WhoIsReplying people={people} />
       <div className="composer-tools">
         <SavedReplies
           onInsert={(reply) => {
@@ -100,7 +181,14 @@ export function Composer({ record, draft }: { record: ConversationRecord; draft:
             draft.edit(next);
           }}
         />
-        <Attachments workspace={active.id} conversation={id} locale={locale} />
+        <Attachments
+          conversation={id}
+          onUse={(file) => {
+            if (draft.files.length >= mostFiles) return notify('tooManyFiles');
+            draft.setNote(false);
+            draft.addFile(file);
+          }}
+        />
       </div>
       <form
         className="stack tight"
@@ -114,7 +202,12 @@ export function Composer({ record, draft }: { record: ConversationRecord; draft:
               lastMessage: draft.base || null,
               request: crypto.randomUUID(),
               private: draft.note,
-              offers: draft.note ? [] : draft.offers.map((offer) => offer.id),
+              ...(draft.note
+                ? { mentions: draft.mentions.map((person) => person.id) }
+                : {
+                    offers: draft.offers.map((offer) => offer.id),
+                    files: draft.files.map((file) => file.id),
+                  }),
             });
             draft.finish(sent.id);
           })
@@ -126,40 +219,58 @@ export function Composer({ record, draft }: { record: ConversationRecord; draft:
             value={draft.text}
             dir="auto"
             onChange={(event) => draft.edit(event.target.value)}
+            onPaste={(event) => {
+              if (!event.clipboardData.files.length) return;
+              event.preventDefault();
+              attach(named(event.clipboardData.files));
+            }}
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
             }}
             maxLength={longest}
-            required
             rows={3}
           />
         </label>
         <AnimatePresence initial={false}>
           {!draft.note &&
             draft.offers.map((offer) => (
-              <m.div
-                className="attached"
+              <Chip
                 key={offer.id}
-                initial={{ opacity: 0, x: locale === 'ar' ? -96 : 96 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0 }}
+                kind={t.attachedOffer}
+                name={offer.name}
+                label={fill(t.removeOffer, { name: offer.name })}
+                onRemove={() => draft.drop(offer.id)}
+              />
+            ))}
+          {!draft.note &&
+            draft.files.map((file) => (
+              <Chip
+                key={file.id}
+                kind={t.attachedFile}
+                name={file.name}
+                label={fill(t.removeFile, { name: file.name })}
+                onRemove={() => draft.dropFile(file.id)}
               >
-                <span className="small">
-                  {t.attachedOffer} · <strong>{offer.name}</strong>
-                </span>
-                <button
-                  className="text"
-                  type="button"
-                  aria-label={fill(t.removeOffer, { name: offer.name })}
-                  onClick={() => draft.drop(offer.id)}
-                >
-                  {t.remove}
-                </button>
-              </m.div>
+                {file.type.startsWith('audio/') && (
+                  <audio controls preload="metadata" src={address(file.id)} aria-label={file.name} />
+                )}
+              </Chip>
+            ))}
+          {draft.note &&
+            draft.mentions.map((person) => (
+              <Chip
+                key={person.id}
+                name={fill(t.mentioned, { names: person.name })}
+                label={fill(t.removeMention, { name: person.name })}
+                onRemove={() => draft.uncall(person.id)}
+              />
             ))}
         </AnimatePresence>
+        <p className="small muted" role="status">
+          {over ? t.dropFile : adding && fill(t.attaching, { name: `\u2068${adding}\u2069` })}
+        </p>
         {draft.stale && (
           <div className="row">
             <p className="notice warning" role="status">
@@ -178,20 +289,105 @@ export function Composer({ record, draft }: { record: ConversationRecord; draft:
             </button>
           </div>
         )}
+        {blocked && (
+          <p className="notice warning" role="status">
+            {t[blocked]} {t.noteStillWorks}
+          </p>
+        )}
         <div className="composer-foot">
-          <label className="toggle">
-            <input
-              type="checkbox"
-              checked={draft.note}
-              onChange={(event) => draft.setNote(event.target.checked)}
-            />
-            {t.note}
-          </label>
-          <button disabled={busy || !draft.text.trim() || draft.stale} className="primary">
-            {draft.note ? t.saveNote : t.send}
-          </button>
+          <div className="row">
+            <label className="toggle">
+              <input
+                type="checkbox"
+                checked={draft.note}
+                onChange={(event) => draft.setNote(event.target.checked)}
+              />
+              {t.note}
+            </label>
+            {draft.note
+              ? colleagues.length > 0 && (
+                  <select
+                    className="call"
+                    aria-label={t.mention}
+                    value=""
+                    onChange={(event) => {
+                      const person = colleagues.find(({ user_id }) => user_id === event.target.value);
+                      if (person) draft.call({ id: person.user_id, name: person.name });
+                    }}
+                  >
+                    <option value="">{t.mention}</option>
+                    {colleagues.map((person) => (
+                      <option key={person.user_id} value={person.user_id}>
+                        {person.name}
+                      </option>
+                    ))}
+                  </select>
+                )
+              : !blocked && (
+                  <>
+                    <label className="button quiet attach" title={t.attachHelp}>
+                      <input
+                        type="file"
+                        multiple
+                        className="sr-only"
+                        disabled={busy}
+                        onChange={(event) => {
+                          attach(named(event.target.files!));
+                          event.target.value = '';
+                        }}
+                      />
+                      {t.attachFile}
+                    </label>
+                    <Recorder kind={kind} onDone={(file, name) => attach([{ file, name, voice: true }])} />
+                  </>
+                )}
+          </div>
+          <div className="composer-send">
+            {until && !blocked && !draft.note && (
+              <span className="small muted">{fill(t.windowUntil, { time: date(until) })}</span>
+            )}
+            <button disabled={busy || !ready || draft.stale || !!blocked} className="primary">
+              {draft.note ? t.saveNote : kind ? fill(t.sendOn, { channel: channelName(channel) }) : t.send}
+            </button>
+          </div>
         </div>
       </form>
     </div>
+  );
+}
+
+function Chip({
+  kind,
+  name,
+  label,
+  onRemove,
+  children,
+}: {
+  kind?: string;
+  name: string;
+  label: string;
+  onRemove: () => void;
+  children?: ReactNode;
+}) {
+  const t = useText();
+  const { locale } = usePreferences();
+  return (
+    <m.div
+      className="attached"
+      initial={{ opacity: 0, x: locale === 'ar' ? -96 : 96 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0 }}
+    >
+      <span className="small">
+        {kind && `${kind} · `}
+        <strong>
+          <bdi>{name}</bdi>
+        </strong>
+      </span>
+      {children}
+      <button className="text" type="button" aria-label={label} onClick={onRemove}>
+        {t.remove}
+      </button>
+    </m.div>
   );
 }

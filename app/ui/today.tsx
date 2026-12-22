@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { InboxRow, Queue } from '../../src/inbox';
 import { Page, Person } from './frame';
 import { InvitedTo } from './invitations';
+import { Availability, ForYou } from './notices';
 import { fill, useText } from './preferences';
 import { conversationLink, queueLabels, useInboxRows } from './queue';
 import { Rolling } from './rolling';
@@ -21,7 +22,11 @@ export function Today() {
   const { active } = useWorkspace();
   const finance = active.role === 'finance';
   return (
-    <Page title={t.today} note={finance ? t.financeToday : active.name}>
+    <Page
+      title={t.today}
+      note={finance ? t.financeToday : active.name}
+      actions={!finance && <Availability />}
+    >
       <InvitedTo />
       <SupportPrompt />
       <SetupPrompt />
@@ -78,6 +83,7 @@ function Work() {
         {active.role === 'agent' && <Sales />}
       </div>
       <div className="stack">
+        <ForYou />
         {escalationAlerts && escalationAlerts.length > 0 && (
           <section className="panel stack tight" aria-label={t.escalationAlerts}>
             <h2>{t.escalationAlerts}</h2>

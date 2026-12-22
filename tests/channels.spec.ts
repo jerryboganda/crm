@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from '@playwright/test';
 import { fakeChatwoot } from './fake-chatwoot';
-import { asOwner, person } from './people';
+import { asOwner, person, takesTurns } from './people';
 import { readAll } from './records-of';
 import { catchUp } from '../src/catch-up';
 import { channelAction, channelSettings } from '../src/channel-settings';
@@ -13,6 +13,8 @@ import { runJobs } from '../src/jobs';
 import { overview, reportFilters } from '../src/reporting';
 import { handlers } from '../src/worker';
 import { actWorkspace, readWorkspace } from '../src/workspace';
+
+takesTurns(test);
 
 let server: Awaited<ReturnType<typeof fakeChatwoot>>;
 const calls: { path: string; token: string; body: any }[] = [];
@@ -266,6 +268,19 @@ test('S2.06 · an authorised import stores past chats once and starts nothing', 
   const again = (await readAll(at.owner.id, at.workspace)).filter(({ conversation }) => conversation.kind);
   expect(again).toHaveLength(1);
   expect(again[0].messages.map(({ text }) => text)).toEqual(['Old question', 'Old answer', '', 'I am back']);
+  // Only the message that arrived after connecting is new work.
+  const [revived] = await scoped(
+    '',
+    at.workspace,
+    async (tx) =>
+      (
+        await tx.query<{ waiting: boolean }>(
+          'select waiting_since is not null waiting from conversations where id=$1',
+          [again[0].conversation.id],
+        )
+      ).rows,
+  );
+  expect(revived).toEqual({ waiting: true });
 });
 
 test('S2.06 · a refusal by the number’s owner is shown, and other deliveries still reach the message server', async () => {

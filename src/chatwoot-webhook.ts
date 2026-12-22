@@ -100,8 +100,12 @@ export async function receiveChatwoot(workspace: string, request: Request) {
 
   const delivery = request.headers.get('x-chatwoot-delivery');
   const deliveryId = delivery === null ? null : uuid.parse(delivery);
-  // The delivery header is unsigned. Use the signed payload for replay detection.
-  const fingerprint = createHash('sha256').update(raw).digest('hex');
+  // The delivery header is unsigned, so replays are recognised by what was signed. A reply can be refused twice in
+  // the same words, so a status report also counts its signing time.
+  const fingerprint = createHash('sha256')
+    .update(event.event === 'message_updated' ? `${timestamp}.` : '')
+    .update(raw)
+    .digest('hex');
   return scoped('', workspace, async (tx) => {
     const persisted = await tx.query(
       `insert into chatwoot_events (

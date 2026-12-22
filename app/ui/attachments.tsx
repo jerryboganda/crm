@@ -1,146 +1,110 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { ar, en } from '../language';
+import { useEffect, useState } from 'react';
+import { load } from './data';
+import { type FileSummary, useDownload, useFileSize, useUpload } from './files';
+import { useText } from './preferences';
+import { useWorkspace } from './session';
 
-type FileSummary = { id: string; name: string; byte_count: number };
-
+/** Files kept with this chat for the team. A person's own unsent ones can go into a reply. */
 export default function Attachments({
-  workspace,
   conversation,
-  locale,
+  onUse,
 }: {
-  workspace: string;
   conversation: string;
-  locale: 'en' | 'ar';
+  onUse?: (file: FileSummary) => void;
 }) {
-  const t = locale === 'ar' ? ar : en;
+  const t = useText();
+  const { active, busy, run, notify, version } = useWorkspace();
+  const upload = useUpload(conversation);
+  const download = useDownload();
+  const size = useFileSize();
   const [open, setOpen] = useState(false);
   const [files, setFiles] = useState<FileSummary[]>();
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<keyof typeof en>();
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    void fetch(`/api/attachments?conversation=${encodeURIComponent(conversation)}`, {
-      headers: { 'x-workspace': workspace },
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('attachments');
-        setFiles(await response.json());
+    load<FileSummary[]>(
+      `/api/attachments?conversation=${encodeURIComponent(conversation)}`,
+      active.id,
+      controller.signal,
+    )
+      .then((found) => {
+        setFiles(found);
+        setFailed(false);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setStatus('unavailable');
+        if (!controller.signal.aborted) setFailed(true);
       });
     return () => controller.abort();
-  }, [open, conversation, workspace]);
-
-  async function upload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const file = new FormData(form).get('file');
-    if (!(file instanceof File) || !file.size) return;
-    setBusy(true);
-    setStatus(undefined);
-    try {
-      const result = await fetch('/api/attachments', {
-        method: 'POST',
-        body: file,
-        headers: {
-          'x-workspace': workspace,
-          'x-conversation': conversation,
-          'x-file-name': encodeURIComponent(file.name),
-        },
-      });
-      if (!result.ok) {
-        setStatus(
-          result.status === 413 ? 'fileTooLarge' : result.status === 415 ? 'unsupportedFile' : 'unavailable',
-        );
-        return;
-      }
-      const uploaded = await result.json();
-      setFiles((old) => [uploaded, ...(old ?? [])]);
-      setStatus('saved');
-      form.reset();
-    } catch {
-      setStatus('unavailable');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function download(file: FileSummary) {
-    setBusy(true);
-    setStatus(undefined);
-    try {
-      const headers = { 'x-workspace': workspace, 'content-type': 'application/json' };
-      const url = `/api/attachments/${file.id}`;
-      const grant = await fetch(url, { method: 'POST', headers, body: JSON.stringify({ action: 'grant' }) });
-      if (!grant.ok) throw new Error('grant');
-      const { token } = await grant.json();
-      const response = await fetch(url, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ action: 'download', token }),
-      });
-      if (!response.ok) throw new Error('download');
-      const blob = URL.createObjectURL(await response.blob());
-      const link = document.createElement('a');
-      link.href = blob;
-      link.download = file.name;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(blob), 1000);
-    } catch {
-      setStatus('fileUnavailable');
-    } finally {
-      setBusy(false);
-    }
-  }
+  }, [open, conversation, active.id, version]);
 
   return (
-    <details
-      onToggle={(event) => {
-        const next = event.currentTarget.open;
-        if (next) {
-          setFiles(undefined);
-          setStatus(undefined);
-        }
-        setOpen(next);
-      }}
-    >
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>{t.attachments}</summary>
       {open && (
         <>
           {files?.map((file) => (
-            <div className="line" key={file.id}>
-              <bdi>{file.name}</bdi>
-              <button type="button" className="quiet" disabled={busy} onClick={() => void download(file)}>
-                {t.downloadFile}
-              </button>
+            <div className="line line-wraps" key={file.id}>
+              <span>
+                <bdi>{file.name}</bdi> <span className="small muted">{size(file.byte_count)}</span>
+              </span>
+              <div className="row">
+                {onUse && file.sendable && (
+                  <button
+                    type="button"
+                    className="quiet"
+                    aria-label={`${t.useInReply}: ${file.name}`}
+                    onClick={() => onUse(file)}
+                  >
+                    {t.useInReply}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="quiet"
+                  disabled={busy}
+                  onClick={() => void run(() => download(file))}
+                >
+                  {t.downloadFile}
+                </button>
+              </div>
             </div>
           ))}
-          {files?.length === 0 ? (
-            <p className="small muted">{t.noFiles}</p>
-          ) : !files && !status ? (
-            <p className="small muted">{t.loading}</p>
-          ) : null}
-          <form className="stack" onSubmit={(event) => void upload(event)}>
-            <label>
-              {t.chooseFile}
-              <input required type="file" name="file" accept=".jpg,.jpeg,.png,.pdf" />
-            </label>
-            <p className="small muted">{t.fileLimit}</p>
-            <button className="quiet" disabled={busy || !files}>
-              {t.addFile}
-            </button>
-          </form>
-          {status && (
-            <p className="small" role="status">
-              {t[status]}
+          {files?.length === 0 && <p className="small muted">{t.noFiles}</p>}
+          {!files && (
+            <p className="small muted" role="status">
+              {failed ? t.unavailable : t.loading}
             </p>
           )}
+          <form
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              const file = new FormData(form).get('file');
+              if (!(file instanceof File) || !file.size) return;
+              void run(async () => {
+                const added = await upload(file, file.name);
+                setFiles((shown) => [{ ...added, sendable: true }, ...(shown ?? [])]);
+                form.reset();
+                notify('saved');
+              });
+            }}
+          >
+            <label>
+              {t.chooseFile}
+              <input required type="file" name="file" />
+            </label>
+            <p className="small muted">{t.fileLimit}</p>
+            <div>
+              <button className="quiet" disabled={busy || !files}>
+                {t.addFile}
+              </button>
+            </div>
+          </form>
         </>
       )}
     </details>
