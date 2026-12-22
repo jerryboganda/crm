@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { ConsentView } from '../src/consent';
+import { whole } from './whole';
 
 test('3.06 · scoped consent preserves withdrawals and allows independent manual support replies', async ({
   playwright,
@@ -33,7 +34,7 @@ test('3.06 · scoped consent preserves withdrawals and allows independent manual
   const first = await workspace(owner.client, 'Consent A');
   const second = await workspace(other.client, 'Consent B');
   const headers = { 'x-workspace': first };
-  const snapshot = await (await owner.client.get('/api/workspace', { headers })).json();
+  const snapshot = await whole(owner.client, first);
   const conversation = snapshot.conversations[0].id as string;
   const path = `/api/consent?conversation=${conversation}`;
   const act = async (data: object) => {

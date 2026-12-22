@@ -1,0 +1,57 @@
+'use client';
+
+import { ViewTransition, type ReactNode } from 'react';
+
+export function Page({
+  title,
+  note,
+  actions,
+  children,
+}: {
+  title: string;
+  note?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <ViewTransition enter="page-in" exit="page-out" default="none">
+      <div className="page">
+        <header className="page-head">
+          <div>
+            <h1>{title}</h1>
+            {note && <p className="muted">{note}</p>}
+          </div>
+          {actions}
+        </header>
+        {children}
+      </div>
+    </ViewTransition>
+  );
+}
+
+export const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => [...part][0])
+    .join('\u200c');
+
+/** The same name on the list row and the open record lets the browser carry the person across. */
+export function Person({ id, name, travels }: { id: string; name: string; travels: boolean }) {
+  const face = (
+    <span className="person">
+      <span className="avatar" aria-hidden="true">
+        {initials(name)}
+      </span>
+      <strong dir="auto">{name}</strong>
+    </span>
+  );
+  return travels ? (
+    <ViewTransition name={`person-${id}`} share="person" default="none">
+      {face}
+    </ViewTransition>
+  ) : (
+    face
+  );
+}

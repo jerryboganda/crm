@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { poolFor, pgTransaction, openPostgres } from '../src/postgres';
 import { deliverInboxEscalations, deliverStaffReminders } from '../src/reminders';
+import { whole } from './whole';
 
 test('S1.05 and S1.06 · PostgreSQL rejects cross-workspace ownership and clears a reused connection after rollback', async ({
   request,
@@ -109,8 +110,7 @@ test('3.03 · a warning reaches the assigned agent before the manager can reassi
     expect(
       (await write(request, { action: 'escalation-policy', policy: { ...policy, hours: [] } })).status(),
     ).toBe(400);
-    await page.goto('/');
-    await page.getByText('Working hours and escalations', { exact: true }).click();
+    await page.goto('/settings/hours');
     await page.getByLabel('Holidays (YYYY-MM-DD, one per line)').fill('2026-03-09');
     await page.getByRole('button', { name: 'Save escalation settings' }).click();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
@@ -146,9 +146,7 @@ test('3.03 · a warning reaches the assigned agent before the manager can reassi
     const warning = '2026-03-10T13:03:00.000Z';
     const times = await Promise.all([runAt(warning), runAt(warning)]);
     expect(times[0] + times[1]).toBe(2);
-    const warnings = await agent.get('/api/workspace/escalations', { headers });
-    expect(warnings.ok()).toBeTruthy();
-    expect(await warnings.json()).toEqual(
+    expect((await state(agent)).escalationAlerts).toEqual(
       expect.arrayContaining([
         { conversation_id: conversation, name: 'Synthetic enquiry', kind: 'warning', alerted_at: warning },
         { conversation_id: answered, name: 'Answered in time', kind: 'warning', alerted_at: warning },
@@ -187,11 +185,11 @@ test('3.03 · a warning reaches the assigned agent before the manager can reassi
         alerted_at: escalation,
       },
     ]);
-    await page.reload();
+    await page.goto('/today');
     const escalations = page.getByRole('region', { name: 'Unanswered conversations' });
     await expect(escalations.getByText('Escalated to manager')).toBeVisible();
-    await escalations.getByRole('button', { name: 'Open' }).click();
-    await expect(page.getByRole('heading', { name: 'Synthetic enquiry', exact: true })).toBeVisible();
+    await escalations.getByRole('link', { name: /Synthetic enquiry/ }).click();
+    await expect(page.getByRole('heading', { name: 'Synthetic enquiry' })).toBeVisible();
     expect((await write(manager, { action: 'assign', conversation, member: owner.id })).ok()).toBeTruthy();
     expect((await state(agent)).escalationAlerts).toEqual([]);
     const reply = await write(request, {
@@ -239,9 +237,7 @@ test('3.01 and 3.02 · a durable reminder alerts each workspace once, skips canc
     });
     expect(create.ok()).toBeTruthy();
     const { id: workspace } = await create.json();
-    const state = await (
-      await request.get('/api/workspace', { headers: { 'x-workspace': workspace } })
-    ).json();
+    const state = await whole(request, workspace);
     const deal = await request.post('/api/workspace', {
       headers: { origin, 'x-workspace': workspace },
       data: {
@@ -264,11 +260,8 @@ test('3.01 and 3.02 · a durable reminder alerts each workspace once, skips canc
     });
     return workspace as string;
   }
-  const state = async (workspace: string) => {
-    const response = await request.get('/api/workspace', { headers: { 'x-workspace': workspace } });
-    expect(response.ok()).toBeTruthy();
-    return (await response.json()).tasks as { id: string; notified_at: string | null }[];
-  };
+  const state = async (workspace: string) =>
+    (await whole(request, workspace)).tasks as { id: string; notified_at: string | null }[];
   try {
     const first = await setup('First reminder workspace');
     const second = await setup('Second reminder workspace');

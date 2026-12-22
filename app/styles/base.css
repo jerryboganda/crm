@@ -1,0 +1,349 @@
+* {
+  box-sizing: border-box;
+}
+html {
+  background: var(--canvas);
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--canvas);
+  font: 400 1rem/1.5 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+h1,
+h2,
+h3,
+h4,
+p,
+ol,
+ul,
+dl,
+dd,
+fieldset {
+  margin: 0;
+  padding: 0;
+}
+ol,
+ul {
+  list-style: none;
+}
+fieldset {
+  border: 0;
+  min-width: 0;
+}
+h1 {
+  font-size: var(--display);
+  font-weight: 620;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+[lang='en'] h1 {
+  letter-spacing: -0.03em;
+}
+h2 {
+  font-size: var(--title);
+  font-weight: 600;
+  line-height: 1.3;
+}
+h3 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+strong {
+  font-weight: 600;
+}
+a {
+  color: var(--leaf);
+  text-underline-offset: 0.2em;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+}
+button,
+summary,
+select,
+label:has(input[type='checkbox']),
+input[type='checkbox'],
+input[type='file'] {
+  cursor: pointer;
+}
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-height: 44px;
+  padding: 0.5rem 0.95rem;
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  background: none;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  transition:
+    background-color var(--quick),
+    border-color var(--quick),
+    transform var(--quick) var(--out);
+}
+button:active:not(:disabled),
+.button:active {
+  transform: translateY(1px);
+}
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.primary {
+  background: var(--leaf);
+  color: var(--on-leaf);
+}
+.primary:hover:not(:disabled) {
+  background: var(--leaf-strong);
+}
+.quiet {
+  border-color: var(--edge);
+  background: var(--surface);
+  color: var(--ink);
+}
+.quiet:hover:not(:disabled) {
+  background: var(--leaf-wash);
+  border-color: var(--leaf);
+}
+.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--surface);
+}
+.danger:hover:not(:disabled) {
+  background: var(--danger);
+  color: var(--surface);
+}
+.text {
+  padding-inline: var(--s2);
+  color: var(--leaf);
+}
+.text:hover:not(:disabled) {
+  background: var(--leaf-wash);
+}
+input,
+select,
+textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  transition: border-color var(--quick);
+}
+input:hover:not(:disabled),
+select:hover:not(:disabled),
+textarea:hover:not(:disabled) {
+  border-color: var(--leaf);
+}
+textarea {
+  resize: vertical;
+}
+input[type='checkbox'] {
+  flex: none;
+  width: 20px;
+  min-height: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--leaf);
+}
+label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: var(--label);
+  font-weight: 550;
+}
+label > input,
+label > select,
+label > textarea {
+  font-size: 1rem;
+  font-weight: 400;
+}
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 44px;
+}
+legend {
+  padding: 0;
+  font-size: var(--label);
+  font-weight: 550;
+}
+:focus-visible {
+  outline: 3px solid light-dark(#b26a00, var(--signal));
+  outline-offset: 2px;
+}
+main:focus {
+  outline: none;
+}
+details > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  padding-block: 0.6rem;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details > summary::before {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline: 0.15rem 0.25rem;
+  border: solid var(--leaf);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+  transition: transform var(--move) var(--out);
+}
+[dir='rtl'] details > summary::before {
+  transform: rotate(135deg);
+}
+details[open] > summary::before,
+[dir='rtl'] details[open] > summary::before {
+  transform: rotate(45deg);
+}
+summary:hover {
+  color: var(--leaf);
+}
+dialog,
+[popover] {
+  color: inherit;
+  border: 0;
+  padding: 0;
+}
+table {
+  width: 100%;
+  border-spacing: 0;
+  text-align: start;
+}
+caption {
+  padding-block: var(--s2);
+  text-align: start;
+  font-weight: 600;
+}
+th,
+td {
+  padding: 0.6rem var(--s3) 0.6rem 0;
+  border-bottom: 1px solid var(--hairline);
+  text-align: start;
+}
+[dir='rtl'] :is(th, td) {
+  padding: 0.6rem 0 0.6rem var(--s3);
+}
+thead th {
+  color: var(--muted);
+  font-size: var(--meta);
+  font-weight: 550;
+}
+tbody th {
+  font-weight: 550;
+}
+.scroll-x {
+  overflow-x: auto;
+}
+code {
+  overflow-wrap: anywhere;
+  font-size: 0.95em;
+}
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: var(--meta);
+}
+.stack {
+  display: grid;
+  gap: var(--s4);
+  align-content: start;
+  min-width: 0;
+}
+.stack.tight {
+  gap: var(--s2);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.row-end {
+  justify-content: flex-end;
+}
+.fields {
+  display: grid;
+  gap: var(--s4);
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  align-items: end;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.notice {
+  color: var(--leaf);
+  font-size: var(--label);
+}
+.notice:empty {
+  display: none;
+}
+.notice.warning,
+[role='alert'] > p:first-child {
+  color: var(--danger);
+}
+.stage {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--r-control);
+  background: var(--leaf-wash);
+  color: var(--ink);
+  font-size: var(--meta);
+  font-weight: 550;
+}
+.stage[data-stage='Lost'] {
+  background: var(--sunken);
+  color: var(--muted);
+}
+.stage[data-stage='Awaiting payment'] {
+  background: var(--signal-wash);
+  color: var(--signal-text);
+}
+.icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wordmark {
+  font-size: 1.125rem;
+  font-weight: 650;
+}

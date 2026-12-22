@@ -1,0 +1,113 @@
+.threadline-reveal {
+  transition: clip-path 420ms var(--out);
+}
+.entry-story .threadline-reveal,
+.checkout.is-confirmed .threadline-reveal,
+.loader-run {
+  animation: draw 900ms var(--out) both;
+}
+@keyframes draw {
+  from {
+    clip-path: inset(-4px 100% -4px 0);
+  }
+}
+.history::before {
+  animation: grow 600ms var(--out) both;
+}
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+.digit {
+  animation: roll var(--move) var(--out);
+}
+@keyframes roll {
+  from {
+    opacity: 0;
+    transform: translateY(0.9em);
+  }
+}
+.dialog[open],
+.account:popover-open {
+  animation: rise var(--move) var(--out);
+}
+.dialog[open]::backdrop {
+  animation: appear var(--move);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+details[open] > :not(summary) {
+  animation: unfold var(--move) var(--out);
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.entry-story > *,
+.entry .panel > * {
+  animation: rise 480ms var(--out) backwards;
+}
+.entry-story > :nth-child(2) {
+  animation-delay: 80ms;
+}
+.entry-story > :nth-child(3) {
+  animation-delay: 160ms;
+}
+
+/* A page change must never swallow a click or a key press. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(*) {
+  animation-duration: var(--move);
+  animation-timing-function: var(--out);
+}
+::view-transition-group(rail) {
+  z-index: 5;
+  animation: none;
+}
+::view-transition-new(.page-in) {
+  animation: page-in var(--move) var(--out);
+}
+::view-transition-old(.page-out) {
+  animation: leave var(--quick) both;
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+::view-transition-group(.person) {
+  z-index: 6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    transition-duration: 0s !important;
+  }
+}

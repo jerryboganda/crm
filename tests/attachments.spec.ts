@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { whole } from './whole';
 
 const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jq8YAAAAASUVORK5CYII=',
@@ -27,9 +28,8 @@ test('S1.06 · private conversation attachments survive storage round trips and 
     expect(created.ok()).toBeTruthy();
     const workspace = (await created.json()).id as string;
     const headers = { 'x-workspace': workspace };
-    const snapshot = await api.get('/api/workspace', { headers });
-    expect(snapshot.ok()).toBeTruthy();
-    return { workspace, headers, conversation: (await snapshot.json()).conversations[0].id as string };
+    const conversation = (await whole(api, workspace)).conversations[0].id as string;
+    return { workspace, headers, conversation };
   }
   const first = await setup(owner, 'Files A');
   const second = await setup(stranger, 'Files B');

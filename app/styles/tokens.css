@@ -1,0 +1,56 @@
+:root {
+  color-scheme: light dark;
+  --canvas: light-dark(#edf2ec, #071a16);
+  --surface: light-dark(#ffffff, #0e2822);
+  --sunken: light-dark(#e3ebe3, #0a211c);
+  --ink: light-dark(#0b2a24, #e8f3ed);
+  --muted: light-dark(#4a615a, #a3bdb2);
+  --edge: light-dark(#6f877e, #64867a);
+  --hairline: light-dark(#d3ded6, #1d3d34);
+  --leaf: light-dark(#0b6b4d, #4cc795);
+  --leaf-strong: light-dark(#085239, #74d8ae);
+  --on-leaf: light-dark(#ffffff, #06201a);
+  --leaf-wash: light-dark(#d9eadf, #17402f);
+  --signal: light-dark(#f2a41b, #f7b53c);
+  --signal-text: light-dark(#8a5200, #f7b53c);
+  --signal-wash: light-dark(#fdf0d8, #33290f);
+  --danger: light-dark(#a62b17, #ff9a85);
+  --rail: light-dark(#0b2a24, #051410);
+  --on-rail: #eaf5ef;
+  --rail-raised: #1b4338;
+
+  --font: 'Readex Pro Variable', 'Segoe UI', Tahoma, sans-serif;
+  --display: clamp(1.75rem, 1.2rem + 2vw, 2.75rem);
+  --title: 1.25rem;
+  --label: 0.875rem;
+  --meta: 0.8125rem;
+
+  --r-control: 6px;
+  --r-panel: 14px;
+  --r-sheet: 20px;
+  --lift: 0 12px 32px rgb(5 20 16 / 0.22);
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 40px;
+
+  --quick: 140ms;
+  --move: 220ms;
+  --out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+[data-theme='light'] {
+  color-scheme: light;
+}
+[data-theme='dark'] {
+  color-scheme: dark;
+}
+@media (max-width: 719px) {
+  :root {
+    --s4: 12px;
+    --s5: 16px;
+    --s6: 24px;
+  }
+}

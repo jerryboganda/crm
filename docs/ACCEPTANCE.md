@@ -78,10 +78,10 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **0.05 Voice and files** · partial / fixture
   - [ ] [0.05/01](BRIEF.md#L217) Receive, play and send supported audio, photos and documents.
   - [ ] [0.05/02](BRIEF.md#L217) Show a useful retry or file-type message on failure.
-- [ ] **0.06 Identity and access** · open / pending
+- [ ] **0.06 Identity and access** · implemented / fixture
   - [ ] [0.06/01](BRIEF.md#L221) Prove one login works on desktop and mobile.
   - [ ] [0.06/02](BRIEF.md#L221) Try direct record links, search, downloads and exports as a restricted test user.
-- [ ] **0.07 Board compatibility** · partial / fixture
+- [ ] **0.07 Board compatibility** · implemented / fixture
   - [ ] [0.07/01](BRIEF.md#L225) Open one customer with two package enquiries and separate deadlines.
   - [ ] [0.07/02](BRIEF.md#L225) Editing either must leave the other intact.
 - [ ] **0.08 Website contract** · partial / pending
@@ -108,7 +108,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **1.05 Safe simultaneous replies** · partial / fixture
   - [ ] [1.05/01](BRIEF.md#L260) Show who is replying.
   - [ ] [1.05/02](BRIEF.md#L260) When a phone or staff reply arrives, warn the second sender and retain the unsent draft.
-- [ ] **1.06 Customer history** · open / pending
+- [ ] **1.06 Customer history** · partial / fixture
   - [ ] [1.06/01](BRIEF.md#L264) Show the permitted timeline, account link, profession, country, language, interests, labels and contact details beside the conversation.
 - [ ] **1.07 Find and filter** · implemented / fixture
   - [ ] [1.07/01](BRIEF.md#L268) Search by name, phone or verified email.
@@ -120,7 +120,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [1.09/01](BRIEF.md#L276) Exercise each role against UI, API and files.
   - [ ] [1.09/02](BRIEF.md#L276) Block unauthorised reads and exports.
   - [ ] [1.09/03](BRIEF.md#L276) Log sensitive reads, changes, senders and denied actions.
-- [ ] **1.10 Simple navigation** · partial / fixture
+- [ ] **1.10 Simple navigation** · implemented / fixture
   - [ ] [1.10/01](BRIEF.md#L280) Show Today, Inbox and Customers.
   - [ ] [1.10/02](BRIEF.md#L280) Open a task directly in the chat.
   - [ ] [1.10/03](BRIEF.md#L280) Return without losing the draft, position or selected customer.

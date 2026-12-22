@@ -1,11 +1,12 @@
 # Project status
 
-**Build** `0.1.0-core-repair` on branch `completion`. The approved completion plan runs in twelve milestones, M0 to M11. M0 and M1 are done on synthetic data. M2, the new interface, is next.
+**Build** `0.1.0-interface` on branch `completion`. The approved completion plan runs in twelve milestones, M0 to M11. M0, M1 and M2 are done on synthetic data. M3, workspaces and access, is next.
 
-**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Seven cases have implementations and none has final acceptance. The generated [checklist](ACCEPTANCE.md) holds the state of each case. The [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance.
+**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Ten cases have implementations and none has final acceptance. The generated [checklist](ACCEPTANCE.md) holds the state of each case. The [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance.
 
 ## Working locally
 
+- Milestone 2 replaces the single-page demo with real addresses for Today, Inbox, each conversation, Customers, each customer, Overview and settings. It adds customer records with profession, country, language, interests, labels, phone and email, light and dark themes, a phone sheet for customer details, saved drafts and positions, and motion that answers each action. See the [Delivery Gate](../anti-slop/gate-m2-2026-12-23.md).
 - Milestone 1 adds contacts with several identities, teams and team-limited managers, a paged inbox with server-side search, saved views and counts, totals per currency, encrypted client connections with key rotation, a validated production mode, request limits, security headers and a log of refused access.
 - Persistent loopback dev mode with passwords handled by Better Auth, education and retail samples, and a third blank workspace.
 - The optional local identity mailbox exercises verified signup and password recovery with synthetic addresses. Reset revokes active sessions, and staff can sign out other sessions from the current browser.

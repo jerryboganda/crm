@@ -1,5 +1,23 @@
 # Local verification
 
+## Milestone 2, 2026-12-23, build `0.1.0-interface`
+
+Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only.
+
+| Command | Result |
+| --- | --- |
+| `npm test` | 39 passed |
+| `npm run test:postgres` | 41 passed. Migrations ran twice on a fresh database |
+| `npm run test:verified-auth` | 1 passed on the embedded database |
+| `npm run test:production` | Production build compiled, 2 passed |
+| `npm run types`, `npm run format` | Passed |
+
+- `interface.spec.ts`: two enquiries from one customer keep separate deadlines and stages through a reschedule, a stage change and a loss. A task on Today opens its chat, and the draft, reading position and selected conversation survive visits to Customers and Today and a reload. One login opens the same record on desktop and phone. A restricted agent is refused the direct conversation, customer, checkout and settings links, finds nothing in search, and cannot export sales or list files. Two people editing one customer see each other's values before saving. Four forced failures recover. A reply is sent at 200% zoom. The phone sheet opens and closes by dragging and by keyboard.
+- `walkthrough.spec.ts`: every control in English light and Arabic dark, at five widths, with axe-core WCAG A and AA rules on each captured screen. [Delivery Gate](../../anti-slop/gate-m2-2026-12-23.md)
+- `records.spec.ts`: a customer record joins channels, sales and profile without showing another person's work.
+
+Not covered: a deployed server, a real mail provider, live Chatwoot callbacks, account linking, and people using screen readers.
+
 ## Milestone 1, 2026-12-23, build `0.1.0-core-repair`
 
 Run on Windows with Node 26.12.1 and PostgreSQL 18.7 over loopback, with synthetic data only.

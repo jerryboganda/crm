@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:85edff18-49ff-4304-b0dd-1cdbf21d7605",
+  "serialNumber": "urn:uuid:b5bd9a21-cc53-47b6-9c1e-45e77d2c325a",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-22T20:30:13.196Z",
+    "timestamp": "2026-12-22T21:17:44.927Z",
     "lifecycles": [
       {
         "phase": "pre-build"
@@ -540,6 +540,39 @@
       ]
     },
     {
+      "bom-ref": "@axe-core/playwright@4.14.1",
+      "type": "library",
+      "name": "@axe-core/playwright",
+      "version": "4.14.1",
+      "scope": "optional",
+      "purl": "pkg:npm/%40axe-core/playwright@4.14.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@axe-core/playwright/-/playwright-4.14.1.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7123758a3ad62e794ea1fdb6b0f37846d5864a83e9b7b1b3395c8e2a89b28673eccb57cf36845d0622405338ae091b3c2a82b9d242ae7e231416dee2b40bb03a"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MPL-2.0"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "@better-auth/core@1.7.31",
       "type": "library",
       "name": "@better-auth/core",
@@ -843,6 +876,34 @@
         {
           "license": {
             "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@fontsource-variable/readex-pro@5.3.1",
+      "type": "library",
+      "name": "@fontsource-variable/readex-pro",
+      "version": "5.3.1",
+      "scope": "required",
+      "purl": "pkg:npm/%40fontsource-variable/readex-pro@5.3.1",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@fontsource-variable/readex-pro/-/readex-pro-5.3.1.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b58b8d9dc76c6df37faff2f27a253b432b6aed398db04541235b2350fbc4bd8754814c6b598b7d1c335664c66e63db8196e40dda957783cf54db1ce16f59415b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "OFL-1.1"
           }
         }
       ]
@@ -3340,6 +3401,39 @@
       ]
     },
     {
+      "bom-ref": "axe-core@4.14.1",
+      "type": "library",
+      "name": "axe-core",
+      "version": "4.14.1",
+      "scope": "optional",
+      "purl": "pkg:npm/axe-core@4.14.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/axe-core/-/axe-core-4.14.1.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "1477dafa598d8d065f273d6af302aa203c02e83131707b7fa648cd41bd3d6b734f8c22a0dab86ee6a6f64b8afbe804b214d36db85a2826965edfb3a0b9d546b5"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MPL-2.0"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "baseline-browser-mapping@2.11.46",
       "type": "library",
       "name": "baseline-browser-mapping",
@@ -3653,6 +3747,34 @@
       ]
     },
     {
+      "bom-ref": "framer-motion@15.0.3",
+      "type": "library",
+      "name": "framer-motion",
+      "version": "15.0.3",
+      "scope": "required",
+      "purl": "pkg:npm/framer-motion@15.0.3",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/framer-motion/-/framer-motion-15.0.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "25365d0ce68653c6d2a014ae65f81de828438d2ebdab78a435b973974042cd8013e78b61975e003b7fe5f2fcc90d99636b33f5fca7fb02f8aab86f3d4e4a4954"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "jose@6.3.1",
       "type": "library",
       "name": "jose",
@@ -3698,6 +3820,90 @@
         {
           "alg": "SHA-512",
           "content": "880f743ff53c82951dd8b367deb9b863e6999ce74190df805b31c78013def2d54d0b706d3af98c635b989e0c0548afdb67bd5af5be845d8f21a04c00b76ae034"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "motion@15.0.3",
+      "type": "library",
+      "name": "motion",
+      "version": "15.0.3",
+      "scope": "required",
+      "purl": "pkg:npm/motion@15.0.3",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/motion/-/motion-15.0.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4cd10dfc02e9ae530cfee84f499c939dfdefa256ee137f37619d94e7856ce3a28c6a13edea752eeae139fddfd2dc8906824162178128ff1e1b6e08cfffc24181"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "motion-dom@15.0.3",
+      "type": "library",
+      "name": "motion-dom",
+      "version": "15.0.3",
+      "scope": "required",
+      "purl": "pkg:npm/motion-dom@15.0.3",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/motion-dom/-/motion-dom-15.0.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7aa33e1473ff5ece3d6647836dbe854d47aafd71135a25202844a4e5e31184f614d85d2b83da651848cc0f0f6aebee463521e3b65f1578e5497427c7179aac45"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "motion-utils@15.0.0",
+      "type": "library",
+      "name": "motion-utils",
+      "version": "15.0.0",
+      "scope": "required",
+      "purl": "pkg:npm/motion-utils@15.0.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/motion-utils/-/motion-utils-15.0.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "9f550e81247c79cdd7a2e1fdfd01bd2423d8827cf311310062d6dbd42ccc1e09b69f6873fae740637d0fcf279c0ceb1205df0c87b65d3aadd5c32a9089e02716"
         }
       ],
       "licenses": [
@@ -4733,15 +4939,18 @@
       "dependsOn": [
         "@aws-sdk/client-s3@3.1195.0",
         "@electric-sql/pglite@0.6.4",
+        "@fontsource-variable/readex-pro@5.3.1",
         "better-auth@1.7.31",
         "csv-parse@7.0.3",
         "drizzle-orm@0.45.4",
+        "motion@15.0.3",
         "next@16.5.3",
         "nodemailer@11.1.0",
         "pg@8.23.1",
         "react@19.3.1",
         "react-dom@19.3.1",
         "zod@4.6.7",
+        "@axe-core/playwright@4.14.1",
         "@playwright/test@1.66.1",
         "@types/node@26.6.12",
         "@types/nodemailer@8.0.2",
@@ -4955,6 +5164,13 @@
       "dependsOn": []
     },
     {
+      "ref": "@axe-core/playwright@4.14.1",
+      "dependsOn": [
+        "playwright-core@1.66.1",
+        "axe-core@4.14.1"
+      ]
+    },
+    {
       "ref": "@better-auth/core@1.7.31",
       "dependsOn": [
         "@better-auth/utils@0.5.3",
@@ -5031,6 +5247,10 @@
       "dependsOn": [
         "tslib@2.9.1"
       ]
+    },
+    {
+      "ref": "@fontsource-variable/readex-pro@5.3.1",
+      "dependsOn": []
     },
     {
       "ref": "@img/colour@1.1.0",
@@ -5446,6 +5666,10 @@
       "dependsOn": []
     },
     {
+      "ref": "axe-core@4.14.1",
+      "dependsOn": []
+    },
+    {
       "ref": "baseline-browser-mapping@2.11.46",
       "dependsOn": []
     },
@@ -5524,11 +5748,38 @@
       ]
     },
     {
+      "ref": "framer-motion@15.0.3",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "motion-dom@15.0.3",
+        "motion-utils@15.0.0"
+      ]
+    },
+    {
       "ref": "jose@6.3.1",
       "dependsOn": []
     },
     {
       "ref": "kysely@0.29.10",
+      "dependsOn": []
+    },
+    {
+      "ref": "motion@15.0.3",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "framer-motion@15.0.3"
+      ]
+    },
+    {
+      "ref": "motion-dom@15.0.3",
+      "dependsOn": [
+        "motion-utils@15.0.0"
+      ]
+    },
+    {
+      "ref": "motion-utils@15.0.0",
       "dependsOn": []
     },
     {

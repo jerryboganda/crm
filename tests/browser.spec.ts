@@ -14,10 +14,11 @@ test('1.10 · staff can rehearse a sale, preserve a draft and use the Arabic lay
   await page.getByLabel('Business time zone').selectOption('America/New_York');
   await page.getByRole('button', { name: 'Create workspace' }).click();
   await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Needs a reply 1' }).click();
-  await page.getByRole('button', { name: /Sam Example/ }).click();
+  await page.getByRole('link', { name: 'Needs a reply 1' }).click();
+  await page.getByRole('link', { name: /Sam Example/ }).click();
+  await expect(page).toHaveURL(/\/inbox\/[a-f0-9-]{36}\?queue=unanswered$/);
   const privateFiles = page
-    .locator('details.thread-files')
+    .locator('details')
     .filter({ has: page.getByText('Private files', { exact: true }) });
   await privateFiles.locator('summary').click();
   await privateFiles.getByLabel('Choose a file').setInputFiles({
@@ -37,47 +38,51 @@ test('1.10 · staff can rehearse a sale, preserve a draft and use the Arabic lay
   await page.locator('summary').getByText('Add opportunity', { exact: true }).click();
   await page.getByLabel('Opportunity name').fill('Synthetic tote order');
   await page.getByRole('button', { name: 'Add opportunity' }).click();
+  await page.locator('summary').getByText('Prepare an offer', { exact: true }).click();
   await page.getByRole('button', { name: 'Check offer' }).click();
   await page.getByRole('button', { name: 'Use checkout in reply' }).click();
   const reply = page.getByLabel('Write a reply');
   await reply.fill(`Hello Sam,\n${await reply.inputValue()}`);
-  await page.getByRole('button', { name: 'Today', exact: true }).click();
-  await page.getByRole('button', { name: 'Inbox', exact: true }).click();
+  await page.getByRole('link', { name: 'Today', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: /^Inbox/ }).click();
   await expect(reply).toHaveValue(/^Hello Sam,/);
   await page.getByText('Staff reminder', { exact: true }).click();
+  await page.getByLabel('When to follow up').selectOption('specific');
   await page.getByLabel('Local date and time').fill('2040-01-01T10:00');
   await page.getByLabel('What should happen next?').fill('Check the synthetic order');
   await page.getByRole('button', { name: 'Schedule follow-up' }).click();
   await expect(page.getByText('Check the synthetic order', { exact: true })).toBeVisible();
+  await page.getByText('Staff reminder', { exact: true }).click();
   await page.getByLabel('When to follow up').selectOption('tomorrow');
   await page.getByLabel('What should happen next?').fill('Call back about delivery');
   await page.getByRole('button', { name: 'Schedule follow-up' }).click();
   await expect(page.getByText('Call back about delivery', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Today', exact: true }).click();
-  await page.getByRole('button', { name: 'Scheduled follow-ups 2' }).click();
-  await expect(page.getByRole('button', { name: /Check the synthetic order/ })).toBeVisible();
-  await page.getByRole('button', { name: /Call back about delivery/ }).click();
+  await page.getByRole('link', { name: 'Today', exact: true }).click();
+  await page.getByRole('link', { name: 'Scheduled follow-ups 2' }).click();
+  await expect(page.getByRole('link', { name: /Check the synthetic order/ })).toBeVisible();
+  await page.getByRole('link', { name: /Call back about delivery/ }).click();
   await expect(reply).toHaveValue(/^Hello Sam,/);
-  const reminder = page.locator('.reminder').filter({ hasText: 'Call back about delivery' });
+  const reminder = page.locator('.task').filter({ hasText: 'Call back about delivery' });
   await reminder.locator('summary').click();
   await reminder.getByLabel('New follow-up time').fill('2040-03-11T02:30');
   await reminder.locator('form').getByRole('button', { name: 'Reschedule' }).click();
-  await expect(page.getByRole('status')).toHaveText(
-    'That local time is skipped or repeats. Choose a different time.',
-  );
+  const toast = page.locator('.toast').getByRole('status');
+  await expect(toast).toHaveText('That local time is skipped or repeats. Choose a different time.');
   await reminder.getByLabel('New follow-up time').fill('2040-03-11T03:30');
   await reminder.locator('form').getByRole('button', { name: 'Reschedule' }).click();
-  await expect(page.getByRole('status')).toHaveText('Saved');
+  await expect(toast).toHaveText('Saved');
   await reminder.getByRole('button', { name: 'Complete', exact: true }).click();
   await expect(reminder.getByText(/Completed/)).toBeVisible();
   await page.getByRole('button', { name: 'Send to demo inbox' }).click();
-  await expect(page.getByText(/^Hello Sam,/)).toBeVisible();
+  await expect(page.locator('.timeline').getByText(/^Hello Sam,/)).toBeVisible();
   await page.getByRole('button', { name: /Open checkout/ }).click();
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Simulate verified payment' }).click();
-  await expect(page.getByRole('status')).toHaveText('Payment confirmed');
-  await expect(page.getByText(/Cancelled/)).toHaveCount(1);
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(toast).toHaveText('Payment confirmed');
+  await expect(page.getByRole('dialog', { name: 'Payment confirmed' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).first().click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText(/· Cancelled/)).toHaveCount(1);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: info.outputPath('demo-desktop.png'), fullPage: true });
   const widths = [360, 390, 768, 1280, 1440];
@@ -88,6 +93,7 @@ test('1.10 · staff can rehearse a sale, preserve a draft and use the Arabic lay
       `LTR overflow at ${width}px`,
     ).toBeLessThanOrEqual(width);
   }
+  await page.getByRole('button', { name: 'Account and display' }).click();
   await page.getByRole('button', { name: 'العربية' }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   for (const width of widths) {

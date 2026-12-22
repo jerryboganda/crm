@@ -25,7 +25,8 @@ export default defineConfig({
           '**/auth-verified.spec.ts',
           postgres ? '**/storage.spec.ts' : '**/postgres.spec.ts',
         ],
-  workers: 1,
+  // Each spec file makes its own people and workspaces, so files can share a server.
+  workers: production || mail ? 1 : process.env.CI ? 2 : 4,
   use: { baseURL: origin },
   // In-process specs open their own database, so they can run beside a server suite.
   webServer:

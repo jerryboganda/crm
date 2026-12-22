@@ -1,0 +1,252 @@
+'use client';
+
+import * as m from 'motion/react-m';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import type { ContactRecord, ContactRow, HistoryEvent } from '../../src/records';
+import type { en } from '../language';
+import { ContactCard } from './contact';
+import { useList, useRecord } from './data';
+import { Stage } from './deals';
+import { SalesOnly } from './inbox';
+import { Page, Person } from './frame';
+import { fill, useChannelName, useText } from './preferences';
+import { conversationLink } from './queue';
+import { useFormats, useWorkspace } from './session';
+import { ThreadLine, ThreadLoader } from './thread-line';
+
+export function Customers() {
+  const { active } = useWorkspace();
+  return active.role === 'finance' ? <SalesOnly /> : <CustomerList />;
+}
+
+function CustomerList() {
+  const t = useText();
+  const channelName = useChannelName();
+  const { active, cache } = useWorkspace();
+  const { date } = useFormats(active.time_zone);
+  const [typed, setTyped] = useState((cache.get('customers:search') as string | undefined) ?? '');
+  const [q, setQ] = useState(typed.trim());
+  const { rows, more, busy, failed, retry, showMore } = useList<ContactRow>(
+    `/api/contacts?${new URLSearchParams({ q })}`,
+  );
+  const ready = !!rows;
+
+  useEffect(() => {
+    cache.set('customers:search', typed);
+    const timer = window.setTimeout(() => setQ(typed.trim()), 200);
+    return () => window.clearTimeout(timer);
+  }, [typed, cache]);
+  useEffect(() => {
+    if (!ready) return;
+    window.scrollTo(0, (cache.get('scroll:customers') as number | undefined) ?? 0);
+    const remember = () => void cache.set('scroll:customers', window.scrollY);
+    window.addEventListener('scroll', remember, { passive: true });
+    return () => window.removeEventListener('scroll', remember);
+  }, [ready, cache]);
+
+  return (
+    <Page title={t.customers}>
+      <label>
+        {t.searchCustomers}
+        <input
+          type="search"
+          maxLength={140}
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+        />
+      </label>
+      {failed && (
+        <div role="alert" className="stack tight">
+          <p>{t.recordError}</p>
+          <button className="quiet" onClick={retry}>
+            {t.retry}
+          </button>
+        </div>
+      )}
+      {!rows && !failed && <ThreadLoader label={t.customersLoading} />}
+      {rows && rows.length > 0 && (
+        <ul className="lines" aria-label={t.customers}>
+          {rows.map((row) => {
+            cache.set(`name:${row.id}`, row.name);
+            return (
+              <m.li layout="position" key={row.id}>
+                <Link className="line" href={`/customers/${row.id}`} prefetch={false}>
+                  <span className="stack tight">
+                    <Person id={row.id} name={row.name} travels />
+                    <span className="small muted">
+                      {row.channels.map(channelName).join(' · ')}
+                      {row.phone && (
+                        <>
+                          {' · '}
+                          <bdi dir="ltr">{row.phone}</bdi>
+                        </>
+                      )}
+                    </span>
+                    {row.labels.length > 0 && (
+                      <span className="small" dir="auto">
+                        {row.labels.join(' · ')}
+                      </span>
+                    )}
+                  </span>
+                  <time className="small muted" dateTime={row.at}>
+                    {date(row.at)}
+                  </time>
+                </Link>
+              </m.li>
+            );
+          })}
+        </ul>
+      )}
+      {rows?.length === 0 &&
+        (q ? (
+          <div className="stack tight">
+            <p className="muted">{t.customersNoMatch}</p>
+            <button
+              className="quiet"
+              onClick={() => {
+                setTyped('');
+                setQ('');
+              }}
+            >
+              {t.clearSearch}
+            </button>
+          </div>
+        ) : (
+          <p className="muted">{t.customersEmpty}</p>
+        ))}
+      {more && (
+        <button className="quiet" disabled={busy} onClick={() => void showMore()}>
+          {t.showMore}
+        </button>
+      )}
+    </Page>
+  );
+}
+
+const events: Record<HistoryEvent['kind'], keyof typeof en> = {
+  enquiry: 'eventEnquiry',
+  opportunity: 'eventOpportunity',
+  quote: 'eventQuote',
+  checkout: 'eventCheckout',
+  paid: 'eventPaid',
+  active: 'eventActive',
+  lost: 'eventLost',
+  reopened: 'eventReopened',
+};
+
+export function Customer({ id }: { id: string }) {
+  const t = useText();
+  const channelName = useChannelName();
+  const { active, cache } = useWorkspace();
+  const { date, money } = useFormats(active.time_zone);
+  const { value, error, retry } = useRecord<ContactRecord>(`/api/contacts/${id}`);
+  const name = value?.contact.name ?? (cache.get(`name:${id}`) as string | undefined);
+
+  useEffect(() => {
+    if (name) document.title = `${name} · ${t.brand}`;
+  }, [name, t.brand]);
+
+  if (error === 'missing')
+    return (
+      <section className="panel stack" role="alert">
+        <h1>{t.recordMissing}</h1>
+        <p>{t.recordMissingHelp}</p>
+        <Link href="/customers">{t.backToCustomers}</Link>
+      </section>
+    );
+  return (
+    <div className="page">
+      <Link className="line-link" href="/customers">
+        {t.backToCustomers}
+      </Link>
+      {name && (
+        <h1>
+          <Person id={id} name={name} travels />
+        </h1>
+      )}
+      {error && (
+        <div role="alert" className="stack tight">
+          <p>{t.recordError}</p>
+          <button className="quiet" onClick={retry}>
+            {t.retry}
+          </button>
+        </div>
+      )}
+      {!value && !error && <ThreadLoader label={t.loading} />}
+      {value && (
+        <div className="customer">
+          <div className="stack">
+            <h2>{t.history}</h2>
+            {value.history.length === 0 && <p className="muted">{t.noHistory}</p>}
+            <ol className="history">
+              {value.history.map((event) => {
+                const label =
+                  event.kind === 'active' && active.completion_stage === 'Fulfilled'
+                    ? t.eventDelivered
+                    : t[events[event.kind]];
+                return (
+                  <li key={event.id} data-kind={event.kind}>
+                    <Link href={conversationLink(event.conversation, 'all', event.opportunity)}>
+                      {fill(label, {
+                        name: event.kind === 'enquiry' ? channelName(event.name) : event.name,
+                      })}
+                    </Link>
+                    <p className="small muted">
+                      <time dateTime={event.at}>{date(event.at)}</time>
+                      {event.amount !== null && event.currency && (
+                        <>
+                          {' · '}
+                          <bdi>{money(event.amount, event.currency)}</bdi>
+                        </>
+                      )}
+                    </p>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+          <div className="context">
+            {value.opportunities.length > 0 && (
+              <section aria-label={t.offers}>
+                <h3>{t.offers}</h3>
+                {value.opportunities.map((deal) => (
+                  <article className="deal" key={deal.id} aria-label={deal.name}>
+                    <div className="deal-head">
+                      <h4>
+                        <Link href={conversationLink(deal.conversation_id, 'all', deal.id)}>{deal.name}</Link>
+                      </h4>
+                      <Stage stage={deal.stage} />
+                    </div>
+                    <ThreadLine stage={deal.stage} completion={active.completion_stage} />
+                  </article>
+                ))}
+              </section>
+            )}
+            <ContactCard contact={value.contact} />
+            <section aria-label={t.conversations}>
+              <h3>{t.conversations}</h3>
+              <ul className="lines">
+                {value.contact.conversations.map((row) => (
+                  <li key={row.id}>
+                    <Link className="line" href={`/inbox/${row.id}`}>
+                      <span>
+                        <strong>{channelName(row.channel)}</strong>{' '}
+                        <span className="small muted" dir="auto">
+                          {row.preview}
+                        </span>
+                      </span>
+                      <time className="small muted" dateTime={row.at}>
+                        {date(row.at)}
+                      </time>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

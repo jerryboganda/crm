@@ -1,0 +1,192 @@
+'use client';
+
+import * as m from 'motion/react-m';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Checkout } from './checkout';
+import { Icon, type IconName } from './icons';
+import { usePreferences, useText, type Theme } from './preferences';
+import { Rolling } from './rolling';
+import { inboxPlace, useWorkspace } from './session';
+
+export function Shell({ children }: { children: ReactNode }) {
+  const t = useText();
+  const { active, snapshot, flags, run, refresh, notify } = useWorkspace();
+  const path = usePathname();
+  const router = useRouter();
+  const [inbox, setInbox] = useState('/inbox');
+
+  useEffect(() => {
+    // Back at the inbox, its link clears the selection. Elsewhere it returns to the open conversation.
+    setInbox(path.startsWith('/inbox') ? '/inbox' : (sessionStorage.getItem(inboxPlace) ?? '/inbox'));
+  }, [path]);
+
+  const sells = active.role !== 'finance';
+  const leads = active.role === 'owner' || active.role === 'manager';
+  const links: { href: string; name: IconName; count?: number }[] = [
+    { href: '/today', name: 'today' },
+    ...(sells
+      ? ([
+          { href: inbox, name: 'inbox', count: snapshot.counts?.unanswered },
+          { href: '/customers', name: 'customers' },
+        ] as const)
+      : []),
+    ...(leads ? ([{ href: '/overview', name: 'overview' }] as const) : []),
+    { href: '/settings', name: 'settings' },
+  ];
+
+  const switcher = (id: string) => (
+    <label>
+      {t.workspace}
+      <select
+        id={id}
+        value={active.id}
+        onChange={(event) => {
+          const next = event.target.value;
+          void run(async () => {
+            sessionStorage.removeItem(inboxPlace);
+            setInbox('/inbox');
+            await refresh(next);
+            router.push('/today');
+          });
+        }}
+      >
+        {snapshot.workspaces.map(({ id: key, name }) => (
+          <option key={key} value={key}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
+  return (
+    <div className="shell">
+      <a className="skip" href="#main">
+        {t.skip}
+      </a>
+      <aside className="rail">
+        <span className="wordmark">{t.brand}</span>
+        {switcher('rail-workspace')}
+        <nav aria-label={t.mainNavigation}>
+          {links.map(({ href, name, count }) => {
+            const here = path.startsWith(`/${name}`);
+            return (
+              <Link
+                key={name}
+                href={href}
+                aria-current={here ? 'page' : undefined}
+                className={`tab tab-${name}`}
+                onClick={() => notify(undefined)}
+              >
+                {here && <m.span layoutId="here" className="tab-here" />}
+                <Icon name={name} />
+                <span>{t[name]}</span>
+                {!!count && (
+                  <span className="tab-count">
+                    <span className="sr-only">{t.unread}: </span>
+                    <Rolling value={count} />
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </nav>
+        <button className="tab tab-more" popoverTarget="account">
+          <Icon name="more" />
+          <span>{t.more}</span>
+        </button>
+        <button className="rail-account" popoverTarget="account">
+          {t.account}
+        </button>
+      </aside>
+      <Account switcher={switcher('account-workspace')} leads={leads} />
+      <main id="main" tabIndex={-1} className="content">
+        {flags.demo && <span className="demo">{t.demo}</span>}
+        {children}
+      </main>
+      <Suspense>
+        <Checkout />
+      </Suspense>
+      <Toast />
+    </div>
+  );
+}
+
+function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
+  const t = useText();
+  const { locale, setLocale } = usePreferences();
+  const { run, busy, post, forget } = useWorkspace();
+  const box = useRef<HTMLDivElement>(null);
+  const close = () => box.current?.hidePopover();
+  return (
+    <div id="account" popover="auto" ref={box} className="account stack" role="group" aria-label={t.account}>
+      <div className="account-extra stack">
+        {switcher}
+        {leads && (
+          <Link href="/overview" className="line-link" onClick={close}>
+            {t.overview}
+          </Link>
+        )}
+        <Link href="/settings" className="line-link" onClick={close}>
+          {t.settings}
+        </Link>
+      </div>
+      <ThemeChoice />
+      <button className="quiet" onClick={() => setLocale(locale === 'en' ? 'ar' : 'en')}>
+        {t.language}
+      </button>
+      <Link href="/setup" className="line-link" onClick={close}>
+        {t.newWorkspace}
+      </Link>
+      <button
+        className="text"
+        disabled={busy}
+        onClick={() =>
+          void run(async () => {
+            await post('/api/auth/sign-out', {});
+            forget();
+          })
+        }
+      >
+        {t.signOut}
+      </button>
+    </div>
+  );
+}
+
+export function ThemeChoice() {
+  const t = useText();
+  const { theme, setTheme } = usePreferences();
+  return (
+    <label>
+      {t.theme}
+      <select value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
+        <option value="system">{t.themeSystem}</option>
+        <option value="light">{t.themeLight}</option>
+        <option value="dark">{t.themeDark}</option>
+      </select>
+    </label>
+  );
+}
+
+function Toast() {
+  const t = useText();
+  const { notice, bad, notify } = useWorkspace();
+  useEffect(() => {
+    if (!notice || bad) return;
+    const timer = window.setTimeout(() => notify(undefined), 6000);
+    return () => window.clearTimeout(timer);
+  }, [notice, bad, notify]);
+  return (
+    <div className={`toast ${notice ? 'is-shown' : ''} ${bad ? 'is-bad' : ''}`}>
+      <p role="status">{notice ? t[notice] : ''}</p>
+      {notice && (
+        <button className="text" aria-label={t.dismiss} onClick={() => notify(undefined)}>
+          {t.close}
+        </button>
+      )}
+    </div>
+  );
+}

@@ -120,15 +120,6 @@ export const actions = z.discriminatedUnion('action', [
   }),
 ]);
 type Action = z.infer<typeof actions>;
-type Conversation = {
-  id: string;
-  name: string;
-  phone: string | null;
-  channel: string;
-  assignee: string;
-  team_id: string | null;
-  created_at: string;
-};
 type Message = {
   id: string;
   conversation_id: string;
@@ -136,25 +127,7 @@ type Message = {
   direction: 'incoming' | 'outgoing' | 'note';
   created_at: string;
 };
-type Opportunity = {
-  id: string;
-  conversation_id: string;
-  name: string;
-  stage: string;
-  sales_owner: string | null;
-  lost_reason: string | null;
-};
 type Product = { id: string; name: string; amount: number; currency: string; sku: string };
-type Task = {
-  id: string;
-  opportunity_id: string;
-  owner_id: string;
-  due_at: string;
-  notified_at: string | null;
-  note: string;
-  status: string;
-  reason: string | null;
-};
 type Order = {
   ref: string;
   quote_id: string;
@@ -200,16 +173,8 @@ async function escalationAlertsFor(tx: Transaction, actor: string, role: Members
   ).rows;
 }
 
-export async function readEscalationAlerts(actor: string, workspace: string) {
-  uuid.parse(workspace);
-  return scoped(actor, workspace, async (tx) => {
-    const member = await membership(tx, workspace, actor);
-    return escalationAlertsFor(tx, actor, member.role);
-  });
-}
-
-export async function readWorkspace(actor: string, workspace: string, focus?: string) {
-  if (focus) uuid.parse(focus);
+/** An order named here is always included, so a checkout link opens however old the order is. */
+export async function readWorkspace(actor: string, workspace: string, order?: string) {
   return scoped(actor, workspace, async (directory) => {
     const workspaces = (
       await directory.query<Membership>(
@@ -235,48 +200,6 @@ export async function readWorkspace(actor: string, workspace: string, focus?: st
             )
           ).rows[0].escalation_policy
         : null;
-    const conversations = canReadInbox
-      ? (
-          await directory.query<Conversation>(
-            `select c.id,p.name,(select value from contact_identities i where i.contact_id=c.contact_id and i.kind='phone'
-        order by i.created_at,i.id limit 1) phone,c.channel,c.assignee,c.team_id,c.created_at
-      from conversations c join contacts p on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id)
-      where ${inScope('c')}
-      order by coalesce(c.id=$1::uuid,false) desc,coalesce(c.last_message_at,c.created_at) desc,c.id limit 100`,
-            [focus ?? null],
-          )
-        ).rows
-      : [];
-    const conversationIds = conversations.map(({ id }) => id);
-    const messages = canReadInbox
-      ? (
-          await directory.query<Message>(
-            `select id,conversation_id,text,direction,created_at from (
-      select id,conversation_id,text,direction,created_at,row_number() over(partition by conversation_id order by created_at desc,id desc) position
-      from messages where conversation_id=any($1::uuid[])
-    ) timeline where position<=100 order by created_at,id`,
-            [conversationIds],
-          )
-        ).rows
-      : [];
-    const opportunities = canReadInbox
-      ? (
-          await directory.query<Opportunity>(
-            `select id,conversation_id,name,stage,sales_owner,lost_reason from opportunities
-      where conversation_id=any($1::uuid[]) order by created_at,id`,
-            [conversationIds],
-          )
-        ).rows
-      : [];
-    const tasks = canReadInbox
-      ? (
-          await directory.query<Task>(
-            `select id,opportunity_id,owner_id,due_at,notified_at,note,status,reason from tasks
-      where opportunity_id=any($1::uuid[]) and ($2::text is null or owner_id=$2) order by due_at,id`,
-            [opportunities.map(({ id }) => id), assignment],
-          )
-        ).rows
-      : [];
     const products = (
       await directory.query<Product>(
         'select id,name,sku,amount,currency from products where active order by amount,id',
@@ -288,7 +211,9 @@ export async function readWorkspace(actor: string, workspace: string, focus?: st
     const orders = (
       await directory.query<Order>(
         `select o.ref,q.id quote_id,q.opportunity_id,o.status,q.name,q.amount,q.currency,o.refunded,q.expires_at,o.settled_at
-      ${orderJoin} where ${inScope('c')} order by q.created_at desc limit 100`,
+      ${orderJoin} where ${inScope('c')}
+      order by coalesce(o.ref=$1,false) desc,q.created_at desc limit 100`,
+        [order ?? null],
       )
     ).rows;
     const receipts = (
@@ -359,10 +284,6 @@ export async function readWorkspace(actor: string, workspace: string, focus?: st
       reminderAlerts,
       viewer: actor,
       workspaces,
-      conversations,
-      messages,
-      opportunities,
-      tasks,
       products,
       orders,
       summary,

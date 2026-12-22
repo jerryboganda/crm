@@ -1,8 +1,8 @@
 {
   "acceptanceCount": 80,
   "counts": {
-    "PENDING AUTONOMOUS EXECUTION": 64,
-    "IMPLEMENTED BUT NOT VERIFIED": 7,
+    "PENDING AUTONOMOUS EXECUTION": 61,
+    "IMPLEMENTED BUT NOT VERIFIED": 10,
     "BLOCKED BY ACCESS OR PERMISSION": 6,
     "BLOCKED BY USER DECISION": 2,
     "BLOCKED BY EXTERNAL DEPENDENCY": 1
@@ -636,15 +636,21 @@
       "priority": "Critical",
       "component": "Integration and baseline",
       "description": "[ ] 0.06 · Identity and access (Verify) — Prove one login works on desktop and mobile. Try direct record links, search, downloads and exports as a restricted test user.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "interface.spec.ts",
+        "guard.spec.ts",
+        "attachments.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and provider administrators",
-      "blocker": "",
-      "next": "Establish the pinned runtime or approved sandbox and record the acceptance evidence.",
+      "blocker": "Awaiting independent review. Repeat on the deployed address.",
+      "next": "Awaiting independent review. Repeat on the deployed address.",
       "subcases": [
         "0.06/01",
         "0.06/02"
@@ -657,19 +663,20 @@
       "priority": "Critical",
       "component": "Integration and baseline",
       "description": "[ ] 0.07 · Board compatibility (Adapt) — Open one customer with two package enquiries and separate deadlines. Editing either must leave the other intact.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
+        "interface.spec.ts",
         "sale.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and provider administrators",
-      "blocker": "Separate opportunities and tasks pass through the local workspace. The optional board and live integration remain open.",
-      "next": "Separate opportunities and tasks pass through the local workspace. The optional board and live integration remain open.",
+      "blocker": "Awaiting independent review.",
+      "next": "Awaiting independent review.",
       "subcases": [
         "0.07/01",
         "0.07/02"
@@ -871,14 +878,19 @@
       "component": "Inbox and customers",
       "description": "[ ] 1.06 · Customer history (Reuse) — Show the permitted timeline, account link, profession, country, language, interests, labels and contact details beside the conversation.",
       "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "interface.spec.ts",
+        "records.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and channel operations",
-      "blocker": "",
-      "next": "Implement the remaining inbox behavior and verify it with the relevant workspace roles and channel.",
+      "blocker": "Every field except the merchant account link is shown beside the conversation. Account linking arrives with the sales connectors under 2.01.",
+      "next": "Every field except the merchant account link is shown beside the conversation. Account linking arrives with the sales connectors under 2.01.",
       "subcases": [
         "1.06/01"
       ]
@@ -973,20 +985,22 @@
       "priority": "High",
       "component": "Inbox and customers",
       "description": "[ ] 1.10 · Simple navigation (Adapt) — Show Today, Inbox and Customers. Open a task directly in the chat. Return without losing the draft, position or selected customer.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md",
         "evidence/demo-mobile-ar.png"
       ],
       "evidence": [
-        "browser.spec.ts"
+        "interface.spec.ts",
+        "browser.spec.ts",
+        "walkthrough.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and channel operations",
-      "blocker": "Exact return scroll restoration and full accessibility review are open.",
-      "next": "Exact return scroll restoration and full accessibility review are open.",
+      "blocker": "Awaiting independent review.",
+      "next": "Awaiting independent review.",
       "subcases": [
         "1.10/01",
         "1.10/02",

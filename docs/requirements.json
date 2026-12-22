@@ -1535,13 +1535,21 @@
       "component": "Integration and baseline",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "interface.spec.ts",
+        "guard.spec.ts",
+        "attachments.spec.ts"
+      ],
+      "build": "0.1.0-interface",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Awaiting independent review. Repeat on the deployed address."
+      ],
       "title": "Identity and access",
       "approach": "Verify",
       "children": [
@@ -1590,18 +1598,19 @@
       "component": "Integration and baseline",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
+        "interface.spec.ts",
         "sale.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-interface",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Separate opportunities and tasks pass through the local workspace. The optional board and live integration remain open."
+        "Awaiting independent review."
       ],
       "title": "Board compatibility",
       "approach": "Adapt",
@@ -2115,13 +2124,20 @@
       "component": "Inbox and customers",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "interface.spec.ts",
+        "records.spec.ts"
+      ],
+      "build": "0.1.0-interface",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Every field except the merchant account link is shown beside the conversation. Account linking arrives with the sales connectors under 2.01."
+      ],
       "title": "Customer history",
       "approach": "Reuse",
       "children": [
@@ -2360,19 +2376,21 @@
       "component": "Inbox and customers",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "browser.spec.ts"
+        "interface.spec.ts",
+        "browser.spec.ts",
+        "walkthrough.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-interface",
       "evidence": [
         "evidence/VERIFICATION.md",
         "evidence/demo-mobile-ar.png"
       ],
       "reviewer": null,
       "blockers": [
-        "Exact return scroll restoration and full accessibility review are open."
+        "Awaiting independent review."
       ],
       "title": "Simple navigation",
       "approach": "Adapt",

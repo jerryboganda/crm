@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { Overview } from '../src/reporting';
+import { whole } from './whole';
 
 test('5.01–5.03 · overview counts manual first replies and distinct converted opportunities using authorized records', async ({
   playwright,
@@ -45,9 +46,7 @@ test('5.01–5.03 · overview counts manual first replies and distinct converted
   };
 
   expect((await agent.get(reportPath, { headers })).status()).toBe(403);
-  const { conversations, messages, products, staff } = await (
-    await owner.get('/api/workspace', { headers })
-  ).json();
+  const { conversations, messages, products, staff } = await whole(owner, workspace);
   const conversation = conversations[0].id as string;
   const product = products[0].id as string;
   const ownerId = staff[0].user_id as string;

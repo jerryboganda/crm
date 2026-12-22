@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import { whole } from './whole';
 
 test('0.10 · an edited reply and a verified payment credit one sale and suppress only its reminder', async ({
   playwright,
@@ -27,11 +28,7 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
   const eduId = await provision(edu, 'Synthetic Education', 'education');
   const retailId = await provision(retail, 'Synthetic Retail', 'retail');
   const blankId = await provision(retail, 'Blank', 'blank');
-  const read = async (client: typeof edu, workspace: string) => {
-    const result = await client.get('/api/workspace', { headers: { 'x-workspace': workspace } });
-    expect(result.status(), await result.text()).toBe(200);
-    return result.json();
-  };
+  const read = (client: typeof edu, workspace: string) => whole(client, workspace);
   const act = async (data: object, status = 200) => {
     const result = await edu.post('/api/workspace', { headers: { 'x-workspace': eduId }, data });
     expect(result.status(), await result.text()).toBe(status);

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openWorkspacePool, pgTransaction } from '../src/postgres';
+import { whole } from './whole';
 
 test('1.08 · approved bilingual saved replies are scoped and inserted into editable drafts without sending', async ({
   baseURL,
@@ -75,25 +76,25 @@ test('1.08 · approved bilingual saved replies are scoped and inserted into edit
       (await agent.api.post(route, { headers, data: { action: 'archive', id: enReply.id } })).status(),
     ).toBe(403);
     expect(await (await agent.api.get(route, { headers })).json()).toEqual([arReply, enReply]);
-    const initial = await (await owner.api.get(workspaceRoute, { headers })).json();
+    const initial = await whole(owner.api, first);
     const before = initial.messages;
 
     await page.context().addCookies((await owner.api.storageState()).cookies);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click();
-    await page.getByRole('button', { name: /Sam Example/ }).click();
+    await page.getByRole('link', { name: /^Inbox/ }).click();
+    await page.getByRole('link', { name: /Sam Example/ }).click();
     const draft = page.getByLabel('Write a reply');
     await draft.fill('My editable draft');
-    const library = page.locator('.saved-replies');
+    const library = page.locator('details').filter({ hasText: 'Saved replies' });
     await library.locator('summary').click();
     await library
-      .locator('.list-row')
+      .getByRole('listitem')
       .filter({ hasText: 'Arabic greeting' })
       .getByRole('button', { name: 'Insert into draft' })
       .click();
     await expect(draft).toHaveValue(`My editable draft\n\n${arabic}`);
     await draft.fill('Updated draft remains editable');
-    const after = (await (await owner.api.get(workspaceRoute, { headers })).json()).messages;
+    const after = (await whole(owner.api, first)).messages;
     expect(after).toEqual(before);
     expect(
       (
@@ -111,8 +112,8 @@ test('1.08 · approved bilingual saved replies are scoped and inserted into edit
     await page.context().clearCookies();
     await page.context().addCookies((await agent.api.storageState()).cookies);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click();
-    await page.getByRole('button', { name: /Sam Example/ }).click();
+    await page.getByRole('link', { name: /^Inbox/ }).click();
+    await page.getByRole('link', { name: /Sam Example/ }).click();
     await expect(page.getByLabel('Write a reply')).toHaveValue('');
 
     const archive = () => owner.api.post(route, { headers, data: { action: 'archive', id: arReply.id } });

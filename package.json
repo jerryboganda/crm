@@ -26,9 +26,11 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1195.0",
     "@electric-sql/pglite": "0.6.4",
+    "@fontsource-variable/readex-pro": "5.3.1",
     "better-auth": "1.7.31",
     "csv-parse": "7.0.3",
     "drizzle-orm": "0.45.4",
+    "motion": "15.0.3",
     "next": "16.5.3",
     "nodemailer": "11.1.0",
     "pg": "8.23.1",
@@ -37,6 +39,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "@types/nodemailer": "8.0.2",

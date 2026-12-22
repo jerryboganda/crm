@@ -1,0 +1,19 @@
+const paths = {
+  today: 'M4 13a8 8 0 1 1 8 8M12 8v5l3 2',
+  inbox: 'M4 5h16v11h-9l-5 4v-4H4z',
+  customers:
+    'M4 20c0-4 3-6 6-6s6 2 6 6M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M16 5a3.5 3.5 0 0 1 0 6.5c2.500.500 4 2.500 4 5',
+  overview: 'M4 19h16M5 15l4-5 4 3 6-8',
+  settings:
+    'M4 7h9M17 7h3M15 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M4 17h3M11 17h9M9 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5',
+  more: 'M5 7h14M5 12h14M5 17h14',
+} as const;
+export type IconName = keyof typeof paths;
+
+export function Icon({ name }: { name: IconName }) {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d={paths[name]} />
+    </svg>
+  );
+}

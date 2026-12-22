@@ -1,0 +1,87 @@
+'use client';
+
+import Link from 'next/link';
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, type ReactNode } from 'react';
+import type { Queue } from '../../src/inbox';
+import { useScrollMemory } from './data';
+import { usePreferences, useText } from './preferences';
+import { InboxQueue, isQueue, queueLabels } from './queue';
+import { inboxPlace, useWorkspace } from './session';
+
+export function useQueue(): Queue {
+  const asked = useSearchParams().get('queue');
+  return isQueue(asked) ? asked : 'all';
+}
+
+export function InboxFrame({ children }: { children: ReactNode }) {
+  const t = useText();
+  const { locale } = usePreferences();
+  const { active, snapshot, cache } = useWorkspace();
+  const { id } = useParams<{ id?: string }>();
+  const params = useSearchParams();
+  const path = usePathname();
+  const router = useRouter();
+  const queue = useQueue();
+  const pane = useScrollMemory(`scroll:inbox:${queue}`, cache.has('inbox:search'));
+  const counts = snapshot.counts;
+  const number = new Intl.NumberFormat(locale);
+
+  useEffect(() => {
+    sessionStorage.setItem(inboxPlace, params.size ? `${path}?${params}` : path);
+  }, [path, params]);
+
+  if (active.role === 'finance') return <SalesOnly />;
+  return (
+    <div className={`inbox ${id ? 'has-open' : ''}`}>
+      <section className="inbox-list" aria-label={t.inbox}>
+        <h1>{t.inbox}</h1>
+        <label>
+          {t.queue}
+          <select
+            value={queue}
+            onChange={(event) => {
+              const next = event.target.value;
+              router.replace(next === 'all' ? path : `${path}?queue=${next}`);
+            }}
+          >
+            {(Object.keys(queueLabels) as Queue[]).map((name) => (
+              <option key={name} value={name}>
+                {t[queueLabels[name]]}
+                {name !== 'all' && counts ? ` (${number.format(counts[name])})` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="inbox-scroll stack" ref={pane}>
+          <InboxQueue queue={queue} open={id} deal={params.get('deal')} />
+        </div>
+      </section>
+      <div className="inbox-main">{children}</div>
+    </div>
+  );
+}
+
+export function InboxEmpty() {
+  const t = useText();
+  return (
+    <section className="inbox-empty">
+      <h2>{t.choose}</h2>
+      <p className="muted">{t.conversationHelp}</p>
+    </section>
+  );
+}
+
+/** Finance reads confirmed sales only, whatever address they open. */
+export function SalesOnly() {
+  const t = useText();
+  return (
+    <section className="panel stack">
+      <h1>{t.recordMissing}</h1>
+      <p>{t.financeToday}</p>
+      <p>
+        <Link href="/today">{t.goToday}</Link>
+      </p>
+    </section>
+  );
+}

@@ -6,6 +6,8 @@ import { inboxFilters, listInbox } from '../src/inbox';
 import { overview, reportFilters } from '../src/reporting';
 import { actions, actWorkspace, readWorkspace } from '../src/workspace';
 import { savedViews } from '../src/saved-views';
+import { readConversation } from '../src/records';
+import { wholeInProcess } from './whole';
 
 const act = (user: User, workspace: string, data: object) =>
   actWorkspace(user, workspace, actions.parse(data)) as Promise<{ id: string; ref: string; url: string }>;
@@ -82,16 +84,12 @@ test('3.02 · counts equal the full list they open beyond one page, with the lon
     action: 'reply',
     conversation: answered,
     text: 'Answered',
-    lastMessage: (await readWorkspace(owner.id, workspace, answered)).messages!.find(
-      (row) => row.conversation_id === answered,
-    )!.id,
+    lastMessage: (await readConversation(owner.id, workspace, answered)).messages.at(-1)!.id,
     request: crypto.randomUUID(),
   });
 
-  const { counts, conversations } = await readWorkspace(owner.id, workspace);
+  const { counts } = await readWorkspace(owner.id, workspace);
   expect(counts).toMatchObject({ new: 125, unanswered: 125, overdue: 0, due: 0, awaiting: 0 });
-  expect(conversations![0].name).toBe('Already answered');
-  expect(conversations!.some(({ name }) => name === 'Buyer 1')).toBe(true);
 
   const waiting = await every(owner, workspace, { queue: 'unanswered' });
   expect(waiting).toHaveLength(125);
@@ -213,8 +211,8 @@ test('1.09 · a team manager reads and reports on their teams only', async () =>
   await act(owner, workspace, { action: 'member-scope', member: manager.id, scope: 'teams' });
 
   expect((await every(manager, workspace)).map(({ name }) => name)).toEqual(['North buyer']);
-  const view = await readWorkspace(manager.id, workspace, south);
-  expect(view.conversations!.map(({ name }) => name)).toEqual(['North buyer']);
+  const view = await wholeInProcess(manager.id, workspace);
+  expect(view.conversations.map(({ name }) => name)).toEqual(['North buyer']);
   expect(view.counts).toMatchObject({ unanswered: 1 });
   await expect(
     act(manager, workspace, { action: 'opportunity', conversation: south, name: 'Hidden' }),
@@ -232,10 +230,10 @@ test('2.03 · one buyer’s opportunities move independently to the ending their
     ['retail', 'Fulfilled'],
   ]) {
     const workspace = await business(owner, `Pipeline ${template}`, template);
-    const read = () => readWorkspace(owner.id, workspace);
+    const read = () => wholeInProcess(owner.id, workspace);
     const start = await read();
     expect(start.active!.completion_stage).toBe(ending);
-    const conversation = start.conversations![0].id;
+    const conversation = start.conversations[0].id;
     const deal = async (name: string) => {
       const { id } = await act(owner, workspace, { action: 'opportunity', conversation, name });
       return {
@@ -255,11 +253,11 @@ test('2.03 · one buyer’s opportunities move independently to the ending their
         conversation,
         text,
         offers,
-        lastMessage: (await read()).messages!.at(-1)!.id,
+        lastMessage: (await read()).messages.at(-1)!.id,
         request: crypto.randomUUID(),
       });
     const stages = async () =>
-      Object.fromEntries((await read()).opportunities!.map(({ name, stage }) => [name, stage]));
+      Object.fromEntries((await read()).opportunities.map(({ name, stage }) => [name, stage]));
 
     await reply('Hello');
     expect(await stages()).toEqual({ First: 'New', Second: 'New' });

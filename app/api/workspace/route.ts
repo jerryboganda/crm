@@ -10,7 +10,7 @@ export function GET(request: Request) {
     readWorkspace(
       (await requireUser(request)).id,
       request.headers.get('x-workspace') ?? '',
-      new URL(request.url).searchParams.get('conversation') ?? undefined,
+      new URL(request.url).searchParams.get('order') ?? undefined,
     ),
   );
 }

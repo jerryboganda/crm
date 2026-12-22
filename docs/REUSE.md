@@ -23,6 +23,10 @@ The unmodified SeaweedFS `4.59` Windows binary at `60e76eee9075655a9020b59f12514
 
 `src/mail.ts` uses `nodemailer@11.1.0` (MIT-0) to send account emails over SMTP. It adds no further runtime packages. [Nodemailer source](https://github.com/nodemailer/nodemailer)
 
+## Interface
+
+`app/ui` uses `motion@15.0.3` (MIT) through its small `m` components for layout changes, gestures and exits, and React view transitions for page changes. `@fontsource-variable/readex-pro@5.3.1` (OFL-1.1) serves the typeface from the app, so no font request leaves the product. `@axe-core/playwright@4.14.1` (MPL-2.0) is a test-only dependency and is not shipped. [Motion](https://github.com/motiondivision/motion) · [Readex Pro](https://github.com/fontsource/font-files) · [axe-core](https://github.com/dequelabs/axe-core-npm)
+
 ## Upgrade
 
 Record candidate tag, commit and digests in an isolated checkout. Review release notes and Community availability, check notices against the current dependency tree, start a clean disposable stack and run the local contract and real smoke. Also restore an exported test database into the candidate and rerun the checks. A failed migration requires restoring the matching pre-upgrade volumes and image digests together. The current Chatwoot recipe has yet to pass that exercise.

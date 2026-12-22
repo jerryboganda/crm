@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { BillingView } from '../src/billing';
+import { whole } from './whole';
 
 test('S2.01 and S2.04 · a no-charge trial enforces a scoped seat limit independently of merchant receipts', async ({
   playwright,
@@ -91,7 +92,7 @@ test('S2.01 and S2.04 · a no-charge trial enforces a scoped seat limit independ
   expect(concurrent.map((response) => response.status()).sort()).toEqual([200, 409]);
   expect(await change({ action: 'seat-limit', seatLimit: 1 }, 409)).toEqual({ error: 'seatLimit' });
   expect((await guests[winner].client.get(endpoint, { headers })).status()).toBe(403);
-  const snapshot = await (await owner.get('/api/workspace', { headers })).json();
+  const snapshot = await whole(owner, headers['x-workspace']);
   const member = snapshot.staff.find(({ name }: { name: string }) => name === guests[winner].name);
   await act({ action: 'revoke', member: member.user_id });
   expect((await join(1 - winner)).status()).toBe(200);

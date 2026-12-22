@@ -1,0 +1,296 @@
+'use client';
+
+import { usePathname, useRouter } from 'next/navigation';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
+import type { Snapshot } from '../../src/workspace';
+import type { en } from '../language';
+import { ConfirmDialog, type Question } from './dialog';
+import { Gate } from './gate';
+import { usePreferences, useText } from './preferences';
+import { Shell } from './shell';
+import { ThreadLoader } from './thread-line';
+
+type Notice = keyof typeof en;
+export type Ready = Snapshot & { active: NonNullable<Snapshot['active']> };
+export type Flags = { emailRecovery: boolean; signupOpen: boolean; demo: boolean };
+export type MfaStep = 'mfaRequired' | 'mfaSignIn' | 'challenge';
+
+const good: Notice[] = [
+  'saved',
+  'positive',
+  'verifyEmailNotice',
+  'resetLinkNotice',
+  'passwordUpdated',
+  'otherSessionsRevoked',
+];
+export const inboxPlace = 'crm:inbox';
+
+type Session = {
+  flags: Flags;
+  snapshot: Snapshot | null;
+  /** Changes after every write, so open records know to load again. */
+  version: number;
+  busy: boolean;
+  notice?: Notice;
+  bad: boolean;
+  notify: (notice?: Notice) => void;
+  refresh: (workspace?: string) => Promise<Snapshot | undefined>;
+  forget: () => void;
+  run: (work: () => Promise<void>) => Promise<boolean>;
+  submit: (event: FormEvent<HTMLFormElement>, work: (fields: FormData) => Promise<void>) => void;
+  post: (path: string, body: object, workspace?: string) => Promise<any>;
+  write: (action: object) => Promise<any>;
+  ask: (question: Omit<Question, 'answer'>) => Promise<boolean>;
+  setMfa: (step?: MfaStep) => void;
+  /** Lists already fetched for this person and workspace, shown at once while a fresh copy loads. */
+  cache: Map<string, unknown>;
+};
+
+const SessionContext = createContext<Session | null>(null);
+
+export function useSession() {
+  const session = useContext(SessionContext);
+  if (!session) throw new Error('The session is missing');
+  return session;
+}
+
+export function useWorkspace() {
+  const session = useSession();
+  if (!session.snapshot?.active) throw new Error('No workspace is open');
+  return { ...session, snapshot: session.snapshot as Ready, active: session.snapshot.active };
+}
+
+/** Isolates the currency in Arabic, where "US$" would otherwise read as "$US". */
+export const joinMoney = (parts: Intl.NumberFormatPart[], locale: string) =>
+  parts
+    .map(({ type, value }) => (type === 'currency' && locale === 'ar' ? `\u2068${value}\u2069` : value))
+    .join('');
+
+export function useFormats(timeZone: string) {
+  const { locale } = usePreferences();
+  return useMemo(
+    () => ({
+      money(amount: number, currency: string) {
+        const format = new Intl.NumberFormat(locale, { style: 'currency', currency });
+        const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
+        return joinMoney(format.formatToParts(amount / 10 ** digits), locale);
+      },
+      date: (iso: string) =>
+        new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(
+          new Date(iso),
+        ),
+      count: (value: number) => new Intl.NumberFormat(locale).format(value),
+      since(iso: string) {
+        const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000));
+        const [value, unit] =
+          minutes < 60
+            ? [minutes, 'minute']
+            : minutes < 2880
+              ? [Math.floor(minutes / 60), 'hour']
+              : [Math.floor(minutes / 1440), 'day'];
+        return new Intl.NumberFormat(locale, {
+          style: 'unit',
+          unit: String(unit),
+          unitDisplay: 'long',
+        }).format(Number(value));
+      },
+    }),
+    [locale, timeZone],
+  );
+}
+
+export function SessionProvider({ flags, children }: { flags: Flags; children: ReactNode }) {
+  const t = useText();
+  const router = useRouter();
+  const path = usePathname();
+  const [snapshot, setSnapshot] = useState<Snapshot | null>();
+  const [version, setVersion] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice>();
+  const [mfa, setMfa] = useState<MfaStep>();
+  const [question, setQuestion] = useState<Question>();
+  const [cache] = useState(() => new Map<string, unknown>());
+  const current = useRef('');
+  const texts = useRef(t);
+  texts.current = t;
+
+  const refresh = useCallback(
+    async (workspace = current.current) => {
+      const order = new URLSearchParams(window.location.search).get('checkout');
+      const response = await fetch(`/api/workspace${order ? `?order=${encodeURIComponent(order)}` : ''}`, {
+        headers: { 'x-workspace': workspace },
+        cache: 'no-store',
+      });
+      if (response.status === 401) {
+        cache.clear();
+        setSnapshot(null);
+        return;
+      }
+      const result = await response.json();
+      if (!response.ok) {
+        if (result.error === 'mfaRequired' || result.error === 'mfaSignIn') {
+          setSnapshot(null);
+          setMfa(result.error);
+          return;
+        }
+        throw new Error(result.error);
+      }
+      const loaded: Snapshot = result;
+      const id = loaded.active?.id ?? '';
+      if (id !== current.current) cache.clear();
+      current.current = id;
+      if (id) localStorage.setItem('crm:active', id);
+      setSnapshot(loaded);
+      setVersion((count) => count + 1);
+      return loaded;
+    },
+    [cache],
+  );
+
+  const load = useCallback(async () => {
+    setNotice(undefined);
+    await refresh(localStorage.getItem('crm:active') ?? '').catch(() =>
+      refresh('').catch(() => setNotice('loadError')),
+    );
+  }, [refresh]);
+
+  useEffect(() => void load(), [load]);
+
+  const open = !!snapshot?.active;
+  useEffect(() => {
+    if (!open || busy) return;
+    const look = () => {
+      if (document.visibilityState === 'visible') void refresh().catch(() => {});
+    };
+    const timer = window.setInterval(look, 15_000);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', look);
+    };
+  }, [open, busy, refresh]);
+
+  const run = useCallback(
+    async (work: () => Promise<void>) => {
+      setBusy(true);
+      setNotice(undefined);
+      try {
+        await work();
+        return true;
+      } catch (error) {
+        const key = error instanceof Error ? error.message : 'unavailable';
+        if (key === 'mfaRequired' || key === 'mfaSignIn') setMfa(key);
+        setNotice(
+          !navigator.onLine ? 'offline' : Object.hasOwn(texts.current, key) ? (key as Notice) : 'unavailable',
+        );
+        if (key === 'changed' || key === 'contactChanged') await refresh().catch(() => {});
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refresh],
+  );
+
+  const post = useCallback(async (address: string, body: object, workspace = current.current) => {
+    const response = await fetch(address, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-workspace': workspace },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    if (response.ok) return result;
+    if (result.code === 'EMAIL_NOT_VERIFIED') throw new Error('verifyEmailNotice');
+    if (address === '/api/auth/reset-password' && result.code === 'INVALID_TOKEN')
+      throw new Error('invalidResetLink');
+    if (response.status === 429) throw new Error('tooMany');
+    throw new Error(address.startsWith('/api/auth/') ? 'signInError' : result.error);
+  }, []);
+
+  const write = useCallback(
+    async (action: object) => {
+      const result = await post('/api/workspace', action);
+      await refresh();
+      setNotice('saved');
+      return result;
+    },
+    [post, refresh],
+  );
+
+  const forget = useCallback(() => {
+    cache.clear();
+    current.current = '';
+    for (const key of Object.keys(localStorage))
+      if (key === 'crm:active' || key.startsWith('crm:draft:')) localStorage.removeItem(key);
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith('crm:')) sessionStorage.removeItem(key);
+    setSnapshot(null);
+    router.replace('/today');
+  }, [cache, router]);
+
+  const session: Session = {
+    flags,
+    snapshot: snapshot ?? null,
+    version,
+    busy,
+    notice,
+    bad: !!notice && !good.includes(notice),
+    notify: setNotice,
+    refresh,
+    forget,
+    run,
+    submit(event, work) {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      void run(() => work(fields));
+    },
+    post,
+    write,
+    ask: (asked) =>
+      new Promise((resolve) =>
+        setQuestion({
+          ...asked,
+          answer(value) {
+            setQuestion(undefined);
+            resolve(value);
+          },
+        }),
+      ),
+    setMfa,
+    cache,
+  };
+
+  return (
+    <SessionContext value={session}>
+      {snapshot === undefined && !mfa ? (
+        <main className="entry entry-wait">
+          <h1 className="wordmark">{t.brand}</h1>
+          {notice ? (
+            <div className="stack" role="alert">
+              <p>{t[notice]}</p>
+              <button className="primary" onClick={() => void load()}>
+                {t.retry}
+              </button>
+            </div>
+          ) : (
+            <ThreadLoader label={t.loading} />
+          )}
+        </main>
+      ) : (
+        <Gate mfa={mfa} setup={path === '/setup'}>
+          <Shell>{children}</Shell>
+        </Gate>
+      )}
+      <ConfirmDialog question={question} />
+    </SessionContext>
+  );
+}

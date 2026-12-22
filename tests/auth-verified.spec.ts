@@ -139,7 +139,7 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
       });
     expect((await verifyBackup(codes[0])).ok()).toBeTruthy();
     expect((await second.request.get('/api/workspace')).ok()).toBeTruthy();
-    await page.reload();
+    await page.goto('/settings');
     await page.getByRole('button', { name: 'Sign out other sessions' }).click({ timeout: 5000 });
     await expect(page.getByText('Other sessions signed out.')).toBeVisible();
     expect((await second.request.get('/api/workspace')).status()).toBe(401);

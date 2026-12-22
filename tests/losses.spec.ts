@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { whole } from './whole';
 
 test('5.06 · a closed opportunity keeps its loss reason and links a later verified sale after reopening', async ({
   request,
@@ -25,7 +26,7 @@ test('5.06 · a closed opportunity keeps its loss reason and links a later verif
   });
   expect(created.status(), await created.text()).toBe(200);
   const headers = { ...base, 'x-workspace': (await created.json()).id };
-  const read = async () => (await request.get('/api/workspace', { headers })).json();
+  const read = () => whole(request, headers['x-workspace']);
   const act = async (data: object, status = 200) => {
     const result = await request.post('/api/workspace', { headers, data });
     expect(result.status(), await result.text()).toBe(status);
