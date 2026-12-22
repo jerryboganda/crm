@@ -21,6 +21,8 @@ The unmodified SeaweedFS `4.59` Windows binary at `60e76eee9075655a9020b59f12514
 
 `src/catalogue-import.ts` uses `csv-parse@7.0.3` (MIT) for quoting, BOM and record boundaries. The application owns schema checks, workspace scope and import transactions. Review dependency changes against the lockfile and rerun preview, replay, rejection and stale-revision tests before upgrading. [CSV Parse source](https://github.com/adaltas/node-csv/tree/master/packages/csv-parse)
 
+`src/mail.ts` uses `nodemailer@11.1.0` (MIT-0) to send account emails over SMTP. It adds no further runtime packages. [Nodemailer source](https://github.com/nodemailer/nodemailer)
+
 ## Upgrade
 
 Record candidate tag, commit and digests in an isolated checkout. Review release notes and Community availability, check notices against the current dependency tree, start a clean disposable stack and run the local contract and real smoke. Also restore an exported test database into the candidate and rerun the checks. A failed migration requires restoring the matching pre-upgrade volumes and image digests together. The current Chatwoot recipe has yet to pass that exercise.

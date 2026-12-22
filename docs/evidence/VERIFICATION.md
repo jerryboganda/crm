@@ -1,5 +1,27 @@
 # Local verification
 
+## Milestone 1, 2026-12-23, build `0.1.0-core-repair`
+
+Run on Windows with Node 26.12.1 and PostgreSQL 18.7 over loopback, with synthetic data only.
+
+| Command | Result |
+| --- | --- |
+| `npm test` | 32 passed |
+| `npm run test:postgres` | 34 passed. Migrations ran twice on a fresh database |
+| `npm run test:verified-auth` | 1 passed on the embedded database |
+| `npm run test:production` | Production build compiled, 2 passed against `next start` on PostgreSQL with a local mail receiver |
+| `npm run types`, `npm run format` | Passed |
+
+- `inbox.spec.ts`: counts equal the list they open past one page, longest wait first. Search covers name, phone in Arabic or Latin digits and verified email, within the reader's scope. Two opportunities for one buyer move independently. Currencies are not added together.
+- `integrations.spec.ts`: a sealed key opens only for its own row. Each workspace rotates and stops its own signing key, and another workspace's key is refused.
+- `guard.spec.ts`: refused reads, exports and changes reach the audit log of the targeted workspace. Limits hold under concurrent requests. Production rejects missing or development settings.
+- `production.spec.ts`: policy headers with a fresh nonce, a page that still runs under them, bilingual verification mail, secure cookies, and a fourth quick password guess refused without blocking another address.
+- `walkthrough.spec.ts`: every new control in English and Arabic at five widths. [Delivery Gate](../../anti-slop/gate-m1-2026-12-23.md)
+
+Not covered: a deployed server, a real mail provider, live Chatwoot callbacks, screen readers and 200% zoom.
+
+## Earlier build
+
 `0.1.0-private-integrations` was exercised on Windows with Node 26.12.1, npm 11.20.0, Chromium 161.0.8219.4, native PostgreSQL 18.7 and SeaweedFS 4.59 over loopback. The published checkpoint `8938ae5` passed both database suites in [GitHub Actions](https://github.com/jerryboganda/crm/actions/runs/50895003183). The pinned Chatwoot build was also exercised in a private disposable sandbox on the approved server.
 
 | Command | Result |

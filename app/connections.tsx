@@ -118,6 +118,7 @@ export default function Connections({
         ))}
         {loaded && (
           <form
+            key={loaded.key}
             className="stack"
             onSubmit={(event) => {
               event.preventDefault();

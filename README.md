@@ -35,6 +35,8 @@ The release check is expected to fail while mandatory work is open. See [current
 
 The [PostgreSQL integration guide](docs/POSTGRES.md) covers the standard database runtime and the separate `npm.cmd run test:postgres` acceptance suite.
 
+The [production guide](docs/PRODUCTION.md) lists the required settings, request limits and rollback steps. `npm.cmd run test:production` builds the app and checks it in production mode.
+
 Use [private files](docs/ATTACHMENTS.md) for the workspace storage setup and [the execution register](docs/EXECUTION_REGISTER.md) for the remaining case-level work. Owners can preview catalogue CSV changes, manage locally approved reply snippets and start an explicitly no-charge demo trial. Confirmed consent and loss history are separate from actual delivery.
 
 ## بدء الاستخدام بالعربية

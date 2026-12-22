@@ -1,10 +1,10 @@
 {
   "acceptanceCount": 80,
   "counts": {
-    "PENDING AUTONOMOUS EXECUTION": 68,
+    "PENDING AUTONOMOUS EXECUTION": 64,
+    "IMPLEMENTED BUT NOT VERIFIED": 7,
     "BLOCKED BY ACCESS OR PERMISSION": 6,
     "BLOCKED BY USER DECISION": 2,
-    "IMPLEMENTED BUT NOT VERIFIED": 3,
     "BLOCKED BY EXTERNAL DEPENDENCY": 1
   },
   "tasks": [
@@ -119,20 +119,22 @@
       "priority": "Critical",
       "component": "Workspace, access, setup",
       "description": "[ ] S1.05 · Isolation across records (Build) — Use identical phone numbers, email addresses, offer codes and order references in two workspaces. Verify queries, exports and reports stay separate.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
+        "inbox.spec.ts",
         "sale.spec.ts",
+        "integrations.spec.ts",
         "postgres.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and workspace administrators",
-      "blocker": "Shared email fixtures, the full reporting scope and staging access verification remain open.",
-      "next": "Shared email fixtures, the full reporting scope and staging access verification remain open.",
+      "blocker": "Awaiting independent review and the same checks on the deployed stack.",
+      "next": "Awaiting independent review and the same checks on the deployed stack.",
       "subcases": [
         "S1.05/01",
         "S1.05/02"
@@ -888,15 +890,20 @@
       "priority": "High",
       "component": "Inbox and customers",
       "description": "[ ] 1.07 · Find and filter (Reuse) — Search by name, phone or verified email. Save views by owner, channel, status, course and pending reply. Check restricted results.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "inbox.spec.ts",
+        "walkthrough.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and channel operations",
-      "blocker": "",
-      "next": "Implement the remaining inbox behavior and verify it with the relevant workspace roles and channel.",
+      "blocker": "Awaiting independent review. Verified email arrives with live account linking.",
+      "next": "Awaiting independent review. Verified email arrives with live account linking.",
       "subcases": [
         "1.07/01",
         "1.07/02",
@@ -943,14 +950,16 @@
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
+        "guard.spec.ts",
+        "inbox.spec.ts",
         "sale.spec.ts",
         "attachments.spec.ts",
-        "reporting.spec.ts"
+        "production.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and channel operations",
-      "blocker": "Scoped files, private notes, agent assignment, masked export and workspace reporting boundaries have local evidence. Team scope, denial audit and operator support grants remain open.",
-      "next": "Scoped files, private notes, agent assignment, masked export and workspace reporting boundaries have local evidence. Team scope, denial audit and operator support grants remain open.",
+      "blocker": "Team scope, refusals, report views, downloads and exports are enforced and logged. Logging each opened customer record, an owner view of the log and operator support grants remain open.",
+      "next": "Team scope, refusals, report views, downloads and exports are enforced and logged. Logging each opened customer record, an owner view of the log and operator support grants remain open.",
       "subcases": [
         "1.09/01",
         "1.09/02",
@@ -1033,19 +1042,20 @@
       "priority": "High",
       "component": "Commerce",
       "description": "[ ] 2.03 · Separate opportunities (Adapt) — Move two opportunities for one student independently through New, Interested, Offer sent, Awaiting payment, Paid, Active or Lost.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
+        "inbox.spec.ts",
         "sale.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and merchant technical owners",
-      "blocker": "Configurable stages and OET parity remain open.",
-      "next": "Configurable stages and OET parity remain open.",
+      "blocker": "Awaiting independent review. Stage events from a real OET sandbox remain open under 2.05.",
+      "next": "Awaiting independent review. Stage events from a real OET sandbox remain open under 2.05.",
       "subcases": [
         "2.03/01"
       ]
@@ -1254,20 +1264,21 @@
       "priority": "High",
       "component": "Tasks and automation",
       "description": "[ ] 3.02 · Today and overdue (Build) — Show new, unanswered, due, overdue and awaiting-payment work. Clicking a count opens the exact filtered list with oldest urgent cases first.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "browser.spec.ts",
+        "inbox.spec.ts",
+        "walkthrough.spec.ts",
         "postgres.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and pilot owners",
-      "blocker": "Separate new versus unanswered counts and urgency across the full paginated workload remain open.",
-      "next": "Separate new versus unanswered counts and urgency across the full paginated workload remain open.",
+      "blocker": "Awaiting independent review.",
+      "next": "Awaiting independent review.",
       "subcases": [
         "3.02/01",
         "3.02/02"

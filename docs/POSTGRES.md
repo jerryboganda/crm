@@ -1,6 +1,6 @@
 # PostgreSQL integration
 
-The local integration path uses regular PostgreSQL through node-postgres. Staff and merchant events remain synthetic. The app rejects public origins and production mode. The embedded database remains the default for a quick local rehearsal.
+The local integration path uses regular PostgreSQL through node-postgres. Staff and merchant events remain synthetic. Development accepts loopback addresses only. [Production settings](PRODUCTION.md) are separate. The embedded database remains the default for a quick local rehearsal.
 
 ## Disposable integration test
 

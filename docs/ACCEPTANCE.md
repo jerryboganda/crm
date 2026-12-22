@@ -15,7 +15,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **S1.04 Identity and staff access** · partial / fixture
   - [ ] [S1.04/01](BRIEF.md#L127) Use one login, MFA for privileged roles and explicit workspace switching.
   - [ ] [S1.04/02](BRIEF.md#L127) Revoke an employee and verify active sessions lose access immediately.
-- [ ] **S1.05 Isolation across records** · partial / fixture
+- [ ] **S1.05 Isolation across records** · implemented / fixture
   - [ ] [S1.05/01](BRIEF.md#L131) Use identical phone numbers, email addresses, offer codes and order references in two workspaces.
   - [ ] [S1.05/02](BRIEF.md#L131) Verify queries, exports and reports stay separate.
 - [ ] **S1.06 Isolation beyond screens** · partial / fixture
@@ -110,7 +110,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [1.05/02](BRIEF.md#L260) When a phone or staff reply arrives, warn the second sender and retain the unsent draft.
 - [ ] **1.06 Customer history** · open / pending
   - [ ] [1.06/01](BRIEF.md#L264) Show the permitted timeline, account link, profession, country, language, interests, labels and contact details beside the conversation.
-- [ ] **1.07 Find and filter** · open / pending
+- [ ] **1.07 Find and filter** · implemented / fixture
   - [ ] [1.07/01](BRIEF.md#L268) Search by name, phone or verified email.
   - [ ] [1.07/02](BRIEF.md#L268) Save views by owner, channel, status, course and pending reply.
   - [ ] [1.07/03](BRIEF.md#L268) Check restricted results.
@@ -130,7 +130,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **2.02 Course and offer lookup** · open / pending
   - [ ] [2.02/01](BRIEF.md#L291) Fetch current package, eligibility, region, currency, discount, expiry and inclusions from OET.
   - [ ] [2.02/02](BRIEF.md#L291) Stale data blocks automatic quotes.
-- [ ] **2.03 Separate opportunities** · partial / fixture
+- [ ] **2.03 Separate opportunities** · implemented / fixture
   - [ ] [2.03/01](BRIEF.md#L295) Move two opportunities for one student independently through New, Interested, Offer sent, Awaiting payment, Paid, Active or Lost.
 - [ ] **2.04 Tracked checkout** · partial / fixture
   - [ ] [2.04/01](BRIEF.md#L299) Send the correct OET checkout link with an opaque referral ID.
@@ -157,7 +157,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **3.01 Follow-up scheduling** · implemented / fixture
   - [ ] [3.01/01](BRIEF.md#L330) Choose later today, tomorrow or a specific local time.
   - [ ] [3.01/02](BRIEF.md#L330) Assign a person, add a note, reschedule or complete without leaving the thread.
-- [ ] **3.02 Today and overdue** · partial / fixture
+- [ ] **3.02 Today and overdue** · implemented / fixture
   - [ ] [3.02/01](BRIEF.md#L334) Show new, unanswered, due, overdue and awaiting-payment work.
   - [ ] [3.02/02](BRIEF.md#L334) Clicking a count opens the exact filtered list with oldest urgent cases first.
 - [ ] **3.03 Escalation rules** · implemented / fixture

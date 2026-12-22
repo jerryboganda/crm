@@ -121,9 +121,11 @@ test('5.01–5.03 · overview counts manual first replies and distinct converted
     orderId: `demo-${ref}`,
     refundId: 'report-refund',
   });
-  const key = createHmac('sha256', 'local-test-only-fixed-random-looking-31ef8a8b')
-    .update(`sandbox:merchant:${workspace}`)
-    .digest();
+  const created = await owner.post('/api/integrations', {
+    headers,
+    data: { action: 'new-commerce-key', stopOldKey: false },
+  });
+  const { key } = await created.json();
   const signature = createHmac('sha256', key).update(`${timestamp}.${raw}`).digest('hex');
   const result = await owner.post(`/api/webhooks/merchant/${workspace}`, {
     data: raw,

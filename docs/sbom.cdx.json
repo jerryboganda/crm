@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:3885f842-8314-4806-9492-ae28480bbd72",
+  "serialNumber": "urn:uuid:85edff18-49ff-4304-b0dd-1cdbf21d7605",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-21T20:08:54.601Z",
+    "timestamp": "2026-12-22T20:30:13.196Z",
     "lifecycles": [
       {
         "phase": "pre-build"
@@ -2520,6 +2520,39 @@
       ]
     },
     {
+      "bom-ref": "@types/nodemailer@8.0.2",
+      "type": "library",
+      "name": "@types/nodemailer",
+      "version": "8.0.2",
+      "scope": "optional",
+      "purl": "pkg:npm/%40types/nodemailer@8.0.2",
+      "properties": [
+        {
+          "name": "cdx:npm:package:development",
+          "value": "true"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@types/nodemailer/-/nodemailer-8.0.2.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "73b339a31f29d2710e7db27613d41c9adf3f402bbf573b22021cc18996ef932d8f84a6431e9281dec40704ce4c11936409f04e692e92f7ffc018f453341ec868"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "@types/pg@8.23.1",
       "type": "library",
       "name": "@types/pg",
@@ -3760,6 +3793,34 @@
       ]
     },
     {
+      "bom-ref": "nodemailer@11.1.0",
+      "type": "library",
+      "name": "nodemailer",
+      "version": "11.1.0",
+      "scope": "required",
+      "purl": "pkg:npm/nodemailer@11.1.0",
+      "properties": [],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/nodemailer/-/nodemailer-11.1.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "060ebd6753dbfa4e9f6287a8c89b0d2e64567e55beb083690eaf3e01de500f210e4f7daa93f3691fa7a50c8aa4adc11eecf1cbae544df91259a7acf49c314dd3"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT-0"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "pg@8.23.1",
       "type": "library",
       "name": "pg",
@@ -4676,12 +4737,14 @@
         "csv-parse@7.0.3",
         "drizzle-orm@0.45.4",
         "next@16.5.3",
+        "nodemailer@11.1.0",
         "pg@8.23.1",
         "react@19.3.1",
         "react-dom@19.3.1",
         "zod@4.6.7",
         "@playwright/test@1.66.1",
         "@types/node@26.6.12",
+        "@types/nodemailer@8.0.2",
         "@types/pg@8.23.1",
         "@types/react@19.3.4",
         "@types/react-dom@19.3.0",
@@ -5273,6 +5336,12 @@
       ]
     },
     {
+      "ref": "@types/nodemailer@8.0.2",
+      "dependsOn": [
+        "@types/node@26.6.12"
+      ]
+    },
+    {
       "ref": "@types/pg@8.23.1",
       "dependsOn": [
         "@types/node@26.6.12",
@@ -5493,6 +5562,10 @@
         "@next/swc-win32-x64-msvc@16.5.3",
         "sharp@0.35.6"
       ]
+    },
+    {
+      "ref": "nodemailer@11.1.0",
+      "dependsOn": []
     },
     {
       "ref": "pg@8.23.1",

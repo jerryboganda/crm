@@ -117,6 +117,13 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
     'scheduled',
   );
   expect((await read(retail, retailId)).summary.sales).toBe(0);
+  for (const [client, workspace, receipts] of [
+    [edu, eduId, [{ currency: 'GBP', netMinor: '10000' }]],
+    [retail, retailId, []],
+  ] as const) {
+    const reported = await client.get('/api/reports/overview', { headers: { 'x-workspace': workspace } });
+    expect((await reported.json()).receipts).toMatchObject([...receipts]);
+  }
 
   const eventTime = new Date().toISOString();
   const event = { ref: quote.ref, orderId: `demo-${quote.ref}`, occurredAt: eventTime, currency: 'GBP' };

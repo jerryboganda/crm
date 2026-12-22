@@ -36,7 +36,9 @@
     "build": "0.1.0-private-integrations",
     "tests": ["auth-verified.spec.ts"],
     "evidence": ["POSTGRES.md", "evidence/VERIFICATION.md"],
-    "blockers": ["Privileged MFA was exercised in the verified fixture. The staging identity flow still needs verification."]
+    "blockers": [
+      "Privileged MFA was exercised in the verified fixture. The staging identity flow still needs verification."
+    ]
   },
   "S1.04/02": {
     "implementation": "implemented",
@@ -46,13 +48,18 @@
     "evidence": ["evidence/VERIFICATION.md"]
   },
   "S1.05": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-postgres-fixture",
-    "tests": ["sale.spec.ts", "postgres.spec.ts"],
+    "build": "0.1.0-core-repair",
+    "tests": [
+      "inbox.spec.ts",
+      "sale.spec.ts",
+      "integrations.spec.ts",
+      "postgres.spec.ts"
+    ],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "Shared email fixtures, the full reporting scope and staging access verification remain open."
+      "Awaiting independent review and the same checks on the deployed stack."
     ]
   },
   "S1.06": {
@@ -81,7 +88,9 @@
     "build": "0.1.0-fixture",
     "tests": ["browser.spec.ts", "sale.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
-    "blockers": ["Live channel setup, editable pipelines and a first-time owner study are open."]
+    "blockers": [
+      "Live channel setup, editable pipelines and a first-time owner study are open."
+    ]
   },
   "S1.10": {
     "implementation": "partial",
@@ -89,7 +98,9 @@
     "build": "0.1.0-fixture",
     "tests": ["sale.spec.ts", "browser.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
-    "blockers": ["The independent retail pilot, stock, quantity, dispatch and merchant approval remain open."]
+    "blockers": [
+      "The independent retail pilot, stock, quantity, dispatch and merchant approval remain open."
+    ]
   },
   "S2.01": {
     "implementation": "partial",
@@ -199,8 +210,14 @@
     "verification": "fixture",
     "build": "0.1.0-fixture",
     "tests": ["browser.spec.ts", "sale.spec.ts"],
-    "evidence": ["evidence/VERIFICATION.md", "evidence/demo-desktop.png", "evidence/demo-mobile-ar.png"],
-    "blockers": ["Live Chatwoot and merchant provider verification remain open."]
+    "evidence": [
+      "evidence/VERIFICATION.md",
+      "evidence/demo-desktop.png",
+      "evidence/demo-mobile-ar.png"
+    ],
+    "blockers": [
+      "Live Chatwoot and merchant provider verification remain open."
+    ]
   },
   "1.04": {
     "implementation": "partial",
@@ -226,7 +243,11 @@
     "implementation": "partial",
     "verification": "fixture",
     "build": "0.1.0-private-integrations",
-    "tests": ["saved-replies.spec.ts", "attachments.spec.ts", "browser.spec.ts"],
+    "tests": [
+      "saved-replies.spec.ts",
+      "attachments.spec.ts",
+      "browser.spec.ts"
+    ],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
       "An owner can approve or archive English and Arabic snippets, and staff can insert them into a draft and attach a private file. Channel acknowledgement, working hours and provider template approval remain open."
@@ -235,11 +256,17 @@
   "1.09": {
     "implementation": "partial",
     "verification": "fixture",
-    "build": "0.1.0-private-integrations",
-    "tests": ["sale.spec.ts", "attachments.spec.ts", "reporting.spec.ts"],
+    "build": "0.1.0-core-repair",
+    "tests": [
+      "guard.spec.ts",
+      "inbox.spec.ts",
+      "sale.spec.ts",
+      "attachments.spec.ts",
+      "production.spec.ts"
+    ],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "Scoped files, private notes, agent assignment, masked export and workspace reporting boundaries have local evidence. Team scope, denial audit and operator support grants remain open."
+      "Team scope, refusals, report views, downloads and exports are enforced and logged. Logging each opened customer record, an owner view of the log and operator support grants remain open."
     ]
   },
   "1.10": {
@@ -248,15 +275,19 @@
     "build": "0.1.0-fixture",
     "tests": ["browser.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md", "evidence/demo-mobile-ar.png"],
-    "blockers": ["Exact return scroll restoration and full accessibility review are open."]
+    "blockers": [
+      "Exact return scroll restoration and full accessibility review are open."
+    ]
   },
   "2.03": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-fixture",
-    "tests": ["sale.spec.ts"],
+    "build": "0.1.0-core-repair",
+    "tests": ["inbox.spec.ts", "sale.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
-    "blockers": ["Configurable stages and OET parity remain open."]
+    "blockers": [
+      "Awaiting independent review. Stage events from a real OET sandbox remain open under 2.05."
+    ]
   },
   "2.04": {
     "implementation": "partial",
@@ -264,7 +295,9 @@
     "build": "0.1.0-fixture",
     "tests": ["sale.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
-    "blockers": ["Campaign touches and the authoritative OET checkout API remain open."]
+    "blockers": [
+      "Campaign touches and the authoritative OET checkout API remain open."
+    ]
   },
   "2.05": {
     "implementation": "partial",
@@ -282,7 +315,9 @@
     "build": "0.1.0-fixture",
     "tests": ["sale.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
-    "blockers": ["Assigned delayed-activation alert and authoritative platform activation are open."]
+    "blockers": [
+      "Assigned delayed-activation alert and authoritative platform activation are open."
+    ]
   },
   "2.07": {
     "implementation": "partial",
@@ -290,7 +325,9 @@
     "build": "0.1.0-fixture",
     "tests": ["sale.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
-    "blockers": ["Partial refund and deduplication pass. Renewals, top-ups and live reconciliation are open."]
+    "blockers": [
+      "Partial refund and deduplication pass. Renewals, top-ups and live reconciliation are open."
+    ]
   },
   "2.09": {
     "implementation": "partial",
@@ -304,19 +341,22 @@
     "implementation": "implemented",
     "verification": "fixture",
     "build": "0.1.0-postgres-fixture",
-    "tests": ["browser.spec.ts", "sale.spec.ts", "calendar.spec.ts", "postgres.spec.ts"],
+    "tests": [
+      "browser.spec.ts",
+      "sale.spec.ts",
+      "calendar.spec.ts",
+      "postgres.spec.ts"
+    ],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": ["Pilot evidence and owner acceptance are pending."]
   },
   "3.02": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-postgres-fixture",
-    "tests": ["browser.spec.ts", "postgres.spec.ts"],
+    "build": "0.1.0-core-repair",
+    "tests": ["inbox.spec.ts", "walkthrough.spec.ts", "postgres.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
-    "blockers": [
-      "Separate new versus unanswered counts and urgency across the full paginated workload remain open."
-    ]
+    "blockers": ["Awaiting independent review."]
   },
   "3.03": {
     "implementation": "implemented",
@@ -411,6 +451,18 @@
     ]
   },
   "5.08": {
-    "blockers": ["Automated browser evidence cannot replace five first-time staff and follow-up interviews."]
+    "blockers": [
+      "Automated browser evidence cannot replace five first-time staff and follow-up interviews."
+    ]
+  },
+  "1.07": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-core-repair",
+    "tests": ["inbox.spec.ts", "walkthrough.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Awaiting independent review. Verified email arrives with live account linking."
+    ]
   }
 }
