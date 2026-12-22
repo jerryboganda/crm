@@ -123,6 +123,61 @@
   color: var(--muted);
   font-size: var(--meta);
 }
+.support-banner {
+  position: sticky;
+  z-index: 5;
+  inset-block-start: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  margin-block-end: var(--s4);
+  padding: var(--s2) var(--s4);
+  border-radius: var(--r-panel);
+  background: var(--rail);
+  color: var(--on-rail);
+}
+.support-banner p {
+  flex: 1 1 18rem;
+  font-size: var(--label);
+}
+.console {
+  min-height: 100dvh;
+  max-width: 64rem;
+  margin: auto;
+  padding: var(--s5) clamp(16px, 4vw, 40px) 96px;
+}
+.console-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-block-end: var(--s5);
+}
+.console main {
+  gap: var(--s5);
+}
+.console .line {
+  align-items: start;
+}
+.console .line > :first-child {
+  flex: 1 1 20rem;
+}
+.console details[open] {
+  flex: 1 0 100%;
+}
+.health {
+  padding: var(--s4);
+  border-radius: var(--r-panel);
+  background: var(--leaf-wash);
+  font-weight: 550;
+}
+.health.is-bad {
+  background: var(--surface);
+  color: var(--danger);
+}
 .page {
   display: grid;
   gap: var(--s5);

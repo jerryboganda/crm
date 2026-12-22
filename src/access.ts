@@ -1,10 +1,19 @@
 import type { Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 
-export const memberFields =
-  'w.id,w.name,w.locale,w.currency,w.time_zone,w.completion_stage,w.sender_name,w.accent,w.logo_id,m.role';
+const workspaceFields =
+  'w.id,w.name,w.locale,w.currency,w.time_zone,w.completion_stage,w.sender_name,w.accent,w.logo_id';
+export const memberFields = `${workspaceFields},m.role`;
+/** Businesses that let this operator in for a limited time. A person who also works there keeps their own role. */
+export const supportedWorkspaces = `select ${workspaceFields},'support' role from support_grants g join workspaces w on w.id=g.workspace_id
+  where g.operator_id=$1 and g.approved_at is not null and g.ended_at is null and g.expires_at>now() and is_operator($1)
+    and not exists (select 1 from memberships m where m.workspace_id=g.workspace_id and m.user_id=$1 and m.revoked_at is null)`;
+/** Support looks at the inbox and changes nothing. Finance sees sales figures only. */
+export const readsInbox = (role: Membership['role']) => role !== 'finance';
+export const worksInbox = (role: Membership['role']) => role !== 'finance' && role !== 'support';
+
 export type Membership = {
-  role: 'owner' | 'manager' | 'agent' | 'finance';
+  role: 'owner' | 'manager' | 'agent' | 'finance' | 'support';
   completion_stage: 'Active' | 'Fulfilled';
   name: string;
   id: string;
@@ -32,8 +41,16 @@ export async function membership(tx: Transaction, workspace: string, actor: stri
       [workspace, actor],
     )
   ).rows[0];
-  if (!row) throw new ClientError(403, 'denied');
-  return row;
+  if (row) return row;
+  const visit = (
+    await tx.query<Membership>(`${supportedWorkspaces} and g.workspace_id=$2 for share of g`, [
+      actor,
+      workspace,
+    ])
+  ).rows[0];
+  if (!visit) throw new ClientError(403, 'denied');
+  await tx.query("select set_config('crm.scope','all',true)");
+  return visit;
 }
 
 /** Requires `membership()` earlier in the same transaction, which sets the readable scope. */
@@ -42,6 +59,30 @@ export async function requireConversation(tx: Transaction, id: string) {
     id,
   ]);
   if (!query.rows.length) throw new ClientError(404, 'missing', { subject: id });
+}
+
+/** Writes at most one row an hour for the same person and subject, so a page that refreshes does not bury the log. */
+export async function auditOnce(
+  tx: Transaction,
+  workspace: string,
+  actor: string,
+  action: string,
+  subject: string,
+) {
+  const fresh = async () =>
+    !(
+      await tx.query(
+        `select 1 from tenant_audit where workspace_id=$1 and actor=$2 and action=$3 and subject=$4
+          and occurred_at>now()-interval '1 hour' limit 1`,
+        [workspace, actor, action, subject],
+      )
+    ).rows.length;
+  if (!(await fresh())) return;
+  // A screen asks for several things at once, so the first request writes and the others find its row.
+  await tx.query('select pg_advisory_xact_lock(hashtextextended($1,0))', [
+    [workspace, actor, action, subject].join(' '),
+  ]);
+  if (await fresh()) await audit(tx, workspace, actor, action, subject);
 }
 
 export async function audit(

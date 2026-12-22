@@ -9,6 +9,7 @@ import { useCheckout } from './checkout';
 import type { Quote } from './composer';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
+import { useReadOnly } from './support';
 import { ThreadLine } from './thread-line';
 
 type Deal = ConversationRecord['opportunities'][number];
@@ -47,16 +48,19 @@ export function Deals({
 }) {
   const t = useText();
   const { busy, submit, write } = useWorkspace();
+  const readOnly = useReadOnly();
   return (
     <section aria-label={t.offers}>
       <h3>{t.offers}</h3>
-      {record.opportunities.length === 0 && <p className="muted">{t.noOffer}</p>}
+      {record.opportunities.length === 0 && (
+        <p className="muted">{readOnly ? t.nothingRecorded : t.noOffer}</p>
+      )}
       <div className="deals">
         {record.opportunities.map((deal) => (
           <DealCard key={deal.id} deal={deal} record={record} focused={deal.id === focus} onUse={onUse} />
         ))}
       </div>
-      <details key={record.opportunities.length}>
+      <details key={record.opportunities.length} hidden={readOnly}>
         <summary>{t.addDeal}</summary>
         <form
           className="stack"
@@ -103,7 +107,9 @@ function DealCard({
   const tasks = record.tasks.filter((task) => task.opportunity_id === deal.id);
   const orders = record.orders.filter((order) => order.opportunity_id === deal.id);
   const next = tasks.find((task) => task.status === 'scheduled');
+  const readOnly = useReadOnly();
   const closed = ['Lost', ...settledStages].includes(deal.stage);
+  const working = !closed && !readOnly;
   const move = (stage: string) => void run(() => write({ action: 'stage', opportunity: deal.id, stage }));
 
   useEffect(() => {
@@ -128,7 +134,7 @@ function DealCard({
           {lossReasons[deal.lost_reason] ? t[lossReasons[deal.lost_reason]] : deal.lost_reason}
         </p>
       )}
-      {(deal.stage === 'New' || deal.stage === 'Lost') && (
+      {!readOnly && (deal.stage === 'New' || deal.stage === 'Lost') && (
         <button className="quiet" disabled={busy} onClick={() => move('Interested')}>
           {deal.stage === 'New' ? t.markInterested : t.reopen}
         </button>
@@ -147,7 +153,7 @@ function DealCard({
           </div>
         </m.div>
       )}
-      {!closed && (
+      {working && (
         <details>
           <summary>{t.prepareOffer}</summary>
           {snapshot.products.length ? (
@@ -193,13 +199,13 @@ function DealCard({
       {tasks.map((task) => (
         <TaskLine key={task.id} task={task} record={record} />
       ))}
-      {!closed && (
+      {working && (
         <details key={`task:${tasks.length}`}>
           <summary>{t.staffTask}</summary>
           <TaskForm deal={deal} record={record} />
         </details>
       )}
-      {!closed && (
+      {working && (
         <details>
           <summary>{t.markLost}</summary>
           <form
@@ -316,6 +322,7 @@ function TaskLine({
   const t = useText();
   const { active, snapshot, busy, run, submit, write } = useWorkspace();
   const { date } = useFormats(active.time_zone);
+  const readOnly = useReadOnly();
   const owner = snapshot.staff.find(({ user_id }) => user_id === task.owner_id);
   return (
     <div className="task">
@@ -324,7 +331,7 @@ function TaskLine({
         {date(task.due_at)} · {t[taskStates[task.status]]}
         {owner && ` · ${owner.name}`}
       </p>
-      {task.status === 'scheduled' && (
+      {task.status === 'scheduled' && !readOnly && (
         <>
           <button
             className="quiet"

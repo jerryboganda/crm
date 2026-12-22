@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { audit, inScope, membership } from './access.ts';
+import { audit, auditOnce, inScope, membership, readsInbox, worksInbox } from './access.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { cursor, encodeCursor, searchPatterns } from './inbox.ts';
@@ -53,7 +53,7 @@ const reach = `exists (select 1 from conversations c where (c.workspace_id,c.con
 
 async function readable(tx: Transaction, workspace: string, actor: string) {
   const member = await membership(tx, workspace, actor);
-  if (member.role === 'finance') throw new ClientError(403, 'denied');
+  if (!readsInbox(member.role)) throw new ClientError(403, 'denied');
   return member;
 }
 
@@ -74,16 +74,6 @@ async function contactIn(tx: Transaction, id: string): Promise<Contact> {
   );
   if (!rows[0]) throw new ClientError(404, 'missing', { subject: id });
   return rows[0];
-}
-
-/** One row per person, customer and hour, so a screen that refreshes itself does not bury the log. */
-async function auditView(tx: Transaction, workspace: string, actor: string, contact: string) {
-  const recent = await tx.query(
-    `select 1 from tenant_audit where workspace_id=$1 and actor=$2 and action='contact.viewed' and subject=$3
-      and occurred_at>now()-interval '1 hour' limit 1`,
-    [workspace, actor, contact],
-  );
-  if (!recent.rows.length) await audit(tx, workspace, actor, 'contact.viewed', contact);
 }
 
 async function dealsIn(tx: Transaction, conversations: string[], assignment: string | null) {
@@ -147,7 +137,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
         )
       ).rows;
       const contact = await contactIn(tx, conversation.contact_id);
-      await auditView(tx, workspace, actor, contact.id);
+      await auditOnce(tx, workspace, actor, 'contact.viewed', contact.id);
       return {
         conversation,
         contact,
@@ -205,7 +195,7 @@ export function readContact(actor: string, workspace: string, id: string) {
           [conversations],
         )
       ).rows;
-      await auditView(tx, workspace, actor, id);
+      await auditOnce(tx, workspace, actor, 'contact.viewed', id);
       return {
         contact,
         history,
@@ -264,7 +254,7 @@ export function changeContact(
     actor,
     workspace,
     async (tx) => {
-      await readable(tx, workspace, actor);
+      if (!worksInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
       const held = await tx.query(`select id from contacts p where id=$1 and ${reach} for update`, [id]);
       if (!held.rows.length) throw new ClientError(404, 'missing', { subject: id });
       if (change.action === 'profile') {

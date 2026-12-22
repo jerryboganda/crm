@@ -74,7 +74,7 @@ const schema = {
 
 type Connection = Awaited<ReturnType<typeof database>>;
 async function invited(connection: Connection, email: string) {
-  const sql = 'select 1 from open_invitations($1)';
+  const sql = 'select 1 from open_invitations($1) union all select 1 where owner_approved($1)';
   const { rows } =
     connection.mode === 'postgres'
       ? await connection.identityDb.query(sql, [email])
@@ -207,7 +207,7 @@ export async function requireUser(request: Request) {
       async (tx) =>
         (
           await tx.query(
-            "select 1 from memberships where user_id=$1 and revoked_at is null and role in ('owner','manager') limit 1",
+            "select 1 where is_operator($1) or exists (select 1 from memberships where user_id=$1 and revoked_at is null and role in ('owner','manager'))",
             [session.user.id],
           )
         ).rows.length,

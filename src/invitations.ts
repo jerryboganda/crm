@@ -6,7 +6,7 @@ import { enqueue, type Job } from './jobs.ts';
 import { sendMail } from './mail.ts';
 import { homeOf } from './places.ts';
 
-type Role = Exclude<Membership['role'], 'owner'>;
+type Role = Exclude<Membership['role'], 'owner' | 'support'>;
 export type OpenInvitation = {
   id: string;
   email: string;

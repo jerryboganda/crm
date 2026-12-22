@@ -54,6 +54,8 @@ try {
     'PGPASSWORD',
   ])
     delete env[key];
+  // Specs add operators through this, as the operator script does. The app never reads it.
+  env.CRM_TEST_OWNER_URL = base.href;
   env.CRM_TEST_DATABASE_URL = login('crm_runtime', runtimePassword);
   env.CRM_TEST_AUTH_DATABASE_URL = login('crm_identity', identityPassword);
   console.log('Applied migrations twice on a fresh disposable database. Running the PostgreSQL test suite.');

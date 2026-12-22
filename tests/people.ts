@@ -18,3 +18,23 @@ export async function person(name: string): Promise<User> {
   else await connection.db.query(sql, [id, name, email]);
   return { id, name, email, mfaVerified: true, mfaEnrolled: true };
 }
+
+/** Runs as the database owner, which the app itself never does. */
+export async function asOwner(sql: string, args: unknown[] = []) {
+  const { database } = await import('../src/db');
+  const connection = await database();
+  if (connection.mode !== 'postgres') return connection.db.query(sql, args);
+  const { poolFor } = await import('../src/postgres');
+  const pool = poolFor(process.env.CRM_TEST_OWNER_URL!, 1);
+  try {
+    return await pool.query(sql, args);
+  } finally {
+    await pool.end();
+  }
+}
+
+export async function operator(name: string) {
+  const user = await person(name);
+  await asOwner('insert into operators (user_id) values ($1)', [user.id]);
+  return user;
+}

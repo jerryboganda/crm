@@ -21,6 +21,26 @@ const copy = {
     en: `${business} invited you to their customer inbox. The link works for 48 hours. Open it and sign in with this email address:`,
     ar: `دعاك فريق ${business} إلى صندوق رسائل العملاء. الرابط صالح لمدة 48 ساعة. افتحه وسجّل الدخول بهذا البريد الإلكتروني:`,
   }),
+  'authenticator-removed': () => ({
+    subject: 'Your authenticator was removed · تمت إزالة تطبيق المصادقة',
+    en: 'The authenticator on your account was removed and your other sessions were signed out. Sign in to set up a new one. If you did not expect this, choose a new password now:',
+    ar: 'أزيل تطبيق المصادقة من حسابك وانتهت جلساتك الأخرى. سجّل الدخول لإعداد تطبيق جديد. إذا لم تكن تتوقع ذلك فاختر كلمة مرور جديدة الآن:',
+  }),
+  'authenticator-reset': () => ({
+    subject: 'Did you lose your authenticator? · هل فقدت تطبيق المصادقة؟',
+    en: 'Someone told us you lost your authenticator. We will remove it from your account in 24 hours. If you still have it, open this link and keep it:',
+    ar: 'أبلغنا شخص بأنك فقدت تطبيق المصادقة. سنزيله من حسابك بعد 24 ساعة. إذا كان لا يزال معك فافتح هذا الرابط للاحتفاظ به:',
+  }),
+  'support-request': (business: string) => ({
+    subject: `Support asks to look at ${business} · طلب دعم للاطلاع على ${business}`,
+    en: `Our support team asks for permission to look at ${business}. Nobody gets in until you approve. See the reason and decide here:`,
+    ar: `يطلب فريق الدعم الإذن بالاطلاع على ${business}. لن يدخل أحد قبل موافقتك. اطلع على السبب وقرر من هنا:`,
+  }),
+  'owner-approved': () => ({
+    subject: 'You can create your business · يمكنك إنشاء نشاطك',
+    en: 'Your request to start a business was approved. Within 14 days, create an account with this email address here:',
+    ar: 'تمت الموافقة على طلبك لبدء نشاط تجاري. أنشئ حسابًا بهذا البريد الإلكتروني خلال 14 يومًا من هنا:',
+  }),
 } satisfies Record<string, (business: string) => Copy>;
 export type MailPurpose = keyof typeof copy;
 

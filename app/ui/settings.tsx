@@ -12,6 +12,7 @@ import { InviteForm, PendingInvitations } from './invitations';
 import { usePreferences, useText, type Locale } from './preferences';
 import { ProductForm } from './product-form';
 import { ManageReplies } from './saved-replies';
+import { AuthenticatorSettings } from './security';
 import { useFormats, useWorkspace } from './session';
 import { ThemeChoice } from './shell';
 import Teams from './teams';
@@ -27,6 +28,7 @@ const sections: { slug: string; label: keyof typeof en; owner: boolean }[] = [
   { slug: 'hours', label: 'escalationSettings', owner: true },
   { slug: 'replies', label: 'manageReplies', owner: true },
   { slug: 'connections', label: 'connections', owner: true },
+  { slug: 'support', label: 'supportAccess', owner: true },
   { slug: 'plan', label: 'plan', owner: true },
 ];
 
@@ -104,36 +106,58 @@ export function MyPreferences() {
           </button>
         </div>
       </section>
+      <AuthenticatorSettings />
     </Page>
   );
 }
 
 export function TeamAccess() {
   const t = useText();
-  const { snapshot, busy, run, write, ask } = useWorkspace();
+  const { flags, snapshot, busy, run, write, ask } = useWorkspace();
   return (
     <Page title={t.team}>
       <ul className="lines">
         {snapshot.staff.map((person) => (
-          <li className="line" key={person.user_id}>
+          <li className="line line-wraps" key={person.user_id}>
             <span>
               <strong>{person.name}</strong> <span className="muted small">{t[person.role]}</span>
             </span>
             {person.role !== 'owner' && (
-              <button
-                className="danger"
-                disabled={busy}
-                aria-label={`${t.revoke}: ${person.name}`}
-                onClick={() =>
-                  void ask({ title: person.name, detail: t.revokeConfirm, confirm: t.revoke }).then(
-                    (agreed) => {
-                      if (agreed) void run(() => write({ action: 'revoke', member: person.user_id }));
-                    },
-                  )
-                }
-              >
-                {t.revoke}
-              </button>
+              <div className="row">
+                {flags.emailRecovery && (
+                  <button
+                    className="quiet"
+                    disabled={busy}
+                    aria-label={`${t.authenticatorReset}: ${person.name}`}
+                    onClick={() =>
+                      void ask({
+                        title: person.name,
+                        detail: t.authenticatorResetConfirm,
+                        confirm: t.authenticatorReset,
+                      }).then((agreed) => {
+                        if (agreed)
+                          void run(() => write({ action: 'reset-authenticator', member: person.user_id }));
+                      })
+                    }
+                  >
+                    {t.authenticatorReset}
+                  </button>
+                )}
+                <button
+                  className="danger"
+                  disabled={busy}
+                  aria-label={`${t.revoke}: ${person.name}`}
+                  onClick={() =>
+                    void ask({ title: person.name, detail: t.revokeConfirm, confirm: t.revoke }).then(
+                      (agreed) => {
+                        if (agreed) void run(() => write({ action: 'revoke', member: person.user_id }));
+                      },
+                    )
+                  }
+                >
+                  {t.revoke}
+                </button>
+              </div>
             )}
           </li>
         ))}

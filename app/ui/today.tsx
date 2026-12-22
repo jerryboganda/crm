@@ -11,6 +11,7 @@ import { Rolling } from './rolling';
 import { Sales } from './sales';
 import { useFormats, useWorkspace } from './session';
 import { SetupPrompt } from './setup-guide';
+import { SupportPrompt, useReadOnly } from './support';
 import { ThreadLoader } from './thread-line';
 
 const shownWaiting = 6;
@@ -22,6 +23,7 @@ export function Today() {
   return (
     <Page title={t.today} note={finance ? t.financeToday : active.name}>
       <InvitedTo />
+      <SupportPrompt />
       <SetupPrompt />
       {finance ? <Sales /> : <Work />}
     </Page>
@@ -154,6 +156,7 @@ function Waiting({ row }: { row: InboxRow }) {
 
 function NextUp({ row }: { row: InboxRow }) {
   const t = useText();
+  const readOnly = useReadOnly();
   return (
     <m.section
       key={row.key}
@@ -169,7 +172,7 @@ function NextUp({ row }: { row: InboxRow }) {
       </p>
       <Waiting row={row} />
       <Link className="button" href={conversationLink(row.conversation, 'unanswered')}>
-        {fill(t.replyTo, { name: row.name })}
+        {readOnly ? t.openConversation : fill(t.replyTo, { name: row.name })}
       </Link>
     </m.section>
   );

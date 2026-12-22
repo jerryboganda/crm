@@ -11,6 +11,7 @@ import { useList } from './data';
 import { Person } from './frame';
 import { useChannelName, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
+import { useReadOnly } from './support';
 
 type Filters = Omit<ViewFilters, 'queue' | 'q'>;
 
@@ -146,6 +147,7 @@ function Narrow({ filters, onChange }: { filters: Filters; onChange: (filters: F
   const [notice, setNotice] = useState<'viewError' | 'viewLimit' | 'viewSaved' | 'viewRemoved'>();
   const [busy, setBusy] = useState(false);
   const channelName = useChannelName();
+  const readOnly = useReadOnly();
   const { staff, products, channels } = snapshot;
   const count = Object.keys(filters).length;
   const view = views?.find(({ id }) => id === chosen);
@@ -184,7 +186,7 @@ function Narrow({ filters, onChange }: { filters: Filters; onChange: (filters: F
   return (
     <details
       onToggle={(event) => {
-        if (event.currentTarget.open && !views) void send();
+        if (event.currentTarget.open && !views && !readOnly) void send();
       }}
     >
       <summary>
@@ -279,7 +281,7 @@ function Narrow({ filters, onChange }: { filters: Filters; onChange: (filters: F
           />
           {t.pendingOnly}
         </label>
-        {count > 0 && !view && (
+        {count > 0 && !view && !readOnly && (
           <form
             className="stack"
             onSubmit={(event) => {

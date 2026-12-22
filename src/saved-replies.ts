@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { audit, membership } from './access.ts';
+import { audit, membership, worksInbox } from './access.ts';
 import { scoped } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 
@@ -35,7 +35,7 @@ export function savedReplies(actor: string, workspace: string, action?: z.infer<
     tenant,
     async (tx) => {
       const { role } = await membership(tx, tenant, actor);
-      if (role === 'finance' || (action && role !== 'owner')) throw new ClientError(403, 'denied');
+      if (!worksInbox(role) || (action && role !== 'owner')) throw new ClientError(403, 'denied');
       if (!action) {
         return (
           await tx.query<SavedReply>(

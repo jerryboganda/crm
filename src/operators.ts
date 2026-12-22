@@ -1,0 +1,135 @@
+import { z } from 'zod';
+import { audit } from './access.ts';
+import { requireUser } from './auth.ts';
+import { signupOpen, verifiesAccounts } from './config.ts';
+import { origin, scoped } from './db.ts';
+import { ClientError, uuid } from './http.ts';
+import { sendMail } from './mail.ts';
+import { cancelReset, requestReset, waitingResets } from './recovery.ts';
+import { operatorGrants, requestSupport, supportRequest } from './support.ts';
+
+/** The console runs the whole service, so it always needs an authenticator, whatever else the person may do. */
+export async function requireOperator(request: Request) {
+  const person = await requireUser(request);
+  const { rows } = await scoped(person.id, '', (tx) =>
+    tx.query<{ operator: boolean }>('select acting_operator() operator'),
+  );
+  if (!rows[0].operator) throw new ClientError(404, 'missing');
+  if (verifiesAccounts() && !person.mfaVerified) throw new ClientError(403, 'mfaRequired');
+  return person;
+}
+
+type Client = {
+  id: string;
+  name: string;
+  created_at: string;
+  ready: boolean;
+  staff: number;
+  conversations: number;
+  active_week: number;
+  last_activity: string | null;
+  waiting_jobs: number;
+  failed_jobs: number;
+  messaging: boolean;
+  commerce: boolean;
+  trial_ends_at: string | null;
+};
+type FailedJob = {
+  workspace_id: string;
+  id: string;
+  business: string;
+  kind: string;
+  attempts: number;
+  failed_at: string;
+  last_error: string | null;
+};
+type Health = {
+  checked_at: string;
+  worker_at: string | null;
+  overdue_jobs: number;
+  oldest_overdue: string | null;
+};
+
+export async function readConsole(operator: string) {
+  const [resets, totals] = await Promise.all([
+    waitingResets(),
+    scoped(operator, '', async (tx) => ({
+      health: (await tx.query<Health>('select * from operator_health()')).rows[0],
+      clients: (await tx.query<Client>('select * from operator_workspaces()')).rows,
+      failed: (await tx.query<FailedJob>('select * from operator_failed_jobs()')).rows,
+      owners: (
+        await tx.query<{ id: string; email: string; expires_at: string }>('select * from approved_owners()')
+      ).rows,
+      grants: await operatorGrants(tx, operator),
+    })),
+  ]);
+  return { ...totals, resets, signupOpen: signupOpen(), recovery: verifiesAccounts() };
+}
+export type Console = Awaited<ReturnType<typeof readConsole>>;
+
+const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
+export const consoleAction = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('retry-job'), workspace: uuid, job: uuid }),
+  supportRequest.extend({ action: z.literal('request-support') }),
+  z.object({ action: z.literal('withdraw-support'), workspace: uuid, grant: uuid }),
+  z.object({ action: z.literal('approve-owner'), email }),
+  z.object({ action: z.literal('withdraw-owner'), approval: uuid }),
+  z.object({ action: z.literal('reset-authenticator'), email, reason: z.string().trim().min(10).max(500) }),
+  z.object({ action: z.literal('cancel-reset'), reset: uuid }),
+]);
+
+export async function actConsole(
+  operator: { id: string; name: string },
+  action: z.infer<typeof consoleAction>,
+): Promise<unknown> {
+  switch (action.action) {
+    case 'request-support':
+      return requestSupport(operator, action);
+    case 'reset-authenticator':
+      if (!verifiesAccounts()) throw new ClientError(404, 'missing');
+      return requestReset(operator.id, action.email, action.reason);
+    case 'cancel-reset':
+      return cancelReset({ id: action.reset });
+    case 'retry-job':
+      return scoped(operator.id, action.workspace, async (tx) => {
+        const { rows } = await tx.query(
+          `update jobs set failed_at=null,last_error=null,attempts=0,run_at=now()
+           where id=$1 and failed_at is not null returning id`,
+          [action.job],
+        );
+        if (!rows.length) throw new ClientError(409, 'jobGone');
+        await audit(tx, action.workspace, operator.id, 'operator.job_retried', action.job);
+        return { id: action.job };
+      });
+    case 'withdraw-support':
+      return scoped(operator.id, action.workspace, async (tx) => {
+        const { rows } = await tx.query(
+          `update support_grants set ended_at=now() where id=$1 and operator_id=$2 and declined_at is null
+             and ended_at is null returning id`,
+          [action.grant, operator.id],
+        );
+        if (!rows.length) throw new ClientError(409, 'supportClosed');
+        await audit(tx, action.workspace, operator.id, 'support.end', action.grant);
+        return { id: action.grant };
+      });
+    case 'approve-owner':
+      return scoped(operator.id, '', async (tx) => {
+        const { rows } = await tx.query<{ id: string }>('select approve_owner($1) id', [action.email]);
+        // Inside the transaction, so the list never shows someone who was not told.
+        try {
+          await sendMail('owner-approved', action.email, origin);
+        } catch {
+          throw new ClientError(502, 'mailFailed');
+        }
+        return rows[0];
+      });
+    case 'withdraw-owner':
+      return scoped(operator.id, '', async (tx) => {
+        const { rows } = await tx.query<{ gone: boolean }>('select withdraw_owner($1) gone', [
+          action.approval,
+        ]);
+        if (!rows[0].gone) throw new ClientError(404, 'missing');
+        return { id: action.approval };
+      });
+  }
+}

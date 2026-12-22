@@ -2,17 +2,17 @@
 
 Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evidence.json).
 
-- [ ] **S1.01 Self-service signup** · partial / fixture
+- [ ] **S1.01 Self-service signup** · implemented / fixture
   - [ ] [S1.01/01](BRIEF.md#L115) Create two businesses from scratch.
   - [ ] [S1.01/02](BRIEF.md#L115) Verify owner email, invite two roles, resume a failed setup and retry without duplicating accounts.
-- [ ] **S1.02 Automatic provisioning** · partial / sandbox
+- [ ] **S1.02 Automatic provisioning** · implemented / fixture
   - [ ] [S1.02/01](BRIEF.md#L119) Create a separate Chatwoot account, teams and inbox mapping per business.
   - [ ] [S1.02/02](BRIEF.md#L119) Check a partial failure safely resumes.
   - [ ] [S1.02/03](BRIEF.md#L119) No global token reaches clients.
-- [ ] **S1.03 Brand and configuration** · open / pending
+- [ ] **S1.03 Brand and configuration** · implemented / fixture
   - [ ] [S1.03/01](BRIEF.md#L123) Change logo, colours, sender, locale, currency, working week and a verified custom domain for one business.
   - [ ] [S1.03/02](BRIEF.md#L123) The other stays unchanged.
-- [ ] **S1.04 Identity and staff access** · partial / fixture
+- [ ] **S1.04 Identity and staff access** · implemented / fixture
   - [ ] [S1.04/01](BRIEF.md#L127) Use one login, MFA for privileged roles and explicit workspace switching.
   - [ ] [S1.04/02](BRIEF.md#L127) Revoke an employee and verify active sessions lose access immediately.
 - [ ] **S1.05 Isolation across records** · implemented / fixture
@@ -23,11 +23,11 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **S1.07 Channel ownership** · partial / fixture
   - [ ] [S1.07/01](BRIEF.md#L139) Link separate test numbers and accounts.
   - [ ] [S1.07/02](BRIEF.md#L139) Reject conflicting ownership, route incoming events correctly and revoke one token without affecting the other.
-- [ ] **S1.08 Support access** · open / pending
+- [ ] **S1.08 Support access** · implemented / fixture
   - [ ] [S1.08/01](BRIEF.md#L143) A platform operator sees health and totals only.
   - [ ] [S1.08/02](BRIEF.md#L143) Grant time-limited support access with a reason and business approval.
   - [ ] [S1.08/03](BRIEF.md#L143) Test expiry and audit.
-- [ ] **S1.09 No-code onboarding** · partial / fixture
+- [ ] **S1.09 No-code onboarding** · implemented / fixture
   - [ ] [S1.09/01](BRIEF.md#L147) A nontechnical owner adds a catalogue, selects a pipeline, connects a test channel, invites staff and sends a test reply without a developer.
 - [ ] **S1.10 Second industry** · partial / fixture
   - [ ] [S1.10/01](BRIEF.md#L151) Run an unrelated retailer with no OET account or software.

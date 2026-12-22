@@ -73,7 +73,7 @@ export const poolRunner =
       return fn(tx);
     });
 
-const tenantTables = [
+export const tenantTables = [
   'workspaces',
   'workspace_addresses',
   'memberships',
@@ -106,6 +106,7 @@ const tenantTables = [
   'channels',
   'jobs',
   'chatwoot_provisioning',
+  'support_grants',
 ];
 
 async function verifyLogin(pool: Pool, role: 'crm_runtime' | 'crm_identity') {

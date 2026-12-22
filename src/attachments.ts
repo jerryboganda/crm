@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { audit, membership, requireConversation } from './access.ts';
+import { audit, membership, requireConversation, worksInbox } from './access.ts';
 import { database, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { limit } from './limits.ts';
@@ -23,7 +23,7 @@ type Attachment = {
 
 async function inboxMember(tx: Transaction, actor: string, workspace: string) {
   const member = await membership(tx, workspace, actor);
-  if (member.role === 'finance') throw new ClientError(403, 'denied');
+  if (!worksInbox(member.role)) throw new ClientError(403, 'denied');
   return member;
 }
 

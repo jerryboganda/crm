@@ -6,7 +6,7 @@ flowchart LR
   Identity --> App[Workspace routes]
   App --> Scope[Transaction-local workspace and runtime role]
   Scope --> DB[(PostgreSQL or embedded PGlite)]
-  Worker[Internal reminder worker] --> Jobs[Due job IDs]
+  Worker[Background worker] --> Jobs[Due job IDs]
   Jobs --> Scope
   App --> Local[Local inbox fixture]
   Sandbox[Signed sandbox merchant event] --> Verify[Verify timestamp and signature]
@@ -19,10 +19,11 @@ The browser sends a requested workspace ID. The server checks and locks active m
 | Role | Current scope |
 | --- | --- |
 | Owner | Workspace membership, assignment, catalogue, messages, opportunities, follow-ups and sandbox checkout |
-| Manager | Workspace conversations, assignment, offers, tasks and sandbox checkout. Team-level scopes are pending |
+| Manager | Workspace conversations, assignment, offers, tasks and sandbox checkout. A manager can be limited to chosen teams |
 | Agent | Assigned conversations, attached opportunities, messages and tasks |
 | Finance | Read-only sales and catalogue. Conversation text, customer details and mutations are restricted |
-| Platform operator | No operator account in this build. The local health endpoint returns readiness and runtime mode |
+| Support | An operator during approved access. Reads conversations and customers, and cannot change, download or export |
+| Platform operator | Health, stopped jobs and totals for each business. No messages or customer details |
 
 ## Business state
 
@@ -35,6 +36,20 @@ The merchant owns the commerce events. The fixture contract requires `x-event-ti
 ```
 
 The receiver persists a scoped event and updates the order in the same transaction. It serializes settlement decisions within each workspace and takes order locks in the same order as replies. It matches the sent quote amount, currency and expiry. An event with the wrong amount or unmapped reference is retained for review. A mismatched signature fails before writes. Payment credits a settled order once and cancels scheduled tasks on its opportunity. Fulfilment is a separate event. Refunds are append-only by merchant refund reference and cannot exceed receipts. Pending refund or fulfilment can apply after a preceding settlement arrives. Checkout events leave settled state intact. Subscription billing remains open.
+
+## Background jobs
+
+`jobs` holds work that must happen after a change, such as an invitation email or a message account. A job is written in the same transaction as the change, so a rolled back change leaves no job. It carries identifiers only, and the worker reloads the row under that workspace's own scope. Businesses take turns, so one busy client cannot hold up the others. A failing job waits longer each time and stops after eight tries, where the service console shows it with a retry button.
+
+The approved plan named pg-boss for this. Its tables have no row security for each client, and the embedded test database cannot run it, so the queue is one table of our own under the same forced row security as the rest.
+
+## Clients, operators and addresses
+
+The operator console reads through database functions owned by a role that can see counts, states and names, and no message or customer columns. Support access is a row in `support_grants`. Row security treats it as a membership with the read-only `support` role only while the grant is approved, open and unexpired, so ending it takes effect on the next request.
+
+A client can open the app at its own address. On that address only that client's workspace is reachable, whatever workspace the browser asks for. A custom domain serves the client only after a DNS record proves ownership, and it is checked again regularly.
+
+Platform tokens for the message server stay in the worker and the server settings. Each client record holds only that client's own account token, encrypted.
 
 ## Internal reminders
 

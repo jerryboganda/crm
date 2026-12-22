@@ -1,11 +1,12 @@
 # Project status
 
-**Build** `0.1.0-interface` on branch `completion`. The approved completion plan runs in twelve milestones, M0 to M11. M0, M1 and M2 are done on synthetic data. M3, workspaces and access, is next.
+**Build** `0.1.0-workspaces` on branch `completion`. The approved completion plan runs in twelve milestones, M0 to M11. M0 to M3 are done on synthetic data. M4, messaging, is next.
 
-**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Ten cases have implementations and none has final acceptance. The generated [checklist](ACCEPTANCE.md) holds the state of each case. The [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance.
+**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Sixteen cases have implementations and none has final acceptance. The generated [checklist](ACCEPTANCE.md) holds the state of each case. The [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance.
 
 ## Working locally
 
+- Milestone 3 adds a setup guide that can stop and resume, invitations by email, a message account for each business created by the worker, a logo, colour, locale and web address for each client, authenticator replacement and recovery, read-only support access that the owner approves, and a service console with totals only. See the [Delivery Gate](../anti-slop/gate-m3-2026-12-23.md).
 - Milestone 2 replaces the single-page demo with real addresses for Today, Inbox, each conversation, Customers, each customer, Overview and settings. It adds customer records with profession, country, language, interests, labels, phone and email, light and dark themes, a phone sheet for customer details, saved drafts and positions, and motion that answers each action. See the [Delivery Gate](../anti-slop/gate-m2-2026-12-23.md).
 - Milestone 1 adds contacts with several identities, teams and team-limited managers, a paged inbox with server-side search, saved views and counts, totals per currency, encrypted client connections with key rotation, a validated production mode, request limits, security headers and a log of refused access.
 - Persistent loopback dev mode with passwords handled by Better Auth, education and retail samples, and a third blank workspace.
@@ -46,11 +47,11 @@ The release command intentionally exits 1 while any mandatory row is unresolved.
 
 The [provider smoke test](PROVIDERS.md) has verified the isolated Chatwoot API round trip. Connect the verified provider path to the branded UI with signed ingress, a transactional send outbox and safe reconciliation. Verify callback reachability and exercise actual messaging channels only on confirmed dedicated assets.
 
-Prepare the protected staging runtime and approved staff mail delivery. Rehearse the privileged sign-in, recovery, and operator-assisted authenticator replacement procedures before admitting pilot staff. Evaluate business-hours escalation in the private pilot.
+Prepare the protected staging runtime and approved staff mail delivery. Rehearse privileged sign-in, recovery and authenticator replacement on it before admitting pilot staff. Evaluate business-hours escalation in the private pilot.
 
 ## Open work and evidence
 
-Production identity and email delivery, administrator-assisted MFA recovery, full operator and team controls, channel eligibility, coexistence and import, live ingress and timeline reconciliation, voice and provider media, delivery tracking, safe retries, real merchant catalogue/checkout, stock, manual order review and renewals remain open. Other work includes hosted billing, complete metering, consent enforcement for eventual provider sends, AI and transcription, marketing attribution, comprehensive accessibility and recovery exercises, and first-time staff and pilot sign-offs. Provider owners, scope and test requirements are in [PROVIDERS.md](PROVIDERS.md). The IDs and original requirement text live in the [checklist](ACCEPTANCE.md).
+Production identity and email delivery, channel eligibility, coexistence and import, live ingress and timeline reconciliation, voice and provider media, delivery tracking, safe retries, real merchant catalogue/checkout, stock, manual order review and renewals remain open. Other work includes hosted billing, complete metering, consent enforcement for eventual provider sends, AI and transcription, marketing attribution, comprehensive accessibility and recovery exercises, and first-time staff and pilot sign-offs. Provider owners, scope and test requirements are in [PROVIDERS.md](PROVIDERS.md). The IDs and original requirement text live in the [checklist](ACCEPTANCE.md).
 
 ## Owner decisions
 

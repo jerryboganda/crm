@@ -12,7 +12,17 @@ import { Wordmark } from './wordmark';
 const zones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
 
 /** Shows whatever still stands between this person and a workspace. The address stays, so a deep link opens after sign-in. */
-export function Gate({ mfa, setup, children }: { mfa?: MfaStep; setup: boolean; children: ReactNode }) {
+export function Gate({
+  mfa,
+  setup,
+  operator,
+  children,
+}: {
+  mfa?: MfaStep;
+  setup: boolean;
+  operator: boolean;
+  children: ReactNode;
+}) {
   const { snapshot, flags, notify } = useSession();
   const [resetToken, setResetToken] = useState<string>();
   const [invitation, setInvitation] = useState<{ workspace: string; token: string }>();
@@ -39,6 +49,7 @@ export function Gate({ mfa, setup, children }: { mfa?: MfaStep; setup: boolean; 
       <SignIn resetToken={resetToken} invited={!!invitation} onResetDone={() => setResetToken(undefined)} />
     );
   if (invitation) return <Invitation {...invitation} onDone={() => setInvitation(undefined)} />;
+  if (operator) return children;
   if (setup || !snapshot.active) return <Setup optional={!!snapshot.active} />;
   return children;
 }
@@ -72,9 +83,14 @@ function Status() {
 
 function Authenticator({ step }: { step: MfaStep }) {
   const t = useText();
-  const { submit, post, busy, refresh, setMfa, forget } = useSession();
+  const { snapshot, submit, post, busy, refresh, setMfa, forget } = useSession();
   const [enrolment, setEnrolment] = useState<{ key: string; backupCodes: string[] }>();
   const enrolling = step === 'mfaRequired' && !enrolment;
+  const optional =
+    step === 'mfaRequired' &&
+    !!snapshot?.active &&
+    !snapshot.rights.operator &&
+    snapshot.workspaces.every(({ role }) => role === 'agent' || role === 'finance');
   return (
     <Entry>
       <form
@@ -135,6 +151,11 @@ function Authenticator({ step }: { step: MfaStep }) {
         <button className="primary" disabled={busy}>
           {step === 'mfaSignIn' ? t.signOut : enrolling ? t.mfaRequired : t.mfaVerify}
         </button>
+        {optional && (
+          <button className="quiet" type="button" disabled={busy} onClick={() => setMfa(undefined)}>
+            {t.cancel}
+          </button>
+        )}
         <Status />
       </form>
     </Entry>
@@ -331,7 +352,16 @@ function Setup({ optional }: { optional: boolean }) {
   const { flags, snapshot, submit, busy, post, refresh } = useSession();
   const [kept] = useState(started);
   const { place } = flags;
-  const mayCreate = !place && (flags.signupOpen || snapshot?.workspaces.some(({ role }) => role === 'owner'));
+  const mayCreate =
+    !place &&
+    (flags.signupOpen ||
+      snapshot?.rights.mayOwn ||
+      snapshot?.workspaces.some(({ role }) => role === 'owner'));
+  const consoleLink = snapshot?.rights.operator && !place && (
+    <Link className="button quiet" href="/operator">
+      {t.operatorConsole}
+    </Link>
+  );
   if (!mayCreate)
     return (
       <Entry>
@@ -346,6 +376,7 @@ function Setup({ optional }: { optional: boolean }) {
                   : t.noWorkspace}
             </h1>
             <p>{optional ? (place ? t.newWorkspaceElsewhere : t.signupClosed) : t.noWorkspaceHelp}</p>
+            {consoleLink}
             {optional ? (
               <Link className="button quiet" href="/today">
                 {t.goToday}
@@ -410,6 +441,7 @@ function Setup({ optional }: { optional: boolean }) {
         <button className="primary" disabled={busy}>
           {t.create}
         </button>
+        {!optional && consoleLink}
         {optional ? (
           <button className="quiet" type="button" onClick={() => router.push('/today')}>
             {t.cancel}

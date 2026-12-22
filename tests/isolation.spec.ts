@@ -1,0 +1,180 @@
+import { expect, test } from '@playwright/test';
+import { person, type User } from './people';
+import { listAttachments } from '../src/attachments';
+import { scoped } from '../src/db';
+import { listInbox } from '../src/inbox';
+import { commerceKey } from '../src/integrations';
+import { enqueue, runJobs } from '../src/jobs';
+import { receiveMerchant, signMerchant } from '../src/merchant';
+import { tenantTables } from '../src/postgres';
+import { listContacts, readContact, readConversation } from '../src/records';
+import { overview } from '../src/reporting';
+import { savedReplies } from '../src/saved-replies';
+import { savedViews } from '../src/saved-views';
+import { actions, actWorkspace, exportSales, readWorkspace } from '../src/workspace';
+
+const phone = '+201005550123';
+const act = (user: User, workspace: string, data: object) =>
+  actWorkspace(user, workspace, actions.parse(data)) as Promise<any>;
+
+/** Two businesses that share a buyer phone, an order number and a SKU, and differ in everything that must stay private. */
+async function business(owner: User, template: 'education' | 'retail', mark: string) {
+  const { id } = await act(owner, '', {
+    action: 'create',
+    name: `${mark} business`,
+    locale: 'en',
+    currency: 'GBP',
+    timeZone: 'UTC',
+    template,
+  });
+  const contact = (await listContacts(owner.id, id, {})).rows[0].id;
+  const conversation = (await readContact(owner.id, id, contact)).contact.conversations[0].id;
+  await scoped(owner.id, id, async (tx) => {
+    await tx.query('update contacts set name=$1', [`${mark} buyer`]);
+    await tx.query("update contact_identities set value=$1 where kind='phone'", [phone]);
+    await tx.query(
+      `insert into messages (workspace_id,id,conversation_id,direction,text) values ($1,$2,$3,'incoming',$4)`,
+      [id, crypto.randomUUID(), conversation, `${mark} message`],
+    );
+    await tx.query(
+      "insert into saved_replies (workspace_id,id,title,language,body) values ($1,$2,$3,'en',$3)",
+      [id, crypto.randomUUID(), `${mark} reply`],
+    );
+    await enqueue(tx, id, 'isolation.probe', 'SHARED');
+  });
+  const { products } = (await readWorkspace(owner.id, id)) as any;
+  const deal = await act(owner, id, { action: 'opportunity', conversation, name: `${mark} deal` });
+  await act(owner, id, {
+    action: 'followup',
+    opportunity: deal.id,
+    due: '2040-01-01T10:00:00Z',
+    note: `${mark} task`,
+  });
+  const open = await act(owner, id, { action: 'opportunity', conversation, name: `${mark} open deal` });
+  const quote = await act(owner, id, { action: 'quote', opportunity: deal.id, product: products[0].id });
+  const { messages } = await readConversation(owner.id, id, conversation);
+  await act(owner, id, {
+    action: 'reply',
+    conversation,
+    text: `${mark} checkout ${quote.url}`,
+    lastMessage: messages.find(({ text }) => text === `${mark} message`)!.id,
+    request: crypto.randomUUID(),
+  });
+  const pay = async (key: string, workspace = id, event = 'EVENT-1') => {
+    const raw = JSON.stringify({
+      id: event,
+      ref: quote.ref,
+      occurredAt: new Date().toISOString(),
+      event: 'payment',
+      amount: products[0].amount,
+      currency: 'GBP',
+      orderId: 'ORDER-1',
+    });
+    const at = String(Math.floor(Date.now() / 1000));
+    return receiveMerchant(workspace, at, signMerchant(key, at, raw), raw);
+  };
+  const key = await scoped('', id, (tx) => commerceKey(tx, id));
+  return {
+    owner,
+    id,
+    mark,
+    contact,
+    conversation,
+    deal: deal.id,
+    open: open.id,
+    ref: quote.ref as string,
+    product: products[0],
+    pay,
+    key,
+  };
+}
+
+test('S1.06 · two businesses with the same phone, order number and SKU never see each other', async () => {
+  const [first, second, both] = await Promise.all(
+    ['Isolated first', 'Isolated second', 'Works at both'].map(person),
+  );
+  const a = await business(first, 'education', 'Amber');
+  const b = await business(second, 'retail', 'Cobalt');
+  expect([a.product.sku, a.product.amount === b.product.amount]).toEqual([b.product.sku, false]);
+
+  await expect(a.pay(b.key!)).rejects.toMatchObject({ status: 401 });
+  await expect(b.pay(b.key!, a.id)).rejects.toMatchObject({ status: 401 });
+  expect(await b.pay(a.key!, a.id, 'EVENT-0')).toEqual({ status: 'needs_review' });
+  expect([await a.pay(a.key!), await b.pay(b.key!)]).toEqual([{ status: 'applied' }, { status: 'applied' }]);
+
+  for (const { id, owner } of [a, b]) {
+    await act(owner, id, { action: 'invite', email: both.email, role: 'manager' }).then(({ url }) =>
+      act(both, id, { action: 'join', token: url.split('.').at(-1) }),
+    );
+  }
+  for (const [mine, theirs] of [
+    [a, b],
+    [b, a],
+  ]) {
+    for (const reader of [mine.owner, both]) {
+      const seen: Record<string, unknown> = {
+        summary: { ...(await readWorkspace(reader.id, mine.id)), workspaces: [] },
+        inbox: await listInbox(reader.id, mine.id, {}),
+        search: await listInbox(reader.id, mine.id, { q: phone }),
+        customers: await listContacts(reader.id, mine.id, { q: phone }),
+        customer: await readContact(reader.id, mine.id, mine.contact),
+        conversation: await readConversation(reader.id, mine.id, mine.conversation),
+        report: await overview(reader.id, mine.id, { grain: 'day' }),
+        replies: await savedReplies(reader.id, mine.id),
+        views: await savedViews(reader.id, mine.id),
+        ...(reader === mine.owner && { export: await exportSales(reader.id, mine.id) }),
+      };
+      for (const [name, value] of Object.entries(seen)) {
+        const text = JSON.stringify(value);
+        for (const secret of [
+          theirs.mark,
+          theirs.id,
+          theirs.contact,
+          theirs.conversation,
+          theirs.deal,
+          theirs.open,
+          theirs.ref,
+          theirs.product.id,
+        ])
+          expect(text, `${name} shows ${theirs.mark}`).not.toContain(secret);
+      }
+      expect((seen.search as { rows: unknown[] }).rows).toHaveLength(1);
+      expect((seen.customers as { rows: unknown[] }).rows).toHaveLength(1);
+      const missing = { status: 404 };
+      await expect(readContact(reader.id, mine.id, theirs.contact)).rejects.toMatchObject(missing);
+      await expect(readConversation(reader.id, mine.id, theirs.conversation)).rejects.toMatchObject(missing);
+      await expect(listAttachments(reader.id, mine.id, theirs.conversation)).rejects.toMatchObject(missing);
+      await expect(
+        act(reader, mine.id, { action: 'quote', opportunity: mine.open, product: theirs.product.id }),
+      ).rejects.toMatchObject(missing);
+      expect((await readWorkspace(reader.id, mine.id, { order: theirs.ref })).active?.id).toBe(mine.id);
+    }
+    await expect(readWorkspace(mine.owner.id, theirs.id)).rejects.toMatchObject({ status: 403 });
+  }
+
+  // Every tenant table, read without any filter of its own. A table added later is covered the day it is listed.
+  const filled = [];
+  for (const [mine] of [[a], [b]])
+    for (const table of tenantTables) {
+      const { rows } = await scoped(mine.owner.id, mine.id, (tx) =>
+        tx.query<{ total: number; foreign: number }>(
+          `select count(*)::int total,count(*) filter (where ${table === 'workspaces' ? 'id' : 'workspace_id'}<>$1)::int "foreign" from ${table}`,
+          [mine.id],
+        ),
+      );
+      expect(rows[0].foreign, table).toBe(0);
+      if (rows[0].total) filled.push(table);
+    }
+  expect(new Set(filled).size).toBeGreaterThan(15);
+
+  const jobs: Record<string, number[]> = {};
+  await runJobs({
+    'isolation.probe': async ({ workspace_id: workspace }) => {
+      const { rows } = await scoped('', workspace, (tx) =>
+        tx.query<{ amount: number }>('select amount from products'),
+      );
+      jobs[workspace] = rows.map(({ amount }) => amount);
+    },
+  });
+  expect(jobs).toEqual({ [a.id]: [a.product.amount], [b.id]: [b.product.amount] });
+});

@@ -15,6 +15,7 @@ import { Person } from './frame';
 import { useChannelName, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { Sheet, useMedia } from './sheet';
+import { useReadOnly } from './support';
 import { ThreadLoader } from './thread-line';
 
 type Message = ConversationRecord['messages'][number];
@@ -68,6 +69,7 @@ function OpenConversation({ record, back }: { record: ConversationRecord; back: 
   const t = useText();
   const channelName = useChannelName();
   const { conversation, contact } = record;
+  const readOnly = useReadOnly();
   const wide = useMedia('(min-width: 1100px)');
   const draft = useDraft(conversation.id, record.messages.at(-1)?.id ?? '');
   const context = (close?: () => void) => <Context record={record} draft={draft} onUsed={close} />;
@@ -85,7 +87,7 @@ function OpenConversation({ record, back }: { record: ConversationRecord; back: 
           {!wide && <Sheet label={t.customerAndOffers}>{(close) => context(close)}</Sheet>}
         </header>
         <Timeline record={record} />
-        <Composer record={record} draft={draft} />
+        {!readOnly && <Composer record={record} draft={draft} />}
       </section>
       {wide && (
         <aside className="context" aria-label={t.customerAndOffers}>
@@ -208,6 +210,7 @@ function Context({
   const channelName = useChannelName();
   const { locale } = usePreferences();
   const { active } = useWorkspace();
+  const readOnly = useReadOnly();
   const deal = useSearchParams().get('deal');
   const others = record.contact.conversations.filter(({ id }) => id !== record.conversation.id);
   return (
@@ -244,13 +247,17 @@ function Context({
       <p>
         <Link href={`/customers/${record.contact.id}`}>{t.openCustomer}</Link>
       </p>
-      <Assignment record={record} />
-      <Consent
-        workspace={active.id}
-        conversation={record.conversation.id}
-        locale={locale}
-        timeZone={active.time_zone}
-      />
+      {!readOnly && (
+        <>
+          <Assignment record={record} />
+          <Consent
+            workspace={active.id}
+            conversation={record.conversation.id}
+            locale={locale}
+            timeZone={active.time_zone}
+          />
+        </>
+      )}
     </div>
   );
 }

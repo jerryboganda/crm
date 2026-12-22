@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { audit, membership, requireConversation } from './access.ts';
+import { audit, membership, requireConversation, worksInbox } from './access.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 
@@ -52,7 +52,7 @@ export function conversationConsent(
     workspace,
     async (tx) => {
       const member = await membership(tx, workspace, actor);
-      if (member.role === 'finance') throw new ClientError(403, 'denied');
+      if (!worksInbox(member.role)) throw new ClientError(403, 'denied');
       await requireConversation(tx, conversation);
       if (update) {
         const result = await tx.query<{ id: string }>(

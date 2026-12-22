@@ -12,15 +12,37 @@ The app starts in production only when every setting below is present and valid.
 | `CRM_SMTP_URL`, `CRM_MAIL_FROM` | Mail account and sender. `smtp:` requires TLS except on loopback |
 | `CRM_S3_ENDPOINT`, `CRM_S3_BUCKET`, `CRM_S3_ACCESS_KEY`, `CRM_S3_SECRET_KEY` | Private file store. `http` is accepted only for a container on the private network |
 | `CRM_TRUSTED_PROXIES` | Addresses or CIDR ranges of the reverse proxy and the CDN |
-| `CRM_SIGNUP` | Set to `open` to allow public registration. Registration is closed otherwise |
+| `CRM_SIGNUP` | Set to `open` to allow public registration. While it is closed, invited people and owners approved in the service console can register |
+| `CRM_CHATWOOT_URL`, `CRM_CHATWOOT_PLATFORM_TOKEN` | Optional pair. Message server address and platform app token. With them each new business gets its own message account. The token reaches every client account, so it stays on the server |
+| `CRM_CLIENT_DOMAIN` | Optional. Parent of one address per client, such as `clients.example.com`. Needs a wildcard DNS record and certificate |
+| `CRM_DOMAIN_TARGET` | Optional. Host name that a client's own domain points to. Needs a certificate for each client domain |
+| `CRM_DNS_SERVERS` | Optional. Resolver addresses for the ownership check. The system resolver is used otherwise |
 
 `CRM_LOCAL_AUTH_MAIL_DIR` and `STARTUP_DB` must be absent. Run migrations with `NODE_ENV=production` and `CRM_MIGRATION_DATABASE_URL`. Expose the app only through the proxy, because request limits read the forwarded address.
 
 Keep `CRM_CREDENTIAL_KEYS` in a password manager outside the server and its backups. Without it, a restored database cannot open client connections and each client must reconnect.
 
+## Worker
+
+Run `npm run worker` beside the app with the same settings. It sets up message accounts, sends queued mail, checks client domains, raises due alerts and escalations, applies authenticator resets and removes expired counters. Several workers can run together. The service console reports when no worker has checked in for two minutes. `CRM_WORKER` starts the same work inside the local app and belongs to development only.
+
+## Operators
+
+An operator is an ordinary verified account with an authenticator, added on the server:
+
+```bash
+npm run operator -- add person@example.com
+npm run operator -- remove person@example.com
+npm run operator -- list
+```
+
+The command uses `CRM_MIGRATION_DATABASE_URL`, because the app's own logins cannot add an operator. The console at `/operator` shows health, stopped jobs and totals for each business. It holds no messages or customer details. To look inside a business, an operator gives a reason and the owner approves it. Access is read only, ends by itself after the hours the request named, 24 at most, and both sides can end it sooner. A request nobody answers closes after seven days. Each request, approval, opened record and ending is in that business's audit log.
+
+An operator can also approve a new owner while registration is closed, and start the reset of a lost authenticator. The reset waits 24 hours, warns the person by email, and stops if they object or sign in with the authenticator.
+
 ## Client connections
 
-Owners manage keys under **Today → Connections**. A new shop key leaves the previous one working for one day unless the owner stops it. Webhook addresses carry the workspace: `/api/webhooks/merchant/<workspace>` and `/api/webhooks/chatwoot/<workspace>`. Each delivery is checked against that workspace's own secret, account and inboxes. Connecting Chatwoot uses the owner API until automatic provisioning ships.
+Owners manage keys under **Settings → Connections**. A new shop key leaves the previous one working for one day unless the owner stops it. Webhook addresses carry the workspace: `/api/webhooks/merchant/<workspace>` and `/api/webhooks/chatwoot/<workspace>`. Each delivery is checked against that workspace's own secret, account and inboxes. Each business gets its Chatwoot account from the worker when the platform settings are present. Without them, the owner connects an existing account through the API.
 
 ## Request limits
 
@@ -30,7 +52,7 @@ Limits live in `request_limits`, so every app process shares them. The figures a
 
 A refused read, export or change is written to the audit log of the workspace it targeted as `access.denied`, with the attempted action. One account adds at most about 100 such rows per workspace each hour.
 
-## Rollback for migrations 013 to 016
+## Rollback for migrations 013 to 022
 
 Migrations run forward only. Take a dump before upgrading.
 
@@ -38,5 +60,8 @@ Migrations run forward only. Take a dump before upgrading.
 | --- | --- |
 | `013-completion-stage`, `014-contacts-and-teams` | Restore the dump. `014` moves names and phones into contacts and drops the old columns, so the earlier app cannot read the new schema |
 | `015-integrations`, `016-request-limits` | Additive. The earlier app runs on this schema. Clients then need the previous signing arrangement, so prefer fixing forward |
+| `017-contact-profile`, `018-jobs`, `020-chatwoot-provisioning`, `021-branding-and-addresses` | Additive. The earlier app ignores the new columns and tables. Client addresses stop opening, and queued jobs wait until the newer worker returns. Message accounts already created stay on the message server |
+| `019-invitations-and-setup` | Changes existing invitation and business rows. Restore the dump, or fix forward |
+| `022-operators-and-support` | Additive. End open support grants before going back, because the earlier app cannot show or end them. It does not honour them either |
 
 A rollback has not been rehearsed on production data. That belongs to S2.09 and 5.09.

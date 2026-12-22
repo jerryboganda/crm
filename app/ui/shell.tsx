@@ -9,6 +9,7 @@ import { Icon, type IconName } from './icons';
 import { usePreferences, useText, type Theme } from './preferences';
 import { Rolling } from './rolling';
 import { inboxPlace, useWorkspace } from './session';
+import { SupportBanner } from './support';
 import { useAccent, Wordmark } from './wordmark';
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -105,6 +106,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </aside>
       <Account switcher={!flags.place && switcher('account-workspace')} leads={leads} />
       <main id="main" tabIndex={-1} className="content">
+        <SupportBanner />
         {flags.demo && <span className="demo">{t.demo}</span>}
         {children}
       </main>
@@ -119,7 +121,7 @@ export function Shell({ children }: { children: ReactNode }) {
 function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
   const t = useText();
   const { locale, setLocale } = usePreferences();
-  const { flags, run, busy, post, forget } = useWorkspace();
+  const { flags, snapshot, run, busy, post, forget } = useWorkspace();
   const box = useRef<HTMLDivElement>(null);
   const close = () => box.current?.hidePopover();
   return (
@@ -142,6 +144,11 @@ function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
       {!flags.place && (
         <Link href="/setup/new" className="line-link" onClick={close}>
           {t.newWorkspace}
+        </Link>
+      )}
+      {!flags.place && snapshot.rights.operator && (
+        <Link href="/operator" className="line-link" onClick={close}>
+          {t.operatorConsole}
         </Link>
       )}
       <button

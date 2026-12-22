@@ -1,8 +1,11 @@
+import { spawnSync } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { base32 } from '@better-auth/utils/base32';
 import { createOTP } from '@better-auth/utils/otp';
+import { ar, en } from '../app/language';
+import { checkScreen } from './screens';
 
 const mailbox = process.env.CRM_TEST_AUTH_MAIL_DIR!;
 const email = 'verified-owner@example.test';
@@ -210,5 +213,175 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
     expect((await recovery.request.get('/api/workspace')).ok()).toBeTruthy();
   } finally {
     await second.close();
+  }
+});
+
+test('S1.04 · replacing or resetting an authenticator ends sessions and asks for a new one', async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(150_000);
+  const origin = process.env.CRM_TEST_ORIGIN!;
+  const password = 'replacement-long-test-password';
+  const send = (request: typeof page.request, path: string, data: object, workspace = '') =>
+    request.post(path, { headers: { origin, 'x-workspace': workspace }, data });
+  const totp = async (key: string) => createOTP(base32.decode(key)).totp();
+  const join = async (request: typeof page.request, name: string) => {
+    const address = `${name}-${crypto.randomUUID()}@example.test`;
+    expect(
+      (await send(request, '/api/auth/sign-up/email', { email: address, name, password })).ok(),
+    ).toBeTruthy();
+    await request.get((await findMail('verify-email', address))!.href);
+    expect((await send(request, '/api/auth/sign-in/email', { email: address, password })).ok()).toBeTruthy();
+    return address;
+  };
+  const enrol = async (request: typeof page.request) => {
+    const answer = await (await send(request, '/api/auth/two-factor/enable', { password })).json();
+    const key = new URL(answer.totpURI).searchParams.get('secret')!;
+    expect(
+      (await send(request, '/api/auth/two-factor/verify-totp', { code: await totp(key) })).ok(),
+    ).toBeTruthy();
+    return { key, codes: answer.backupCodes as string[] };
+  };
+  const secondDevice = await browser.newContext({ baseURL: origin });
+  const colleague = await browser.newContext({ baseURL: origin });
+  try {
+    const owner = await join(page.request, 'replacing-owner');
+    const first = await enrol(page.request);
+    const created = await send(page.request, '/api/workspace', {
+      action: 'create',
+      name: 'Replacing business',
+      template: 'blank',
+      currency: 'GBP',
+      locale: 'en',
+      timeZone: 'UTC',
+    });
+    const { id: workspace } = await created.json();
+    await send(secondDevice.request, '/api/auth/sign-in/email', { email: owner, password });
+    expect(
+      (
+        await send(secondDevice.request, '/api/auth/two-factor/verify-backup-code', { code: first.codes[0] })
+      ).ok(),
+    ).toBeTruthy();
+    expect((await secondDevice.request.get('/api/workspace')).ok()).toBeTruthy();
+
+    await page.goto('/settings');
+    for (const [locale, theme] of [
+      ['ar', 'dark'],
+      ['en', 'light'],
+    ] as const) {
+      await page.context().addCookies([{ name: 'crm-locale', value: locale, url: origin }]);
+      await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
+      await page.reload();
+      await page.getByText({ en, ar }[locale].authenticatorReplace).first().click();
+      await checkScreen(page, 'security', (file) => info.outputPath(`${file}-${locale}.png`));
+    }
+    const replace = page.locator('form').filter({ hasText: 'Use this when you change phones' });
+    await replace.getByLabel('Password').fill(password);
+    await replace.getByLabel('Authenticator or recovery code').fill('000000');
+    await replace.getByRole('button', { name: 'Replace authenticator' }).click();
+    await expect(page.getByText('The password or code is not right. Nothing changed.')).toBeVisible();
+    expect((await secondDevice.request.get('/api/workspace')).ok()).toBeTruthy();
+    await replace.getByLabel('Password').fill(password);
+    await replace.getByLabel('Authenticator or recovery code').fill(first.codes[1]);
+    await replace.getByRole('button', { name: 'Replace authenticator' }).click();
+    await expect(page.getByRole('heading', { name: 'Set up an authenticator' })).toBeVisible();
+    expect((await secondDevice.request.get('/api/workspace')).status()).toBe(401);
+    expect((await page.request.get('/api/workspace')).status()).toBe(403);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Set up an authenticator' }).click();
+    const key = await page.getByLabel('Enter this setup key in your authenticator app.').textContent();
+    expect(key).not.toBe(first.key);
+    await page.getByLabel('Authenticator or recovery code').fill(await totp(key!));
+    await page.getByRole('button', { name: 'Verify code' }).click();
+    await expect(page.getByRole('heading', { name: 'Sign-in security' })).toBeVisible();
+    await expect.poll(() => findMail('authenticator-removed', owner)).toBeTruthy();
+
+    const manager = await join(colleague.request, 'replacing-manager');
+    await enrol(colleague.request);
+    const invited = await (
+      await send(
+        page.request,
+        '/api/workspace',
+        { action: 'invite', role: 'manager', email: manager },
+        workspace,
+      )
+    ).json();
+    const token = new URL(invited.url).hash.split('.')[1];
+    expect(
+      (await send(colleague.request, '/api/workspace', { action: 'join', token }, workspace)).ok(),
+    ).toBeTruthy();
+    expect((await colleague.request.get('/api/workspace')).ok()).toBeTruthy();
+    await page.goto('/settings/team');
+    await page.getByRole('button', { name: 'Reset authenticator: replacing-manager' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Reset authenticator' }).click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    expect((await colleague.request.get('/api/workspace')).status()).toBe(401);
+    await send(colleague.request, '/api/auth/sign-in/email', { email: manager, password });
+    const refused = await colleague.request.get('/api/workspace');
+    expect([refused.status(), (await refused.json()).error]).toEqual([403, 'mfaRequired']);
+
+    if (process.env.CRM_TEST_OWNER_URL) {
+      const operators = (...args: string[]) =>
+        spawnSync(process.execPath, ['scripts/operator.mjs', ...args], {
+          encoding: 'utf8',
+          env: { ...process.env, CRM_MIGRATION_DATABASE_URL: process.env.CRM_TEST_OWNER_URL },
+        });
+      expect(operators().status).toBe(2);
+      expect(operators('add', 'nobody@example.test').status).toBe(1);
+      expect(operators('add', owner).stdout).toContain(owner);
+      const after = operators('remove', owner.toUpperCase());
+      expect([after.status, after.stdout.includes(owner)]).toEqual([0, false]);
+      expect(operators('add', manager)).toMatchObject({ status: 0 });
+      expect(operators('list').stdout).toContain(manager);
+      expect((await colleague.request.get('/api/operator')).status()).toBe(403);
+      await enrol(colleague.request);
+      const console = await colleague.newPage();
+      await console.goto('/operator');
+      const lost = console
+        .locator('section')
+        .filter({ has: console.getByRole('heading', { name: 'Lost authenticators' }) });
+      await lost.getByLabel('Email').fill(owner);
+      await lost.getByLabel('How you confirmed who is asking').fill('Called the number on file');
+      await lost.getByRole('button', { name: 'Start the 24-hour reset' }).click();
+      await expect(lost.getByRole('button', { name: `Stop reset: ${owner}` })).toBeVisible();
+      const link = await findMail('authenticator-reset', owner);
+      await secondDevice.request.get(link!.href);
+      await console.reload();
+      await expect(lost.getByRole('button', { name: `Stop reset: ${owner}` })).toBeVisible();
+      const reader = await secondDevice.newPage();
+      await reader.goto(link!.href);
+      await reader.getByRole('button', { name: 'I still have it' }).click();
+      await expect(reader.getByText('The reset was stopped. Your authenticator still works.')).toBeVisible();
+      await console.reload();
+      await expect(lost.getByRole('button', { name: `Stop reset: ${owner}` })).toHaveCount(0);
+      expect((await page.request.get('/api/workspace')).ok()).toBeTruthy();
+      await lost.getByLabel('Email').fill(owner);
+      await lost.getByLabel('How you confirmed who is asking').fill('Asked again by mistake');
+      await lost.getByRole('button', { name: 'Start the 24-hour reset' }).click();
+      await lost.getByRole('button', { name: `Stop reset: ${owner}` }).click();
+      await expect(lost.getByRole('button', { name: `Stop reset: ${owner}` })).toHaveCount(0);
+
+      // Registration is open on the test server, so the closed state is drawn from a changed answer.
+      await console.route('**/api/operator', async (route) => {
+        const answer = await route.fetch();
+        const json = await answer.json();
+        await route.fulfill({ response: answer, json: json.health ? { ...json, signupOpen: false } : json });
+      });
+      await console.reload();
+      const owners = console
+        .locator('section')
+        .filter({ has: console.getByRole('heading', { name: 'New business owners' }) });
+      const newcomer = `newcomer-${crypto.randomUUID()}@example.test`;
+      await owners.getByLabel('Email').fill(newcomer);
+      await owners.getByRole('button', { name: 'Approve owner' }).click();
+      const withdraw = owners.getByRole('button', { name: `Withdraw: ${newcomer}` });
+      await expect(withdraw).toBeVisible();
+      expect(await findMail('owner-approved', newcomer)).toBeTruthy();
+      await withdraw.click();
+      await expect(withdraw).toHaveCount(0);
+    }
+  } finally {
+    await Promise.all([secondDevice.close(), colleague.close()]);
   }
 });

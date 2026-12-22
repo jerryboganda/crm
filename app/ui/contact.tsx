@@ -4,6 +4,7 @@ import { Fragment, useMemo, useState } from 'react';
 import type { Contact } from '../../src/records';
 import { fill, usePreferences, useText } from './preferences';
 import { useWorkspace } from './session';
+import { useReadOnly } from './support';
 
 const languages =
   'am ar bn de el en es fa fr he hi id it ja ko ml ms nl pa pl pt ro ru so sw ta tl tr uk ur zh';
@@ -43,6 +44,7 @@ export function ContactCard({ contact }: { contact: Contact }) {
   const t = useText();
   const { locale } = usePreferences();
   const names = useNames();
+  const readOnly = useReadOnly();
   const [revision, setRevision] = useState<string>();
   const facts = [
     [t.profession, contact.profession],
@@ -57,7 +59,7 @@ export function ContactCard({ contact }: { contact: Contact }) {
   return (
     <section aria-label={t.profile}>
       <h3>{t.profile}</h3>
-      {bare && <p className="muted">{t.noProfile}</p>}
+      {bare && <p className="muted">{readOnly ? t.nothingRecorded : t.noProfile}</p>}
       {facts.length > 0 && (
         <dl className="facts">
           {facts.map(([label, value]) => (
@@ -83,7 +85,7 @@ export function ContactCard({ contact }: { contact: Contact }) {
             </div>
           ),
       )}
-      {revision === undefined ? (
+      {readOnly ? null : revision === undefined ? (
         <button className="quiet" onClick={() => setRevision(contact.updated_at)}>
           {t.editProfile}
         </button>
@@ -201,6 +203,7 @@ function ProfileForm({
 function Identities({ contact }: { contact: Contact }) {
   const t = useText();
   const { busy, run, post, refresh, notify } = useWorkspace();
+  const readOnly = useReadOnly();
   const send = (action: object, done?: () => void) =>
     void run(async () => {
       await post(`/api/contacts/${contact.id}`, action);
@@ -218,7 +221,7 @@ function Identities({ contact }: { contact: Contact }) {
               <bdi dir="ltr">{value}</bdi>{' '}
               <span className="small muted">{verified ? t.verified : t.unverified}</span>
             </span>
-            {!verified && (
+            {!verified && !readOnly && (
               <button
                 className="text"
                 disabled={busy}
@@ -232,7 +235,7 @@ function Identities({ contact }: { contact: Contact }) {
         ))}
       </ul>
       {(['phone', 'email'] as const).map((kind) => (
-        <details key={kind}>
+        <details key={kind} hidden={readOnly}>
           <summary>{kind === 'phone' ? t.addPhone : t.addEmail}</summary>
           <form
             className="stack"

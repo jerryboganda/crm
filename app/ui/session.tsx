@@ -111,7 +111,16 @@ export function useFormats(timeZone: string) {
   );
 }
 
-export function SessionProvider({ flags, children }: { flags: Flags; children: ReactNode }) {
+/** `operator` marks the service console, which needs a sign-in but no open business. */
+export function SessionProvider({
+  flags,
+  operator = false,
+  children,
+}: {
+  flags: Flags;
+  operator?: boolean;
+  children: ReactNode;
+}) {
   const t = useText();
   const router = useRouter();
   const path = usePathname();
@@ -172,7 +181,11 @@ export function SessionProvider({ flags, children }: { flags: Flags; children: R
   useEffect(() => {
     if (!open || busy) return;
     const look = () => {
-      if (document.visibilityState === 'visible') void refresh().catch(() => {});
+      if (document.visibilityState !== 'visible') return;
+      // Access that ended takes its open records off the screen. A lost connection keeps them.
+      void refresh().catch((error) => {
+        if (error instanceof Error && error.message === 'denied') void refresh('').catch(() => {});
+      });
     };
     const timer = window.setInterval(look, 15_000);
     document.addEventListener('visibilitychange', look);
@@ -237,8 +250,8 @@ export function SessionProvider({ flags, children }: { flags: Flags; children: R
       if (key === 'crm:active' || key.startsWith('crm:draft:')) localStorage.removeItem(key);
     for (const key of Object.keys(sessionStorage)) if (key.startsWith('crm:')) sessionStorage.removeItem(key);
     setSnapshot(null);
-    router.replace('/today');
-  }, [cache, router]);
+    if (!operator) router.replace('/today');
+  }, [cache, router, operator]);
 
   const session: Session = {
     flags,
@@ -291,8 +304,8 @@ export function SessionProvider({ flags, children }: { flags: Flags; children: R
           )}
         </main>
       ) : (
-        <Gate mfa={mfa} setup={path === '/setup/new'}>
-          <Shell>{children}</Shell>
+        <Gate mfa={mfa} setup={path === '/setup/new'} operator={operator}>
+          {operator ? children : <Shell>{children}</Shell>}
         </Gate>
       )}
       <ConfirmDialog question={question} />

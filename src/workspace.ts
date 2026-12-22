@@ -1,6 +1,17 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { audit, inScope, memberFields, membership, type Membership, requireConversation } from './access.ts';
+import {
+  audit,
+  auditOnce,
+  inScope,
+  memberFields,
+  membership,
+  type Membership,
+  readsInbox,
+  requireConversation,
+  supportedWorkspaces,
+  worksInbox,
+} from './access.ts';
 import { assertInvitedSeat } from './billing.ts';
 import { followupInstant } from './calendar.mjs';
 import { chatwootPlatform, isProduction, signupOpen, verifiesAccounts } from './config.ts';
@@ -14,6 +25,8 @@ import { commerceKey, syncChatwootTeams } from './integrations.ts';
 import { cancelInvitation, invitationsFor, invite, listInvitations, useInvitation } from './invitations.ts';
 import { limit, limitAction } from './limits.ts';
 import { checkoutRef, receiveMerchant, signMerchant } from './merchant.ts';
+import { resetMember } from './recovery.ts';
+import { supportState } from './support.ts';
 import { actSetup, readSetup, setupActions } from './setup.ts';
 
 const name = z.string().trim().min(1).max(140);
@@ -131,6 +144,7 @@ export const actions = z.discriminatedUnion('action', [
     })
     .refine(({ token, invitation }) => !token !== !invitation),
   z.object({ action: z.literal('revoke'), member: z.string().min(1).max(100) }),
+  z.object({ action: z.literal('reset-authenticator'), member: z.string().min(1).max(100) }),
   z.object({
     action: z.literal('assign'),
     conversation: uuid,
@@ -198,7 +212,7 @@ type EscalationAlert = {
 };
 
 async function escalationAlertsFor(tx: Transaction, actor: string, role: Membership['role']) {
-  if (role === 'finance') return [];
+  if (!worksInbox(role)) return [];
   const canManage = role === 'owner' || role === 'manager';
   return (
     await tx.query<EscalationAlert>(
@@ -214,11 +228,25 @@ async function escalationAlertsFor(tx: Transaction, actor: string, role: Members
   ).rows;
 }
 
+/** What this person may do outside any one business. */
+async function rightsOf(tx: Transaction, actor: string, email?: string) {
+  const { rows } = await tx.query<{ operator: boolean; mayOwn: boolean }>(
+    `select is_operator($1) operator,$2::text is not null and owner_approved($2) "mayOwn"`,
+    [actor, email ?? null],
+  );
+  return rows[0];
+}
+
 /** An order named here is always included, so a checkout link opens however old the order is. */
 export async function readWorkspace(
   actor: string,
   workspace: string,
-  { order, verifiedEmail, only }: { order?: string; verifiedEmail?: string; only?: string } = {},
+  {
+    order,
+    verifiedEmail,
+    only,
+    enrolled = false,
+  }: { order?: string; verifiedEmail?: string; only?: string; enrolled?: boolean } = {},
 ) {
   return scoped(actor, workspace, async (directory) => {
     const invited = (verifiedEmail ? await invitationsFor(directory, verifiedEmail) : []).filter(
@@ -230,15 +258,19 @@ export async function readWorkspace(
       join workspaces w on w.id=m.workspace_id where m.user_id=$1 and m.revoked_at is null order by w.created_at,w.id`,
         [actor],
       )
-    ).rows.filter(({ id }) => !only || id === only);
+    ).rows
+      .concat((await directory.query<Membership>(supportedWorkspaces, [actor])).rows)
+      .filter(({ id }) => !only || id === only);
     const active = workspace ? workspaces.find(({ id }) => id === workspace) : workspaces[0];
     // At a client's own address a stranger gets an empty account, not an error page.
     if (workspace && !active && !only) throw new ClientError(403, 'denied');
-    if (!active) return { workspaces, active: null, viewer: actor, invited };
+    const rights = { enrolled, ...(await rightsOf(directory, actor, verifiedEmail)) };
+    if (!active) return { workspaces, active: null, viewer: actor, invited, rights };
     await directory.query("select set_config('crm.workspace', $1, true)", [active.id]);
     const checked = await membership(directory, active.id, actor);
     const assignment = checked.role === 'agent' ? actor : null;
-    const canReadInbox = checked.role !== 'finance';
+    const canReadInbox = readsInbox(checked.role);
+    if (checked.role === 'support') await auditOnce(directory, active.id, actor, 'support.opened', active.id);
     const escalationAlerts = await escalationAlertsFor(directory, actor, checked.role);
     const escalationPolicy =
       checked.role === 'owner'
@@ -336,6 +368,10 @@ export async function readWorkspace(
     const owns = checked.role === 'owner';
     return {
       invited,
+      rights,
+      viewer: actor,
+      workspaces,
+      support: await supportState(directory, actor, checked.role),
       invitations: owns ? await listInvitations(directory) : [],
       setup: owns ? await readSetup(directory, active.id) : null,
       active: checked,
@@ -343,8 +379,6 @@ export async function readWorkspace(
       teams,
       channels,
       reminderAlerts,
-      viewer: actor,
-      workspaces,
       products,
       orders,
       summary,
@@ -396,7 +430,12 @@ export async function actWorkspace(
           "select 1 from memberships where user_id=$1 and role='owner' and revoked_at is null",
           [actor],
         );
-        if (!owns.rows.length) throw new ClientError(403, 'signupClosed');
+        const approved =
+          !owns.rows.length &&
+          user.emailVerified &&
+          (await tx.query<{ used: boolean }>('select use_owner_approval($1) used', [user.email])).rows[0]
+            .used;
+        if (!owns.rows.length && !approved) throw new ClientError(403, 'signupClosed');
       }
       // A browser that never saw the answer sends the same request again and gets the same workspace.
       const created = await tx.query(
@@ -429,6 +468,10 @@ export async function actWorkspace(
     });
   }
   uuid.parse(workspace);
+  if (action.action === 'reset-authenticator') {
+    await limit('recovery', actor);
+    return resetMember(actor, workspace, action.member);
+  }
   if (action.action === 'join') {
     return scoped(
       actor,
@@ -492,7 +535,7 @@ export async function actWorkspace(
     workspace,
     async (tx) => {
       const member = await membership(tx, workspace, actor);
-      if (member.role === 'finance') throw new ClientError(403, 'denied');
+      if (!worksInbox(member.role)) throw new ClientError(403, 'denied');
       const id = crypto.randomUUID();
       switch (action.action) {
         case 'business':

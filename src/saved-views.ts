@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { audit, membership } from './access.ts';
+import { audit, membership, worksInbox } from './access.ts';
 import { scoped } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { viewFilters, type ViewFilters } from './inbox.ts';
@@ -25,7 +25,7 @@ export function savedViews(actor: string, workspace: string, action?: z.infer<ty
     workspace,
     async (tx) => {
       const { role } = await membership(tx, workspace, actor);
-      if (role === 'finance') throw new ClientError(403, 'denied');
+      if (!worksInbox(role)) throw new ClientError(403, 'denied');
       const manages = role === 'owner' || role === 'manager';
       if (action?.action === 'save') {
         if (action.shared && !manages) throw new ClientError(403, 'denied');

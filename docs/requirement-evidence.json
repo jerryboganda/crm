@@ -1,34 +1,30 @@
 {
   "S1.01": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-fixture",
-    "tests": ["browser.spec.ts", "sale.spec.ts", "auth-verified.spec.ts"],
-    "evidence": ["POSTGRES.md", "evidence/VERIFICATION.md"],
-    "blockers": [
-      "Local email ownership is verified before sign-in. Approved mailbox delivery, resumable provisioning and authentic invitation delivery remain open."
-    ]
+    "build": "0.1.0-workspaces",
+    "tests": ["workspaces.spec.ts", "setup.spec.ts", "auth-verified.spec.ts", "support.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Awaiting independent review and delivery through the real mail account."]
   },
   "S1.02": {
-    "implementation": "partial",
-    "verification": "sandbox",
-    "build": "0.1.0-private-integrations",
-    "tests": ["chatwoot-smoke.mjs"],
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-workspaces",
+    "tests": ["provisioning.spec.ts", "jobs.spec.ts", "account-screens.spec.ts", "chatwoot-smoke.mjs"],
     "evidence": ["evidence/VERIFICATION.md"],
     "dependencies": ["0.01"],
     "blockers": [
-      "The CLI harness provisioned synthetic accounts and API inboxes on disposable CE. Product signup, live mapping, team provisioning and safe partial retries remain open."
+      "Proved against a stand-in that follows the pinned Chatwoot source. Needs one run against the deployed Chatwoot and independent review."
     ]
   },
   "S1.04": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-fixture",
-    "tests": ["sale.spec.ts", "auth-verified.spec.ts"],
+    "build": "0.1.0-workspaces",
+    "tests": ["auth-verified.spec.ts", "support.spec.ts", "support-screens.spec.ts", "sale.spec.ts"],
     "evidence": ["POSTGRES.md", "evidence/VERIFICATION.md"],
-    "blockers": [
-      "Verified fixture sessions enforce TOTP or a recovery code for privileged access. Live staff identity, operator-assisted authenticator replacement and pilot acceptance remain open."
-    ]
+    "blockers": ["Awaiting independent review and staff sign-in on the deployed service."]
   },
   "S1.04/01": {
     "implementation": "partial",
@@ -58,11 +54,17 @@
   "S1.06": {
     "implementation": "partial",
     "verification": "fixture",
-    "build": "0.1.0-private-integrations",
-    "tests": ["attachments.spec.ts", "postgres.spec.ts", "storage.spec.ts"],
+    "build": "0.1.0-workspaces",
+    "tests": [
+      "isolation.spec.ts",
+      "attachments.spec.ts",
+      "postgres.spec.ts",
+      "jobs.spec.ts",
+      "storage.spec.ts"
+    ],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "Workspace file scope and revoked grants pass. Notification transport, cache and AI isolation, retention and single-workspace restore are open."
+      "Screens, search, files, reports, exports, payment events and jobs stay apart. Live events, AI context and single-workspace restore arrive in later milestones and join the same test."
     ]
   },
   "S1.07": {
@@ -76,12 +78,14 @@
     ]
   },
   "S1.09": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-fixture",
-    "tests": ["browser.spec.ts", "sale.spec.ts"],
+    "build": "0.1.0-workspaces",
+    "tests": ["setup.spec.ts", "workspaces.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
-    "blockers": ["Live channel setup, editable pipelines and a first-time owner study are open."]
+    "blockers": [
+      "The channel is a practice inbox. Needs a real test channel and a nontechnical owner to complete it unaided."
+    ]
   },
   "S1.10": {
     "implementation": "partial",
@@ -434,5 +438,21 @@
     "blockers": [
       "Every field except the merchant account link is shown beside the conversation. Account linking arrives with the sales connectors under 2.01."
     ]
+  },
+  "S1.03": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-workspaces",
+    "tests": ["branding.spec.ts", "look.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Awaiting independent review and a real client domain with its DNS record and certificate."]
+  },
+  "S1.08": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-workspaces",
+    "tests": ["support.spec.ts", "support-screens.spec.ts", "auth-verified.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Awaiting independent review and an operator rehearsal on the deployed service."]
   }
 }

@@ -14,6 +14,8 @@ const budgets = {
   import: [60, 600],
   upload: [120, 600],
   connection: [30, 3600],
+  authenticator: [10, 600],
+  recovery: [30, 600],
 } as const;
 type Budget = keyof typeof budgets;
 

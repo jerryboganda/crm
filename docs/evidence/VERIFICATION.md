@@ -1,5 +1,26 @@
 # Local verification
 
+## Milestone 3, 2026-12-23, build `0.1.0-workspaces`
+
+Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only.
+
+| Command | Result |
+| --- | --- |
+| `npm test` | 74 passed, 3 skipped because they need PostgreSQL |
+| `npm run test:postgres` | 79 passed. Migrations ran twice on a fresh database |
+| `npm run test:verified-auth` | 2 passed on the embedded database and 2 on PostgreSQL. The PostgreSQL run adds the operator command and console |
+| `npm run test:production` | Production build compiled, 2 passed |
+| `npm run types`, `npm run format` | Passed |
+
+- `workspaces.spec.ts`, `setup.spec.ts`: a repeated signup makes one business, two roles are invited once each, cancelled and expired invitations stop at once, and an owner finishes the setup guide in both languages, leaves midway and returns to the same step.
+- `provisioning.spec.ts`, `jobs.spec.ts`: a failure injected at every request, before and after it takes effect, resumes without a duplicate account, team, inbox or webhook. The platform token reaches no client record or call.
+- `branding.spec.ts`, `look.spec.ts`: one business changes its logo, colour, sender, language, currency, week and domain, and the other stays the same. A domain serves only its proven owner.
+- `auth-verified.spec.ts`: replacing an authenticator signs out other devices and asks for a new one. An owner resets a colleague. An operator reset waits a day and stops when the person objects.
+- `support.spec.ts`, `support-screens.spec.ts`: every workspace action is refused to support, access starts only after the owner approves, runs out, and leaves the open screen when it ends.
+- `isolation.spec.ts`: two businesses share a buyer phone, order number and item code at different prices. Neither appears in the other's summary, inbox, search, customers, history, report, saved items or export, even for a person who works at both. Each payment key works only for its own business. Every tenant table is read without a filter and returns only its own rows. [Delivery Gate](../../anti-slop/gate-m3-2026-12-23.md)
+
+Not covered: a deployed server, a real mail provider, a live Chatwoot account, real DNS and certificates for client domains, and people using screen readers.
+
 ## Milestone 2, 2026-12-23, build `0.1.0-interface`
 
 Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only.

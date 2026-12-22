@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { inScope, membership, type Membership } from './access.ts';
+import { inScope, membership, type Membership, readsInbox } from './access.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 
@@ -152,7 +152,7 @@ export function listInbox(actor: string, workspace: string, filters: z.infer<typ
     workspace,
     async (tx) => {
       const member = await membership(tx, workspace, actor);
-      if (member.role === 'finance') throw new ClientError(403, 'denied');
+      if (!readsInbox(member.role)) throw new ClientError(403, 'denied');
       const { cursor: after, queue = 'all', ...rest } = filters;
       const [compare, direction] = queue === 'all' ? ['<', 'desc'] : ['>', 'asc'];
       const { rows } = await tx.query<InboxRow>(

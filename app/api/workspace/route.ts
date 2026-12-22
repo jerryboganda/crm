@@ -13,6 +13,7 @@ export function GET(request: Request) {
       order: new URL(request.url).searchParams.get('order') ?? undefined,
       verifiedEmail: person.emailVerified ? person.email : undefined,
       only: brand?.id,
+      enrolled: person.mfaEnrolled,
     });
   });
 }
