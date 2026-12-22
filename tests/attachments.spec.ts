@@ -8,7 +8,7 @@ const png = Buffer.from(
 test('S1.06 · private conversation attachments survive storage round trips and deny another or revoked workspace', async ({
   playwright,
 }) => {
-  const origin = 'http://127.0.0.1:3101';
+  const origin = process.env.CRM_TEST_ORIGIN!;
   async function account(name: string) {
     const api = await playwright.request.newContext({ baseURL: origin, extraHTTPHeaders: { origin } });
     const result = await api.post('/api/auth/sign-up/email', {

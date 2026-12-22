@@ -43,6 +43,7 @@ const messages = {
     staffSales: 'Sales by credited staff member',
     staffConversion: 'Conversion by credited staff member',
     staffReplies: 'Response time by staff member',
+    noData: 'No data',
     unassigned: 'Unassigned',
     empty: 'No activity matches these filters.',
     unavailable: 'Campaign attribution, ad return, quality and satisfaction evidence are unavailable.',
@@ -89,6 +90,7 @@ const messages = {
     staffSales: 'المبيعات حسب الموظف المسجلة باسمه',
     staffConversion: 'التحويل حسب الموظف المسجلة باسمه الفرصة',
     staffReplies: 'زمن الرد حسب الموظف',
+    noData: 'لا توجد بيانات',
     unassigned: 'غير مسند',
     empty: 'لا يوجد نشاط يطابق هذه الفلاتر.',
     unavailable: 'لا تتوفر بيانات مصادر الحملات أو العائد الإعلاني أو الجودة أو رضا العملاء.',
@@ -182,7 +184,7 @@ export default function Reporting({ workspace, locale }: { workspace: string; lo
   const count = (value: number) => num.format(value);
   const minutes = (value: number | null) =>
     value === null
-      ? '—'
+      ? t.noData
       : `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value / 60)} ${t.minutes}`;
   const day = (value: string) =>
     new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value));
@@ -266,7 +268,7 @@ export default function Reporting({ workspace, locale }: { workspace: string; lo
                   <h2>{t.conversion}</h2>
                   <strong className="total">
                     {report.conversion.opportunities === 0
-                      ? '—'
+                      ? t.noData
                       : new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(
                           report.conversion.converted / report.conversion.opportunities,
                         )}

@@ -5,6 +5,7 @@
   --ink: #19302b;
   --muted: #50645e;
   --line: #d8e1db;
+  --edge: #6f877e;
   --accent: #12644b;
   --night: #102e27;
   font-family: Inter, 'Segoe UI', Tahoma, system-ui, sans-serif;
@@ -55,11 +56,25 @@ button {
   padding: 0.55rem 0.75rem;
   font-weight: 650;
 }
-button:disabled {
-  cursor: default;
+button:active:not(:disabled) {
+  translate: 0 1px;
+  filter: brightness(0.94);
+}
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
   opacity: 0.6;
 }
+select,
+input[type='checkbox'],
+label:has(input[type='checkbox']) {
+  cursor: pointer;
+}
+a:focus-visible,
 button:focus-visible,
+[tabindex]:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
@@ -72,7 +87,7 @@ select,
 textarea {
   width: 100%;
   background: #fff;
-  border: 1px solid #a5b9ad;
+  border: 1px solid var(--edge);
   border-radius: 7px;
   min-height: 44px;
   padding: 0.55rem 0.65rem;
@@ -105,7 +120,7 @@ button.primary:hover:not(:disabled) {
 button.quiet {
   background: #edf3ef;
   color: #1a493b;
-  border-color: #d5e3d9;
+  border-color: var(--edge);
 }
 button.quiet:hover {
   background: #deebe2;
@@ -238,6 +253,9 @@ button.quiet:hover {
 .nav button[aria-current] {
   background: #285143;
 }
+.nav :focus-visible {
+  outline-color: #f2a41b;
+}
 .nav-footer {
   margin-top: auto;
 }
@@ -258,7 +276,7 @@ button.quiet:hover {
 }
 .metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(10.5rem, 100%), 1fr));
   gap: 0.85rem;
   margin-bottom: 1rem;
 }

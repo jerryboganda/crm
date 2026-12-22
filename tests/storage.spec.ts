@@ -41,6 +41,8 @@ test('S2.09 · fixture records survive restart and restore with row security ena
     { id: '010-conversation-consent' },
     { id: '011-inbox-escalations' },
     { id: '012-privileged-mfa' },
+    { id: '013-completion-stage' },
+    { id: '014-contacts-and-teams' },
   ]);
   const archive = await reopened.dumpDataDir().finally(() => reopened.close());
   const restored = await PGlite.create({ loadDataDir: archive });

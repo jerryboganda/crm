@@ -58,7 +58,7 @@ test('3.03 · a warning reaches the assigned agent before the manager can reassi
   playwright,
 }) => {
   const request = page.request;
-  const origin = 'http://127.0.0.1:3101';
+  const origin = process.env.CRM_TEST_ORIGIN!;
   const agent = await playwright.request.newContext({ baseURL: origin });
   const manager = await playwright.request.newContext({ baseURL: origin });
   const pool = poolFor(process.env.CRM_TEST_DATABASE_URL!, 2);
@@ -123,8 +123,13 @@ test('3.03 · a warning reaches the assigned agent before the manager can reassi
     await pgTransaction(pool, async (tx) => {
       await tx.query("select set_config('crm.workspace',$1,true)", [workspace]);
       await tx.query(
-        `insert into conversations (workspace_id,id,channel,name,assignee)
-         values ($1,$2,'web','Synthetic enquiry',$3),($1,$4,'web','Answered in time',$3)`,
+        `insert into contacts (workspace_id,id,name)
+         values ($1,$2,'Synthetic enquiry'),($1,$3,'Answered in time')`,
+        [workspace, conversation, answered],
+      );
+      await tx.query(
+        `insert into conversations (workspace_id,id,contact_id,channel,assignee)
+         values ($1,$2,$2,'web',$3),($1,$4,$4,'web',$3)`,
         [workspace, conversation, agentId, answered],
       );
       await tx.query(
@@ -206,7 +211,7 @@ test('3.03 · a warning reaches the assigned agent before the manager can reassi
 test('3.01 and 3.02 · a durable reminder alerts each workspace once, skips cancelled work and requeues a reschedule', async ({
   request,
 }) => {
-  const origin = 'http://127.0.0.1:3101';
+  const origin = process.env.CRM_TEST_ORIGIN!;
   const signed = await request.post('/api/auth/sign-up/email', {
     headers: { origin },
     data: {

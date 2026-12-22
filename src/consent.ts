@@ -51,7 +51,7 @@ export function conversationConsent(
   return scoped(actor, workspace, async (tx) => {
     const member = await membership(tx, workspace, actor);
     if (member.role === 'finance') throw new ClientError(403, 'denied');
-    await requireConversation(tx, conversation, actor, member);
+    await requireConversation(tx, conversation);
     if (update) {
       const result = await tx.query<{ id: string }>(
         `with stamp as (select clock_timestamp() as at)

@@ -31,7 +31,11 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     ".next-fixture/dev/types/**/*.ts",
-    ".next-fixture/types/**/*.ts"
+    ".next-fixture/types/**/*.ts",
+    ".next-fixture-auth/dev/types/**/*.ts",
+    ".next-fixture-auth/types/**/*.ts",
+    ".next-fixture-postgres/dev/types/**/*.ts",
+    ".next-fixture-postgres/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

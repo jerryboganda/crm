@@ -4,7 +4,7 @@ test('1.05 · a refreshed conversation keeps the second staff member’s draft b
   page,
   browser,
 }) => {
-  const origin = 'http://127.0.0.1:3101';
+  const origin = process.env.CRM_TEST_ORIGIN!;
   const owner = page.request;
   const compose = await browser.newContext({ baseURL: origin });
   const password = 'a-long-haul-test-password';
@@ -53,7 +53,7 @@ test('1.05 · a refreshed conversation keeps the second staff member’s draft b
     ).toBeTruthy();
     const second = await compose.newPage();
     await second.goto('/');
-    await second.getByRole('button', { name: 'Open conversation', exact: true }).click();
+    await second.getByRole('button', { name: /Sam Example/ }).click();
     const draft = 'My unsent reply needs review.';
     await second.getByLabel('Write a reply').fill(draft);
     const original = await (await owner.get('/api/workspace', { headers: scope })).json();
@@ -82,7 +82,9 @@ test('1.05 · a refreshed conversation keeps the second staff member’s draft b
     await reviewed.click();
     await reply('Here is another reply before the draft was sent.', first);
     await send.click();
-    await expect(second.getByText('Here is another reply before the draft was sent.')).toBeVisible();
+    await expect(
+      second.locator('.timeline').getByText('Here is another reply before the draft was sent.'),
+    ).toBeVisible();
     await expect(second.getByLabel('Write a reply')).toHaveValue(draft);
     await expect(send).toBeDisabled();
     await reviewed.click();

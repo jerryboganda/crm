@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('5.06 · a closed opportunity keeps its loss reason and links a later verified sale after reopening', async ({
   request,
 }) => {
-  const base = { origin: 'http://127.0.0.1:3101' };
+  const base = { origin: process.env.CRM_TEST_ORIGIN! };
   const signup = await request.post('/api/auth/sign-up/email', {
     headers: base,
     data: {

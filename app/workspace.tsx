@@ -2,7 +2,11 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Snapshot } from '../src/workspace';
+import type { Queue as QueueName } from '../src/inbox';
 import { ar, en } from './language';
+import Queue from './queue';
+import { settledStages, stageLabels } from './stages';
+import Teams from './teams';
 import Attachments from './attachments';
 import Billing from './billing';
 import CatalogueImport from './catalogue-import';
@@ -12,16 +16,21 @@ import SavedReplies from './saved-replies';
 
 type Locale = 'en' | 'ar';
 type View = 'today' | 'inbox' | 'customers';
-type Filter = 'all' | 'unread' | 'followups' | 'due' | 'awaiting';
-type Quote = { ref: string; url: string; offer: { name: string; amount: number; currency: string } };
-const stages: Record<string, keyof typeof en> = {
-  New: 'new',
-  Interested: 'interested',
-  'Offer sent': 'offered',
-  'Awaiting payment': 'awaiting',
-  Paid: 'paidStage',
-  Fulfilled: 'fulfilled',
-  Lost: 'lost',
+type Quote = {
+  id: string;
+  ref: string;
+  url: string;
+  offer: { name: string; amount: number; currency: string };
+};
+type Attached = { id: string; name: string };
+const queueLabels: Record<QueueName, keyof typeof en> = {
+  all: 'queue',
+  new: 'newEnquiries',
+  unanswered: 'unread',
+  overdue: 'followups',
+  due: 'dueToday',
+  scheduled: 'due',
+  awaiting: 'awaiting',
 };
 const taskStates: Record<string, keyof typeof en> = {
   scheduled: 'scheduled',
@@ -43,10 +52,9 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
   const [locale, setLocale] = useState<Locale>('en');
   const [snapshot, setSnapshot] = useState<Snapshot | null>();
   const [view, setView] = useState<View>('today');
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState<QueueName>('all');
   const [selected, setSelected] = useState('');
   const [opportunity, setOpportunity] = useState('');
-  const [search, setSearch] = useState('');
   const [signup, setSignup] = useState(false);
   const [mfa, setMfa] = useState<'mfaRequired' | 'mfaSignIn' | 'challenge'>();
   const [authenticator, setAuthenticator] = useState<{ key: string; backupCodes: string[] }>();
@@ -59,6 +67,7 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
     text: '',
     base: null,
   });
+  const [attached, setAttached] = useState<Attached[]>([]);
   const [note, setNote] = useState(false);
   const [quote, setQuote] = useState<Quote>();
   const [checkout, setCheckout] = useState('');
@@ -70,9 +79,13 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
   const viewer = snapshot?.viewer;
   const draftKey = `crm:draft:${snapshot?.viewer ?? ''}:${activeId}:${selected}`;
   const draftBaseKey = `${draftKey}:base`;
+  const draftOffersKey = `${draftKey}:offers`;
 
-  async function refresh(id = '') {
-    const response = await fetch('/api/workspace', { headers: { 'x-workspace': id }, cache: 'no-store' });
+  async function refresh(id = '', focus = id === activeId ? selected : '') {
+    const response = await fetch(`/api/workspace${focus && `?conversation=${focus}`}`, {
+      headers: { 'x-workspace': id },
+      cache: 'no-store',
+    });
     if (response.status === 401) return setSnapshot(null);
     if (!response.ok) {
       const { error } = await response.json();
@@ -89,11 +102,16 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
     return current;
   }
 
+  async function load() {
+    setFeedback(undefined);
+    await refresh(localStorage.getItem('crm:active') ?? '').catch(() =>
+      refresh().catch(() => setFeedback('loadError')),
+    );
+  }
+
   useEffect(() => {
     setLocale(localStorage.getItem('crm:locale') === 'ar' ? 'ar' : 'en');
-    refresh(localStorage.getItem('crm:active') ?? '').catch(() =>
-      refresh().catch(() => setFeedback('unavailable')),
-    );
+    void load();
     const address = new URL(location.href);
     const opened = address.searchParams.get('checkout');
     if (opened) setCheckout(opened);
@@ -152,9 +170,14 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
 
   useEffect(() => {
     setDraft({ text: localStorage.getItem(draftKey) ?? '', base: localStorage.getItem(draftBaseKey) });
-  }, [draftKey, draftBaseKey]);
+    setAttached(JSON.parse(localStorage.getItem(draftOffersKey) ?? '[]'));
+  }, [draftKey, draftBaseKey, draftOffersKey]);
 
-  function edit(value: string) {
+  function edit(value: string, offers = attached) {
+    const kept = offers.filter(({ name }) => value.includes(name));
+    if (kept.length) localStorage.setItem(draftOffersKey, JSON.stringify(kept));
+    else localStorage.removeItem(draftOffersKey);
+    setAttached(kept);
     if (!value) {
       localStorage.removeItem(draftKey);
       localStorage.removeItem(draftBaseKey);
@@ -210,6 +233,11 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
     setOpportunity(nextOpportunity);
     setQuote(undefined);
     setNote(false);
+    if (!snapshot?.conversations?.some((row) => row.id === id))
+      void run(async () => {
+        const current = await refresh(activeId, id);
+        if (!current?.conversations?.some((row) => row.id === id)) throw new Error('changed');
+      });
   }
 
   const language = (
@@ -321,7 +349,12 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
     return (
       <main className="entry">
         <h1>{t.brand}</h1>
-        <p>{feedback ? t[feedback] : t.loading}</p>
+        <p role="status">{feedback ? t[feedback] : t.loading}</p>
+        {feedback && (
+          <button className="primary" onClick={() => void load()}>
+            {t.retry}
+          </button>
+        )}
       </main>
     );
   if (snapshot === null || resetToken)
@@ -581,6 +614,9 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
     summary,
     staff,
     losses,
+    teams,
+    counts,
+    reminderAlerts,
     escalationAlerts,
     escalationPolicy,
   } = snapshot;
@@ -604,16 +640,6 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
         {person.name}
       </option>
     ));
-  const now = Date.now();
-  const assignedTasks = tasks.filter(({ status }) => status === 'scheduled');
-  const overdue = assignedTasks.filter(({ due_at }) => Date.parse(due_at) <= now);
-  const due = assignedTasks.filter(({ due_at }) => Date.parse(due_at) > now);
-  const unpaid = opportunities.filter(({ stage }) => stage === 'Awaiting payment');
-  const unanswered = conversations.filter(
-    ({ id }) =>
-      messages.filter((row) => row.conversation_id === id && row.direction !== 'note').at(-1)?.direction ===
-      'incoming',
-  );
   const money = (amount: number, currency: string) => {
     const format = new Intl.NumberFormat(locale, { style: 'currency', currency });
     return format.format(amount / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2));
@@ -624,50 +650,21 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
       timeStyle: 'short',
       timeZone: active.time_zone,
     }).format(new Date(iso));
-  const matches = (value: string) =>
-    value.toLocaleLowerCase(locale).includes(search.trim().toLocaleLowerCase(locale));
-  const results = conversations.filter(({ name, phone }) => matches(`${name} ${phone ?? ''}`));
-  const taskRows = (items: typeof tasks) =>
-    items.flatMap((task) => {
-      const deal = opportunities.find(({ id }) => id === task.opportunity_id);
-      return deal
-        ? [
-            {
-              key: task.id,
-              id: deal.conversation_id,
-              opportunity: deal.id,
-              detail: `${task.note} · ${date(task.due_at)}`,
-            },
-          ]
-        : [];
-    });
-  const filtered = {
-    all: conversations.map(({ id }) => ({ key: id, id, opportunity: '', detail: t.original })),
-    unread: unanswered.map(({ id }) => ({ key: id, id, opportunity: '', detail: t.original })),
-    followups: taskRows(overdue),
-    due: taskRows(due),
-    awaiting: unpaid.map((deal) => ({
-      key: deal.id,
-      id: deal.conversation_id,
-      opportunity: deal.id,
-      detail: deal.name,
-    })),
-  };
-  const queue = filtered[filter].flatMap((row) => {
-    const contact = conversations.find(({ id }) => id === row.id);
-    return contact && matches(`${contact.name} ${contact.phone ?? ''} ${row.detail}`)
-      ? [{ ...row, name: contact.name }]
-      : [];
-  });
-  const alerts = taskRows(overdue.filter(({ notified_at }) => notified_at !== null));
   const order = orders.find(({ ref }) => ref === checkout);
   const pending = orders.filter(({ opportunity_id }) => opportunity_id === deal?.id);
-  const work = [
-    { key: 'unread', count: unanswered.length },
-    { key: 'followups', count: overdue.length },
-    { key: 'due', count: due.length },
-    { key: 'awaiting', count: unpaid.length },
-  ] as const;
+  const closed = !!deal && ['Lost', ...settledStages].includes(deal.stage);
+  const useOffer = (offer: Quote, link?: string) => {
+    const price = money(offer.offer.amount, offer.offer.currency);
+    const line =
+      locale === 'ar'
+        ? `عرضك: ${offer.offer.name} بسعر ${price}.`
+        : `Your offer: ${offer.offer.name} for ${price}.`;
+    edit([draft.trim(), line, link].filter(Boolean).join('\n'), [
+      ...attached.filter(({ id }) => id !== offer.id),
+      { id: offer.id, name: offer.offer.name },
+    ]);
+    setNote(false);
+  };
   const write = async (action: object) => {
     await post('/api/workspace', action);
     await refresh(activeId);
@@ -695,9 +692,8 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                 setQuote(undefined);
                 setCheckout('');
                 setFilter('all');
-                setSearch('');
                 setInviteLink('');
-                await refresh(id);
+                await refresh(id, '');
                 setView('today');
               });
             }}
@@ -750,7 +746,6 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                 setSnapshot(null);
                 setSelected('');
                 setCheckout('');
-                setSearch('');
                 setFilter('all');
                 setInviteLink('');
               })
@@ -826,61 +821,54 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
         {view === 'today' && (
           <>
             <p className="intro">{t.intro}</p>
-            <div className="metrics">
-              {work.map(({ key, count }) => (
-                <button
-                  key={key}
-                  className="metric"
-                  disabled={busy}
-                  onClick={() => {
-                    setFilter(key);
-                    setSelected('');
-                    setSearch('');
-                    setView('inbox');
-                  }}
-                >
-                  <span>{t[key]}</span>
-                  <strong>{new Intl.NumberFormat(locale).format(count)}</strong>
-                </button>
-              ))}
-            </div>
-            <section className="card priority">
-              <h2>{t.unread}</h2>
-              {unanswered.length ? (
-                unanswered.map((row) => (
-                  <div className="list-row" key={row.id}>
-                    <div>
-                      <strong>{row.name}</strong>
-                      <p className="muted">
-                        {messages.filter(({ conversation_id }) => conversation_id === row.id).at(-1)?.text}
-                      </p>
-                    </div>
+            {counts && (
+              <>
+                <div className="metrics">
+                  {(Object.keys(counts) as (keyof typeof counts)[]).map((key) => (
                     <button
-                      className="quiet"
+                      key={key}
+                      className="metric"
+                      disabled={busy}
                       onClick={() => {
-                        setFilter('all');
-                        open(row.id);
+                        setFilter(key);
+                        setSelected('');
+                        setView('inbox');
                       }}
                     >
-                      {t.open}
+                      <span>{t[queueLabels[key]]}</span>
+                      <strong>{new Intl.NumberFormat(locale).format(counts[key])}</strong>
                     </button>
-                  </div>
-                ))
-              ) : (
-                <p className="muted">{t.noItems}</p>
-              )}
-            </section>
-            {alerts.length > 0 && (
+                  ))}
+                </div>
+                <section className="card priority">
+                  <h2>{t.unread}</h2>
+                  <Queue
+                    key={activeId}
+                    snapshot={snapshot}
+                    locale={locale}
+                    queue="unanswered"
+                    search={false}
+                    onOpen={(row) => {
+                      setFilter('unanswered');
+                      open(row.conversation);
+                    }}
+                  />
+                </section>
+              </>
+            )}
+            {reminderAlerts.length > 0 && (
               <section className="card priority">
                 <h2>{t.reminderAlerts}</h2>
-                {alerts.map((row) => (
-                  <div className="list-row" key={row.key}>
-                    <span>{row.detail}</span>
+                {reminderAlerts.map((row) => (
+                  <div className="list-row" key={row.id}>
+                    <span>
+                      {row.note} · {date(row.due_at)}
+                    </span>
                     <button
                       className="quiet"
                       onClick={() => {
-                        setFilter('followups');
-                        open(row.id, row.opportunity);
+                        setFilter('overdue');
+                        open(row.conversation_id, row.opportunity_id);
                       }}
                     >
                       {t.open}
@@ -905,7 +893,7 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                       disabled={busy}
                       onClick={() =>
                         void run(async () => {
-                          const current = await refresh(activeId);
+                          const current = await refresh(activeId, conversation_id);
                           if (
                             !current?.active ||
                             !current.conversations.some(({ id }) => id === conversation_id)
@@ -941,9 +929,11 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
             <section className="card sales">
               <h2>{t.paid}</h2>
               <strong className="total">{summary.sales}</strong>
-              <p className="muted">
-                {t.net} <bdi>{money(summary.net, active.currency)}</bdi>
-              </p>
+              {summary.net.map(({ currency, amount }) => (
+                <p className="muted" key={currency}>
+                  {t.net} <bdi>{money(amount, currency)}</bdi>
+                </p>
+              ))}
               {orders
                 .filter(({ settled_at }) => settled_at)
                 .map((row) => (
@@ -1079,6 +1069,14 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
               <SavedReplies key={`saved:${activeId}`} workspace={activeId} locale={locale} manage />
             )}
             {active.role === 'owner' && (
+              <Teams
+                snapshot={snapshot}
+                locale={locale}
+                busy={busy}
+                onAct={(action) => run(() => write(action))}
+              />
+            )}
+            {active.role === 'owner' && (
               <details className="card">
                 <summary>{t.team}</summary>
                 <form
@@ -1178,30 +1176,19 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
           <div className="customer-grid">
             <section className="card stack">
               <h2>{t.customers}</h2>
-              <label>
-                {t.search}
-                <input value={search} onChange={(event) => setSearch(event.target.value)} />
-              </label>
-              {results.map((row) => (
-                <div className="list-row" key={row.id}>
-                  <div>
-                    <strong>{row.name}</strong>
-                    <p dir="ltr" className="phone muted">
-                      {row.phone}
-                    </p>
-                  </div>
-                  <button
-                    className="quiet"
-                    onClick={() => {
-                      setFilter('all');
-                      open(row.id);
-                    }}
-                  >
-                    {t.open}
-                  </button>
-                </div>
-              ))}
-              {!results.length && <p className="muted">{t.empty}</p>}
+              {counts && (
+                <Queue
+                  key={activeId}
+                  snapshot={snapshot}
+                  locale={locale}
+                  queue="all"
+                  phones
+                  onOpen={(row) => {
+                    setFilter('all');
+                    open(row.conversation);
+                  }}
+                />
+              )}
             </section>
             <section className="card stack">
               <h2>{t.catalogue}</h2>
@@ -1261,28 +1248,22 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
         {view === 'inbox' && (
           <div className={`inbox ${conversation ? 'has-selection' : ''}`}>
             <section className="card queue stack">
-              <h2>{filter === 'all' ? t.queue : t[filter]}</h2>
-              <label>
-                {t.search}
-                <input value={search} onChange={(event) => setSearch(event.target.value)} />
-              </label>
+              <h2>{t[queueLabels[filter]]}</h2>
               {filter !== 'all' && (
                 <button className="quiet" onClick={() => setFilter('all')}>
                   {t.all}
                 </button>
               )}
-              {queue.map((row) => (
-                <button
-                  className="thread-link"
-                  onClick={() => open(row.id, row.opportunity)}
-                  aria-pressed={row.id === selected && (!row.opportunity || row.opportunity === opportunity)}
-                  key={row.key}
-                >
-                  <strong>{row.name}</strong>
-                  <span className="muted">{row.detail}</span>
-                </button>
-              ))}
-              {!queue.length && <p className="muted">{t.empty}</p>}
+              {counts && (
+                <Queue
+                  key={activeId}
+                  snapshot={snapshot}
+                  locale={locale}
+                  queue={filter}
+                  selected={{ conversation: selected, opportunity }}
+                  onOpen={(row) => open(row.conversation, row.opportunity ?? '')}
+                />
+              )}
             </section>
             {!conversation ? (
               <section className="card empty">
@@ -1296,7 +1277,7 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                       {t.back}
                     </button>
                     <h2>{conversation.name}</h2>
-                    <div className="muted">{t.original}</div>
+                    <div className="muted">{conversation.channel}</div>
                   </div>
                   <ol aria-label={t.queue} className="timeline">
                     {timeline.map((message) => (
@@ -1344,6 +1325,7 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                           lastMessage: draftBase || null,
                           request: crypto.randomUUID(),
                           private: note,
+                          offers: note ? [] : attached.map(({ id }) => id),
                         });
                         edit('');
                       })
@@ -1368,6 +1350,11 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                         rows={4}
                       />
                     </label>
+                    {!note && attached.length > 0 && (
+                      <p className="small muted">
+                        {t.attachedOffer} · {attached.map(({ name }) => name).join(' · ')}
+                      </p>
+                    )}
                     {reviewDraft && (
                       <>
                         {feedback !== 'changed' && (
@@ -1402,13 +1389,14 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                   {staff.length > 1 && (
                     <form
                       className="stack"
-                      key={conversation.assignee}
+                      key={`${selected}:${conversation.assignee}:${conversation.team_id}`}
                       onSubmit={(event) =>
                         submit(event, async (fields) => {
                           await write({
                             action: 'assign',
                             conversation: selected,
                             member: fields.get('member'),
+                            team: teams.length ? fields.get('team') || null : undefined,
                           });
                         })
                       }
@@ -1425,6 +1413,19 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                             ))}
                         </select>
                       </label>
+                      {teams.length > 0 && (
+                        <label>
+                          {t.assignedTeam}
+                          <select name="team" defaultValue={conversation.team_id ?? ''}>
+                            <option value="">{t.noTeam}</option>
+                            {teams.map((team) => (
+                              <option key={team.id} value={team.id}>
+                                {team.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                       <button className="quiet" disabled={busy}>
                         {t.assign}
                       </button>
@@ -1476,7 +1477,7 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                           ))}
                         </select>
                       </label>
-                      <span className="flag">{t[stages[deal.stage]]}</span>
+                      <span className="flag">{t[stageLabels[deal.stage]]}</span>
                       {deal.stage === 'New' && (
                         <button
                           className="quiet"
@@ -1510,7 +1511,7 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                           </button>
                         </>
                       ) : (
-                        !['Paid', 'Fulfilled'].includes(deal.stage) && (
+                        !closed && (
                           <details>
                             <summary>{t.markLost}</summary>
                             <form
@@ -1571,12 +1572,7 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                             ))}
                           </select>
                         </label>
-                        <button
-                          className="primary"
-                          disabled={
-                            busy || !products.length || ['Lost', 'Paid', 'Fulfilled'].includes(deal.stage)
-                          }
-                        >
+                        <button className="primary" disabled={busy || !products.length || closed}>
                           {t.quote}
                         </button>
                       </form>
@@ -1586,19 +1582,14 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                           <p>
                             <bdi>{money(quote.offer.amount, quote.offer.currency)}</bdi>
                           </p>
-                          <button
-                            className="quiet"
-                            onClick={() => {
-                              const line =
-                                locale === 'ar'
-                                  ? `عرضك: ${quote.offer.name} بسعر ${money(quote.offer.amount, quote.offer.currency)}.`
-                                  : `Your offer: ${quote.offer.name} for ${money(quote.offer.amount, quote.offer.currency)}.`;
-                              edit([draft.trim(), line, quote.url].filter(Boolean).join('\n'));
-                              setNote(false);
-                            }}
-                          >
-                            {t.copyDraft}
-                          </button>
+                          <div className="row">
+                            <button className="quiet" onClick={() => useOffer(quote)}>
+                              {t.attachOffer}
+                            </button>
+                            <button className="quiet" onClick={() => useOffer(quote, quote.url)}>
+                              {t.copyDraft}
+                            </button>
+                          </div>
                         </div>
                       )}
                       {pending.map((item) => (
@@ -1652,10 +1643,7 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                               </select>
                             </label>
                           )}
-                          <button
-                            disabled={busy || ['Lost', 'Paid', 'Fulfilled'].includes(deal.stage)}
-                            className="primary"
-                          >
+                          <button disabled={busy || closed} className="primary">
                             {t.task}
                           </button>
                         </form>

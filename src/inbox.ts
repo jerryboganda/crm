@@ -1,0 +1,171 @@
+import { z } from 'zod';
+import { scoped, type Transaction } from './db';
+import { ClientError, uuid } from './http';
+import { inScope, membership, type Membership } from './workspace';
+
+const queues = ['new', 'unanswered', 'overdue', 'due', 'scheduled', 'awaiting'] as const;
+export type Queue = (typeof queues)[number] | 'all';
+export const stages = [
+  'New',
+  'Interested',
+  'Offer sent',
+  'Awaiting payment',
+  'Paid',
+  'Active',
+  'Fulfilled',
+  'Lost',
+] as const;
+
+export const viewFilters = z
+  .object({
+    queue: z.enum([...queues, 'all']).optional(),
+    q: z.string().trim().max(140).optional(),
+    owner: z.string().min(1).max(100).optional(),
+    channel: z.string().trim().min(1).max(128).optional(),
+    stage: z.enum(stages).optional(),
+    product: uuid.optional(),
+    pending: z.literal('1').optional(),
+  })
+  .strict();
+export type ViewFilters = z.infer<typeof viewFilters>;
+
+const position = z.tuple([z.iso.datetime({ precision: 6 }), uuid]);
+const cursor = z
+  .string()
+  .max(200)
+  .transform((value) => {
+    try {
+      return position.parse(JSON.parse(Buffer.from(value, 'base64url').toString('utf8')));
+    } catch {
+      throw new ClientError(400, 'invalid');
+    }
+  });
+const listFilters = viewFilters.extend({ cursor: cursor.optional() });
+
+export function inboxFilters(search: URLSearchParams) {
+  return listFilters.parse(Object.fromEntries([...search].filter(([, value]) => value !== '')));
+}
+
+export type InboxRow = {
+  key: string;
+  conversation: string;
+  opportunity: string | null;
+  name: string;
+  phone: string | null;
+  channel: string;
+  assignee: string;
+  detail: string | null;
+  at: string;
+  waitingSince: string | null;
+};
+
+const pageSize = 50;
+
+const filterValues = `f as (select $1::text zone,$2::text task_owner,$3::text owner,$4::text channel,$5::text stage,
+  $6::uuid product,$7::boolean pending,$8::text pattern,$9::text digits)`;
+
+function values(member: Membership, actor: string, filters: ViewFilters) {
+  const q = filters.q ?? '';
+  const latin = q.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (digit) => String(digit.charCodeAt(0) & 15));
+  // A local number starts with 0 where the stored international form has a country code.
+  const digits = /^[+\d\s().-]+$/.test(latin) ? latin.replace(/\D/g, '').replace(/^0+/, '') : '';
+  return [
+    member.time_zone,
+    member.role === 'agent' ? actor : null,
+    filters.owner ?? null,
+    filters.channel ?? null,
+    filters.stage ?? null,
+    filters.product ?? null,
+    filters.pending === '1',
+    q ? `%${q.replace(/[\\%_]/g, '\\$&')}%` : null,
+    digits.length >= 3 ? `%${digits}%` : null,
+  ];
+}
+
+const quoted = (scope: string) => `exists (select 1 from quotes q join opportunities p
+  on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id) where q.product_id=f.product and ${scope})`;
+
+function source(queue: Queue) {
+  const people = `from conversations c join contacts person on (person.workspace_id,person.id)=(c.workspace_id,c.contact_id)`;
+  const common = `${inScope('c')} and (f.owner is null or c.assignee=f.owner)
+    and (f.channel is null or c.channel=f.channel) and (not f.pending or c.waiting_since is not null)
+    and (f.pattern is null or person.name ilike f.pattern or exists (
+      select 1 from contact_identities i where (i.workspace_id,i.contact_id)=(c.workspace_id,c.contact_id)
+      and ((i.kind='email' and i.verified_at is not null and i.value ilike f.pattern)
+        or (i.kind='phone' and regexp_replace(i.value,'\\D','','g') like f.digits))))`;
+  const own = `(f.stage is null or deal.stage=f.stage) and (f.product is null or ${quoted('q.opportunity_id=deal.id')})`;
+  const shown = `c.id conversation,person.name,c.channel,c.assignee,c.waiting_since`;
+  if (queue === 'overdue' || queue === 'due' || queue === 'scheduled') {
+    const today = `(date_trunc('day',now() at time zone f.zone)+interval '1 day') at time zone f.zone`;
+    const window = {
+      overdue: 't.due_at<=now()',
+      due: `t.due_at>now() and t.due_at<${today}`,
+      scheduled: 't.due_at>now()',
+    }[queue];
+    return `select t.id key,t.due_at at,deal.id opportunity,t.note detail,${shown} ${people}
+      join opportunities deal on (deal.workspace_id,deal.conversation_id)=(c.workspace_id,c.id)
+      join tasks t on (t.workspace_id,t.opportunity_id)=(deal.workspace_id,deal.id) cross join f
+      where t.status='scheduled' and ${window} and (f.task_owner is null or t.owner_id=f.task_owner)
+      and ${common} and ${own}`;
+  }
+  if (queue === 'awaiting')
+    return `select deal.id key,coalesce((select min(o.sent_at) from orders o join quotes q
+        on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id) where (q.workspace_id,q.opportunity_id)=(deal.workspace_id,deal.id)
+        and o.status='awaiting'),deal.created_at) at,deal.id opportunity,deal.name detail,${shown} ${people}
+      join opportunities deal on (deal.workspace_id,deal.conversation_id)=(c.workspace_id,c.id) cross join f
+      where deal.stage='Awaiting payment' and ${common} and ${own}`;
+  const waiting = {
+    all: 'true',
+    unanswered: 'c.waiting_since is not null',
+    new: 'c.waiting_since is not null and c.first_reply_at is null',
+  }[queue];
+  return `select c.id key,${queue === 'all' ? 'coalesce(c.last_message_at,c.created_at)' : 'c.waiting_since'} at,
+      null::uuid opportunity,null::text detail,${shown} ${people} cross join f
+    where ${waiting} and ${common}
+    and (f.stage is null or exists (select 1 from opportunities p
+      where (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) and p.stage=f.stage))
+    and (f.product is null or ${quoted('(p.workspace_id,p.conversation_id)=(c.workspace_id,c.id)')})`;
+}
+
+export async function countQueues(tx: Transaction, member: Membership, actor: string) {
+  const columns = queues.map((queue) => `(select count(*)::int from (${source(queue)}) s) "${queue}"`);
+  const { rows } = await tx.query<Record<(typeof queues)[number], number>>(
+    `with ${filterValues} select ${columns.join(',')}`,
+    values(member, actor, {}),
+  );
+  return rows[0];
+}
+
+export function listInbox(actor: string, workspace: string, filters: z.infer<typeof listFilters>) {
+  uuid.parse(workspace);
+  return scoped(actor, workspace, async (tx) => {
+    const member = await membership(tx, workspace, actor);
+    if (member.role === 'finance') throw new ClientError(403, 'denied');
+    const { cursor: after, queue = 'all', ...rest } = filters;
+    const [compare, direction] = queue === 'all' ? ['<', 'desc'] : ['>', 'asc'];
+    const { rows } = await tx.query<InboxRow>(
+      `with ${filterValues}, page as (
+        select s.* from (${source(queue)}) s
+        where $10::timestamptz is null or (s.at,s.key)${compare}($10::timestamptz,$11::uuid)
+        order by s.at ${direction},s.key ${direction} limit ${pageSize + 1}
+      ) select key,conversation,opportunity,name,channel,assignee,
+        (select i.value from conversations c join contact_identities i
+          on (i.workspace_id,i.contact_id)=(c.workspace_id,c.contact_id)
+          where c.id=page.conversation and i.kind='phone' order by i.created_at,i.id limit 1) phone,
+        coalesce(detail,(select left(m.text,160) from messages m where m.conversation_id=page.conversation
+          and m.direction<>'note' order by m.created_at desc,m.id desc limit 1)) detail,
+        to_char(at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,waiting_since "waitingSince"
+      from page order by page.at ${direction},key ${direction}`,
+      [...values(member, actor, rest), after?.[0] ?? null, after?.[1] ?? null],
+    );
+    const page = rows.slice(0, pageSize);
+    const last = page.at(-1);
+    return {
+      rows: page,
+      next:
+        rows.length > pageSize && last
+          ? Buffer.from(JSON.stringify([last.at, last.key])).toString('base64url')
+          : null,
+    };
+  });
+}

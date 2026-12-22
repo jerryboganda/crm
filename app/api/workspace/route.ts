@@ -7,7 +7,11 @@ export const dynamic = 'force-dynamic';
 
 export function GET(request: Request) {
   return jsonRoute(async () =>
-    readWorkspace((await requireUser(request)).id, request.headers.get('x-workspace') ?? ''),
+    readWorkspace(
+      (await requireUser(request)).id,
+      request.headers.get('x-workspace') ?? '',
+      new URL(request.url).searchParams.get('conversation') ?? undefined,
+    ),
   );
 }
 

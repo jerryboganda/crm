@@ -120,7 +120,7 @@ test('signed Chatwoot deliveries are scoped, durable, replay-safe and stripped o
         .update(`${ts}.${options.signedBody ?? body}`)
         .digest('hex');
       return POST(
-        new Request(`http://127.0.0.1:3101/api/webhooks/chatwoot?workspace=${beta}`, {
+        new Request(`${process.env.CRM_TEST_ORIGIN}/api/webhooks/chatwoot?workspace=${beta}`, {
           method: 'POST',
           body,
           headers: {
@@ -186,10 +186,5 @@ test('signed Chatwoot deliveries are scoped, durable, replay-safe and stripped o
     expect((await deliver(raw)).status).toBe(404);
   } finally {
     set(previous);
-    if (connection.mode === 'postgres-fixture') {
-      await Promise.all([connection.db.end(), connection.identityDb.end()]);
-    } else {
-      await connection.db.close();
-    }
   }
 });

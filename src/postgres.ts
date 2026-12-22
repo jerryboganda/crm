@@ -76,6 +76,11 @@ const tenantTables = [
   'workspace_billing',
   'saved_replies',
   'conversation_consent_events',
+  'contacts',
+  'contact_identities',
+  'teams',
+  'team_members',
+  'saved_views',
 ];
 
 async function verifyLogin(pool: Pool, role: 'crm_runtime' | 'crm_identity') {

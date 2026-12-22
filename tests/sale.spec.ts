@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 test('0.10 · an edited reply and a verified payment credit one sale and suppress only its reminder', async ({
   playwright,
 }) => {
-  const baseURL = 'http://127.0.0.1:3101';
+  const baseURL = process.env.CRM_TEST_ORIGIN!;
   async function signup(name: string) {
     const client = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { origin: baseURL } });
     const credentials = { email: `${name}@example.test`, password: 'only-a-local-test-password-2026' };
@@ -106,7 +106,7 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
   await act({ action: 'sandbox-payment', ref: quote.ref });
   const after = await read(edu, eduId);
   expect(after.messages.at(-1).text).toContain('I checked the offer');
-  expect(after.summary).toMatchObject({ sales: 1, net: 10000 });
+  expect(after.summary).toMatchObject({ sales: 1, net: [{ currency: 'GBP', amount: 10000 }] });
   expect(after.orders).toHaveLength(1);
   expect(after.opportunities.find((row: { id: string }) => row.id === one.id).stage).toBe('Paid');
   expect(after.opportunities.find((row: { id: string }) => row.id === one.id).sales_owner).toBe(
@@ -140,13 +140,16 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
   expect(
     await deliver(eduId, { ...event, id: 'stale-checkout', event: 'checkout', amount: 10000 }),
   ).toMatchObject({ status: 'ignored' });
-  expect((await read(edu, eduId)).summary).toMatchObject({ sales: 1, net: 8000 });
+  expect((await read(edu, eduId)).summary).toMatchObject({
+    sales: 1,
+    net: [{ currency: 'GBP', amount: 8000 }],
+  });
   expect(
     await deliver(eduId, { ...event, id: 'activation', event: 'fulfilment', amount: 10000 }),
   ).toMatchObject({ status: 'applied' });
   const fulfilled = await read(edu, eduId);
   expect(fulfilled.orders[0]).toMatchObject({ status: 'fulfilled', refunded: 2000 });
-  expect(fulfilled.opportunities.find((row: { id: string }) => row.id === one.id).stage).toBe('Fulfilled');
+  expect(fulfilled.opportunities.find((row: { id: string }) => row.id === one.id).stage).toBe('Active');
 
   const retailAct = async (data: object) => {
     const result = await retail.post('/api/workspace', { headers: { 'x-workspace': retailId }, data });
@@ -184,8 +187,14 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
   expect(
     await deliver(retailId, { ...otherEvent, id: 'paid-retail', event: 'payment', amount: 2500 }),
   ).toMatchObject({ status: 'applied' });
-  expect((await read(retail, retailId)).summary).toMatchObject({ sales: 1, net: 2400 });
-  expect((await read(edu, eduId)).summary).toMatchObject({ sales: 1, net: 8000 });
+  expect((await read(retail, retailId)).summary).toMatchObject({
+    sales: 1,
+    net: [{ currency: 'GBP', amount: 2400 }],
+  });
+  expect((await read(edu, eduId)).summary).toMatchObject({
+    sales: 1,
+    net: [{ currency: 'GBP', amount: 8000 }],
+  });
   const exportSales = (client: typeof edu, workspace: string) =>
     client.post('/api/exports/sales', { headers: { 'x-workspace': workspace } });
   expect((await exportSales(agent, eduId)).status()).toBe(403);
@@ -226,7 +235,10 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
     ),
   );
   expect(settled.map(({ status }) => status).sort()).toEqual(['applied', 'needs_review']);
-  expect((await read(retail, retailId)).summary).toMatchObject({ sales: 2, net: 4900 });
+  expect((await read(retail, retailId)).summary).toMatchObject({
+    sales: 2,
+    net: [{ currency: 'GBP', amount: 4900 }],
+  });
   await act({ action: 'revoke', member: agentMember.user_id });
   expect((await agent.get('/api/workspace', { headers: { 'x-workspace': eduId } })).status()).toBe(403);
 });

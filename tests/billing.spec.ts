@@ -110,6 +110,6 @@ test('S2.01 and S2.04 · a no-charge trial enforces a scoped seat limit independ
   });
   await act({ action: 'sandbox-payment', ref: quote.ref });
   const after = await (await owner.get('/api/workspace', { headers })).json();
-  expect(after.summary).toEqual({ sales: 1, net: 2500 });
+  expect(after.summary).toEqual({ sales: 1, net: [{ currency: 'GBP', amount: 2500 }] });
   expect(await billing()).toEqual(capacityBeforePayment);
 });

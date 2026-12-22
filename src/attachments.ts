@@ -27,7 +27,8 @@ async function inboxMember(tx: Transaction, actor: string, workspace: string) {
 }
 
 async function access(tx: Transaction, actor: string, workspace: string, conversation: string) {
-  await requireConversation(tx, conversation, actor, await inboxMember(tx, actor, workspace));
+  await inboxMember(tx, actor, workspace);
+  await requireConversation(tx, conversation);
 }
 
 function format(bytes: Buffer, name: string) {
@@ -132,14 +133,14 @@ export async function uploadAttachment(
 }
 
 async function visible(tx: Transaction, actor: string, workspace: string, id: string) {
-  const member = await inboxMember(tx, actor, workspace);
+  await inboxMember(tx, actor, workspace);
   const { rows } = await tx.query<Attachment>(
     `select ${fields} from attachments where workspace_id=$1
     and id=$2 and ready_at is not null`,
     [workspace, id],
   );
   if (!rows[0]) throw new ClientError(404, 'missing');
-  await requireConversation(tx, rows[0].conversation_id, actor, member);
+  await requireConversation(tx, rows[0].conversation_id);
   return rows[0];
 }
 

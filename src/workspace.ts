@@ -5,6 +5,7 @@ import { followupInstant } from './calendar.mjs';
 import { origin, scoped, type Transaction } from './db';
 import { seedExample } from './fixtures';
 import { ClientError, uuid } from './http';
+import { countQueues } from './inbox';
 import { audit, checkoutRef, receiveMerchant, signMerchant } from './merchant';
 
 const name = z.string().trim().min(1).max(140);
@@ -82,6 +83,7 @@ export const actions = z.discriminatedUnion('action', [
     lastMessage: uuid.nullable(),
     request: uuid,
     private: z.boolean().optional(),
+    offers: uuid.array().max(10).optional(),
   }),
   z.object({ action: z.literal('sandbox-payment'), ref: checkoutRef }),
   z.object({
@@ -95,11 +97,28 @@ export const actions = z.discriminatedUnion('action', [
   }),
   z.object({ action: z.literal('join'), token: z.string().regex(/^[a-f0-9]{64}$/) }),
   z.object({ action: z.literal('revoke'), member: z.string().min(1).max(100) }),
-  z.object({ action: z.literal('assign'), conversation: uuid, member: z.string().min(1).max(100) }),
+  z.object({
+    action: z.literal('assign'),
+    conversation: uuid,
+    member: z.string().min(1).max(100),
+    team: uuid.nullable().optional(),
+  }),
+  z.object({
+    action: z.literal('team'),
+    team: uuid.optional(),
+    name,
+    members: z.string().min(1).max(100).array().max(200),
+  }),
+  z.object({
+    action: z.literal('member-scope'),
+    member: z.string().min(1).max(100),
+    scope: z.enum(['workspace', 'teams']),
+  }),
 ]);
 type Action = z.infer<typeof actions>;
-type Membership = {
+export type Membership = {
   role: 'owner' | 'manager' | 'agent' | 'finance';
+  completion_stage: 'Active' | 'Fulfilled';
   name: string;
   id: string;
   locale: 'en' | 'ar';
@@ -109,9 +128,10 @@ type Membership = {
 type Conversation = {
   id: string;
   name: string;
-  phone: string;
+  phone: string | null;
   channel: string;
   assignee: string;
+  team_id: string | null;
   created_at: string;
 };
 type Message = {
@@ -142,6 +162,7 @@ type Task = {
 };
 type Order = {
   ref: string;
+  quote_id: string;
   opportunity_id: string;
   status: string;
   name: string;
@@ -151,7 +172,15 @@ type Order = {
   expires_at: string;
   settled_at: string | null;
 };
-type Staff = { user_id: string; name: string; role: Membership['role'] };
+type Staff = { user_id: string; name: string; role: Membership['role']; scope: 'workspace' | 'teams' };
+type Team = { id: string; name: string; members: string[] };
+type ReminderAlert = {
+  id: string;
+  note: string;
+  due_at: string;
+  opportunity_id: string;
+  conversation_id: string;
+};
 type EscalationAlert = {
   conversation_id: string;
   name: string;
@@ -159,16 +188,23 @@ type EscalationAlert = {
   alerted_at: string;
 };
 
+/** Conversations the current member may read. `membership()` sets the scope, and without it only own work matches. */
+export const inScope = (conversation: string) => `(current_setting('crm.scope',true)='all'
+  or ${conversation}.assignee=current_setting('crm.actor',true)
+  or (current_setting('crm.scope',true)='teams' and ${conversation}.team_id in (
+    select team_id from team_members where user_id=current_setting('crm.actor',true))))`;
+
 async function escalationAlertsFor(tx: Transaction, actor: string, role: Membership['role']) {
   if (role === 'finance') return [];
   const canManage = role === 'owner' || role === 'manager';
   return (
     await tx.query<EscalationAlert>(
-      `select e.conversation_id,c.name,
+      `select e.conversation_id,p.name,
         case when $2::boolean and e.escalated_at is not null then 'escalation' else 'warning' end kind,
         case when $2::boolean then coalesce(e.escalated_at,e.warned_at) else e.warned_at end alerted_at
        from inbox_escalations e join conversations c on (c.workspace_id,c.id)=(e.workspace_id,e.conversation_id)
-       where (c.assignee=$1 and e.warned_at is not null) or ($2::boolean and e.escalated_at is not null)
+       join contacts p on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id)
+       where (c.assignee=$1 and e.warned_at is not null) or ($2::boolean and e.escalated_at is not null and ${inScope('c')})
        order by alerted_at desc,e.conversation_id limit 100`,
       [actor, canManage],
     )
@@ -178,7 +214,9 @@ async function escalationAlertsFor(tx: Transaction, actor: string, role: Members
 export async function membership(tx: Transaction, workspace: string, actor: string) {
   const row = (
     await tx.query<Membership>(
-      `select w.id,w.name,w.locale,w.currency,w.time_zone,m.role from memberships m join workspaces w on w.id=m.workspace_id
+      `select w.id,w.name,w.locale,w.currency,w.time_zone,w.completion_stage,m.role,
+      set_config('crm.scope',case when m.role='agent' then 'own' when m.role='manager' and m.scope='teams' then 'teams' else 'all' end,true)
+      from memberships m join workspaces w on w.id=m.workspace_id
     where m.workspace_id=$1 and m.user_id=$2 and m.revoked_at is null for share of m`,
       [workspace, actor],
     )
@@ -195,11 +233,12 @@ export async function readEscalationAlerts(actor: string, workspace: string) {
   });
 }
 
-export async function readWorkspace(actor: string, workspace: string) {
+export async function readWorkspace(actor: string, workspace: string, focus?: string) {
+  if (focus) uuid.parse(focus);
   return scoped(actor, '', async (directory) => {
     const workspaces = (
       await directory.query<Membership>(
-        `select w.id,w.name,w.locale,w.currency,w.time_zone,m.role from memberships m
+        `select w.id,w.name,w.locale,w.currency,w.time_zone,w.completion_stage,m.role from memberships m
       join workspaces w on w.id=m.workspace_id where m.user_id=$1 and m.revoked_at is null order by w.created_at,w.id`,
         [actor],
       )
@@ -224,10 +263,12 @@ export async function readWorkspace(actor: string, workspace: string) {
     const conversations = canReadInbox
       ? (
           await directory.query<Conversation>(
-            `select id,name,phone,channel,assignee,created_at from conversations
-      where ($1::text is null or assignee=$1)
-      order by (id=any($2::uuid[])) desc,created_at,id limit 100`,
-            [assignment, escalationAlerts.map(({ conversation_id }) => conversation_id)],
+            `select c.id,p.name,(select value from contact_identities i where i.contact_id=c.contact_id and i.kind='phone'
+        order by i.created_at,i.id limit 1) phone,c.channel,c.assignee,c.team_id,c.created_at
+      from conversations c join contacts p on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id)
+      where ${inScope('c')}
+      order by coalesce(c.id=$1::uuid,false) desc,coalesce(c.last_message_at,c.created_at) desc,c.id limit 100`,
+            [focus ?? null],
           )
         ).rows
       : [];
@@ -271,23 +312,25 @@ export async function readWorkspace(actor: string, workspace: string) {
       join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)`;
     const orders = (
       await directory.query<Order>(
-        `select o.ref,q.opportunity_id,o.status,q.name,q.amount,q.currency,o.refunded,q.expires_at,o.settled_at
-      ${orderJoin} where ($1::text is null or c.assignee=$1) order by q.created_at desc limit 100`,
-        [assignment],
+        `select o.ref,q.id quote_id,q.opportunity_id,o.status,q.name,q.amount,q.currency,o.refunded,q.expires_at,o.settled_at
+      ${orderJoin} where ${inScope('c')} order by q.created_at desc limit 100`,
       )
     ).rows;
-    const summary = (
-      await directory.query<{ sales: number; net: number }>(
-        `select count(o.settled_at)::int sales,
-      coalesce(sum(q.amount-o.refunded) filter(where o.settled_at is not null),0)::float8 net
-      ${orderJoin} where ($1::text is null or c.assignee=$1)`,
-        [assignment],
+    const receipts = (
+      await directory.query<{ currency: string; sales: number; amount: number }>(
+        `select q.currency,count(*)::int sales,sum(q.amount-o.refunded)::float8 amount
+      ${orderJoin} where ${inScope('c')} and o.settled_at is not null group by q.currency order by q.currency`,
       )
-    ).rows[0];
+    ).rows;
+    const summary = {
+      sales: receipts.reduce((total, row) => total + row.sales, 0),
+      net: receipts.map(({ currency, amount }) => ({ currency, amount })),
+    };
+    const counts = canReadInbox ? await countQueues(directory, checked, actor) : null;
     const staff = ['owner', 'manager'].includes(checked.role)
       ? (
           await directory.query<Staff>(
-            `select user_id,name,role from memberships
+            `select user_id,name,role,scope from memberships
       where workspace_id=$1 and revoked_at is null order by name,user_id`,
             [active.id],
           )
@@ -297,14 +340,48 @@ export async function readWorkspace(actor: string, workspace: string) {
       ? (
           await directory.query<{ reason: string; total: number; recovered: number }>(
             `select reason,count(*)::int total,
-        count(recovered_order_ref)::int recovered from opportunity_losses where workspace_id=$1
-        group by reason order by total desc,reason`,
+        count(recovered_order_ref)::int recovered from opportunity_losses l
+        join opportunities p on (p.workspace_id,p.id)=(l.workspace_id,l.opportunity_id)
+        join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
+        where l.workspace_id=$1 and ${inScope('c')} group by reason order by total desc,reason`,
             [active.id],
+          )
+        ).rows
+      : [];
+    const teams = ['owner', 'manager'].includes(checked.role)
+      ? (
+          await directory.query<Team>(
+            `select t.id,t.name,coalesce(array_agg(m.user_id order by m.user_id) filter(where m.user_id is not null),'{}') members
+      from teams t left join team_members m on (m.workspace_id,m.team_id)=(t.workspace_id,t.id)
+      where t.archived_at is null group by t.id,t.name order by lower(t.name),t.id`,
+          )
+        ).rows
+      : [];
+    const channels = canReadInbox
+      ? (
+          await directory.query<{ channel: string }>(
+            `select distinct channel from conversations c where ${inScope('c')} order by channel`,
+          )
+        ).rows.map(({ channel }) => channel)
+      : [];
+    const reminderAlerts = canReadInbox
+      ? (
+          await directory.query<ReminderAlert>(
+            `select t.id,t.note,t.due_at,p.id opportunity_id,c.id conversation_id
+      from tasks t join opportunities p on (p.workspace_id,p.id)=(t.workspace_id,t.opportunity_id)
+      join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
+      where t.status='scheduled' and t.notified_at is not null and t.due_at<=now()
+      and ($1::text is null or t.owner_id=$1) and ${inScope('c')} order by t.due_at,t.id limit 50`,
+            [assignment],
           )
         ).rows
       : [];
     return {
       active: checked,
+      counts,
+      teams,
+      channels,
+      reminderAlerts,
       viewer: actor,
       workspaces,
       conversations,
@@ -324,21 +401,21 @@ export async function readWorkspace(actor: string, workspace: string) {
 
 export type Snapshot = Awaited<ReturnType<typeof readWorkspace>>;
 
-export async function requireConversation(tx: Transaction, id: string, actor: string, member: Membership) {
-  const query = await tx.query(
-    'select id from conversations where id=$1 and ($2::text is null or assignee=$2) for update',
-    [id, member.role === 'agent' ? actor : null],
-  );
+/** Requires `membership()` earlier in the same transaction, which sets the readable scope. */
+export async function requireConversation(tx: Transaction, id: string) {
+  const query = await tx.query(`select id from conversations c where id=$1 and ${inScope('c')} for update`, [
+    id,
+  ]);
   if (!query.rows.length) throw new ClientError(404, 'missing');
 }
 
-async function requireOpportunity(tx: Transaction, id: string, actor: string, member: Membership) {
+async function requireOpportunity(tx: Transaction, id: string) {
   const row = (
     await tx.query<{ stage: string; assignee: string }>(
       `select p.stage,c.assignee from opportunities p join conversations c
     on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
-    where p.id=$1 and ($2::text is null or c.assignee=$2) for update of p`,
-      [id, member.role === 'agent' ? actor : null],
+    where p.id=$1 and ${inScope('c')} for update of p`,
+      [id],
     )
   ).rows[0];
   if (!row) throw new ClientError(404, 'missing');
@@ -356,13 +433,17 @@ export async function actWorkspace(
     if (needsMfa) throw new ClientError(403, user.mfaEnrolled ? 'mfaSignIn' : 'mfaRequired');
     const id = crypto.randomUUID();
     return scoped(actor, id, async (tx) => {
-      await tx.query('insert into workspaces (id,name,locale,currency,time_zone) values ($1,$2,$3,$4,$5)', [
-        id,
-        action.name,
-        action.locale,
-        action.currency,
-        action.timeZone,
-      ]);
+      await tx.query(
+        'insert into workspaces (id,name,locale,currency,time_zone,completion_stage) values ($1,$2,$3,$4,$5,$6)',
+        [
+          id,
+          action.name,
+          action.locale,
+          action.currency,
+          action.timeZone,
+          action.template === 'education' ? 'Active' : 'Fulfilled',
+        ],
+      );
       await tx.query("insert into memberships (workspace_id,user_id,role,name) values ($1,$2,'owner',$3)", [
         id,
         actor,
@@ -482,16 +563,61 @@ export async function actWorkspace(
           [workspace, action.member],
         );
         if (!valid.rows.length) throw new ClientError(404, 'missing');
-        await requireConversation(tx, action.conversation, actor, member);
-        await tx.query('update conversations set assignee=$1 where id=$2', [
-          action.member,
-          action.conversation,
-        ]);
+        await requireConversation(tx, action.conversation);
+        if (action.team) {
+          const team = await tx.query('select id from teams where id=$1 and archived_at is null for share', [
+            action.team,
+          ]);
+          if (!team.rows.length) throw new ClientError(404, 'missing');
+        }
+        await tx.query(
+          'update conversations set assignee=$1,team_id=case when $4::boolean then $3::uuid else team_id end where id=$2',
+          [action.member, action.conversation, action.team ?? null, action.team !== undefined],
+        );
         await audit(tx, workspace, actor, 'conversation.assigned', action.conversation);
         return { id: action.conversation };
       }
+      case 'team': {
+        if (member.role !== 'owner') throw new ClientError(403, 'denied');
+        const team = action.team ?? id;
+        const members = [...new Set(action.members)];
+        const saved = action.team
+          ? await tx.query('update teams set name=$2 where id=$1 and archived_at is null returning id', [
+              team,
+              action.name,
+            ])
+          : await tx.query('insert into teams (workspace_id,id,name) values ($1,$2,$3) returning id', [
+              workspace,
+              team,
+              action.name,
+            ]);
+        if (!saved.rows.length) throw new ClientError(404, 'missing');
+        const valid = await tx.query(
+          `select user_id from memberships where workspace_id=$1 and user_id=any($2::text[]) and revoked_at is null for share`,
+          [workspace, members],
+        );
+        if (valid.rows.length !== members.length) throw new ClientError(404, 'missing');
+        await tx.query('delete from team_members where team_id=$1', [team]);
+        await tx.query(
+          'insert into team_members (workspace_id,team_id,user_id) select $1,$2,unnest($3::text[])',
+          [workspace, team, members],
+        );
+        await audit(tx, workspace, actor, 'team.saved', team);
+        return { id: team };
+      }
+      case 'member-scope': {
+        if (member.role !== 'owner') throw new ClientError(403, 'denied');
+        const changed = await tx.query(
+          `update memberships set scope=$3 where workspace_id=$1 and user_id=$2 and role='manager'
+          and revoked_at is null returning user_id`,
+          [workspace, action.member, action.scope],
+        );
+        if (!changed.rows.length) throw new ClientError(404, 'missing');
+        await audit(tx, workspace, actor, `staff.scope.${action.scope}`, action.member);
+        return { id: action.member };
+      }
       case 'opportunity':
-        await requireConversation(tx, action.conversation, actor, member);
+        await requireConversation(tx, action.conversation);
         await tx.query(
           'insert into opportunities (workspace_id,id,conversation_id,name) values ($1,$2,$3,$4)',
           [workspace, id, action.conversation, action.name],
@@ -506,7 +632,7 @@ export async function actWorkspace(
         );
         break;
       case 'stage': {
-        const opportunity = await requireOpportunity(tx, action.opportunity, actor, member);
+        const opportunity = await requireOpportunity(tx, action.opportunity);
         allowOpen(opportunity.stage, action.stage !== 'Lost');
         if (action.stage === 'Lost' && !action.reason) throw new ClientError(400, 'invalid');
         await tx.query('update opportunities set stage=$1,lost_reason=$2 where id=$3', [
@@ -536,7 +662,7 @@ export async function actWorkspace(
         return { id: action.opportunity };
       }
       case 'quote': {
-        const opportunity = await requireOpportunity(tx, action.opportunity, actor, member);
+        const opportunity = await requireOpportunity(tx, action.opportunity);
         allowOpen(opportunity.stage);
         const offer = (
           await tx.query<Product>('select id,name,amount,currency from products where id=$1 and active', [
@@ -559,7 +685,7 @@ export async function actWorkspace(
         return { id, ref, offer, url: `${origin}/?checkout=${ref}` };
       }
       case 'followup': {
-        const opportunity = await requireOpportunity(tx, action.opportunity, actor, member);
+        const opportunity = await requireOpportunity(tx, action.opportunity);
         allowOpen(opportunity.stage);
         if (action.assignedTo && action.assignedTo !== actor) {
           if (member.role === 'agent') throw new ClientError(403, 'denied');
@@ -609,7 +735,7 @@ export async function actWorkspace(
           )
         ).rows[0];
         if (!task) throw new ClientError(404, 'missing');
-        await requireOpportunity(tx, task.opportunity_id, actor, member);
+        await requireOpportunity(tx, task.opportunity_id);
         const updated = await tx.query(
           "update tasks set status='done' where id=$1 and status='scheduled' and ($2::text is null or owner_id=$2) returning id",
           [action.task, member.role === 'agent' ? actor : null],
@@ -619,7 +745,7 @@ export async function actWorkspace(
         return { id: action.task };
       }
       case 'reply': {
-        await requireConversation(tx, action.conversation, actor, member);
+        await requireConversation(tx, action.conversation);
         const direction = action.private ? 'note' : 'outgoing';
         const existing = (
           await tx.query<Message & { actor: string }>(
@@ -645,6 +771,24 @@ export async function actWorkspace(
         ).rows[0];
         if ((last?.id ?? null) !== action.lastMessage) throw new ClientError(409, 'changed');
         if (!action.private) {
+          for (const quote of new Set(action.offers)) {
+            const match = (
+              await tx.query<{ opportunity_id: string; name: string }>(
+                `select p.id opportunity_id,q.name from quotes q join opportunities p
+                on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
+                where q.id=$1 and p.conversation_id=$2 and q.expires_at>now()
+                and p.stage not in ('Lost','Paid','Active','Fulfilled') for update of p`,
+                [quote, action.conversation],
+              )
+            ).rows[0];
+            if (!match) throw new ClientError(409, 'invalidQuote');
+            if (!action.text.includes(match.name)) throw new ClientError(409, 'offerMissing');
+            await tx.query(
+              `update opportunities set sales_owner=coalesce(sales_owner,$1),
+              stage=case when stage='Awaiting payment' then stage else 'Offer sent' end where id=$2`,
+              [actor, match.opportunity_id],
+            );
+          }
           const refs = new Set(
             [...action.text.matchAll(/\?checkout=([0-9a-f]{32})\b/g)].map((match) => match[1]),
           );
@@ -654,7 +798,7 @@ export async function actWorkspace(
                 `select p.id opportunity_id from orders o join quotes q
               on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id) join opportunities p on (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id)
               where o.ref=$1 and p.conversation_id=$2 and o.status='awaiting' and q.expires_at>now()
-              and p.stage not in ('Lost','Paid','Fulfilled') for update of p`,
+              and p.stage not in ('Lost','Paid','Active','Fulfilled') for update of p`,
                 [ref, action.conversation],
               )
             ).rows[0];
@@ -680,7 +824,7 @@ export async function actWorkspace(
 }
 
 function allowOpen(stage: string, reopen = false) {
-  if (stage === 'Paid' || stage === 'Fulfilled' || (stage === 'Lost' && !reopen))
+  if (['Paid', 'Active', 'Fulfilled'].includes(stage) || (stage === 'Lost' && !reopen))
     throw new ClientError(409, 'closed');
 }
 

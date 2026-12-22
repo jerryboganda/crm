@@ -18,7 +18,7 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
   page,
   browser,
 }) => {
-  const origin = 'http://127.0.0.1:3102';
+  const origin = process.env.CRM_TEST_ORIGIN!;
   const password = 'first-long-test-password';
   const newPassword = 'second-long-test-password';
   const outsideFixture = await page.request.post('/api/auth/sign-up/email', {

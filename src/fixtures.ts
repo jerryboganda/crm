@@ -19,10 +19,16 @@ export async function seedExample(
   if (template === 'blank') return;
   const { item, amount, enquiry } = examples[template];
   const conversation = crypto.randomUUID();
+  const contact = crypto.randomUUID();
+  await tx.query("insert into contacts (workspace_id,id,name) values ($1,$2,'Sam Example')", [id, contact]);
   await tx.query(
-    `insert into conversations (workspace_id,id,channel,name,phone,assignee,created_at)
-    values ($1,$2,'Demo inbox','Sam Example','+12025550101',$3,now() - interval '20 minutes')`,
-    [id, conversation, actor],
+    "insert into contact_identities (workspace_id,id,contact_id,kind,value) values ($1,$2,$3,'phone','+12025550101')",
+    [id, crypto.randomUUID(), contact],
+  );
+  await tx.query(
+    `insert into conversations (workspace_id,id,contact_id,channel,assignee,created_at)
+    values ($1,$2,$3,'Demo inbox',$4,now() - interval '20 minutes')`,
+    [id, conversation, contact, actor],
   );
   await tx.query(
     `insert into messages (workspace_id,id,conversation_id,direction,text,created_at)

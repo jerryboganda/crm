@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { scoped } from './db';
 import { ClientError, uuid } from './http';
-import { membership } from './workspace';
+import { inScope, membership } from './workspace';
 
 const reportDate = z.iso.date().refine((value) => value >= '2000-01-01' && value <= '9999-12-30');
 const filters = z
@@ -80,7 +80,8 @@ export async function overview(actor: string, workspace: string, query: z.infer<
         select first_day,last_day,first_day::timestamp at time zone $2 as start_at,
           (last_day+1)::timestamp at time zone $2 as end_at, now() as as_at from calendar
       ), inbox as (
-        select workspace_id,id from conversations where workspace_id=$1 and ($6::text is null or channel=$6)
+        select workspace_id,id from conversations c where workspace_id=$1 and ($6::text is null or channel=$6)
+          and ${inScope('c')}
       ), inbound as (
         select m.conversation_id,min(m.created_at) as received_at
         from messages m join inbox c on (m.workspace_id,m.conversation_id)=(c.workspace_id,c.id)
@@ -160,7 +161,7 @@ export async function overview(actor: string, workspace: string, query: z.infer<
         where r.seconds is not null group by r.actor,s.name
       ) select json_build_object(
         'timeZone',$2::text,'generatedAt',b.as_at,'from',b.first_day,'through',b.last_day,'grain',$5::text,'channel',$6::text,
-        'channels',coalesce((select json_agg(channel order by channel) from (select distinct channel from conversations where workspace_id=$1) channels),'[]'),
+        'channels',coalesce((select json_agg(channel order by channel) from (select distinct channel from conversations c where workspace_id=$1 and ${inScope('c')}) channels),'[]'),
         'buckets',(select json_agg(buckets order by date) from buckets),
         'conversion',(select json_build_object('opportunities',count(*),'converted',count(*) filter(where converted),
           'provisional',count(*) filter(where provisional)) from cohort),

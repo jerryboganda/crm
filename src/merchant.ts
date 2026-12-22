@@ -141,9 +141,10 @@ async function applyEvent(tx: Transaction, workspace: string, order: Order, even
       event.orderId,
       event.ref,
     ]);
-    await tx.query("update opportunities set stage='Paid' where id=$1 and stage<>'Fulfilled'", [
-      order.opportunity_id,
-    ]);
+    await tx.query(
+      "update opportunities set stage='Paid' where id=$1 and stage not in ('Active','Fulfilled')",
+      [order.opportunity_id],
+    );
     await tx.query(
       `update opportunity_losses set recovered_order_ref=$1 where workspace_id=$2 and id=(
       select id from opportunity_losses where workspace_id=$2 and opportunity_id=$3 and lost_at<=$4
@@ -182,7 +183,10 @@ async function applyEvent(tx: Transaction, workspace: string, order: Order, even
       occurred,
       event.ref,
     ]);
-    await tx.query("update opportunities set stage='Fulfilled' where id=$1", [order.opportunity_id]);
+    await tx.query(
+      'update opportunities set stage=(select completion_stage from workspaces where id=$2) where id=$1',
+      [order.opportunity_id, workspace],
+    );
     order.status = 'fulfilled';
   }
   await audit(tx, workspace, 'sandbox-merchant', event.event, event.ref);

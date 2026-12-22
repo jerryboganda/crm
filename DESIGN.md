@@ -18,7 +18,7 @@ One continuous line joins an enquiry to its reply, offer, payment and access. Ea
 
 ## Colour
 
-Core: ink green, leaf green, neutral. One accent: saffron, the colour of the thread. Every pair below was computed with the WCAG formula. The lowest text pair is 5.24:1 and the lowest control edge is 3:1.
+Core: ink green, leaf green, neutral. One accent: saffron, the colour of the thread. Every pair below was computed with the WCAG formula. The lowest text pair is 5.24:1 and the lowest control edge is 3.17:1.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
