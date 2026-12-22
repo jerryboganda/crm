@@ -2,18 +2,19 @@
 
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import type { CatalogueIssue, CatalogueMapping, CataloguePreview } from '../../src/catalogue-import';
+import { useFormats } from './session';
 
-const fields = ['sku', 'name', 'amount_minor'] as const;
-const empty: CatalogueMapping = { sku: '', name: '', amount_minor: '' };
+const fields = ['sku', 'name', 'price'] as const;
+const empty: CatalogueMapping = { sku: '', name: '', price: '' };
 const copy = {
   en: {
     title: 'Import catalogue CSV',
     file: 'Choose a CSV file',
-    help: 'Up to 100 products and 24 KB. Use columns for SKU, name and amount in minor units (for example, 1299).',
+    help: 'Up to 100 products and 24 KB. Use columns for SKU, name and price (for example, 12.99).',
     columns: 'Match columns',
     sku: 'SKU',
     name: 'Name',
-    amount_minor: 'Amount in minor units',
+    price: 'Price',
     select: 'Choose a column',
     preview: 'Preview',
     commit: 'Import products',
@@ -41,11 +42,11 @@ const copy = {
   ar: {
     title: 'استيراد كتالوج CSV',
     file: 'اختر ملف CSV',
-    help: 'حتى ١٠٠ منتج و٢٤ كيلوبايت. استخدم أعمدة الرمز والاسم والمبلغ بأصغر وحدة نقدية (مثل ١٢٩٩).',
+    help: 'حتى ١٠٠ منتج و٢٤ كيلوبايت. استخدم أعمدة للرمز والاسم والسعر (مثل 12.99).',
     columns: 'مطابقة الأعمدة',
     sku: 'الرمز',
     name: 'الاسم',
-    amount_minor: 'المبلغ بأصغر وحدة نقدية',
+    price: 'السعر',
     select: 'اختر عمودًا',
     preview: 'معاينة',
     commit: 'استيراد المنتجات',
@@ -82,6 +83,7 @@ export default function CatalogueImport({
   onImported: () => void | Promise<void>;
 }) {
   const t = copy[locale];
+  const { money } = useFormats('UTC');
   const [csv, setCsv] = useState('');
   const [columns, setColumns] = useState<string[]>([]);
   const [mapping, setMapping] = useState<CatalogueMapping>(empty);
@@ -230,7 +232,7 @@ export default function CatalogueImport({
               </caption>
               <thead>
                 <tr>
-                  {[t.sku, t.name, t.amount_minor, t.change].map((heading) => (
+                  {[t.sku, t.name, t.price, t.change].map((heading) => (
                     <th scope="col" key={heading}>
                       {heading}
                     </th>
@@ -247,7 +249,7 @@ export default function CatalogueImport({
                       <bdi>{row.name}</bdi>
                     </td>
                     <td>
-                      <bdi>{new Intl.NumberFormat(locale).format(row.amount)}</bdi>
+                      <bdi>{money(row.amount, preview.currency)}</bdi>
                     </td>
                     <td>{t[row.change]}</td>
                   </tr>

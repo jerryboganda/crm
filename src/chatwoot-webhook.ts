@@ -1,9 +1,9 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { chatwootMessageEvents } from './chatwoot';
-import { scoped } from './db';
-import { ClientError, uuid } from './http';
-import { credentialsFor } from './integrations';
+import { chatwootMessageEvents } from './chatwoot.ts';
+import { scoped } from './db.ts';
+import { ClientError, uuid } from './http.ts';
+import { credentialsFor } from './integrations.ts';
 
 const providerId = z.number().int().positive();
 const account = z.object({ id: providerId });

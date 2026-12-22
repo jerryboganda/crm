@@ -1,9 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { audit, membership, requireConversation } from './access';
-import { database, scoped, type Transaction } from './db';
-import { ClientError, uuid } from './http';
-import { limit } from './limits';
-import { objectStore } from './object-store';
+import { audit, membership, requireConversation } from './access.ts';
+import { database, scoped, type Transaction } from './db.ts';
+import { ClientError, uuid } from './http.ts';
+import { limit } from './limits.ts';
+import { objectStore } from './object-store.ts';
 
 const maximum = 4 * 1024 * 1024;
 const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);

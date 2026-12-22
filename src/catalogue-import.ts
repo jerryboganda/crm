@@ -1,17 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { parse } from 'csv-parse/sync';
 import { z } from 'zod';
-import { audit, membership } from './access';
-import { scoped } from './db';
-import { ClientError, uuid } from './http';
-import { actions } from './workspace';
+import { audit, membership } from './access.ts';
+import { scoped } from './db.ts';
+import { ClientError, uuid } from './http.ts';
+import { currencyDigits, minorUnits } from './money.ts';
+import { actions } from './workspace.ts';
 
-const fields = ['sku', 'name', 'amount_minor'] as const;
+const fields = ['sku', 'name', 'price'] as const;
 const mapping = z
   .object({
     sku: z.string().min(1).max(140),
     name: z.string().min(1).max(140),
-    amount_minor: z.string().min(1).max(140),
+    price: z.string().min(1).max(140),
   })
   .strict();
 const input = z.object({ csv: z.string().min(1).max(24_576), mapping: mapping.optional() });
@@ -92,6 +93,7 @@ function catalogueRows(csv: string, selected: CatalogueMapping | undefined, curr
 
   const thresholds = fields.map((field) => columns.indexOf(resolved[field]));
   const currencyColumn = lowered.indexOf('currency');
+  const digits = currencyDigits(currency);
   const seen = new Set<string>();
   for (const [index, entry] of data.entries()) {
     const record = index + 2;
@@ -107,12 +109,12 @@ function catalogueRows(csv: string, selected: CatalogueMapping | undefined, curr
     }
     if (sku && seen.has(sku)) issues.push({ record, field: 'sku', code: 'duplicate' });
     seen.add(sku);
-    const amount = /^\d{1,10}$/.test(amountText) ? Number(amountText) : NaN;
+    const amount = minorUnits(amountText, digits) ?? NaN;
     const parsed = actions.safeParse({ action: 'product', sku, name, amount });
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
-        const field = issue.path[0] === 'amount' ? 'amount_minor' : issue.path[0];
-        if (field === 'sku' || field === 'name' || field === 'amount_minor')
+        const field = issue.path[0] === 'amount' ? 'price' : issue.path[0];
+        if (field === 'sku' || field === 'name' || field === 'price')
           issues.push({ record, field, code: 'value' });
       }
     }

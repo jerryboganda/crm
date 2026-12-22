@@ -1,7 +1,7 @@
 import { isIP } from 'node:net';
-import { proxyList } from './config';
-import { scoped } from './db';
-import { ClientError } from './http';
+import { proxyList } from './config.ts';
+import { scoped } from './db.ts';
+import { ClientError } from './http.ts';
 
 /** Requests allowed per window of seconds. */
 const budgets = {

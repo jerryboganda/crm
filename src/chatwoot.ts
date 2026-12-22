@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 const number = z.number().int().positive();
 const record = z.object({ id: number });
+const named = record.extend({ name: z.string() });
 const message = record.extend({ content: z.string().nullable(), private: z.boolean() });
 export const chatwootMessageEvents = ['message_created', 'message_updated'] as const;
 
@@ -42,8 +43,19 @@ export class Chatwoot {
     return shape.parse(await response.json());
   }
 
-  createAccount(platformToken: string, name: string) {
-    return this.#request(record, '/platform/api/v1/accounts', { token: platformToken, body: { name } });
+  accounts(platformToken: string) {
+    return this.#request(
+      z.array(record.extend({ custom_attributes: z.record(z.string(), z.unknown()).nullish() })),
+      '/platform/api/v1/accounts',
+      { token: platformToken },
+    );
+  }
+
+  createAccount(platformToken: string, name: string, details: object = {}) {
+    return this.#request(record, '/platform/api/v1/accounts', {
+      token: platformToken,
+      body: { name, ...details },
+    });
   }
 
   createUser(platformToken: string, name: string, email: string, password: string) {
@@ -62,6 +74,30 @@ export class Chatwoot {
         body: { user_id: number.parse(user), role: 'administrator' },
       },
     );
+  }
+
+  teams(account: number, token: string) {
+    return this.#request(z.array(named), `/api/v1/accounts/${number.parse(account)}/teams`, { token });
+  }
+
+  createTeam(account: number, token: string, name: string, description: string) {
+    return this.#request(record, `/api/v1/accounts/${number.parse(account)}/teams`, {
+      token,
+      body: { team: { name, description, allow_auto_assign: false } },
+    });
+  }
+
+  async inboxes(account: number, token: string) {
+    const path = `/api/v1/accounts/${number.parse(account)}/inboxes`;
+    return (await this.#request(z.object({ payload: z.array(named) }), path, { token })).payload;
+  }
+
+  async webhooks(account: number, token: string) {
+    const path = `/api/v1/accounts/${number.parse(account)}/webhooks`;
+    const shape = z.object({
+      payload: z.object({ webhooks: z.array(record.extend({ url: z.string(), secret: z.string() })) }),
+    });
+    return (await this.#request(shape, path, { token })).payload.webhooks;
   }
 
   createTestInbox(account: number, token: string, name: string) {

@@ -1,18 +1,16 @@
-import type { Pool } from 'pg';
 import { workingMinuteDeadline } from './calendar.mjs';
-import { pgTransaction } from './postgres.ts';
+import type { Runner } from './postgres.ts';
 import type { EscalationPolicy } from './workspace.ts';
 
-export async function deliverStaffReminders(pool: Pool) {
-  const { rows } = await pool.query<{ workspace_id: string; task_id: string }>(
-    'select workspace_id,task_id from due_staff_reminders()',
+export async function deliverStaffReminders(run: Runner) {
+  const { rows } = await run('', (tx) =>
+    tx.query<{ workspace_id: string; task_id: string }>(
+      'select workspace_id,task_id from due_staff_reminders()',
+    ),
   );
   let delivered = 0;
   for (const { workspace_id, task_id } of rows) {
-    delivered += await pgTransaction(pool, async (tx) => {
-      await tx.query("select set_config('crm.workspace',$1,true),set_config('crm.actor','',true)", [
-        workspace_id,
-      ]);
+    delivered += await run(workspace_id, async (tx) => {
       const scheduled = await tx.query(
         `select t.id from tasks t join reminder_jobs j
         on (j.workspace_id,j.task_id)=(t.workspace_id,t.id)
@@ -36,18 +34,17 @@ export async function deliverStaffReminders(pool: Pool) {
   return delivered;
 }
 
-export async function deliverInboxEscalations(pool: Pool, clock = new Date()) {
+export async function deliverInboxEscalations(run: Runner, clock = new Date()) {
   const now = clock.toISOString();
-  const { rows } = await pool.query<{ workspace_id: string; conversation_id: string }>(
-    'select workspace_id,conversation_id from due_inbox_escalations($1)',
-    [now],
+  const { rows } = await run('', (tx) =>
+    tx.query<{ workspace_id: string; conversation_id: string }>(
+      'select workspace_id,conversation_id from due_inbox_escalations($1)',
+      [now],
+    ),
   );
   let delivered = 0;
   for (const { workspace_id, conversation_id } of rows) {
-    delivered += await pgTransaction(pool, async (tx) => {
-      await tx.query("select set_config('crm.workspace',$1,true),set_config('crm.actor','',true)", [
-        workspace_id,
-      ]);
+    delivered += await run(workspace_id, async (tx) => {
       const [waiting] = (
         await tx.query<{
           time_zone: string;

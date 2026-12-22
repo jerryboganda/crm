@@ -1,7 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
+import { InvitedTo } from './invitations';
 import { usePreferences, useText } from './preferences';
 import { useSession, type MfaStep } from './session';
 import { ThreadLine } from './thread-line';
@@ -32,7 +34,9 @@ export function Gate({ mfa, setup, children }: { mfa?: MfaStep; setup: boolean; 
 
   if (mfa) return <Authenticator step={mfa} />;
   if (!snapshot || resetToken)
-    return <SignIn resetToken={resetToken} onResetDone={() => setResetToken(undefined)} />;
+    return (
+      <SignIn resetToken={resetToken} invited={!!invitation} onResetDone={() => setResetToken(undefined)} />
+    );
   if (invitation) return <Invitation {...invitation} onDone={() => setInvitation(undefined)} />;
   if (setup || !snapshot.active) return <Setup optional={!!snapshot.active} />;
   return children;
@@ -135,7 +139,15 @@ function Authenticator({ step }: { step: MfaStep }) {
   );
 }
 
-function SignIn({ resetToken, onResetDone }: { resetToken?: string; onResetDone: () => void }) {
+function SignIn({
+  resetToken,
+  invited,
+  onResetDone,
+}: {
+  resetToken?: string;
+  invited: boolean;
+  onResetDone: () => void;
+}) {
   const t = useText();
   const { flags, busy, submit, post, refresh, notify, setMfa } = useSession();
   const [form, setForm] = useState<'signIn' | 'signUp' | 'recover'>('signIn');
@@ -190,6 +202,7 @@ function SignIn({ resetToken, onResetDone }: { resetToken?: string; onResetDone:
       </div>
       <form className="panel stack" key={shown} onSubmit={(event) => submit(event, enter)}>
         <h2>{heading}</h2>
+        {invited && !resetToken && <p>{t.invitationNotice}</p>}
         {shown === 'signUp' && (
           <label>
             {t.name}
@@ -220,7 +233,7 @@ function SignIn({ resetToken, onResetDone }: { resetToken?: string; onResetDone:
           {go}
         </button>
         <div className="row">
-          {(flags.signupOpen || shown !== 'signIn') && (
+          {(flags.signupOpen || invited || shown !== 'signIn') && (
             <button
               className="text"
               disabled={busy}
@@ -277,35 +290,89 @@ function Invitation({ workspace, token, onDone }: { workspace: string; token: st
   );
 }
 
+const createPlace = 'crm:create';
+type Started = { request: string; name?: string; template?: string; currency?: string; timeZone?: string };
+
+/** One request id per attempt, kept until it succeeds, so a retry or a reload never creates a second business. */
+function started(): Started {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(createPlace) ?? '');
+    if (kept?.request) return kept;
+  } catch {}
+  return { request: crypto.randomUUID() };
+}
+
+function Leave() {
+  const t = useText();
+  const { run, busy, post, forget } = useSession();
+  return (
+    <button
+      className="quiet"
+      type="button"
+      disabled={busy}
+      onClick={() =>
+        void run(async () => {
+          await post('/api/auth/sign-out', {});
+          forget();
+        })
+      }
+    >
+      {t.signOut}
+    </button>
+  );
+}
+
 function Setup({ optional }: { optional: boolean }) {
   const t = useText();
   const { locale } = usePreferences();
   const router = useRouter();
-  const { flags, submit, run, busy, post, refresh, forget } = useSession();
+  const { flags, snapshot, submit, busy, post, refresh } = useSession();
+  const [kept] = useState(started);
+  const mayCreate = flags.signupOpen || snapshot?.workspaces.some(({ role }) => role === 'owner');
+  if (!mayCreate)
+    return (
+      <Entry>
+        <div className="stack">
+          <InvitedTo />
+          <section className="panel stack">
+            <h1>{t.noWorkspace}</h1>
+            <p>{t.noWorkspaceHelp}</p>
+            {optional ? (
+              <Link className="button quiet" href="/today">
+                {t.goToday}
+              </Link>
+            ) : (
+              <Leave />
+            )}
+            <Status />
+          </section>
+        </div>
+      </Entry>
+    );
   return (
     <Entry>
+      {!optional && <InvitedTo />}
       <form
         className="panel stack"
         onSubmit={(event) =>
           submit(event, async (fields) => {
-            const created = await post('/api/workspace', {
-              action: 'create',
-              locale,
-              ...Object.fromEntries(fields),
-            });
+            const request = { ...Object.fromEntries(fields), request: kept.request };
+            sessionStorage.setItem(createPlace, JSON.stringify(request));
+            const created = await post('/api/workspace', { action: 'create', locale, ...request });
+            sessionStorage.removeItem(createPlace);
             await refresh(created.id);
-            router.replace('/today');
+            router.replace('/setup');
           })
         }
       >
         <h1>{t.setup}</h1>
         <label>
           {t.business}
-          <input name="name" required maxLength={140} />
+          <input name="name" required maxLength={140} defaultValue={kept.name} />
         </label>
         <label>
           {t.template}
-          <select name="template">
+          <select name="template" defaultValue={kept.template}>
             <option value="blank">{t.blank}</option>
             <option value="education">{t.education}</option>
             <option value="retail">{t.retail}</option>
@@ -314,7 +381,7 @@ function Setup({ optional }: { optional: boolean }) {
         </label>
         <label>
           {t.currency}
-          <select name="currency" defaultValue="USD">
+          <select name="currency" defaultValue={kept.currency ?? 'USD'}>
             {Intl.supportedValuesOf('currency').map((code) => (
               <option key={code}>{code}</option>
             ))}
@@ -322,7 +389,10 @@ function Setup({ optional }: { optional: boolean }) {
         </label>
         <label>
           {t.timeZone}
-          <select name="timeZone" defaultValue={Intl.DateTimeFormat().resolvedOptions().timeZone}>
+          <select
+            name="timeZone"
+            defaultValue={kept.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
+          >
             {zones.map((zone) => (
               <option key={zone}>{zone}</option>
             ))}
@@ -336,18 +406,7 @@ function Setup({ optional }: { optional: boolean }) {
             {t.cancel}
           </button>
         ) : (
-          <button
-            className="quiet"
-            type="button"
-            onClick={() =>
-              void run(async () => {
-                await post('/api/auth/sign-out', {});
-                forget();
-              })
-            }
-          >
-            {t.signOut}
-          </button>
+          <Leave />
         )}
         <Status />
       </form>

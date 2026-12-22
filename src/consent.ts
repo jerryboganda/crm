@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { audit, membership, requireConversation } from './access';
-import { scoped, type Transaction } from './db';
-import { ClientError } from './http';
+import { audit, membership, requireConversation } from './access.ts';
+import { scoped, type Transaction } from './db.ts';
+import { ClientError } from './http.ts';
 
 export const consentRecord = z.object({
   purpose: z.enum(['marketing', 'sales-followup']),

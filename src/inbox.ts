@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { inScope, membership, type Membership } from './access';
-import { scoped, type Transaction } from './db';
-import { ClientError, uuid } from './http';
+import { inScope, membership, type Membership } from './access.ts';
+import { scoped, type Transaction } from './db.ts';
+import { ClientError, uuid } from './http.ts';
 
 const queues = ['new', 'unanswered', 'overdue', 'due', 'scheduled', 'awaiting'] as const;
 export type Queue = (typeof queues)[number] | 'all';

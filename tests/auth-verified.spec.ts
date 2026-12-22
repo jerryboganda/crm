@@ -18,6 +18,7 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
   page,
   browser,
 }) => {
+  test.setTimeout(60_000);
   const origin = process.env.CRM_TEST_ORIGIN!;
   const password = 'first-long-test-password';
   const newPassword = 'second-long-test-password';
@@ -125,6 +126,40 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
       expect((await join()).ok()).toBeTruthy();
     } finally {
       await manager.close();
+    }
+    const agentEmail = 'invited-agent@example.test';
+    await page.goto('/settings/team');
+    await page.getByLabel('Email').fill(agentEmail);
+    await page.getByRole('button', { name: 'Create invitation' }).click();
+    await expect.poll(() => findMail('invitation', agentEmail)).toBeTruthy();
+    expect((await findMail('invitation', agentEmail))!.origin).toBe(origin);
+    await expect(page.getByText(/^Email sent /)).toBeVisible({ timeout: 20_000 });
+    const agent = await browser.newContext({ baseURL: origin });
+    try {
+      const staff = await agent.newPage();
+      await staff.request.post('/api/auth/sign-up/email', {
+        headers: { origin },
+        data: { email: agentEmail, name: 'Invited agent', password },
+      });
+      await staff.request.get((await findMail('verify-email', agentEmail))!.href);
+      await staff.goto('/');
+      await staff.getByLabel('Email').fill(agentEmail);
+      await staff.getByLabel('Password').fill(password);
+      await staff.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await staff.getByRole('button', { name: 'Join Verified business' }).click();
+      await expect(staff.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
+      const { active } = await (await staff.request.get('/api/workspace')).json();
+      expect(active).toMatchObject({ id: workspace, role: 'agent' });
+      await page.reload();
+      await page.getByRole('button', { name: 'Remove access: Invited agent' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Remove access' }).click();
+      await expect(page.getByText('Invited agent')).toHaveCount(0);
+      const refused = await staff.request.get('/api/workspace', { headers: { 'x-workspace': workspace } });
+      expect(refused.status()).toBe(403);
+      await staff.reload();
+      await expect(staff.getByRole('heading', { name: 'Set up your workspace' })).toBeVisible();
+    } finally {
+      await agent.close();
     }
     const otherSession = await second.request.post('/api/auth/sign-in/email', {
       headers: { origin },

@@ -15,7 +15,7 @@
     "test:production": "node scripts/test-production.mjs",
     "test:verified-auth": "node scripts/test-verified-auth.mjs",
     "db:migrate": "node scripts/migrate-postgres.mjs",
-    "worker:reminders": "node scripts/staff-reminders.mjs",
+    "worker": "node scripts/worker.mjs",
     "types": "tsc --noEmit",
     "format": "prettier --check --single-quote --print-width 110 app src scripts tests infra/*.yml *.ts",
     "demo:reset": "node scripts/reset-demo.mjs",

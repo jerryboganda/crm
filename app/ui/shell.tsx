@@ -137,7 +137,7 @@ function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
       <button className="quiet" onClick={() => setLocale(locale === 'en' ? 'ar' : 'en')}>
         {t.language}
       </button>
-      <Link href="/setup" className="line-link" onClick={close}>
+      <Link href="/setup/new" className="line-link" onClick={close}>
         {t.newWorkspace}
       </Link>
       <button

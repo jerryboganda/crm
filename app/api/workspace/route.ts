@@ -6,13 +6,13 @@ import { actions, actWorkspace, readWorkspace } from '../../../src/workspace';
 export const dynamic = 'force-dynamic';
 
 export function GET(request: Request) {
-  return jsonRoute(async () =>
-    readWorkspace(
-      (await requireUser(request)).id,
-      request.headers.get('x-workspace') ?? '',
-      new URL(request.url).searchParams.get('order') ?? undefined,
-    ),
-  );
+  return jsonRoute(async () => {
+    const person = await requireUser(request);
+    return readWorkspace(person.id, request.headers.get('x-workspace') ?? '', {
+      order: new URL(request.url).searchParams.get('order') ?? undefined,
+      verifiedEmail: person.emailVerified ? person.email : undefined,
+    });
+  });
 }
 
 export function POST(request: Request) {

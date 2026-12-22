@@ -1,8 +1,8 @@
 import { titled } from '../../title';
+import { SetupGuide } from '../../ui/setup-guide';
 
 export const generateMetadata = titled('setup');
 
-/** The session gate draws the setup form for this address. */
 export default function Page() {
-  return null;
+  return <SetupGuide />;
 }

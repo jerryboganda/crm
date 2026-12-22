@@ -1,22 +1,10 @@
-import { AxeBuilder } from '@axe-core/playwright';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { ar, en } from '../app/language';
+import { checkScreen } from './screens';
 
 test.use({ actionTimeout: 5000 });
 test.describe.configure({ mode: 'parallel' });
-
-async function small(page: Page) {
-  return page
-    .locator(
-      'button:visible, summary:visible, select:visible, nav a:visible, a.button:visible, a.line:visible',
-    )
-    .evaluateAll((items) =>
-      items
-        .filter((item) => item.getBoundingClientRect().height < 44)
-        .map((item) => `${item.tagName} ${item.textContent}`.slice(0, 60)),
-    );
-}
 
 for (const [locale, theme, t] of [
   ['en', 'light', en],
@@ -49,45 +37,8 @@ for (const [locale, theme, t] of [
     const heading = (name: string) => () =>
       expect(page.getByRole('heading', { name, exact: true }).first()).toBeVisible();
     const field = (label: string) => page.getByLabel(label, { exact: true });
-    const screen = async (name: string) => {
-      for (const width of [360, 390, 768, 1280, 1440]) {
-        await page.setViewportSize({ width, height: 900 });
-        const widest = await page.locator('body').evaluate((body) => body.scrollWidth);
-        expect(widest, `${name} overflows at ${width}px`).toBeLessThanOrEqual(width);
-        if (width === 390 || width === 1440) {
-          // Colours are measured once fades have finished and stayed finished.
-          await page.waitForFunction(
-            () => {
-              const moving = document
-                .getAnimations()
-                .some(
-                  ({ playState, effect }) =>
-                    playState === 'running' && effect?.getComputedTiming().iterations !== Infinity,
-                );
-              const root = document.documentElement;
-              if (moving) root.dataset.still = '';
-              else root.dataset.still ||= String(performance.now());
-              return !moving && performance.now() - Number(root.dataset.still) > 250;
-            },
-            undefined,
-            { polling: 50 },
-          );
-          await page.evaluate(() => delete document.documentElement.dataset.still);
-          expect(await small(page), `${name} has small targets at ${width}px`).toEqual([]);
-          const { violations } = await new AxeBuilder({ page })
-            .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-            .analyze();
-          expect(
-            violations.map(
-              ({ id, nodes }) =>
-                `${name} ${width}: ${id} ${nodes[0].html.slice(0, 160)} ${nodes[0].failureSummary}`,
-            ),
-          ).toEqual([]);
-          await page.screenshot({ path: info.outputPath(`${name}-${width}-${locale}.png`), fullPage: true });
-        }
-      }
-      await page.setViewportSize({ width: 1280, height: 800 });
-    };
+    const screen = (name: string) =>
+      checkScreen(page, name, (file) => info.outputPath(`${file}-${locale}.png`));
 
     await page.goto('/');
     await expect(button(en.signUp)).toBeVisible();
@@ -104,7 +55,8 @@ for (const [locale, theme, t] of [
     await screen('setup');
     await field(t.business).fill('Walkthrough store');
     await page.getByLabel(t.template).selectOption('retail');
-    await press(button(t.create), heading(t.today));
+    await press(button(t.create), heading(t.setupTitle.replace('{business}', 'Walkthrough store')));
+    await press(link(t.finishLater), heading(t.today));
     await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
     await screen('today');
 
@@ -274,7 +226,7 @@ for (const [locale, theme, t] of [
     await page.locator('input[type="file"]').setInputFiles({
       name: 'items.csv',
       mimeType: 'text/csv',
-      buffer: Buffer.from('sku,name,amount_minor\nMUG-1,Mug,900\n'),
+      buffer: Buffer.from('sku,name,price\nMUG-1,Mug,9.00\n'),
     });
     await press(button(locale === 'ar' ? 'معاينة' : 'Preview'), () =>
       expect(page.getByRole('table')).toBeVisible(),

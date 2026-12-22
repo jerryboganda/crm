@@ -2,13 +2,15 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { en } from '../language';
 import Billing from './billing';
 import CatalogueImport from './catalogue-import';
 import Connections from './connections';
 import { Page } from './frame';
-import { fill, usePreferences, useText, type Locale } from './preferences';
+import { InviteForm, PendingInvitations } from './invitations';
+import { usePreferences, useText, type Locale } from './preferences';
+import { ProductForm } from './product-form';
 import { ManageReplies } from './saved-replies';
 import { useFormats, useWorkspace } from './session';
 import { ThemeChoice } from './shell';
@@ -106,8 +108,7 @@ export function MyPreferences() {
 
 export function TeamAccess() {
   const t = useText();
-  const { snapshot, flags, busy, run, submit, post, write, ask } = useWorkspace();
-  const [link, setLink] = useState('');
+  const { snapshot, busy, run, write, ask } = useWorkspace();
   return (
     <Page title={t.team}>
       <ul className="lines">
@@ -135,46 +136,8 @@ export function TeamAccess() {
           </li>
         ))}
       </ul>
-      <form
-        className="section"
-        onSubmit={(event) =>
-          submit(event, async (fields) => {
-            const created = await post('/api/workspace', { action: 'invite', ...Object.fromEntries(fields) });
-            setLink(created.url);
-          })
-        }
-      >
-        <h2>{t.invite}</h2>
-        <div className="fields">
-          <label>
-            {t.email}
-            <input
-              type="email"
-              autoComplete="off"
-              name="email"
-              required
-              placeholder={flags.demo ? t.exampleEmail : undefined}
-            />
-          </label>
-          <label>
-            {t.role}
-            <select name="role">
-              <option value="agent">{t.agent}</option>
-              <option value="manager">{t.manager}</option>
-              <option value="finance">{t.finance}</option>
-            </select>
-          </label>
-          <button className="primary" disabled={busy}>
-            {t.invite}
-          </button>
-        </div>
-        {link && (
-          <label>
-            {t.invitation}
-            <input value={link} readOnly dir="ltr" onFocus={(event) => event.target.select()} />
-          </label>
-        )}
-      </form>
+      <PendingInvitations />
+      <InviteForm />
     </Page>
   );
 }
@@ -345,27 +308,11 @@ export function WorkspaceZone() {
   );
 }
 
-/** Reads a price as people write it, in Latin or Arabic digits, and returns the smallest currency unit. */
-export function minorUnits(text: string, digits: number) {
-  const plain = text
-    .trim()
-    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
-    .replace('٫', '.');
-  const match = plain.match(/^(\d{1,10})(?:\.(\d+))?$/);
-  if (!match || (match[2]?.length ?? 0) > digits) return;
-  const amount = Number(match[1] + (match[2] ?? '').padEnd(digits, '0'));
-  return amount > 0 && amount <= 1_000_000_000 ? amount : undefined;
-}
-
 export function Catalogue() {
   const t = useText();
   const { locale } = usePreferences();
-  const { active, snapshot, busy, run, write, refresh } = useWorkspace();
-  const { money, count } = useFormats(active.time_zone);
-  const [wrong, setWrong] = useState(false);
-  const digits =
-    new Intl.NumberFormat('en', { style: 'currency', currency: active.currency }).resolvedOptions()
-      .maximumFractionDigits ?? 2;
+  const { active, snapshot, refresh } = useWorkspace();
+  const { money } = useFormats(active.time_zone);
   return (
     <Page title={t.catalogue}>
       {snapshot.products.length === 0 ? (
@@ -384,54 +331,7 @@ export function Catalogue() {
       )}
       {active.role === 'owner' && (
         <>
-          <form
-            className="section"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = event.currentTarget;
-              const fields = new FormData(form);
-              const amount = minorUnits(String(fields.get('price')), digits);
-              setWrong(!amount);
-              if (!amount) return;
-              void run(async () => {
-                await write({ action: 'product', sku: fields.get('sku'), name: fields.get('name'), amount });
-                form.reset();
-              });
-            }}
-          >
-            <h2>{t.addProduct}</h2>
-            <div className="fields">
-              <label>
-                {t.name}
-                <input required name="name" maxLength={140} />
-              </label>
-              <label>
-                {t.sku}
-                <input required name="sku" maxLength={140} />
-              </label>
-              <label>
-                {fill(t.price, { currency: active.currency })}
-                <input
-                  required
-                  name="price"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  aria-invalid={wrong}
-                  aria-describedby={wrong ? 'price-error' : undefined}
-                />
-              </label>
-            </div>
-            {wrong && (
-              <p id="price-error" className="notice warning" role="alert">
-                {fill(t.priceInvalid, { digits: count(digits) })}
-              </p>
-            )}
-            <div>
-              <button disabled={busy} className="primary">
-                {t.saveProduct}
-              </button>
-            </div>
-          </form>
+          <ProductForm />
           <CatalogueImport
             workspace={active.id}
             locale={locale}

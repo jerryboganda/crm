@@ -1,22 +1,28 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createTransport, type Transporter } from 'nodemailer';
-import { isProduction, mailUrl } from './config';
+import { isProduction, mailUrl } from './config.ts';
+import { PermanentFailure } from './jobs.ts';
 
-type AccountMail = 'verify-email' | 'reset-password';
-
-const copy: Record<AccountMail, { subject: string; en: string; ar: string }> = {
-  'verify-email': {
+type Copy = { subject: string; en: string; ar: string };
+const copy = {
+  'verify-email': () => ({
     subject: 'Confirm your email · تأكيد البريد الإلكتروني',
     en: 'Open this link to confirm your email address and finish creating your account:',
     ar: 'افتح هذا الرابط لتأكيد بريدك الإلكتروني وإكمال إنشاء حسابك:',
-  },
-  'reset-password': {
+  }),
+  'reset-password': () => ({
     subject: 'Choose a new password · اختيار كلمة مرور جديدة',
     en: 'Open this link to choose a new password. If you did not ask for it, ignore this email:',
     ar: 'افتح هذا الرابط لاختيار كلمة مرور جديدة. إذا لم تطلب ذلك فتجاهل هذه الرسالة:',
-  },
-};
+  }),
+  invitation: (business: string) => ({
+    subject: `Join ${business} · الانضمام إلى ${business}`,
+    en: `${business} invited you to their customer inbox. The link works for 48 hours. Open it and sign in with this email address:`,
+    ar: `دعاك فريق ${business} إلى صندوق رسائل العملاء. الرابط صالح لمدة 48 ساعة. افتحه وسجّل الدخول بهذا البريد الإلكتروني:`,
+  }),
+} satisfies Record<string, (business: string) => Copy>;
+export type MailPurpose = keyof typeof copy;
 
 let transport: Transporter | undefined;
 function smtp() {
@@ -32,22 +38,33 @@ function smtp() {
   }));
 }
 
-export async function sendAccountMail(purpose: AccountMail, to: string, url: string) {
+/** Answers whether the message left this app. The local demo writes a file, or nothing at all. */
+export async function sendMail(purpose: MailPurpose, to: string, url: string, business = '') {
+  const oneLine = business.replace(/[\p{C}\s]+/gu, ' ').trim();
+  const { subject, en, ar } = copy[purpose](oneLine);
   if (isProduction()) {
-    const { subject, en, ar } = copy[purpose];
-    await smtp().sendMail({
-      from: process.env.CRM_MAIL_FROM,
-      to,
-      subject,
-      text: `${en}\n${url}\n\n${ar}\n${url}\n`,
-    });
-    return;
+    try {
+      await smtp().sendMail({
+        from: process.env.CRM_MAIL_FROM,
+        to,
+        subject,
+        text: `${en}\n${url}\n\n${ar}\n${url}\n`,
+      });
+    } catch (error) {
+      const { responseCode } = error as { responseCode?: number };
+      if (responseCode && responseCode >= 550 && responseCode < 554)
+        throw new PermanentFailure('The mail server refused this address');
+      throw new Error('The mail server did not accept the message', { cause: error });
+    }
+    return true;
   }
   const directory = process.env.CRM_LOCAL_AUTH_MAIL_DIR;
-  if (!directory || !to.toLowerCase().endsWith('.test')) return;
+  if (!directory || !to.toLowerCase().endsWith('.test')) return false;
   await mkdir(directory, { recursive: true, mode: 0o700 });
-  await writeFile(join(directory, `${crypto.randomUUID()}.json`), JSON.stringify({ purpose, to, url }), {
-    flag: 'wx',
-    mode: 0o600,
-  });
+  await writeFile(
+    join(directory, `${crypto.randomUUID()}.json`),
+    JSON.stringify({ purpose, to, url, subject }),
+    { flag: 'wx', mode: 0o600 },
+  );
+  return true;
 }

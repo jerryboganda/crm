@@ -1,10 +1,10 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
-import { isProduction, productionProblems } from './config';
-import { ClientError, uuid } from './http';
-import { migrate, type Transaction } from './migrations';
-import { openPostgres, pgTransaction } from './postgres';
+import { isProduction, productionProblems } from './config.ts';
+import { ClientError, uuid } from './http.ts';
+import { migrate, type Transaction } from './migrations.ts';
+import { openPostgres, pgTransaction } from './postgres.ts';
 
 export { type Transaction };
 export const origin = process.env.APP_ORIGIN ?? 'http://127.0.0.1:3100';

@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { audit, membership } from './access';
-import { scoped } from './db';
-import { ClientError, uuid } from './http';
-import { viewFilters, type ViewFilters } from './inbox';
+import { audit, membership } from './access.ts';
+import { scoped } from './db.ts';
+import { ClientError, uuid } from './http.ts';
+import { viewFilters, type ViewFilters } from './inbox.ts';
 
 export const savedViewAction = z.discriminatedUnion('action', [
   z

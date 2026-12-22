@@ -1,7 +1,7 @@
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { storageUrl } from './config';
+import { storageUrl } from './config.ts';
 
 type Store = {
   put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;

@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
-import { database } from './db';
-import { parseVaultKeys } from './vault-keys';
+import { database } from './db.ts';
+import { parseVaultKeys } from './vault-keys.ts';
 
 async function vaultKeys() {
   const configured = process.env.CRM_CREDENTIAL_KEYS;

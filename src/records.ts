@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { audit, inScope, membership } from './access';
-import { scoped, type Transaction } from './db';
-import { ClientError, uuid } from './http';
-import { cursor, encodeCursor, searchPatterns } from './inbox';
+import { audit, inScope, membership } from './access.ts';
+import { scoped, type Transaction } from './db.ts';
+import { ClientError, uuid } from './http.ts';
+import { cursor, encodeCursor, searchPatterns } from './inbox.ts';
 
 type Message = { id: string; text: string; direction: 'incoming' | 'outgoing' | 'note'; created_at: string };
 type Opportunity = {

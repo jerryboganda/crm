@@ -13,6 +13,8 @@ test('1.10 · staff can rehearse a sale, preserve a draft and use the Arabic lay
   await page.getByLabel('Starting point').selectOption('retail');
   await page.getByLabel('Business time zone').selectOption('America/New_York');
   await page.getByRole('button', { name: 'Create workspace' }).click();
+  await expect(page.getByRole('heading', { name: 'Get Synthetic Demo Store ready' })).toBeVisible();
+  await page.getByRole('link', { name: 'Finish later' }).click();
   await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Needs a reply 1' }).click();
   await page.getByRole('link', { name: /Sam Example/ }).click();

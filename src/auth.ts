@@ -5,11 +5,11 @@ import { twoFactor } from 'better-auth/plugins/two-factor';
 import { drizzle } from 'drizzle-orm/pglite';
 import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
 import { pgTable, text, timestamp, boolean, integer } from 'drizzle-orm/pg-core';
-import { isProduction, signupOpen, verifiesAccounts } from './config';
-import { database, origin, scoped } from './db';
-import { ClientError } from './http';
-import { clientAddress, limit, take } from './limits';
-import { sendAccountMail } from './mail';
+import { isProduction, signupOpen, verifiesAccounts } from './config.ts';
+import { database, origin, scoped } from './db.ts';
+import { ClientError } from './http.ts';
+import { clientAddress, limit, take } from './limits.ts';
+import { sendMail } from './mail.ts';
 
 const addressHeader = 'x-crm-client-address';
 
@@ -68,6 +68,16 @@ const schema = {
   }),
 };
 
+type Connection = Awaited<ReturnType<typeof database>>;
+async function invited(connection: Connection, email: string) {
+  const sql = 'select 1 from open_invitations($1)';
+  const { rows } =
+    connection.mode === 'postgres'
+      ? await connection.identityDb.query(sql, [email])
+      : await connection.db.query(sql, [email]);
+  return rows.length > 0;
+}
+
 async function makeAuth() {
   const connection = await database();
   const verified = verifiesAccounts();
@@ -93,19 +103,22 @@ async function makeAuth() {
     disabledPaths: ['/two-factor/disable', '/two-factor/get-totp-uri', '/two-factor/generate-backup-codes'],
     emailAndPassword: {
       enabled: true,
-      disableSignUp: !signupOpen(),
       minPasswordLength: 12,
       requireEmailVerification: verified,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: verified
-        ? ({ user, url }) => sendAccountMail('reset-password', user.email, url)
+        ? async ({ user, url }) => {
+            await sendMail('reset-password', user.email, url);
+          }
         : undefined,
     },
     emailVerification: verified
       ? {
           sendOnSignUp: true,
           sendOnSignIn: true,
-          sendVerificationEmail: ({ user, url }) => sendAccountMail('verify-email', user.email, url),
+          sendVerificationEmail: async ({ user, url }) => {
+            await sendMail('verify-email', user.email, url);
+          },
         }
       : undefined,
     databaseHooks: verified
@@ -125,6 +138,11 @@ async function makeAuth() {
           user: {
             create: {
               before: async ({ email }) => {
+                if (!signupOpen() && !(await invited(connection, email)))
+                  throw new APIError('FORBIDDEN', {
+                    code: 'INVITATION_REQUIRED',
+                    message: 'Ask a workspace owner to invite this email address.',
+                  });
                 if (!isProduction() && !email.toLowerCase().endsWith('.test')) {
                   throw new APIError('BAD_REQUEST', {
                     code: 'SYNTHETIC_EMAIL_REQUIRED',

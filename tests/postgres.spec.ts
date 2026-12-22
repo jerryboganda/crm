@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { poolFor, pgTransaction, openPostgres } from '../src/postgres';
+import { poolFor, pgTransaction, openPostgres, poolRunner } from '../src/postgres';
 import { deliverInboxEscalations, deliverStaffReminders } from '../src/reminders';
 import { whole } from './whole';
 
@@ -140,7 +140,7 @@ test('3.03 · a warning reaches the assigned agent before the manager can reassi
         [workspace, crypto.randomUUID(), conversation, lastMessage, answeredMessage, answered],
       );
     });
-    const runAt = (value: string) => deliverInboxEscalations(pool, new Date(value));
+    const runAt = (value: string) => deliverInboxEscalations(poolRunner(pool), new Date(value));
     expect(await runAt('2026-03-10T13:02:59Z')).toBe(0);
     expect((await state(agent)).escalationAlerts).toEqual([]);
     const warning = '2026-03-10T13:03:00.000Z';
@@ -266,21 +266,24 @@ test('3.01 and 3.02 · a durable reminder alerts each workspace once, skips canc
     const first = await setup('First reminder workspace');
     const second = await setup('Second reminder workspace');
     expect((await runtime.query('select task_id from reminder_jobs')).rows).toEqual([]);
-    const counts = await Promise.all([deliverStaffReminders(runtime), deliverStaffReminders(other)]);
+    const counts = await Promise.all([
+      deliverStaffReminders(poolRunner(runtime)),
+      deliverStaffReminders(poolRunner(other)),
+    ]);
     expect(counts[0] + counts[1]).toBe(2);
     for (const workspace of [first, second]) {
       const tasks = await state(workspace);
       expect(tasks.find(({ id }) => id === sharedTask)?.notified_at).toEqual(expect.any(String));
       expect(tasks.find(({ id }) => id === cancelledTask)?.notified_at).toBeNull();
     }
-    expect(await deliverStaffReminders(runtime)).toBe(0);
+    expect(await deliverStaffReminders(poolRunner(runtime))).toBe(0);
     await pgTransaction(runtime, async (tx) => {
       await tx.query("select set_config('crm.workspace',$1,true)", [first]);
       await tx.query("update tasks set due_at=now()-interval '1 minute' where id=$1", [sharedTask]);
     });
     expect((await state(first)).find(({ id }) => id === sharedTask)?.notified_at).toBeNull();
-    expect(await deliverStaffReminders(runtime)).toBe(1);
-    expect(await deliverStaffReminders(runtime)).toBe(0);
+    expect(await deliverStaffReminders(poolRunner(runtime))).toBe(1);
+    expect(await deliverStaffReminders(poolRunner(runtime))).toBe(0);
   } finally {
     await Promise.all([runtime.end(), other.end()]);
   }

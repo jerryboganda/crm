@@ -4,11 +4,13 @@ import * as m from 'motion/react-m';
 import Link from 'next/link';
 import type { InboxRow, Queue } from '../../src/inbox';
 import { Page, Person } from './frame';
+import { InvitedTo } from './invitations';
 import { fill, useText } from './preferences';
 import { conversationLink, queueLabels, useInboxRows } from './queue';
 import { Rolling } from './rolling';
 import { Sales } from './sales';
 import { useFormats, useWorkspace } from './session';
+import { SetupPrompt } from './setup-guide';
 import { ThreadLoader } from './thread-line';
 
 const shownWaiting = 6;
@@ -19,6 +21,8 @@ export function Today() {
   const finance = active.role === 'finance';
   return (
     <Page title={t.today} note={finance ? t.financeToday : active.name}>
+      <InvitedTo />
+      <SetupPrompt />
       {finance ? <Sales /> : <Work />}
     </Page>
   );

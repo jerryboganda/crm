@@ -1,16 +1,19 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { audit, inScope, membership, type Membership, requireConversation } from './access';
-import { assertInvitedSeat } from './billing';
+import { audit, inScope, membership, type Membership, requireConversation } from './access.ts';
+import { assertInvitedSeat } from './billing.ts';
 import { followupInstant } from './calendar.mjs';
-import { isProduction, verifiesAccounts } from './config';
-import { origin, scoped, type Transaction } from './db';
-import { seedExample } from './fixtures';
-import { ClientError, uuid } from './http';
-import { countQueues } from './inbox';
-import { commerceKey } from './integrations';
-import { limit, limitAction } from './limits';
-import { checkoutRef, receiveMerchant, signMerchant } from './merchant';
+import { chatwootPlatform, isProduction, signupOpen, verifiesAccounts } from './config.ts';
+import { origin, scoped, type Transaction } from './db.ts';
+import { seedExample } from './fixtures.ts';
+import { ClientError, uuid } from './http.ts';
+import { countQueues } from './inbox.ts';
+import { enqueue } from './jobs.ts';
+import { commerceKey, syncChatwootTeams } from './integrations.ts';
+import { cancelInvitation, invitationsFor, invite, listInvitations, useInvitation } from './invitations.ts';
+import { limit, limitAction } from './limits.ts';
+import { checkoutRef, receiveMerchant, signMerchant } from './merchant.ts';
+import { actSetup, readSetup, setupActions } from './setup.ts';
 
 const name = z.string().trim().min(1).max(140);
 const text = z.string().trim().min(1).max(4000);
@@ -50,7 +53,9 @@ export const actions = z.discriminatedUnion('action', [
     currency,
     timeZone: timeZone.default('UTC'),
     template: z.enum(['blank', 'education', 'retail']),
+    request: uuid.optional(),
   }),
+  ...setupActions,
   z.object({ action: z.literal('opportunity'), conversation: uuid, name }),
   z.object({ action: z.literal('time-zone'), timeZone }),
   z.object({ action: z.literal('escalation-policy'), policy: escalationPolicySchema }),
@@ -99,7 +104,17 @@ export const actions = z.discriminatedUnion('action', [
       .refine((value) => isProduction() || value.endsWith('.test')),
     role: z.enum(['agent', 'manager', 'finance']),
   }),
-  z.object({ action: z.literal('join'), token: z.string().regex(/^[a-f0-9]{64}$/) }),
+  z.object({ action: z.literal('cancel-invitation'), invitation: uuid }),
+  z
+    .object({
+      action: z.literal('join'),
+      token: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
+      invitation: uuid.optional(),
+    })
+    .refine(({ token, invitation }) => !token !== !invitation),
   z.object({ action: z.literal('revoke'), member: z.string().min(1).max(100) }),
   z.object({
     action: z.literal('assign'),
@@ -174,8 +189,13 @@ async function escalationAlertsFor(tx: Transaction, actor: string, role: Members
 }
 
 /** An order named here is always included, so a checkout link opens however old the order is. */
-export async function readWorkspace(actor: string, workspace: string, order?: string) {
+export async function readWorkspace(
+  actor: string,
+  workspace: string,
+  { order, verifiedEmail }: { order?: string; verifiedEmail?: string } = {},
+) {
   return scoped(actor, workspace, async (directory) => {
+    const invited = verifiedEmail ? await invitationsFor(directory, verifiedEmail) : [];
     const workspaces = (
       await directory.query<Membership>(
         `select w.id,w.name,w.locale,w.currency,w.time_zone,w.completion_stage,m.role from memberships m
@@ -185,7 +205,7 @@ export async function readWorkspace(actor: string, workspace: string, order?: st
     ).rows;
     const active = workspace ? workspaces.find(({ id }) => id === workspace) : workspaces[0];
     if (workspace && !active) throw new ClientError(403, 'denied');
-    if (!active) return { workspaces, active: null, viewer: actor };
+    if (!active) return { workspaces, active: null, viewer: actor, invited };
     await directory.query("select set_config('crm.workspace', $1, true)", [active.id]);
     const checked = await membership(directory, active.id, actor);
     const assignment = checked.role === 'agent' ? actor : null;
@@ -276,7 +296,11 @@ export async function readWorkspace(actor: string, workspace: string, order?: st
           )
         ).rows
       : [];
+    const owns = checked.role === 'owner';
     return {
+      invited,
+      invitations: owns ? await listInvitations(directory) : [],
+      setup: owns ? await readSetup(directory, active.id) : null,
       active: checked,
       counts,
       teams,
@@ -311,7 +335,14 @@ async function requireOpportunity(tx: Transaction, id: string) {
 }
 
 export async function actWorkspace(
-  user: { id: string; name: string; email: string; mfaVerified: boolean; mfaEnrolled: boolean },
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    emailVerified?: boolean;
+    mfaVerified: boolean;
+    mfaEnrolled: boolean;
+  },
   workspace: string,
   action: Action,
 ) {
@@ -320,10 +351,20 @@ export async function actWorkspace(
   await limitAction(action.action, actor);
   if (action.action === 'create') {
     if (needsMfa) throw new ClientError(403, user.mfaEnrolled ? 'mfaSignIn' : 'mfaRequired');
-    const id = crypto.randomUUID();
+    const id = action.request ?? crypto.randomUUID();
     return scoped(actor, id, async (tx) => {
-      await tx.query(
-        'insert into workspaces (id,name,locale,currency,time_zone,completion_stage) values ($1,$2,$3,$4,$5,$6)',
+      if (!signupOpen()) {
+        // Closed registration lets invited staff in, and that alone must not let them open a business.
+        const owns = await tx.query(
+          "select 1 from memberships where user_id=$1 and role='owner' and revoked_at is null",
+          [actor],
+        );
+        if (!owns.rows.length) throw new ClientError(403, 'signupClosed');
+      }
+      // A browser that never saw the answer sends the same request again and gets the same workspace.
+      const created = await tx.query(
+        `insert into workspaces (id,name,locale,currency,time_zone,completion_stage,pipeline)
+         values ($1,$2,$3,$4,$5,$6,$7) on conflict (id) do nothing returning id`,
         [
           id,
           action.name,
@@ -331,14 +372,21 @@ export async function actWorkspace(
           action.currency,
           action.timeZone,
           action.template === 'education' ? 'Active' : 'Fulfilled',
+          action.template === 'blank' ? null : action.template,
         ],
       );
+      if (!created.rows.length) {
+        const member = await membership(tx, id, actor);
+        if (member.role !== 'owner') throw new ClientError(403, 'denied');
+        return { id };
+      }
       await tx.query("insert into memberships (workspace_id,user_id,role,name) values ($1,$2,'owner',$3)", [
         id,
         actor,
         user.name,
       ]);
       await seedExample(tx, id, actor, action.currency, action.template);
+      if (chatwootPlatform()) await enqueue(tx, id, 'chatwoot.provision', id);
       await audit(tx, id, actor, 'workspace.create', id);
       return { id };
     });
@@ -349,16 +397,8 @@ export async function actWorkspace(
       actor,
       workspace,
       async (tx) => {
-        const digest = createHash('sha256').update(action.token).digest('hex');
-        const result = await tx.query<{ role: Staff['role'] }>(
-          `update invitations set used_at=now()
-        where digest=$1 and email=$2 and used_at is null and expires_at>now() and exists (
-          select 1 from memberships where user_id=invitations.issuer and workspace_id=invitations.workspace_id and role='owner' and revoked_at is null
-        ) returning role`,
-          [digest, user.email.toLowerCase()],
-        );
-        if (!result.rows.length) throw new ClientError(403, 'denied');
-        if (result.rows[0].role === 'manager' && needsMfa)
+        const role = await useInvitation(tx, user, action);
+        if (role === 'manager' && needsMfa)
           throw new ClientError(403, user.mfaEnrolled ? 'mfaSignIn' : 'mfaRequired');
         await assertInvitedSeat(tx, workspace, actor);
         await tx.query(
@@ -368,7 +408,7 @@ export async function actWorkspace(
         )
         on conflict (workspace_id,user_id) do update set role=excluded.role,name=excluded.name,revoked_at=null
         where memberships.revoked_at is not null`,
-          [workspace, actor, result.rows[0].role, user.name],
+          [workspace, actor, role, user.name],
         );
         await audit(tx, workspace, actor, 'invitation.accepted', actor);
         return { id: workspace };
@@ -435,15 +475,16 @@ export async function actWorkspace(
         }
         case 'invite': {
           if (member.role !== 'owner') throw new ClientError(403, 'denied');
-          const token = randomBytes(32).toString('hex');
-          const digest = createHash('sha256').update(token).digest('hex');
-          await tx.query(
-            `insert into invitations (workspace_id,digest,email,role,issuer) values ($1,$2,$3,$4,$5)`,
-            [workspace, digest, action.email, action.role, actor],
-          );
-          await audit(tx, workspace, actor, 'invitation.issued', action.role);
-          return { url: `${origin}/#invite=${workspace}.${token}` };
+          return invite(tx, workspace, actor, action.email, action.role);
         }
+        case 'cancel-invitation':
+          if (member.role !== 'owner') throw new ClientError(403, 'denied');
+          return cancelInvitation(tx, workspace, actor, action.invitation);
+        case 'pipeline':
+        case 'test-channel':
+        case 'skip-setup':
+        case 'finish-setup':
+          return actSetup(tx, member, actor, action);
         case 'revoke': {
           if (member.role !== 'owner' || action.member === actor) throw new ClientError(403, 'denied');
           const revoked = await tx.query(
@@ -507,6 +548,7 @@ export async function actWorkspace(
             'insert into team_members (workspace_id,team_id,user_id) select $1,$2,unnest($3::text[])',
             [workspace, team, members],
           );
+          await syncChatwootTeams(tx, workspace);
           await audit(tx, workspace, actor, 'team.saved', team);
           return { id: team };
         }

@@ -39,14 +39,14 @@ test('S2.05 · preview and atomically import a mapped catalogue with scoped, rep
     const existing = initial.products[0];
     const post = (data: object) => owner.api.post('/api/catalogue/import', { headers: first.headers, data });
     const act = (data: object) => owner.api.post('/api/workspace', { headers: first.headers, data });
-    const draft = `\uFEFFTitle,Unit pennies,Code,Currency\r\n"Plan ""Pro"", annual",2399,${existing.sku},GBP\r\nStarter kit,825,NEW-001,GBP\r\n`;
-    const mapping = { sku: 'Code', name: 'Title', amount_minor: 'Unit pennies' };
+    const draft = `\uFEFFTitle,Unit price,Code,Currency\r\n"Plan ""Pro"", annual",23.99,${existing.sku},GBP\r\nStarter kit,8.25,NEW-001,GBP\r\n`;
+    const mapping = { sku: 'Code', name: 'Title', price: 'Unit price' };
 
     const unmapped = await post({ action: 'preview', csv: draft });
     expect(unmapped.status()).toBe(200);
     expect(await unmapped.json()).toMatchObject({
       status: 'invalid',
-      columns: ['Title', 'Unit pennies', 'Code', 'Currency'],
+      columns: ['Title', 'Unit price', 'Code', 'Currency'],
       issues: [{ code: 'mapping' }],
     });
     const response = await post({ action: 'preview', csv: draft, mapping });
@@ -97,23 +97,23 @@ test('S2.05 · preview and atomically import a mapped catalogue with scoped, rep
     const invalid = await post({
       ...commit,
       csv:
-        'sku,name,amount_minor,currency\r\nNO-WRITE,Would be valid,25,GBP\r\n' +
-        'BAD,=SUM(1),2.99,USD\r\nBAD,A duplicate,299,GBP\r\n',
-      mapping: { sku: 'sku', name: 'name', amount_minor: 'amount_minor' },
+        'sku,name,price,currency\r\nNO-WRITE,Would be valid,0.25,GBP\r\n' +
+        'BAD,=SUM(1),2.999,USD\r\nBAD,A duplicate,2.99,GBP\r\n',
+      mapping: { sku: 'sku', name: 'name', price: 'price' },
     });
     expect(invalid.status()).toBe(422);
     expect((await invalid.json()).issues).toEqual(
       expect.arrayContaining([
         { record: 3, code: 'currency' },
         { record: 3, field: 'name', code: 'formula' },
-        { record: 3, field: 'amount_minor', code: 'value' },
+        { record: 3, field: 'price', code: 'value' },
         { record: 4, field: 'sku', code: 'duplicate' },
       ]),
     );
     expect((await snapshot(first)).products).toEqual(initial.products);
     const malformed = await post({
       action: 'preview',
-      csv: 'sku,name,amount_minor\nA,"Missing closing quote,200',
+      csv: 'sku,name,price\nA,"Missing closing quote,200',
     });
     expect(await malformed.json()).toMatchObject({ status: 'invalid', issues: [{ code: 'malformed' }] });
 
@@ -131,7 +131,7 @@ test('S2.05 · preview and atomically import a mapped catalogue with scoped, rep
     expect(await (await post(commit)).json()).toEqual({ status: 'committed', changed: 0 });
     expect((await snapshot(first)).products).toEqual(imported);
 
-    const stale = 'sku,name,amount_minor\r\nNEW-001,New preview,1000\r\nWOULD-ADD,Do not insert,100';
+    const stale = 'sku,name,price\r\nNEW-001,New preview,10.00\r\nWOULD-ADD,Do not insert,1';
     const stalePreview = await (await post({ action: 'preview', csv: stale })).json();
     expect(stalePreview.status).toBe('ready');
     expect(

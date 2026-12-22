@@ -211,6 +211,7 @@ export function SessionProvider({ flags, children }: { flags: Flags; children: R
     const result = await response.json();
     if (response.ok) return result;
     if (result.code === 'EMAIL_NOT_VERIFIED') throw new Error('verifyEmailNotice');
+    if (result.code === 'INVITATION_REQUIRED') throw new Error('invitationRequired');
     if (address === '/api/auth/reset-password' && result.code === 'INVALID_TOKEN')
       throw new Error('invalidResetLink');
     if (response.status === 429) throw new Error('tooMany');
@@ -286,7 +287,7 @@ export function SessionProvider({ flags, children }: { flags: Flags; children: R
           )}
         </main>
       ) : (
-        <Gate mfa={mfa} setup={path === '/setup'}>
+        <Gate mfa={mfa} setup={path === '/setup/new'}>
           <Shell>{children}</Shell>
         </Gate>
       )}

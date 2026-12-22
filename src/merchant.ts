@@ -1,9 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { audit } from './access';
-import { scoped, type Transaction } from './db';
-import { ClientError, uuid } from './http';
-import { credentialsFor } from './integrations';
+import { audit } from './access.ts';
+import { scoped, type Transaction } from './db.ts';
+import { ClientError, uuid } from './http.ts';
+import { credentialsFor } from './integrations.ts';
 
 export const checkoutRef = z.string().regex(/^[0-9a-f]{32}$/);
 const identifier = z.string().min(1).max(120);

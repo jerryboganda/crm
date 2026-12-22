@@ -275,6 +275,11 @@ code {
 .small {
   font-size: var(--meta);
 }
+.hint {
+  color: var(--muted);
+  font-size: var(--meta);
+  font-weight: 400;
+}
 .stack {
   display: grid;
   gap: var(--s4);

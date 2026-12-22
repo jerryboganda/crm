@@ -2,13 +2,16 @@ import { z, ZodError } from 'zod';
 
 export const uuid = z.uuid();
 export class ClientError extends Error {
-  constructor(
-    public status: number,
-    public code: string,
-    /** `subject` names a record the caller may not reach, which puts the refusal in the audit log. */
-    public detail: { subject?: string; retryAfter?: number } = {},
-  ) {
+  status: number;
+  code: string;
+  /** `subject` names a record the caller may not reach, which puts the refusal in the audit log. */
+  detail: { subject?: string; retryAfter?: number };
+
+  constructor(status: number, code: string, detail: ClientError['detail'] = {}) {
     super(code);
+    this.status = status;
+    this.code = code;
+    this.detail = detail;
   }
 }
 

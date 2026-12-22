@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { Integration } from '../../src/integrations';
+import type { Integration, Messaging } from '../../src/integrations';
 import { useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 
-type Loaded = { key?: string; connected: Integration[] };
+type Loaded = { key?: string; connected: Integration[]; messaging: Messaging };
 
 export default function Connections() {
   const t = useText();
@@ -36,6 +36,25 @@ export default function Connections() {
       });
     return () => controller.abort();
   }, [workspace, attempt]);
+
+  const waiting = loaded?.messaging === 'waiting';
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = window.setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const response = await fetch('/api/integrations', {
+          headers: { 'x-workspace': workspace },
+          cache: 'no-store',
+        });
+        if (!response.ok) return;
+        const fresh: Loaded = await response.json();
+        // The key is shown once and never comes back from the server.
+        setLoaded((shown) => ({ ...fresh, key: shown?.key }));
+      } catch {}
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, [workspace, waiting]);
 
   async function send(action: object) {
     setBusy(true);
@@ -70,7 +89,32 @@ export default function Connections() {
           {t.loading}
         </p>
       )}
-      {loaded?.connected.length === 0 && <p className="muted">{t.noConnections}</p>}
+      {loaded && ['absent', 'waiting', 'failed'].includes(loaded.messaging) && (
+        <section className="section" aria-label={t.messages}>
+          <h2>{t.messages}</h2>
+          <p role="status">
+            {loaded.messaging === 'waiting'
+              ? t.messagesWaiting
+              : loaded.messaging === 'failed'
+                ? t.messagesFailed
+                : t.messagesAbsent}
+          </p>
+          {loaded.messaging !== 'waiting' && (
+            <div>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => void send({ action: 'provision-chatwoot' })}
+              >
+                {loaded.messaging === 'failed' ? t.retry : t.setUpMessages}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+      {loaded?.connected.length === 0 && loaded.messaging === 'unavailable' && (
+        <p className="muted">{t.noConnections}</p>
+      )}
       {loaded?.connected.map((item) => (
         <section className="section" key={item.id} aria-label={t[item.kind]}>
           <h2>{t[item.kind]}</h2>

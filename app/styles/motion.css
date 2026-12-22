@@ -3,6 +3,7 @@
 }
 .entry-story .threadline-reveal,
 .checkout.is-confirmed .threadline-reveal,
+.guide-finish .threadline-reveal,
 .loader-run {
   animation: draw 900ms var(--out) both;
 }

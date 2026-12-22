@@ -1,11 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { audit, membership } from './access';
-import { origin, scoped, type Transaction } from './db';
-import { ClientError, uuid } from './http';
-import { open, seal } from './vault';
+import { audit, membership } from './access.ts';
+import { origin, scoped, type Transaction } from './db.ts';
+import { chatwootPlatform } from './config.ts';
+import { ClientError, uuid } from './http.ts';
+import { enqueue, PermanentFailure } from './jobs.ts';
+import { open, seal } from './vault.ts';
 
 type Kind = 'chatwoot' | 'commerce';
+type Purpose = 'signing' | 'api';
 const providerId = z.number().int().positive();
 
 export const integrationAction = z.discriminatedUnion('action', [
@@ -17,6 +20,7 @@ export const integrationAction = z.discriminatedUnion('action', [
       secret: z.string().regex(/^[a-zA-Z0-9_-]{24,256}$/),
     })
     .strict(),
+  z.object({ action: z.literal('provision-chatwoot') }).strict(),
   z.object({ action: z.literal('new-commerce-key'), stopOldKey: z.boolean() }).strict(),
   z.object({ action: z.literal('disconnect'), id: uuid }).strict(),
 ]);
@@ -33,13 +37,18 @@ async function activeIntegration(tx: Transaction, kind: Kind) {
   ).rows[0];
 }
 
-export async function credentialsFor(tx: Transaction, workspace: string, kind: Kind) {
+export async function credentialsFor(
+  tx: Transaction,
+  workspace: string,
+  kind: Kind,
+  purpose: Purpose = 'signing',
+) {
   const integration = await activeIntegration(tx, kind);
   if (!integration) return null;
   const { rows } = await tx.query<{ id: string; sealed: string }>(
     `select id,sealed from integration_credentials
-     where integration_id=$1 and (expires_at is null or expires_at>now()) order by created_at desc,id`,
-    [integration.id],
+     where integration_id=$1 and purpose=$2 and (expires_at is null or expires_at>now()) order by created_at desc,id`,
+    [integration.id, purpose],
   );
   return {
     ...integration,
@@ -49,11 +58,17 @@ export async function credentialsFor(tx: Transaction, workspace: string, kind: K
   };
 }
 
-async function addCredential(tx: Transaction, workspace: string, integration: string, secret: string) {
+async function addCredential(
+  tx: Transaction,
+  workspace: string,
+  integration: string,
+  secret: string,
+  purpose: Purpose = 'signing',
+) {
   const id = crypto.randomUUID();
   await tx.query(
-    'insert into integration_credentials (workspace_id,id,integration_id,sealed) values ($1,$2,$3,$4)',
-    [workspace, id, integration, await seal(context(workspace, integration, id), secret)],
+    'insert into integration_credentials (workspace_id,id,integration_id,sealed,purpose) values ($1,$2,$3,$4,$5)',
+    [workspace, id, integration, await seal(context(workspace, integration, id), secret), purpose],
   );
 }
 
@@ -70,6 +85,50 @@ async function createIntegration(tx: Transaction, workspace: string, kind: Kind,
 
 const lockIntegrations = (tx: Transaction, workspace: string) =>
   tx.query('select pg_advisory_xact_lock(hashtextextended($1, 550417))', [workspace]);
+
+/** Connects the account that provisioning made. Running it again changes nothing unless a secret changed. */
+export async function bindChatwoot(
+  tx: Transaction,
+  workspace: string,
+  account: number,
+  inbox: number,
+  token: string,
+  secret: string,
+) {
+  await lockIntegrations(tx, workspace);
+  const current = await activeIntegration(tx, 'chatwoot');
+  if (current && current.external_id !== String(account))
+    throw new PermanentFailure('Another message account is connected');
+  const { id } = current ?? (await createIntegration(tx, workspace, 'chatwoot', String(account)));
+  for (const [purpose, value] of [
+    ['signing', secret],
+    ['api', token],
+  ] as const)
+    if ((await credentialsFor(tx, workspace, 'chatwoot', purpose))?.secrets[0] !== value)
+      await addCredential(tx, workspace, id, value, purpose);
+  await tx.query(
+    `insert into channels (workspace_id,id,integration_id,external_id) values ($1,gen_random_uuid(),$2,$3)
+     on conflict (workspace_id,integration_id,external_id) do update set archived_at=null`,
+    [workspace, id, String(inbox)],
+  );
+  if (!current) await audit(tx, workspace, 'system', 'integration.connected', id);
+}
+
+/** A business that disconnected its messages stays disconnected until its owner asks again. */
+export async function syncChatwootTeams(tx: Transaction, workspace: string) {
+  if (chatwootPlatform() && (await activeIntegration(tx, 'chatwoot')))
+    await enqueue(tx, workspace, 'chatwoot.provision', workspace);
+}
+
+export type Messaging = 'unavailable' | 'absent' | 'waiting' | 'failed' | 'connected';
+async function messaging(tx: Transaction): Promise<Messaging> {
+  if (await activeIntegration(tx, 'chatwoot')) return 'connected';
+  if (!chatwootPlatform()) return 'unavailable';
+  const { rows } = await tx.query<{ failed: boolean }>(
+    "select failed_at is not null failed from jobs where kind='chatwoot.provision'",
+  );
+  return !rows.length ? 'absent' : rows[0].failed ? 'failed' : 'waiting';
+}
 
 /** The demo checkout signs its own events, so it creates the workspace key on first use. */
 export async function commerceKey(tx: Transaction, workspace: string) {
@@ -104,12 +163,13 @@ export function integrations(actor: string, workspace: string, action?: z.infer<
       let key: string | undefined;
       if (action) await lockIntegrations(tx, workspace);
       if (action?.action === 'connect-chatwoot') {
+        if (chatwootPlatform()) throw new ClientError(409, 'alreadyConnected');
         const account = String(action.account);
         let current = await activeIntegration(tx, 'chatwoot');
         if (current && current.external_id !== account) throw new ClientError(409, 'alreadyConnected');
         current ??= await createIntegration(tx, workspace, 'chatwoot', account);
         await tx.query(
-          "update integration_credentials set expires_at=now()+interval '1 day' where integration_id=$1 and expires_at is null",
+          "update integration_credentials set expires_at=now()+interval '1 day' where integration_id=$1 and purpose='signing' and expires_at is null",
           [current.id],
         );
         await addCredential(tx, workspace, current.id, action.secret);
@@ -125,6 +185,11 @@ export function integrations(actor: string, workspace: string, action?: z.infer<
           [workspace, current.id, [...new Set(inboxes)]],
         );
         await audit(tx, workspace, actor, 'integration.connected', current.id);
+      } else if (action?.action === 'provision-chatwoot') {
+        if (!chatwootPlatform()) throw new ClientError(409, 'messagingUnavailable');
+        if (await activeIntegration(tx, 'chatwoot')) throw new ClientError(409, 'alreadyConnected');
+        await enqueue(tx, workspace, 'chatwoot.provision', workspace);
+        await audit(tx, workspace, actor, 'integration.requested', workspace);
       } else if (action?.action === 'new-commerce-key') {
         const current =
           (await activeIntegration(tx, 'commerce')) ??
@@ -138,8 +203,8 @@ export function integrations(actor: string, workspace: string, action?: z.infer<
         await addCredential(tx, workspace, current.id, key);
         await audit(tx, workspace, actor, 'integration.key_created', current.id);
       } else if (action) {
-        const { rows } = await tx.query(
-          "update integrations set status='disconnected' where id=$1 and status='active' returning id",
+        const { rows } = await tx.query<{ kind: Kind }>(
+          "update integrations set status='disconnected' where id=$1 and status='active' returning kind",
           [action.id],
         );
         if (!rows.length) throw new ClientError(404, 'missing');
@@ -147,18 +212,20 @@ export function integrations(actor: string, workspace: string, action?: z.infer<
           'update integration_credentials set expires_at=now() where integration_id=$1 and (expires_at is null or expires_at>now())',
           [action.id],
         );
+        if (rows[0].kind === 'chatwoot') await tx.query("delete from jobs where kind='chatwoot.provision'");
         await audit(tx, workspace, actor, 'integration.disconnected', action.id);
       }
       const { rows } = await tx.query<Omit<Integration, 'webhook'>>(
         `select i.id,i.kind,i.external_id,i.created_at,
-        (select max(created_at) from integration_credentials c where c.integration_id=i.id and c.expires_at is null) key_created_at,
-        (select max(expires_at) from integration_credentials c where c.integration_id=i.id and c.expires_at>now()) old_key_until,
+        (select max(created_at) from integration_credentials c where c.integration_id=i.id and c.purpose='signing' and c.expires_at is null) key_created_at,
+        (select max(expires_at) from integration_credentials c where c.integration_id=i.id and c.purpose='signing' and c.expires_at>now()) old_key_until,
         (select count(*)::int from channels c where c.integration_id=i.id and c.archived_at is null) channels
        from integrations i where status='active' order by kind`,
       );
       const path = { chatwoot: 'chatwoot', commerce: 'merchant' };
       return {
         key,
+        messaging: await messaging(tx),
         connected: rows.map((row): Integration => ({
           ...row,
           webhook: `${origin}/api/webhooks/${path[row.kind]}/${workspace}`,

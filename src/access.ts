@@ -1,5 +1,5 @@
-import type { Transaction } from './db';
-import { ClientError } from './http';
+import type { Transaction } from './db.ts';
+import { ClientError } from './http.ts';
 
 export type Membership = {
   role: 'owner' | 'manager' | 'agent' | 'finance';

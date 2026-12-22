@@ -1,5 +1,5 @@
 import { Pool, type PoolClient } from 'pg';
-import type { Transaction } from './migrations';
+import type { Transaction } from './migrations.ts';
 
 /** Only production may name another host, so a development run cannot reach a real database. */
 export function postgresUrl(value: string) {
@@ -55,6 +55,19 @@ export async function pgTransaction<T>(pool: Pool, fn: (tx: Transaction) => Prom
   }
 }
 
+/** Runs background work inside one workspace. An empty workspace sees no tenant rows. */
+export type Runner = <T>(workspace: string, fn: (tx: Transaction) => Promise<T>) => Promise<T>;
+
+export const poolRunner =
+  (pool: Pool): Runner =>
+  (workspace, fn) =>
+    pgTransaction(pool, async (tx) => {
+      await tx.query("select set_config('crm.workspace',$1,true),set_config('crm.actor','',true)", [
+        workspace,
+      ]);
+      return fn(tx);
+    });
+
 const tenantTables = [
   'workspaces',
   'memberships',
@@ -85,6 +98,8 @@ const tenantTables = [
   'integrations',
   'integration_credentials',
   'channels',
+  'jobs',
+  'chatwoot_provisioning',
 ];
 
 async function verifyLogin(pool: Pool, role: 'crm_runtime' | 'crm_identity') {

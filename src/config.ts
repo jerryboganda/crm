@@ -1,6 +1,6 @@
 import { BlockList, isIP } from 'node:net';
-import { postgresUrl } from './postgres';
-import { parseVaultKeys } from './vault-keys';
+import { postgresUrl } from './postgres.ts';
+import { parseVaultKeys } from './vault-keys.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -18,16 +18,26 @@ export function mailUrl(value: string) {
   return url;
 }
 
-export function storageUrl(value: string) {
+function serviceUrl(name: string, value: string) {
   const url = new URL(value);
-  // A single-label host is a container on the private network, where the store has no certificate.
+  // A single-label host is a container on the private network, where the service has no certificate.
   const internal = url.hostname === '127.0.0.1' || /^[a-z][a-z0-9-]*$/.test(url.hostname);
   if (
     url.href !== `${url.origin}/` ||
     !(url.protocol === 'https:' || (url.protocol === 'http:' && internal && url.port))
   )
-    throw new Error('CRM_S3_ENDPOINT must be a bare https origin or a private container address');
+    throw new Error(`${name} must be a bare https origin or a private container address`);
   return url.origin;
+}
+
+export const storageUrl = (value: string) => serviceUrl('CRM_S3_ENDPOINT', value);
+
+/** The platform token can reach every client account, so only the worker may use it. */
+export function chatwootPlatform(env: Env = process.env) {
+  const { CRM_CHATWOOT_URL: url, CRM_CHATWOOT_PLATFORM_TOKEN: token } = env;
+  if (!url && !token) return null;
+  if (!url || !token) throw new Error('Set both CRM_CHATWOOT_URL and CRM_CHATWOOT_PLATFORM_TOKEN');
+  return { url: serviceUrl('CRM_CHATWOOT_URL', url), token };
 }
 
 export function proxyList(value = '') {
@@ -72,6 +82,11 @@ export function productionProblems(env: Env) {
   check('CRM_S3_ENDPOINT', storageUrl);
   for (const name of ['CRM_S3_BUCKET', 'CRM_S3_ACCESS_KEY', 'CRM_S3_SECRET_KEY']) check(name, Boolean);
   check('CRM_TRUSTED_PROXIES', proxyList);
+  try {
+    chatwootPlatform(env);
+  } catch {
+    problems.push('CRM_CHATWOOT_URL and CRM_CHATWOOT_PLATFORM_TOKEN');
+  }
   for (const name of ['CRM_LOCAL_AUTH_MAIL_DIR', 'STARTUP_DB'])
     if (env[name]) problems.push(`${name} (remove)`);
   return problems;
