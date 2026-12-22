@@ -1,7 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { database, scoped, type Transaction } from './db';
+import { audit } from './access';
+import { scoped, type Transaction } from './db';
 import { ClientError, uuid } from './http';
+import { credentialsFor } from './integrations';
 
 export const checkoutRef = z.string().regex(/^[0-9a-f]{32}$/);
 const identifier = z.string().min(1).max(120);
@@ -19,27 +21,8 @@ const payment = z
   .refine((data) => data.event !== 'refund' || data.refundId !== undefined);
 type Payment = z.infer<typeof payment>;
 
-export async function signMerchant(workspace: string, timestamp: string, raw: string) {
-  const { secret } = await database();
-  const key = createHmac('sha256', secret).update(`sandbox:merchant:${workspace}`).digest();
-  return createHmac('sha256', key).update(`${timestamp}.${raw}`).digest('hex');
-}
-
-export async function audit(
-  tx: Transaction,
-  workspace: string,
-  actor: string,
-  action: string,
-  subject: string,
-) {
-  await tx.query('insert into tenant_audit (workspace_id,id,actor,action,subject) values ($1,$2,$3,$4,$5)', [
-    workspace,
-    crypto.randomUUID(),
-    actor,
-    action,
-    subject,
-  ]);
-}
+export const signMerchant = (key: string, timestamp: string, raw: string) =>
+  createHmac('sha256', key).update(`${timestamp}.${raw}`).digest('hex');
 
 export async function receiveMerchant(workspace: string, timestamp: string, signature: string, raw: string) {
   uuid.parse(workspace);
@@ -50,14 +33,14 @@ export async function receiveMerchant(workspace: string, timestamp: string, sign
   ) {
     throw new ClientError(401, 'unverified');
   }
+  const commerce = await scoped('', workspace, (tx) => credentialsFor(tx, workspace, 'commerce'));
+  const received = Buffer.from(signature, 'hex');
   if (
-    !timingSafeEqual(
-      Buffer.from(signature, 'hex'),
-      Buffer.from(await signMerchant(workspace, timestamp, raw), 'hex'),
+    !commerce?.secrets.some((key) =>
+      timingSafeEqual(received, Buffer.from(signMerchant(key, timestamp, raw), 'hex')),
     )
-  ) {
+  )
     throw new ClientError(401, 'unverified');
-  }
   const event = payment.parse(JSON.parse(raw));
   return scoped('', workspace, async (tx) => {
     // shortcut: serialize merchant events within a workspace, switch to a provider-order claim table when event volume requires finer locks.

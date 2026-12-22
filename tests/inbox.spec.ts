@@ -1,29 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-process.env.AUTH_SECRET ??= 'local-test-only-fixed-random-looking-31ef8a8b';
-process.env.STARTUP_DB = 'memory://';
-if (process.env.CRM_TEST_DATABASE_URL) {
-  process.env.CRM_DATABASE_URL = process.env.CRM_TEST_DATABASE_URL;
-  process.env.CRM_AUTH_DATABASE_URL = process.env.CRM_TEST_AUTH_DATABASE_URL;
-}
-
-import { database, scoped } from '../src/db';
+import { person, type User } from './people';
+import { scoped } from '../src/db';
 import { inboxFilters, listInbox } from '../src/inbox';
 import { overview, reportFilters } from '../src/reporting';
 import { actions, actWorkspace, readWorkspace } from '../src/workspace';
 import { savedViews } from '../src/saved-views';
-
-type User = { id: string; name: string; email: string; mfaVerified: boolean; mfaEnrolled: boolean };
-
-async function person(name: string): Promise<User> {
-  const id = crypto.randomUUID();
-  const email = `${name.toLowerCase().replaceAll(' ', '-')}-${id}@example.test`;
-  const connection = await database();
-  const sql = `insert into "user" (id,name,email,"createdAt","updatedAt") values ($1,$2,$3,now(),now())`;
-  if (connection.mode === 'postgres-fixture') await connection.identityDb.query(sql, [id, name, email]);
-  else await connection.db.query(sql, [id, name, email]);
-  return { id, name, email, mfaVerified: true, mfaEnrolled: true };
-}
 
 const act = (user: User, workspace: string, data: object) =>
   actWorkspace(user, workspace, actions.parse(data)) as Promise<{ id: string; ref: string; url: string }>;

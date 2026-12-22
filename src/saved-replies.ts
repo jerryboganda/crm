@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { audit, membership } from './access';
 import { scoped } from './db';
 import { ClientError, uuid } from './http';
-import { audit } from './merchant';
-import { membership } from './workspace';
 
 export const savedReplyAction = z.discriminatedUnion('action', [
   z

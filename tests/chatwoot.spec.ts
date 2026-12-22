@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import { person } from './people';
 import { Chatwoot } from '../src/chatwoot';
 
 test('0.01 · Chatwoot v4.21 application and platform requests use separate documented credentials', async () => {
@@ -70,10 +71,6 @@ test('signed Chatwoot deliveries are scoped, durable, replay-safe and stripped o
     AUTH_SECRET: 'chatwoot-event-test-fake-auth-secret',
     CRM_DATABASE_URL: process.env.CRM_TEST_DATABASE_URL,
     CRM_AUTH_DATABASE_URL: process.env.CRM_TEST_AUTH_DATABASE_URL,
-    CHATWOOT_WEBHOOK_BINDINGS: JSON.stringify([
-      { workspace: alpha, account: 17, inboxes: [9], secret: key },
-      { workspace: beta, account: 18, inboxes: [10], secret: 'chatwoot-fixture-signing-secret-beta' },
-    ]),
   };
   const previous = Object.fromEntries(Object.keys(settings).map((name) => [name, process.env[name]]));
   const set = (values: Record<string, string | undefined>) => {
@@ -83,19 +80,33 @@ test('signed Chatwoot deliveries are scoped, durable, replay-safe and stripped o
     }
   };
   set(settings);
-  const { POST } = await import('../app/api/webhooks/chatwoot/route');
-  const { scoped, database } = await import('../src/db');
-  const connection = await database();
+  const { POST } = await import('../app/api/webhooks/chatwoot/[workspace]/route');
+  const { scoped } = await import('../src/db');
+  const { integrations } = await import('../src/integrations');
+  const owner = (await person('Chatwoot owner')).id;
   try {
-    for (const workspace of [alpha, beta]) {
-      await scoped('', workspace, (tx) =>
-        tx.query('insert into workspaces (id,name,locale,currency) values ($1,$2,$3,$4)', [
+    for (const [workspace, account, inbox, secret] of [
+      [alpha, 17, 9, key],
+      [beta, 18, 10, 'chatwoot-fixture-signing-secret-beta'],
+    ] as const) {
+      await scoped('', workspace, async (tx) => {
+        await tx.query('insert into workspaces (id,name,locale,currency) values ($1,$2,$3,$4)', [
           workspace,
           'Provider test tenant',
           'en',
           'USD',
-        ]),
-      );
+        ]);
+        await tx.query(
+          "insert into memberships (workspace_id,user_id,role,name) values ($1,$2,'owner','Owner')",
+          [workspace, owner],
+        );
+      });
+      await integrations(owner, workspace, {
+        action: 'connect-chatwoot',
+        account,
+        inboxes: [inbox],
+        secret,
+      });
     }
     const sample = {
       event: 'message_created',
@@ -113,14 +124,14 @@ test('signed Chatwoot deliveries are scoped, durable, replay-safe and stripped o
     };
     const deliver = (
       body: string,
-      options: { signedBody?: string; timestamp?: string; key?: string; delivery?: string } = {},
+      options: { signedBody?: string; timestamp?: string; delivery?: string; workspace?: string } = {},
     ) => {
       const ts = options.timestamp ?? String(Math.floor(Date.now() / 1000));
-      const signature = createHmac('sha256', options.key ?? key)
+      const signature = createHmac('sha256', key)
         .update(`${ts}.${options.signedBody ?? body}`)
         .digest('hex');
       return POST(
-        new Request(`${process.env.CRM_TEST_ORIGIN}/api/webhooks/chatwoot?workspace=${beta}`, {
+        new Request(`${process.env.CRM_TEST_ORIGIN}/api/webhooks/chatwoot`, {
           method: 'POST',
           body,
           headers: {
@@ -129,6 +140,7 @@ test('signed Chatwoot deliveries are scoped, durable, replay-safe and stripped o
             'x-chatwoot-delivery': options.delivery ?? crypto.randomUUID(),
           },
         }),
+        { params: Promise.resolve({ workspace: options.workspace ?? alpha }) },
       );
     };
     const raw = JSON.stringify(sample);
@@ -152,7 +164,9 @@ test('signed Chatwoot deliveries are scoped, durable, replay-safe and stripped o
       (await deliver(JSON.stringify({ ...sample, content: 'Modified' }), { signedBody: raw })).status,
     ).toBe(401);
     expect((await deliver(raw, { timestamp: String(Math.floor(Date.now() / 1000) - 301) })).status).toBe(401);
-    expect((await deliver(JSON.stringify({ ...sample, account: { id: 18 } }))).status).toBe(401);
+    expect((await deliver(JSON.stringify({ ...sample, account: { id: 18 } }))).status).toBe(403);
+    expect((await deliver(raw, { workspace: beta })).status).toBe(401);
+    expect((await deliver(raw, { workspace: crypto.randomUUID() })).status).toBe(401);
     expect((await deliver(JSON.stringify({ ...sample, inbox: { id: 10 } }))).status).toBe(403);
     expect(
       (
@@ -182,8 +196,9 @@ test('signed Chatwoot deliveries are scoped, durable, replay-safe and stripped o
     expect((await query(beta)).rows).toEqual([]);
     expect((await query('')).rows).toEqual([]);
 
-    delete process.env.CHATWOOT_WEBHOOK_BINDINGS;
-    expect((await deliver(raw)).status).toBe(404);
+    const { connected } = await integrations(owner, alpha);
+    await integrations(owner, alpha, { action: 'disconnect', id: connected[0].id });
+    expect((await deliver(raw)).status).toBe(401);
   } finally {
     set(previous);
   }

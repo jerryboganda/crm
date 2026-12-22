@@ -1,8 +1,7 @@
 import { z } from 'zod';
+import { audit, membership, requireConversation } from './access';
 import { scoped, type Transaction } from './db';
 import { ClientError } from './http';
-import { audit } from './merchant';
-import { membership, requireConversation } from './workspace';
 
 export const consentRecord = z.object({
   purpose: z.enum(['marketing', 'sales-followup']),

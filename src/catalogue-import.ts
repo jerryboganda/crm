@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { parse } from 'csv-parse/sync';
 import { z } from 'zod';
+import { audit, membership } from './access';
 import { scoped } from './db';
 import { ClientError, uuid } from './http';
-import { audit } from './merchant';
-import { actions, membership } from './workspace';
+import { actions } from './workspace';
 
 const fields = ['sku', 'name', 'amount_minor'] as const;
 const mapping = z

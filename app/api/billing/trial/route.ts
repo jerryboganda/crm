@@ -2,7 +2,7 @@ import { requireUser } from '../../../../src/auth';
 import { billingAction, readBilling, updateBilling } from '../../../../src/billing';
 import { origin, scoped } from '../../../../src/db';
 import { ClientError, jsonRoute, rawBody, uuid } from '../../../../src/http';
-import { membership } from '../../../../src/workspace';
+import { membership } from '../../../../src/access';
 
 export const dynamic = 'force-dynamic';
 

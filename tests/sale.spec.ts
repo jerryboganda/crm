@@ -120,13 +120,24 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
 
   const eventTime = new Date().toISOString();
   const event = { ref: quote.ref, orderId: `demo-${quote.ref}`, occurredAt: eventTime, currency: 'GBP' };
+  const signingKey = async (client: typeof edu, workspace: string) => {
+    const result = await client.post('/api/integrations', {
+      headers: { 'x-workspace': workspace },
+      data: { action: 'new-commerce-key', stopOldKey: false },
+    });
+    expect(result.status(), await result.text()).toBe(200);
+    return (await result.json()).key as string;
+  };
+  const signingKeys: Record<string, string> = {
+    [eduId]: await signingKey(edu, eduId),
+    [retailId]: await signingKey(retail, retailId),
+  };
   async function deliver(workspace: string, payload: object, signingWorkspace = workspace) {
     const raw = JSON.stringify(payload);
     const time = String(Math.floor(Date.now() / 1000));
-    const key = createHmac('sha256', 'local-test-only-fixed-random-looking-31ef8a8b')
-      .update(`sandbox:merchant:${signingWorkspace}`)
-      .digest();
-    const signature = createHmac('sha256', key).update(`${time}.${raw}`).digest('hex');
+    const signature = createHmac('sha256', signingKeys[signingWorkspace])
+      .update(`${time}.${raw}`)
+      .digest('hex');
     const response = await edu.post(`/api/webhooks/merchant/${workspace}`, {
       data: raw,
       headers: { 'x-event-time': time, 'x-event-signature': signature, 'content-type': 'application/json' },

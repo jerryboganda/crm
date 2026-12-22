@@ -1,7 +1,7 @@
 import { z } from 'zod';
+import { audit } from './access';
 import type { Transaction } from './db';
 import { ClientError } from './http';
-import { audit } from './merchant';
 
 const seatLimit = z.number().int().min(1).max(100);
 export const billingAction = z.discriminatedUnion('action', [

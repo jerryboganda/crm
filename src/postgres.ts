@@ -81,6 +81,9 @@ const tenantTables = [
   'teams',
   'team_members',
   'saved_views',
+  'integrations',
+  'integration_credentials',
+  'channels',
 ];
 
 async function verifyLogin(pool: Pool, role: 'crm_runtime' | 'crm_identity') {

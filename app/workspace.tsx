@@ -10,6 +10,7 @@ import Teams from './teams';
 import Attachments from './attachments';
 import Billing from './billing';
 import CatalogueImport from './catalogue-import';
+import Connections from './connections';
 import Consent from './consent';
 import Reporting from './reporting';
 import SavedReplies from './saved-replies';
@@ -1067,6 +1068,14 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
             )}
             {active.role === 'owner' && (
               <SavedReplies key={`saved:${activeId}`} workspace={activeId} locale={locale} manage />
+            )}
+            {active.role === 'owner' && (
+              <Connections
+                key={`connections:${activeId}`}
+                workspace={activeId}
+                locale={locale}
+                timeZone={active.time_zone}
+              />
             )}
             {active.role === 'owner' && (
               <Teams

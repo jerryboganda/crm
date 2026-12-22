@@ -1,7 +1,7 @@
 import { z } from 'zod';
+import { inScope, membership } from './access';
 import { scoped } from './db';
 import { ClientError, uuid } from './http';
-import { inScope, membership } from './workspace';
 
 const reportDate = z.iso.date().refine((value) => value >= '2000-01-01' && value <= '9999-12-30');
 const filters = z

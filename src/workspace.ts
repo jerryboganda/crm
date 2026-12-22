@@ -1,12 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { audit, inScope, membership, type Membership, requireConversation } from './access';
 import { assertInvitedSeat } from './billing';
 import { followupInstant } from './calendar.mjs';
 import { origin, scoped, type Transaction } from './db';
 import { seedExample } from './fixtures';
 import { ClientError, uuid } from './http';
 import { countQueues } from './inbox';
-import { audit, checkoutRef, receiveMerchant, signMerchant } from './merchant';
+import { commerceKey } from './integrations';
+import { checkoutRef, receiveMerchant, signMerchant } from './merchant';
 
 const name = z.string().trim().min(1).max(140);
 const text = z.string().trim().min(1).max(4000);
@@ -116,15 +118,6 @@ export const actions = z.discriminatedUnion('action', [
   }),
 ]);
 type Action = z.infer<typeof actions>;
-export type Membership = {
-  role: 'owner' | 'manager' | 'agent' | 'finance';
-  completion_stage: 'Active' | 'Fulfilled';
-  name: string;
-  id: string;
-  locale: 'en' | 'ar';
-  currency: string;
-  time_zone: string;
-};
 type Conversation = {
   id: string;
   name: string;
@@ -188,12 +181,6 @@ type EscalationAlert = {
   alerted_at: string;
 };
 
-/** Conversations the current member may read. `membership()` sets the scope, and without it only own work matches. */
-export const inScope = (conversation: string) => `(current_setting('crm.scope',true)='all'
-  or ${conversation}.assignee=current_setting('crm.actor',true)
-  or (current_setting('crm.scope',true)='teams' and ${conversation}.team_id in (
-    select team_id from team_members where user_id=current_setting('crm.actor',true))))`;
-
 async function escalationAlertsFor(tx: Transaction, actor: string, role: Membership['role']) {
   if (role === 'finance') return [];
   const canManage = role === 'owner' || role === 'manager';
@@ -209,20 +196,6 @@ async function escalationAlertsFor(tx: Transaction, actor: string, role: Members
       [actor, canManage],
     )
   ).rows;
-}
-
-export async function membership(tx: Transaction, workspace: string, actor: string) {
-  const row = (
-    await tx.query<Membership>(
-      `select w.id,w.name,w.locale,w.currency,w.time_zone,w.completion_stage,m.role,
-      set_config('crm.scope',case when m.role='agent' then 'own' when m.role='manager' and m.scope='teams' then 'teams' else 'all' end,true)
-      from memberships m join workspaces w on w.id=m.workspace_id
-    where m.workspace_id=$1 and m.user_id=$2 and m.revoked_at is null for share of m`,
-      [workspace, actor],
-    )
-  ).rows[0];
-  if (!row) throw new ClientError(403, 'denied');
-  return row;
 }
 
 export async function readEscalationAlerts(actor: string, workspace: string) {
@@ -401,14 +374,6 @@ export async function readWorkspace(actor: string, workspace: string, focus?: st
 
 export type Snapshot = Awaited<ReturnType<typeof readWorkspace>>;
 
-/** Requires `membership()` earlier in the same transaction, which sets the readable scope. */
-export async function requireConversation(tx: Transaction, id: string) {
-  const query = await tx.query(`select id from conversations c where id=$1 and ${inScope('c')} for update`, [
-    id,
-  ]);
-  if (!query.rows.length) throw new ClientError(404, 'missing');
-}
-
 async function requireOpportunity(tx: Transaction, id: string) {
   const row = (
     await tx.query<{ stage: string; assignee: string }>(
@@ -507,7 +472,8 @@ export async function actWorkspace(
     });
     const raw = JSON.stringify(event);
     const timestamp = String(Math.floor(Date.now() / 1000));
-    return receiveMerchant(workspace, timestamp, await signMerchant(workspace, timestamp, raw), raw);
+    const key = await scoped(actor, workspace, (tx) => commerceKey(tx, workspace));
+    return receiveMerchant(workspace, timestamp, signMerchant(key, timestamp, raw), raw);
   }
   return scoped(actor, workspace, async (tx) => {
     const member = await membership(tx, workspace, actor);

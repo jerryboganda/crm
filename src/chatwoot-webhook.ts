@@ -3,11 +3,12 @@ import { z } from 'zod';
 import { chatwootMessageEvents } from './chatwoot';
 import { scoped } from './db';
 import { ClientError, uuid } from './http';
+import { credentialsFor } from './integrations';
 
 const providerId = z.number().int().positive();
 const account = z.object({ id: providerId });
-const envelope = z.object({ account });
-const messageEvent = envelope.extend({
+const messageEvent = z.object({
+  account,
   event: z.enum(chatwootMessageEvents),
   id: providerId,
   inbox: z.object({ id: providerId }),
@@ -17,35 +18,6 @@ const messageEvent = envelope.extend({
   status: z.enum(['sent', 'delivered', 'read', 'failed']).nullish(),
   created_at: z.iso.datetime({ offset: true }),
 });
-const bindings = z
-  .array(
-    z
-      .object({
-        workspace: uuid.transform((value) => value.toLowerCase()),
-        account: providerId,
-        inboxes: z.array(providerId).min(1),
-        secret: z.string().regex(/^[a-zA-Z0-9_-]{24,256}$/),
-      })
-      .strict(),
-  )
-  .min(1);
-
-function configuredBindings() {
-  const configuration = process.env.CHATWOOT_WEBHOOK_BINDINGS;
-  if (!configuration) throw new ClientError(404, 'missing');
-  try {
-    const value = bindings.parse(JSON.parse(configuration));
-    for (const key of ['workspace', 'account', 'secret'] as const) {
-      if (new Set(value.map((binding) => binding[key])).size !== value.length) {
-        throw new Error('Ambiguous Chatwoot binding');
-      }
-    }
-    return value;
-  } catch {
-    throw new ClientError(503, 'unavailable');
-  }
-}
-
 async function signedBody(request: Request) {
   const reader = request.body?.getReader();
   if (!reader) throw new ClientError(400, 'invalid');
@@ -70,8 +42,8 @@ async function signedBody(request: Request) {
   }
 }
 
-export async function receiveChatwoot(request: Request) {
-  const configuration = configuredBindings();
+export async function receiveChatwoot(workspace: string, request: Request) {
+  if (!uuid.safeParse(workspace).success) throw new ClientError(401, 'unverified');
   const timestamp = request.headers.get('x-chatwoot-timestamp') ?? '';
   const signature = request.headers.get('x-chatwoot-signature') ?? '';
   if (
@@ -82,30 +54,41 @@ export async function receiveChatwoot(request: Request) {
     throw new ClientError(401, 'unverified');
   }
   const raw = await signedBody(request);
+  const binding = await scoped('', workspace, async (tx) => {
+    const chatwoot = await credentialsFor(tx, workspace, 'chatwoot');
+    if (!chatwoot) return null;
+    const { rows } = await tx.query<{ external_id: string }>(
+      'select external_id from channels where integration_id=$1 and archived_at is null',
+      [chatwoot.id],
+    );
+    return { ...chatwoot, inboxes: rows.map(({ external_id }) => external_id) };
+  });
+  const received = Buffer.from(signature.slice(7), 'hex');
+  if (
+    !binding?.secrets.some((secret) =>
+      timingSafeEqual(
+        received,
+        createHmac('sha256', secret)
+          .update(timestamp + '.')
+          .update(raw)
+          .digest(),
+      ),
+    )
+  )
+    throw new ClientError(401, 'unverified');
+
   let parsed: unknown;
   try {
     parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw));
   } catch {
     throw new ClientError(400, 'invalid');
   }
-  const candidate = envelope.safeParse(parsed);
-  const binding = candidate.success
-    ? configuration.find((item) => item.account === candidate.data.account.id)
-    : undefined;
-  if (!binding) throw new ClientError(401, 'unverified');
-
-  const expected = createHmac('sha256', binding.secret)
-    .update(timestamp + '.')
-    .update(raw)
-    .digest();
-  if (!timingSafeEqual(expected, Buffer.from(signature.slice(7), 'hex'))) {
-    throw new ClientError(401, 'unverified');
-  }
   const event = messageEvent.parse(parsed);
   if (
-    !binding.inboxes.includes(event.inbox.id) ||
+    String(event.account.id) !== binding.external_id ||
+    !binding.inboxes.includes(String(event.inbox.id)) ||
     event.conversation.inbox_id !== event.inbox.id ||
-    event.conversation.account.id !== binding.account
+    event.conversation.account.id !== event.account.id
   ) {
     throw new ClientError(403, 'denied');
   }
@@ -114,9 +97,7 @@ export async function receiveChatwoot(request: Request) {
   const deliveryId = delivery === null ? null : uuid.parse(delivery);
   // The delivery header is unsigned. Use the signed payload for replay detection.
   const fingerprint = createHash('sha256').update(raw).digest('hex');
-  return scoped('', binding.workspace, async (tx) => {
-    const workspace = await tx.query('select id from workspaces where id=$1', [binding.workspace]);
-    if (!workspace.rows.length) throw new ClientError(403, 'denied');
+  return scoped('', workspace, async (tx) => {
     const persisted = await tx.query(
       `insert into chatwoot_events (
         workspace_id,body_sha256,delivery_id,account_id,inbox_id,conversation_id,message_id,
@@ -124,10 +105,10 @@ export async function receiveChatwoot(request: Request) {
       ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
       on conflict do nothing returning message_id`,
       [
-        binding.workspace,
+        workspace,
         fingerprint,
         deliveryId,
-        binding.account,
+        event.account.id,
         event.inbox.id,
         event.conversation.id,
         event.id,

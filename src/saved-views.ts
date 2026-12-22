@@ -1,9 +1,8 @@
 import { z } from 'zod';
+import { audit, membership } from './access';
 import { scoped } from './db';
 import { ClientError, uuid } from './http';
 import { viewFilters, type ViewFilters } from './inbox';
-import { audit } from './merchant';
-import { membership } from './workspace';
 
 export const savedViewAction = z.discriminatedUnion('action', [
   z
