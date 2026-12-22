@@ -30,7 +30,7 @@ export const viewFilters = z
 export type ViewFilters = z.infer<typeof viewFilters>;
 
 const position = z.tuple([z.iso.datetime({ precision: 6 }), uuid]);
-const cursor = z
+export const cursor = z
   .string()
   .max(200)
   .transform((value) => {
@@ -40,6 +40,8 @@ const cursor = z
       throw new ClientError(400, 'invalid');
     }
   });
+export const encodeCursor = (at: string, key: string) =>
+  Buffer.from(JSON.stringify([at, key])).toString('base64url');
 const listFilters = viewFilters.extend({ cursor: cursor.optional() });
 
 export function inboxFilters(search: URLSearchParams) {
@@ -64,11 +66,18 @@ const pageSize = 50;
 const filterValues = `f as (select $1::text zone,$2::text task_owner,$3::text owner,$4::text channel,$5::text stage,
   $6::uuid product,$7::boolean pending,$8::text pattern,$9::text digits)`;
 
-function values(member: Membership, actor: string, filters: ViewFilters) {
-  const q = filters.q ?? '';
+export function searchPatterns(q = '') {
   const latin = q.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (digit) => String(digit.charCodeAt(0) & 15));
   // A local number starts with 0 where the stored international form has a country code.
   const digits = /^[+\d\s().-]+$/.test(latin) ? latin.replace(/\D/g, '').replace(/^0+/, '') : '';
+  return {
+    pattern: q ? `%${q.replace(/[\\%_]/g, '\\$&')}%` : null,
+    digits: digits.length >= 3 ? `%${digits}%` : null,
+  };
+}
+
+function values(member: Membership, actor: string, filters: ViewFilters) {
+  const { pattern, digits } = searchPatterns(filters.q);
   return [
     member.time_zone,
     member.role === 'agent' ? actor : null,
@@ -77,8 +86,8 @@ function values(member: Membership, actor: string, filters: ViewFilters) {
     filters.stage ?? null,
     filters.product ?? null,
     filters.pending === '1',
-    q ? `%${q.replace(/[\\%_]/g, '\\$&')}%` : null,
-    digits.length >= 3 ? `%${digits}%` : null,
+    pattern,
+    digits,
   ];
 }
 
@@ -165,10 +174,7 @@ export function listInbox(actor: string, workspace: string, filters: z.infer<typ
       const last = page.at(-1);
       return {
         rows: page,
-        next:
-          rows.length > pageSize && last
-            ? Buffer.from(JSON.stringify([last.at, last.key])).toString('base64url')
-            : null,
+        next: rows.length > pageSize && last ? encodeCursor(last.at, last.key) : null,
       };
     },
     'inbox.list',

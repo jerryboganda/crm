@@ -1,0 +1,360 @@
+import { z } from 'zod';
+import { audit, inScope, membership } from './access';
+import { scoped, type Transaction } from './db';
+import { ClientError, uuid } from './http';
+import { cursor, encodeCursor, searchPatterns } from './inbox';
+
+type Message = { id: string; text: string; direction: 'incoming' | 'outgoing' | 'note'; created_at: string };
+type Opportunity = {
+  id: string;
+  conversation_id: string;
+  name: string;
+  stage: string;
+  sales_owner: string | null;
+  lost_reason: string | null;
+};
+type Task = {
+  id: string;
+  opportunity_id: string;
+  owner_id: string;
+  due_at: string;
+  notified_at: string | null;
+  note: string;
+  status: 'scheduled' | 'done' | 'cancelled';
+};
+type Order = {
+  ref: string;
+  opportunity_id: string;
+  status: string;
+  name: string;
+  amount: number;
+  currency: string;
+  refunded: number;
+  expires_at: string;
+  sent_at: string | null;
+  settled_at: string | null;
+};
+export type Contact = {
+  id: string;
+  name: string;
+  profession: string | null;
+  country: string | null;
+  language: string | null;
+  interests: string[];
+  labels: string[];
+  updated_at: string;
+  identities: { id: string; kind: 'phone' | 'email'; value: string; verified: boolean }[];
+  conversations: { id: string; channel: string; assignee: string; at: string; preview: string | null }[];
+};
+
+const messagePage = 100;
+
+const reach = `exists (select 1 from conversations c where (c.workspace_id,c.contact_id)=(p.workspace_id,p.id) and ${inScope('c')})`;
+
+async function readable(tx: Transaction, workspace: string, actor: string) {
+  const member = await membership(tx, workspace, actor);
+  if (member.role === 'finance') throw new ClientError(403, 'denied');
+  return member;
+}
+
+async function contactIn(tx: Transaction, id: string): Promise<Contact> {
+  const { rows } = await tx.query<Contact>(
+    `select p.id,p.name,p.profession,p.country,p.language,p.interests,p.labels,
+      to_char(p.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') updated_at,
+      coalesce((select json_agg(json_build_object('id',i.id,'kind',i.kind,'value',i.value,'verified',i.verified_at is not null)
+        order by i.created_at,i.id) from contact_identities i where i.contact_id=p.id),'[]'::json) identities,
+      coalesce((select json_agg(json_build_object('id',c.id,'channel',c.channel,'assignee',c.assignee,
+        'at',coalesce(c.last_message_at,c.created_at),
+        'preview',(select left(m.text,160) from messages m where m.conversation_id=c.id and m.direction<>'note'
+          order by m.created_at desc,m.id desc limit 1))
+        order by coalesce(c.last_message_at,c.created_at) desc,c.id)
+        from conversations c where c.contact_id=p.id and ${inScope('c')}),'[]'::json) conversations
+     from contacts p where p.id=$1 and ${reach}`,
+    [id],
+  );
+  if (!rows[0]) throw new ClientError(404, 'missing', { subject: id });
+  return rows[0];
+}
+
+/** One row per person, customer and hour, so a screen that refreshes itself does not bury the log. */
+async function auditView(tx: Transaction, workspace: string, actor: string, contact: string) {
+  const recent = await tx.query(
+    `select 1 from tenant_audit where workspace_id=$1 and actor=$2 and action='contact.viewed' and subject=$3
+      and occurred_at>now()-interval '1 hour' limit 1`,
+    [workspace, actor, contact],
+  );
+  if (!recent.rows.length) await audit(tx, workspace, actor, 'contact.viewed', contact);
+}
+
+async function dealsIn(tx: Transaction, conversations: string[], assignment: string | null) {
+  const opportunities = (
+    await tx.query<Opportunity>(
+      `select id,conversation_id,name,stage,sales_owner,lost_reason from opportunities
+       where conversation_id=any($1::uuid[]) order by created_at,id`,
+      [conversations],
+    )
+  ).rows;
+  const ids = opportunities.map(({ id }) => id);
+  const tasks = (
+    await tx.query<Task>(
+      `select id,opportunity_id,owner_id,due_at,notified_at,note,status from tasks
+       where opportunity_id=any($1::uuid[]) and ($2::text is null or owner_id=$2) order by due_at,id`,
+      [ids, assignment],
+    )
+  ).rows;
+  const orders = (
+    await tx.query<Order>(
+      `select o.ref,q.opportunity_id,o.status,q.name,q.amount,q.currency,o.refunded,q.expires_at,o.sent_at,o.settled_at
+       from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
+       where q.opportunity_id=any($1::uuid[]) order by q.created_at desc,o.ref`,
+      [ids],
+    )
+  ).rows;
+  return { opportunities, tasks, orders };
+}
+
+export function readConversation(actor: string, workspace: string, id: string, before?: string) {
+  uuid.parse(workspace);
+  uuid.parse(id);
+  if (before) uuid.parse(before);
+  return scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      const member = await readable(tx, workspace, actor);
+      const conversation = (
+        await tx.query<{
+          id: string;
+          contact_id: string;
+          channel: string;
+          assignee: string;
+          assignee_name: string;
+          team_id: string | null;
+        }>(
+          `select c.id,c.contact_id,c.channel,c.assignee,m.name assignee_name,c.team_id from conversations c
+           join memberships m on (m.workspace_id,m.user_id)=(c.workspace_id,c.assignee)
+           where c.id=$1 and ${inScope('c')}`,
+          [id],
+        )
+      ).rows[0];
+      if (!conversation) throw new ClientError(404, 'missing', { subject: id });
+      const found = (
+        await tx.query<Message>(
+          `select id,text,direction,created_at from messages m where conversation_id=$1
+           and ($2::uuid is null or (created_at,id)<(select created_at,id from messages where id=$2 and conversation_id=$1))
+           order by created_at desc,id desc limit ${messagePage + 1}`,
+          [id, before ?? null],
+        )
+      ).rows;
+      const contact = await contactIn(tx, conversation.contact_id);
+      await auditView(tx, workspace, actor, contact.id);
+      return {
+        conversation,
+        contact,
+        messages: found.slice(0, messagePage).reverse(),
+        earlier: found.length > messagePage,
+        ...(await dealsIn(tx, [id], member.role === 'agent' ? actor : null)),
+      };
+    },
+    'conversation.read',
+  );
+}
+export type ConversationRecord = Awaited<ReturnType<typeof readConversation>>;
+
+export type HistoryEvent = {
+  id: string;
+  kind: 'enquiry' | 'opportunity' | 'quote' | 'checkout' | 'paid' | 'active' | 'lost' | 'reopened';
+  at: string;
+  conversation: string;
+  opportunity: string | null;
+  name: string;
+  amount: number | null;
+  currency: string | null;
+};
+
+export function readContact(actor: string, workspace: string, id: string) {
+  uuid.parse(workspace);
+  uuid.parse(id);
+  return scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      const member = await readable(tx, workspace, actor);
+      const contact = await contactIn(tx, id);
+      const conversations = contact.conversations.map((row) => row.id);
+      const history = (
+        await tx.query<HistoryEvent>(
+          `with deal as (select * from opportunities where conversation_id=any($1::uuid[])),
+            sale as (select d.id deal,d.conversation_id,q.*,o.ref,o.sent_at,o.settled_at,o.fulfilled_at from deal d
+              join quotes q on (q.workspace_id,q.opportunity_id)=(d.workspace_id,d.id)
+              join orders o on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id))
+           select * from (
+            select 'enquiry:'||id id,'enquiry' kind,created_at at,id conversation,null::uuid opportunity,channel name,
+              null::int amount,null::text currency from conversations where id=any($1::uuid[])
+            union all select 'opportunity:'||id,'opportunity',created_at,conversation_id,id,name,null,null from deal
+            union all select 'quote:'||id,'quote',created_at,conversation_id,deal,name,amount,currency from sale
+            union all select 'checkout:'||id,'checkout',sent_at,conversation_id,deal,name,amount,currency from sale where sent_at is not null
+            union all select 'paid:'||id,'paid',settled_at,conversation_id,deal,name,amount,currency from sale where settled_at is not null
+            union all select 'active:'||id,'active',fulfilled_at,conversation_id,deal,name,null,null from sale where fulfilled_at is not null
+            union all select 'lost:'||l.id,'lost',l.lost_at,d.conversation_id,d.id,d.name,null,null
+              from opportunity_losses l join deal d on (d.workspace_id,d.id)=(l.workspace_id,l.opportunity_id)
+            union all select 'reopened:'||l.id,'reopened',l.reopened_at,d.conversation_id,d.id,d.name,null,null
+              from opportunity_losses l join deal d on (d.workspace_id,d.id)=(l.workspace_id,l.opportunity_id)
+              where l.reopened_at is not null
+           ) events order by at desc,id limit 200`,
+          [conversations],
+        )
+      ).rows;
+      await auditView(tx, workspace, actor, id);
+      return {
+        contact,
+        history,
+        ...(await dealsIn(tx, conversations, member.role === 'agent' ? actor : null)),
+      };
+    },
+    'contact.read',
+  );
+}
+export type ContactRecord = Awaited<ReturnType<typeof readContact>>;
+
+const term = z.string().trim().min(1).max(60);
+const terms = term
+  .array()
+  .max(20)
+  .transform((values) => [...new Set(values)]);
+const optional = (schema: z.ZodString) =>
+  z.preprocess((value) => (value === '' ? null : value), schema.nullable());
+
+export const contactChange = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('profile'),
+    revision: z.iso.datetime({ precision: 6 }),
+    name: z.string().trim().min(1).max(200),
+    profession: optional(z.string().trim().min(1).max(140)),
+    country: optional(z.string().regex(/^[A-Z]{2}$/)),
+    language: optional(z.string().regex(/^[a-z]{2,3}$/)),
+    interests: terms,
+    labels: terms,
+  }),
+  z.object({
+    action: z.literal('add-phone'),
+    value: z
+      .string()
+      .trim()
+      .regex(/^\+?[\d\s().-]{5,30}$/)
+      .transform((value) => (value.startsWith('+') ? '+' : '') + value.replace(/\D/g, ''))
+      .refine((value) => /^\+?\d{5,15}$/.test(value)),
+  }),
+  z.object({
+    action: z.literal('add-email'),
+    value: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+  }),
+  z.object({ action: z.literal('remove-identity'), id: uuid }),
+]);
+
+export function changeContact(
+  actor: string,
+  workspace: string,
+  id: string,
+  change: z.infer<typeof contactChange>,
+) {
+  uuid.parse(workspace);
+  uuid.parse(id);
+  return scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      await readable(tx, workspace, actor);
+      const held = await tx.query(`select id from contacts p where id=$1 and ${reach} for update`, [id]);
+      if (!held.rows.length) throw new ClientError(404, 'missing', { subject: id });
+      if (change.action === 'profile') {
+        const saved = await tx.query(
+          `update contacts set name=$2,profession=$3,country=$4,language=$5,interests=$6,labels=$7,updated_at=clock_timestamp()
+           where id=$1 and updated_at=$8::timestamptz returning id`,
+          [
+            id,
+            change.name,
+            change.profession,
+            change.country,
+            change.language,
+            change.interests,
+            change.labels,
+            change.revision,
+          ],
+        );
+        if (!saved.rows.length) throw new ClientError(409, 'contactChanged');
+      } else if (change.action === 'remove-identity') {
+        const removed = await tx.query(
+          'delete from contact_identities where id=$1 and contact_id=$2 and verified_at is null returning id',
+          [change.id, id],
+        );
+        if (!removed.rows.length) throw new ClientError(409, 'verifiedIdentity');
+      } else {
+        const { rows } = await tx.query<{ total: number }>(
+          'select count(*)::int total from contact_identities where contact_id=$1',
+          [id],
+        );
+        if (rows[0].total >= 20) throw new ClientError(409, 'identityLimit');
+        await tx.query(
+          `insert into contact_identities (workspace_id,id,contact_id,kind,value) values ($1,$2,$3,$4,$5)
+           on conflict (workspace_id,contact_id,kind,value) do nothing`,
+          [
+            workspace,
+            crypto.randomUUID(),
+            id,
+            change.action === 'add-phone' ? 'phone' : 'email',
+            change.value,
+          ],
+        );
+      }
+      await audit(tx, workspace, actor, `contact.${change.action}`, id);
+      return contactIn(tx, id);
+    },
+    'contact.change',
+  );
+}
+
+export const contactFilters = z
+  .object({ q: z.string().trim().max(140).optional(), cursor: cursor.optional() })
+  .strict();
+export type ContactRow = {
+  id: string;
+  name: string;
+  phone: string | null;
+  labels: string[];
+  channels: string[];
+  at: string;
+};
+const contactPage = 50;
+
+export function listContacts(actor: string, workspace: string, filters: z.infer<typeof contactFilters>) {
+  uuid.parse(workspace);
+  return scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      await readable(tx, workspace, actor);
+      const { pattern, digits } = searchPatterns(filters.q);
+      const { rows } = await tx.query<ContactRow>(
+        `with mine as (select c.contact_id id,max(coalesce(c.last_message_at,c.created_at)) at,
+            array_agg(distinct c.channel order by c.channel) channels
+          from conversations c where ${inScope('c')} group by c.contact_id)
+         select p.id,p.name,p.labels,mine.channels,
+          (select value from contact_identities i where i.contact_id=p.id and i.kind='phone'
+            order by i.created_at,i.id limit 1) phone,
+          to_char(mine.at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at
+         from mine join contacts p on p.id=mine.id
+         where ($1::text is null or p.name ilike $1 or exists (select 1 from contact_identities i where i.contact_id=p.id
+            and ((i.kind='email' and i.verified_at is not null and i.value ilike $1)
+              or (i.kind='phone' and regexp_replace(i.value,'\\D','','g') like $2))))
+          and ($3::timestamptz is null or (mine.at,p.id)<($3::timestamptz,$4::uuid))
+         order by mine.at desc,p.id desc limit ${contactPage + 1}`,
+        [pattern, digits, filters.cursor?.[0] ?? null, filters.cursor?.[1] ?? null],
+      );
+      const page = rows.slice(0, contactPage);
+      const last = page.at(-1);
+      return { rows: page, next: rows.length > contactPage && last ? encodeCursor(last.at, last.id) : null };
+    },
+    'contact.list',
+  );
+}
