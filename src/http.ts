@@ -5,6 +5,8 @@ export class ClientError extends Error {
   constructor(
     public status: number,
     public code: string,
+    /** `subject` names a record the caller may not reach, which puts the refusal in the audit log. */
+    public detail: { subject?: string; retryAfter?: number } = {},
   ) {
     super(code);
   }
@@ -21,10 +23,11 @@ export async function jsonRoute(fn: () => Promise<unknown>) {
         { error: error.code },
         {
           status: error.status,
-          headers:
-            error.status === 413
-              ? { connection: 'close', 'cache-control': 'no-store' }
-              : { 'cache-control': 'no-store' },
+          headers: {
+            'cache-control': 'no-store',
+            ...(error.status === 413 && { connection: 'close' }),
+            ...(error.detail.retryAfter && { 'retry-after': String(error.detail.retryAfter) }),
+          },
         },
       );
     if (error instanceof ZodError || error instanceof SyntaxError)

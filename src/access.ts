@@ -36,7 +36,7 @@ export async function requireConversation(tx: Transaction, id: string) {
   const query = await tx.query(`select id from conversations c where id=$1 and ${inScope('c')} for update`, [
     id,
   ]);
-  if (!query.rows.length) throw new ClientError(404, 'missing');
+  if (!query.rows.length) throw new ClientError(404, 'missing', { subject: id });
 }
 
 export async function audit(

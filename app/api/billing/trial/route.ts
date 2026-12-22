@@ -11,10 +11,15 @@ async function handle(request: Request, write: boolean) {
   const actor = await requireUser(request);
   const workspace = uuid.parse(request.headers.get('x-workspace'));
   const action = write ? billingAction.parse(JSON.parse(await rawBody(request))) : null;
-  return scoped(actor.id, workspace, async (tx) => {
-    if ((await membership(tx, workspace, actor.id)).role !== 'owner') throw new ClientError(403, 'denied');
-    return action ? updateBilling(tx, workspace, actor.id, action) : readBilling(tx, workspace);
-  });
+  return scoped(
+    actor.id,
+    workspace,
+    async (tx) => {
+      if ((await membership(tx, workspace, actor.id)).role !== 'owner') throw new ClientError(403, 'denied');
+      return action ? updateBilling(tx, workspace, actor.id, action) : readBilling(tx, workspace);
+    },
+    action ? 'billing.change' : 'billing.view',
+  );
 }
 
 export function GET(request: Request) {

@@ -2,21 +2,29 @@ import { defineConfig } from '@playwright/test';
 
 const postgres = !!process.env.CRM_TEST_DATABASE_URL;
 const mail = process.env.CRM_TEST_AUTH_MAIL_DIR;
+const production = process.env.CRM_TEST_PRODUCTION === '1';
 // Separate ports and build folders let the three suites run at the same time.
-const [port, distDir] = mail
-  ? [3102, '.next-fixture-auth']
-  : postgres
-    ? [3103, '.next-fixture-postgres']
-    : [3101, '.next-fixture'];
+const [port, distDir] = production
+  ? [3104, '.next-production']
+  : mail
+    ? [3102, '.next-fixture-auth']
+    : postgres
+      ? [3103, '.next-fixture-postgres']
+      : [3101, '.next-fixture'];
 const origin = `http://127.0.0.1:${port}`;
 process.env.CRM_TEST_ORIGIN = origin;
 
 export default defineConfig({
   testDir: 'tests',
-  testMatch: mail ? '**/auth-verified.spec.ts' : undefined,
-  testIgnore: mail
-    ? []
-    : ['**/auth-verified.spec.ts', postgres ? '**/storage.spec.ts' : '**/postgres.spec.ts'],
+  testMatch: production ? '**/production.spec.ts' : mail ? '**/auth-verified.spec.ts' : undefined,
+  testIgnore:
+    production || mail
+      ? []
+      : [
+          '**/production.spec.ts',
+          '**/auth-verified.spec.ts',
+          postgres ? '**/storage.spec.ts' : '**/postgres.spec.ts',
+        ],
   workers: 1,
   use: { baseURL: origin },
   // In-process specs open their own database, so they can run beside a server suite.
@@ -24,17 +32,34 @@ export default defineConfig({
     process.env.CRM_TEST_SERVER === 'none'
       ? undefined
       : {
-          command: `npx next dev --hostname 127.0.0.1 --port ${port}`,
+          command: `npx next ${production ? 'start' : 'dev'} --hostname 127.0.0.1 --port ${port}`,
           url: `${origin}/api/health`,
           timeout: 90_000,
-          env: {
-            APP_ORIGIN: origin,
-            CRM_DIST_DIR: distDir,
-            STARTUP_DB: 'memory://',
-            AUTH_SECRET: 'local-test-only-fixed-random-looking-31ef8a8b',
-            CRM_DATABASE_URL: process.env.CRM_TEST_DATABASE_URL ?? '',
-            CRM_AUTH_DATABASE_URL: process.env.CRM_TEST_AUTH_DATABASE_URL ?? '',
-            CRM_LOCAL_AUTH_MAIL_DIR: mail ?? '',
-          },
+          env: production
+            ? {
+                APP_ORIGIN: 'https://crm.example.test',
+                CRM_DIST_DIR: distDir,
+                CRM_SIGNUP: 'open',
+                AUTH_SECRET: 'local-test-only-fixed-random-looking-31ef8a8b',
+                CRM_CREDENTIAL_KEYS: `1:${Buffer.alloc(32, 7).toString('base64')}`,
+                CRM_DATABASE_URL: process.env.CRM_TEST_DATABASE_URL ?? '',
+                CRM_AUTH_DATABASE_URL: process.env.CRM_TEST_AUTH_DATABASE_URL ?? '',
+                CRM_SMTP_URL: 'smtp://127.0.0.1:3105',
+                CRM_MAIL_FROM: 'Conversation Sales <no-reply@example.test>',
+                CRM_S3_ENDPOINT: 'http://127.0.0.1:9000',
+                CRM_S3_BUCKET: 'crm-files',
+                CRM_S3_ACCESS_KEY: 'unused',
+                CRM_S3_SECRET_KEY: 'unused',
+                CRM_TRUSTED_PROXIES: '172.18.0.0/16',
+              }
+            : {
+                APP_ORIGIN: origin,
+                CRM_DIST_DIR: distDir,
+                STARTUP_DB: 'memory://',
+                AUTH_SECRET: 'local-test-only-fixed-random-looking-31ef8a8b',
+                CRM_DATABASE_URL: process.env.CRM_TEST_DATABASE_URL ?? '',
+                CRM_AUTH_DATABASE_URL: process.env.CRM_TEST_AUTH_DATABASE_URL ?? '',
+                CRM_LOCAL_AUTH_MAIL_DIR: mail ?? '',
+              },
         },
 });

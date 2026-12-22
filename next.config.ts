@@ -1,7 +1,19 @@
 import type { NextConfig } from 'next';
 
+const headers = [
+  { key: 'x-content-type-options', value: 'nosniff' },
+  { key: 'x-frame-options', value: 'DENY' },
+  { key: 'referrer-policy', value: 'same-origin' },
+  { key: 'permissions-policy', value: 'camera=(), geolocation=(), microphone=(), payment=()' },
+  { key: 'cross-origin-opener-policy', value: 'same-origin' },
+];
+if (process.env.NODE_ENV === 'production')
+  headers.push({ key: 'strict-transport-security', value: 'max-age=31536000; includeSubDomains' });
+
 export default {
   distDir: process.env.CRM_DIST_DIR ?? (process.env.STARTUP_DB === 'memory://' ? '.next-fixture' : '.next'),
-  serverExternalPackages: ['@electric-sql/pglite', 'pg'],
+  serverExternalPackages: ['@electric-sql/pglite', 'pg', 'nodemailer'],
   devIndicators: false,
+  poweredByHeader: false,
+  headers: async () => [{ source: '/:path*', headers }],
 } satisfies NextConfig;

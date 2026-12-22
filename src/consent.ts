@@ -47,30 +47,35 @@ export function conversationConsent(
   conversation: string,
   update?: RecordInput,
 ) {
-  return scoped(actor, workspace, async (tx) => {
-    const member = await membership(tx, workspace, actor);
-    if (member.role === 'finance') throw new ClientError(403, 'denied');
-    await requireConversation(tx, conversation);
-    if (update) {
-      const result = await tx.query<{ id: string }>(
-        `with stamp as (select clock_timestamp() as at)
+  return scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      const member = await membership(tx, workspace, actor);
+      if (member.role === 'finance') throw new ClientError(403, 'denied');
+      await requireConversation(tx, conversation);
+      if (update) {
+        const result = await tx.query<{ id: string }>(
+          `with stamp as (select clock_timestamp() as at)
           insert into conversation_consent_events (workspace_id,conversation_id,id,purpose,status,source,verified_at,recorded_by,recorded_at)
           select $1,$2,$3,$4,$5,$6,coalesce($7::timestamptz,at),$8,at from stamp
           where coalesce($7::timestamptz,at)<=at returning id`,
-        [
-          workspace,
-          conversation,
-          crypto.randomUUID(),
-          update.purpose,
-          update.status,
-          update.source,
-          update.verifiedAt ?? null,
-          actor,
-        ],
-      );
-      if (!result.rows.length) throw new ClientError(400, 'invalid');
-      await audit(tx, workspace, actor, `consent.${update.purpose}.${update.status}`, conversation);
-    }
-    return readConsent(tx, workspace, conversation);
-  });
+          [
+            workspace,
+            conversation,
+            crypto.randomUUID(),
+            update.purpose,
+            update.status,
+            update.source,
+            update.verifiedAt ?? null,
+            actor,
+          ],
+        );
+        if (!result.rows.length) throw new ClientError(400, 'invalid');
+        await audit(tx, workspace, actor, `consent.${update.purpose}.${update.status}`, conversation);
+      }
+      return readConsent(tx, workspace, conversation);
+    },
+    update ? 'consent.record' : 'consent.view',
+  );
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { inScope, membership } from './access';
+import { audit, inScope, membership } from './access';
 import { scoped } from './db';
 import { ClientError, uuid } from './http';
 
@@ -67,13 +67,16 @@ export type Overview = {
 
 export async function overview(actor: string, workspace: string, query: z.infer<typeof filters>) {
   uuid.parse(workspace);
-  return scoped(actor, workspace, async (tx) => {
-    const active = await membership(tx, workspace, actor);
-    if (active.role !== 'owner' && active.role !== 'manager') throw new ClientError(403, 'denied');
+  return scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      const active = await membership(tx, workspace, actor);
+      if (active.role !== 'owner' && active.role !== 'manager') throw new ClientError(403, 'denied');
 
-    // shortcut: outgoing messages with a workspace member and request id are the local manual reply path. Use verified sender provenance before reporting provider-originated replies.
-    const { rows } = await tx.query<{ report: Overview }>(
-      `with calendar as (
+      // shortcut: outgoing messages with a workspace member and request id are the local manual reply path. Use verified sender provenance before reporting provider-originated replies.
+      const { rows } = await tx.query<{ report: Overview }>(
+        `with calendar as (
         select coalesce($3::date,(now() at time zone $2)::date - 6) as first_day,
           coalesce($4::date,(now() at time zone $2)::date) as last_day
       ), bounds as (
@@ -177,15 +180,19 @@ export async function overview(actor: string, workspace: string, query: z.infer<
         'staffReplies',coalesce((select json_agg(staff_replies order by "staffName","staffId") from staff_replies),'[]'),
         'attribution',null,'roas',null,'quality',null,'satisfaction',null
       ) as report from bounds b`,
-      [
-        workspace,
-        active.time_zone,
-        query.from ?? null,
-        query.through ?? null,
-        query.grain,
-        query.channel ?? null,
-      ],
-    );
-    return rows[0].report;
-  });
+        [
+          workspace,
+          active.time_zone,
+          query.from ?? null,
+          query.through ?? null,
+          query.grain,
+          query.channel ?? null,
+        ],
+      );
+      const { report } = rows[0];
+      await audit(tx, workspace, actor, 'report.viewed', `${report.from}/${report.through}`);
+      return report;
+    },
+    'report.view',
+  );
 }

@@ -9,7 +9,7 @@ test('S1.05 and S1.06 · PostgreSQL rejects cross-workspace ownership and clears
   const identityUrl = process.env.CRM_TEST_AUTH_DATABASE_URL!;
   expect(await (await request.get('/api/health')).json()).toEqual({
     status: 'ready',
-    mode: 'postgres-fixture',
+    mode: 'postgres',
   });
   await expect(openPostgres(identityUrl, runtimeUrl)).rejects.toThrow('restricted');
   const runtime = poolFor(runtimeUrl, 1);

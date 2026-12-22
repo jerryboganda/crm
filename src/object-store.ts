@@ -1,6 +1,7 @@
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { storageUrl } from './config';
 
 type Store = {
   put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
@@ -15,16 +16,15 @@ function configuredStore(): Store {
   if (endpoint || bucket || accessKeyId || secretAccessKey) {
     if (
       !endpoint ||
-      !/^http:\/\/127\.0\.0\.1:\d+$/.test(endpoint) ||
       !bucket ||
       !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket) ||
       !accessKeyId ||
       !secretAccessKey
     ) {
-      throw new Error('Private attachment storage requires a complete loopback S3 configuration');
+      throw new Error('Private attachment storage requires a complete S3 configuration');
     }
     const client = new S3Client({
-      endpoint,
+      endpoint: storageUrl(endpoint),
       region: 'us-east-1',
       credentials: { accessKeyId, secretAccessKey },
       forcePathStyle: true,

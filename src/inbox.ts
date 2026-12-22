@@ -138,13 +138,16 @@ export async function countQueues(tx: Transaction, member: Membership, actor: st
 
 export function listInbox(actor: string, workspace: string, filters: z.infer<typeof listFilters>) {
   uuid.parse(workspace);
-  return scoped(actor, workspace, async (tx) => {
-    const member = await membership(tx, workspace, actor);
-    if (member.role === 'finance') throw new ClientError(403, 'denied');
-    const { cursor: after, queue = 'all', ...rest } = filters;
-    const [compare, direction] = queue === 'all' ? ['<', 'desc'] : ['>', 'asc'];
-    const { rows } = await tx.query<InboxRow>(
-      `with ${filterValues}, page as (
+  return scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      const member = await membership(tx, workspace, actor);
+      if (member.role === 'finance') throw new ClientError(403, 'denied');
+      const { cursor: after, queue = 'all', ...rest } = filters;
+      const [compare, direction] = queue === 'all' ? ['<', 'desc'] : ['>', 'asc'];
+      const { rows } = await tx.query<InboxRow>(
+        `with ${filterValues}, page as (
         select s.* from (${source(queue)}) s
         where $10::timestamptz is null or (s.at,s.key)${compare}($10::timestamptz,$11::uuid)
         order by s.at ${direction},s.key ${direction} limit ${pageSize + 1}
@@ -156,16 +159,18 @@ export function listInbox(actor: string, workspace: string, filters: z.infer<typ
           and m.direction<>'note' order by m.created_at desc,m.id desc limit 1)) detail,
         to_char(at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,waiting_since "waitingSince"
       from page order by page.at ${direction},key ${direction}`,
-      [...values(member, actor, rest), after?.[0] ?? null, after?.[1] ?? null],
-    );
-    const page = rows.slice(0, pageSize);
-    const last = page.at(-1);
-    return {
-      rows: page,
-      next:
-        rows.length > pageSize && last
-          ? Buffer.from(JSON.stringify([last.at, last.key])).toString('base64url')
-          : null,
-    };
-  });
+        [...values(member, actor, rest), after?.[0] ?? null, after?.[1] ?? null],
+      );
+      const page = rows.slice(0, pageSize);
+      const last = page.at(-1);
+      return {
+        rows: page,
+        next:
+          rows.length > pageSize && last
+            ? Buffer.from(JSON.stringify([last.at, last.key])).toString('base64url')
+            : null,
+      };
+    },
+    'inbox.list',
+  );
 }

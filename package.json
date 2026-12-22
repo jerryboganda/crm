@@ -12,6 +12,7 @@
     "build": "next build",
     "test": "node scripts/requirements.mjs check && playwright test",
     "test:postgres": "node scripts/test-postgres.mjs",
+    "test:production": "node scripts/test-production.mjs",
     "test:verified-auth": "node scripts/test-verified-auth.mjs",
     "db:migrate": "node scripts/migrate-postgres.mjs",
     "worker:reminders": "node scripts/staff-reminders.mjs",
@@ -29,6 +30,7 @@
     "csv-parse": "7.0.3",
     "drizzle-orm": "0.45.4",
     "next": "16.5.3",
+    "nodemailer": "11.1.0",
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -37,6 +39,7 @@
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
+    "@types/nodemailer": "8.0.2",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",

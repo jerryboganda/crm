@@ -49,7 +49,15 @@ const lossReasons = {
 const timeZones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
 const weekdays = [1, 2, 3, 4, 5, 6, 7];
 
-export default function Workspace({ emailRecovery }: { emailRecovery: boolean }) {
+export default function Workspace({
+  emailRecovery,
+  signupOpen,
+  demo,
+}: {
+  emailRecovery: boolean;
+  signupOpen: boolean;
+  demo: boolean;
+}) {
   const [locale, setLocale] = useState<Locale>('en');
   const [snapshot, setSnapshot] = useState<Snapshot | null>();
   const [view, setView] = useState<View>('today');
@@ -219,6 +227,7 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
     if (!response.ok && result.code === 'EMAIL_NOT_VERIFIED') throw new Error('verifyEmailNotice');
     if (!response.ok && path === '/api/auth/reset-password' && result.code === 'INVALID_TOKEN')
       throw new Error('invalidResetLink');
+    if (response.status === 429) throw new Error('tooMany');
     if (!response.ok) throw new Error(path.startsWith('/api/auth/') ? 'signInError' : result.error);
     return result;
   }
@@ -448,7 +457,9 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                 />
               </label>
             )}
-            {signup && !requestingReset && !resetToken && <p className="muted small">{t.synthetic}</p>}
+            {demo && signup && !requestingReset && !resetToken && (
+              <p className="muted small">{t.synthetic}</p>
+            )}
             <button className="primary" disabled={busy}>
               {resetToken
                 ? t.saveNewPassword
@@ -458,20 +469,22 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
                     ? t.signUp
                     : t.signIn}
             </button>
-            <button
-              className="quiet"
-              disabled={busy}
-              type="button"
-              onClick={() => {
-                if (requestingReset || resetToken) {
-                  setRequestingReset(false);
-                  setResetToken(undefined);
-                  setSignup(false);
-                } else setSignup(!signup);
-              }}
-            >
-              {requestingReset || resetToken || signup ? t.signIn : t.signUp}
-            </button>
+            {(signupOpen || requestingReset || resetToken) && (
+              <button
+                className="quiet"
+                disabled={busy}
+                type="button"
+                onClick={() => {
+                  if (requestingReset || resetToken) {
+                    setRequestingReset(false);
+                    setResetToken(undefined);
+                    setSignup(false);
+                  } else setSignup(!signup);
+                }}
+              >
+                {requestingReset || resetToken || signup ? t.signIn : t.signUp}
+              </button>
+            )}
             {emailRecovery && !signup && !requestingReset && !resetToken && (
               <button
                 className="quiet"
@@ -789,7 +802,7 @@ export default function Workspace({ emailRecovery }: { emailRecovery: boolean })
               <p className="muted">{t.sandbox}</p>
             </div>
             <div className="row">
-              {order.status === 'awaiting' && ['owner', 'manager'].includes(active.role) && (
+              {demo && order.status === 'awaiting' && ['owner', 'manager'].includes(active.role) && (
                 <button
                   className="primary"
                   disabled={busy}

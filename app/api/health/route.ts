@@ -3,7 +3,7 @@ import { database } from '../../../src/db';
 export const dynamic = 'force-dynamic';
 export async function GET() {
   const connection = await database();
-  if (connection.mode === 'postgres-fixture') {
+  if (connection.mode === 'postgres') {
     await connection.identityDb.query('select 1');
     await connection.db.query('select 1');
   } else {

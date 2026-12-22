@@ -1,9 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { migrate } from '../src/migrations.ts';
-import { localPostgresUrl, pgTransaction, poolFor } from '../src/postgres.ts';
+import { postgresUrl, pgTransaction, poolFor } from '../src/postgres.ts';
 
 export async function migratePostgres(connection) {
-  const pool = poolFor(localPostgresUrl(connection).href, 1);
+  const pool = poolFor(postgresUrl(connection).href, 1);
   try {
     await pgTransaction(pool, async (tx) => {
       await tx.query('select pg_advisory_xact_lock(517352981)');

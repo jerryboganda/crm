@@ -14,7 +14,7 @@ export async function person(name: string): Promise<User> {
   const email = `${name.toLowerCase().replaceAll(' ', '-')}-${id}@example.test`;
   const connection = await database();
   const sql = `insert into "user" (id,name,email,"createdAt","updatedAt") values ($1,$2,$3,now(),now())`;
-  if (connection.mode === 'postgres-fixture') await connection.identityDb.query(sql, [id, name, email]);
+  if (connection.mode === 'postgres') await connection.identityDb.query(sql, [id, name, email]);
   else await connection.db.query(sql, [id, name, email]);
   return { id, name, email, mfaVerified: true, mfaEnrolled: true };
 }

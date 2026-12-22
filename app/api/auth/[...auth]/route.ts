@@ -1,7 +1,5 @@
-import { auth } from '../../../../src/auth';
+import { handleAuth } from '../../../../src/auth';
 
 export const dynamic = 'force-dynamic';
-export async function GET(request: Request) {
-  return (await auth()).handler(request);
-}
-export const POST = GET;
+export const GET = handleAuth;
+export const POST = handleAuth;

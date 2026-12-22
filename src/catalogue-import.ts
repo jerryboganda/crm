@@ -129,73 +129,85 @@ export async function importCatalogue(
   request: z.infer<typeof catalogueImportAction>,
 ): Promise<CataloguePreview | Committed> {
   const tenant = uuid.parse(workspace).toLowerCase();
-  return scoped(actor, tenant, async (tx) => {
-    const { role, currency } = await membership(tx, tenant, actor);
-    if (role !== 'owner') throw new ClientError(403, 'denied');
-    if (Buffer.byteLength(request.csv, 'utf8') > 24_576) throw new ClientError(413, 'tooLarge');
-    const parsed = catalogueRows(request.csv, request.mapping, currency);
-    if (parsed.issues.length || !parsed.mapping) {
-      return {
-        status: 'invalid',
-        columns: parsed.columns,
-        mapping: parsed.mapping,
-        issues: parsed.issues,
-        currency,
-      };
-    }
-
-    const commit = request.action === 'commit';
-    const { rows: existing } = await tx.query<Existing>(
-      `select id,sku,name,amount,currency,active from products where workspace_id=$1 and sku=any($2::text[])
-        order by sku ${commit ? 'for update' : ''}`,
-      [tenant, parsed.rows.map(({ sku }) => sku)],
-    );
-    const bySku = new Map(existing.map((product) => [product.sku, product]));
-    const issues: CatalogueIssue[] = [];
-    const rows = parsed.rows.map((row, index): Change => {
-      const old = bySku.get(row.sku);
-      if (old && old.currency !== currency) issues.push({ record: index + 2, code: 'currency' });
-      return {
-        ...row,
-        change: !old ? 'add' : old.name === row.name && old.amount === row.amount ? 'unchanged' : 'update',
-      };
-    });
-    if (issues.length) {
-      return { status: 'invalid', columns: parsed.columns, mapping: parsed.mapping, issues, currency };
-    }
-    const revision = createHash('sha256')
-      .update(
-        JSON.stringify([
-          tenant,
-          actor,
+  return scoped(
+    actor,
+    tenant,
+    async (tx) => {
+      const { role, currency } = await membership(tx, tenant, actor);
+      if (role !== 'owner') throw new ClientError(403, 'denied');
+      if (Buffer.byteLength(request.csv, 'utf8') > 24_576) throw new ClientError(413, 'tooLarge');
+      const parsed = catalogueRows(request.csv, request.mapping, currency);
+      if (parsed.issues.length || !parsed.mapping) {
+        return {
+          status: 'invalid',
+          columns: parsed.columns,
+          mapping: parsed.mapping,
+          issues: parsed.issues,
           currency,
-          request.csv,
-          fields.map((key) => parsed.mapping[key]),
-          existing,
-        ]),
-      )
-      .digest('hex');
-    if (!commit)
-      return { status: 'ready', columns: parsed.columns, mapping: parsed.mapping, rows, currency, revision };
+        };
+      }
 
-    const changes = rows.filter(({ change }) => change !== 'unchanged');
-    if (changes.length && request.revision !== revision) throw new ClientError(409, 'catalogueChanged');
-    for (const row of changes.sort((left, right) => left.sku.localeCompare(right.sku))) {
-      const result =
-        row.change === 'add'
-          ? await tx.query(
-              `insert into products (workspace_id,id,sku,name,amount,currency)
+      const commit = request.action === 'commit';
+      const { rows: existing } = await tx.query<Existing>(
+        `select id,sku,name,amount,currency,active from products where workspace_id=$1 and sku=any($2::text[])
+        order by sku ${commit ? 'for update' : ''}`,
+        [tenant, parsed.rows.map(({ sku }) => sku)],
+      );
+      const bySku = new Map(existing.map((product) => [product.sku, product]));
+      const issues: CatalogueIssue[] = [];
+      const rows = parsed.rows.map((row, index): Change => {
+        const old = bySku.get(row.sku);
+        if (old && old.currency !== currency) issues.push({ record: index + 2, code: 'currency' });
+        return {
+          ...row,
+          change: !old ? 'add' : old.name === row.name && old.amount === row.amount ? 'unchanged' : 'update',
+        };
+      });
+      if (issues.length) {
+        return { status: 'invalid', columns: parsed.columns, mapping: parsed.mapping, issues, currency };
+      }
+      const revision = createHash('sha256')
+        .update(
+          JSON.stringify([
+            tenant,
+            actor,
+            currency,
+            request.csv,
+            fields.map((key) => parsed.mapping[key]),
+            existing,
+          ]),
+        )
+        .digest('hex');
+      if (!commit)
+        return {
+          status: 'ready',
+          columns: parsed.columns,
+          mapping: parsed.mapping,
+          rows,
+          currency,
+          revision,
+        };
+
+      const changes = rows.filter(({ change }) => change !== 'unchanged');
+      if (changes.length && request.revision !== revision) throw new ClientError(409, 'catalogueChanged');
+      for (const row of changes.sort((left, right) => left.sku.localeCompare(right.sku))) {
+        const result =
+          row.change === 'add'
+            ? await tx.query(
+                `insert into products (workspace_id,id,sku,name,amount,currency)
             values ($1,$2,$3,$4,$5,$6) on conflict (workspace_id,sku) do nothing returning id`,
-              [tenant, randomUUID(), row.sku, row.name, row.amount, currency],
-            )
-          : await tx.query(
-              `update products set name=$3,amount=$4,updated_at=now()
+                [tenant, randomUUID(), row.sku, row.name, row.amount, currency],
+              )
+            : await tx.query(
+                `update products set name=$3,amount=$4,updated_at=now()
             where workspace_id=$1 and sku=$2 and currency=$5 returning id`,
-              [tenant, row.sku, row.name, row.amount, currency],
-            );
-      if (!result.rows.length) throw new ClientError(409, 'catalogueChanged');
-    }
-    if (changes.length) await audit(tx, tenant, actor, 'catalogue.csv_import', revision);
-    return { status: 'committed', changed: changes.length };
-  });
+                [tenant, row.sku, row.name, row.amount, currency],
+              );
+        if (!result.rows.length) throw new ClientError(409, 'catalogueChanged');
+      }
+      if (changes.length) await audit(tx, tenant, actor, 'catalogue.csv_import', revision);
+      return { status: 'committed', changed: changes.length };
+    },
+    'catalogue.import',
+  );
 }

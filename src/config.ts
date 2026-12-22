@@ -1,0 +1,78 @@
+import { BlockList, isIP } from 'node:net';
+import { postgresUrl } from './postgres';
+import { parseVaultKeys } from './vault-keys';
+
+type Env = Record<string, string | undefined>;
+
+export const isProduction = () => process.env.NODE_ENV === 'production';
+
+/** Accounts need a verified email and an authenticator wherever the app can send mail. */
+export const verifiesAccounts = () => isProduction() || !!process.env.CRM_LOCAL_AUTH_MAIL_DIR;
+
+export const signupOpen = () => !isProduction() || process.env.CRM_SIGNUP === 'open';
+
+export function mailUrl(value: string) {
+  const url = new URL(value);
+  if (!['smtp:', 'smtps:'].includes(url.protocol) || !url.hostname || url.search || url.hash)
+    throw new Error('CRM_SMTP_URL must be an smtp: or smtps: address without options');
+  return url;
+}
+
+export function storageUrl(value: string) {
+  const url = new URL(value);
+  // A single-label host is a container on the private network, where the store has no certificate.
+  const internal = url.hostname === '127.0.0.1' || /^[a-z][a-z0-9-]*$/.test(url.hostname);
+  if (
+    url.href !== `${url.origin}/` ||
+    !(url.protocol === 'https:' || (url.protocol === 'http:' && internal && url.port))
+  )
+    throw new Error('CRM_S3_ENDPOINT must be a bare https origin or a private container address');
+  return url.origin;
+}
+
+export function proxyList(value = '') {
+  const list = new BlockList();
+  for (const entry of value.split(',').map((part) => part.trim())) {
+    if (!entry) continue;
+    const [address, prefix, extra] = entry.split('/');
+    const version = isIP(address);
+    const bits = prefix === undefined ? (version === 6 ? 128 : 32) : Number(prefix);
+    if (
+      !version ||
+      extra !== undefined ||
+      !Number.isInteger(bits) ||
+      bits < 8 ||
+      bits > (version === 6 ? 128 : 32)
+    )
+      throw new Error('CRM_TRUSTED_PROXIES must list addresses or CIDR ranges of /8 or narrower');
+    list.addSubnet(address, bits, version === 6 ? 'ipv6' : 'ipv4');
+  }
+  return list;
+}
+
+/** Reports every problem at once, by name only, so a failed start never prints a secret. */
+export function productionProblems(env: Env) {
+  const problems: string[] = [];
+  const check = (name: string, valid: (value: string) => unknown) => {
+    try {
+      if (env[name] && valid(env[name]) !== false) return;
+    } catch {}
+    problems.push(name);
+  };
+  check('APP_ORIGIN', (value) => {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.origin === value;
+  });
+  check('AUTH_SECRET', (value) => value.length >= 32);
+  check('CRM_DATABASE_URL', postgresUrl);
+  check('CRM_AUTH_DATABASE_URL', (value) => postgresUrl(value) && value !== env.CRM_DATABASE_URL);
+  check('CRM_CREDENTIAL_KEYS', parseVaultKeys);
+  check('CRM_SMTP_URL', mailUrl);
+  check('CRM_MAIL_FROM', (value) => /^[^\r\n]*[^\s@<>]+@[^\s@<>]+>?$/.test(value));
+  check('CRM_S3_ENDPOINT', storageUrl);
+  for (const name of ['CRM_S3_BUCKET', 'CRM_S3_ACCESS_KEY', 'CRM_S3_SECRET_KEY']) check(name, Boolean);
+  check('CRM_TRUSTED_PROXIES', proxyList);
+  for (const name of ['CRM_LOCAL_AUTH_MAIL_DIR', 'STARTUP_DB'])
+    if (env[name]) problems.push(`${name} (remove)`);
+  return problems;
+}

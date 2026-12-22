@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { audit, membership, requireConversation } from './access';
 import { database, scoped, type Transaction } from './db';
 import { ClientError, uuid } from './http';
+import { limit } from './limits';
 import { objectStore } from './object-store';
 
 const maximum = 4 * 1024 * 1024;
@@ -77,16 +78,21 @@ async function uploadBytes(request: Request) {
 export async function listAttachments(actor: string, workspace: string, conversation: string) {
   uuid.parse(workspace);
   uuid.parse(conversation);
-  return scoped(actor, workspace, async (tx) => {
-    await access(tx, actor, workspace, conversation);
-    return (
-      await tx.query<Attachment>(
-        `select ${fields} from attachments where workspace_id=$1
+  return scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      await access(tx, actor, workspace, conversation);
+      return (
+        await tx.query<Attachment>(
+          `select ${fields} from attachments where workspace_id=$1
       and conversation_id=$2 and ready_at is not null order by created_at desc,id desc limit 100`,
-        [workspace, conversation],
-      )
-    ).rows;
-  });
+          [workspace, conversation],
+        )
+      ).rows;
+    },
+    'attachment.list',
+  );
 }
 
 export async function uploadAttachment(
@@ -97,7 +103,8 @@ export async function uploadAttachment(
 ) {
   uuid.parse(workspace);
   uuid.parse(conversation);
-  await scoped(actor, workspace, (tx) => access(tx, actor, workspace, conversation));
+  await limit('upload', actor);
+  await scoped(actor, workspace, (tx) => access(tx, actor, workspace, conversation), 'attachment.upload');
   let name: string;
   try {
     name = decodeURIComponent(request.headers.get('x-file-name') ?? '')
@@ -138,7 +145,7 @@ async function visible(tx: Transaction, actor: string, workspace: string, id: st
     and id=$2 and ready_at is not null`,
     [workspace, id],
   );
-  if (!rows[0]) throw new ClientError(404, 'missing');
+  if (!rows[0]) throw new ClientError(404, 'missing', { subject: id });
   await requireConversation(tx, rows[0].conversation_id);
   return rows[0];
 }
@@ -153,7 +160,7 @@ async function sign(actor: string, workspace: string, id: string, expires: numbe
 export async function grantDownload(actor: string, workspace: string, id: string) {
   uuid.parse(workspace);
   uuid.parse(id);
-  await scoped(actor, workspace, (tx) => visible(tx, actor, workspace, id));
+  await scoped(actor, workspace, (tx) => visible(tx, actor, workspace, id), 'attachment.download');
   const expires = Math.floor(Date.now() / 1000) + lifetime;
   return { token: `${expires}.${await sign(actor, workspace, id, expires)}` };
 }
@@ -174,11 +181,16 @@ export async function downloadAttachment(actor: string, workspace: string, id: s
     )
   )
     throw new ClientError(403, 'downloadExpired');
-  const meta = await scoped(actor, workspace, async (tx) => {
-    const row = await visible(tx, actor, workspace, id);
-    await audit(tx, workspace, actor, 'attachment.download_authorized', id);
-    return row;
-  });
+  const meta = await scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      const row = await visible(tx, actor, workspace, id);
+      await audit(tx, workspace, actor, 'attachment.download_authorized', id);
+      return row;
+    },
+    'attachment.download',
+  );
   const bytes = await objectStore().get(`${workspace}/${id}`, meta.byte_count);
   const encoded = encodeURIComponent(meta.name).replace(
     /[!'()*]/g,

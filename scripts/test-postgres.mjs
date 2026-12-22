@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { escapeLiteral } from 'pg';
 import { migratePostgres } from './migrate-postgres.mjs';
-import { localPostgresUrl, poolFor } from '../src/postgres.ts';
+import { postgresUrl, poolFor } from '../src/postgres.ts';
 
 const adminUrl = process.env.CRM_TEST_ADMIN_URL;
 const runtimePassword = process.env.CRM_TEST_RUNTIME_PASSWORD;
@@ -13,7 +13,7 @@ if (!adminUrl || !runtimePassword || !identityPassword || runtimePassword === id
   );
   process.exit(2);
 }
-const admin = localPostgresUrl(adminUrl);
+const admin = postgresUrl(adminUrl);
 const base = new URL(admin);
 const database = `crm_acceptance_${randomBytes(8).toString('hex')}`;
 base.pathname = `/${database}`;

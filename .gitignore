@@ -1,6 +1,7 @@
 node_modules/
 .next/
 .next-fixture*/
+.next-production/
 .data/
 .pg-local/
 .data-archive-*/

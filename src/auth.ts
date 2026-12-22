@@ -1,5 +1,3 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError } from 'better-auth/api';
@@ -7,19 +5,13 @@ import { twoFactor } from 'better-auth/plugins/two-factor';
 import { drizzle } from 'drizzle-orm/pglite';
 import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
 import { pgTable, text, timestamp, boolean, integer } from 'drizzle-orm/pg-core';
+import { isProduction, signupOpen, verifiesAccounts } from './config';
 import { database, origin, scoped } from './db';
 import { ClientError } from './http';
+import { clientAddress, limit, take } from './limits';
+import { sendAccountMail } from './mail';
 
-const mailDirectory = process.env.CRM_LOCAL_AUTH_MAIL_DIR;
-
-async function writeTestMail(purpose: 'verify-email' | 'reset-password', to: string, url: string) {
-  if (!mailDirectory || !to.toLowerCase().endsWith('.test')) return;
-  await mkdir(mailDirectory, { recursive: true, mode: 0o700 });
-  await writeFile(join(mailDirectory, `${crypto.randomUUID()}.json`), JSON.stringify({ purpose, to, url }), {
-    flag: 'wx',
-    mode: 0o600,
-  });
-}
+const addressHeader = 'x-crm-client-address';
 
 const id = () => text('id').primaryKey();
 const time = (name: string) => timestamp(name, { withTimezone: true });
@@ -78,34 +70,45 @@ const schema = {
 
 async function makeAuth() {
   const connection = await database();
+  const verified = verifiesAccounts();
   const db =
-    connection.mode === 'postgres-fixture'
+    connection.mode === 'postgres'
       ? drizzlePg(connection.identityDb, { schema })
       : drizzle(connection.db, { schema });
   return betterAuth({
-    database: drizzleAdapter(db, { provider: 'pg', schema, transaction: !!mailDirectory }),
+    database: drizzleAdapter(db, { provider: 'pg', schema, transaction: verified }),
     baseURL: origin,
     secret: connection.secret,
     appName: 'Conversation Sales',
-    plugins: mailDirectory ? [twoFactor()] : [],
+    plugins: verified ? [twoFactor()] : [],
+    advanced: { ipAddress: { ipAddressHeaders: [addressHeader] } },
+    rateLimit: {
+      enabled: isProduction(),
+      customStorage: {
+        get: async () => null,
+        set: async () => {},
+        consume: (key, { max, window }) => take(`auth:${key}`.slice(0, 200), max, window),
+      },
+    },
     disabledPaths: ['/two-factor/disable', '/two-factor/get-totp-uri', '/two-factor/generate-backup-codes'],
     emailAndPassword: {
       enabled: true,
+      disableSignUp: !signupOpen(),
       minPasswordLength: 12,
-      requireEmailVerification: !!mailDirectory,
+      requireEmailVerification: verified,
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: mailDirectory
-        ? ({ user, url }) => writeTestMail('reset-password', user.email, url)
+      sendResetPassword: verified
+        ? ({ user, url }) => sendAccountMail('reset-password', user.email, url)
         : undefined,
     },
-    emailVerification: mailDirectory
+    emailVerification: verified
       ? {
           sendOnSignUp: true,
           sendOnSignIn: true,
-          sendVerificationEmail: ({ user, url }) => writeTestMail('verify-email', user.email, url),
+          sendVerificationEmail: ({ user, url }) => sendAccountMail('verify-email', user.email, url),
         }
       : undefined,
-    databaseHooks: mailDirectory
+    databaseHooks: verified
       ? {
           session: {
             create: {
@@ -122,7 +125,7 @@ async function makeAuth() {
           user: {
             create: {
               before: async ({ email }) => {
-                if (!email.toLowerCase().endsWith('.test')) {
+                if (!isProduction() && !email.toLowerCase().endsWith('.test')) {
                   throw new APIError('BAD_REQUEST', {
                     code: 'SYNTHETIC_EMAIL_REQUIRED',
                     message: 'Use a synthetic .test address in the local mail fixture.',
@@ -140,14 +143,27 @@ async function makeAuth() {
   });
 }
 let service: ReturnType<typeof makeAuth> | undefined;
-export const auth = () => (service ??= makeAuth());
+export function auth() {
+  service ??= makeAuth().catch((error) => {
+    service = undefined;
+    throw error;
+  });
+  return service;
+}
+
+export async function handleAuth(request: Request) {
+  const headers = new Headers(request.headers);
+  headers.set(addressHeader, clientAddress(request.headers));
+  return (await auth()).handler(new Request(request, { headers }));
+}
 
 export async function requireUser(request: Request) {
   const session = await (await auth()).api.getSession({ headers: request.headers });
-  if (!session || (mailDirectory && !session.user.emailVerified)) throw new ClientError(401, 'signIn');
+  if (!session || (verifiesAccounts() && !session.user.emailVerified)) throw new ClientError(401, 'signIn');
+  await limit('api', session.user.id);
   const enrolled = 'twoFactorEnabled' in session.user && session.user.twoFactorEnabled === true;
   const mfaVerified = enrolled && session.session.mfaVerified === true;
-  if (mailDirectory && !mfaVerified) {
+  if (verifiesAccounts() && !mfaVerified) {
     const privileged = await scoped(
       session.user.id,
       '',

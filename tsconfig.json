@@ -35,7 +35,9 @@
     ".next-fixture-auth/dev/types/**/*.ts",
     ".next-fixture-auth/types/**/*.ts",
     ".next-fixture-postgres/dev/types/**/*.ts",
-    ".next-fixture-postgres/types/**/*.ts"
+    ".next-fixture-postgres/types/**/*.ts",
+    ".next-production/types/**/*.ts",
+    ".next-production/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

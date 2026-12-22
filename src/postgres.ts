@@ -1,19 +1,20 @@
 import { Pool, type PoolClient } from 'pg';
 import type { Transaction } from './migrations';
 
-export function localPostgresUrl(value: string) {
+/** Only production may name another host, so a development run cannot reach a real database. */
+export function postgresUrl(value: string) {
   const url = new URL(value);
   if (
     !['postgres:', 'postgresql:'].includes(url.protocol) ||
-    url.hostname !== '127.0.0.1' ||
+    (url.hostname !== '127.0.0.1' && process.env.NODE_ENV !== 'production') ||
     !url.port ||
     !url.username ||
     !url.password ||
     !/^\/[a-z][a-z0-9_]*$/.test(url.pathname) ||
-    url.search ||
+    !['', '?sslmode=verify-full'].includes(url.search) ||
     url.hash
   ) {
-    throw new Error('PostgreSQL integration requires an explicit loopback database URL');
+    throw new Error('PostgreSQL requires a complete database URL, on loopback outside production');
   }
   return url;
 }
@@ -102,8 +103,8 @@ async function verifyLogin(pool: Pool, role: 'crm_runtime' | 'crm_identity') {
 }
 
 export async function openPostgres(dataUrl: string, identityUrl: string) {
-  const data = localPostgresUrl(dataUrl);
-  const identity = localPostgresUrl(identityUrl);
+  const data = postgresUrl(dataUrl);
+  const identity = postgresUrl(identityUrl);
   if (data.host !== identity.host || data.pathname !== identity.pathname) {
     throw new Error('Product and identity pools must use the same PostgreSQL database');
   }
@@ -119,7 +120,7 @@ export async function openPostgres(dataUrl: string, identityUrl: string) {
 }
 
 export async function openWorkspacePool(url: string) {
-  const db = poolFor(localPostgresUrl(url).href);
+  const db = poolFor(postgresUrl(url).href);
   try {
     await verifyLogin(db, 'crm_runtime');
     const { rows } = await db.query<{ valid: boolean }>(

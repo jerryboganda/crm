@@ -2,8 +2,8 @@ import { setTimeout } from 'node:timers/promises';
 import { openWorkspacePool } from '../src/postgres.ts';
 import { deliverInboxEscalations, deliverStaffReminders } from '../src/reminders.ts';
 
-if (process.env.NODE_ENV === 'production' || !process.env.CRM_DATABASE_URL) {
-  console.error('Set CRM_DATABASE_URL for the local PostgreSQL integration worker');
+if (!process.env.CRM_DATABASE_URL) {
+  console.error('Set CRM_DATABASE_URL for the worker');
   process.exit(2);
 }
 const controller = new AbortController();
@@ -16,6 +16,7 @@ try {
     try {
       await deliverStaffReminders(pool);
       await deliverInboxEscalations(pool);
+      await pool.query('delete from request_limits where resets_at<now()');
     } catch (error) {
       console.error('Staff reminder iteration failed', error.code ?? error.name);
     }
