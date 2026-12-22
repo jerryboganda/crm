@@ -39,6 +39,17 @@ export function chatwootPlatform(env: Env = process.env) {
   if (!url || !token) throw new Error('Set both CRM_CHATWOOT_URL and CRM_CHATWOOT_PLATFORM_TOKEN');
   return { url: serviceUrl('CRM_CHATWOOT_URL', url), token };
 }
+/** Meta's API. Development may point it at a stand-in on this computer. */
+export function metaGraph(env: Env = process.env) {
+  const own = env.CRM_META_GRAPH_URL;
+  if (own && env.NODE_ENV !== 'production' && new URL(own).hostname === '127.0.0.1') return own;
+  return 'https://graph.facebook.com/v24.0';
+}
+export const chatwootServer = () => {
+  const platform = chatwootPlatform();
+  if (!platform) throw new Error('The message service is not configured');
+  return platform.url;
+};
 
 const bareHost = (name: string, value: string) => {
   if (!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$/.test(value))

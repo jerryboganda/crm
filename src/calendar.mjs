@@ -43,3 +43,28 @@ export function workingMinuteDeadline(reference, timeZone, hours, holidays, minu
     remaining -= available;
   }
 }
+
+/**
+ * The last moment of the working day before `reference`, or null while the business is open.
+ * @param {string} reference
+ * @param {string} timeZone
+ * @param {{day: number, opens: string, closes: string}[]} hours
+ * @param {string[]} holidays
+ * @returns {string | null}
+ */
+export function closedSince(reference, timeZone, hours, holidays) {
+  const now = Temporal.Instant.from(reference);
+  const today = now.toZonedDateTimeISO(timeZone).toPlainDate();
+  // Two years covers every holiday list the settings accept.
+  for (let back = 0; back < 740; back++) {
+    const date = today.subtract({ days: back });
+    const shift = hours.find(({ day }) => day === date.dayOfWeek);
+    if (!shift || holidays.includes(date.toString())) continue;
+    const endDate = shift.closes === '00:00' ? date.add({ days: 1 }) : date;
+    const opens = date.toPlainDateTime(shift.opens).toZonedDateTime(timeZone).toInstant();
+    const closes = endDate.toPlainDateTime(shift.closes).toZonedDateTime(timeZone).toInstant();
+    if (Temporal.Instant.compare(now, opens) < 0) continue;
+    return Temporal.Instant.compare(now, closes) < 0 ? null : closes.toString();
+  }
+  return '1970-01-01T00:00:00Z';
+}

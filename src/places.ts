@@ -26,7 +26,9 @@ export async function placeOf(headers: Headers): Promise<{ origin: string; brand
 export async function requested(request: Request, write = false) {
   const { origin: here, brand } = await placeOf(request.headers);
   if (write && request.headers.get('origin') !== here) throw new ClientError(403, 'denied');
-  const asked = request.headers.get('x-workspace')?.toLowerCase() ?? '';
+  // Pictures, sound and live updates are loaded by the browser itself, which cannot add a header.
+  const named = write ? null : new URL(request.url).searchParams.get('workspace');
+  const asked = (request.headers.get('x-workspace') ?? named)?.toLowerCase() ?? '';
   if (brand && asked && asked !== brand.id) throw new ClientError(403, 'denied');
   return { workspace: brand?.id ?? asked, brand };
 }

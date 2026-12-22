@@ -1,0 +1,258 @@
+import type { ChannelKind } from './channels.ts';
+import type { WireContact, WireMessage } from './chatwoot.ts';
+import type { Transaction } from './db.ts';
+import { uuid } from './http.ts';
+import { enqueue } from './jobs.ts';
+import { maximumFile } from './media.ts';
+import { routeConversation } from './routing.ts';
+
+export type Channel = {
+  id: string;
+  integration_id: string;
+  external_id: string;
+  kind: ChannelKind;
+  name: string | null;
+  team_id: string | null;
+  connected_at: Date;
+};
+export const channelFields = 'id,integration_id,external_id,kind,name,team_id,connected_at';
+
+const files = ['image', 'audio', 'video', 'file', 'ig_reel', 'ig_story', 'ig_post', 'story_mention', 'share'];
+/** Clocks differ between servers. Anything older than this before connecting is history, not a new enquiry. */
+const historyMargin = 60_000;
+
+export const languageOf = (text: string) =>
+  /\p{Script=Arabic}/u.test(text) ? 'ar' : /\p{Script=Latin}{2}/u.test(text) ? 'en' : null;
+
+/** Places, contact cards and links have no file to fetch, so they are written out where the message is read. */
+function wording(message: WireMessage) {
+  const lines = [message.content?.trim() ?? ''];
+  for (const part of message.attachments ?? []) {
+    if (part.file_type === 'location')
+      lines.push(
+        [part.fallback_title, `https://maps.google.com/?q=${part.coordinates_lat},${part.coordinates_long}`]
+          .filter(Boolean)
+          .join(' '),
+      );
+    else if (!files.includes(part.file_type ?? '')) lines.push(part.fallback_title ?? '');
+  }
+  return lines.filter(Boolean).join('\n').slice(0, 20_000);
+}
+
+function fileName(url: string | null | undefined, extension: string | null | undefined, id: number) {
+  let name = '';
+  try {
+    name = decodeURIComponent(new URL(url ?? '').pathname.split('/').at(-1) ?? '');
+  } catch {}
+  name = name.replace(/[/\\:\p{C}]/gu, '').trim();
+  const ending = extension?.replace(/[^a-z0-9]/gi, '').slice(0, 10);
+  if (!name) name = `file-${id}${ending ? `.${ending}` : ''}`;
+  return name.length <= 120 ? name : `${name.slice(0, 100)}${/\.[a-z0-9]{1,10}$/i.exec(name)?.[0] ?? ''}`;
+}
+
+/** The provider's reason, kept as a short code so no outside text reaches a screen. */
+export function failureOf(message: WireMessage) {
+  const detail = String(message.content_attributes?.external_error ?? '');
+  const code = /^\s*(\d{1,10})\b/.exec(detail)?.[1];
+  if (code === '131047' || /24.?hour|outside.*window|re-?engagement/i.test(detail)) return 'windowClosed';
+  return code ? `refused:${code}` : 'refused';
+}
+
+async function contactFor(
+  tx: Transaction,
+  workspace: string,
+  channel: Channel,
+  contact: WireContact | null,
+  fallback: string,
+) {
+  if (contact) {
+    const known = await tx.query<{ contact_id: string }>(
+      'select contact_id from contact_sources where integration_id=$1 and external_id=$2',
+      [channel.integration_id, contact.id],
+    );
+    if (known.rows[0]) return known.rows[0].contact_id;
+  }
+  const phone = contact?.phone_number?.replace(/[^\d+]/g, '');
+  const email = contact?.email?.trim().toLowerCase();
+  const id = crypto.randomUUID();
+  await tx.query('insert into contacts (workspace_id,id,name) values ($1,$2,$3)', [
+    workspace,
+    id,
+    (contact?.name?.trim() || phone || email || fallback).slice(0, 200),
+  ]);
+  if (contact)
+    await tx.query(
+      'insert into contact_sources (workspace_id,integration_id,external_id,contact_id) values ($1,$2,$3,$4)',
+      [workspace, channel.integration_id, contact.id, id],
+    );
+  // WhatsApp proves the number by delivering from it. Every other address is only what the visitor typed.
+  if (phone && /^\+?\d{5,15}$/.test(phone))
+    await tx.query(
+      `insert into contact_identities (workspace_id,id,contact_id,kind,value,verified_at)
+       values ($1,gen_random_uuid(),$2,'phone',$3,case when $4::boolean then now() end)`,
+      [workspace, id, phone, channel.kind === 'whatsapp'],
+    );
+  if (email && email.length <= 254 && /^[^\s@]+@[^\s@]+$/.test(email))
+    await tx.query(
+      `insert into contact_identities (workspace_id,id,contact_id,kind,value)
+       values ($1,gen_random_uuid(),$2,'email',$3)`,
+      [workspace, id, email],
+    );
+  return id;
+}
+
+export const personKey = (contact: WireContact | null) => {
+  const phone = contact?.phone_number?.replace(/\D/g, '');
+  return phone ? `phone:${phone}` : null;
+};
+
+async function conversationFor(
+  tx: Transaction,
+  workspace: string,
+  channel: Channel,
+  external: number,
+  contact: WireContact | null,
+  imported: boolean,
+) {
+  // Two deliveries about one new customer must not open two conversations.
+  await tx.query('select pg_advisory_xact_lock(hashtextextended($1,230023))', [
+    `${channel.integration_id}:${contact ? `person:${contact.id}` : `chat:${external}`}`,
+  ]);
+  const known = await tx.query<{ id: string }>(
+    'select id from conversations where channel_id=$1 and external_id=$2',
+    [channel.id, external],
+  );
+  if (known.rows[0]) return known.rows[0].id;
+  const key = personKey(contact);
+  if (key) {
+    const earlier = await tx.query<{ id: string; contact_id: string }>(
+      `update conversations set external_id=$3 where id=(select id from conversations
+         where channel_id=$1 and person_key=$2 and external_id is null order by created_at limit 1)
+       returning id,contact_id`,
+      [channel.id, key, external],
+    );
+    if (earlier.rows[0]) {
+      await tx.query(
+        `insert into contact_sources (workspace_id,integration_id,external_id,contact_id)
+         values ($1,$2,$3,$4) on conflict do nothing`,
+        [workspace, channel.integration_id, contact!.id, earlier.rows[0].contact_id],
+      );
+      return earlier.rows[0].id;
+    }
+  }
+  const id = crypto.randomUUID();
+  await tx.query(
+    `insert into conversations (workspace_id,id,contact_id,channel,channel_id,external_id,person_key,team_id,imported)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    [
+      workspace,
+      id,
+      await contactFor(tx, workspace, channel, contact, `#${external}`),
+      channel.name ?? channel.kind,
+      channel.id,
+      external,
+      key,
+      channel.team_id,
+      imported,
+    ],
+  );
+  return id;
+}
+
+/**
+ * Takes one message from the message server, whether a webhook brought it or a later read found it.
+ * Applying the same message again changes nothing except to move its delivery state forward.
+ */
+export async function applyMessage(
+  tx: Transaction,
+  workspace: string,
+  channel: Channel,
+  chat: { id: number; contact: WireContact | null },
+  message: WireMessage,
+) {
+  if (message.message_type === 'activity') return;
+  const incoming = message.message_type === 'incoming';
+  const reported = incoming || message.private ? null : (message.status ?? 'sent');
+  const failure = reported === 'failed' ? failureOf(message) : null;
+
+  const marker = uuid.safeParse(message.content_attributes?.crm_message);
+  if (marker.success && !incoming) {
+    const own = await tx.query(
+      `update messages m set external_id=$2,source_id=coalesce(m.source_id,$3),
+         state=case when m.direction='outgoing' then next_state(m.state,$4) end,
+         failure=case when m.direction='outgoing' and next_state(m.state,$4)='failed' then $5 end
+       from conversations c where m.id=$1 and (c.workspace_id,c.id)=(m.workspace_id,m.conversation_id)
+         and c.channel_id=$6 and c.external_id=$7 and (m.external_id is null or m.external_id=$2) returning m.id`,
+      [marker.data, message.id, message.source_id || null, reported ?? 'sent', failure, channel.id, chat.id],
+    );
+    if (own.rows.length) return;
+  }
+
+  // The list API drops fractions of a second. Rounding a customer's message down could place it before a reply it never got.
+  const written = Date.parse(message.created_at);
+  const sentAt = new Date(incoming && written % 1000 === 0 ? Math.min(written + 999, Date.now()) : written);
+  const imported = sentAt.getTime() < channel.connected_at.getTime() - historyMargin;
+  const conversation = await conversationFor(tx, workspace, channel, chat.id, chat.contact, imported);
+  const source = message.source_id?.slice(0, 500) || null;
+  const known = await tx.query<{ id: string }>(
+    `update messages set external_id=$2,source_id=coalesce(source_id,$3),
+       state=case when direction='outgoing' then next_state(state,$4) end,
+       failure=case when direction='outgoing' and next_state(state,$4)='failed' then $5 end,
+       imported=imported and $6::boolean
+     where conversation_id=$1 and (external_id=$2 or (external_id is null and source_id=$3)) returning id`,
+    [conversation, message.id, source, reported ?? 'sent', failure, imported],
+  );
+  if (known.rows.length) return;
+
+  const id = crypto.randomUUID();
+  const text = wording(message);
+  await tx.query(
+    `insert into messages (workspace_id,id,conversation_id,direction,text,created_at,external_id,source_id,
+       automated,imported,sent_from,state,failure)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+    [
+      workspace,
+      id,
+      conversation,
+      message.private ? 'note' : incoming ? 'incoming' : 'outgoing',
+      text,
+      sentAt.toISOString(),
+      message.id,
+      source,
+      message.message_type === 'template' || message.sender?.type === 'agent_bot',
+      imported,
+      incoming ? null : message.content_attributes?.external_echo ? 'phone' : 'chatwoot',
+      reported,
+      failure,
+    ],
+  );
+  for (const part of message.attachments ?? []) {
+    if (!files.includes(part.file_type ?? '')) continue;
+    const file = crypto.randomUUID();
+    const tooLarge = (part.file_size ?? 0) > maximumFile;
+    await tx.query(
+      `insert into attachments (workspace_id,id,conversation_id,message_id,external_id,name,voice,failure)
+       values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [
+        workspace,
+        file,
+        conversation,
+        id,
+        part.id,
+        fileName(part.data_url, part.extension, part.id),
+        part.file_type === 'audio',
+        tooLarge ? 'fileTooLarge' : null,
+      ],
+    );
+    if (!tooLarge) await enqueue(tx, workspace, 'file.fetch', file);
+  }
+  if (incoming && !imported) {
+    const language = languageOf(text);
+    if (language)
+      await tx.query('update conversations set language=$2 where id=$1 and language is distinct from $2', [
+        conversation,
+        language,
+      ]);
+    await routeConversation(tx, workspace, conversation);
+  }
+}

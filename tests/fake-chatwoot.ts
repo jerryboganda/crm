@@ -2,7 +2,8 @@ import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 type Row = Record<string, any> & { id: number };
-export type Fault = 'refuse' | 'lose-answer';
+export type Fault = 'refuse' | 'lose-answer' | 'reject';
+type Person = { id: number; name?: string; phone_number?: string; email?: string };
 
 /** Follows the create and list behaviour of the pinned Chatwoot v4.21.0 source, including what it does not deduplicate. */
 export async function fakeChatwoot(platformToken: string) {
@@ -10,13 +11,123 @@ export async function fakeChatwoot(platformToken: string) {
   const users: Row[] = [];
   const items: Record<'teams' | 'inboxes' | 'webhooks', Row[]> = { teams: [], inboxes: [], webhooks: [] };
   const requests: { call: string; token: string }[] = [];
-  let nextId = 100;
+  // Account ids are unique across every business in one database, and test files share one.
+  let nextId = 100 + Math.floor(Math.random() * 1e9);
   let fault: { at: number; kind: Fault } | undefined;
+  let sendFault: Fault | undefined;
+  const conversations: Row[] = [];
+  const messages: Row[] = [];
+  const relayed: { url: string; body: any }[] = [];
+  const downloads = new Map<string, Buffer>();
+  const kinds = ['incoming', 'outgoing', 'activity', 'template'];
+  const wire = (message: Row) => ({
+    ...message,
+    message_type: kinds.indexOf(message.message_type),
+    created_at: Math.floor(message.created_at.getTime() / 1000),
+  });
+
+  const channelTypes: Record<string, string> = {
+    web_widget: 'Channel::WebWidget',
+    telegram: 'Channel::Telegram',
+    email: 'Channel::Email',
+    whatsapp: 'Channel::Whatsapp',
+  };
+  function inboxFields({ name, channel }: any) {
+    if (!channel) return { name };
+    const { type, bot_token, ...fields } = channel;
+    return {
+      name,
+      channel_type: channelTypes[type] ?? 'Channel::Api',
+      ...fields,
+      ...(bot_token && { bot_name: `bot_${bot_token.split(':')[0]}` }),
+      ...(type === 'web_widget' && { web_widget_script: `<script>/* ${fields.website_url} */</script>` }),
+      ...(fields.provider_config && {
+        provider_config: { ...fields.provider_config, webhook_verify_token: 'chatwoot-verify' },
+      }),
+    };
+  }
+
+  function addMessage(chat: Row, fields: Record<string, any>) {
+    const message: Row = {
+      content: null,
+      message_type: 'incoming',
+      private: false,
+      status: 'sent',
+      source_id: null,
+      content_attributes: {},
+      sender: null,
+      attachments: [],
+      created_at: new Date(),
+      ...fields,
+      id: nextId++,
+      conversation_id: chat.id,
+      account_id: chat.account_id,
+    };
+    messages.push(message);
+    chat.updated_at = Date.now();
+    return message;
+  }
+  function inConversation(method: string, path: string, account: number, input: any): [number, unknown] {
+    const url = new URL(path, 'http://local');
+    const list = /\/conversations$/.exec(url.pathname);
+    if (list) {
+      const since = Date.now() - Number(url.searchParams.get('updated_within')) * 1000;
+      const mine = conversations.filter((chat) => chat.account_id === account && chat.updated_at >= since);
+      return [
+        200,
+        { data: { payload: mine.map(({ contact, ...chat }) => ({ ...chat, meta: { sender: contact } })) } },
+      ];
+    }
+    const at = /\/conversations\/(\d+)\/messages(?:\/(\d+)\/retry)?$/.exec(url.pathname);
+    const chat = conversations.find(({ id, account_id }) => id === Number(at?.[1]) && account_id === account);
+    if (!at || !chat) return [404, {}];
+    const mine = messages.filter(({ conversation_id }) => conversation_id === chat.id);
+    if (at[2]) {
+      const failed = mine.find(({ id, status }) => id === Number(at[2]) && status === 'failed');
+      if (!failed) return [422, {}];
+      failed.status = 'sent';
+      failed.content_attributes = { ...failed.content_attributes, external_error: null };
+      return [200, wire(failed)];
+    }
+    if (method === 'GET') {
+      const before = Number(url.searchParams.get('before') ?? Infinity);
+      return [
+        200,
+        {
+          payload: mine
+            .filter(({ id }) => id < before)
+            .slice(-20)
+            .map(wire),
+        },
+      ];
+    }
+    return [200, wire(addMessage(chat, { ...input, sender: { id: 1, type: 'user' } }))];
+  }
 
   const body = async (request: IncomingMessage) => {
-    let text = '';
-    for await (const chunk of request) text += chunk;
-    return text ? JSON.parse(text) : {};
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const bytes = Buffer.concat(chunks);
+    const type = request.headers['content-type'] ?? '';
+    if (!type.startsWith('multipart/')) return bytes.length ? JSON.parse(bytes.toString()) : {};
+    const form = await new Response(bytes, { headers: { 'content-type': type } }).formData();
+    const files = form.getAll('attachments[]') as File[];
+    return {
+      content: form.get('content'),
+      message_type: form.get('message_type'),
+      private: form.get('private') === 'true',
+      content_attributes: JSON.parse(String(form.get('content_attributes'))),
+      voice: form.get('is_voice_message') === 'true',
+      attachments: await Promise.all(
+        files.map(async (file) => ({
+          id: nextId++,
+          file_type: 'file',
+          name: file.name,
+          type: file.type,
+          file_size: file.size,
+        })),
+      ),
+    };
   };
   function answer(method: string, path: string, token: string, input: any): [number, unknown] {
     const platform = /^\/platform\/api\/v1\/(accounts|users)(?:\/(\d+)\/account_users)?$/.exec(path);
@@ -44,18 +155,37 @@ export async function fakeChatwoot(platformToken: string) {
       }
       return [200, { id: user.id, access_token: user.access_token }];
     }
+    const chatAccount = /^\/api\/v1\/accounts\/(\d+)\/conversations/.exec(path);
+    if (chatAccount) {
+      const account = Number(chatAccount[1]);
+      if (!users.find(({ access_token }) => access_token === token)?.accounts.has(account)) return [401, {}];
+      return inConversation(method, path, account, input);
+    }
+    const gone = /^\/api\/v1\/accounts\/(\d+)\/inboxes\/(\d+)$/.exec(path);
+    if (gone && method === 'DELETE') {
+      const at = items.inboxes.findIndex(
+        ({ id, account_id }) => id === Number(gone[2]) && account_id === Number(gone[1]),
+      );
+      return at < 0 ? [404, {}] : [200, items.inboxes.splice(at, 1)[0]];
+    }
     const scoped = /^\/api\/v1\/accounts\/(\d+)\/(teams|inboxes|webhooks)$/.exec(path);
     if (!scoped) return [404, {}];
     const account = Number(scoped[1]);
     if (!users.find(({ access_token }) => access_token === token)?.accounts.has(account)) return [401, {}];
     const kind = scoped[2] as keyof typeof items;
     const mine = items[kind].filter(({ account_id }) => account_id === account);
+    const phone = kind === 'inboxes' && method === 'POST' && input.channel?.phone_number;
+    if (phone && items.inboxes.some(({ phone_number }) => phone_number === phone)) return [422, {}];
     if (method === 'GET')
       return [
         200,
         { teams: mine, inboxes: { payload: mine }, webhooks: { payload: { webhooks: mine } } }[kind],
       ];
-    const fields = { teams: input.team, inboxes: { name: input.name }, webhooks: input.webhook }[kind];
+    const fields = {
+      teams: input.team,
+      inboxes: inboxFields(input),
+      webhooks: input.webhook,
+    }[kind];
     if (kind !== 'inboxes' && mine.some(({ name, url }) => (url ?? name) === (fields.url ?? fields.name)))
       return [422, {}];
     const row: Row = {
@@ -70,22 +200,75 @@ export async function fakeChatwoot(platformToken: string) {
   }
 
   const server = createServer(async (request, response) => {
+    if (request.url!.startsWith('/webhooks/whatsapp/')) {
+      relayed.push({ url: decodeURIComponent(request.url!), body: await body(request) });
+      return void response.writeHead(200).end();
+    }
+    const file = downloads.get(request.url!);
+    if (file) return void response.writeHead(200, { 'content-length': file.length }).end(file);
+    if (request.url!.startsWith('/redirect/'))
+      return void response.writeHead(302, { location: request.url!.slice('/redirect'.length) }).end();
     const token = (request.headers.authorization ?? '').replace('Bearer ', '');
     const input = await body(request);
     requests.push({ call: `${request.method} ${request.url}`, token });
     const failing = fault?.at === requests.length ? fault.kind : undefined;
+    const sending = request.method === 'POST' && /\/messages$/.test(request.url!) ? sendFault : undefined;
+    if (sending) sendFault = undefined;
+    if (sending === 'refuse') return void response.writeHead(503).end();
+    if (sending === 'reject') return void response.writeHead(422).end();
     if (failing === 'refuse') return void response.writeHead(503).end();
     const [status, result] = answer(request.method!, request.url!, token, input);
-    if (failing) return void response.destroy();
+    if (failing || sending) return void response.destroy();
     response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(result));
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     accounts,
     users,
     items,
     requests,
+    messages,
+    relayed,
+    /** What the customer or the business phone does outside this app. */
+    chat(account: number, inbox: number, contact: Person) {
+      const existing = conversations.find(
+        (chat) => chat.account_id === account && chat.inbox_id === inbox && chat.contact.id === contact.id,
+      );
+      if (existing) return existing;
+      conversations.push({
+        id: nextId++,
+        account_id: account,
+        inbox_id: inbox,
+        contact,
+        updated_at: Date.now(),
+      });
+      return conversations.at(-1)!;
+    },
+    addMessage,
+    addInbox(account: number, fields: Record<string, unknown>) {
+      const inbox: Row = { name: 'Inbox', ...fields, id: nextId++, account_id: account };
+      items.inboxes.push(inbox);
+      return inbox;
+    },
+    /** The address redirects, as the real server's file links do. */
+    addFile(name: string, bytes: Buffer) {
+      const path = `/files/${nextId++}/${name}`;
+      downloads.set(path, bytes);
+      return { id: nextId++, data_url: `${url}/redirect${path}`, file_size: bytes.length };
+    },
+    event(name: 'message_created' | 'message_updated', chat: Row, message: Row) {
+      return {
+        ...message,
+        event: name,
+        created_at: message.created_at.toISOString(),
+        account: { id: chat.account_id },
+        inbox: { id: chat.inbox_id },
+        conversation: { id: chat.id, inbox_id: chat.inbox_id, meta: { sender: chat.contact } },
+      };
+    },
+    failNextSend: (kind: Fault) => void (sendFault = kind),
     failAt(at: number, kind: Fault) {
       requests.length = 0;
       fault = { at, kind };

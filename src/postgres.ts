@@ -107,6 +107,12 @@ export const tenantTables = [
   'jobs',
   'chatwoot_provisioning',
   'support_grants',
+  'contact_sources',
+  'message_mentions',
+  'notifications',
+  'conversation_presence',
+  'history_imports',
+  'channel_access',
 ];
 
 async function verifyLogin(pool: Pool, role: 'crm_runtime' | 'crm_identity') {

@@ -1,11 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { Chatwoot } from './chatwoot.ts';
+import { testInbox } from './channels.ts';
+import { Chatwoot, type Inbox } from './chatwoot.ts';
 import { chatwootPlatform } from './config.ts';
 import { origin, scoped } from './db.ts';
 import { bindChatwoot, credentialsFor } from './integrations.ts';
 import { PermanentFailure, type Job } from './jobs.ts';
-
-const testInbox = 'crm-test-inbox';
 
 /**
  * Chatwoot has no request keys, so a step whose answer was lost may still have happened.
@@ -75,7 +74,7 @@ export async function provisionChatwoot({ workspace_id: workspace, id: job }: Jo
     }
   }
 
-  const inbox =
+  const inbox: Inbox =
     (await chatwoot.inboxes(account, token)).find(({ name }) => name === testInbox) ??
     (await chatwoot.createTestInbox(account, token, testInbox));
   const callback = `${origin}/api/webhooks/chatwoot/${workspace}`;
@@ -86,6 +85,6 @@ export async function provisionChatwoot({ workspace_id: workspace, id: job }: Jo
   await scoped('', workspace, async (tx) => {
     // Disconnecting removes the job, so work already under way must not connect the business again.
     const { rows } = await tx.query('select id from jobs where id=$1 for update', [job]);
-    if (rows.length) await bindChatwoot(tx, workspace, account, inbox.id, token, webhook.secret);
+    if (rows.length) await bindChatwoot(tx, workspace, account, inbox, token, webhook.secret);
   });
 }

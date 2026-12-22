@@ -171,6 +171,13 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     'skip-setup': { step: 'team', skip: true },
     'test-channel': {},
     'finish-setup': {},
+    take: { conversation },
+    delivery: { message: uuid, step: 'resend' },
+    'fetch-file': { file: uuid },
+    away: { away: true },
+    languages: { member: owner.id, languages: ['en'] },
+    'read-notices': {},
+    routing: { autoAssign: false, awayReply: { on: false, en: '', ar: '' } },
   };
   const names = actions.options.map(
     (option) => (option as unknown as { shape: { action: { value: string } } }).shape.action.value,

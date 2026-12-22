@@ -17,6 +17,8 @@ import { followupInstant } from './calendar.mjs';
 import { chatwootPlatform, isProduction, signupOpen, verifiesAccounts } from './config.ts';
 import { scoped, type Transaction } from './db.ts';
 import { homeOf } from './places.ts';
+import { actConversation, conversationActions, noticesFor } from './conversation-actions.ts';
+import { type AwayReply, checkIn, freeUp, presentMinutes } from './routing.ts';
 import { seedExample } from './fixtures.ts';
 import { ClientError, uuid } from './http.ts';
 import { countQueues } from './inbox.ts';
@@ -113,15 +115,7 @@ export const actions = z.discriminatedUnion('action', [
     assignedTo: z.string().min(1).max(100).optional(),
   }),
   z.object({ action: z.literal('complete'), task: uuid }),
-  z.object({
-    action: z.literal('reply'),
-    conversation: uuid,
-    text,
-    lastMessage: uuid.nullable(),
-    request: uuid,
-    private: z.boolean().optional(),
-    offers: uuid.array().max(10).optional(),
-  }),
+  ...conversationActions,
   z.object({ action: z.literal('sandbox-payment'), ref: checkoutRef }),
   z.object({
     action: z.literal('invite'),
@@ -146,12 +140,6 @@ export const actions = z.discriminatedUnion('action', [
   z.object({ action: z.literal('revoke'), member: z.string().min(1).max(100) }),
   z.object({ action: z.literal('reset-authenticator'), member: z.string().min(1).max(100) }),
   z.object({
-    action: z.literal('assign'),
-    conversation: uuid,
-    member: z.string().min(1).max(100),
-    team: uuid.nullable().optional(),
-  }),
-  z.object({
     action: z.literal('team'),
     team: uuid.optional(),
     name,
@@ -164,13 +152,6 @@ export const actions = z.discriminatedUnion('action', [
   }),
 ]);
 type Action = z.infer<typeof actions>;
-type Message = {
-  id: string;
-  conversation_id: string;
-  text: string;
-  direction: 'incoming' | 'outgoing' | 'note';
-  created_at: string;
-};
 type Product = {
   id: string;
   name: string;
@@ -195,7 +176,10 @@ type Staff = {
   name: string;
   role: Membership['role'];
   scope: 'workspace' | 'teams';
+  languages: ('en' | 'ar')[];
 };
+/** Everyone a chat can be handed to. Any member of staff who answers customers may see who is here. */
+type Colleague = { user_id: string; name: string; here: boolean; away: boolean };
 type Team = { id: string; name: string; members: string[] };
 type ReminderAlert = {
   id: string;
@@ -221,7 +205,7 @@ async function escalationAlertsFor(tx: Transaction, actor: string, role: Members
         case when $2::boolean then coalesce(e.escalated_at,e.warned_at) else e.warned_at end alerted_at
        from inbox_escalations e join conversations c on (c.workspace_id,c.id)=(e.workspace_id,e.conversation_id)
        join contacts p on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id)
-       where (c.assignee=$1 and e.warned_at is not null) or ($2::boolean and e.escalated_at is not null and ${inScope('c')})
+       where ((c.assignee=$1 or (c.assignee is null and $2::boolean and ${inScope('c')})) and e.warned_at is not null) or ($2::boolean and e.escalated_at is not null and ${inScope('c')})
        order by alerted_at desc,e.conversation_id limit 100`,
       [actor, canManage],
     )
@@ -238,7 +222,7 @@ async function rightsOf(tx: Transaction, actor: string, email?: string) {
 }
 
 /** An order named here is always included, so a checkout link opens however old the order is. */
-export async function readWorkspace(
+async function snapshotOf(
   actor: string,
   workspace: string,
   {
@@ -315,7 +299,7 @@ export async function readWorkspace(
     const staff = ['owner', 'manager'].includes(checked.role)
       ? (
           await directory.query<Staff>(
-            `select user_id,name,role,scope from memberships
+            `select user_id,name,role,scope,languages from memberships
       where workspace_id=$1 and revoked_at is null order by name,user_id`,
             [active.id],
           )
@@ -366,7 +350,29 @@ export async function readWorkspace(
         ).rows
       : [];
     const owns = checked.role === 'owner';
+    const works = worksInbox(checked.role);
+    const colleagues = works
+      ? (
+          await directory.query<Colleague>(
+            `select user_id,name,away_since is not null away,
+               away_since is null and (user_id=$2 or coalesce(seen_at>now()-make_interval(mins=>${presentMinutes}),false)) here
+             from memberships where workspace_id=$1 and revoked_at is null and role<>'finance' order by name,user_id`,
+            [active.id, actor],
+          )
+        ).rows
+      : [];
+    const routing = owns
+      ? (
+          await directory.query<{ autoAssign: boolean; awayReply: AwayReply | null }>(
+            'select auto_assign "autoAssign",away_reply "awayReply" from workspaces where id=$1',
+            [active.id],
+          )
+        ).rows[0]
+      : null;
     return {
+      colleagues,
+      routing,
+      notices: works ? await noticesFor(directory, actor) : [],
       invited,
       rights,
       viewer: actor,
@@ -390,11 +396,17 @@ export async function readWorkspace(
   });
 }
 
-export type Snapshot = Awaited<ReturnType<typeof readWorkspace>>;
+export type Snapshot = Awaited<ReturnType<typeof snapshotOf>>;
+
+export async function readWorkspace(...asked: Parameters<typeof snapshotOf>): Promise<Snapshot> {
+  const snapshot = await snapshotOf(...asked);
+  if (snapshot.active && worksInbox(snapshot.active.role)) await checkIn(snapshot.active.id, asked[0]);
+  return snapshot;
+}
 
 async function requireOpportunity(tx: Transaction, id: string) {
   const row = (
-    await tx.query<{ stage: string; assignee: string }>(
+    await tx.query<{ stage: string; assignee: string | null }>(
       `select p.stage,c.assignee from opportunities p join conversations c
     on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
     where p.id=$1 and ${inScope('c')} for update of p`,
@@ -576,35 +588,21 @@ export async function actWorkspace(
             [workspace, action.member],
           );
           if (!revoked.rows.length) throw new ClientError(404, 'missing');
-          await tx.query('update conversations set assignee=$1 where assignee=$2', [actor, action.member]);
+          await tx.query(
+            'update conversations set assignee=null,assigned_at=null where assignee=$1 and channel_id is not null and waiting_since is not null',
+            [action.member],
+          );
+          await tx.query('update conversations set assignee=$1,assigned_at=now() where assignee=$2', [
+            actor,
+            action.member,
+          ]);
+          await freeUp(tx, workspace);
           await tx.query("update tasks set owner_id=$1 where owner_id=$2 and status='scheduled'", [
             actor,
             action.member,
           ]);
           await audit(tx, workspace, actor, 'staff.revoked', action.member);
           return { id: action.member };
-        }
-        case 'assign': {
-          if (!['owner', 'manager'].includes(member.role)) throw new ClientError(403, 'denied');
-          const valid = await tx.query(
-            `select user_id from memberships where workspace_id=$1 and user_id=$2 and role<>'finance' and revoked_at is null for share`,
-            [workspace, action.member],
-          );
-          if (!valid.rows.length) throw new ClientError(404, 'missing');
-          await requireConversation(tx, action.conversation);
-          if (action.team) {
-            const team = await tx.query(
-              'select id from teams where id=$1 and archived_at is null for share',
-              [action.team],
-            );
-            if (!team.rows.length) throw new ClientError(404, 'missing');
-          }
-          await tx.query(
-            'update conversations set assignee=$1,team_id=case when $4::boolean then $3::uuid else team_id end where id=$2',
-            [action.member, action.conversation, action.team ?? null, action.team !== undefined],
-          );
-          await audit(tx, workspace, actor, 'conversation.assigned', action.conversation);
-          return { id: action.conversation };
         }
         case 'team': {
           if (member.role !== 'owner') throw new ClientError(403, 'denied');
@@ -780,79 +778,8 @@ export async function actWorkspace(
           await audit(tx, workspace, actor, 'task.completed', action.task);
           return { id: action.task };
         }
-        case 'reply': {
-          await requireConversation(tx, action.conversation);
-          const direction = action.private ? 'note' : 'outgoing';
-          const existing = (
-            await tx.query<Message & { actor: string }>(
-              `select id,conversation_id,actor,text,direction from messages where request_id=$1`,
-              [action.request],
-            )
-          ).rows[0];
-          if (existing) {
-            if (
-              existing.conversation_id !== action.conversation ||
-              existing.actor !== actor ||
-              existing.text !== action.text ||
-              existing.direction !== direction
-            )
-              throw new ClientError(409, 'changed');
-            return { id: existing.id };
-          }
-          const last = (
-            await tx.query<{ id: string }>(
-              `select id from messages where conversation_id=$1 order by created_at desc,id desc limit 1`,
-              [action.conversation],
-            )
-          ).rows[0];
-          if ((last?.id ?? null) !== action.lastMessage) throw new ClientError(409, 'changed');
-          if (!action.private) {
-            for (const quote of new Set(action.offers)) {
-              const match = (
-                await tx.query<{ opportunity_id: string; name: string }>(
-                  `select p.id opportunity_id,q.name from quotes q join opportunities p
-                on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
-                where q.id=$1 and p.conversation_id=$2 and q.expires_at>now()
-                and p.stage not in ('Lost','Paid','Active','Fulfilled') for update of p`,
-                  [quote, action.conversation],
-                )
-              ).rows[0];
-              if (!match) throw new ClientError(409, 'invalidQuote');
-              if (!action.text.includes(match.name)) throw new ClientError(409, 'offerMissing');
-              await tx.query(
-                `update opportunities set sales_owner=coalesce(sales_owner,$1),
-              stage=case when stage='Awaiting payment' then stage else 'Offer sent' end where id=$2`,
-                [actor, match.opportunity_id],
-              );
-            }
-            const refs = new Set(
-              [...action.text.matchAll(/\?checkout=([0-9a-f]{32})\b/g)].map((match) => match[1]),
-            );
-            for (const ref of refs) {
-              const match = (
-                await tx.query<{ opportunity_id: string }>(
-                  `select p.id opportunity_id from orders o join quotes q
-              on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id) join opportunities p on (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id)
-              where o.ref=$1 and p.conversation_id=$2 and o.status='awaiting' and q.expires_at>now()
-              and p.stage not in ('Lost','Paid','Active','Fulfilled') for update of p`,
-                  [ref, action.conversation],
-                )
-              ).rows[0];
-              if (!match) throw new ClientError(409, 'invalidQuote');
-              await tx.query('update orders set sent_at=coalesce(sent_at,now()) where ref=$1', [ref]);
-              await tx.query(
-                "update opportunities set stage='Awaiting payment',sales_owner=coalesce(sales_owner,$1) where id=$2",
-                [actor, match.opportunity_id],
-              );
-            }
-          }
-          await tx.query(
-            `insert into messages (workspace_id,id,conversation_id,direction,actor,text,request_id)
-          values ($1,$2,$3,$4,$5,$6,$7)`,
-            [workspace, id, action.conversation, direction, actor, action.text, action.request],
-          );
-          break;
-        }
+        default:
+          return actConversation(tx, member, actor, action);
       }
       await audit(tx, workspace, actor, action.action, id);
       return { id };

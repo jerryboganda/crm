@@ -44,14 +44,14 @@ function configuredStore(): Store {
             CacheControl: 'no-store',
             IfNoneMatch: '*',
           }),
-          { abortSignal: AbortSignal.timeout(10_000) },
+          { abortSignal: AbortSignal.timeout(30_000) },
         );
       },
       async get(key, expectedBytes) {
         const { Body, ContentLength } = await client.send(
           new GetObjectCommand({ Bucket: bucket, Key: key }),
           {
-            abortSignal: AbortSignal.timeout(10_000),
+            abortSignal: AbortSignal.timeout(30_000),
           },
         );
         if (!Body || ContentLength !== expectedBytes) {

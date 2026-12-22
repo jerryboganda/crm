@@ -6,6 +6,96 @@ const named = record.extend({ name: z.string() });
 const message = record.extend({ content: z.string().nullable(), private: z.boolean() });
 export const chatwootMessageEvents = ['message_created', 'message_updated'] as const;
 
+/** `refused` means the server answered and did nothing. Any other failure may have happened after the work was done. */
+export class ChatwootError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(`Chatwoot returned HTTP ${status}`);
+    this.status = status;
+  }
+  get refused() {
+    return this.status >= 400 && this.status < 500 && this.status !== 408;
+  }
+}
+
+const text = z.string().nullish();
+/** Fields this app reads from a message, however it arrived. The list API numbers its types and dates, webhooks spell them. */
+export const wireMessage = record.extend({
+  content: text,
+  private: z.boolean().default(false),
+  message_type: z.union([
+    z.enum(['incoming', 'outgoing', 'activity', 'template']),
+    z
+      .number()
+      .int()
+      .min(0)
+      .max(3)
+      .transform((kind) => (['incoming', 'outgoing', 'activity', 'template'] as const)[kind]),
+  ]),
+  status: z.enum(['sent', 'delivered', 'read', 'failed']).nullish(),
+  source_id: text,
+  created_at: z.union([
+    z.iso.datetime({ offset: true }),
+    z.number().transform((seconds) => new Date(seconds * 1000).toISOString()),
+  ]),
+  content_attributes: z
+    .looseObject({
+      crm_message: z.unknown(),
+      external_echo: z.unknown(),
+      external_error: z.unknown(),
+      is_unsupported: z.unknown(),
+    })
+    .partial()
+    .nullish()
+    .catch(null),
+  sender: z.looseObject({ id: number.optional(), type: text }).nullish().catch(null),
+  attachments: z
+    .array(
+      z.looseObject({
+        id: number,
+        file_type: text,
+        extension: text,
+        data_url: text,
+        external_url: text,
+        file_size: z.number().nullish(),
+        fallback_title: text,
+        coordinates_lat: z.number().nullish(),
+        coordinates_long: z.number().nullish(),
+      }),
+    )
+    .max(50)
+    .nullish(),
+});
+export type WireMessage = z.infer<typeof wireMessage>;
+export const wireContact = record.extend({
+  name: text,
+  email: text,
+  phone_number: text,
+  identifier: text,
+});
+export type WireContact = z.infer<typeof wireContact>;
+const wireConversation = record.extend({
+  inbox_id: number,
+  meta: z.looseObject({ sender: wireContact.nullable().catch(null) }),
+  last_activity_at: z.number().nullish(),
+});
+const inboxDetail = named.extend({
+  channel_type: z.string().default('Channel::Api'),
+  phone_number: text,
+  email: text,
+  bot_name: text,
+  page_id: text,
+  instagram_id: text,
+  website_url: text,
+  website_token: text,
+  web_widget_script: text,
+  medium: text,
+  provider: text,
+  reauthorization_required: z.boolean().nullish(),
+  provider_config: z.looseObject({}).nullish().catch(null),
+});
+export type Inbox = z.infer<typeof inboxDetail>;
+
 export class Chatwoot {
   readonly #origin: string;
   readonly #fetch: typeof fetch;
@@ -27,19 +117,19 @@ export class Chatwoot {
   async #request<T>(
     shape: z.ZodType<T>,
     path: string,
-    { token, body }: { token?: string; body?: object } = {},
+    { token, body, method }: { token?: string; body?: object | FormData; method?: 'PATCH' | 'DELETE' } = {},
   ) {
     const response = await this.#fetch(`${this.#origin}${path}`, {
-      method: body ? 'POST' : 'GET',
+      method: method ?? (body ? 'POST' : 'GET'),
       headers: {
         ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...(body ? { 'content-type': 'application/json' } : {}),
+        ...(body && !(body instanceof FormData) ? { 'content-type': 'application/json' } : {}),
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
       redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(body instanceof FormData ? 60_000 : 10_000),
     });
-    if (!response.ok) throw new Error(`Chatwoot returned HTTP ${response.status}`);
+    if (!response.ok) throw new ChatwootError(response.status);
     return shape.parse(await response.json());
   }
 
@@ -89,7 +179,7 @@ export class Chatwoot {
 
   async inboxes(account: number, token: string) {
     const path = `/api/v1/accounts/${number.parse(account)}/inboxes`;
-    return (await this.#request(z.object({ payload: z.array(named) }), path, { token })).payload;
+    return (await this.#request(z.object({ payload: z.array(inboxDetail) }), path, { token })).payload;
   }
 
   async webhooks(account: number, token: string) {
@@ -102,7 +192,7 @@ export class Chatwoot {
 
   createTestInbox(account: number, token: string, name: string) {
     return this.#request(
-      record.extend({ inbox_identifier: z.string().min(1) }),
+      inboxDetail.extend({ inbox_identifier: z.string().min(1) }),
       `/api/v1/accounts/${number.parse(account)}/inboxes`,
       {
         token,
@@ -129,6 +219,83 @@ export class Chatwoot {
       },
     );
     return result.payload.webhook;
+  }
+
+  createInbox(
+    account: number,
+    token: string,
+    name: string,
+    channel: { type: string } & Record<string, unknown>,
+  ) {
+    return this.#request(inboxDetail, `/api/v1/accounts/${number.parse(account)}/inboxes`, {
+      token,
+      body: { name, enable_auto_assignment: false, channel },
+    });
+  }
+
+  async deleteInbox(account: number, token: string, inbox: number) {
+    await this.#request(
+      z.unknown(),
+      `/api/v1/accounts/${number.parse(account)}/inboxes/${number.parse(inbox)}`,
+      { token, method: 'DELETE' },
+    );
+  }
+
+  /** Every conversation touched in the last `seconds`, unpaged. */
+  async conversationsSince(account: number, token: string, seconds: number) {
+    const path = `/api/v1/accounts/${number.parse(account)}/conversations?status=all&assignee_type=all&updated_within=${Math.ceil(seconds)}`;
+    const shape = z.object({ data: z.object({ payload: z.array(wireConversation) }) });
+    return (await this.#request(shape, path, { token })).data.payload;
+  }
+
+  /** The newest 20 messages, or the 20 just before one message. */
+  async messagePage(account: number, token: string, conversation: number, before?: number) {
+    const path = `/api/v1/accounts/${number.parse(account)}/conversations/${number.parse(conversation)}/messages${
+      before ? `?before=${number.parse(before)}` : ''
+    }`;
+    return (await this.#request(z.object({ payload: z.array(wireMessage) }), path, { token })).payload;
+  }
+
+  /**
+   * `marker` comes back with the message in every later read, which is how a send with a lost answer is found again.
+   * Chatwoot treats a message carrying a source id as already sent, so none is ever given.
+   */
+  sendMessage(
+    account: number,
+    token: string,
+    conversation: number,
+    marker: string,
+    {
+      content,
+      private: note = false,
+      files = [],
+    }: {
+      content: string;
+      private?: boolean;
+      files?: { name: string; type: string; bytes: Uint8Array; voice?: boolean }[];
+    },
+  ) {
+    const path = `/api/v1/accounts/${number.parse(account)}/conversations/${number.parse(conversation)}/messages`;
+    const fields = { content, message_type: 'outgoing', private: note };
+    const attributes = { crm_message: marker };
+    if (!files.length)
+      return this.#request(wireMessage, path, { token, body: { ...fields, content_attributes: attributes } });
+    const form = new FormData();
+    for (const [key, value] of Object.entries(fields)) form.set(key, String(value));
+    form.set('content_attributes', JSON.stringify(attributes));
+    if (files.length === 1 && files[0].voice) form.set('is_voice_message', 'true');
+    for (const { name, type, bytes } of files)
+      form.append('attachments[]', new Blob([new Uint8Array(bytes)], { type }), name);
+    return this.#request(wireMessage, path, { token, body: form });
+  }
+
+  /** Works only on a message Chatwoot itself marked failed, and claims it so two calls send once. */
+  retryMessage(account: number, token: string, conversation: number, message: number) {
+    return this.#request(
+      z.unknown(),
+      `/api/v1/accounts/${number.parse(account)}/conversations/${number.parse(conversation)}/messages/${number.parse(message)}/retry`,
+      { token, body: {} },
+    );
   }
 
   #publicContact(inbox: string, source: string) {

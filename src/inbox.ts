@@ -20,6 +20,7 @@ export const viewFilters = z
   .object({
     queue: z.enum([...queues, 'all']).optional(),
     q: z.string().trim().max(140).optional(),
+    /** A member, or `none` for chats waiting in the shared queue. */
     owner: z.string().min(1).max(100).optional(),
     channel: z.string().trim().min(1).max(128).optional(),
     stage: z.enum(stages).optional(),
@@ -55,7 +56,7 @@ export type InboxRow = {
   name: string;
   phone: string | null;
   channel: string;
-  assignee: string;
+  assignee: string | null;
   detail: string | null;
   at: string;
   waitingSince: string | null;
@@ -96,7 +97,7 @@ const quoted = (scope: string) => `exists (select 1 from quotes q join opportuni
 
 function source(queue: Queue) {
   const people = `from conversations c join contacts person on (person.workspace_id,person.id)=(c.workspace_id,c.contact_id)`;
-  const common = `${inScope('c')} and (f.owner is null or c.assignee=f.owner)
+  const common = `${inScope('c')} and (f.owner is null or c.assignee=f.owner or (f.owner='none' and c.assignee is null))
     and (f.channel is null or c.channel=f.channel) and (not f.pending or c.waiting_since is not null)
     and (f.pattern is null or person.name ilike f.pattern or exists (
       select 1 from contact_identities i where (i.workspace_id,i.contact_id)=(c.workspace_id,c.contact_id)
@@ -165,7 +166,7 @@ export function listInbox(actor: string, workspace: string, filters: z.infer<typ
           on (i.workspace_id,i.contact_id)=(c.workspace_id,c.contact_id)
           where c.id=page.conversation and i.kind='phone' order by i.created_at,i.id limit 1) phone,
         coalesce(detail,(select left(m.text,160) from messages m where m.conversation_id=page.conversation
-          and m.direction<>'note' order by m.created_at desc,m.id desc limit 1)) detail,
+          and m.direction<>'note' order by m.created_at desc,m.arrival desc limit 1)) detail,
         to_char(at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,waiting_since "waitingSince"
       from page order by page.at ${direction},key ${direction}`,
         [...values(member, actor, rest), after?.[0] ?? null, after?.[1] ?? null],

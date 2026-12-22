@@ -1,22 +1,26 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { chatwootMessageEvents } from './chatwoot.ts';
+import { chatwootMessageEvents, wireContact, wireMessage } from './chatwoot.ts';
 import { scoped } from './db.ts';
 import { ClientError, uuid } from './http.ts';
+import { applyMessage, channelFields, type Channel } from './inbound.ts';
 import { credentialsFor } from './integrations.ts';
 
 const providerId = z.number().int().positive();
 const account = z.object({ id: providerId });
-const messageEvent = z.object({
+const messageEvent = wireMessage.extend({
   account,
   event: z.enum(chatwootMessageEvents),
-  id: providerId,
   inbox: z.object({ id: providerId }),
-  conversation: z.object({ id: providerId, inbox_id: providerId, account }),
-  message_type: z.enum(['incoming', 'outgoing', 'activity', 'template']),
-  private: z.boolean(),
-  status: z.enum(['sent', 'delivered', 'read', 'failed']).nullish(),
-  created_at: z.iso.datetime({ offset: true }),
+  conversation: z.object({
+    id: providerId,
+    inbox_id: providerId,
+    account: account.optional(),
+    meta: z
+      .looseObject({ sender: wireContact.nullish().catch(null) })
+      .nullish()
+      .catch(null),
+  }),
 });
 async function signedBody(request: Request) {
   const reader = request.body?.getReader();
@@ -57,11 +61,11 @@ export async function receiveChatwoot(workspace: string, request: Request) {
   const binding = await scoped('', workspace, async (tx) => {
     const chatwoot = await credentialsFor(tx, workspace, 'chatwoot');
     if (!chatwoot) return null;
-    const { rows } = await tx.query<{ external_id: string }>(
-      'select external_id from channels where integration_id=$1 and archived_at is null',
+    const { rows } = await tx.query<Channel>(
+      `select ${channelFields} from channels where integration_id=$1 and archived_at is null`,
       [chatwoot.id],
     );
-    return { ...chatwoot, inboxes: rows.map(({ external_id }) => external_id) };
+    return { ...chatwoot, channels: rows };
   });
   const received = Buffer.from(signature.slice(7), 'hex');
   if (
@@ -84,11 +88,12 @@ export async function receiveChatwoot(workspace: string, request: Request) {
     throw new ClientError(400, 'invalid');
   }
   const event = messageEvent.parse(parsed);
+  const channel = binding.channels.find(({ external_id }) => external_id === String(event.inbox.id));
   if (
     String(event.account.id) !== binding.external_id ||
-    !binding.inboxes.includes(String(event.inbox.id)) ||
+    !channel ||
     event.conversation.inbox_id !== event.inbox.id ||
-    event.conversation.account.id !== event.account.id
+    (event.conversation.account && event.conversation.account.id !== event.account.id)
   ) {
     throw new ClientError(403, 'denied');
   }
@@ -119,6 +124,9 @@ export async function receiveChatwoot(workspace: string, request: Request) {
         event.created_at,
       ],
     );
-    return { status: persisted.rows.length ? 'received' : 'duplicate' };
+    if (!persisted.rows.length) return { status: 'duplicate' };
+    const { id, meta } = event.conversation;
+    await applyMessage(tx, workspace, channel, { id, contact: meta?.sender ?? null }, event);
+    return { status: 'received' };
   });
 }

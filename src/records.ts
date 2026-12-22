@@ -1,10 +1,38 @@
 import { z } from 'zod';
 import { audit, auditOnce, inScope, membership, readsInbox, worksInbox } from './access.ts';
 import { scoped, type Transaction } from './db.ts';
+import type { ChannelKind } from './channels.ts';
 import { ClientError, uuid } from './http.ts';
+import { canSend, replyWindowHours, windowed } from './outbox.ts';
 import { cursor, encodeCursor, searchPatterns } from './inbox.ts';
 
-type Message = { id: string; text: string; direction: 'incoming' | 'outgoing' | 'note'; created_at: string };
+export type Delivery = 'queued' | 'sending' | 'sent' | 'delivered' | 'read' | 'failed' | 'unsure';
+export type MessageFile = {
+  id: string;
+  message_id: string;
+  name: string;
+  media_type: string | null;
+  byte_count: number | null;
+  voice: boolean;
+  ready: boolean;
+  failure: string | null;
+};
+type Message = {
+  id: string;
+  text: string;
+  direction: 'incoming' | 'outgoing' | 'note';
+  created_at: string;
+  /** Who wrote it here. Null on a reply means it came from elsewhere, such as the business phone. */
+  author: string | null;
+  automated: boolean;
+  imported: boolean;
+  sent_from: 'phone' | 'chatwoot' | null;
+  /** Null on a demo message, which never leaves this app. */
+  state: Delivery | null;
+  failure: string | null;
+  mentions: string[];
+  files: MessageFile[];
+};
 type Opportunity = {
   id: string;
   conversation_id: string;
@@ -44,7 +72,13 @@ export type Contact = {
   labels: string[];
   updated_at: string;
   identities: { id: string; kind: 'phone' | 'email'; value: string; verified: boolean }[];
-  conversations: { id: string; channel: string; assignee: string; at: string; preview: string | null }[];
+  conversations: {
+    id: string;
+    channel: string;
+    assignee: string | null;
+    at: string;
+    preview: string | null;
+  }[];
 };
 
 const messagePage = 100;
@@ -57,6 +91,10 @@ async function readable(tx: Transaction, workspace: string, actor: string) {
   return member;
 }
 
+/** Refuses anyone who may not see customer messages in this business. */
+export const requireInbox = (actor: string, workspace: string) =>
+  scoped(actor, workspace, (tx) => readable(tx, workspace, actor), 'inbox.follow');
+
 async function contactIn(tx: Transaction, id: string): Promise<Contact> {
   const { rows } = await tx.query<Contact>(
     `select p.id,p.name,p.profession,p.country,p.language,p.interests,p.labels,
@@ -66,7 +104,7 @@ async function contactIn(tx: Transaction, id: string): Promise<Contact> {
       coalesce((select json_agg(json_build_object('id',c.id,'channel',c.channel,'assignee',c.assignee,
         'at',coalesce(c.last_message_at,c.created_at),
         'preview',(select left(m.text,160) from messages m where m.conversation_id=c.id and m.direction<>'note'
-          order by m.created_at desc,m.id desc limit 1))
+          order by m.created_at desc,m.arrival desc limit 1))
         order by coalesce(c.last_message_at,c.created_at) desc,c.id)
         from conversations c where c.contact_id=p.id and ${inScope('c')}),'[]'::json) conversations
      from contacts p where p.id=$1 and ${reach}`,
@@ -117,30 +155,55 @@ export function readConversation(actor: string, workspace: string, id: string, b
           id: string;
           contact_id: string;
           channel: string;
-          assignee: string;
-          assignee_name: string;
+          assignee: string | null;
+          assignee_name: string | null;
           team_id: string | null;
+          team_name: string | null;
+          kind: ChannelKind | null;
+          live: boolean;
+          window_until: string | null;
         }>(
-          `select c.id,c.contact_id,c.channel,c.assignee,m.name assignee_name,c.team_id from conversations c
-           join memberships m on (m.workspace_id,m.user_id)=(c.workspace_id,c.assignee)
+          `select c.id,c.contact_id,c.channel,c.assignee,m.name assignee_name,c.team_id,t.name team_name,h.kind,
+             ${canSend} live,
+             case when h.kind=any($2::text[]) then (select max(i.created_at) from messages i
+               where i.conversation_id=c.id and i.direction='incoming')+make_interval(hours=>${replyWindowHours}) end window_until
+           from conversations c
+           left join memberships m on (m.workspace_id,m.user_id)=(c.workspace_id,c.assignee)
+           left join teams t on (t.workspace_id,t.id)=(c.workspace_id,c.team_id)
+           left join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
            where c.id=$1 and ${inScope('c')}`,
-          [id],
+          [id, windowed],
         )
       ).rows[0];
       if (!conversation) throw new ClientError(404, 'missing', { subject: id });
       const found = (
         await tx.query<Message>(
-          `select id,text,direction,created_at from messages m where conversation_id=$1
-           and ($2::uuid is null or (created_at,id)<(select created_at,id from messages where id=$2 and conversation_id=$1))
-           order by created_at desc,id desc limit ${messagePage + 1}`,
+          `select id,text,direction,created_at,automated,imported,sent_from,state,failure,
+             (select s.name from memberships s where (s.workspace_id,s.user_id)=(m.workspace_id,m.actor)) author,
+             coalesce((select array_agg(s.name order by s.name) from message_mentions n join memberships s
+               on (s.workspace_id,s.user_id)=(n.workspace_id,n.user_id) where n.message_id=m.id),'{}') mentions,
+             coalesce((select json_agg(json_build_object('id',f.id,'message_id',f.message_id,'name',f.name,
+               'media_type',f.media_type,'byte_count',f.byte_count,'voice',f.voice,'ready',f.ready_at is not null,
+               'failure',f.failure) order by f.created_at,f.id) from attachments f where f.message_id=m.id),'[]'::json) files
+           from messages m where conversation_id=$1
+           and ($2::uuid is null or (created_at,arrival)<(select created_at,arrival from messages where id=$2 and conversation_id=$1))
+           order by created_at desc,arrival desc limit ${messagePage + 1}`,
           [id, before ?? null],
         )
       ).rows;
+      const latest = (
+        await tx.query<{ id: string }>(
+          'select id from messages where conversation_id=$1 order by arrival desc limit 1',
+          [id],
+        )
+      ).rows[0];
       const contact = await contactIn(tx, conversation.contact_id);
       await auditOnce(tx, workspace, actor, 'contact.viewed', contact.id);
       return {
         conversation,
         contact,
+        /** The newest message to reach this app, which a reply must have seen. */
+        latest: latest?.id ?? null,
         messages: found.slice(0, messagePage).reverse(),
         earlier: found.length > messagePage,
         ...(await dealsIn(tx, [id], member.role === 'agent' ? actor : null)),

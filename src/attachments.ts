@@ -1,14 +1,17 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { audit, membership, requireConversation, worksInbox } from './access.ts';
+import { audit, membership, readsInbox, requireConversation, worksInbox } from './access.ts';
+import { Chatwoot } from './chatwoot.ts';
+import { chatwootServer } from './config.ts';
 import { database, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
+import { credentialsFor } from './integrations.ts';
+import { enqueue, type Job } from './jobs.ts';
 import { limit } from './limits.ts';
+import { maximumFile, mediaType } from './media.ts';
 import { objectStore } from './object-store.ts';
+import { download, TooLarge } from './outbound.ts';
 import { uploadBytes } from './uploads.ts';
 
-const maximum = 4 * 1024 * 1024;
-const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-const pngEnd = Buffer.from([0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]);
 const lifetime = 90;
 const fields = 'id,conversation_id,name,media_type,byte_count,created_at';
 
@@ -30,27 +33,6 @@ async function inboxMember(tx: Transaction, actor: string, workspace: string) {
 async function access(tx: Transaction, actor: string, workspace: string, conversation: string) {
   await inboxMember(tx, actor, workspace);
   await requireConversation(tx, conversation);
-}
-
-function format(bytes: Buffer, name: string) {
-  if (/\.png$/i.test(name) && bytes.subarray(0, 8).equals(png) && bytes.subarray(-12).equals(pngEnd))
-    return 'image/png';
-  if (
-    /\.jpe?g$/i.test(name) &&
-    bytes[0] === 255 &&
-    bytes[1] === 216 &&
-    bytes[2] === 255 &&
-    bytes.at(-2) === 255 &&
-    bytes.at(-1) === 217
-  )
-    return 'image/jpeg';
-  if (
-    /\.pdf$/i.test(name) &&
-    /^%PDF-[12]\.\d/.test(bytes.subarray(0, 8).toString('ascii')) &&
-    /%%EOF\s*$/.test(bytes.subarray(-1024).toString('ascii'))
-  )
-    return 'application/pdf';
-  throw new ClientError(415, 'unsupportedFile');
 }
 
 export async function listAttachments(actor: string, workspace: string, conversation: string) {
@@ -92,18 +74,20 @@ export async function uploadAttachment(
     throw new ClientError(400, 'invalid');
   }
   if (!name || name.length > 120 || /[/\\:\p{C}]/u.test(name)) throw new ClientError(400, 'invalid');
-  const bytes = await uploadBytes(request, maximum);
-  const mediaType = format(bytes, name);
+  const bytes = await uploadBytes(request, maximumFile);
+  const type = mediaType(bytes, name);
+  if (!type) throw new ClientError(415, 'unsupportedFile');
+  const voice = request.headers.get('x-voice') === '1' && /^(audio|video)\//.test(type);
   const id = crypto.randomUUID();
   await scoped(actor, workspace, async (tx) => {
     await access(tx, actor, workspace, conversation);
     await tx.query(
-      `insert into attachments (workspace_id,id,conversation_id,uploaded_by,name,media_type,byte_count)
-      values ($1,$2,$3,$4,$5,$6,$7)`,
-      [workspace, id, conversation, actor, name, mediaType, bytes.byteLength],
+      `insert into attachments (workspace_id,id,conversation_id,uploaded_by,name,media_type,byte_count,voice)
+      values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [workspace, id, conversation, actor, name, type, bytes.byteLength, voice],
     );
   });
-  await objectStore().put(`${workspace}/${id}`, bytes, mediaType);
+  await objectStore().put(`${workspace}/${id}`, bytes, type);
   return scoped(actor, workspace, async (tx) => {
     await access(tx, actor, workspace, conversation);
     const { rows } = await tx.query<Attachment>(
@@ -117,7 +101,7 @@ export async function uploadAttachment(
 }
 
 async function visible(tx: Transaction, actor: string, workspace: string, id: string) {
-  await inboxMember(tx, actor, workspace);
+  if (!readsInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
   const { rows } = await tx.query<Attachment>(
     `select ${fields} from attachments where workspace_id=$1
     and id=$2 and ready_at is not null`,
@@ -183,4 +167,102 @@ export async function downloadAttachment(actor: string, workspace: string, id: s
       'X-Content-Type-Options': 'nosniff',
     },
   });
+}
+
+const playable = /^(image\/(png|jpeg|gif|webp)|(audio|video)\/[a-z0-9]+)$/;
+
+/** Shows a picture or plays sound inside the chat. Any other type can only be downloaded. */
+export async function viewAttachment(actor: string, workspace: string, id: string, range: string | null) {
+  uuid.parse(workspace);
+  uuid.parse(id);
+  const meta = await scoped(actor, workspace, (tx) => visible(tx, actor, workspace, id), 'attachment.view');
+  if (!playable.test(meta.media_type)) throw new ClientError(415, 'unsupportedFile');
+  const size = meta.byte_count;
+  const asked = /^bytes=(\d*)-(\d*)$/.exec(range ?? '');
+  const last = asked?.[1] ? (asked[2] ? Math.min(Number(asked[2]), size - 1) : size - 1) : size - 1;
+  const first = asked ? (asked[1] ? Number(asked[1]) : Math.max(0, size - Number(asked[2]))) : 0;
+  const headers = {
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, max-age=300',
+    'Content-Disposition': 'inline',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+    'Content-Type': meta.media_type,
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (first > last)
+    return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${size}` } });
+  const bytes = await objectStore().get(`${workspace}/${id}`, size);
+  return new Response(new Uint8Array(bytes.subarray(first, last + 1)), {
+    status: asked ? 206 : 200,
+    headers: {
+      ...headers,
+      'Content-Length': String(last - first + 1),
+      ...(asked && { 'Content-Range': `bytes ${first}-${last}/${size}` }),
+    },
+  });
+}
+
+/** Copies a file a customer sent into private storage. The address is read again at each try because it can expire. */
+export async function fetchFile({ workspace_id: workspace, subject: id, attempts }: Job) {
+  const file = await scoped('', workspace, async (tx) => {
+    const { rows } = await tx.query<{ name: string; part: string; message: string; chat: string }>(
+      `select f.name,f.external_id::text part,m.external_id::text message,c.external_id::text chat from attachments f
+         join messages m on (m.workspace_id,m.id)=(f.workspace_id,f.message_id)
+         join conversations c on (c.workspace_id,c.id)=(m.workspace_id,m.conversation_id)
+       where f.id=$1 and f.ready_at is null and f.failure is null and f.external_id is not null`,
+      [id],
+    );
+    return rows[0] && { ...rows[0], api: await credentialsFor(tx, workspace, 'chatwoot', 'api') };
+  });
+  if (!file) return;
+  const give = (failure: string) =>
+    scoped('', workspace, (tx) => tx.query('update attachments set failure=$2 where id=$1', [id, failure]));
+  if (!file.api?.secrets[0]) return void (await give('fileUnavailable'));
+  try {
+    const server = chatwootServer();
+    const page = await new Chatwoot(server).messagePage(
+      Number(file.api.external_id),
+      file.api.secrets[0],
+      Number(file.chat),
+      Number(file.message) + 1,
+    );
+    const part = page
+      .find((message) => message.id === Number(file.message))
+      ?.attachments?.find((entry) => entry.id === Number(file.part));
+    const address = part?.data_url || part?.external_url;
+    if (!address) return void (await give('fileUnavailable'));
+    const bytes = await download(address, { trusted: server, maximum: maximumFile });
+    if (!bytes.byteLength) return void (await give('fileUnavailable'));
+    const type = mediaType(bytes, file.name) ?? 'application/octet-stream';
+    await objectStore()
+      .put(`${workspace}/${id}`, bytes, type)
+      .catch((error) => {
+        // A try that stopped after storing the file left this same object behind.
+        if (!['EEXIST', 'PreconditionFailed'].includes(error.code ?? error.name)) throw error;
+      });
+    await scoped('', workspace, (tx) =>
+      tx.query('update attachments set media_type=$2,byte_count=$3,ready_at=now() where id=$1', [
+        id,
+        type,
+        bytes.byteLength,
+      ]),
+    );
+  } catch (error) {
+    if (error instanceof TooLarge) return void (await give('fileTooLarge'));
+    if (attempts >= 6) return void (await give('fileUnavailable'));
+    throw error;
+  }
+}
+
+/** Starts a failed copy again at a person's request. */
+export async function refetchFile(tx: Transaction, workspace: string, id: string) {
+  const { rows } = await tx.query<{ conversation_id: string }>(
+    `update attachments set failure=null where id=$1 and failure='fileUnavailable' and ready_at is null
+     returning conversation_id`,
+    [id],
+  );
+  if (!rows[0]) throw new ClientError(404, 'missing', { subject: id });
+  await requireConversation(tx, rows[0].conversation_id);
+  await enqueue(tx, workspace, 'file.fetch', id);
 }

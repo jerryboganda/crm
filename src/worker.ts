@@ -1,24 +1,41 @@
 import { setTimeout as wait } from 'node:timers/promises';
+import { fetchFile } from './attachments.ts';
 import { recheckAddress } from './branding.ts';
+import { catchUp, scheduleCatchUp } from './catch-up.ts';
+import { removeChannel } from './channel-settings.ts';
 import { scoped } from './db.ts';
+import { askForHistory, finishHistory } from './history.ts';
 import { sendInvitation } from './invitations.ts';
 import { provisionChatwoot } from './provisioning.ts';
 import { runJobs, type Handler } from './jobs.ts';
+import { checkMessage, retryMessage, sendMessage } from './outbox.ts';
 import type { Runner } from './postgres.ts';
 import { finishResets } from './recovery.ts';
 import { deliverInboxEscalations, deliverStaffReminders } from './reminders.ts';
+import { acknowledge, drainQueue } from './routing.ts';
 import { notifyOwners } from './support.ts';
 
-const handlers: Record<string, Handler> = {
+export const handlers: Record<string, Handler> = {
   'invitation.send': sendInvitation,
   'chatwoot.provision': provisionChatwoot,
   'address.check': recheckAddress,
   'support.notify': notifyOwners,
+  'message.send': sendMessage,
+  'message.check': checkMessage,
+  'message.retry': retryMessage,
+  'file.fetch': fetchFile,
+  'inbox.catch-up': catchUp,
+  'queue.drain': drainQueue,
+  'channel.remove': removeChannel,
+  'history.request': askForHistory,
+  'history.finish': finishHistory,
+  'away.reply': (job) => acknowledge(job),
 };
 
 const run: Runner = (workspace, fn) => scoped('', workspace, fn);
 
 const rounds: Record<string, () => Promise<unknown>> = {
+  'catch-up': () => scheduleCatchUp(),
   jobs: () => runJobs(handlers),
   reminders: () => deliverStaffReminders(run),
   escalations: () => deliverInboxEscalations(run),

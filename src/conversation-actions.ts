@@ -1,0 +1,345 @@
+import { z } from 'zod';
+import { audit, inScope, type Membership, requireConversation } from './access.ts';
+import type { Transaction } from './db.ts';
+import { ClientError, uuid } from './http.ts';
+import { enqueue } from './jobs.ts';
+import { requireOpenChannel, resolveDelivery } from './outbox.ts';
+import { freeUp, giveTo, notify } from './routing.ts';
+import { refetchFile } from './attachments.ts';
+
+const person = z.string().min(1).max(100);
+const text = z.string().trim().max(4000);
+export const conversationActions = [
+  z
+    .object({
+      action: z.literal('reply'),
+      conversation: uuid,
+      text,
+      lastMessage: uuid.nullable(),
+      request: uuid,
+      private: z.boolean().optional(),
+      offers: uuid.array().max(10).optional(),
+      files: uuid.array().max(10).optional(),
+      mentions: person.array().max(10).optional(),
+    })
+    .refine((reply) => reply.text || (reply.files?.length && !reply.private)),
+  z.object({
+    action: z.literal('assign'),
+    conversation: uuid,
+    /** Null puts the chat back in the shared queue. */
+    member: person.nullable(),
+    team: uuid.nullable().optional(),
+    note: text.min(1).optional(),
+  }),
+  z.object({ action: z.literal('take'), conversation: uuid }),
+  z.object({
+    action: z.literal('delivery'),
+    message: uuid,
+    step: z.enum(['check', 'arrived', 'resend']),
+  }),
+  z.object({ action: z.literal('fetch-file'), file: uuid }),
+  z.object({ action: z.literal('away'), away: z.boolean() }),
+  z.object({
+    action: z.literal('languages'),
+    member: person,
+    languages: z.enum(['en', 'ar']).array().max(2),
+  }),
+  z.object({
+    action: z.literal('read-notices'),
+    conversation: uuid.optional(),
+  }),
+  z.object({
+    action: z.literal('routing'),
+    autoAssign: z.boolean(),
+    awayReply: z
+      .object({ on: z.boolean(), en: text.max(1000), ar: text.max(1000) })
+      .refine(({ on, en, ar }) => !on || (en && ar)),
+  }),
+] as const;
+type ConversationAction = z.infer<(typeof conversationActions)[number]>;
+type Reply = Extract<ConversationAction, { action: 'reply' }>;
+type Assign = Extract<ConversationAction, { action: 'assign' }>;
+
+const supervises = (role: Membership['role']) => role === 'owner' || role === 'manager';
+
+/** Only people who can open the chat may be called to it, so a mention never points at a locked door. */
+async function requireReaders(tx: Transaction, conversation: string, people: string[]) {
+  const { rows: readers } = await tx.query(
+    `select m.user_id from memberships m join conversations c on c.id=$1 and c.workspace_id=m.workspace_id
+     where m.user_id=any($2::text[]) and m.revoked_at is null and m.role<>'finance' and (m.role='owner' or (m.role='manager' and m.scope='workspace') or c.assignee=m.user_id
+       or exists (select 1 from team_members t where (t.workspace_id,t.user_id,t.team_id)=(m.workspace_id,m.user_id,c.team_id)
+         and (m.role='manager' or c.assignee is null)))`,
+    [conversation, people],
+  );
+  if (readers.length !== people.length) throw new ClientError(409, 'cannotOpen');
+}
+
+async function addNote(
+  tx: Transaction,
+  workspace: string,
+  conversation: string,
+  actor: string,
+  body: string,
+  mentions: string[] = [],
+  id: string = crypto.randomUUID(),
+  request: string | null = null,
+) {
+  await tx.query(
+    `insert into messages (workspace_id,id,conversation_id,direction,actor,text,request_id)
+     values ($1,$2,$3,'note',$4,$5,$6)`,
+    [workspace, id, conversation, actor, body, request],
+  );
+  const people = [...new Set(mentions)];
+  if (people.length) {
+    await tx.query(
+      'insert into message_mentions (workspace_id,message_id,user_id) select $1,$2,unnest($3::text[])',
+      [workspace, id, people],
+    );
+    await notify(
+      tx,
+      workspace,
+      people.filter((name) => name !== actor),
+      'mention',
+      conversation,
+      id,
+    );
+  }
+  return id;
+}
+
+/** Every offer and checkout link in a reply must still be valid at the moment it is sent. */
+async function checkOffers(tx: Transaction, actor: string, reply: Reply) {
+  for (const quote of new Set(reply.offers)) {
+    const match = (
+      await tx.query<{ opportunity_id: string; name: string }>(
+        `select p.id opportunity_id,q.name from quotes q join opportunities p
+           on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
+         where q.id=$1 and p.conversation_id=$2 and q.expires_at>now()
+           and p.stage not in ('Lost','Paid','Active','Fulfilled') for update of p`,
+        [quote, reply.conversation],
+      )
+    ).rows[0];
+    if (!match) throw new ClientError(409, 'invalidQuote');
+    if (!reply.text.includes(match.name)) throw new ClientError(409, 'offerMissing');
+    await tx.query(
+      `update opportunities set sales_owner=coalesce(sales_owner,$1),
+         stage=case when stage='Awaiting payment' then stage else 'Offer sent' end where id=$2`,
+      [actor, match.opportunity_id],
+    );
+  }
+  const refs = new Set([...reply.text.matchAll(/\?checkout=([0-9a-f]{32})\b/g)].map((match) => match[1]));
+  for (const ref of refs) {
+    const match = (
+      await tx.query<{ opportunity_id: string }>(
+        `select p.id opportunity_id from orders o join quotes q on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
+           join opportunities p on (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id)
+         where o.ref=$1 and p.conversation_id=$2 and o.status='awaiting' and q.expires_at>now()
+           and p.stage not in ('Lost','Paid','Active','Fulfilled') for update of p`,
+        [ref, reply.conversation],
+      )
+    ).rows[0];
+    if (!match) throw new ClientError(409, 'invalidQuote');
+    await tx.query('update orders set sent_at=coalesce(sent_at,now()) where ref=$1', [ref]);
+    await tx.query(
+      "update opportunities set stage='Awaiting payment',sales_owner=coalesce(sales_owner,$1) where id=$2",
+      [actor, match.opportunity_id],
+    );
+  }
+}
+
+async function reply(tx: Transaction, workspace: string, actor: string, action: Reply) {
+  const { conversation, request } = action;
+  await requireConversation(tx, conversation);
+  const direction = action.private ? 'note' : 'outgoing';
+  const existing = (
+    await tx.query<{ id: string; conversation_id: string; actor: string; text: string; direction: string }>(
+      'select id,conversation_id,actor,text,direction from messages where request_id=$1',
+      [request],
+    )
+  ).rows[0];
+  if (existing) {
+    if (
+      existing.conversation_id !== conversation ||
+      existing.actor !== actor ||
+      existing.text !== action.text ||
+      existing.direction !== direction
+    )
+      throw new ClientError(409, 'changed');
+    return { id: existing.id };
+  }
+  // Arrival, not the written time, decides what is new. A phone reply can reach this app late with an earlier time.
+  const last = (
+    await tx.query<{ id: string }>(
+      'select id from messages where conversation_id=$1 order by arrival desc limit 1',
+      [conversation],
+    )
+  ).rows[0];
+  if ((last?.id ?? null) !== action.lastMessage) throw new ClientError(409, 'changed');
+  const id = crypto.randomUUID();
+  if (action.private) {
+    const mentions = [...new Set(action.mentions)];
+    if (mentions.length) await requireReaders(tx, conversation, mentions);
+    await addNote(tx, workspace, conversation, actor, action.text, mentions, id, request);
+    await audit(tx, workspace, actor, 'reply', id);
+    return { id };
+  }
+  const live = await requireOpenChannel(tx, conversation);
+  await checkOffers(tx, actor, action);
+  await tx.query(
+    `insert into messages (workspace_id,id,conversation_id,direction,actor,text,request_id,state)
+     values ($1,$2,$3,'outgoing',$4,$5,$6,$7)`,
+    [workspace, id, conversation, actor, action.text, request, live ? 'queued' : null],
+  );
+  const files = [...new Set(action.files)];
+  if (files.length) {
+    const { rows } = await tx.query(
+      `update attachments set message_id=$2 where id=any($1::uuid[]) and conversation_id=$3 and uploaded_by=$4
+         and message_id is null and ready_at is not null returning id`,
+      [files, id, conversation, actor],
+    );
+    if (rows.length !== files.length) throw new ClientError(409, 'fileUnavailable');
+  }
+  if (live) await enqueue(tx, workspace, 'message.send', id);
+  const owner = await tx.query<{ assignee: string | null }>(
+    'select assignee from conversations where id=$1',
+    [conversation],
+  );
+  if (!owner.rows[0].assignee) await giveTo(tx, workspace, conversation, actor, actor);
+  await tx.query('delete from conversation_presence where conversation_id=$1 and user_id=$2', [
+    conversation,
+    actor,
+  ]);
+  await freeUp(tx, workspace);
+  await audit(tx, workspace, actor, 'reply', id);
+  return { id };
+}
+
+async function assign(tx: Transaction, { id: workspace, role }: Membership, actor: string, action: Assign) {
+  const { rows: held } = await tx.query<{ assignee: string | null }>(
+    'select assignee from conversations where id=$1',
+    [action.conversation],
+  );
+  // Staff may hand over their own chat to a named colleague. Teams and other people's chats stay with supervisors.
+  const ownHandover = held[0]?.assignee === actor && action.member !== null && action.team === undefined;
+  if (!supervises(role) && !ownHandover) throw new ClientError(403, 'denied');
+  await requireConversation(tx, action.conversation);
+  if (action.member) {
+    const valid = await tx.query(
+      `select user_id from memberships where workspace_id=$1 and user_id=$2 and role<>'finance' and revoked_at is null for share`,
+      [workspace, action.member],
+    );
+    if (!valid.rows.length) throw new ClientError(404, 'missing');
+  }
+  if (action.team) {
+    const team = await tx.query('select id from teams where id=$1 and archived_at is null for share', [
+      action.team,
+    ]);
+    if (!team.rows.length) throw new ClientError(404, 'missing');
+  }
+  if (action.team !== undefined)
+    await tx.query('update conversations set team_id=$2 where id=$1', [action.conversation, action.team]);
+  const note = action.note ? await addNote(tx, workspace, action.conversation, actor, action.note) : null;
+  if (note && action.member)
+    await tx.query('insert into message_mentions (workspace_id,message_id,user_id) values ($1,$2,$3)', [
+      workspace,
+      note,
+      action.member,
+    ]);
+  if (action.member !== held[0].assignee)
+    await giveTo(tx, workspace, action.conversation, action.member, actor, note);
+  if (action.member === null) await freeUp(tx, workspace);
+  await audit(tx, workspace, actor, 'conversation.assigned', action.conversation);
+  return { id: action.conversation };
+}
+
+export async function actConversation(
+  tx: Transaction,
+  member: Membership,
+  actor: string,
+  action: ConversationAction,
+): Promise<{ id: string }> {
+  const { id: workspace, role } = member;
+  switch (action.action) {
+    case 'reply':
+      return reply(tx, workspace, actor, action);
+    case 'assign':
+      return assign(tx, member, actor, action);
+    case 'take': {
+      await requireConversation(tx, action.conversation);
+      const { rows } = await tx.query<{ assignee: string | null }>(
+        'select assignee from conversations where id=$1',
+        [action.conversation],
+      );
+      if (rows[0].assignee === actor) return { id: action.conversation };
+      if (rows[0].assignee) throw new ClientError(409, 'alreadyTaken');
+      await giveTo(tx, workspace, action.conversation, actor, actor);
+      await audit(tx, workspace, actor, 'conversation.taken', action.conversation);
+      return { id: action.conversation };
+    }
+    case 'delivery':
+      return resolveDelivery(tx, workspace, actor, action.message, action.step);
+    case 'fetch-file':
+      await refetchFile(tx, workspace, action.file);
+      return { id: action.file };
+    case 'away': {
+      await tx.query(
+        `update memberships set away_since=case when $3::boolean then coalesce(away_since,now()) end,seen_at=now()
+         where workspace_id=$1 and user_id=$2`,
+        [workspace, actor, action.away],
+      );
+      if (!action.away) await freeUp(tx, workspace);
+      await audit(tx, workspace, actor, action.away ? 'staff.away' : 'staff.back', actor);
+      return { id: actor };
+    }
+    case 'languages': {
+      if (action.member !== actor && !supervises(role)) throw new ClientError(403, 'denied');
+      const { rows } = await tx.query(
+        `update memberships set languages=$3 where workspace_id=$1 and user_id=$2 and revoked_at is null returning user_id`,
+        [workspace, action.member, [...new Set(action.languages)].sort()],
+      );
+      if (!rows.length) throw new ClientError(404, 'missing');
+      await audit(tx, workspace, actor, 'staff.languages', action.member);
+      return { id: action.member };
+    }
+    case 'read-notices':
+      await tx.query(
+        `update notifications set read_at=now() where user_id=$1 and read_at is null
+           and ($2::uuid is null or conversation_id=$2)`,
+        [actor, action.conversation ?? null],
+      );
+      return { id: actor };
+    case 'routing': {
+      if (role !== 'owner') throw new ClientError(403, 'denied');
+      await tx.query('update workspaces set auto_assign=$2,away_reply=$3 where id=$1', [
+        workspace,
+        action.autoAssign,
+        action.awayReply,
+      ]);
+      if (action.autoAssign) await freeUp(tx, workspace);
+      await audit(tx, workspace, actor, 'workspace.routing', workspace);
+      return { id: workspace };
+    }
+  }
+}
+
+export type Notice = {
+  id: string;
+  kind: 'mention' | 'assigned' | 'unassigned' | 'failed';
+  conversation: string;
+  name: string;
+  by: string | null;
+  at: string;
+};
+/** Unread alerts about chats this person can still open. */
+export const noticesFor = async (tx: Transaction, actor: string) =>
+  (
+    await tx.query<Notice>(
+      `select n.id,n.kind,n.conversation_id conversation,p.name,b.name "by",n.created_at at from notifications n
+         join conversations c on (c.workspace_id,c.id)=(n.workspace_id,n.conversation_id)
+         join contacts p on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id)
+         left join messages m on (m.workspace_id,m.id)=(n.workspace_id,n.message_id)
+         left join memberships b on (b.workspace_id,b.user_id)=(m.workspace_id,m.actor) and b.user_id<>$1
+       where n.user_id=$1 and n.read_at is null and ${inScope('c')} order by n.created_at desc,n.id limit 50`,
+      [actor],
+    )
+  ).rows;

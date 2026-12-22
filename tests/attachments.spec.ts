@@ -43,7 +43,7 @@ test('S1.06 · private conversation attachments survive storage round trips and 
       data,
     });
   expect((await upload(Buffer.from('wrong media'), 'draft.png')).status()).toBe(415);
-  expect((await upload(Buffer.alloc(4 * 1024 * 1024 + 1), 'large.png')).status()).toBe(413);
+  expect((await upload(Buffer.alloc(16 * 1024 * 1024 + 1), 'large.png')).status()).toBe(413);
   const stored = await upload(png, 'Order photo.png');
   expect(stored.status(), await stored.text()).toBe(200);
   const meta = await stored.json();

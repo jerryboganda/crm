@@ -285,7 +285,7 @@ function Assignment({ record: { conversation } }: { record: ConversationRecord }
       <h3>{t.assignment}</h3>
       <label>
         {t.assignee}
-        <select name="member" defaultValue={conversation.assignee}>
+        <select name="member" defaultValue={conversation.assignee ?? ''}>
           {staff
             .filter(({ role }) => role !== 'finance')
             .map((person) => (

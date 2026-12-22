@@ -25,11 +25,17 @@ export type Membership = {
   logo_id: string | null;
 };
 
-/** Conversations the current member may read. `membership()` sets the scope, and without it only own work matches. */
+const ownTeam = (conversation: string) => `${conversation}.team_id in (
+    select team_id from team_members where user_id=current_setting('crm.actor',true))`;
+/**
+ * Conversations the current member may read. `membership()` sets the scope, and without it only own work matches.
+ * A chat nobody owns is open to everyone who could take it.
+ */
 export const inScope = (conversation: string) => `(current_setting('crm.scope',true)='all'
   or ${conversation}.assignee=current_setting('crm.actor',true)
-  or (current_setting('crm.scope',true)='teams' and ${conversation}.team_id in (
-    select team_id from team_members where user_id=current_setting('crm.actor',true))))`;
+  or (current_setting('crm.scope',true)='teams' and ${ownTeam(conversation)})
+  or (${conversation}.assignee is null and current_setting('crm.scope',true) in ('own','teams')
+    and (${conversation}.team_id is null or ${ownTeam(conversation)})))`;
 
 export async function membership(tx: Transaction, workspace: string, actor: string) {
   const row = (

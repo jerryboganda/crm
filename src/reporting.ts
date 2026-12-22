@@ -74,7 +74,7 @@ export async function overview(actor: string, workspace: string, query: z.infer<
       const active = await membership(tx, workspace, actor);
       if (active.role !== 'owner' && active.role !== 'manager') throw new ClientError(403, 'denied');
 
-      // shortcut: outgoing messages with a workspace member and request id are the local manual reply path. Use verified sender provenance before reporting provider-originated replies.
+      // A reply from the business phone answers the customer, but nobody can say who wrote it, so it stays unattributed.
       const { rows } = await tx.query<{ report: Overview }>(
         `with calendar as (
         select coalesce($3::date,(now() at time zone $2)::date - 6) as first_day,
@@ -88,12 +88,12 @@ export async function overview(actor: string, workspace: string, query: z.infer<
       ), inbound as (
         select m.conversation_id,min(m.created_at) as received_at
         from messages m join inbox c on (m.workspace_id,m.conversation_id)=(c.workspace_id,c.id)
-        where m.direction='incoming' and m.created_at<=now() group by m.conversation_id
+        where m.direction='incoming' and not m.imported and m.created_at<=now() group by m.conversation_id
       ), human as (
         select m.conversation_id,m.actor,m.created_at,m.id
         from messages m join inbox c on (m.workspace_id,m.conversation_id)=(c.workspace_id,c.id)
-        join memberships s on (m.workspace_id,m.actor)=(s.workspace_id,s.user_id)
-        where m.direction='outgoing' and m.request_id is not null and m.created_at<=now()
+        where m.direction='outgoing' and (m.request_id is not null or m.sent_from is not null) and not m.automated
+          and not m.imported and m.state is distinct from 'failed' and m.created_at<=now()
       ), reply_samples as (
         select i.received_at,h.actor,extract(epoch from (h.created_at-i.received_at))::double precision as seconds
         from inbound i cross join bounds b
@@ -108,7 +108,7 @@ export async function overview(actor: string, workspace: string, query: z.infer<
         select m.conversation_id,min(m.created_at) as oldest
         from messages m join inbox c on (m.workspace_id,m.conversation_id)=(c.workspace_id,c.id)
         left join last_responses h on c.id=h.conversation_id
-        where m.direction='incoming' and m.created_at<=now()
+        where m.direction='incoming' and not m.imported and m.created_at<=now()
           and m.created_at>coalesce(h.latest,'-infinity'::timestamptz)
         group by m.conversation_id
       ), cohort as (

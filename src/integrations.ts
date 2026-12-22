@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { audit, membership } from './access.ts';
 import { origin, scoped, type Transaction } from './db.ts';
+import { recordChannel } from './channels.ts';
+import type { Inbox } from './chatwoot.ts';
 import { chatwootPlatform } from './config.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue, PermanentFailure } from './jobs.ts';
@@ -73,6 +75,23 @@ async function addCredential(
 }
 
 async function createIntegration(tx: Transaction, workspace: string, kind: Kind, external: string | null) {
+  // The same account keeps its record, so its chats go on in the same threads after a break.
+  try {
+    const { rows } = await tx.query<{ id: string }>(
+      "update integrations set status='active' where kind=$1 and external_id=$2 and status='disconnected' returning id",
+      [kind, external],
+    );
+    if (rows[0]) return { id: rows[0].id, external_id: external };
+    return await insertIntegration(tx, workspace, kind, external);
+  } catch (error) {
+    // One message account belongs to one business. Only the database can see that another one holds it.
+    if ((error as { constraint?: string }).constraint === 'integrations_account')
+      throw new ClientError(409, 'accountOwned');
+    throw error;
+  }
+}
+
+async function insertIntegration(tx: Transaction, workspace: string, kind: Kind, external: string | null) {
   const id = crypto.randomUUID();
   await tx.query('insert into integrations (workspace_id,id,kind,external_id) values ($1,$2,$3,$4)', [
     workspace,
@@ -91,7 +110,7 @@ export async function bindChatwoot(
   tx: Transaction,
   workspace: string,
   account: number,
-  inbox: number,
+  inbox: Inbox,
   token: string,
   secret: string,
 ) {
@@ -106,11 +125,7 @@ export async function bindChatwoot(
   ] as const)
     if ((await credentialsFor(tx, workspace, 'chatwoot', purpose))?.secrets[0] !== value)
       await addCredential(tx, workspace, id, value, purpose);
-  await tx.query(
-    `insert into channels (workspace_id,id,integration_id,external_id) values ($1,gen_random_uuid(),$2,$3)
-     on conflict (workspace_id,integration_id,external_id) do update set archived_at=null`,
-    [workspace, id, String(inbox)],
-  );
+  await recordChannel(tx, workspace, id, inbox);
   if (!current) await audit(tx, workspace, 'system', 'integration.connected', id);
 }
 
@@ -212,7 +227,13 @@ export function integrations(actor: string, workspace: string, action?: z.infer<
           'update integration_credentials set expires_at=now() where integration_id=$1 and (expires_at is null or expires_at>now())',
           [action.id],
         );
-        if (rows[0].kind === 'chatwoot') await tx.query("delete from jobs where kind='chatwoot.provision'");
+        if (rows[0].kind === 'chatwoot') {
+          await tx.query("delete from jobs where kind in ('chatwoot.provision','inbox.catch-up')");
+          // Letting go of the numbers and pages lets their rightful owner connect them elsewhere.
+          await tx.query("update channels set asset=null,state='attention' where integration_id=$1", [
+            action.id,
+          ]);
+        }
         await audit(tx, workspace, actor, 'integration.disconnected', action.id);
       }
       const { rows } = await tx.query<Omit<Integration, 'webhook'>>(

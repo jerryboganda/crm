@@ -4,7 +4,7 @@ const headers = [
   { key: 'x-content-type-options', value: 'nosniff' },
   { key: 'x-frame-options', value: 'DENY' },
   { key: 'referrer-policy', value: 'same-origin' },
-  { key: 'permissions-policy', value: 'camera=(), geolocation=(), microphone=(), payment=()' },
+  { key: 'permissions-policy', value: 'camera=(), geolocation=(), microphone=(self), payment=()' },
   { key: 'cross-origin-opener-policy', value: 'same-origin' },
 ];
 if (process.env.NODE_ENV === 'production')
@@ -14,6 +14,8 @@ export default {
   distDir: process.env.CRM_DIST_DIR ?? (process.env.STARTUP_DB === 'memory://' ? '.next-fixture' : '.next'),
   serverExternalPackages: ['@electric-sql/pglite', 'pg', 'nodemailer'],
   devIndicators: false,
+  // Without this a request over 10 MB would be cut short before the upload route sees it.
+  experimental: { proxyClientMaxBodySize: '17mb' },
   poweredByHeader: false,
   headers: async () => [{ source: '/:path*', headers }],
 } satisfies NextConfig;
