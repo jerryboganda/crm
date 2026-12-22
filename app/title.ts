@@ -1,11 +1,20 @@
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
+import { cache } from 'react';
+import { type Brand, placeOf } from '../src/places';
 import { ar, en } from './language';
+
+/** The client this address belongs to. A failed lookup shows the shared look, and the data requests report the fault. */
+export const brandHere = cache(async (): Promise<Brand | undefined> => {
+  const place = await placeOf(await headers()).catch(() => undefined);
+  return place?.brand;
+});
 
 export async function preferences() {
   const jar = await cookies();
   const theme = jar.get('crm-theme')?.value;
+  const locale = jar.get('crm-locale')?.value ?? (await brandHere())?.locale;
   return {
-    locale: jar.get('crm-locale')?.value === 'ar' ? ('ar' as const) : ('en' as const),
+    locale: locale === 'ar' ? ('ar' as const) : ('en' as const),
     theme: theme === 'light' || theme === 'dark' ? theme : ('system' as const),
   };
 }

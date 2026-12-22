@@ -509,6 +509,57 @@ aside.context {
   padding-top: var(--s5);
   border-top: 1px solid var(--hairline);
 }
+.colour > input {
+  width: 6rem;
+  height: 48px;
+  padding: var(--s1);
+  cursor: pointer;
+}
+.look {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: var(--s4);
+  border-radius: var(--r-panel);
+  background: var(--canvas);
+  color: var(--ink);
+}
+.look-sample {
+  display: grid;
+  gap: var(--s2);
+  font-size: var(--label);
+}
+.look-sample > span {
+  padding: 0.6rem var(--s3);
+  border-radius: var(--r-control);
+  transition:
+    background-color var(--move),
+    color var(--move);
+}
+.look-row {
+  background: var(--leaf-wash);
+  font-weight: 600;
+}
+.look-link {
+  color: var(--leaf);
+}
+.look-button {
+  width: fit-content;
+  background: var(--leaf);
+  color: var(--on-leaf);
+  font-weight: 550;
+}
+.address-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.address-field > input {
+  flex: 1 1 10rem;
+  font-size: 1rem;
+  font-weight: 400;
+}
 .setup-prompt {
   display: flex;
   flex-wrap: wrap;

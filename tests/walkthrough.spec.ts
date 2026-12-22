@@ -328,9 +328,9 @@ for (const [locale, theme, t] of [
     );
     await screen('settings-plan');
 
-    await press(section.getByRole('link', { name: t.timeZone }), heading(t.timeZone));
+    await press(section.getByRole('link', { name: t.businessDetails }), heading(t.businessDetails));
     await page.locator('select[name="timeZone"]').selectOption('Africa/Cairo');
-    await press(button(t.saveTimeZone), sees(t.saved));
+    await press(button(t.saveBusiness), sees(t.saved));
     await screen('settings-workspace');
 
     // Saved reply inside a conversation, then closing the opportunity path and private files

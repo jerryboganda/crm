@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { requireUser } from '../../../../src/auth';
 import { downloadAttachment, grantDownload } from '../../../../src/attachments';
-import { origin } from '../../../../src/db';
-import { ClientError, jsonRoute, rawBody } from '../../../../src/http';
+import { jsonRoute, rawBody } from '../../../../src/http';
+import { requested } from '../../../../src/places';
 
 export const dynamic = 'force-dynamic';
 const action = z.discriminatedUnion('action', [
@@ -12,9 +12,8 @@ const action = z.discriminatedUnion('action', [
 
 export function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return jsonRoute(async () => {
-    if (request.headers.get('origin') !== origin) throw new ClientError(403, 'denied');
+    const { workspace } = await requested(request, true);
     const actor = (await requireUser(request)).id;
-    const workspace = request.headers.get('x-workspace') ?? '';
     const { id } = await params;
     const task = action.parse(JSON.parse(await rawBody(request)));
     return task.action === 'grant'

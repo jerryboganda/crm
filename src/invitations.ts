@@ -1,9 +1,10 @@
 import { createHash, createHmac } from 'node:crypto';
 import { audit, type Membership } from './access.ts';
-import { database, origin, scoped, type Transaction } from './db.ts';
+import { database, scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { sendMail } from './mail.ts';
+import { homeOf } from './places.ts';
 
 type Role = Exclude<Membership['role'], 'owner'>;
 export type OpenInvitation = {
@@ -23,8 +24,8 @@ async function tokenFor(workspace: string, id: string) {
     .digest('hex');
 }
 const digestOf = (token: string) => createHash('sha256').update(token).digest('hex');
-const linkFor = async (workspace: string, id: string) =>
-  `${origin}/#invite=${workspace}.${await tokenFor(workspace, id)}`;
+const linkFor = async (tx: Transaction, workspace: string, id: string) =>
+  `${await homeOf(tx)}/#invite=${workspace}.${await tokenFor(workspace, id)}`;
 
 export async function invite(tx: Transaction, workspace: string, actor: string, email: string, role: Role) {
   const id = crypto.randomUUID();
@@ -37,7 +38,7 @@ export async function invite(tx: Transaction, workspace: string, actor: string, 
   );
   await enqueue(tx, workspace, 'invitation.send', rows[0].id);
   await audit(tx, workspace, actor, 'invitation.issued', role);
-  return { id: rows[0].id, url: await linkFor(workspace, rows[0].id) };
+  return { id: rows[0].id, url: await linkFor(tx, workspace, rows[0].id) };
 }
 
 export async function cancelInvitation(tx: Transaction, workspace: string, actor: string, id: string) {
@@ -81,26 +82,29 @@ export async function useInvitation(
 
 export const invitationsFor = async (tx: Transaction, email: string) =>
   (
-    await tx.query<{ workspace_id: string; id: string; business: string; role: Role }>(
-      'select * from open_invitations($1)',
-      [email],
-    )
+    await tx.query<{
+      workspace_id: string;
+      id: string;
+      business: string;
+      role: Role;
+    }>('select * from open_invitations($1)', [email])
   ).rows;
 
 export async function sendInvitation({ workspace_id: workspace, subject: id }: Job) {
-  const invitation = await scoped(
-    '',
-    workspace,
-    async (tx) =>
-      (
-        await tx.query<{ email: string; business: string }>(
-          `select i.email,w.name business from invitations i join workspaces w on w.id=i.workspace_id
+  const invitation = await scoped('', workspace, async (tx) => {
+    const { rows } = await tx.query<{
+      email: string;
+      business: string;
+      sender: string | null;
+    }>(
+      `select i.email,w.name business,w.sender_name sender from invitations i join workspaces w on w.id=i.workspace_id
            where i.id=$1 and i.used_at is null and i.revoked_at is null and i.expires_at>now()`,
-          [id],
-        )
-      ).rows[0],
-  );
+      [id],
+    );
+    return rows[0] && { ...rows[0], url: await linkFor(tx, workspace, id) };
+  });
   if (!invitation) return;
-  if (await sendMail('invitation', invitation.email, await linkFor(workspace, id), invitation.business))
+  const { email, url, business, sender } = invitation;
+  if (await sendMail('invitation', email, url, business, sender ?? business))
     await scoped('', workspace, (tx) => tx.query('update invitations set sent_at=now() where id=$1', [id]));
 }

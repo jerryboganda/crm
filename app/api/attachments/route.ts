@@ -1,27 +1,28 @@
 import { requireUser } from '../../../src/auth';
 import { listAttachments, uploadAttachment } from '../../../src/attachments';
-import { origin } from '../../../src/db';
-import { ClientError, jsonRoute } from '../../../src/http';
+import { jsonRoute } from '../../../src/http';
+import { requested } from '../../../src/places';
 
 export const dynamic = 'force-dynamic';
 
 export function GET(request: Request) {
-  return jsonRoute(async () =>
-    listAttachments(
+  return jsonRoute(async () => {
+    const { workspace } = await requested(request);
+    return listAttachments(
       (await requireUser(request)).id,
-      request.headers.get('x-workspace') ?? '',
+      workspace,
       new URL(request.url).searchParams.get('conversation') ?? '',
-    ),
-  );
+    );
+  });
 }
 
 export function POST(request: Request) {
   return jsonRoute(async () => {
-    if (request.headers.get('origin') !== origin) throw new ClientError(403, 'denied');
+    const { workspace } = await requested(request, true);
     return uploadAttachment(
       request,
       (await requireUser(request)).id,
-      request.headers.get('x-workspace') ?? '',
+      workspace,
       request.headers.get('x-conversation') ?? '',
     );
   });

@@ -7,12 +7,14 @@ import './styles/work.css';
 import './styles/motion.css';
 import { PreferencesProvider } from './ui/preferences';
 import { ar, en } from './language';
-import { preferences } from './title';
+import { accentTokens } from '../src/accent';
+import { brandHere, preferences } from './title';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = (await preferences()).locale === 'ar' ? ar : en;
+  const name = (await brandHere())?.name ?? t.brand;
   return {
-    title: { default: t.brand, template: `%s · ${t.brand}` },
+    title: { default: name, template: `%s · ${name.replaceAll('%s', '')}` },
     description: t.loginText,
   };
 }
@@ -26,8 +28,14 @@ export const viewport: Viewport = {
 
 export default async function Layout({ children }: Readonly<{ children: React.ReactNode }>) {
   const chosen = await preferences();
+  const accent = (await brandHere())?.accent;
   return (
-    <html lang={chosen.locale} dir={chosen.locale === 'ar' ? 'rtl' : 'ltr'} data-theme={chosen.theme}>
+    <html
+      lang={chosen.locale}
+      dir={chosen.locale === 'ar' ? 'rtl' : 'ltr'}
+      data-theme={chosen.theme}
+      style={accent ? (accentTokens(accent).tokens as React.CSSProperties) : undefined}
+    >
       <body>
         <PreferencesProvider initial={chosen}>{children}</PreferencesProvider>
       </body>

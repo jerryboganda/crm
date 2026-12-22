@@ -19,10 +19,12 @@ import { Gate } from './gate';
 import { usePreferences, useText } from './preferences';
 import { Shell } from './shell';
 import { ThreadLoader } from './thread-line';
+import { type Business, Wordmark } from './wordmark';
 
 type Notice = keyof typeof en;
 export type Ready = Snapshot & { active: NonNullable<Snapshot['active']> };
-export type Flags = { emailRecovery: boolean; signupOpen: boolean; demo: boolean };
+/** `place` is the business whose own web address this is. The shared address has none. */
+export type Flags = { emailRecovery: boolean; signupOpen: boolean; demo: boolean; place: Business | null };
 export type MfaStep = 'mfaRequired' | 'mfaSignIn' | 'challenge';
 
 const good: Notice[] = [
@@ -274,7 +276,9 @@ export function SessionProvider({ flags, children }: { flags: Flags; children: R
     <SessionContext value={session}>
       {snapshot === undefined && !mfa ? (
         <main className="entry entry-wait">
-          <h1 className="wordmark">{t.brand}</h1>
+          <h1>
+            <Wordmark business={flags.place} named />
+          </h1>
           {notice ? (
             <div className="stack" role="alert">
               <p>{t[notice]}</p>

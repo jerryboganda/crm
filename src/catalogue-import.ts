@@ -15,10 +15,18 @@ const mapping = z
     price: z.string().min(1).max(140),
   })
   .strict();
-const input = z.object({ csv: z.string().min(1).max(24_576), mapping: mapping.optional() });
+const input = z.object({
+  csv: z.string().min(1).max(24_576),
+  mapping: mapping.optional(),
+});
 export const catalogueImportAction = z.discriminatedUnion('action', [
   input.extend({ action: z.literal('preview') }).strict(),
-  input.extend({ action: z.literal('commit'), revision: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
+  input
+    .extend({
+      action: z.literal('commit'),
+      revision: z.string().regex(/^[a-f0-9]{64}$/),
+    })
+    .strict(),
 ]);
 
 export type CatalogueMapping = z.infer<typeof mapping>;
@@ -56,9 +64,17 @@ function catalogueRows(csv: string, selected: CatalogueMapping | undefined, curr
   const rows: Product[] = [];
   let records: string[][];
   try {
-    records = parse(csv, { bom: true, skip_empty_lines: true, max_record_size: 8192 });
+    records = parse(csv, {
+      bom: true,
+      skip_empty_lines: true,
+      max_record_size: 8192,
+    });
   } catch {
-    return { columns: [], issues: [{ code: 'malformed' }] as CatalogueIssue[], rows };
+    return {
+      columns: [],
+      issues: [{ code: 'malformed' }] as CatalogueIssue[],
+      rows,
+    };
   }
   const [header = [], ...data] = records;
   const columns = header.map((value) => value.trim());
@@ -69,7 +85,11 @@ function catalogueRows(csv: string, selected: CatalogueMapping | undefined, curr
     columns.some((value) => !value || value.length > 140 || controls.test(value)) ||
     new Set(lowered).size !== columns.length
   ) {
-    return { columns: [], issues: [{ code: 'headers' }] as CatalogueIssue[], rows };
+    return {
+      columns: [],
+      issues: [{ code: 'headers' }] as CatalogueIssue[],
+      rows,
+    };
   }
   const automatic = mapping.safeParse(
     Object.fromEntries(fields.map((field) => [field, columns[lowered.indexOf(field)]])),
@@ -156,18 +176,17 @@ export async function importCatalogue(
         [tenant, parsed.rows.map(({ sku }) => sku)],
       );
       const bySku = new Map(existing.map((product) => [product.sku, product]));
-      const issues: CatalogueIssue[] = [];
-      const rows = parsed.rows.map((row, index): Change => {
+      const rows = parsed.rows.map((row): Change => {
         const old = bySku.get(row.sku);
-        if (old && old.currency !== currency) issues.push({ record: index + 2, code: 'currency' });
         return {
           ...row,
-          change: !old ? 'add' : old.name === row.name && old.amount === row.amount ? 'unchanged' : 'update',
+          change: !old
+            ? 'add'
+            : old.name === row.name && old.amount === row.amount && old.currency === currency
+              ? 'unchanged'
+              : 'update',
         };
       });
-      if (issues.length) {
-        return { status: 'invalid', columns: parsed.columns, mapping: parsed.mapping, issues, currency };
-      }
       const revision = createHash('sha256')
         .update(
           JSON.stringify([
@@ -201,8 +220,8 @@ export async function importCatalogue(
                 [tenant, randomUUID(), row.sku, row.name, row.amount, currency],
               )
             : await tx.query(
-                `update products set name=$3,amount=$4,updated_at=now()
-            where workspace_id=$1 and sku=$2 and currency=$5 returning id`,
+                `update products set name=$3,amount=$4,currency=$5,updated_at=now()
+            where workspace_id=$1 and sku=$2 returning id`,
                 [tenant, row.sku, row.name, row.amount, currency],
               );
         if (!result.rows.length) throw new ClientError(409, 'catalogueChanged');

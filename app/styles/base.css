@@ -351,4 +351,20 @@ code {
 .wordmark {
   font-size: 1.125rem;
   font-weight: 650;
+  letter-spacing: normal;
+  line-height: 1.5;
+}
+.wordmark.has-logo {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-control);
+  background: #fff;
+}
+.has-logo img {
+  width: auto;
+  max-width: 100%;
+  height: 32px;
+  object-fit: contain;
 }

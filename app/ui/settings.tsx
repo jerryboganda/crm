@@ -18,6 +18,9 @@ import Teams from './teams';
 
 const sections: { slug: string; label: keyof typeof en; owner: boolean }[] = [
   { slug: '', label: 'preferences', owner: false },
+  { slug: 'workspace', label: 'businessDetails', owner: true },
+  { slug: 'look', label: 'look', owner: true },
+  { slug: 'address', label: 'webAddress', owner: true },
   { slug: 'catalogue', label: 'catalogue', owner: false },
   { slug: 'team', label: 'team', owner: true },
   { slug: 'teams', label: 'teams', owner: true },
@@ -25,7 +28,6 @@ const sections: { slug: string; label: keyof typeof en; owner: boolean }[] = [
   { slug: 'replies', label: 'manageReplies', owner: true },
   { slug: 'connections', label: 'connections', owner: true },
   { slug: 'plan', label: 'plan', owner: true },
-  { slug: 'workspace', label: 'timeZone', owner: true },
 ];
 
 export function SettingsFrame({ children }: { children: ReactNode }) {
@@ -275,35 +277,6 @@ export function Plan() {
   return (
     <Page title={t.plan}>
       <Billing workspace={active.id} locale={locale} timeZone={active.time_zone} />
-    </Page>
-  );
-}
-
-export function WorkspaceZone() {
-  const t = useText();
-  const { active, busy, submit, write } = useWorkspace();
-  return (
-    <Page title={t.timeZone}>
-      <form
-        className="stack"
-        onSubmit={(event) =>
-          submit(event, (fields) => write({ action: 'time-zone', timeZone: fields.get('timeZone') }))
-        }
-      >
-        <label>
-          {t.timeZone}
-          <select name="timeZone" key={active.time_zone} defaultValue={active.time_zone}>
-            {[...new Set([active.time_zone, 'UTC', ...Intl.supportedValuesOf('timeZone')])].map((zone) => (
-              <option key={zone}>{zone}</option>
-            ))}
-          </select>
-        </label>
-        <div>
-          <button disabled={busy} className="primary">
-            {t.saveTimeZone}
-          </button>
-        </div>
-      </form>
     </Page>
   );
 }

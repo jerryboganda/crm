@@ -1,8 +1,8 @@
 import { titled } from '../../../title';
-import { WorkspaceZone } from '../../../ui/settings';
+import { BusinessDetails } from '../../../ui/branding';
 
-export const generateMetadata = titled('timeZone');
+export const generateMetadata = titled('businessDetails');
 
 export default function Page() {
-  return <WorkspaceZone />;
+  return <BusinessDetails />;
 }

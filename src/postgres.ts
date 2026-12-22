@@ -20,7 +20,12 @@ export function postgresUrl(value: string) {
 }
 
 export function poolFor(connectionString: string, max = 5) {
-  const pool = new Pool({ connectionString, max, connectionTimeoutMillis: 5000, statement_timeout: 12_000 });
+  const pool = new Pool({
+    connectionString,
+    max,
+    connectionTimeoutMillis: 5000,
+    statement_timeout: 12_000,
+  });
   pool.on('error', () => console.error('An idle PostgreSQL connection closed unexpectedly'));
   return pool;
 }
@@ -70,6 +75,7 @@ export const poolRunner =
 
 const tenantTables = [
   'workspaces',
+  'workspace_addresses',
   'memberships',
   'invitations',
   'conversations',

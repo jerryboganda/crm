@@ -38,14 +38,28 @@ function smtp() {
   }));
 }
 
+const oneLine = (text: string) => text.replace(/[\p{C}\s]+/gu, ' ').trim();
+
+/** Only the display name changes, because the mail domain is authorised for one address. */
+function senderOf(configured: string, name: string) {
+  const [, own = '', address = configured] = configured.match(/^(.*?)\s*<([^>]+)>$/) ?? [];
+  return { name: name || own.replaceAll('"', ''), address };
+}
+
 /** Answers whether the message left this app. The local demo writes a file, or nothing at all. */
-export async function sendMail(purpose: MailPurpose, to: string, url: string, business = '') {
-  const oneLine = business.replace(/[\p{C}\s]+/gu, ' ').trim();
-  const { subject, en, ar } = copy[purpose](oneLine);
+export async function sendMail(
+  purpose: MailPurpose,
+  to: string,
+  url: string,
+  business = '',
+  sender = business,
+) {
+  const { subject, en, ar } = copy[purpose](oneLine(business));
+  const from = senderOf(process.env.CRM_MAIL_FROM ?? '', oneLine(sender));
   if (isProduction()) {
     try {
       await smtp().sendMail({
-        from: process.env.CRM_MAIL_FROM,
+        from,
         to,
         subject,
         text: `${en}\n${url}\n\n${ar}\n${url}\n`,
@@ -54,7 +68,9 @@ export async function sendMail(purpose: MailPurpose, to: string, url: string, bu
       const { responseCode } = error as { responseCode?: number };
       if (responseCode && responseCode >= 550 && responseCode < 554)
         throw new PermanentFailure('The mail server refused this address');
-      throw new Error('The mail server did not accept the message', { cause: error });
+      throw new Error('The mail server did not accept the message', {
+        cause: error,
+      });
     }
     return true;
   }
@@ -63,7 +79,7 @@ export async function sendMail(purpose: MailPurpose, to: string, url: string, bu
   await mkdir(directory, { recursive: true, mode: 0o700 });
   await writeFile(
     join(directory, `${crypto.randomUUID()}.json`),
-    JSON.stringify({ purpose, to, url, subject }),
+    JSON.stringify({ purpose, to, url, subject, sender: from.name }),
     { flag: 'wx', mode: 0o600 },
   );
   return true;

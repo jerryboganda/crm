@@ -1,21 +1,22 @@
 import { requireUser } from '../../../src/auth';
-import { origin } from '../../../src/db';
-import { ClientError, jsonRoute, rawBody } from '../../../src/http';
+import { jsonRoute, rawBody } from '../../../src/http';
 import { savedViewAction, savedViews } from '../../../src/saved-views';
+import { requested } from '../../../src/places';
 
 export const dynamic = 'force-dynamic';
 
 export function GET(request: Request) {
-  return jsonRoute(async () =>
-    savedViews((await requireUser(request)).id, request.headers.get('x-workspace') ?? ''),
-  );
+  return jsonRoute(async () => {
+    const { workspace } = await requested(request);
+    return savedViews((await requireUser(request)).id, workspace);
+  });
 }
 
 export function POST(request: Request) {
   return jsonRoute(async () => {
-    if (request.headers.get('origin') !== origin) throw new ClientError(403, 'denied');
+    const { workspace } = await requested(request, true);
     const actor = await requireUser(request);
     const action = savedViewAction.parse(JSON.parse(await rawBody(request)));
-    return savedViews(actor.id, request.headers.get('x-workspace') ?? '', action);
+    return savedViews(actor.id, workspace, action);
   });
 }

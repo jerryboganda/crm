@@ -1,15 +1,15 @@
 import { requireUser } from '../../../../src/auth';
-import { origin } from '../../../../src/db';
-import { ClientError, jsonRoute } from '../../../../src/http';
+import { jsonRoute } from '../../../../src/http';
 import { exportSales } from '../../../../src/workspace';
+import { requested } from '../../../../src/places';
 
 export const dynamic = 'force-dynamic';
 
 export function POST(request: Request) {
   return jsonRoute(async () => {
-    if (request.headers.get('origin') !== origin) throw new ClientError(403, 'denied');
+    const { workspace } = await requested(request, true);
     const actor = await requireUser(request);
-    const csv = await exportSales(actor.id, request.headers.get('x-workspace') ?? '');
+    const csv = await exportSales(actor.id, workspace);
     return new Response(csv, {
       headers: {
         'cache-control': 'no-store',

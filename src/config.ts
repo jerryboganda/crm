@@ -40,6 +40,25 @@ export function chatwootPlatform(env: Env = process.env) {
   return { url: serviceUrl('CRM_CHATWOOT_URL', url), token };
 }
 
+const bareHost = (name: string, value: string) => {
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$/.test(value))
+    throw new Error(`${name} must be a host name`);
+  return value;
+};
+
+/**
+ * `parent` holds one subdomain for each client and needs a wildcard certificate. `target` is where a client points
+ * its own domain. Each part stays off until its setting names an address that really serves this app.
+ */
+export function clientHosts(env: Env = process.env) {
+  const { CRM_CLIENT_DOMAIN: parent, CRM_DOMAIN_TARGET: target } = env;
+  if (!parent && !target) return null;
+  return {
+    parent: parent ? bareHost('CRM_CLIENT_DOMAIN', parent) : undefined,
+    target: target ? bareHost('CRM_DOMAIN_TARGET', target) : undefined,
+  };
+}
+
 export function proxyList(value = '') {
   const list = new BlockList();
   for (const entry of value.split(',').map((part) => part.trim())) {
@@ -86,6 +105,11 @@ export function productionProblems(env: Env) {
     chatwootPlatform(env);
   } catch {
     problems.push('CRM_CHATWOOT_URL and CRM_CHATWOOT_PLATFORM_TOKEN');
+  }
+  try {
+    clientHosts(env);
+  } catch (error) {
+    problems.push((error as Error).message.split(' ')[0]);
   }
   for (const name of ['CRM_LOCAL_AUTH_MAIL_DIR', 'STARTUP_DB'])
     if (env[name]) problems.push(`${name} (remove)`);

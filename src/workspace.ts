@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { audit, inScope, membership, type Membership, requireConversation } from './access.ts';
+import { audit, inScope, memberFields, membership, type Membership, requireConversation } from './access.ts';
 import { assertInvitedSeat } from './billing.ts';
 import { followupInstant } from './calendar.mjs';
 import { chatwootPlatform, isProduction, signupOpen, verifiesAccounts } from './config.ts';
-import { origin, scoped, type Transaction } from './db.ts';
+import { scoped, type Transaction } from './db.ts';
+import { homeOf } from './places.ts';
 import { seedExample } from './fixtures.ts';
 import { ClientError, uuid } from './http.ts';
 import { countQueues } from './inbox.ts';
@@ -22,7 +23,11 @@ const workingTime = z.iso.time({ precision: -1 });
 const escalationPolicySchema = z
   .object({
     hours: z
-      .object({ day: z.number().int().min(1).max(7), opens: workingTime, closes: workingTime })
+      .object({
+        day: z.number().int().min(1).max(7),
+        opens: workingTime,
+        closes: workingTime,
+      })
       .refine(({ opens, closes }) => opens < closes || closes === '00:00')
       .array()
       .min(1)
@@ -57,8 +62,18 @@ export const actions = z.discriminatedUnion('action', [
   }),
   ...setupActions,
   z.object({ action: z.literal('opportunity'), conversation: uuid, name }),
-  z.object({ action: z.literal('time-zone'), timeZone }),
-  z.object({ action: z.literal('escalation-policy'), policy: escalationPolicySchema }),
+  z.object({
+    action: z.literal('business'),
+    name,
+    senderName: z.string().trim().min(1).max(60).nullable(),
+    locale: z.enum(['en', 'ar']),
+    currency,
+    timeZone,
+  }),
+  z.object({
+    action: z.literal('escalation-policy'),
+    policy: escalationPolicySchema,
+  }),
   z.object({
     action: z.literal('product'),
     sku: name,
@@ -142,7 +157,13 @@ type Message = {
   direction: 'incoming' | 'outgoing' | 'note';
   created_at: string;
 };
-type Product = { id: string; name: string; amount: number; currency: string; sku: string };
+type Product = {
+  id: string;
+  name: string;
+  amount: number;
+  currency: string;
+  sku: string;
+};
 type Order = {
   ref: string;
   quote_id: string;
@@ -155,7 +176,12 @@ type Order = {
   expires_at: string;
   settled_at: string | null;
 };
-type Staff = { user_id: string; name: string; role: Membership['role']; scope: 'workspace' | 'teams' };
+type Staff = {
+  user_id: string;
+  name: string;
+  role: Membership['role'];
+  scope: 'workspace' | 'teams';
+};
 type Team = { id: string; name: string; members: string[] };
 type ReminderAlert = {
   id: string;
@@ -192,19 +218,22 @@ async function escalationAlertsFor(tx: Transaction, actor: string, role: Members
 export async function readWorkspace(
   actor: string,
   workspace: string,
-  { order, verifiedEmail }: { order?: string; verifiedEmail?: string } = {},
+  { order, verifiedEmail, only }: { order?: string; verifiedEmail?: string; only?: string } = {},
 ) {
   return scoped(actor, workspace, async (directory) => {
-    const invited = verifiedEmail ? await invitationsFor(directory, verifiedEmail) : [];
+    const invited = (verifiedEmail ? await invitationsFor(directory, verifiedEmail) : []).filter(
+      ({ workspace_id }) => !only || workspace_id === only,
+    );
     const workspaces = (
       await directory.query<Membership>(
-        `select w.id,w.name,w.locale,w.currency,w.time_zone,w.completion_stage,m.role from memberships m
+        `select ${memberFields} from memberships m
       join workspaces w on w.id=m.workspace_id where m.user_id=$1 and m.revoked_at is null order by w.created_at,w.id`,
         [actor],
       )
-    ).rows;
+    ).rows.filter(({ id }) => !only || id === only);
     const active = workspace ? workspaces.find(({ id }) => id === workspace) : workspaces[0];
-    if (workspace && !active) throw new ClientError(403, 'denied');
+    // At a client's own address a stranger gets an empty account, not an error page.
+    if (workspace && !active && !only) throw new ClientError(403, 'denied');
     if (!active) return { workspaces, active: null, viewer: actor, invited };
     await directory.query("select set_config('crm.workspace', $1, true)", [active.id]);
     const checked = await membership(directory, active.id, actor);
@@ -237,7 +266,11 @@ export async function readWorkspace(
       )
     ).rows;
     const receipts = (
-      await directory.query<{ currency: string; sales: number; amount: number }>(
+      await directory.query<{
+        currency: string;
+        sales: number;
+        amount: number;
+      }>(
         `select q.currency,count(*)::int sales,sum(q.amount-o.refunded)::float8 amount
       ${orderJoin} where ${inScope('c')} and o.settled_at is not null group by q.currency order by q.currency`,
       )
@@ -258,7 +291,11 @@ export async function readWorkspace(
       : [];
     const losses = ['owner', 'manager'].includes(checked.role)
       ? (
-          await directory.query<{ reason: string; total: number; recovered: number }>(
+          await directory.query<{
+            reason: string;
+            total: number;
+            recovered: number;
+          }>(
             `select reason,count(*)::int total,
         count(recovered_order_ref)::int recovered from opportunity_losses l
         join opportunities p on (p.workspace_id,p.id)=(l.workspace_id,l.opportunity_id)
@@ -458,11 +495,14 @@ export async function actWorkspace(
       if (member.role === 'finance') throw new ClientError(403, 'denied');
       const id = crypto.randomUUID();
       switch (action.action) {
-        case 'time-zone':
+        case 'business':
         case 'escalation-policy': {
           if (member.role !== 'owner') throw new ClientError(403, 'denied');
-          if (action.action === 'time-zone') {
-            await tx.query('update workspaces set time_zone=$1 where id=$2', [action.timeZone, workspace]);
+          if (action.action === 'business') {
+            await tx.query(
+              'update workspaces set name=$2,sender_name=$3,locale=$4,currency=$5,time_zone=$6 where id=$1',
+              [workspace, action.name, action.senderName, action.locale, action.currency, action.timeZone],
+            );
           } else {
             await tx.query('update workspaces set escalation_policy=$1 where id=$2', [
               action.policy,
@@ -574,7 +614,8 @@ export async function actWorkspace(
           if (member.role !== 'owner') throw new ClientError(403, 'denied');
           await tx.query(
             `insert into products (workspace_id,id,sku,name,amount,currency) values ($1,$2,$3,$4,$5,$6)
-          on conflict (workspace_id,sku) do update set name=excluded.name,amount=excluded.amount,updated_at=now()`,
+          on conflict (workspace_id,sku) do update set name=excluded.name,amount=excluded.amount,
+            currency=excluded.currency,updated_at=now()`,
             [workspace, id, action.sku, action.name, action.amount, member.currency],
           );
           break;
@@ -629,7 +670,12 @@ export async function actWorkspace(
             id,
           ]);
           await audit(tx, workspace, actor, 'quote.checked', id);
-          return { id, ref, offer, url: `${origin}/?checkout=${ref}` };
+          return {
+            id,
+            ref,
+            offer,
+            url: `${await homeOf(tx)}/?checkout=${ref}`,
+          };
         }
         case 'followup': {
           const opportunity = await requireOpportunity(tx, action.opportunity);
@@ -788,7 +834,9 @@ export async function exportSales(actor: string, workspace: string) {
       if (member.role !== 'owner') throw new ClientError(403, 'denied');
       // shortcut: cap this synchronous fixture export at 10,000 rows, switch to queued export with private storage before supporting larger workspaces.
       const { rows } = await tx.query<
-        Pick<Order, 'name' | 'currency' | 'amount' | 'refunded'> & { settled_at: Date }
+        Pick<Order, 'name' | 'currency' | 'amount' | 'refunded'> & {
+          settled_at: Date;
+        }
       >(`select q.name,q.currency,q.amount,o.refunded,o.settled_at
       from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
       where o.settled_at is not null order by o.settled_at,o.ref limit 10001`);

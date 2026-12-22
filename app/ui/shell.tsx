@@ -9,6 +9,7 @@ import { Icon, type IconName } from './icons';
 import { usePreferences, useText, type Theme } from './preferences';
 import { Rolling } from './rolling';
 import { inboxPlace, useWorkspace } from './session';
+import { useAccent, Wordmark } from './wordmark';
 
 export function Shell({ children }: { children: ReactNode }) {
   const t = useText();
@@ -16,6 +17,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [inbox, setInbox] = useState('/inbox');
+  useAccent(active.accent);
 
   useEffect(() => {
     // Back at the inbox, its link clears the selection. Elsewhere it returns to the open conversation.
@@ -67,8 +69,8 @@ export function Shell({ children }: { children: ReactNode }) {
         {t.skip}
       </a>
       <aside className="rail">
-        <span className="wordmark">{t.brand}</span>
-        {switcher('rail-workspace')}
+        <Wordmark business={active} named={!!flags.place} />
+        {!flags.place && switcher('rail-workspace')}
         <nav aria-label={t.mainNavigation}>
           {links.map(({ href, name, count }) => {
             const here = path.startsWith(`/${name}`);
@@ -101,7 +103,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {t.account}
         </button>
       </aside>
-      <Account switcher={switcher('account-workspace')} leads={leads} />
+      <Account switcher={!flags.place && switcher('account-workspace')} leads={leads} />
       <main id="main" tabIndex={-1} className="content">
         {flags.demo && <span className="demo">{t.demo}</span>}
         {children}
@@ -117,7 +119,7 @@ export function Shell({ children }: { children: ReactNode }) {
 function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
   const t = useText();
   const { locale, setLocale } = usePreferences();
-  const { run, busy, post, forget } = useWorkspace();
+  const { flags, run, busy, post, forget } = useWorkspace();
   const box = useRef<HTMLDivElement>(null);
   const close = () => box.current?.hidePopover();
   return (
@@ -137,9 +139,11 @@ function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
       <button className="quiet" onClick={() => setLocale(locale === 'en' ? 'ar' : 'en')}>
         {t.language}
       </button>
-      <Link href="/setup/new" className="line-link" onClick={close}>
-        {t.newWorkspace}
-      </Link>
+      {!flags.place && (
+        <Link href="/setup/new" className="line-link" onClick={close}>
+          {t.newWorkspace}
+        </Link>
+      )}
       <button
         className="text"
         disabled={busy}

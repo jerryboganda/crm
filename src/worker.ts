@@ -1,4 +1,5 @@
 import { setTimeout as wait } from 'node:timers/promises';
+import { recheckAddress } from './branding.ts';
 import { scoped } from './db.ts';
 import { sendInvitation } from './invitations.ts';
 import { provisionChatwoot } from './provisioning.ts';
@@ -9,6 +10,7 @@ import { deliverInboxEscalations, deliverStaffReminders } from './reminders.ts';
 const handlers: Record<string, Handler> = {
   'invitation.send': sendInvitation,
   'chatwoot.provision': provisionChatwoot,
+  'address.check': recheckAddress,
 };
 
 const run: Runner = (workspace, fn) => scoped('', workspace, fn);

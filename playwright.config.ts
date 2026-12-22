@@ -62,6 +62,9 @@ export default defineConfig({
                 CRM_AUTH_DATABASE_URL: process.env.CRM_TEST_AUTH_DATABASE_URL ?? '',
                 CRM_LOCAL_AUTH_MAIL_DIR: mail ?? '',
                 CRM_WORKER: mail ? 'jobs' : '',
+                CRM_CLIENT_DOMAIN: 'clients.localhost',
+                CRM_DOMAIN_TARGET: 'clients.localhost',
+                CRM_DNS_SERVERS: `127.0.0.1:${port + 1000}`,
               },
         },
 });

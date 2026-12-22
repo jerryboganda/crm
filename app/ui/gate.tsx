@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { InvitedTo } from './invitations';
-import { usePreferences, useText } from './preferences';
+import { fill, usePreferences, useText } from './preferences';
 import { useSession, type MfaStep } from './session';
 import { ThreadLine } from './thread-line';
+import { Wordmark } from './wordmark';
 
 const zones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
 
@@ -45,10 +46,11 @@ export function Gate({ mfa, setup, children }: { mfa?: MfaStep; setup: boolean; 
 function Entry({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   const t = useText();
   const { locale, setLocale } = usePreferences();
+  const { place } = useSession().flags;
   return (
     <div className="entry">
       <header>
-        <span className="wordmark">{t.brand}</span>
+        <Wordmark business={place} named />
         <button className="quiet" onClick={() => setLocale(locale === 'en' ? 'ar' : 'en')}>
           {t.language}
         </button>
@@ -328,15 +330,22 @@ function Setup({ optional }: { optional: boolean }) {
   const router = useRouter();
   const { flags, snapshot, submit, busy, post, refresh } = useSession();
   const [kept] = useState(started);
-  const mayCreate = flags.signupOpen || snapshot?.workspaces.some(({ role }) => role === 'owner');
+  const { place } = flags;
+  const mayCreate = !place && (flags.signupOpen || snapshot?.workspaces.some(({ role }) => role === 'owner'));
   if (!mayCreate)
     return (
       <Entry>
         <div className="stack">
           <InvitedTo />
           <section className="panel stack">
-            <h1>{t.noWorkspace}</h1>
-            <p>{t.noWorkspaceHelp}</p>
+            <h1>
+              {optional
+                ? t.newWorkspace
+                : place
+                  ? fill(t.notInBusiness, { business: place.name })
+                  : t.noWorkspace}
+            </h1>
+            <p>{optional ? (place ? t.newWorkspaceElsewhere : t.signupClosed) : t.noWorkspaceHelp}</p>
             {optional ? (
               <Link className="button quiet" href="/today">
                 {t.goToday}

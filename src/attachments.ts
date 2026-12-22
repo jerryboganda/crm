@@ -4,6 +4,7 @@ import { database, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { limit } from './limits.ts';
 import { objectStore } from './object-store.ts';
+import { uploadBytes } from './uploads.ts';
 
 const maximum = 4 * 1024 * 1024;
 const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -52,29 +53,6 @@ function format(bytes: Buffer, name: string) {
   throw new ClientError(415, 'unsupportedFile');
 }
 
-async function uploadBytes(request: Request) {
-  if (Number(request.headers.get('content-length')) > maximum) throw new ClientError(413, 'fileTooLarge');
-  const stream = request.body?.getReader();
-  if (!stream) throw new ClientError(400, 'invalid');
-  let length = 0;
-  const buffers = [];
-  try {
-    for (;;) {
-      const chunk = await stream.read();
-      if (chunk.done) break;
-      length += chunk.value.byteLength;
-      if (length > maximum) {
-        await stream.cancel();
-        throw new ClientError(413, 'fileTooLarge');
-      }
-      buffers.push(chunk.value);
-    }
-  } finally {
-    stream.releaseLock();
-  }
-  return Buffer.concat(buffers, length);
-}
-
 export async function listAttachments(actor: string, workspace: string, conversation: string) {
   uuid.parse(workspace);
   uuid.parse(conversation);
@@ -114,7 +92,7 @@ export async function uploadAttachment(
     throw new ClientError(400, 'invalid');
   }
   if (!name || name.length > 120 || /[/\\:\p{C}]/u.test(name)) throw new ClientError(400, 'invalid');
-  const bytes = await uploadBytes(request);
+  const bytes = await uploadBytes(request, maximum);
   const mediaType = format(bytes, name);
   const id = crypto.randomUUID();
   await scoped(actor, workspace, async (tx) => {

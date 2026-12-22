@@ -10,12 +10,16 @@ import { database, origin, scoped } from './db.ts';
 import { ClientError } from './http.ts';
 import { clientAddress, limit, take } from './limits.ts';
 import { sendMail } from './mail.ts';
+import { placeOf } from './places.ts';
 
 const addressHeader = 'x-crm-client-address';
 
 const id = () => text('id').primaryKey();
 const time = (name: string) => timestamp(name, { withTimezone: true });
-const created = () => ({ createdAt: time('createdAt').notNull(), updatedAt: time('updatedAt').notNull() });
+const created = () => ({
+  createdAt: time('createdAt').notNull(),
+  updatedAt: time('updatedAt').notNull(),
+});
 const schema = {
   user: pgTable('user', {
     id: id(),
@@ -78,6 +82,14 @@ async function invited(connection: Connection, email: string) {
   return rows.length > 0;
 }
 
+/** A link asked for on a client's own address opens there, under that client's name. */
+async function fromHere(link: string, request?: Request): Promise<[url: string, business?: string]> {
+  if (!request) return [link];
+  const { origin: here, brand } = await placeOf(request.headers);
+  const { pathname, search } = new URL(link);
+  return [here + pathname + search, brand?.name];
+}
+
 async function makeAuth() {
   const connection = await database();
   const verified = verifiesAccounts();
@@ -86,8 +98,13 @@ async function makeAuth() {
       ? drizzlePg(connection.identityDb, { schema })
       : drizzle(connection.db, { schema });
   return betterAuth({
-    database: drizzleAdapter(db, { provider: 'pg', schema, transaction: verified }),
+    database: drizzleAdapter(db, {
+      provider: 'pg',
+      schema,
+      transaction: verified,
+    }),
     baseURL: origin,
+    trustedOrigins: async (request) => (request ? [(await placeOf(request.headers)).origin] : [origin]),
     secret: connection.secret,
     appName: 'Conversation Sales',
     plugins: verified ? [twoFactor()] : [],
@@ -107,8 +124,8 @@ async function makeAuth() {
       requireEmailVerification: verified,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: verified
-        ? async ({ user, url }) => {
-            await sendMail('reset-password', user.email, url);
+        ? async ({ user, url }, request) => {
+            await sendMail('reset-password', user.email, ...(await fromHere(url, request)));
           }
         : undefined,
     },
@@ -116,8 +133,8 @@ async function makeAuth() {
       ? {
           sendOnSignUp: true,
           sendOnSignIn: true,
-          sendVerificationEmail: async ({ user, url }) => {
-            await sendMail('verify-email', user.email, url);
+          sendVerificationEmail: async ({ user, url }, request) => {
+            await sendMail('verify-email', user.email, ...(await fromHere(url, request)));
           },
         }
       : undefined,
@@ -156,7 +173,9 @@ async function makeAuth() {
       : undefined,
     session: {
       expiresIn: 60 * 60 * 12,
-      additionalFields: { mfaVerified: { type: 'boolean', defaultValue: false, input: false } },
+      additionalFields: {
+        mfaVerified: { type: 'boolean', defaultValue: false, input: false },
+      },
     },
   });
 }

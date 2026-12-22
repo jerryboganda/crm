@@ -1,6 +1,12 @@
 import { scoped, type Transaction } from './db.ts';
 
-export type Job = { workspace_id: string; id: string; kind: string; subject: string; attempts: number };
+export type Job = {
+  workspace_id: string;
+  id: string;
+  kind: string;
+  subject: string;
+  attempts: number;
+};
 export type Handler = (job: Job) => Promise<void>;
 
 const attemptsAllowed = 8;
@@ -11,12 +17,12 @@ const claimSeconds = 300;
 export class PermanentFailure extends Error {}
 
 /** Joins the caller's transaction, so the job exists only if the change that needs it does. */
-export async function enqueue(tx: Transaction, workspace: string, kind: string, subject: string) {
+export async function enqueue(tx: Transaction, workspace: string, kind: string, subject: string, delay = 0) {
   await tx.query(
-    `insert into jobs (workspace_id,kind,subject) values ($1,$2,$3)
+    `insert into jobs (workspace_id,kind,subject,run_at) values ($1,$2,$3,now()+make_interval(secs=>$4))
      on conflict (workspace_id,kind,subject) do update
-       set run_at=now(),attempts=0,failed_at=null,last_error=null,id=gen_random_uuid()`,
-    [workspace, kind, subject],
+       set run_at=excluded.run_at,attempts=0,failed_at=null,last_error=null,id=gen_random_uuid()`,
+    [workspace, kind, subject, delay],
   );
 }
 
