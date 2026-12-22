@@ -7,3 +7,7 @@ The optional local Chatwoot Community container is referenced by digest. Its ups
 Optional SeaweedFS storage verification used an unmodified, digest-checked Apache-2.0 Windows binary. It is a development fixture service and is excluded from distribution here. The AWS SDK S3 client and CSV Parse dependency retain their upstream notices in the locked dependency inventory. [Upstream decisions](docs/REUSE.md)
 
 The UI uses installed system fonts and contains no downloaded artwork, commercial logos, model weights, or third-party sample conversations. The included screenshots were produced from synthetic browser data. See [upstream decisions](docs/REUSE.md) for the other evaluated repositories and their revisions.
+
+## Agent guidance
+
+`.claude/skills/antislop*` contains six instruction files from [anti-slop](https://github.com/miqdadbadjuber/anti-slop) 4.1.4, commit `39f240b9d6fbc435ea77ab640dfd1b1df9dc54af`, under the [MIT licence](.claude/skills/antislop/LICENSE). Parts of the accessibility and performance references are adapted from Addy Osmani's MIT-licensed web-quality-skills. The licence copy sits beside those files. The files guide development and are not shipped in the application. `antislop-pixel`, which copies a supplied reference site, and the optional contrast server were left out because neither is used here.
