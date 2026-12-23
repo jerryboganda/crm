@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { audit, membership, readsInbox, requireConversation, worksInbox } from './access.ts';
 import { Chatwoot } from './chatwoot.ts';
-import { chatwootServer } from './config.ts';
+import { chatwootPublic, chatwootServer } from './config.ts';
 import { database, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { credentialsFor } from './integrations.ts';
@@ -240,7 +240,11 @@ export async function fetchFile({ workspace_id: workspace, subject: id, attempts
       ?.attachments?.find((entry) => entry.id === Number(file.part));
     const address = part?.data_url || part?.external_url;
     if (!address) return void (await give('fileUnavailable'));
-    const bytes = await download(address, { trusted: server, maximum: maximumFile });
+    const bytes = await download(address, {
+      trusted: server,
+      known: chatwootPublic(),
+      maximum: maximumFile,
+    });
     if (!bytes.byteLength) return void (await give('fileUnavailable'));
     const type = mediaType(bytes, file.name) ?? 'application/octet-stream';
     await objectStore()

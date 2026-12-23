@@ -155,6 +155,15 @@ async function business(open: () => Promise<APIRequestContext>, mark: string, te
           headers: visitor,
           data: { message: message(content) },
         }),
+      sends: (name: string, buffer: Buffer) =>
+        outside.post(`${widget}/messages?website_token=${site}`, {
+          headers: visitor,
+          multipart: {
+            'message[attachments][]': { name, mimeType: 'image/png', buffer },
+            'message[referer_url]': 'https://shop.example.test',
+            'message[timestamp]': new Date().toString(),
+          },
+        }),
       reads: async () =>
         (await outside.get(`${widget}/messages?website_token=${site}`, { headers: visitor })).text(),
       got: async (text: string) =>
@@ -195,6 +204,24 @@ test('S1.02 and 0.01 · two businesses open by themselves and each hears its own
     const text = JSON.stringify((await one.talk()).messages);
     expect(text.split(`${one.mark} answer`)).toHaveLength(2);
   }
+});
+
+test('0.05 · a customer’s picture is copied privately and opens only for its own business', async () => {
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jq8YAAAAASUVORK5CYII=',
+    'base64',
+  );
+  const sent = await a.customer.sends('bag.png', png);
+  expect(sent.ok(), await sent.text()).toBeTruthy();
+  let file: Json;
+  await expect(async () => {
+    file = (await a.talk()).messages.flatMap(({ files }: Json) => files).at(-1);
+    expect(file).toMatchObject({ name: 'bag.png', ready: true });
+  }).toPass(patient);
+  const shown = await a.ask(`/api/attachments/${file.id}/view`);
+  expect(await shown.body()).toEqual(png);
+  expect((await b.ask(`/api/attachments/${file.id}/view`)).status()).toBe(404);
+  expect((await b.ask(`/api/attachments/${file.id}/view`, a.id)).status()).toBe(403);
 });
 
 test('0.08, 0.10 and S1.05 · a payment counts once, a refund once, and only with the right key', async () => {

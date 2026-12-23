@@ -47,6 +47,8 @@ export class TooLarge extends Error {}
 type Options = {
   /** One origin named in this server's own settings, which may be on the private network. */
   trusted?: string;
+  /** The public name of the trusted origin. Its files are fetched without leaving the private network. */
+  known?: string;
   maximum: number;
   timeout?: number;
 };
@@ -100,6 +102,8 @@ export async function download(address: string, options: Options) {
   const signal = AbortSignal.timeout(options.timeout ?? 30_000);
   let url = new URL(address);
   for (let hop = 0; hop < 5; hop++) {
+    if (options.trusted && url.origin === options.known)
+      url = new URL(url.pathname + url.search, options.trusted);
     const { status, location, body } = await exchange(url, options, signal);
     if (status === 200) return body;
     if (!location || status < 300 || status > 399) throw new Error(`The file server answered ${status}`);

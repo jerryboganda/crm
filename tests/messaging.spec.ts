@@ -470,6 +470,10 @@ test('0.05 · incoming and outgoing files are copied privately, and failures say
   const huge = { id: 5, file_type: 'video', data_url: `${server.url}/x.mp4`, file_size: 17 * 1024 * 1024 };
   const gone = { id: 6, file_type: 'file', data_url: `${server.url}/gone.pdf`, file_size: 10 };
   const inside = { id: 7, file_type: 'file', data_url: 'http://127.0.0.1:1/secret.pdf', file_size: 10 };
+  // The message server names its files by its public address, even to a neighbour on the private network.
+  const known = 'https://chat.example.test';
+  const leaflet = server.addFile('leaflet.png', png);
+  const named = { ...leaflet, file_type: 'image', data_url: leaflet.data_url.replace(server.url, known) };
   const place = {
     id: 8,
     file_type: 'location',
@@ -477,12 +481,17 @@ test('0.05 · incoming and outgoing files are copied privately, and failures say
     coordinates_long: 31.23,
     fallback_title: 'Shop',
   };
-  await at.deliver(
-    (await at.says('Look', { attachments: [picture, voice, huge, gone, inside, place] })).event,
-  );
-  for (let attempt = 0; attempt < 6; attempt++) {
-    await work(1);
-    await now(at.workspace);
+  process.env.CRM_CHATWOOT_PUBLIC_URL = known;
+  try {
+    await at.deliver(
+      (await at.says('Look', { attachments: [picture, voice, huge, gone, inside, named, place] })).event,
+    );
+    for (let attempt = 0; attempt < 6; attempt++) {
+      await work(1);
+      await now(at.workspace);
+    }
+  } finally {
+    delete process.env.CRM_CHATWOOT_PUBLIC_URL;
   }
   const [message] = (await only(at)).messages;
   expect(message.text).toBe('Look\nShop https://maps.google.com/?q=30.04,31.23');
@@ -494,6 +503,7 @@ test('0.05 · incoming and outgoing files are copied privately, and failures say
     'x.mp4': [null, false, 'fileTooLarge'],
     'gone.pdf': [null, false, 'fileUnavailable'],
     'secret.pdf': [null, false, 'fileUnavailable'],
+    'leaflet.png': ['image/png', true, null],
   });
   expect(message.files.find(({ name }) => name === 'note.ogg')!.voice).toBe(true);
 

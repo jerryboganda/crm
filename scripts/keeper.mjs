@@ -193,8 +193,18 @@ async function replaceAll(stamp) {
     await discard(url, name);
     await ask(url, 'postgres', `alter database "${name}_incoming" rename to "${name}"`);
   }
-  await rclone('copy', 'safe:files/now', `store:${process.env.CRM_S3_BUCKET}`);
-  if (process.env.CRM_CHAT_FILES) await rclone('copy', 'safe:chat-files/now', process.env.CRM_CHAT_FILES);
+  for (const [folder, to] of [
+    ['files', `store:${process.env.CRM_S3_BUCKET}`],
+    ...(process.env.CRM_CHAT_FILES ? [['chat-files', process.env.CRM_CHAT_FILES]] : []),
+  ]) {
+    // A service that never stored a file has no such folder in its backup.
+    const folders = await rclone('lsf', `safe:${folder}`, '--dirs-only').catch((error) => {
+      if (/directory not found/.test(error.message)) return '';
+      throw error;
+    });
+    if (folders.split('\n').includes('now/')) await rclone('copy', `safe:${folder}/now`, to);
+    else console.log(`The backup holds no ${folder}`);
+  }
   console.log('The databases and files are back. Next: node scripts/restore.mjs server');
 }
 
