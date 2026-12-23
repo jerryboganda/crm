@@ -179,24 +179,46 @@ const troubleWords: Record<Trouble, [en: string, ar: string]> = {
   ],
 };
 
+const troubleNames: Record<Trouble, [en: string, ar: string]> = {
+  app: ['the app', 'التطبيق'],
+  worker: ['the worker', 'منفّذ المهام'],
+  queue: ['waiting work', 'المهام المتأخرة'],
+  backup: ['the age of the backup', 'عمر النسخة الاحتياطية'],
+  'backup-failed': ['the nightly backup', 'النسخ الاحتياطي الليلي'],
+  'backup-local': ['the outside place for backups', 'المكان الخارجي للنسخ'],
+  'restore-failed': ['the weekly test restore', 'تجربة الاستعادة الأسبوعية'],
+  chat: ['the message server', 'خادم الرسائل'],
+  disk: ['disk space', 'مساحة القرص'],
+  public: ['the public address', 'العنوان العام'],
+};
+
 /** For the person who runs the service. It is sent by the keeper, which still runs when the worker does not. */
-export function sendTrouble(to: string, url: string, problems: Trouble[]) {
-  const list = (language: 0 | 1) => problems.map((one) => `• ${troubleWords[one][language]}`).join('\n');
+export function sendTrouble(
+  to: string,
+  url: string,
+  { problems, ended }: { problems: Trouble[]; ended: Trouble[] },
+) {
+  const letter = (language: 0 | 1, well: string, open: string, comma: string) => {
+    const over = ended.map((one) => troubleNames[one][language]).join(comma);
+    return [
+      problems.map((one) => `• ${troubleWords[one][language]}`).join('\n'),
+      over && `${well} ${over}.`,
+      open,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  };
   return deliver(
     'service-trouble',
     to,
     url,
-    problems.length
-      ? {
-          subject: 'The service needs you · الخدمة تحتاج إليك',
-          en: `${list(0)}\n\nOpen the service console:`,
-          ar: `${list(1)}\n\nافتح لوحة الخدمة:`,
-        }
-      : {
-          subject: 'The service is well again · عادت الخدمة إلى عملها',
-          en: 'Everything the last message named has recovered. The service console:',
-          ar: 'عاد كل ما ذكرته الرسالة السابقة إلى العمل. لوحة الخدمة:',
-        },
+    {
+      subject: problems.length
+        ? 'The service needs you · الخدمة تحتاج إليك'
+        : 'The service is well again · عادت الخدمة إلى عملها',
+      en: letter(0, 'Working again:', 'Open the service console:', ', '),
+      ar: letter(1, 'عاد إلى العمل:', 'افتح لوحة الخدمة:', '، '),
+    },
     '',
   );
 }

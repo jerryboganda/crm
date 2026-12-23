@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { connect } from 'node:net';
@@ -8,11 +9,13 @@ import { type APIRequestContext, expect, test } from '@playwright/test';
 /*
  * Runs against a service that is already up, through its real proxy, mail and message server. See docs/OPERATIONS.md.
  * CRM_DEPLOYED_DOOR is the local end of a tunnel, for a rehearsal whose names exist nowhere else.
+ * CRM_DEPLOYED_HOST is that rehearsal's server in the SSH settings. With it, parts of the service are stopped too.
  */
 const app = process.env.CRM_DEPLOYED_URL!;
 const chat = process.env.CRM_DEPLOYED_CHAT!;
 const mail = process.env.CRM_DEPLOYED_MAIL!;
 const door = Number(process.env.CRM_DEPLOYED_DOOR);
+const host = process.env.CRM_DEPLOYED_HOST;
 const phone = '+201005550123';
 const order = `ORDER-${randomBytes(3).toString('hex')}`;
 const patient = { timeout: 90_000, intervals: [1000, 2000, 3000] };
@@ -124,6 +127,15 @@ async function business(open: () => Promise<APIRequestContext>, mark: string, te
     ask,
     read,
     talk,
+    heard: async (text: string) =>
+      (await talk()).messages.filter((message: Json) => message.text === text).length,
+    letters: async (since: Date) => {
+      const { messages } = await (await outside.get(`${mail}/api/v1/search?query=to:operator`)).json();
+      return messages
+        .filter(({ Created }: Json) => new Date(Created) > since)
+        .map(({ Subject, Snippet }: Json) => `${Subject} ${Snippet}`)
+        .join('\n') as string;
+    },
     act: (data: object) => send('/api/workspace', data, id),
     reply: async (text: string) =>
       send(
@@ -145,6 +157,10 @@ async function business(open: () => Promise<APIRequestContext>, mark: string, te
         }),
       reads: async () =>
         (await outside.get(`${widget}/messages?website_token=${site}`, { headers: visitor })).text(),
+      got: async (text: string) =>
+        (
+          await (await outside.get(`${widget}/messages?website_token=${site}`, { headers: visitor })).json()
+        ).payload.filter(({ content }: Json) => content === text).length,
     },
     event: async (fields: object, signedWith = key as string) => {
       const raw = JSON.stringify({ occurredAt: new Date().toISOString(), ...fields });
@@ -274,4 +290,56 @@ test('S1.06 · on the deployed service neither business can see or reach the oth
     }
     expect(answered).toBeGreaterThan(20);
   }
+});
+
+test('5.09 and S2.09 · with parts of the service down, nothing is lost or doubled and the operator hears of it', async () => {
+  test.skip(!host, 'stops containers, so it needs a rehearsal of its own');
+  test.setTimeout(1_500_000);
+  const compose = (what: string) =>
+    execFileSync('ssh', [host!, `docker compose -p conversation-sales-staging ${what} 2>&1`], {
+      encoding: 'utf8',
+    });
+  const look = () => compose('exec -T keeper node scripts/keeper.mjs look');
+  const soon = { timeout: 420_000, intervals: [5000] };
+  // The server's clock decides which letters are new.
+  const start = new Date(execFileSync('ssh', [host!, 'date -u +%FT%TZ'], { encoding: 'utf8' }).trim());
+
+  compose('stop worker');
+  try {
+    await a.customer.says('Amber writes to a resting worker');
+    await a.reply('Amber held answer');
+    await expect
+      .poll(() => (look(), a.letters(start)), { timeout: 420_000, intervals: [30_000] })
+      .toContain('The worker stopped');
+    expect(await a.customer.got('Amber held answer')).toBe(0);
+  } finally {
+    compose('start worker');
+  }
+  await expect.poll(() => a.customer.got('Amber held answer'), soon).toBe(1);
+  await expect.poll(() => a.heard('Amber writes to a resting worker'), soon).toBe(1);
+  await expect
+    .poll(() => (look(), a.letters(start)), { timeout: 420_000, intervals: [30_000] })
+    .toContain('Working again: the worker');
+
+  compose('stop chat chat-jobs');
+  try {
+    await a.reply('Amber answer in an outage');
+    await new Promise((done) => setTimeout(done, 30_000));
+  } finally {
+    compose('start chat chat-jobs');
+  }
+  await expect.poll(() => a.customer.got('Amber answer in an outage').catch(() => 0), soon).toBe(1);
+
+  compose('stop app');
+  try {
+    expect((await a.customer.says('Amber message nobody delivered')).ok()).toBe(true);
+    await new Promise((done) => setTimeout(done, 20_000));
+  } finally {
+    compose('start app');
+  }
+  await expect.poll(() => a.heard('Amber message nobody delivered').catch(() => 0), soon).toBe(1);
+  await new Promise((done) => setTimeout(done, 60_000));
+  for (const text of ['Amber held answer', 'Amber answer in an outage'])
+    expect(await a.customer.got(text), text).toBe(1);
+  expect(await a.heard('Amber message nobody delivered')).toBe(1);
 });

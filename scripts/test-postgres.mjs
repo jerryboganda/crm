@@ -67,7 +67,7 @@ try {
   const args = process.argv.slice(2);
   const named = args.filter((arg) => arg.includes('.spec'));
   const paid = (spec) => /platform|billing-screens/.test(spec);
-  if (named.length || process.env.CRM_TEST_PRODUCTION)
+  if (named.length || process.env.CRM_TEST_PRODUCTION || process.env.CRM_TEST_AUTH_MAIL_DIR)
     process.exitCode = run(args, named.length > 0 && named.every(paid));
   // A plan on offer changes what every new business gets, so the paid specs wait until the others are done.
   else process.exitCode = run(args, false) || run(['--output', 'test-results/postgres-billing'], true);

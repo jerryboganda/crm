@@ -59,8 +59,14 @@ test('S2.09 · every problem has its own words in both languages', async () => {
   const before = process.env.CRM_LOCAL_AUTH_MAIL_DIR;
   process.env.CRM_LOCAL_AUTH_MAIL_DIR = mail;
   try {
-    await sendTrouble('operator@example.test', 'https://crm.example.test/operator', [...troubles]);
-    await sendTrouble('operator@example.test', 'https://crm.example.test/operator', []);
+    await sendTrouble('operator@example.test', 'https://crm.example.test/operator', {
+      problems: [...troubles],
+      ended: [],
+    });
+    await sendTrouble('operator@example.test', 'https://crm.example.test/operator', {
+      problems: [],
+      ended: ['worker', 'chat'],
+    });
   } finally {
     if (before === undefined) delete process.env.CRM_LOCAL_AUTH_MAIL_DIR;
     else process.env.CRM_LOCAL_AUTH_MAIL_DIR = before;
@@ -71,4 +77,6 @@ test('S2.09 · every problem has its own words in both languages', async () => {
   expect(sent).toHaveLength(2);
   const full = sent.find(({ text }) => text.includes('•'));
   expect(new Set(full.text.match(/•.*/g)).size).toBe(troubles.length);
+  const well = sent.find((one) => one !== full);
+  expect(well.text).toContain('Working again: the worker, the message server.');
 });

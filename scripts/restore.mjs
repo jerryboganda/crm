@@ -19,14 +19,20 @@ if (!['look', 'bring', 'server'].includes(command) || (command !== 'server' && !
   process.exit(2);
 }
 const pools = [];
-const open = (name) => {
-  if (!process.env[name]) throw new Error(`Set ${name}`);
-  pools.push(poolFor(postgresUrl(process.env[name]).href, 1));
+const open = (address) => {
+  pools.push(poolFor(postgresUrl(address).href, 1));
   return pools.at(-1);
 };
+/** The keeper opens a backup under this name, beside the live database. */
+function beside() {
+  const url = new URL(process.env.CRM_MIGRATION_DATABASE_URL);
+  url.pathname = '/crm_backup';
+  return url.href;
+}
 const looked = new Error('looked');
 try {
-  const live = open('CRM_MIGRATION_DATABASE_URL');
+  if (!process.env.CRM_MIGRATION_DATABASE_URL) throw new Error('Set CRM_MIGRATION_DATABASE_URL');
+  const live = open(process.env.CRM_MIGRATION_DATABASE_URL);
   if (command === 'server') {
     const erasures = await erasuresNoted();
     const done = await pgTransaction(live, (tx) => settleRestored(tx, erasures));
@@ -36,7 +42,7 @@ ${done.replies} replies on their way out will be looked up before anything is se
 ${done.stopped} planned messages were stopped.
 Follow-ups are held for ${done.held} businesses. Release them in the service console after checking.`);
   } else {
-    const backup = open('CRM_BACKUP_DATABASE_URL');
+    const backup = open(process.env.CRM_BACKUP_DATABASE_URL ?? beside());
     const options = { workspace, replace: listed('replace'), include: listed('include') };
     let done;
     try {
@@ -55,7 +61,8 @@ Follow-ups are held for ${done.held} businesses. Release them in the service con
     } catch (error) {
       if (error !== looked) throw error;
     }
-    console.table(done.lines);
+    if (done.lines.length) console.table(done.lines);
+    else console.log('This business has everything the backup has.');
     const stored = new Set(await objectStore().list(`${workspace}/`));
     const lost = done.files.filter((id) => !stored.has(`${workspace}/${id}`));
     if (lost.length) console.log(`Copy these files from the backup of the file store:\n${lost.join('\n')}`);

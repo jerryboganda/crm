@@ -41,7 +41,7 @@ function command(name, args, { input, env = {}, stdio } = {}) {
   });
   let out = '';
   let problem = '';
-  child.stdout?.on('data', (chunk) => (out += chunk));
+  if (!stdio) child.stdout.on('data', (chunk) => (out += chunk));
   child.stderr?.on('data', (chunk) => (problem = (problem + chunk).slice(-2000)));
   if (input !== undefined) child.stdin.end(input);
   const done = new Promise((resolve, reject) => {
@@ -112,24 +112,44 @@ async function backup(at) {
   return stamp;
 }
 
+const copies = async () => (await rclone('lsf', 'safe:db', '--dirs-only')).split('\n').filter(Boolean).sort();
+async function chosen(name = 'latest') {
+  const all = await copies();
+  const found = name === 'latest' ? all.at(-1) : all.find((one) => one === `${name}/`);
+  if (!found) throw new Error(`There is no backup named ${name}. "list" shows what there is.`);
+  return found.slice(0, -1);
+}
+
+/** Replaces one database with a dump from the backup, without the dump ever touching the disk. */
+async function bringIn(stamp, dump, url, name) {
+  const source = command('rclone', ['cat', `safe:db/${stamp}/${dump}`], {
+    env: cloud,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const target = command('pg_restore', ['--exit-on-error', '--dbname', name], {
+    env: login(url, name),
+    stdio: ['pipe', 'ignore', 'pipe'],
+  });
+  await Promise.all([pipeline(source.child.stdout, target.child.stdin), source.done, target.done]);
+}
+async function emptied(url, name) {
+  const admin = { env: login(url, 'postgres') };
+  await run('psql', ['-qXc', `drop database if exists "${name}" with (force)`], admin);
+  await run('psql', ['-qXc', `create database "${name}"`], admin);
+}
+const databaseOf = (url) => new URL(url).pathname.slice(1);
+const spare = 'crm_backup';
+const discard = (name) =>
+  run('psql', ['-qXc', `drop database if exists "${name}" with (force)`], { env: login(owner, 'postgres') });
+
 /** Puts the newest copy into a spare database and counts what came back. */
 async function rehearse(stamp) {
-  const spare = 'crm_rehearsal';
-  await pool.query(`drop database if exists ${spare} with (force)`);
-  await pool.query(`create database ${spare}`);
+  const name = 'crm_rehearsal';
+  await emptied(owner, name);
   try {
-    const source = command('rclone', ['cat', `safe:db/${stamp}/crm.dump`], {
-      env: cloud,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-    source.child.stdout.removeAllListeners('data');
-    const target = command('pg_restore', ['--exit-on-error', '--dbname', spare], {
-      env: login(owner, spare),
-      stdio: ['pipe', 'ignore', 'pipe'],
-    });
-    await Promise.all([pipeline(source.child.stdout, target.child.stdin), source.done, target.done]);
+    await bringIn(stamp, 'crm.dump', owner, name);
     const url = new URL(owner);
-    url.pathname = `/${spare}`;
+    url.pathname = `/${name}`;
     const copy = poolFor(url.href, 1);
     try {
       const count =
@@ -139,8 +159,28 @@ async function rehearse(stamp) {
       await copy.end();
     }
   } finally {
-    await pool.query(`drop database if exists ${spare} with (force)`);
+    await discard(name);
   }
+}
+
+/** Puts everything back as it was at one backup. The app, the worker and the message server must be stopped. */
+async function replaceAll(stamp) {
+  for (const [dump, url] of [['crm.dump', owner], ...(chat ? [['chat.dump', chat]] : [])]) {
+    const { rows } =
+      url === owner
+        ? await pool.query(
+            "select count(*)::int n from pg_stat_activity where datname=current_database() and usename in ('crm_runtime','crm_identity')",
+          )
+        : { rows: [{ n: 0 }] };
+    if (rows[0].n) throw new Error('The app or the worker is still connected. Stop them first.');
+    if (url === owner) await pool.end();
+    await emptied(url, databaseOf(url));
+    await bringIn(stamp, dump, url, databaseOf(url));
+    console.log(`${dump} is back`);
+  }
+  await rclone('copy', 'safe:files/now', `store:${process.env.CRM_S3_BUCKET}`);
+  if (process.env.CRM_CHAT_FILES) await rclone('copy', 'safe:chat-files/now', process.env.CRM_CHAT_FILES);
+  console.log('The files are back. Next: node scripts/restore.mjs server');
 }
 
 const beat = () =>
@@ -217,22 +257,46 @@ async function round() {
   if (bavail / blocks < 0.1 || bavail * bsize < 5e9) found.add('disk');
   const { tell, watch } = look(state.watch, [...found], Date.now());
   if (tell) {
-    await sendTrouble(operator, `${process.env.APP_ORIGIN}/operator`, tell.problems);
+    await sendTrouble(operator, `${process.env.APP_ORIGIN}/operator`, tell);
     console.log(
-      tell.problems.length
-        ? `Told the operator: ${tell.problems.join(', ')}`
-        : 'Told the operator that all is well',
+      `Told the operator. Open: ${tell.problems.join(', ') || 'nothing'}. Ended: ${tell.ended.join(', ') || 'nothing'}`,
     );
   }
   state.watch = watch;
   await save();
 }
 
-const [once] = process.argv.slice(2);
-if (once === 'backup' || once === 'look') {
-  await (once === 'backup' ? backUp(new Date()) : round());
-  await pool.end();
-  process.exit(state.failed.length ? 1 : 0);
+const [once, name, sure] = process.argv.slice(2);
+const commands = {
+  look: round,
+  list: async () =>
+    console.log((await copies()).map((one) => one.slice(0, -1)).join('\n') || 'No backup yet'),
+  backup: async () => {
+    await backUp(new Date());
+    if (state.failed.length) process.exitCode = 1;
+  },
+  open: async () => {
+    const stamp = await chosen(name);
+    await emptied(owner, spare);
+    await bringIn(stamp, 'crm.dump', owner, spare);
+    console.log(`${stamp} is open beside the live database. Next: node scripts/restore.mjs look <business>`);
+  },
+  close: () => discard(spare),
+  replace: async () => {
+    if (!name || sure !== '--everything') throw new Error('Name a backup and add --everything');
+    await replaceAll(await chosen(name));
+  },
+};
+if (once) {
+  try {
+    if (!commands[once]) throw new Error(`Choose one of: ${Object.keys(commands).join(', ')}`);
+    await commands[once]();
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+  if (!pool.ended) await pool.end();
+  process.exit();
 }
 const stop = new AbortController();
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => stop.abort());
