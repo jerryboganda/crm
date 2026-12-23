@@ -89,7 +89,8 @@ export default defineConfig({
                   CRM_DATABASE_URL: process.env.CRM_TEST_DATABASE_URL ?? '',
                   CRM_AUTH_DATABASE_URL: process.env.CRM_TEST_AUTH_DATABASE_URL ?? '',
                   CRM_LOCAL_AUTH_MAIL_DIR: mail ?? '',
-                  CRM_WORKER: mail ? 'jobs' : '',
+                  // On PostgreSQL the specs run queued work themselves, because they share one queue.
+                  CRM_WORKER: postgres && !mail ? '' : 'jobs',
                   CRM_CLIENT_DOMAIN: 'clients.localhost',
                   CRM_DOMAIN_TARGET: 'clients.localhost',
                   CRM_DNS_SERVERS: `127.0.0.1:${port + 1000}`,

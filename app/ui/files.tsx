@@ -3,6 +3,7 @@
 import type { MessageFile } from '../../src/records';
 import { fill, usePreferences, useText } from './preferences';
 import { useWorkspace } from './session';
+import { Words } from './words';
 
 export type FileSummary = {
   id: string;
@@ -74,7 +75,7 @@ export function useDownload() {
 }
 
 /** One file inside a message: shown, played or offered for download, with a way on when it did not arrive. */
-export function SentFile({ file }: { file: MessageFile }) {
+export function SentFile({ file, helped }: { file: MessageFile; helped: boolean }) {
   const t = useText();
   const { active, busy, run, write } = useWorkspace();
   const download = useDownload();
@@ -119,6 +120,7 @@ export function SentFile({ file }: { file: MessageFile }) {
       <figure className="sound">
         <figcaption className="small">{file.voice ? t.voiceNote : <bdi>{file.name}</bdi>}</figcaption>
         <audio controls preload="metadata" src={address} />
+        <Words file={file} helped={helped} />
       </figure>
     );
   if (file.media_type?.startsWith('video/'))

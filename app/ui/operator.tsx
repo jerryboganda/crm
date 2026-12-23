@@ -2,7 +2,7 @@
 
 import * as m from 'motion/react-m';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { Console } from '../../src/operators';
 import type { en } from '../language';
 import { fill, usePreferences, useText } from './preferences';
@@ -17,14 +17,16 @@ const jobNames: Record<string, keyof typeof en> = {
   'chatwoot.provision': 'jobMessaging',
   'address.check': 'jobAddress',
   'support.notify': 'jobSupport',
+  'voice.transcribe': 'useTranscript',
+  'reply.check': 'useCheck',
+  'ai.calibrate': 'useCalibration',
 };
 /** The worker reports every few seconds. Two silent minutes mean it stopped, not that it is slow. */
 const silence = 120_000;
 
 export function OperatorConsole() {
   const t = useText();
-  const { locale, setLocale } = usePreferences();
-  const { snapshot, notice, bad, notify, run, post, busy, forget } = useSession();
+  const { notify, run, post } = useSession();
   const [seen, setSeen] = useState<Console>();
   const [failed, setFailed] = useState<'operatorDenied' | 'operatorFailed'>();
 
@@ -45,11 +47,6 @@ export function OperatorConsole() {
     }, 15_000);
     return () => window.clearInterval(timer);
   }, [load]);
-  useEffect(() => {
-    if (!notice || bad) return;
-    const timer = window.setTimeout(() => notify(undefined), 6000);
-    return () => window.clearTimeout(timer);
-  }, [notice, bad, notify]);
 
   const act = (action: object, done?: () => void) =>
     void run(async () => {
@@ -63,10 +60,68 @@ export function OperatorConsole() {
     });
 
   return (
+    <ConsoleFrame title={t.operatorConsole}>
+      {failed && (
+        <div role="alert" className="stack tight">
+          <p>{t[failed]}</p>
+          {failed === 'operatorFailed' && (
+            <button className="quiet" onClick={() => void load()}>
+              {t.retry}
+            </button>
+          )}
+        </div>
+      )}
+      {!seen && !failed && <ThreadLoader label={t.loading} />}
+      {seen && failed !== 'operatorDenied' && (
+        <>
+          <p className="muted">{t.operatorHelp}</p>
+          <Health health={seen.health} />
+          <Stopped jobs={seen.failed} act={act} />
+          <Clients seen={seen} act={act} />
+          <Owners seen={seen} act={act} />
+          {seen.recovery && <Resets resets={seen.resets} act={act} />}
+          <section className="section">
+            <h2>{t.examplesTitle}</h2>
+            <p className="muted">{t.examplesHelp}</p>
+            <p>
+              <Link href="/operator/examples" className="line-link">
+                {t.examplesTitle}
+              </Link>
+            </p>
+          </section>
+        </>
+      )}
+    </ConsoleFrame>
+  );
+}
+
+export function ConsoleFrame({
+  title,
+  back = false,
+  children,
+}: {
+  title: string;
+  back?: boolean;
+  children: ReactNode;
+}) {
+  const t = useText();
+  const { locale, setLocale } = usePreferences();
+  const { snapshot, notice, bad, notify, run, post, busy, forget } = useSession();
+  useEffect(() => {
+    if (!notice || bad) return;
+    const timer = window.setTimeout(() => notify(undefined), 6000);
+    return () => window.clearTimeout(timer);
+  }, [notice, bad, notify]);
+  return (
     <div className="console">
       <header className="console-head">
         <Wordmark business={null} named />
         <div className="row">
+          {back && (
+            <Link className="button quiet" href="/operator">
+              {t.operatorConsole}
+            </Link>
+          )}
           {snapshot?.active && (
             <Link className="button quiet" href="/today">
               {t.backToWork}
@@ -90,28 +145,8 @@ export function OperatorConsole() {
         </div>
       </header>
       <main id="main" className="stack">
-        <h1>{t.operatorConsole}</h1>
-        {failed && (
-          <div role="alert" className="stack tight">
-            <p>{t[failed]}</p>
-            {failed === 'operatorFailed' && (
-              <button className="quiet" onClick={() => void load()}>
-                {t.retry}
-              </button>
-            )}
-          </div>
-        )}
-        {!seen && !failed && <ThreadLoader label={t.loading} />}
-        {seen && failed !== 'operatorDenied' && (
-          <>
-            <p className="muted">{t.operatorHelp}</p>
-            <Health health={seen.health} />
-            <Stopped jobs={seen.failed} act={act} />
-            <Clients seen={seen} act={act} />
-            <Owners seen={seen} act={act} />
-            {seen.recovery && <Resets resets={seen.resets} act={act} />}
-          </>
-        )}
+        <h1>{title}</h1>
+        {children}
       </main>
       <div className={`toast ${notice ? 'is-shown' : ''} ${bad ? 'is-bad' : ''}`}>
         <p role="status">{notice ? t[notice] : ''}</p>

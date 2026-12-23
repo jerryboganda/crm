@@ -1,6 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { person, type User, takesTurns } from './people';
+import { asOwner, person, type User, takesTurns } from './people';
 import { sales, sell } from './commerce';
+import { fakeAi, noFindings, draftOf } from './fake-ai';
+import { answerAction, approvedAnswers } from '../src/ai/answers';
+import { calibrations } from '../src/ai/calibration';
+import { checkReply } from '../src/ai/checks';
+import { draftReply } from '../src/ai/drafts';
+import { actReview, readReviews, reviewAction, reviewFilters } from '../src/ai/reviews';
+import { aiAction, aiSettings } from '../src/ai/settings';
+import { actTranscript, transcriptAction } from '../src/ai/transcripts';
 import { accountAction, actAccount } from '../src/accounts';
 import { listAttachments } from '../src/attachments';
 import { scoped } from '../src/db';
@@ -361,4 +369,131 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
     },
   });
   expect(jobs).toEqual({ [a.id]: [a.product.amount], [b.id]: [b.product.amount] });
+});
+
+test('4.02 and 4.09 · AI reads one business only, whichever business shares its service, buyer or SKU', async () => {
+  const [first, second] = await Promise.all(['Model first', 'Model second'].map(person));
+  const a = await business(first, 'education', 'Crimson');
+  const b = await business(second, 'retail', 'Teal');
+  const service = await fakeAi();
+  try {
+    const parts = [];
+    for (const { owner, id, mark, conversation } of [a, b]) {
+      const ai = (fields: object) => aiSettings(owner.id, id, aiAction.parse(fields));
+      await ai({
+        action: 'connect',
+        purpose: 'text',
+        provider: 'compatible',
+        endpoint: service.address,
+        key: service.key,
+        model: 'steady-1',
+        agreed: true,
+      });
+      await ai({
+        action: 'save',
+        drafts: true,
+        voice: false,
+        checks: 'silent',
+        arabic: 'egyptian',
+        textCap: 1_000_000,
+        speechMinutes: 60,
+      });
+      await approvedAnswers(
+        owner.id,
+        id,
+        answerAction.parse({ action: 'save', kind: 'faq', title: 'Opening', body: `${mark} answer` }),
+      );
+      const file = crypto.randomUUID();
+      const { latest } = await readConversation(owner.id, id, conversation);
+      await scoped(owner.id, id, async (tx) => {
+        await tx.query(
+          `insert into attachments (workspace_id,id,conversation_id,uploaded_by,name,media_type,byte_count,voice,message_id,ready_at)
+           values ($1,$2,$3,$4,'note.ogg','audio/ogg',10,true,$5,now())`,
+          [id, file, conversation, owner.id, latest],
+        );
+      });
+      await actTranscript(
+        owner.id,
+        id,
+        transcriptAction.parse({ action: 'save-transcript', file, text: `${mark} words cost £1` }),
+      );
+      parts.push({ file, message: latest! });
+    }
+    service.reply = ({ prompt }) => (prompt.startsWith('Facts') ? noFindings : draftOf('Hello'));
+    for (let round = 0; round < 10; round++) {
+      const { rows } = await asOwner(
+        "update jobs set run_at=now() where kind='reply.check' and failed_at is null returning id",
+      );
+      if (!rows.length) break;
+      await runJobs({ 'reply.check': checkReply });
+    }
+    for (const [index, mine, theirs] of [
+      [0, a, b],
+      [1, b, a],
+    ] as const) {
+      const other = parts[1 - index];
+      service.asked.length = 0;
+      await draftReply(mine.owner.id, mine.id, { conversation: mine.conversation });
+      const [{ system, prompt }] = service.asked;
+      expect(prompt).toContain(`${mine.mark} answer`);
+      // The mark is also the buyer's name, which never leaves the business.
+      expect(prompt).toContain('[customer] words');
+      const found = await readReviews(mine.owner.id, mine.id, reviewFilters.parse({}));
+      expect(JSON.stringify(found)).toContain(`${mine.mark} words`);
+      const seen = JSON.stringify([
+        system,
+        prompt,
+        found,
+        await approvedAnswers(mine.owner.id, mine.id),
+        await aiSettings(mine.owner.id, mine.id),
+        await calibrations(mine.owner.id, mine.id),
+      ]);
+      for (const secret of [theirs.mark, theirs.id, theirs.conversation, theirs.contact, other.file])
+        expect(seen).not.toContain(secret);
+
+      const missing = { status: 404 };
+      const [finding] = (await readReviews(theirs.owner.id, theirs.id, reviewFilters.parse({}))).rows[0]
+        .findings;
+      const { answers } = await approvedAnswers(theirs.owner.id, theirs.id);
+      const calls = service.calls;
+      for (const [name, attempt] of Object.entries({
+        draft: () => draftReply(mine.owner.id, mine.id, { conversation: theirs.conversation }),
+        words: () =>
+          actTranscript(
+            mine.owner.id,
+            mine.id,
+            transcriptAction.parse({ action: 'save-transcript', file: other.file, text: 'Mine' }),
+          ),
+        decision: () =>
+          actReview(
+            mine.owner.id,
+            mine.id,
+            reviewAction.parse({
+              action: 'decide',
+              review: finding.id,
+              decision: 'accepted',
+              reason: 'Mine',
+            }),
+          ),
+        clear: () => actReview(mine.owner.id, mine.id, { action: 'clear', message: other.message }),
+        answer: () =>
+          approvedAnswers(
+            mine.owner.id,
+            mine.id,
+            answerAction.parse({ action: 'retire', answer: answers[0].answer_id }),
+          ),
+        priority: () =>
+          act(mine.owner, mine.id, {
+            action: 'priority',
+            conversation: theirs.conversation,
+            priority: 'high',
+          }),
+      }))
+        await expect(attempt(), name).rejects.toMatchObject(missing);
+      expect(service.calls).toBe(calls);
+      await expect(aiSettings(mine.owner.id, theirs.id)).rejects.toMatchObject({ status: 403 });
+    }
+  } finally {
+    await service.stop();
+  }
 });

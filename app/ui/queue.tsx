@@ -9,6 +9,7 @@ import type { en } from '../language';
 import { stageLabels } from '../stages';
 import { useList } from './data';
 import { Person } from './frame';
+import { priorityLabels, useLeadReasons } from './lead';
 import { useChannelName, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
@@ -18,6 +19,7 @@ type Filters = Omit<ViewFilters, 'queue' | 'q'>;
 export const queueLabels: Record<QueueName, keyof typeof en> = {
   all: 'all',
   unanswered: 'unread',
+  leads: 'likelyBuyers',
   new: 'newEnquiries',
   overdue: 'followups',
   due: 'dueToday',
@@ -52,6 +54,7 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
   const [filters, setFilters] = useState<Filters>(saved?.filters ?? {});
   const { rows, more, busy, failed, retry, showMore } = useInboxRows(queue, { ...(q && { q }), ...filters });
   const narrowed = !!q || Object.keys(filters).length > 0;
+  const reasons = useLeadReasons();
 
   useEffect(() => {
     cache.set('inbox:search', { typed, filters });
@@ -104,6 +107,15 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
                   <span className="detail">
                     <span dir="auto">{row.detail}</span>
                   </span>
+                  {row.lead && (
+                    <span className="why">
+                      <strong className={row.lead.priority === 'high' ? 'unowned' : undefined}>
+                        {t[priorityLabels[row.lead.priority]]}
+                      </strong>
+                      {': '}
+                      <bdi>{reasons(row.lead)}</bdi>
+                    </span>
+                  )}
                   <span className="when">
                     <time dateTime={row.at}>{date(row.at)}</time>
                     {row.closed ? (

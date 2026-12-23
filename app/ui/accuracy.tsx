@@ -1,0 +1,264 @@
+'use client';
+
+import { useEffect } from 'react';
+import type { Calibrations, Tally } from '../../src/ai/calibration';
+import type { en } from '../language';
+import { categoryLabels } from './categories';
+import { useRecord } from './data';
+import { useFault } from './fault';
+import { Page } from './frame';
+import { fill, usePreferences, useText } from './preferences';
+import { useFormats, useWorkspace } from './session';
+import { ThreadLoader } from './thread-line';
+
+type Label = keyof typeof en;
+type Run = Calibrations['runs'][number];
+const path = '/api/ai?view=accuracy';
+
+const languages: Record<string, Label> = { en: 'english', ar: 'arabic', mixed: 'mixed' };
+const media: Record<string, Label> = { text: 'written', voice: 'spoken' };
+const answers: Record<string, Label> = {
+  none: 'exampleAnswers',
+  price: 'exampleNeedsPrice',
+  policy: 'exampleNeedsPolicy',
+  decision: 'exampleNeedsDecision',
+};
+
+/** Puts expected and found answers into words. A draft and a check use `price` for different things. */
+export function useAnswerNames() {
+  const t = useText();
+  const { locale } = usePreferences();
+  return (kind: 'check' | 'draft', names: string[]) => {
+    const labels: Record<string, Label> = kind === 'draft' ? answers : categoryLabels;
+    const one = (name: string) => (labels[name] ? t[labels[name]] : t.accuracyUnusable);
+    const said = names.map((name) => {
+      const [first, second] = name.split('|');
+      return second ? fill(t.exampleOr, { first: one(first), second: one(second) }) : one(first);
+    });
+    return said.length
+      ? new Intl.ListFormat(locale, { type: 'conjunction' }).format([...new Set(said)])
+      : t.accuracyNothing;
+  };
+}
+
+export function Accuracy() {
+  const t = useText();
+  const { active, busy, run, post, cache, refresh } = useWorkspace();
+  const { count, date } = useFormats(active.time_zone);
+  const { value, error, retry } = useRecord<Calibrations>(path);
+  const [latest, ...earlier] = value?.runs ?? [];
+  const running = !!latest && !latest.finished_at;
+
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(retry, 3000);
+    return () => window.clearInterval(timer);
+  });
+
+  return (
+    <Page
+      title={t.accuracyTitle}
+      note={latest ? fill(t.accuracyHelp, { count: count(latest.summary.total) }) : t.accuracyHelpPlain}
+    >
+      {error && (
+        <div role="alert" className="stack tight">
+          <p>{t.accuracyLoadError}</p>
+          <div>
+            <button className="quiet" onClick={retry}>
+              {t.retry}
+            </button>
+          </div>
+        </div>
+      )}
+      {!value && !error && <ThreadLoader label={t.loading} />}
+      {value && (
+        <>
+          {latest ? <Verdict run={latest} /> : <p>{t.accuracyNever}</p>}
+          {value.mayRun && !running && (
+            <div className="stack tight">
+              <div>
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await post('/api/ai', { action: 'calibrate' });
+                      cache.delete(path);
+                      await refresh();
+                    })
+                  }
+                >
+                  {latest ? t.accuracyRunAgain : t.accuracyRun}
+                </button>
+              </div>
+              <p className="hint">{t.accuracyRunHelp}</p>
+            </div>
+          )}
+          {latest?.finished_at && !latest.failure && <Detail run={latest} />}
+          {earlier.length > 0 && (
+            <section className="section">
+              <h2>{t.accuracyEarlier}</h2>
+              <ul className="lines">
+                {earlier.map((one) => (
+                  <li className="line" key={one.id}>
+                    <span>
+                      <bdi>{one.model}</bdi>
+                      <br />
+                      <span className="small muted">{date(one.started_at)}</span>
+                    </span>
+                    <Outcome run={one} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+    </Page>
+  );
+}
+
+function Outcome({ run }: { run: Run }) {
+  const t = useText();
+  const { active } = useWorkspace();
+  const { count } = useFormats(active.time_zone);
+  const fault = useFault();
+  if (run.failure) return <span>{fill(t.accuracyBroken, { reason: fault(run.failure) })}</span>;
+  if (!run.finished_at)
+    return (
+      <span>
+        {fill(t.accuracyBusy, { done: count(run.summary.answered), total: count(run.summary.total) })}
+      </span>
+    );
+  return <strong>{run.summary.passes ? t.accuracyPassed : t.accuracyFailed}</strong>;
+}
+
+function Verdict({ run }: { run: Run }) {
+  const t = useText();
+  const { active } = useWorkspace();
+  const { count, date } = useFormats(active.time_zone);
+  const { summary } = run;
+  const good = !!run.finished_at && !run.failure && summary.passes;
+  return (
+    <section className="flow-state" data-on={good ? '' : undefined} aria-live="polite">
+      <div>
+        <h2>
+          <Outcome run={run} />
+        </h2>
+        <p className="small">
+          <bdi>{run.model}</bdi> · <bdi>{date(run.started_at)}</bdi>
+        </p>
+        {!run.finished_at && (
+          <progress value={summary.answered} max={summary.total} aria-label={t.accuracyTitle} />
+        )}
+        {!run.current && <p className="notice warning">{t.accuracyOther}</p>}
+        {!run.comparable && <p className="notice warning">{t.accuracyOldSet}</p>}
+        {summary.confirmed < summary.total && (
+          <p className="small">
+            {fill(t.accuracyUnconfirmed, {
+              confirmed: count(summary.confirmed),
+              total: count(summary.total),
+            })}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Detail({ run: { summary } }: { run: Run }) {
+  const t = useText();
+  const { locale } = usePreferences();
+  const { active } = useWorkspace();
+  const { count } = useFormats(active.time_zone);
+  const names = useAnswerNames();
+  const fault = useFault();
+  const seconds = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+  const of = (part: number, total: number) =>
+    fill(t.accuracyFalseOf, { count: count(part), total: count(total) });
+  return (
+    <>
+      <dl className="facts">
+        <dt>{t.accuracyCritical}</dt>
+        <dd>{count(summary.criticalMissed)}</dd>
+        <dt>{t.accuracyFalse}</dt>
+        <dd>{of(summary.questioned, summary.right)}</dd>
+        <dt>{t.accuracyDrafts}</dt>
+        <dd>{of(summary.draftsWrong, summary.drafts)}</dd>
+        <dt>{t.accuracyUnanswered}</dt>
+        <dd>{count(summary.failed)}</dd>
+        {summary.meanMs !== null && (
+          <>
+            <dt>{t.accuracyTime}</dt>
+            <dd>{fill(t.accuracySeconds, { count: seconds.format(summary.meanMs / 1000) })}</dd>
+          </>
+        )}
+      </dl>
+      <Group title={t.accuracyByCategory} rows={summary.groups.category} labels={categoryLabels} />
+      <Group title={t.accuracyByLanguage} rows={summary.groups.language} labels={languages} />
+      <Group title={t.accuracyByMedium} rows={summary.groups.medium} labels={media} />
+      {summary.wrong.length > 0 && (
+        <details>
+          <summary>{fill(t.accuracyDiffer, { count: count(summary.wrong.length) })}</summary>
+          <ul className="lines">
+            {summary.wrong.map(({ example, found, wanted, failure }) => (
+              <li className="stack tight rehearsal-row" key={example.id}>
+                <p dir="auto">{example.kind === 'check' ? example.reply : example.asked}</p>
+                <p className="small">
+                  {fill(t.accuracyExpected, { names: names(example.kind, wanted) })}
+                  <br />
+                  {failure ? fault(failure) : fill(t.accuracyFound, { names: names(example.kind, found) })}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
+
+function Group({
+  title,
+  rows,
+  labels,
+}: {
+  title: string;
+  rows: Record<string, Tally>;
+  labels: Record<string, Label>;
+}) {
+  const t = useText();
+  const { active } = useWorkspace();
+  const { count } = useFormats(active.time_zone);
+  return (
+    <div className="scroll-x" role="region" aria-label={title} tabIndex={0}>
+      <table>
+        <caption>{title}</caption>
+        <thead>
+          <tr>
+            <th scope="col">
+              <span className="sr-only">{title}</span>
+            </th>
+            {[t.accuracyExamples, t.accuracyMissed, t.accuracyExtra].map((heading) => (
+              <th scope="col" key={heading}>
+                {heading}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {Object.keys(labels)
+            .filter((name) => rows[name])
+            .map((name) => (
+              <tr key={name}>
+                <th scope="row">{t[labels[name]]}</th>
+                <td>{count(rows[name].total)}</td>
+                <td className={rows[name].missed ? 'is-late' : undefined}>{count(rows[name].missed)}</td>
+                <td className={rows[name].extra ? 'is-late' : undefined}>{count(rows[name].extra)}</td>
+              </tr>
+            ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

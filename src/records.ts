@@ -9,6 +9,10 @@ import type { SaleKind } from './orders.ts';
 import { cursor, encodeCursor, searchPatterns } from './inbox.ts';
 import type { WorkflowKind } from './outreach-text.ts';
 import { readyTemplates } from './templates.ts';
+import { settingsOf } from './ai/gateway.ts';
+import type { Category } from './ai/judge.ts';
+import type { Transcript } from './ai/transcripts.ts';
+import { isLead, type Lead, leadJson, leadOf } from './leads.ts';
 
 export type Delivery = 'queued' | 'sending' | 'sent' | 'delivered' | 'read' | 'failed' | 'unsure';
 export type MessageFile = {
@@ -20,6 +24,7 @@ export type MessageFile = {
   voice: boolean;
   ready: boolean;
   failure: string | null;
+  transcript: Transcript | null;
 };
 type Message = {
   id: string;
@@ -38,6 +43,8 @@ type Message = {
   files: MessageFile[];
   /** The score this message gave when we asked how it went. */
   score: number | null;
+  /** Corrections a supervisor confirmed, shown to whoever wrote the reply and to supervisors. */
+  corrections: { excerpt: string; correction: string | null; category: Category }[];
 };
 type Opportunity = {
   id: string;
@@ -206,6 +213,12 @@ const touchesIn = async (tx: Transaction, conversations: string[]) =>
     )
   ).rows;
 
+const helpIn = async (tx: Transaction) => {
+  const settings = await settingsOf(tx);
+  const on = !!settings && !settings.paused_at;
+  return { drafts: on && settings.drafts, voice: on && settings.voice };
+};
+
 export type PlannedMessage = {
   id: string;
   workflow: WorkflowKind | 'manual';
@@ -252,14 +265,15 @@ export function readConversation(actor: string, workspace: string, id: string, b
           resolved_by: string | null;
           held_at: string | null;
           held_by: string | null;
+          lead: Lead | null;
         }>(
           `select c.id,c.contact_id,c.channel,c.channel_id,c.assignee,m.name assignee_name,c.team_id,t.name team_name,h.kind,
-             ${canSend} live,c.resolved_at,c.outreach_held_at held_at,
+             ${canSend} live,c.resolved_at,c.outreach_held_at held_at,case when ${isLead} then ${leadJson} end lead,
              (select s.name from memberships s where (s.workspace_id,s.user_id)=(c.workspace_id,c.resolved_by)) resolved_by,
              (select s.name from memberships s where (s.workspace_id,s.user_id)=(c.workspace_id,c.outreach_held_by)) held_by,
              case when h.kind=any($2::text[]) then coalesce((select max(i.created_at) from messages i
                where i.conversation_id=c.id and i.direction='incoming'),to_timestamp(0))+make_interval(hours=>${replyWindowHours}) end window_until
-           from conversations c
+           from conversations c ${leadOf}
            left join memberships m on (m.workspace_id,m.user_id)=(c.workspace_id,c.assignee)
            left join teams t on (t.workspace_id,t.id)=(c.workspace_id,c.team_id)
            left join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
@@ -276,12 +290,17 @@ export function readConversation(actor: string, workspace: string, id: string, b
                on (s.workspace_id,s.user_id)=(n.workspace_id,n.user_id) where n.message_id=m.id),'{}') mentions,
              coalesce((select json_agg(json_build_object('id',f.id,'message_id',f.message_id,'name',f.name,
                'media_type',f.media_type,'byte_count',f.byte_count,'voice',f.voice,'ready',f.ready_at is not null,
-               'failure',f.failure) order by f.created_at,f.id) from attachments f where f.message_id=m.id),'[]'::json) files,
-             (select a.score from survey_answers a where a.message_id=m.id) score
+               'failure',f.failure,'transcript',(select json_build_object('text',t.text,'language',t.language,'machine',t.confirmed_at is null,
+                 'unclear',t.unclear,'failure',t.failure,'confirmed_by',(select s.name from memberships s
+                   where (s.workspace_id,s.user_id)=(t.workspace_id,t.confirmed_by))) from transcripts t where t.attachment_id=f.id)) order by f.created_at,f.id) from attachments f where f.message_id=m.id),'[]'::json) files,
+             (select a.score from survey_answers a where a.message_id=m.id) score,
+             case when m.direction='outgoing' and (m.actor=$3 or $4::boolean) then coalesce((select json_agg(json_build_object(
+                 'excerpt',r.excerpt,'correction',r.correction,'category',r.category) order by r.decided_at,r.id) from reviews r
+               where r.message_id=m.id and r.state in ('accepted','amended') and not r.silent),'[]'::json) else '[]'::json end corrections
            from messages m where conversation_id=$1
            and ($2::uuid is null or (created_at,arrival)<(select created_at,arrival from messages where id=$2 and conversation_id=$1))
            order by created_at desc,arrival desc limit ${messagePage + 1}`,
-          [id, before ?? null],
+          [id, before ?? null, actor, member.role === 'owner' || member.role === 'manager'],
         )
       ).rows;
       const latest = (
@@ -302,6 +321,8 @@ export function readConversation(actor: string, workspace: string, id: string, b
         site,
         heard: await touchesIn(tx, [id]),
         outreach: await outreachIn(tx, id),
+        /** Which kinds of help are switched on here, so a screen offers only what works. */
+        ai: await helpIn(tx),
         /** Approved wording for writing to this customer after the reply window has closed. */
         templates: conversation.channel_id ? await readyTemplates(tx, conversation.channel_id) : [],
         /** The newest message to reach this app, which a reply must have seen. */

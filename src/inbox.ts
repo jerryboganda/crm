@@ -2,9 +2,10 @@ import { z } from 'zod';
 import { inScope, membership, type Membership, readsInbox } from './access.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
+import { isLead, type Lead, leadJson, leadOf, rankOf } from './leads.ts';
 
 const queues = ['new', 'unanswered', 'overdue', 'due', 'scheduled', 'awaiting'] as const;
-export type Queue = (typeof queues)[number] | 'all';
+export type Queue = (typeof queues)[number] | 'leads' | 'all';
 export const stages = [
   'New',
   'Interested',
@@ -18,7 +19,7 @@ export const stages = [
 
 export const viewFilters = z
   .object({
-    queue: z.enum([...queues, 'all']).optional(),
+    queue: z.enum([...queues, 'leads', 'all']).optional(),
     q: z.string().trim().max(140).optional(),
     /** A member, or `none` for chats waiting in the shared queue. */
     owner: z.string().min(1).max(100).optional(),
@@ -31,19 +32,22 @@ export const viewFilters = z
 export type ViewFilters = z.infer<typeof viewFilters>;
 
 const position = z.tuple([z.iso.datetime({ precision: 6 }), uuid]);
-export const cursor = z
-  .string()
-  .max(200)
-  .transform((value) => {
-    try {
-      return position.parse(JSON.parse(Buffer.from(value, 'base64url').toString('utf8')));
-    } catch {
-      throw new ClientError(400, 'invalid');
-    }
-  });
-export const encodeCursor = (at: string, key: string) =>
+const rankPosition = z.tuple([z.number(), uuid]);
+const cursorOf = <T>(shape: z.ZodType<T>) =>
+  z
+    .string()
+    .max(200)
+    .transform((value) => {
+      try {
+        return shape.parse(JSON.parse(Buffer.from(value, 'base64url').toString('utf8')));
+      } catch {
+        throw new ClientError(400, 'invalid');
+      }
+    });
+export const cursor = cursorOf(position);
+export const encodeCursor = (at: string | number, key: string) =>
   Buffer.from(JSON.stringify([at, key])).toString('base64url');
-const listFilters = viewFilters.extend({ cursor: cursor.optional() });
+const listFilters = viewFilters.extend({ cursor: cursorOf(z.union([position, rankPosition])).optional() });
 
 export function inboxFilters(search: URLSearchParams) {
   return listFilters.parse(Object.fromEntries([...search].filter(([, value]) => value !== '')));
@@ -61,6 +65,8 @@ export type InboxRow = {
   at: string;
   waitingSince: string | null;
   closed: boolean;
+  /** Only in the list ordered by how likely a sale is. */
+  lead: Lead | null;
 };
 
 const pageSize = 50;
@@ -126,6 +132,12 @@ function source(queue: Queue) {
         and o.status='awaiting'),deal.created_at) at,deal.id opportunity,deal.name detail,${shown} ${people}
       join opportunities deal on (deal.workspace_id,deal.conversation_id)=(c.workspace_id,c.id) cross join f
       where deal.stage='Awaiting payment' and ${common} and ${own}`;
+  if (queue === 'leads')
+    return `select c.id key,coalesce(c.last_message_at,c.created_at) at,null::uuid opportunity,null::text detail,${shown},
+        ${rankOf} rank,${leadJson} lead ${people} ${leadOf} cross join f where ${isLead} and ${common}
+      and (f.stage is null or exists (select 1 from opportunities p
+        where (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) and p.stage=f.stage))
+      and (f.product is null or ${quoted('(p.workspace_id,p.conversation_id)=(c.workspace_id,c.id)')})`;
   const waiting = {
     all: 'true',
     unanswered: 'c.waiting_since is not null',
@@ -157,12 +169,15 @@ export function listInbox(actor: string, workspace: string, filters: z.infer<typ
       const member = await membership(tx, workspace, actor);
       if (!readsInbox(member.role)) throw new ClientError(403, 'denied');
       const { cursor: after, queue = 'all', ...rest } = filters;
-      const [compare, direction] = queue === 'all' ? ['<', 'desc'] : ['>', 'asc'];
-      const { rows } = await tx.query<InboxRow>(
+      const leads = queue === 'leads';
+      if (after && (typeof after[0] === 'number') !== leads) throw new ClientError(400, 'invalid');
+      const [compare, direction] = queue === 'all' || leads ? ['<', 'desc'] : ['>', 'asc'];
+      const [column, type] = leads ? ['rank', 'float8'] : ['at', 'timestamptz'];
+      const { rows } = await tx.query<InboxRow & { rank: number | null }>(
         `with ${filterValues}, page as (
         select s.* from (${source(queue)}) s
-        where $10::timestamptz is null or (s.at,s.key)${compare}($10::timestamptz,$11::uuid)
-        order by s.at ${direction},s.key ${direction} limit ${pageSize + 1}
+        where $10::${type} is null or (s.${column},s.key)${compare}($10::${type},$11::uuid)
+        order by s.${column} ${direction},s.key ${direction} limit ${pageSize + 1}
       ) select key,conversation,opportunity,name,channel,assignee,closed,
         (select i.value from conversations c join contact_identities i
           on (i.workspace_id,i.contact_id)=(c.workspace_id,c.contact_id)
@@ -170,15 +185,16 @@ export function listInbox(actor: string, workspace: string, filters: z.infer<typ
         coalesce(detail,(select case when m.text='' then (select f.name from attachments f where f.message_id=m.id
             order by f.created_at,f.id limit 1) else left(m.text,160) end from messages m where m.conversation_id=page.conversation
           and m.direction<>'note' order by m.created_at desc,m.arrival desc limit 1)) detail,
-        to_char(at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,waiting_since "waitingSince"
-      from page order by page.at ${direction},key ${direction}`,
+        to_char(at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,waiting_since "waitingSince",
+        ${leads ? 'rank,lead' : 'null::float8 rank,null::json lead'}
+      from page order by page.${column} ${direction},key ${direction}`,
         [...values(member, actor, rest), after?.[0] ?? null, after?.[1] ?? null],
       );
       const page = rows.slice(0, pageSize);
       const last = page.at(-1);
       return {
-        rows: page,
-        next: rows.length > pageSize && last ? encodeCursor(last.at, last.key) : null,
+        rows: page.map(({ rank: _, ...row }): InboxRow => row),
+        next: rows.length > pageSize && last ? encodeCursor(last.rank ?? last.at, last.key) : null,
       };
     },
     'inbox.list',

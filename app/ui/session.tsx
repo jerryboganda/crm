@@ -43,6 +43,8 @@ const good: Notice[] = [
   'accountLinked',
   'stockSaved',
   'siteStarts',
+  'aiConnected',
+  'reviewSettled',
 ];
 export const inboxPlace = 'crm:inbox';
 

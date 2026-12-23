@@ -50,11 +50,11 @@ type Options = {
   maximum: number;
   timeout?: number;
 };
-type Outgoing = { method?: string; headers?: Record<string, string>; body?: string };
-type Answer = { status: number; location?: string; body: Buffer };
+type Outgoing = { method?: string; headers?: Record<string, string>; body?: string | Buffer };
+type Answer = { status: number; location?: string; type?: string; retryAfter?: string; body: Buffer };
 
 /** One exchange with an address that outside data supplied, without letting it reach anything on this network. */
-async function exchange(
+export async function exchange(
   url: URL,
   { trusted, maximum }: Options,
   signal: AbortSignal,
@@ -69,7 +69,7 @@ async function exchange(
     const options = { method, headers, signal, ...(own ? {} : { lookup: publicLookup }) };
     const call = open(url, options, (response) => {
       const { statusCode: status = 0 } = response;
-      const { location } = response.headers;
+      const { location, 'content-type': type, 'retry-after': retryAfter } = response.headers;
       if (status >= 300 && status < 400) {
         response.destroy();
         return resolve({ status, location, body: Buffer.alloc(0) });
@@ -87,7 +87,7 @@ async function exchange(
         if (size > maximum) return over();
         parts.push(part);
       });
-      response.on('end', () => resolve({ status, body: Buffer.concat(parts, size) }));
+      response.on('end', () => resolve({ status, type, retryAfter, body: Buffer.concat(parts, size) }));
       response.on('error', reject);
       response.on('aborted', () => reject(new Error('The answer stopped early')));
     });

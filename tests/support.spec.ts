@@ -3,6 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { asOwner, operator, person, type User, takesTurns } from './people';
+import { answerAction, approvedAnswers } from '../src/ai/answers';
+import { calibrations } from '../src/ai/calibration';
+import { draftReply } from '../src/ai/drafts';
+import { actReview, readReviews, reviewFilters } from '../src/ai/reviews';
+import { aiSettings } from '../src/ai/settings';
+import { actTranscript } from '../src/ai/transcripts';
 import { listAttachments } from '../src/attachments';
 import { branding } from '../src/branding';
 import { conversationConsent } from '../src/consent';
@@ -190,6 +196,7 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     resolve: { conversation },
     reopen: { conversation },
     hold: { conversation, on: true },
+    priority: { conversation, priority: 'high' },
   };
   const names = actions.options.map(
     (option) => (option as unknown as { shape: { action: { value: string } } }).shape.action.value,
@@ -218,6 +225,22 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
         id,
         previewMessage.parse({ action: 'preview-message', conversation, due: 'tomorrow', text: 'Hello' }),
       ),
+    'AI settings': () => aiSettings(staff.id, id),
+    'AI pause': () => aiSettings(staff.id, id, { action: 'pause', paused: true }),
+    'AI accuracy': () => calibrations(staff.id, id),
+    'AI accuracy test': () => calibrations(staff.id, id, true),
+    'approved answers': () => approvedAnswers(staff.id, id),
+    'reply to approve': () =>
+      approvedAnswers(
+        staff.id,
+        id,
+        answerAction.parse({ action: 'save', kind: 'faq', title: 'Hours', body: 'Always open' }),
+      ),
+    'suggested reply': () => draftReply(staff.id, id, { conversation }),
+    'words of a voice note': () =>
+      actTranscript(staff.id, id, { action: 'save-transcript', file: uuid, text: 'Hello' }),
+    'replies to review': () => readReviews(staff.id, id, reviewFilters.parse({})),
+    'review decision': () => actReview(staff.id, id, { action: 'clear', message: uuid }),
   };
   for (const [name, attempt] of Object.entries(closed))
     await expect(attempt(), name).rejects.toMatchObject(denied);

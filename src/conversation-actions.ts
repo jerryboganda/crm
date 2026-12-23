@@ -9,6 +9,8 @@ import { stopOutreach } from './outreach-stop.ts';
 import { freeUp, giveTo, notify } from './routing.ts';
 import { refetchFile } from './attachments.ts';
 import { recordTouch, toldSources } from './touches.ts';
+import { useDraft } from './ai/drafts.ts';
+import { priorities } from './leads.ts';
 
 const person = z.string().min(1).max(100);
 const text = z.string().trim().max(4000);
@@ -24,6 +26,8 @@ export const conversationActions = [
       offers: uuid.array().max(10).optional(),
       files: uuid.array().max(10).optional(),
       mentions: person.array().max(10).optional(),
+      /** The suggestion this reply started from. */
+      draft: uuid.optional(),
     })
     .refine((reply) => reply.text || (reply.files?.length && !reply.private)),
   z.object({
@@ -46,6 +50,13 @@ export const conversationActions = [
     conversation: uuid,
     source: z.enum(toldSources),
     campaign: text.min(1).max(200).optional(),
+  }),
+  z.object({
+    action: z.literal('priority'),
+    conversation: uuid,
+    /** Null hands the decision back to the app. */
+    priority: z.enum(priorities).nullable(),
+    reason: text.min(1).max(200).optional(),
   }),
   z.object({ action: z.literal('away'), away: z.boolean() }),
   z.object({
@@ -227,6 +238,7 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
     );
     if (rows.length !== files.length) throw new ClientError(409, 'fileUnavailable');
   }
+  if (action.draft) await useDraft(tx, action.draft, conversation, id, action.text);
   if (live) await enqueue(tx, workspace, 'message.send', id);
   const owner = await tx.query<{ assignee: string | null }>(
     'select assignee from conversations where id=$1',
@@ -321,6 +333,17 @@ export async function actConversation(
       );
       await audit(tx, workspace, actor, 'conversation.heard-from', action.conversation);
       return { id: action.conversation };
+    case 'priority':
+      await requireConversation(tx, action.conversation);
+      await tx.query(
+        `update conversations set priority=$2,priority_reason=$3,priority_by=case when $2::text is not null then $4 end,
+           priority_at=case when $2::text is not null then now() end where id=$1`,
+        [action.conversation, action.priority, action.priority ? (action.reason ?? null) : null, actor],
+      );
+      await audit(tx, workspace, actor, 'conversation.priority', action.conversation, {
+        after: { priority: action.priority },
+      });
+      return { id: action.conversation };
     case 'away': {
       await tx.query(
         `update memberships set away_since=case when $3::boolean then coalesce(away_since,now()) end,seen_at=now()
@@ -366,7 +389,16 @@ export async function actConversation(
 
 export type Notice = {
   id: string;
-  kind: 'mention' | 'assigned' | 'unassigned' | 'failed' | 'paid' | 'access' | 'rating' | 'followup';
+  kind:
+    | 'mention'
+    | 'assigned'
+    | 'unassigned'
+    | 'failed'
+    | 'paid'
+    | 'access'
+    | 'rating'
+    | 'followup'
+    | 'correction';
   conversation: string;
   name: string;
   by: string | null;

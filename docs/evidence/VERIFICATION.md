@@ -1,5 +1,26 @@
 # Local verification
 
+## Milestone 8, 2026-12-23, build `0.1.0-ai`
+
+Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only. AI services were stand-ins that follow each provider's public documents. No real model was called.
+
+| Command | Result |
+| --- | --- |
+| `npm test` | 156 passed, 5 skipped (they need PostgreSQL), 2 failed. Both were corrected and passed when their files ran again: one test outran the background worker, and one found the fault described below |
+| `npm run test:postgres` | 156 passed, 4 skipped (they need a server with its own worker), 1 failed. It looked for a phone number that had moved down the page, was corrected, and passed when run again |
+| `npm run test:verified-auth` | 2 passed on the embedded database |
+| `npm run test:production` | Production build compiled, 2 passed |
+| `npm run types`, `npm run format` | Passed |
+
+- `ai.spec.ts`: only an owner connects a service, it is tried first, and its key never comes back. Private addresses, plain HTTP and evaluation-only keys are refused. A draft takes its prices from the offer the app holds, names its sources, and sends nothing. An ended or disputed price asks for a person. Orders hidden in a chat cannot add a price, link or promise. Voice notes become editable words. A sent reply is compared with what was true when it left. A figure heard by a machine cannot count until someone listens. Findings count only after a supervisor decides, and checks count only after the model passes on confirmed answers. Lead priority shows its reasons and hides nobody. A slow, broken or used-up service stops nothing else.
+- `ai-screens.spec.ts`: settings, approved answers, suggestions, voice notes, review and accuracy in English and Arabic, both themes. [Delivery Gate](../../anti-slop/gate-m8-2026-12-23.md)
+- `isolation.spec.ts`: a prompt holds one business only, even when two share a service, buyer and SKU.
+- `support.spec.ts`: a support visitor can neither read nor change AI settings, answers, drafts or reviews.
+
+Two real faults were found and fixed. The previous milestone's run in CI showed that a goodbye from one screen could overtake the next hello, which hid a colleague who still had the chat open. The full run here showed that a finding taken back by a fresh check stayed on an open review page for up to a minute, because its removal was never announced.
+
+Not covered: a real AI provider, real noisy audio, a bilingual person's confirmation of the labelled examples, browsers other than Chromium, and people using screen readers.
+
 ## Milestone 7, 2026-12-23, build `0.1.0-followups`
 
 Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only. The message server and client website were stand-ins.

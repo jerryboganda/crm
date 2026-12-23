@@ -12,6 +12,7 @@ import { WhoIsReplying } from './presence';
 import { Recorder } from './recorder';
 import SavedReplies from './saved-replies';
 import { useFormats, useWorkspace } from './session';
+import { Suggestion, useSuggestion } from './suggestion';
 
 export type Quote = {
   id: string;
@@ -27,6 +28,8 @@ type Stored = {
   offers: Attached[];
   files: AttachedFile[];
   mentions: Attached[];
+  /** The suggestion this reply grew from. */
+  suggestion: string | null;
 };
 
 const longest = 4000;
@@ -51,6 +54,7 @@ export function useDraft(conversation: string, shown: string) {
       offers: list('offers'),
       files: list('files'),
       mentions: list('mentions'),
+      suggestion: localStorage.getItem(`${key}:suggestion`),
     };
   });
   const [note, setNote] = useState(false);
@@ -65,6 +69,7 @@ export function useDraft(conversation: string, shown: string) {
       [`${key}:offers`]: list(next.offers),
       [`${key}:files`]: list(next.files),
       [`${key}:mentions`]: list(next.mentions),
+      [`${key}:suggestion`]: next.suggestion,
     };
     for (const [name, value] of Object.entries(values))
       if (value) localStorage.setItem(name, value);
@@ -76,6 +81,7 @@ export function useDraft(conversation: string, shown: string) {
     const held = newest.current;
     const next = { ...held, ...part(held) };
     next.offers = next.offers.filter(({ name }) => next.text.includes(name));
+    if (!next.text.trim()) next.suggestion = null;
     next.base = started(next) ? (started(held) ? held.base : latest) : null;
     save(next);
   }
@@ -90,7 +96,15 @@ export function useDraft(conversation: string, shown: string) {
     review: () => save({ ...newest.current, base: latest }),
     finish(id: string) {
       setSent({ after: shown, id });
-      save({ text: '', base: null, offers: [], files: [], mentions: [] });
+      save({ text: '', base: null, offers: [], files: [], mentions: [], suggestion: null });
+    },
+    /** False when the reply would grow past its limit. */
+    insert(added: string, suggestion?: string) {
+      const { text } = newest.current;
+      const next = text ? `${text}\n\n${added}` : added;
+      if (next.length > longest) return false;
+      change((held) => ({ text: next, suggestion: suggestion ?? held.suggestion }));
+      return true;
     },
     drop: (id: string) => change(({ offers }) => ({ offers: without(offers, id) })),
     addFile: ({ id, name, media_type }: FileSummary) =>
@@ -132,6 +146,8 @@ export function Composer({
   const address = useFileAddress();
   const [adding, setAdding] = useState('');
   const [over, setOver] = useState(false);
+  const suggesting = useSuggestion(id);
+  const field = useRef<HTMLTextAreaElement>(null);
 
   const off = kind && !live ? 'channelOff' : null;
   const closed = until && Date.parse(until) <= Date.now() ? 'windowClosed' : null;
@@ -174,13 +190,18 @@ export function Composer({
     >
       <WhoIsReplying people={people} />
       <div className="composer-tools">
-        <SavedReplies
-          onInsert={(reply) => {
-            const next = draft.text ? `${draft.text}\n\n${reply}` : reply;
-            if (next.length > longest) return false;
-            draft.edit(next);
-          }}
-        />
+        {record.ai.drafts && (
+          <button
+            type="button"
+            className="quiet"
+            disabled={suggesting.working}
+            aria-expanded={suggesting.open}
+            onClick={() => void suggesting.ask()}
+          >
+            {t.suggestReply}
+          </button>
+        )}
+        <SavedReplies onInsert={(reply) => draft.insert(reply)} />
         <Attachments
           conversation={id}
           onUse={(file) => {
@@ -190,6 +211,16 @@ export function Composer({
           }}
         />
       </div>
+      <Suggestion
+        suggesting={suggesting}
+        onUse={({ id: suggestion, text }) => {
+          if (!draft.insert(text, suggestion)) return false;
+          draft.setNote(false);
+          suggesting.close(true);
+          field.current?.focus();
+          return true;
+        }}
+      />
       <form
         className="stack tight"
         onSubmit={(event) =>
@@ -207,6 +238,7 @@ export function Composer({
                 : {
                     offers: draft.offers.map((offer) => offer.id),
                     files: draft.files.map((file) => file.id),
+                    ...(draft.suggestion && { draft: draft.suggestion }),
                   }),
             });
             draft.finish(sent.id);
@@ -216,6 +248,7 @@ export function Composer({
         <label>
           {draft.note ? t.note : t.compose}
           <textarea
+            ref={field}
             value={draft.text}
             dir="auto"
             onChange={(event) => draft.edit(event.target.value)}

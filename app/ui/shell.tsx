@@ -76,7 +76,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {!flags.place && switcher('rail-workspace')}
         <nav aria-label={t.mainNavigation}>
           {links.map(({ href, name, count }) => {
-            const here = path.startsWith(`/${name}`);
+            const here = path.startsWith(`/${name}`) || (name === 'overview' && path.startsWith('/review'));
             return (
               <Link
                 key={name}

@@ -22,6 +22,14 @@ export function useWriting(text: string) {
   return writing;
 }
 
+let last: Promise<unknown> = Promise.resolve();
+/** A goodbye that overtakes the next hello would hide someone who is still here. */
+function inTurn<T>(work: () => Promise<T>) {
+  const next = last.then(work);
+  last = next.catch(() => {});
+  return next;
+}
+
 /** Tells colleagues that this chat is open here, and learns who else has it open. `silent` only looks. */
 export function usePresence(conversation: string, writing: boolean, silent: boolean) {
   const { active } = useWorkspace();
@@ -32,16 +40,17 @@ export function usePresence(conversation: string, writing: boolean, silent: bool
   useEffect(() => {
     if (silent) return;
     const leave = () =>
-      void fetch(address, {
+      fetch(address, {
         method: 'POST',
         keepalive: true,
+        signal: AbortSignal.timeout(10_000),
         headers: { 'content-type': 'application/json', 'x-workspace': workspace },
         body: JSON.stringify({ left: true }),
       }).catch(() => {});
     window.addEventListener('pagehide', leave);
     return () => {
       window.removeEventListener('pagehide', leave);
-      leave();
+      void inTurn(leave);
     };
   }, [address, workspace, silent]);
 
@@ -53,12 +62,17 @@ export function usePresence(conversation: string, writing: boolean, silent: bool
       let wait = writing ? 8_000 : 25_000;
       if (document.visibilityState === 'visible')
         try {
-          const response = await fetch(address, {
-            cache: 'no-store',
-            headers: { 'content-type': 'application/json', 'x-workspace': workspace },
-            ...(!silent && { method: 'POST', body: JSON.stringify({ replying: writing }) }),
-          });
-          if (over) return;
+          const response = await inTurn(async () =>
+            over
+              ? null
+              : fetch(address, {
+                  cache: 'no-store',
+                  signal: AbortSignal.timeout(10_000),
+                  headers: { 'content-type': 'application/json', 'x-workspace': workspace },
+                  ...(!silent && { method: 'POST', body: JSON.stringify({ replying: writing }) }),
+                }),
+          );
+          if (over || !response) return;
           if (response.ok) {
             const found: Presence[] = await response.json();
             if (over) return;

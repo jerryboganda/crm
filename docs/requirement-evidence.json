@@ -54,17 +54,18 @@
   "S1.06": {
     "implementation": "partial",
     "verification": "fixture",
-    "build": "0.1.0-sales",
+    "build": "0.1.0-ai",
     "tests": [
-      "isolation.spec.ts",
+      "ai.spec.ts",
       "attachments.spec.ts",
-      "postgres.spec.ts",
+      "isolation.spec.ts",
       "jobs.spec.ts",
+      "postgres.spec.ts",
       "storage.spec.ts"
     ],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "Screens, search, files, reports, exports, payment events, jobs and live events stay apart. AI context and single-workspace restore arrive in later milestones and join the same test."
+      "Screens, search, files, reports, exports, payment events, jobs, live events and AI context stay apart. Restoring one workspace arrives with the launch milestone and joins the same test."
     ]
   },
   "S1.07": {
@@ -608,5 +609,115 @@
     "tests": ["outreach.spec.ts", "live-screens.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": ["Needs one run on a real channel and independent review."]
+  },
+  "0.09": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-ai",
+    "tests": ["ai.spec.ts", "ai-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "The owner names the service, agrees to send redacted text or audio, and sets monthly limits. Ran only against a stand-in service. Needs a real provider key with a spending cap, the owner's choice of permitted services and independent review."
+    ]
+  },
+  "4.01": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-ai",
+    "tests": ["ai.spec.ts", "ai-screens.spec.ts", "support.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Suggestions name the approved answers and prices they rest on, and a person edits, sends or discards them. Ran only against a stand-in service. Needs a real provider key and a bilingual reader for Egyptian Arabic."
+    ]
+  },
+  "4.02": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-ai",
+    "tests": ["ai.spec.ts", "isolation.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "The app inserts every price from the current offer, and a dispute, an ended price or a silent website asks for a person. Needs a real client website, a real provider key and independent review."
+    ]
+  },
+  "4.03": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-ai",
+    "tests": ["ai.spec.ts", "ai-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Recordings from both sides stay beside editable words. Ran only against a stand-in service. Needs a real provider key that takes audio, and approved recordings in Arabic, English and both."
+    ]
+  },
+  "4.04": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-ai",
+    "tests": ["ai.spec.ts", "ai-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "A figure heard by a machine cannot be confirmed as an error until someone corrects or confirms the words. Needs noisy real audio and independent review."
+    ]
+  },
+  "4.05": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-ai",
+    "tests": ["ai.spec.ts", "ai-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Each sent reply is compared with the prices, offers, purchases and answers that were in force when it left. Ran only against a stand-in service. Needs a real provider key for the wording checks, and independent review."
+    ]
+  },
+  "4.06": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-ai",
+    "tests": ["ai.spec.ts", "ai-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "The queue shows the question, exact words, source, correction and the way back to the message or recording. Needs a supervisor's trial and independent review."
+    ]
+  },
+  "4.07": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-ai",
+    "tests": ["ai.spec.ts", "ai-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Each decision needs a reason and keeps its history. Nothing is sent to the customer and open findings count for nobody. Needs a supervisor's trial and independent review."
+    ]
+  },
+  "4.08": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-ai",
+    "tests": ["ai.spec.ts", "ai-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "The order follows interest, checkout activity and time, gives its reasons and can be overruled. Everyone waiting stays in the list. Needs a pilot with real enquiries."
+    ]
+  },
+  "4.09": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-ai",
+    "tests": ["ai.spec.ts", "isolation.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Timeouts, a stale catalogue, a used-up limit and hidden instructions stop suggestions only. Ran only against a stand-in service. Needs a real provider key and independent review of the attack examples."
+    ]
+  },
+  "4.10": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-ai",
+    "tests": ["ai.spec.ts", "ai-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "77 examples and the comparison are built, and checks stay in trial until a model passes. A bilingual person has to confirm the answers, and a real model has to be measured."
+    ]
   }
 }

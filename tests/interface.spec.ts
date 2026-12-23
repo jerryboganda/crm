@@ -338,12 +338,12 @@ test('0.06 · failures say what to do, and a phone, 200% zoom and light Arabic a
       return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     };
     await drag(await middle(opener), -90);
-    await expect(sheet.getByText('+12025550101')).toBeInViewport();
+    await expect(sheet.getByRole('heading', { name: ar.offers })).toBeInViewport();
     await drag(await middle(sheet.locator('.sheet-grip')), 160);
     await expect(sheet).toBeHidden();
     await expect(opener).toBeFocused();
     await small.keyboard.press('Enter');
-    await expect(sheet.getByText('+12025550101')).toBeInViewport();
+    await expect(sheet.getByRole('heading', { name: ar.offers })).toBeInViewport();
     await small.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
     await expect(opener).toBeFocused();

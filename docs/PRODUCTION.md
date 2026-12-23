@@ -53,7 +53,7 @@ Limits live in `request_limits`, so every app process shares them. The figures a
 
 A refused read, export or change is written to the audit log of the workspace it targeted as `access.denied`, with the attempted action. One account adds at most about 100 such rows per workspace each hour.
 
-## Rollback for migrations 013 to 026
+## Rollback for migrations 013 to 027
 
 Migrations run forward only. Take a dump before upgrading.
 
@@ -68,5 +68,6 @@ Migrations run forward only. Take a dump before upgrading.
 | `024-live-access` | Additive. Drop its two triggers to go back |
 | `025-sales-and-connectors` | Restore the dump, or fix forward. It moves each offer's item into offer lines and drops the old column, so the earlier app cannot read offers. Ask each connected website to keep its events and send them again after the restore. Repeats change nothing |
 | `026-outreach` | Pause everything under **Settings → Automatic follow-ups** and stop the worker first. Then restore the dump, or fix forward. The earlier app cannot show a customer's own stop request or the two new alerts, and it does not run messages planned for later |
+| `027-ai` | Additive. Pause everything under **Settings → AI help** and stop the worker first. The earlier app runs on this schema and ignores AI services, approved answers, transcripts, findings and priorities. Queued AI jobs wait until the newer worker returns. Disconnect the services too if the newer app will not return, so no unused keys stay stored |
 
 A rollback has not been rehearsed on production data. That belongs to S2.09 and 5.09.

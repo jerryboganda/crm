@@ -1,0 +1,182 @@
+'use client';
+
+import { AnimatePresence } from 'motion/react';
+import * as m from 'motion/react-m';
+import { useEffect, useRef, useState } from 'react';
+import type { Draft, DraftSource } from '../../src/ai/drafts';
+import type { en } from '../language';
+import { useFault } from './fault';
+import { fill, useText } from './preferences';
+import { useFormats, useWorkspace } from './session';
+import { ThreadLoader } from './thread-line';
+
+type Label = keyof typeof en;
+type Language = Draft['language'];
+
+const helps: Record<string, Label> = {
+  price: 'helpPrice',
+  policy: 'helpPolicy',
+  decision: 'helpDecision',
+  draftRefused: 'helpRefused',
+  chooseAccount: 'helpAccount',
+  pricesUnavailable: 'helpNoPrices',
+};
+const path = '/api/ai/drafts';
+
+/** Asks for a draft beside the reply box. It never holds up typing or sending while it waits. */
+export function useSuggestion(conversation: string) {
+  const { post } = useWorkspace();
+  const [state, setState] = useState<{ working?: boolean; draft?: Draft; fault?: string }>({});
+  const turn = useRef(0);
+  const last = useRef<Draft>(undefined);
+  last.current = state.draft;
+  // Only a draft nobody used is thrown away. If that fails, the draft simply stays on record as unused.
+  const discard = (draft?: Draft) => {
+    if (draft) void post(path, { action: 'discard', draft: draft.id }).catch(() => {});
+  };
+  useEffect(
+    () => () => {
+      turn.current++;
+    },
+    [],
+  );
+  return {
+    ...state,
+    open: !!(state.working || state.draft || state.fault),
+    async ask(language?: Language) {
+      const mine = ++turn.current;
+      discard(last.current);
+      setState({ working: true });
+      try {
+        const draft: Draft = await post(path, {
+          action: 'draft',
+          conversation,
+          ...(language && { language }),
+        });
+        if (mine === turn.current) setState({ draft });
+        else discard(draft);
+      } catch (error) {
+        if (mine === turn.current)
+          setState({ fault: error instanceof Error ? error.message : 'aiUnavailable' });
+      }
+    },
+    /** `used` keeps the draft on record as the start of the reply. */
+    close(used = false) {
+      turn.current++;
+      if (!used) discard(last.current);
+      setState({});
+    },
+  };
+}
+export type Suggesting = ReturnType<typeof useSuggestion>;
+
+export function Suggestion({
+  suggesting,
+  onUse,
+}: {
+  suggesting: Suggesting;
+  /** False when the reply would grow past its limit. */
+  onUse: (draft: Draft) => boolean;
+}) {
+  const t = useText();
+  const fault = useFault();
+  const [long, setLong] = useState(false);
+  const { working, draft, open } = suggesting;
+  const other: Language = draft?.language === 'ar' ? 'en' : 'ar';
+  return (
+    <AnimatePresence>
+      {open && (
+        <m.section
+          className="suggestion stack tight"
+          aria-label={t.suggestTitle}
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 24 }}
+        >
+          <h3>{t.suggestTitle}</h3>
+          <div role="status" className="stack tight">
+            {working && <ThreadLoader label={t.suggestWorking} />}
+            {suggesting.fault && <p>{fault(suggesting.fault)}</p>}
+            {draft?.help && (
+              <p className="notice warning">
+                {t[helps[draft.help] ?? 'helpPolicy']}
+                {draft.question && (
+                  <>
+                    <br />
+                    <span dir="auto">{fill(t.suggestSettle, { question: draft.question })}</span>
+                  </>
+                )}
+              </p>
+            )}
+            {draft?.text && (
+              <p className="reply-body" dir="auto" lang={draft.language}>
+                {draft.text}
+              </p>
+            )}
+          </div>
+          {draft?.text && <Sources sources={draft.sources} />}
+          {long && (
+            <p className="notice warning" role="alert">
+              {t.suggestTooLong}
+            </p>
+          )}
+          <div className="row">
+            {draft?.text && (
+              <button type="button" className="primary" onClick={() => setLong(!onUse(draft))}>
+                {t.suggestUse}
+              </button>
+            )}
+            {!working && (
+              <button type="button" className="quiet" onClick={() => void suggesting.ask(draft?.language)}>
+                {suggesting.fault ? t.retry : t.suggestAgain}
+              </button>
+            )}
+            {draft?.text && (
+              <button type="button" className="quiet" onClick={() => void suggesting.ask(other)}>
+                {other === 'ar' ? t.suggestInArabic : t.suggestInEnglish}
+              </button>
+            )}
+            <button type="button" className="text" onClick={() => suggesting.close()}>
+              {draft ? t.suggestDiscard : t.close}
+            </button>
+          </div>
+        </m.section>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function Sources({ sources }: { sources: DraftSource[] }) {
+  const t = useText();
+  const { active } = useWorkspace();
+  const { date, count } = useFormats(active.time_zone);
+  if (!sources.length) return <p className="small">{t.suggestNoSources}</p>;
+  const about = (source: DraftSource) =>
+    fill(
+      source.kind === 'answer'
+        ? t.sourceAnswer
+        : source.kind === 'quote'
+          ? t.sourceQuote
+          : source.from === 'site'
+            ? t.sourceSite
+            : t.sourceCatalogue,
+      { time: date(source.at), version: count(source.version ?? 1) },
+    );
+  return (
+    <div className="stack tight small">
+      <strong>{t.suggestSources}</strong>
+      <ul className="history">
+        {sources.map((source, index) => (
+          <li key={index}>
+            <bdi>{source.title}</bdi>
+            <br />
+            <span className="muted">
+              {about(source)}
+              {source.until && `, ${fill(t.sourceUntil, { time: date(source.until) })}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

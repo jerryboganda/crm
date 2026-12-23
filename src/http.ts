@@ -40,7 +40,7 @@ export async function jsonRoute(fn: () => Promise<unknown>) {
   }
 }
 
-export async function rawBody(request: Request) {
+export async function rawBody(request: Request, maximum = 32_768) {
   const reader = request.body?.getReader();
   if (!reader) throw new ClientError(400, 'invalid');
   const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -51,7 +51,7 @@ export async function rawBody(request: Request) {
       const chunk = await reader.read();
       if (chunk.done) break;
       bytes += chunk.value.byteLength;
-      if (bytes > 32_768) {
+      if (bytes > maximum) {
         await reader.cancel();
         throw new ClientError(413, 'tooLarge');
       }

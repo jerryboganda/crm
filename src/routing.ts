@@ -13,7 +13,7 @@ export async function notify(
   tx: Transaction,
   workspace: string,
   people: string[],
-  kind: 'mention' | 'assigned' | 'unassigned' | 'paid' | 'access' | 'rating' | 'followup',
+  kind: 'mention' | 'assigned' | 'unassigned' | 'paid' | 'access' | 'rating' | 'followup' | 'correction',
   conversation: string,
   message: string | null = null,
 ) {

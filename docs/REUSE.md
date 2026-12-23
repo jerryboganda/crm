@@ -13,7 +13,13 @@ Reviewed the pinned `swagger/tag_groups/platform_swagger.json`, `application_swa
 
 ## Speech
 
-Whisper candidate `v20250625`, commit `31243bad24cc746f07d4c8bfdd2d974872cb1803`. The upstream code and weights are MIT. `whisper/transcribe.py` and the pinned runtime are candidates for a separate local worker. No installation, weights, speech benchmark or hosted disclosure review in this build. The operator needs approved test audio and a hosting decision before comparative testing. [Whisper release and licence](https://github.com/openai/whisper/tree/v20250625)
+Whisper candidate `v20250625`, commit `31243bad24cc746f07d4c8bfdd2d974872cb1803`. The upstream code and weights are MIT. `whisper/transcribe.py` and the pinned runtime are candidates for a separate local worker. Not used in this build. Each client's own speech service writes the transcripts, and staff can type them. The operator needs approved test audio and a hosting decision before comparative testing. [Whisper release and licence](https://github.com/openai/whisper/tree/v20250625)
+
+## AI services
+
+`src/ai` calls each client's own provider through the Vercel AI SDK, `ai@7.1.18` with the `@ai-sdk/*` adapters for OpenAI, Anthropic, Google, Azure, Groq, Mistral, DeepSeek, xAI and compatible services, and `@openrouter/ai-sdk-provider@3.1.0`. All are Apache-2.0. Every request goes through the app's own address guard, which refuses private networks and redirects. The SDK's telemetry stays off. No prompt or answer is written to a log. [AI SDK](https://github.com/vercel/ai) · [OpenRouter provider](https://github.com/OpenRouterTeam/ai-sdk-provider)
+
+Consumer subscriptions such as ChatGPT, Claude and OpenCode plans are not offered, because their terms do not cover a hosted service for several businesses. NVIDIA trial addresses are refused, because they are for evaluation and exclude personal data. Checked on 2026-12-23. Each client accepts its provider's terms itself.
 
 ## Object storage and imports
 

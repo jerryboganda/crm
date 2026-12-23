@@ -20,6 +20,11 @@
     transform: scaleY(0);
   }
 }
+@keyframes stretch {
+  from {
+    transform: scaleX(0);
+  }
+}
 .digit {
   animation: roll var(--move) var(--out);
 }

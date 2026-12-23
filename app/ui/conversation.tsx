@@ -14,6 +14,7 @@ import { Deals } from './deals';
 import { HowTheyFoundUs } from './heard';
 import { useQueue } from './inbox';
 import { Person } from './frame';
+import { LeadPriority } from './lead';
 import { type Message, MessageContent } from './message';
 import { HandOver, Handler } from './ownership';
 import { CloseConversation, ClosedNote, Planned } from './planned';
@@ -137,6 +138,8 @@ function Timeline({ record }: { record: ConversationRecord }) {
   const known = useRef(new Set(record.messages.map((message) => message.id)));
   const [page, setPage] = useState(record.messages);
   const place = `scroll:thread:${id}`;
+  const wanted = useSearchParams().get('message');
+  const sought = useRef<string>(undefined);
 
   // The newest page slides forward as messages arrive. What slides out stays on screen.
   if (page !== record.messages) {
@@ -159,6 +162,45 @@ function Timeline({ record }: { record: ConversationRecord }) {
     if (element && atEnd.current) element.scrollTop = element.scrollHeight;
   }, [last]);
 
+  async function showEarlier() {
+    setLoading(true);
+    const shown = await run(async () => {
+      const found = await load<ConversationRecord>(
+        `/api/conversations/${id}?before=${messages[0].id}`,
+        active.id,
+      );
+      const element = pane.current;
+      const height = element?.scrollHeight ?? 0;
+      for (const message of found.messages) known.current.add(message.id);
+      setOlder((held) => [...found.messages, ...held]);
+      setEarlier(found.earlier);
+      requestAnimationFrame(() => {
+        if (element) element.scrollTop += element.scrollHeight - height;
+      });
+    });
+    setLoading(false);
+    return shown;
+  }
+  useEffect(() => {
+    const element = pane.current;
+    if (!element || !wanted || sought.current === wanted || loading) return;
+    const target = [...element.children].find((row) => (row as HTMLElement).dataset.message === wanted);
+    if (!target && earlier)
+      return void showEarlier().then((shown) => {
+        // A failed load says so on screen. Trying again here would never end.
+        if (!shown) sought.current = wanted;
+      });
+    sought.current = wanted;
+    if (!target) return;
+    atEnd.current = false;
+    // One frame later, so the place kept after loading older messages is already restored.
+    requestAnimationFrame(() => {
+      const row = target.getBoundingClientRect();
+      const view = element.getBoundingClientRect();
+      element.scrollTop += row.top - view.top - Math.max(0, (view.height - row.height) / 2);
+    });
+  });
+
   return (
     <ol
       className="timeline"
@@ -173,27 +215,7 @@ function Timeline({ record }: { record: ConversationRecord }) {
     >
       {earlier && (
         <li className="earlier">
-          <button
-            className="quiet"
-            disabled={loading}
-            onClick={() => {
-              setLoading(true);
-              void run(async () => {
-                const found = await load<ConversationRecord>(
-                  `/api/conversations/${id}?before=${messages[0].id}`,
-                  active.id,
-                );
-                const element = pane.current;
-                const height = element?.scrollHeight ?? 0;
-                for (const message of found.messages) known.current.add(message.id);
-                setOlder((shown) => [...found.messages, ...shown]);
-                setEarlier(found.earlier);
-                requestAnimationFrame(() => {
-                  if (element) element.scrollTop += element.scrollHeight - height;
-                });
-              }).finally(() => setLoading(false));
-            }}
-          >
+          <button className="quiet" disabled={loading} onClick={() => void showEarlier()}>
             {t.earlier}
           </button>
         </li>
@@ -203,7 +225,8 @@ function Timeline({ record }: { record: ConversationRecord }) {
         return (
           <m.li
             key={message.id}
-            className={`message ${message.direction}`}
+            data-message={message.id}
+            className={`message ${message.direction} ${message.id === wanted ? 'is-sought' : ''}`}
             initial={arrived ? { opacity: 0, y: message.direction === 'incoming' ? 16 : 72 } : false}
             animate={{ opacity: 1, y: 0 }}
             onAnimationComplete={() => known.current.add(message.id)}
@@ -244,6 +267,7 @@ function Context({
           onUsed?.();
         }}
       />
+      <LeadPriority record={record} />
       <Planned record={record} />
       <ContactCard contact={record.contact} />
       {record.site && <LinkedAccounts contact={record.contact} accounts={record.accounts} />}

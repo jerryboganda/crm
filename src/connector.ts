@@ -158,8 +158,10 @@ export type Site = { endpoint: string; key: string };
 
 /** The website is asked every time. If it does not answer, no price is given, because an old one may be wrong. */
 export class SiteUnavailable extends ClientError {
-  constructor(readonly reason: string) {
+  readonly reason: string;
+  constructor(reason: string) {
     super(502, 'siteUnavailable');
+    this.reason = reason;
   }
 }
 

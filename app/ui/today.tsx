@@ -39,7 +39,7 @@ function Work() {
   const t = useText();
   const { active, snapshot } = useWorkspace();
   const { date } = useFormats(active.time_zone);
-  const { counts, reminderAlerts, escalationAlerts } = snapshot;
+  const { counts, reviews, reminderAlerts, escalationAlerts } = snapshot;
   const { rows, failed, retry } = useInboxRows('unanswered');
   const [first, ...rest] = rows ?? [];
   const others = rest.slice(0, shownWaiting - 1);
@@ -135,12 +135,24 @@ function Work() {
                   <li key={name}>
                     <Link className="line" href={`/inbox?queue=${name}`}>
                       <span>{t[queueLabels[name]]}</span>
-                      <span className="queue-count">
-                        <Rolling value={counts[name as keyof typeof counts]} />
-                      </span>
+                      {name in counts && (
+                        <span className="queue-count">
+                          <Rolling value={counts[name as keyof typeof counts]} />
+                        </span>
+                      )}
                     </Link>
                   </li>
                 ))}
+              {reviews > 0 && (
+                <li>
+                  <Link className="line" href="/review">
+                    <span>{t.reviewTitle}</span>
+                    <span className="queue-count">
+                      <Rolling value={reviews} />
+                    </span>
+                  </Link>
+                </li>
+              )}
             </ul>
           </section>
         )}

@@ -460,7 +460,7 @@ for (const [locale, theme, t] of [
     await theirs.getByLabel(t.note, { exact: true }).check();
     await theirs.getByLabel(t.mention).selectOption({ label: 'Mona Owner' });
     await expect(theirs.locator('.attached')).toContainText('Mona Owner');
-    await theirs.locator('textarea').fill('Can you approve a discount?');
+    await theirs.getByRole('textbox', { name: t.note }).fill('Can you approve a discount?');
     await press(button(theirs, t.saveNote), seen(theirs.getByText('Can you approve a discount?')));
     await expect(owner.locator('.new-notice')).toContainText(fill(t.noticeMention, { by: 'Salma Staff' }), {
       timeout: 6000,
@@ -477,7 +477,7 @@ for (const [locale, theme, t] of [
     await expect(send).toBeDisabled();
     await thread.getByLabel(t.note, { exact: true }).check();
     await expect(button(thread, t.saveNote)).toBeEnabled();
-    await thread.locator('textarea').fill('');
+    await thread.getByRole('textbox', { name: t.note }).fill('');
 
     // A voice note on the website channel
     const site = server.items.inboxes.find(
@@ -723,6 +723,16 @@ for (const [locale, theme, t] of [
     await press(button(thread, t.openAgain), seen(button(thread, t.closeConversation)));
     await button(thread, t.closeConversation).click();
     await expect(button(thread, t.openAgain)).toBeVisible();
+    // An answer that arrives first would stop the second question for its own reason.
+    await expect
+      .poll(
+        async () =>
+          (await read('/api/outreach?view=history&when=done')).rows.some(
+            ({ reason }: { reason: string }) => reason === 'askedRecently',
+          ),
+        { timeout: 20_000 },
+      )
+      .toBe(true);
     await page.goto('/today');
     await says('2');
     const alerts = page.getByRole('region', { name: t.alerts });

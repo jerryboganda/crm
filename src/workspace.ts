@@ -356,6 +356,14 @@ async function snapshotOf(
           )
         ).rows.map(({ channel }) => channel)
       : [];
+    const reviews = ['owner', 'manager'].includes(checked.role)
+      ? (
+          await directory.query<{ count: number }>(
+            `select count(*)::int count from reviews r join conversations c on (c.workspace_id,c.id)=(r.workspace_id,r.conversation_id)
+             where r.state='open' and ${inScope('c')}`,
+          )
+        ).rows[0].count
+      : 0;
     const reminderAlerts = canReadInbox
       ? (
           await directory.query<ReminderAlert>(
@@ -401,6 +409,8 @@ async function snapshotOf(
       setup: owns ? await readSetup(directory, active.id) : null,
       active: checked,
       counts,
+      /** What the reply checks found and nobody has settled. */
+      reviews,
       teams,
       channels,
       reminderAlerts,

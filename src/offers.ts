@@ -120,6 +120,10 @@ export function listOffers(
   return readOffers(actor, workspace, about);
 }
 
+/** The offers of the moment for one chat, read by the app itself so a reply just sent can be compared with them. */
+export const offersNow = (workspace: string, conversation: string) =>
+  readOffers('', workspace, { conversation });
+
 async function readOffers(
   actor: string,
   workspace: string,
@@ -130,7 +134,9 @@ async function readOffers(
     actor,
     workspace,
     async (tx) => {
-      if (!worksInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
+      if (!actor) await tx.query("select set_config('crm.scope','all',true)");
+      else if (!worksInbox((await membership(tx, workspace, actor)).role))
+        throw new ClientError(403, 'denied');
       const { rows } = await tx.query<{ contact_id: string; country: string | null }>(
         `select c.contact_id,p.country from conversations c join contacts p
            on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id) where c.id=$1 and ${inScope('c')}`,
@@ -162,7 +168,7 @@ async function readOffers(
       ? accounts[0]
       : undefined;
   if (about.account && !chosen) throw new ClientError(404, 'missing');
-  await limit('lookup', actor);
+  if (actor) await limit('lookup', actor);
   const offers = await ask.offers(commerce.site, { account: chosen?.external_id, country });
   const ids = await scoped('', workspace, async (tx) => {
     await mirrorOffers(tx, workspace, commerce.id, offers, false);
@@ -170,6 +176,7 @@ async function readOffers(
       'select id,sku from products where source_id=$1 and sku=any($2::text[])',
       [commerce.id, offers.map(({ id }) => id)],
     );
+    await keepReading(tx, workspace, about.conversation, chosen?.id ?? null, offers);
     return new Map(rows.map(({ id, sku }) => [sku, id]));
   });
   return {
@@ -199,6 +206,27 @@ async function readOffers(
       until: item.validUntil ?? null,
     })),
   };
+}
+
+/** Keeps what the website said and for how long, because its price for this customer may differ from the public one. */
+async function keepReading(
+  tx: Transaction,
+  workspace: string,
+  conversation: string,
+  account: string | null,
+  offers: SiteOffer[],
+) {
+  const said = JSON.stringify(offers);
+  const same = await tx.query(
+    `update offer_readings set same_until=now() where id=(select id from offer_readings where conversation_id=$1
+       and account_id is not distinct from $2::uuid order by read_at desc limit 1) and offers=$3::jsonb returning id`,
+    [conversation, account, said],
+  );
+  if (!same.rows.length)
+    await tx.query(
+      'insert into offer_readings (workspace_id,conversation_id,account_id,offers) values ($1,$2,$3,$4)',
+      [workspace, conversation, account, said],
+    );
 }
 
 const titled = (lines: { name: string; quantity: number }[]) =>

@@ -48,7 +48,7 @@ export function InboxFrame({ children }: { children: ReactNode }) {
             {(Object.keys(queueLabels) as Queue[]).map((name) => (
               <option key={name} value={name}>
                 {t[queueLabels[name]]}
-                {name !== 'all' && counts ? ` (${number.format(counts[name])})` : ''}
+                {name !== 'all' && name !== 'leads' && counts ? ` (${number.format(counts[name])})` : ''}
               </option>
             ))}
           </select>

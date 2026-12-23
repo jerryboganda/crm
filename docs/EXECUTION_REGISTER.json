@@ -1,8 +1,8 @@
 {
   "acceptanceCount": 80,
   "counts": {
-    "IMPLEMENTED BUT NOT VERIFIED": 37,
-    "PENDING AUTONOMOUS EXECUTION": 34,
+    "IMPLEMENTED BUT NOT VERIFIED": 47,
+    "PENDING AUTONOMOUS EXECUTION": 24,
     "BLOCKED BY ACCESS OR PERMISSION": 6,
     "BLOCKED BY USER DECISION": 2,
     "BLOCKED BY EXTERNAL DEPENDENCY": 1
@@ -164,16 +164,17 @@
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "isolation.spec.ts",
+        "ai.spec.ts",
         "attachments.spec.ts",
-        "postgres.spec.ts",
+        "isolation.spec.ts",
         "jobs.spec.ts",
+        "postgres.spec.ts",
         "storage.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and workspace administrators",
-      "blocker": "Screens, search, files, reports, exports, payment events, jobs and live events stay apart. AI context and single-workspace restore arrive in later milestones and join the same test.",
-      "next": "Screens, search, files, reports, exports, payment events, jobs and live events stay apart. AI context and single-workspace restore arrive in later milestones and join the same test.",
+      "blocker": "Screens, search, files, reports, exports, payment events, jobs, live events and AI context stay apart. Restoring one workspace arrives with the launch milestone and joins the same test.",
+      "next": "Screens, search, files, reports, exports, payment events, jobs, live events and AI context stay apart. Restoring one workspace arrives with the launch milestone and joins the same test.",
       "subcases": [
         "S1.06/01"
       ]
@@ -761,15 +762,20 @@
       "priority": "Critical",
       "component": "Integration and baseline",
       "description": "[ ] 0.09 · AI and catalogue access (Verify) — Read an approved, dated offer and an expired one. Confirm which services may process redacted text and audio and their budget limits.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "ai.spec.ts",
+        "ai-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and provider administrators",
-      "blocker": "",
-      "next": "Establish the pinned runtime or approved sandbox and record the acceptance evidence.",
+      "blocker": "The owner names the service, agrees to send redacted text or audio, and sets monthly limits. Ran only against a stand-in service. Needs a real provider key with a spending cap, the owner's choice of permitted services and independent review.",
+      "next": "The owner names the service, agrees to send redacted text or audio, and sets monthly limits. Ran only against a stand-in service. Needs a real provider key with a spending cap, the owner's choice of permitted services and independent review.",
       "subcases": [
         "0.09/01",
         "0.09/02"
@@ -1618,15 +1624,21 @@
       "priority": "Normal",
       "component": "AI and review",
       "description": "[ ] 4.01 · Grounded reply drafts (Build) — Draft in English or Egyptian Arabic using approved OET sources. Show the source and date. Staff can edit, send or discard.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "ai.spec.ts",
+        "ai-screens.spec.ts",
+        "support.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering, data owner and bilingual QA",
-      "blocker": "",
-      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "blocker": "Suggestions name the approved answers and prices they rest on, and a person edits, sends or discards them. Ran only against a stand-in service. Needs a real provider key and a bilingual reader for Egyptian Arabic.",
+      "next": "Suggestions name the approved answers and prices they rest on, and a person edits, sends or discards them. Ran only against a stand-in service. Needs a real provider key and a bilingual reader for Egyptian Arabic.",
       "subcases": [
         "4.01/01",
         "4.01/02",
@@ -1640,15 +1652,20 @@
       "priority": "Normal",
       "component": "AI and review",
       "description": "[ ] 4.02 · Accurate pricing (Build) — Test region, offer expiry, Tutor Book eligibility and package inclusions. Use the website quote for figures. Ask for help on conflicts.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "ai.spec.ts",
+        "isolation.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering, data owner and bilingual QA",
-      "blocker": "",
-      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "blocker": "The app inserts every price from the current offer, and a dispute, an ended price or a silent website asks for a person. Needs a real client website, a real provider key and independent review.",
+      "next": "The app inserts every price from the current offer, and a dispute, an ended price or a silent website asks for a person. Needs a real client website, a real provider key and independent review.",
       "subcases": [
         "4.02/01",
         "4.02/02",
@@ -1662,15 +1679,20 @@
       "priority": "Normal",
       "component": "AI and review",
       "description": "[ ] 4.03 · Voice transcription (Adapt) — Transcribe Arabic, English and mixed voice notes from both sides. Show the original audio, speaker and editable transcript.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "ai.spec.ts",
+        "ai-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering, data owner and bilingual QA",
-      "blocker": "",
-      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "blocker": "Recordings from both sides stay beside editable words. Ran only against a stand-in service. Needs a real provider key that takes audio, and approved recordings in Arabic, English and both.",
+      "next": "Recordings from both sides stay beside editable words. Ran only against a stand-in service. Needs a real provider key that takes audio, and approved recordings in Arabic, English and both.",
       "subcases": [
         "4.03/01",
         "4.03/02"
@@ -1683,15 +1705,20 @@
       "priority": "Normal",
       "component": "AI and review",
       "description": "[ ] 4.04 · Voice quality review (Build) — Apply the same checks to staff voice and text. Flag unclear names or numbers for listening. Never penalise ambiguous transcription.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "ai.spec.ts",
+        "ai-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering, data owner and bilingual QA",
-      "blocker": "",
-      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "blocker": "A figure heard by a machine cannot be confirmed as an error until someone corrects or confirms the words. Needs noisy real audio and independent review.",
+      "next": "A figure heard by a machine cannot be confirmed as an error until someone corrects or confirms the words. Needs noisy real audio and independent review.",
       "subcases": [
         "4.04/01",
         "4.04/02",
@@ -1705,15 +1732,20 @@
       "priority": "Normal",
       "component": "AI and review",
       "description": "[ ] 4.05 · Factual checks (Build) — Compare sent claims to the offer valid at send time. Flag wrong prices, omitted conditions and promises absent from the approved catalogue.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "ai.spec.ts",
+        "ai-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering, data owner and bilingual QA",
-      "blocker": "",
-      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "blocker": "Each sent reply is compared with the prices, offers, purchases and answers that were in force when it left. Ran only against a stand-in service. Needs a real provider key for the wording checks, and independent review.",
+      "next": "Each sent reply is compared with the prices, offers, purchases and answers that were in force when it left. Ran only against a stand-in service. Needs a real provider key for the wording checks, and independent review.",
       "subcases": [
         "4.05/01",
         "4.05/02"
@@ -1726,15 +1758,20 @@
       "priority": "Normal",
       "component": "AI and review",
       "description": "[ ] 4.06 · Review queue (Build) — Show the customer question, exact disputed reply, source, proposed correction and reason. Jump to the original message or audio.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "ai.spec.ts",
+        "ai-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering, data owner and bilingual QA",
-      "blocker": "",
-      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "blocker": "The queue shows the question, exact words, source, correction and the way back to the message or recording. Needs a supervisor's trial and independent review.",
+      "next": "The queue shows the question, exact words, source, correction and the way back to the message or recording. Needs a supervisor's trial and independent review.",
       "subcases": [
         "4.06/01",
         "4.06/02"
@@ -1747,15 +1784,20 @@
       "priority": "Normal",
       "component": "AI and review",
       "description": "[ ] 4.07 · Manager decision (Build) — Accept, amend, dismiss or reopen a finding with a reason. Preserve history. Never auto-send corrections or count unapproved penalties.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "ai.spec.ts",
+        "ai-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering, data owner and bilingual QA",
-      "blocker": "",
-      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "blocker": "Each decision needs a reason and keeps its history. Nothing is sent to the customer and open findings count for nobody. Needs a supervisor's trial and independent review.",
+      "next": "Each decision needs a reason and keeps its history. Nothing is sent to the customer and open findings count for nobody. Needs a supervisor's trial and independent review.",
       "subcases": [
         "4.07/01",
         "4.07/02",
@@ -1769,15 +1811,20 @@
       "priority": "Normal",
       "component": "AI and review",
       "description": "[ ] 4.08 · Lead prioritisation (Build) — Rank by stated interest, checkout activity and recency. Show reasons and allow override. Keep every unanswered lead visible regardless of score.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "ai.spec.ts",
+        "ai-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering, data owner and bilingual QA",
-      "blocker": "",
-      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "blocker": "The order follows interest, checkout activity and time, gives its reasons and can be overruled. Everyone waiting stays in the list. Needs a pilot with real enquiries.",
+      "next": "The order follows interest, checkout activity and time, gives its reasons and can be overruled. Everyone waiting stays in the list. Needs a pilot with real enquiries.",
       "subcases": [
         "4.08/01",
         "4.08/02",
@@ -1791,15 +1838,20 @@
       "priority": "Normal",
       "component": "AI and review",
       "description": "[ ] 4.09 · AI failure handling (Build) — Simulate timeout, stale catalogue, exhausted budget and an instruction hidden in a chat. Manual replies continue and no unverified action runs.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "ai.spec.ts",
+        "isolation.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering, data owner and bilingual QA",
-      "blocker": "",
-      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "blocker": "Timeouts, a stale catalogue, a used-up limit and hidden instructions stop suggestions only. Ran only against a stand-in service. Needs a real provider key and independent review of the attack examples.",
+      "next": "Timeouts, a stale catalogue, a used-up limit and hidden instructions stop suggestions only. Ran only against a stand-in service. Needs a real provider key and independent review of the attack examples.",
       "subcases": [
         "4.09/01",
         "4.09/02"
@@ -1813,14 +1865,19 @@
       "component": "AI and review",
       "description": "[ ] 4.10 · Quality calibration (Build) — Compare with bilingual human labels before launch. Record false flags and missed errors by language, medium and category after every model change.",
       "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "ai.spec.ts",
+        "ai-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering, data owner and bilingual QA",
-      "blocker": "",
-      "next": "Build the remaining review or grounding workflow and benchmark it against approved labeled data.",
+      "blocker": "77 examples and the comparison are built, and checks stay in trial until a model passes. A bilingual person has to confirm the answers, and a real model has to be measured.",
+      "next": "77 examples and the comparison are built, and checks stay in trial until a model passes. A bilingual person has to confirm the answers, and a real model has to be measured.",
       "subcases": [
         "4.10/01",
         "4.10/02"

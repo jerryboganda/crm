@@ -1,11 +1,12 @@
 # Project status
 
-**Build** `0.1.0-followups` on branch `completion`. The approved completion plan runs in twelve milestones, M0 to M11. M0 to M5 and M7 are built and tested on synthetic data. M6, the first client website's side of the connector, is released there but switched off. M8, AI drafts and quality review, is next.
+**Build** `0.1.0-ai` on branch `completion`. The approved completion plan runs in twelve milestones, M0 to M11. M0 to M5, M7 and M8 are built and tested on synthetic data. M6, the first client website's side of the connector, is released there but switched off. M9, reports and billing, is next.
 
-**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Forty cases have implementations and none has final acceptance. The generated [checklist](ACCEPTANCE.md) holds the state of each case. The [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance.
+**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Fifty cases have implementations and none has final acceptance. The generated [checklist](ACCEPTANCE.md) holds the state of each case. The [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance.
 
 ## Working locally
 
+- Milestone 8 lets each client connect its own AI provider with a monthly limit. Staff can ask for a suggested reply that names its sources and carries only prices the app inserted. Voice notes get editable words. Sent replies are compared with what was true when they left, and a supervisor settles each finding with a reason. Likely buyers are ordered with reasons. AI never sends a message. Checks stay in trial until the model passes a test on examples that a bilingual person confirmed. It has run only against a stand-in service. See the [Delivery Gate](../anti-slop/gate-m8-2026-12-23.md).
 - Milestone 7 adds six automatic follow-ups that start switched off, messages planned from a conversation, closing a conversation with a rating request, approved WhatsApp templates, one policy check before anything automatic is sent, a check against real conversations before a workflow is turned on, pauses by workflow, channel or everything, and a history with reasons. See the [Delivery Gate](../anti-slop/gate-m7-2026-12-23.md).
 - Milestone 6 lives in the first client's own repository. It answers the same [contract](CONNECTOR.md) as any other website, so this product holds no code for that client. It is switched off and has not been tried with a real payment.
 - Milestone 5 adds one connector contract for any client website, live prices and eligibility, account linking with consent, checkout links with an opaque reference, paid and active as separate states with a late alert, renewals and top-ups, offline payments confirmed by a second person, a daily comparison with a review queue, stock, dispatch and delivery for shops, a sales overview with a board, and a payment page for the customer. It has run only against a stand-in website. See the [Delivery Gate](../anti-slop/gate-m5-2026-12-23.md) and the [contract](CONNECTOR.md).
@@ -49,7 +50,7 @@ The release command intentionally exits 1 while any mandatory row is unresolved.
 
 ## Next executable work
 
-Milestone 8: each client connects its own AI provider for drafts, voice transcripts and factual checks, with a budget, a review queue and a pause switch. AI never sends a message.
+Milestone 9: reports with the records behind each figure, advertising spend and exchange rates, exports, the product's own billing with plans and limits, API keys and outgoing events.
 
 The first client website needs one run against its payment provider's test host before its switch goes on.
 
@@ -57,7 +58,7 @@ The messaging work needs one run against the deployed Chatwoot and one real chan
 
 ## Open work and evidence
 
-Open: real channels and coexistence on a live number, a real mail provider, a real client website and payment provider, hosted billing, metering, AI and transcription, marketing attribution, production deployment, backup and recovery exercises, first-time staff sessions and pilot sign-offs. The IDs and original requirement text live in the [checklist](ACCEPTANCE.md).
+Open: real channels and coexistence on a live number, a real mail provider, a real client website and payment provider, hosted billing, metering, a real AI provider and its accuracy in Arabic, marketing attribution, production deployment, backup and recovery exercises, first-time staff sessions and pilot sign-offs. The IDs and original requirement text live in the [checklist](ACCEPTANCE.md).
 
 ## Owner decisions
 

@@ -5,11 +5,10 @@ import { useWorkspace } from './session';
 
 /** Its message is the server's error code, which `app/language.ts` can put into words. */
 export class Refused extends Error {
-  constructor(
-    readonly status: number,
-    code: unknown,
-  ) {
+  readonly status: number;
+  constructor(status: number, code: unknown) {
     super(typeof code === 'string' ? code : 'unavailable');
+    this.status = status;
   }
 }
 

@@ -1,0 +1,607 @@
+'use client';
+
+import * as m from 'motion/react-m';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import type { AiOverview, AiService } from '../../src/ai/settings';
+import type { en } from '../language';
+import { useRecord } from './data';
+import { useFault } from './fault';
+import { Page } from './frame';
+import { fill, usePreferences, useText } from './preferences';
+import { useFormats, useWorkspace } from './session';
+import { ThreadLoader } from './thread-line';
+
+type Label = keyof typeof en;
+type Purpose = AiService['purpose'];
+type SignedIn = { signIn: string; models: string[] | null };
+const path = '/api/ai';
+
+const purposes: Record<Purpose, [name: Label, help: Label]> = {
+  text: ['aiText', 'aiTextHelp'],
+  speech: ['aiSpeech', 'aiSpeechHelp'],
+  backup: ['aiBackup', 'aiBackupHelp'],
+};
+const uses: Record<string, Label> = {
+  test: 'useTest',
+  draft: 'useDraft',
+  transcript: 'useTranscript',
+  check: 'useCheck',
+  calibration: 'useCalibration',
+};
+const forWhom = 'crm:ai-purpose';
+
+function useSend() {
+  const { post, cache, refresh, notify } = useWorkspace();
+  return async (action: object, said: Label = 'saved') => {
+    cache.set(path, await post(path, action));
+    await refresh();
+    notify(said);
+  };
+}
+
+export function AiHelp() {
+  const t = useText();
+  const { value, error, retry } = useRecord<AiOverview>(path);
+  const back = useSignedIn();
+  return (
+    <Page title={t.aiTitle} note={t.aiHelp}>
+      {error && (
+        <div role="alert" className="stack tight">
+          <p>{t.aiLoadError}</p>
+          <div>
+            <button className="quiet" onClick={retry}>
+              {t.retry}
+            </button>
+          </div>
+        </div>
+      )}
+      {!value && !error && <ThreadLoader label={t.loading} />}
+      {value && (
+        <>
+          <State overview={value} />
+          {(['text', 'speech', 'backup'] as const)
+            .filter((purpose) => purpose !== 'backup' || value.services.some((one) => one.purpose === 'text'))
+            .map((purpose) => (
+              <ServiceFor
+                key={purpose}
+                purpose={purpose}
+                overview={value}
+                signedIn={back?.purpose === purpose ? back : undefined}
+              />
+            ))}
+          {value.services.length > 0 && <Uses overview={value} />}
+          {value.services.length > 0 && <Spending overview={value} />}
+        </>
+      )}
+    </Page>
+  );
+}
+
+/** Finishes a sign-in that began on this page and went through OpenRouter. */
+function useSignedIn() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const place = usePathname();
+  const { run, post } = useWorkspace();
+  const [back, setBack] = useState<SignedIn & { purpose: Purpose }>();
+  const used = useRef('');
+  const state = params.get('state');
+  const code = params.get('code');
+  useEffect(() => {
+    if (!state || !code || used.current === state) return;
+    used.current = state;
+    router.replace(place);
+    void run(async () => {
+      const given: SignedIn = await post(path, { action: 'signed-in', state, code });
+      const purpose = sessionStorage.getItem(forWhom) === 'backup' ? 'backup' : 'text';
+      sessionStorage.removeItem(forWhom);
+      setBack({ ...given, purpose });
+    });
+  }, [state, code, place, router, run, post]);
+  return back;
+}
+
+function State({ overview: { settings, services, mayEdit } }: { overview: AiOverview }) {
+  const t = useText();
+  const { busy, run } = useWorkspace();
+  const send = useSend();
+  const working = settings.drafts || settings.voice || settings.checks !== 'off';
+  const on = services.length > 0 && working && !settings.paused;
+  const [title, help] = !services.length
+    ? [t.aiNone, t.aiNoneHelp]
+    : settings.paused
+      ? [t.aiStopped, t.aiStoppedHelp]
+      : working
+        ? [t.aiRunning, null]
+        : [t.aiIdle, t.aiIdleHelp];
+  return (
+    <section className="flow-state" data-on={on ? '' : undefined} aria-live="polite">
+      <div>
+        <h2>{title}</h2>
+        {help && <p className="small">{help}</p>}
+      </div>
+      {mayEdit && services.length > 0 && (working || settings.paused) && (
+        <button
+          className={settings.paused ? 'primary' : 'quiet'}
+          disabled={busy}
+          onClick={() => void run(() => send({ action: 'pause', paused: !settings.paused }))}
+        >
+          {settings.paused ? t.resume : t.pauseAll}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function ServiceFor({
+  purpose,
+  overview,
+  signedIn,
+}: {
+  purpose: Purpose;
+  overview: AiOverview;
+  signedIn?: SignedIn;
+}) {
+  const t = useText();
+  const { active, busy, run, ask } = useWorkspace();
+  const { date } = useFormats(active.time_zone);
+  const send = useSend();
+  const fault = useFault();
+  const [name, help] = purposes[purpose];
+  const service = overview.services.find((one) => one.purpose === purpose);
+  const provider = overview.providers.find(({ id }) => id === service?.provider);
+  return (
+    <section className="section" aria-label={t[name]}>
+      <div>
+        <h2>{t[name]}</h2>
+        <p className="muted">{t[help]}</p>
+      </div>
+      {service && provider ? (
+        <div className="line line-wraps">
+          <span>
+            <strong>{provider.name}</strong> <bdi>{service.model}</bdi>
+            <br />
+            <span className="small muted">
+              {fill(t.aiKeyEnds, { hint: service.key_hint })},{' '}
+              {fill(t.aiSince, { time: date(service.connected_at) })}
+            </span>
+          </span>
+          {overview.mayEdit && (
+            <button
+              className="danger"
+              disabled={busy}
+              aria-label={`${t.disconnect}: ${t[name]}`}
+              onClick={() =>
+                void ask({ title: t[name], detail: t.aiDisconnectConfirm, confirm: t.disconnect }).then(
+                  (agreed) => {
+                    if (agreed) void run(() => send({ action: 'disconnect', purpose }));
+                  },
+                )
+              }
+            >
+              {t.disconnect}
+            </button>
+          )}
+        </div>
+      ) : (
+        !overview.mayEdit && <p>{t.aiNotSet}</p>
+      )}
+      {service?.last_failure && (
+        <p className="notice warning">
+          {fill(t.aiLastFailure, {
+            time: date(service.last_failure.at),
+            reason: fault(service.last_failure.code),
+          })}
+        </p>
+      )}
+      {overview.mayEdit && (
+        <details
+          key={signedIn?.signIn ?? service?.connected_at}
+          open={!!signedIn || (purpose === 'text' && !service)}
+        >
+          <summary>{fill(service ? t.aiChangeNamed : t.aiConnectNamed, { name: t[name] })}</summary>
+          <ConnectForm purpose={purpose} overview={overview} signedIn={signedIn} />
+        </details>
+      )}
+    </section>
+  );
+}
+
+function ConnectForm({
+  purpose,
+  overview,
+  signedIn,
+}: {
+  purpose: Purpose;
+  overview: AiOverview;
+  signedIn?: SignedIn;
+}) {
+  const t = useText();
+  const { active, busy, run, post } = useWorkspace();
+  const { count } = useFormats(active.time_zone);
+  const send = useSend();
+  const offered = overview.providers.filter(({ speech }) => purpose !== 'speech' || speech);
+  const [provider, setProvider] = useState<AiService['provider']>(signedIn ? 'openrouter' : offered[0].id);
+  const [endpoint, setEndpoint] = useState('');
+  const [key, setKey] = useState('');
+  /** Undefined until asked. Null when the provider has no list. */
+  const [models, setModels] = useState<string[] | null | undefined>(signedIn?.models);
+  const [model, setModel] = useState(signedIn?.models?.[0] ?? '');
+  const about = offered.find(({ id }) => id === provider)!;
+  const known = overview.services.some((one) => one.provider === provider);
+  const signIn = provider === 'openrouter' ? signedIn?.signIn : undefined;
+  const source = {
+    purpose,
+    provider,
+    ...(about.address && { endpoint: endpoint.trim() }),
+    ...(key.trim() ? { key: key.trim() } : signIn && { signIn }),
+  };
+  const restart = () => {
+    setModels(undefined);
+    setModel('');
+  };
+  return (
+    <form
+      className="stack"
+      autoComplete="off"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        const price = (name: string) => (fields.get(name) ? Number(fields.get(name)) : null);
+        void run(async () => {
+          if (models === undefined) {
+            const found: { models: string[] | null } = await post(path, { action: 'models', ...source });
+            const list = found.models?.length ? found.models : null;
+            setModels(list);
+            setModel(list?.[0] ?? '');
+            return;
+          }
+          await send(
+            {
+              action: 'connect',
+              ...source,
+              model: model.trim(),
+              inputPrice: price('inputPrice'),
+              outputPrice: price('outputPrice'),
+              minutePrice: price('minutePrice'),
+              agreed: overview.settings.agreed || fields.has('agreed'),
+            },
+            'aiConnected',
+          );
+        });
+      }}
+    >
+      {signIn && <p role="status">{t.aiOpenRouterBack}</p>}
+      <label>
+        {t.aiProvider}
+        <select
+          value={provider}
+          onChange={(event) => {
+            setProvider(event.target.value as AiService['provider']);
+            restart();
+          }}
+        >
+          {offered.map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <span className="hint">{t.aiPlaces}</span>
+      </label>
+      {provider === 'openrouter' && !signIn && (
+        <div className="row">
+          <button
+            type="button"
+            className="quiet"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                const { url } = await post(path, { action: 'sign-in' });
+                sessionStorage.setItem(forWhom, purpose);
+                window.location.assign(url);
+              })
+            }
+          >
+            {t.aiOpenRouterButton}
+          </button>
+          <span className="small muted">{t.aiOpenRouterHelp}</span>
+        </div>
+      )}
+      {about.address && (
+        <label>
+          {t.aiAddressField}
+          <input
+            type="url"
+            dir="ltr"
+            required
+            maxLength={500}
+            placeholder="https://"
+            value={endpoint}
+            onChange={(event) => {
+              setEndpoint(event.target.value);
+              restart();
+            }}
+          />
+          <span className="hint">{provider === 'nvidia' ? t.aiNvidiaHelp : t.aiAddressHelp}</span>
+        </label>
+      )}
+      {!signIn && (
+        <label>
+          {t.aiKeyField}
+          <input
+            type="password"
+            dir="ltr"
+            autoComplete="new-password"
+            required={!known}
+            minLength={8}
+            maxLength={2000}
+            value={key}
+            onChange={(event) => {
+              setKey(event.target.value);
+              restart();
+            }}
+          />
+          <span className="hint">{known ? t.aiKeyKept : t.aiKeyHelp}</span>
+        </label>
+      )}
+      {models !== undefined && (
+        <m.div className="stack" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}>
+          <label>
+            {t.aiModelField}
+            {models ? (
+              <select value={model} onChange={(event) => setModel(event.target.value)}>
+                {models.map((id) => (
+                  <option key={id} value={id}>
+                    {id}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                dir="ltr"
+                required
+                maxLength={200}
+                pattern="[\w.:\/@\-]+"
+                value={model}
+                onChange={(event) => setModel(event.target.value)}
+              />
+            )}
+            <span className="hint" role="status">
+              {models ? fill(t.aiModelFound, { count: count(models.length) }) : t.aiModelTyped}
+            </span>
+          </label>
+          <details>
+            <summary>{t.aiPrices}</summary>
+            <div className="stack tight">
+              <p className="hint">{t.aiPricesHelp}</p>
+              <div className="fields">
+                {(purpose === 'speech'
+                  ? ([['minutePrice', 'aiMinutePrice']] as const)
+                  : ([
+                      ['inputPrice', 'aiInputPrice'],
+                      ['outputPrice', 'aiOutputPrice'],
+                    ] as const)
+                ).map(([name, label]) => (
+                  <label key={name}>
+                    {t[label]}
+                    <input name={name} type="number" min={0} max={100_000} step="0.0001" dir="ltr" />
+                  </label>
+                ))}
+              </div>
+            </div>
+          </details>
+          {!overview.settings.agreed && (
+            <label className="toggle">
+              <input type="checkbox" name="agreed" required />
+              {t.aiAgreement}
+            </label>
+          )}
+        </m.div>
+      )}
+      <div>
+        <button className="primary" disabled={busy}>
+          {models === undefined ? t.aiFindModels : t.aiConnectNow}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+const trials = [
+  ['off', 'aiChecksOff', null],
+  ['silent', 'aiChecksSilent', 'aiChecksSilentHelp'],
+  ['on', 'aiChecksOn', 'aiChecksOnHelp'],
+] as const;
+
+function Uses({ overview: { settings, services, mayEdit } }: { overview: AiOverview }) {
+  const t = useText();
+  const { busy, submit } = useWorkspace();
+  const send = useSend();
+  const has = (purpose: Purpose) => services.some((one) => one.purpose === purpose);
+  return (
+    <section className="section" aria-label={t.aiUses}>
+      <h2>{t.aiUses}</h2>
+      <form
+        key={JSON.stringify(settings)}
+        onSubmit={(event) =>
+          submit(event, (fields) =>
+            send({
+              action: 'save',
+              drafts: fields.has('drafts'),
+              voice: fields.has('voice'),
+              checks: fields.get('checks'),
+              arabic: fields.get('arabic'),
+              textCap: Number(fields.get('textCap')),
+              speechMinutes: Number(fields.get('speechMinutes')),
+            }),
+          )
+        }
+      >
+        <fieldset className="stack" disabled={!mayEdit}>
+          <Use name="drafts" on={settings.drafts} ready={has('text')} needs="aiNotConnected" />
+          <Use name="voice" on={settings.voice} ready={has('speech')} needs="aiSpeechMissing" />
+          <fieldset className="stack tight choices">
+            <legend>{t.aiChecks}</legend>
+            {trials.map(([value, label, help]) => (
+              <label className="choice" key={value}>
+                <input
+                  type="radio"
+                  name="checks"
+                  value={value}
+                  defaultChecked={settings.checks === value}
+                  disabled={value !== 'off' && !has('text')}
+                />
+                <span>
+                  {t[label]}
+                  {help && <span className="hint">{t[help]}</span>}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <div className="fields">
+            <label>
+              {t.aiArabic}
+              <select name="arabic" defaultValue={settings.arabic}>
+                <option value="egyptian">{t.aiEgyptian}</option>
+                <option value="standard">{t.aiStandard}</option>
+              </select>
+            </label>
+            <label>
+              {t.aiTextCap}
+              <input
+                name="textCap"
+                type="number"
+                dir="ltr"
+                required
+                min={10_000}
+                max={1_000_000_000}
+                defaultValue={settings.textCap}
+              />
+            </label>
+            <label>
+              {t.aiSpeechCap}
+              <input
+                name="speechMinutes"
+                type="number"
+                dir="ltr"
+                required
+                min={1}
+                max={160_000}
+                defaultValue={settings.speechMinutes}
+              />
+            </label>
+          </div>
+          <p className="hint">{t.aiCapHelp}</p>
+          {mayEdit && (
+            <div>
+              <button className="primary" disabled={busy}>
+                {t.aiSaveUses}
+              </button>
+            </div>
+          )}
+        </fieldset>
+      </form>
+    </section>
+  );
+}
+
+function Use({
+  name,
+  on,
+  ready,
+  needs,
+}: {
+  name: 'drafts' | 'voice';
+  on: boolean;
+  ready: boolean;
+  needs: Label;
+}) {
+  const t = useText();
+  return (
+    <label className="choice">
+      <input type="checkbox" name={name} defaultChecked={on} disabled={!ready && !on} />
+      <span>
+        {name === 'drafts' ? t.aiDrafts : t.aiVoice}
+        <span className="hint">
+          {ready ? (name === 'drafts' ? t.aiDraftsHelp : t.aiVoiceHelp) : t[needs]}
+        </span>
+      </span>
+    </label>
+  );
+}
+
+function Spending({ overview: { settings, services, used, spending } }: { overview: AiOverview }) {
+  const t = useText();
+  const { locale } = usePreferences();
+  const { active } = useWorkspace();
+  const { count, money } = useFormats(active.time_zone);
+  const minutes = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+  const cost = (value: number | null) =>
+    value === null
+      ? t.aiCostUnknown
+      : value > 0 && value < 0.01
+        ? fill(t.aiCostTiny, { amount: money(1, 'USD') })
+        : money(Math.round(value * 100), 'USD');
+  const meters = [
+    {
+      name: t.aiText,
+      value: used.tokens,
+      cap: settings.textCap,
+      text: fill(t.aiTokensUsed, { used: count(used.tokens), cap: count(settings.textCap) }),
+      shown: services.some(({ purpose }) => purpose !== 'speech') || used.tokens > 0,
+    },
+    {
+      name: t.aiSpeech,
+      value: used.seconds / 60,
+      cap: settings.speechMinutes,
+      text: fill(t.aiMinutesUsed, {
+        used: minutes.format(used.seconds / 60),
+        cap: count(settings.speechMinutes),
+      }),
+      shown: services.some(({ purpose }) => purpose === 'speech') || used.seconds > 0,
+    },
+  ].filter(({ shown }) => shown);
+  return (
+    <section className="section" aria-label={t.aiSpending}>
+      <h2>{t.aiSpending}</h2>
+      {meters.map(({ name, value, cap, text }) => (
+        <div className="stack tight" key={name}>
+          <p className="small">
+            <strong>{name}</strong> {text}
+          </p>
+          <progress value={Math.min(value, cap)} max={cap} aria-label={name} />
+        </div>
+      ))}
+      {spending.length === 0 ? (
+        <p className="muted">{t.aiNoUse}</p>
+      ) : (
+        <div className="scroll-x" role="region" aria-label={t.aiSpending} tabIndex={0}>
+          <table>
+            <thead>
+              <tr>
+                {[t.aiUse, t.aiCost, t.aiTimes, t.aiFailedTimes, t.aiTokens].map((heading) => (
+                  <th scope="col" key={heading}>
+                    {heading}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {spending.map((row) => (
+                <tr key={row.operation}>
+                  <th scope="row">{t[uses[row.operation]]}</th>
+                  <td>{cost(row.cost)}</td>
+                  <td>{count(row.calls)}</td>
+                  <td>{count(row.failed)}</td>
+                  <td>{count(row.tokens)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

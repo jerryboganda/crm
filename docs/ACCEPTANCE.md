@@ -87,7 +87,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **0.08 Website contract** · partial / fixture
   - [ ] [0.08/01](BRIEF.md#L229) Agree sample events for registration, checkout, payment, refund and activation.
   - [ ] [0.08/02](BRIEF.md#L229) Confirm stable order, account and product identifiers.
-- [ ] **0.09 AI and catalogue access** · open / pending
+- [ ] **0.09 AI and catalogue access** · implemented / fixture
   - [ ] [0.09/01](BRIEF.md#L233) Read an approved, dated offer and an expired one.
   - [ ] [0.09/02](BRIEF.md#L233) Confirm which services may process redacted text and audio and their budget limits.
 - [ ] **0.10 First complete demo** · implemented / fixture
@@ -187,39 +187,39 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **3.10 Manager controls** · implemented / fixture
   - [ ] [3.10/01](BRIEF.md#L366) Demonstrate pause by workflow, channel or all outreach, a preview with sample recipients and a send history.
   - [ ] [3.10/02](BRIEF.md#L366) Manual replies still work.
-- [ ] **4.01 Grounded reply drafts** · open / pending
+- [ ] **4.01 Grounded reply drafts** · implemented / fixture
   - [ ] [4.01/01](BRIEF.md#L373) Draft in English or Egyptian Arabic using approved OET sources.
   - [ ] [4.01/02](BRIEF.md#L373) Show the source and date.
   - [ ] [4.01/03](BRIEF.md#L373) Staff can edit, send or discard.
-- [ ] **4.02 Accurate pricing** · open / pending
+- [ ] **4.02 Accurate pricing** · implemented / fixture
   - [ ] [4.02/01](BRIEF.md#L377) Test region, offer expiry, Tutor Book eligibility and package inclusions.
   - [ ] [4.02/02](BRIEF.md#L377) Use the website quote for figures.
   - [ ] [4.02/03](BRIEF.md#L377) Ask for help on conflicts.
-- [ ] **4.03 Voice transcription** · open / pending
+- [ ] **4.03 Voice transcription** · implemented / fixture
   - [ ] [4.03/01](BRIEF.md#L381) Transcribe Arabic, English and mixed voice notes from both sides.
   - [ ] [4.03/02](BRIEF.md#L381) Show the original audio, speaker and editable transcript.
-- [ ] **4.04 Voice quality review** · open / pending
+- [ ] **4.04 Voice quality review** · implemented / fixture
   - [ ] [4.04/01](BRIEF.md#L385) Apply the same checks to staff voice and text.
   - [ ] [4.04/02](BRIEF.md#L385) Flag unclear names or numbers for listening.
   - [ ] [4.04/03](BRIEF.md#L385) Never penalise ambiguous transcription.
-- [ ] **4.05 Factual checks** · open / pending
+- [ ] **4.05 Factual checks** · implemented / fixture
   - [ ] [4.05/01](BRIEF.md#L389) Compare sent claims to the offer valid at send time.
   - [ ] [4.05/02](BRIEF.md#L389) Flag wrong prices, omitted conditions and promises absent from the approved catalogue.
-- [ ] **4.06 Review queue** · open / pending
+- [ ] **4.06 Review queue** · implemented / fixture
   - [ ] [4.06/01](BRIEF.md#L393) Show the customer question, exact disputed reply, source, proposed correction and reason.
   - [ ] [4.06/02](BRIEF.md#L393) Jump to the original message or audio.
-- [ ] **4.07 Manager decision** · open / pending
+- [ ] **4.07 Manager decision** · implemented / fixture
   - [ ] [4.07/01](BRIEF.md#L397) Accept, amend, dismiss or reopen a finding with a reason.
   - [ ] [4.07/02](BRIEF.md#L397) Preserve history.
   - [ ] [4.07/03](BRIEF.md#L397) Never auto-send corrections or count unapproved penalties.
-- [ ] **4.08 Lead prioritisation** · open / pending
+- [ ] **4.08 Lead prioritisation** · implemented / fixture
   - [ ] [4.08/01](BRIEF.md#L401) Rank by stated interest, checkout activity and recency.
   - [ ] [4.08/02](BRIEF.md#L401) Show reasons and allow override.
   - [ ] [4.08/03](BRIEF.md#L401) Keep every unanswered lead visible regardless of score.
-- [ ] **4.09 AI failure handling** · open / pending
+- [ ] **4.09 AI failure handling** · implemented / fixture
   - [ ] [4.09/01](BRIEF.md#L405) Simulate timeout, stale catalogue, exhausted budget and an instruction hidden in a chat.
   - [ ] [4.09/02](BRIEF.md#L405) Manual replies continue and no unverified action runs.
-- [ ] **4.10 Quality calibration** · open / pending
+- [ ] **4.10 Quality calibration** · partial / fixture
   - [ ] [4.10/01](BRIEF.md#L409) Compare with bilingual human labels before launch.
   - [ ] [4.10/02](BRIEF.md#L409) Record false flags and missed errors by language, medium and category after every model change.
 - [ ] **5.01 Manager overview** · partial / fixture

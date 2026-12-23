@@ -19,6 +19,7 @@ const labels: Record<Notice['kind'], [plain: keyof typeof en, named: keyof typeo
   access: ['noticeAccess', 'noticeAccess'],
   rating: ['noticeRating', 'noticeRating'],
   followup: ['noticeFollowup', 'noticeFollowup'],
+  correction: ['noticeCorrection', 'noticeCorrection'],
 };
 
 function useNoticeText() {

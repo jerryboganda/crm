@@ -1,7 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import type { ConversationRecord, Delivery } from '../../src/records';
 import type { en } from '../language';
+import { categoryLabels } from './categories';
 import { SentFile } from './files';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
@@ -54,7 +56,7 @@ export function MessageContent({ message, record }: { message: Message; record: 
       )}
       {message.text && <p dir="auto">{message.text}</p>}
       {message.files.map((file) => (
-        <SentFile file={file} key={file.id} />
+        <SentFile file={file} helped={record.ai.voice} key={file.id} />
       ))}
       <span className="meta">
         <time dateTime={message.created_at}>{date(message.created_at)}</time>
@@ -80,7 +82,38 @@ export function MessageContent({ message, record }: { message: Message; record: 
         )}
       </span>
       {(state === 'failed' || state === 'unsure') && <Undelivered message={message} record={record} />}
+      {message.corrections.length > 0 && <Corrected message={message} />}
     </>
+  );
+}
+
+/** What a supervisor confirmed was wrong in this reply. The customer has heard nothing about it. */
+function Corrected({ message }: { message: Message }) {
+  const t = useText();
+  const { active } = useWorkspace();
+  return (
+    <div className="corrected stack tight small">
+      <strong>{t.correctedTitle}</strong>
+      <ul className="stack tight">
+        {message.corrections.map(({ excerpt, correction, category }, index) => (
+          <li key={index} dir="auto">
+            {fill(t.correctedWas, { excerpt })}
+            <br />
+            {correction ? (
+              <strong>{fill(t.correctedNow, { correction })}</strong>
+            ) : (
+              <strong>{t[categoryLabels[category]]}</strong>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p>{t.correctedHelp}</p>
+      {(active.role === 'owner' || active.role === 'manager') && (
+        <p>
+          <Link href={`/review?message=${message.id}`}>{t.reviewTitle}</Link>
+        </p>
+      )}
+    </div>
   );
 }
 

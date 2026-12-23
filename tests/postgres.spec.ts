@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { poolFor, pgTransaction, openPostgres, poolRunner } from '../src/postgres';
+import { asOwner } from './people';
 import { deliverInboxEscalations, deliverStaffReminders } from '../src/reminders';
 import { whole } from './whole';
 
@@ -263,29 +264,40 @@ test('3.01 and 3.02 · a durable reminder alerts each workspace once, skips canc
   const state = async (workspace: string) =>
     (await whole(request, workspace)).tasks as { id: string; notified_at: string | null }[];
   try {
-    // Tasks that earlier specs left overdue go first, so the count below is these two.
-    while (await deliverStaffReminders(poolRunner(runtime)));
     const first = await setup('First reminder workspace');
     const second = await setup('Second reminder workspace');
     expect((await runtime.query('select task_id from reminder_jobs')).rows).toEqual([]);
-    const counts = await Promise.all([
-      deliverStaffReminders(poolRunner(runtime)),
-      deliverStaffReminders(poolRunner(other)),
-    ]);
-    expect(counts[0] + counts[1]).toBe(2);
+    const alerts = async () => {
+      const { rows } = await asOwner(
+        'select workspace_id,notified_at from tasks where id=any($1::uuid[]) and notified_at is not null order by 1',
+        [[sharedTask, cancelledTask]],
+      );
+      return rows as { workspace_id: string; notified_at: Date }[];
+    };
+    await Promise.all([deliverStaffReminders(poolRunner(runtime)), deliverStaffReminders(poolRunner(other))]);
+    const sent = await alerts();
+    expect(sent.map(({ workspace_id }) => workspace_id)).toEqual([first, second].sort());
     for (const workspace of [first, second]) {
       const tasks = await state(workspace);
       expect(tasks.find(({ id }) => id === sharedTask)?.notified_at).toEqual(expect.any(String));
       expect(tasks.find(({ id }) => id === cancelledTask)?.notified_at).toBeNull();
     }
-    expect(await deliverStaffReminders(poolRunner(runtime))).toBe(0);
+    // Other specs add overdue tasks of their own meanwhile, so these look at this spec's tasks and not at a total.
+    await deliverStaffReminders(poolRunner(runtime));
+    expect(await alerts()).toEqual(sent);
     await pgTransaction(runtime, async (tx) => {
       await tx.query("select set_config('crm.workspace',$1,true)", [first]);
       await tx.query("update tasks set due_at=now()-interval '1 minute' where id=$1", [sharedTask]);
     });
     expect((await state(first)).find(({ id }) => id === sharedTask)?.notified_at).toBeNull();
-    expect(await deliverStaffReminders(poolRunner(runtime))).toBe(1);
-    expect(await deliverStaffReminders(poolRunner(runtime))).toBe(0);
+    await deliverStaffReminders(poolRunner(runtime));
+    const again = await alerts();
+    const at = (rows: typeof sent, workspace: string) =>
+      rows.find(({ workspace_id }) => workspace_id === workspace)?.notified_at;
+    expect(at(again, first)!.getTime()).toBeGreaterThan(at(sent, first)!.getTime());
+    expect(at(again, second)).toEqual(at(sent, second));
+    await deliverStaffReminders(poolRunner(runtime));
+    expect(await alerts()).toEqual(again);
   } finally {
     await Promise.all([runtime.end(), other.end()]);
   }

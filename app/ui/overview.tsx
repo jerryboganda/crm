@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Page } from './frame';
 import { lossReasons } from './moves';
 import { usePreferences, useText } from './preferences';
@@ -20,7 +21,15 @@ export function Overview() {
       </section>
     );
   return (
-    <Page title={t.overview} note={active.name}>
+    <Page
+      title={t.overview}
+      note={active.name}
+      actions={
+        <Link href="/review" className="line-link">
+          {t.reviewTitle}
+        </Link>
+      }
+    >
       <Reporting workspace={active.id} locale={locale} />
       <Sales />
       {snapshot.losses.length > 0 && (

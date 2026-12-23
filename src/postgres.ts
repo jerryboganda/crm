@@ -125,6 +125,19 @@ export const tenantTables = [
   'message_templates',
   'outreach',
   'survey_answers',
+  'ai_settings',
+  'ai_services',
+  'ai_sign_ins',
+  'ai_usage',
+  'approved_answers',
+  'product_versions',
+  'offer_readings',
+  'ai_drafts',
+  'transcripts',
+  'message_checks',
+  'reviews',
+  'review_decisions',
+  'ai_calibrations',
 ];
 
 async function verifyLogin(pool: Pool, role: 'crm_runtime' | 'crm_identity') {

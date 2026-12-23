@@ -1,4 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises';
+import { calibrate } from './ai/calibration.ts';
+import { checkReply } from './ai/checks.ts';
+import { transcribeVoice } from './ai/transcripts.ts';
 import { fetchFile } from './attachments.ts';
 import { recheckAddress } from './branding.ts';
 import { catchUp, scheduleCatchUp } from './catch-up.ts';
@@ -35,6 +38,9 @@ export const handlers: Record<string, Handler> = {
   'order.check': checkOrder,
   'sales.reconcile': reconcile,
   'outreach.send': (job) => sendOutreach(job),
+  'ai.calibrate': calibrate,
+  'voice.transcribe': transcribeVoice,
+  'reply.check': checkReply,
   'away.reply': (job) => acknowledge(job),
 };
 
