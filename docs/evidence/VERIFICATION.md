@@ -10,6 +10,10 @@ The owner chose links instead of a mail account. `links.spec.ts` runs against it
 
 The rehearsal server, on commit `3bdd793`, passed all five tests of `deployed.spec.ts` in 14.4 minutes, including the outage drill. That run used mail.
 
+The public service runs commit `dd3d351`. `deployed.spec.ts` ran against its public addresses, through the CDN, with accounts opened from links. Four tests passed in 2.2 minutes: two businesses starting by themselves, a private picture, a payment and a refund counted once, and neither business seeing or reaching the other. The outage drill was skipped there, because it stops the service. A backup was restored into spare databases. Not done: a backup outside the server, and any real channel, payment, AI provider or client website.
+
+The two made-up businesses of that run are still on the service.
+
 ## Milestone 11, 2026-12-24, build `0.1.0-handover`
 
 Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only. Facebook, Meta and the message server were stand-ins that follow the public documents.

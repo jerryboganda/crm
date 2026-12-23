@@ -1,6 +1,6 @@
 # Project status
 
-**Build** `0.1.0-handover` on branch `completion`. The approved completion plan runs in twelve milestones, M0 to M11. M0 to M5 and M7 to M9 are built and tested on synthetic data. M6, the first client website's side of the connector, is released there but switched off. M10 is built and was rehearsed on a private copy on the real server. Nothing is public yet. For M11 the guides and documents are written. The parts that need people are open.
+**Build** `0.1.0-links` on branch `completion`. The approved completion plan runs in twelve milestones, M0 to M11. M0 to M5 and M7 to M9 are built and tested on synthetic data. M6, the first client website's side of the connector, is released there but switched off. M10 went public on 2026-12-24, by invitation link only. No client uses it yet. For M11 the guides and documents are written. The parts that need people are open.
 
 **Release** Blocked. The [manifest](requirements.json) records what is built and what is proven:
 

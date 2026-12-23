@@ -23,7 +23,9 @@ if ! docker image inspect "conversation-sales-keeper:$commit" >/dev/null 2>&1; t
   docker buildx rm crm-capped >/dev/null
 fi
 sed -i "s/^CRM_VERSION=.*/CRM_VERSION=$commit/" env/compose.env
-./do.sh "$kind" up -d --wait --wait-timeout 600 --remove-orphans
+# On a first installation the keeper waits, or the restart below would cut its first test restore short.
+hold=; ! grep -q '^CRM_CHATWOOT_PLATFORM_TOKEN=pending$' env/app.env || hold='--scale keeper=0'
+./do.sh "$kind" up -d --wait --wait-timeout 600 --remove-orphans $hold
 if grep -q '^CRM_CHATWOOT_PLATFORM_TOKEN=pending$' env/app.env; then
   # Until its first-run page is closed, any visitor could make themselves its administrator.
   token=$(./do.sh "$kind" exec -T chat bundle exec rails runner \
