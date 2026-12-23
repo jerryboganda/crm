@@ -1,5 +1,24 @@
 # Local verification
 
+## Milestone 7, 2026-12-23, build `0.1.0-followups`
+
+Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only. The message server and client website were stand-ins.
+
+| Command | Result |
+| --- | --- |
+| `npm test` | 139 passed, 3 skipped (they need PostgreSQL) |
+| `npm run test:postgres` | 140 passed. Migrations ran twice on a fresh database |
+| `npm run test:verified-auth` | 2 passed on the embedded database |
+| `npm run test:production` | 2 passed |
+| `npm run types`, `npm run format` | Passed |
+
+- `outreach.spec.ts`: a planned message is shown as it will read, goes once and does not count as a human answer. A reply, stop request, sale, closed deal, closed chat or hold keeps it back, and the reason is stored. English and Arabic stop requests silence every chat with that person at once. Quiet hours and limits delay a message. After 24 hours only an approved template goes on WhatsApp, and without one a person gets a task that says why. A stale checkout gets one reminder after the website is asked again, and none when it does not answer. A closed chat is asked for a rating once, in the customer's language, and a low score alerts a supervisor. A check runs the real rules on real chats and sends nothing. Pausing a workflow, a channel or everything holds messages while staff still reply.
+- `live-screens.spec.ts`: an owner sets up, checks, turns on, pauses and reads the history of follow-ups in English and Arabic. [Delivery Gate](../../anti-slop/gate-m7-2026-12-23.md)
+- `isolation.spec.ts`: follow-up wording, planned messages, history and pauses of one business never show in another, and no action accepts another's chat, message or channel.
+- `support.spec.ts`: a support visitor can neither read nor change follow-ups.
+
+Not covered: a real channel, an approved template, a real payment provider, legal review of consent in each country, browsers other than Chromium, and people using screen readers.
+
 ## Milestone 5, 2026-12-23, build `0.1.0-sales`
 
 Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only. Client websites were stand-ins that follow [CONNECTOR.md](../CONNECTOR.md).

@@ -263,6 +263,8 @@ test('3.01 and 3.02 · a durable reminder alerts each workspace once, skips canc
   const state = async (workspace: string) =>
     (await whole(request, workspace)).tasks as { id: string; notified_at: string | null }[];
   try {
+    // Tasks that earlier specs left overdue go first, so the count below is these two.
+    while (await deliverStaffReminders(poolRunner(runtime)));
     const first = await setup('First reminder workspace');
     const second = await setup('Second reminder workspace');
     expect((await runtime.query('select task_id from reminder_jobs')).rows).toEqual([]);

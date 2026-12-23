@@ -10,6 +10,7 @@ import { provisionChatwoot } from './provisioning.ts';
 import { runJobs, type Handler } from './jobs.ts';
 import { checkOrder } from './orders.ts';
 import { checkMessage, retryMessage, sendMessage } from './outbox.ts';
+import { clearToSend, planOutreach, sendOutreach } from './outreach.ts';
 import type { Runner } from './postgres.ts';
 import { reconcile, scheduleReconcile } from './reconcile.ts';
 import { finishResets } from './recovery.ts';
@@ -22,7 +23,7 @@ export const handlers: Record<string, Handler> = {
   'chatwoot.provision': provisionChatwoot,
   'address.check': recheckAddress,
   'support.notify': notifyOwners,
-  'message.send': sendMessage,
+  'message.send': (job) => sendMessage(job, clearToSend),
   'message.check': checkMessage,
   'message.retry': retryMessage,
   'file.fetch': fetchFile,
@@ -33,6 +34,7 @@ export const handlers: Record<string, Handler> = {
   'history.finish': finishHistory,
   'order.check': checkOrder,
   'sales.reconcile': reconcile,
+  'outreach.send': (job) => sendOutreach(job),
   'away.reply': (job) => acknowledge(job),
 };
 
@@ -41,6 +43,7 @@ const run: Runner = (workspace, fn) => scoped('', workspace, fn);
 const rounds: Record<string, () => Promise<unknown>> = {
   'catch-up': () => scheduleCatchUp(),
   reconcile: () => scheduleReconcile(),
+  outreach: () => planOutreach(),
   jobs: () => runJobs(handlers),
   reminders: () => deliverStaffReminders(run),
   escalations: () => deliverInboxEscalations(run),

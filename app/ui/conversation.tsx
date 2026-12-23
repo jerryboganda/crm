@@ -16,6 +16,7 @@ import { useQueue } from './inbox';
 import { Person } from './frame';
 import { type Message, MessageContent } from './message';
 import { HandOver, Handler } from './ownership';
+import { CloseConversation, ClosedNote, Planned } from './planned';
 import { useChannelName, usePreferences, useText } from './preferences';
 import { AlsoHere, usePresence, useWriting } from './presence';
 import { useWorkspace } from './session';
@@ -78,7 +79,10 @@ function OpenConversation({ record, back }: { record: ConversationRecord; back: 
   const people = usePresence(conversation.id, useWriting(draft.text) && !draft.note, readOnly);
   useReadNotices(conversation.id);
   const context = (close?: () => void) => (
-    <Context record={record} draft={draft} back={back} onUsed={close} />
+    <>
+      {!wide && !readOnly && <CloseConversation record={record} />}
+      <Context record={record} draft={draft} back={back} onUsed={close} />
+    </>
   );
   return (
     <div className="conversation">
@@ -92,10 +96,12 @@ function OpenConversation({ record, back }: { record: ConversationRecord; back: 
             <span className="muted small">{channelName(conversation.channel)}</span>
             <Handler record={record} silent={readOnly} />
             <AlsoHere people={people} />
+            {wide && !readOnly && <CloseConversation record={record} />}
           </div>
           {!wide && <Sheet label={t.customerAndOffers}>{(close) => context(close)}</Sheet>}
         </header>
         <Timeline record={record} />
+        <ClosedNote record={record} />
         {!readOnly && <Composer record={record} draft={draft} people={people} />}
       </section>
       {wide && (
@@ -238,6 +244,7 @@ function Context({
           onUsed?.();
         }}
       />
+      <Planned record={record} />
       <ContactCard contact={record.contact} />
       {record.site && <LinkedAccounts contact={record.contact} accounts={record.accounts} />}
       <HowTheyFoundUs heard={record.heard} conversation={record.conversation.id} />

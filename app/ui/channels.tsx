@@ -17,7 +17,7 @@ import { ThreadLoader } from './thread-line';
 
 type Label = keyof typeof en;
 
-const kinds: Record<ChannelKind, Label> = {
+export const kinds: Record<ChannelKind, Label> = {
   whatsapp: 'kindWhatsapp',
   instagram: 'kindInstagram',
   messenger: 'kindMessenger',

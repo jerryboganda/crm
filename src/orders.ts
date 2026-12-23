@@ -4,6 +4,7 @@ import { scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 import { openIssue, settleIssues } from './issues.ts';
 import { enqueue, type Job } from './jobs.ts';
+import { stopOutreach } from './outreach-stop.ts';
 import { notify, supervisors } from './routing.ts';
 
 export type SaleKind = 'initial' | 'renewal' | 'top_up';
@@ -122,6 +123,7 @@ export async function settleOrder(
     "update tasks set status='cancelled',reason='Payment confirmed' where opportunity_id=$1 and status='scheduled'",
     [order.opportunity_id],
   );
+  await stopOutreach(tx, { opportunity: order.opportunity_id }, 'paid');
   await takeStock(tx, workspace, order);
   await enqueue(tx, workspace, 'order.check', order.ref, rows[0].minutes * 60);
   await notify(

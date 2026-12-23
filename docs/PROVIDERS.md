@@ -61,6 +61,18 @@ A number can keep using the WhatsApp Business app beside the Cloud API. Meta doc
 
 `CRM_META_APP_SECRET` checks the signature on import deliveries. When the message server holds an app secret for one number, that secret is used first. Whether Meta sends history to a callback set on one number has not been confirmed on a live account.
 
+### Approved WhatsApp templates
+
+WhatsApp accepts free text only within 24 hours of the customer's last message. After that it needs a template the business has had approved.
+
+- The business writes and submits templates in WhatsApp Manager. This app never creates one.
+- The message server keeps the list on each inbox as `message_templates`. The app copies name, language, category, state and wording at each catch-up, which runs every minute.
+- A template is sent as `template_params` with `name`, `language`, `category` and `processed_params.body`, whose keys are the gaps in the wording. The message server matches name, language and the state `approved`, and drops empty values.
+- Templates with a picture, a changing header or a changing link are listed but cannot be used here.
+- Without a usable template, or on Instagram and Messenger after 24 hours, the follow-up becomes a task that says why.
+
+This follows the pinned Chatwoot source and Meta's public documents. No template has been sent on a real number.
+
 ## Approvals and missing contracts
 
 | Provider | Exact action and minimum access | Affected acceptance | Interim flow and evidence required |

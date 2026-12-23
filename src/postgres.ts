@@ -120,6 +120,11 @@ export const tenantTables = [
   'account_requests',
   'manual_payments',
   'sales_issues',
+  'outreach_workflows',
+  'outreach_pauses',
+  'message_templates',
+  'outreach',
+  'survey_answers',
 ];
 
 async function verifyLogin(pool: Pool, role: 'crm_runtime' | 'crm_identity') {

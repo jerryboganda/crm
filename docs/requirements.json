@@ -1730,7 +1730,7 @@
       ],
       "reviewer": null,
       "blockers": [
-        "Eight sample events with stable order, account and product identifiers are published in connector-events.json and tested. The education platform has not implemented or agreed to them yet."
+        "Eight sample events with stable order, account and product identifiers are published in connector-events.json and tested. The education platform's side is released but switched off, and it has not been tried with a real payment."
       ],
       "title": "Website contract",
       "approach": "Verify",
@@ -2622,7 +2622,7 @@
       ],
       "reviewer": null,
       "blockers": [
-        "Price, eligibility, region, discount, expiry and inclusions are read at quote time and nothing is quoted when the website does not answer. The education platform does not serve the contract yet."
+        "Price, eligibility, region, discount, expiry and inclusions are read at quote time and nothing is quoted when the website does not answer. The education platform's side is released but switched off, and it has not been tried with a real payment."
       ],
       "title": "Course and offer lookup",
       "approach": "Build",
@@ -2729,7 +2729,7 @@
       ],
       "reviewer": null,
       "blockers": [
-        "The link carries only an opaque reference and the order keeps its campaign, opportunity and seller. The education platform's real checkout remains open."
+        "The link carries only an opaque reference and the order keeps its campaign, opportunity and seller. The education platform's side is released but switched off, and it has not been tried with a real payment."
       ],
       "title": "Tracked checkout",
       "approach": "Build",
@@ -2792,7 +2792,7 @@
       ],
       "reviewer": null,
       "blockers": [
-        "Only a correctly signed event or a reviewed offline payment marks a sale paid. The education platform does not send signed events yet."
+        "Only a correctly signed event or a reviewed offline payment marks a sale paid. The education platform's side is released but switched off, and it has not been tried with a real payment."
       ],
       "title": "Payment confirmation",
       "approach": "Build",
@@ -3058,7 +3058,7 @@
       ],
       "reviewer": null,
       "blockers": [
-        "Replay, reverse order, the daily comparison and the repair queue work against a stand-in website. Comparison with the education platform remains open."
+        "Replay, reverse order, the daily comparison and the repair queue work against a stand-in website. The education platform's side is released but switched off, and it has not been tried with a real payment."
       ],
       "title": "Recovery and sync",
       "approach": "Build",
@@ -3174,9 +3174,10 @@
       "verification": "fixture",
       "tests": [
         "browser.spec.ts",
-        "sale.spec.ts",
         "calendar.spec.ts",
-        "postgres.spec.ts"
+        "outreach.spec.ts",
+        "postgres.spec.ts",
+        "sale.spec.ts"
       ],
       "build": "0.1.0-postgres-fixture",
       "evidence": [
@@ -3301,6 +3302,7 @@
       "verification": "fixture",
       "tests": [
         "calendar.spec.ts",
+        "outreach.spec.ts",
         "postgres.spec.ts"
       ],
       "build": "0.1.0-private-integrations",
@@ -3369,13 +3371,20 @@
       "component": "Tasks and automation",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "outreach.spec.ts",
+        "live-screens.spec.ts"
+      ],
+      "build": "0.1.0-followups",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Needs one run on a real channel and independent review."
+      ],
       "title": "Interested customers",
       "approach": "Build",
       "children": [
@@ -3441,13 +3450,19 @@
       "component": "Tasks and automation",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "outreach.spec.ts"
+      ],
+      "build": "0.1.0-followups",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Needs one run with a real client website and payment provider, and independent review."
+      ],
       "title": "Checkout recovery",
       "approach": "Build",
       "children": [
@@ -3496,18 +3511,20 @@
       "component": "Tasks and automation",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "consent.spec.ts"
+        "consent.spec.ts",
+        "outreach.spec.ts",
+        "live-screens.spec.ts"
       ],
-      "build": "0.1.0-private-integrations",
+      "build": "0.1.0-followups",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Purpose-specific opt-in and opt-out record source and verified time with precedence for opt-out. Inbound stop detection, quiet hours, frequency caps and live send enforcement remain open."
+        "Stop words, quiet hours, frequency limits and consent are enforced before every automatic message. Needs a legal review of the consent setting for each country, a run on a real channel and independent review."
       ],
       "title": "Consent and limits",
       "approach": "Build",
@@ -3557,13 +3574,20 @@
       "component": "Tasks and automation",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "outreach.spec.ts",
+        "live-screens.spec.ts"
+      ],
+      "build": "0.1.0-followups",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Both sides of the 24-hour window are tested against a stand-in that follows the pinned message server. Needs an approved template on a real WhatsApp number and independent review."
+      ],
       "title": "WhatsApp rules",
       "approach": "Adapt",
       "children": [
@@ -3708,13 +3732,20 @@
       "component": "Tasks and automation",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "outreach.spec.ts",
+        "live-screens.spec.ts"
+      ],
+      "build": "0.1.0-followups",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Needs one run on a real channel and independent review."
+      ],
       "title": "Customer satisfaction",
       "approach": "Reuse",
       "children": [
@@ -3763,13 +3794,20 @@
       "component": "Tasks and automation",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "outreach.spec.ts",
+        "live-screens.spec.ts"
+      ],
+      "build": "0.1.0-followups",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Needs one run on a real channel and independent review."
+      ],
       "title": "Manager controls",
       "approach": "Build",
       "children": [

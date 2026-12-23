@@ -68,3 +68,24 @@ export function closedSince(reference, timeZone, hours, holidays) {
   }
   return '1970-01-01T00:00:00Z';
 }
+
+/**
+ * When quiet hours end, or null outside them. Equal times mean there are none.
+ * @param {string} reference
+ * @param {string} timeZone
+ * @param {string} from
+ * @param {string} to
+ * @returns {string | null}
+ */
+export function quietUntil(reference, timeZone, from, to) {
+  if (from === to) return null;
+  const now = Temporal.Instant.from(reference).toZonedDateTimeISO(timeZone);
+  const time = now.toPlainTime();
+  const [starts, ends] = [Temporal.PlainTime.from(from), Temporal.PlainTime.from(to)];
+  const after = Temporal.PlainTime.compare(time, starts) >= 0;
+  const before = Temporal.PlainTime.compare(time, ends) < 0;
+  const overnight = Temporal.PlainTime.compare(starts, ends) > 0;
+  if (overnight ? !after && !before : !(after && before)) return null;
+  const day = now.toPlainDate().add({ days: overnight && after ? 1 : 0 });
+  return day.toZonedDateTime({ timeZone, plainTime: ends }).toInstant().toString();
+}

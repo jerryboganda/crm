@@ -106,15 +106,17 @@ export function SiteForm({
   );
 }
 
-const units = { minutes: 1, hours: 60, days: 1440 };
-type Unit = keyof typeof units;
+export const units = { minutes: 1, hours: 60, days: 1440 };
+export type Unit = keyof typeof units;
+export const unitOf = (minutes: number): Unit =>
+  minutes % 1440 === 0 ? 'days' : minutes % 60 === 0 ? 'hours' : 'minutes';
 
 /** How long a customer who paid may wait before someone is told. */
 export function DelayLimit() {
   const t = useText();
   const { active, busy, submit, write } = useWorkspace();
   const minutes = active.fulfil_minutes;
-  const unit: Unit = minutes % 1440 === 0 ? 'days' : minutes % 60 === 0 ? 'hours' : 'minutes';
+  const unit = unitOf(minutes);
   const [chosen, setChosen] = useState<Unit>(unit);
   const help = useId();
   return (

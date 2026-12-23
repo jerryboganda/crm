@@ -9,7 +9,7 @@ import { useReadOnly } from './support';
 
 export type Message = ConversationRecord['messages'][number];
 
-const stateLabels: Record<Delivery, keyof typeof en> = {
+export const stateLabels: Record<Delivery, keyof typeof en> = {
   queued: 'queuedState',
   sending: 'queuedState',
   sent: 'sentState',
@@ -28,6 +28,7 @@ const reasons: Record<string, keyof typeof en> = {
   'refused:131053': 'refusedFile',
   'refused:130429': 'refusedBusy',
   'refused:131056': 'refusedBusy',
+  heldBack: 'heldBack',
 };
 
 export function MessageContent({ message, record }: { message: Message; record: ConversationRecord }) {
@@ -64,6 +65,12 @@ export function MessageContent({ message, record }: { message: Message; record: 
           </>
         )}
         {message.imported && ` · ${t.pastMessage}`}
+        {message.score !== null && (
+          <>
+            {' · '}
+            <strong>{fill(t.rated, { score: String(message.score) })}</strong>
+          </>
+        )}
         {direction === 'outgoing' && !state && !record.conversation.kind && ` · ${t.sentDemo}`}
         {state && state !== 'failed' && state !== 'unsure' && (
           <span className="delivery" data-reached={reached[state] ?? 0}>
@@ -108,7 +115,7 @@ function Undelivered({ message, record }: { message: Message; record: Conversati
               </button>
             </>
           )}
-          {open && (
+          {open && message.failure !== 'heldBack' && (
             <button
               className="quiet"
               disabled={busy}

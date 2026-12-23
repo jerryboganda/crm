@@ -13,6 +13,8 @@ import { runJobs } from '../src/jobs';
 import { actConsole, readConsole } from '../src/operators';
 import { changeContact, listContacts, readContact, readConversation } from '../src/records';
 import { cancelReset, finishResets, resetMember, waitingResets } from '../src/recovery';
+import { previewManual, previewMessage } from '../src/outreach-manual';
+import { historyFilters, outreachHistory, outreachSettings } from '../src/outreach-settings';
 import { overview } from '../src/reporting';
 import { savedReplies } from '../src/saved-replies';
 import { savedViews } from '../src/saved-views';
@@ -183,6 +185,11 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     languages: { member: owner.id, languages: ['en'] },
     'read-notices': {},
     routing: { autoAssign: false, awayReply: { on: false, en: '', ar: '' } },
+    'plan-message': { conversation, due: 'tomorrow', text: 'Hello', request: uuid },
+    'cancel-message': { id: uuid },
+    resolve: { conversation },
+    reopen: { conversation },
+    hold: { conversation, on: true },
   };
   const names = actions.options.map(
     (option) => (option as unknown as { shape: { action: { value: string } } }).shape.action.value,
@@ -203,6 +210,14 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     look: () => branding(staff.id, id),
     replies: () => savedReplies(staff.id, id),
     views: () => savedViews(staff.id, id),
+    'follow-ups': () => outreachSettings(staff.id, id),
+    'follow-up history': () => outreachHistory(staff.id, id, historyFilters.parse({ view: 'history' })),
+    'message preview': () =>
+      previewManual(
+        staff.id,
+        id,
+        previewMessage.parse({ action: 'preview-message', conversation, due: 'tomorrow', text: 'Hello' }),
+      ),
   };
   for (const [name, attempt] of Object.entries(closed))
     await expect(attempt(), name).rejects.toMatchObject(denied);

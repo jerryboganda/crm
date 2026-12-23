@@ -10,6 +10,14 @@ import { enqueue, runJobs } from '../src/jobs';
 import { follow, present } from '../src/live';
 import { receiveMerchant, signMerchant } from '../src/merchant';
 import { listOffers } from '../src/offers';
+import { previewManual, previewMessage } from '../src/outreach-manual';
+import {
+  historyFilters,
+  outreachHistory,
+  type OutreachSettings,
+  outreachSettings,
+  outreachSettingsAction,
+} from '../src/outreach-settings';
 import { readPayPage } from '../src/pay';
 import { tenantTables } from '../src/postgres';
 import { listContacts, readContact, readConversation } from '../src/records';
@@ -24,6 +32,8 @@ takesTurns(test);
 const phone = '+201005550123';
 const act = (user: User, workspace: string, data: object) =>
   actWorkspace(user, workspace, actions.parse(data)) as Promise<any>;
+
+const waitingOnes = historyFilters.parse({ view: 'history', when: 'planned' });
 
 /** Two businesses that share a buyer phone, an order number and a SKU, and differ in everything that must stay private. */
 async function business(owner: User, template: 'education' | 'retail', mark: string) {
@@ -87,6 +97,56 @@ async function business(owner: User, template: 'education' | 'retail', mark: str
     note: `${mark} transfer`,
   });
   const [waiting] = (await readRepairs(owner.id, id)).payments;
+  await outreachSettings(
+    owner.id,
+    id,
+    outreachSettingsAction.parse({
+      action: 'save-workflow',
+      on: true,
+      kind: 'unanswered',
+      delay: 1440,
+      acts: 'send',
+      channels: [],
+      en: `${mark} nudge`,
+      ar: `${mark} nudge`,
+      templates: {},
+    }),
+  );
+  await outreachSettings(
+    owner.id,
+    id,
+    outreachSettingsAction.parse({
+      action: 'save-policy',
+      policy: {
+        quietFrom: '00:00',
+        quietTo: '00:00',
+        perDay: 5,
+        perWeek: 9,
+        perDeal: 1,
+        consent: 'wroteFirst',
+      },
+    }),
+  );
+  await act(owner, id, {
+    action: 'plan-message',
+    conversation,
+    due: 'tomorrow',
+    text: `${mark} later`,
+    request: crypto.randomUUID(),
+  });
+  const planned = (await outreachHistory(owner.id, id, waitingOnes)).rows[0].id;
+  await scoped(owner.id, id, async (tx) => {
+    const integration = crypto.randomUUID();
+    await tx.query(
+      "insert into integrations (workspace_id,id,kind,external_id,status) values ($1,$2,'chatwoot',$3,'disconnected')",
+      [id, integration, `account-${mark}`],
+    );
+    await tx.query(
+      `insert into channels (workspace_id,id,integration_id,external_id,name) values ($1,gen_random_uuid(),$2,'INBOX-1',$3)`,
+      [id, integration, `${mark} inbox`],
+    );
+  });
+  const channel = ((await outreachSettings(owner.id, id)) as OutreachSettings).channels[0].id;
   const pay = async (key: string, workspace = id, event = 'EVENT-1') => {
     const raw = JSON.stringify({
       id: event,
@@ -112,6 +172,8 @@ async function business(owner: User, template: 'education' | 'retail', mark: str
     ref: quote.ref as string,
     later: later.ref as string,
     payment: waiting.id,
+    planned,
+    channel,
     product: products[0],
     pay,
     key,
@@ -155,6 +217,8 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
         board: await sales(reader, mine.id, { view: 'board' }),
         repairs: await readRepairs(reader.id, mine.id),
         offers: await listOffers(reader.id, mine.id, { conversation: mine.conversation }),
+        'follow-ups': await outreachSettings(reader.id, mine.id),
+        'planned messages': await outreachHistory(reader.id, mine.id, waitingOnes),
         'pay page': await readPayPage(mine.ref),
         ...(reader === mine.owner && { export: await exportSales(reader.id, mine.id) }),
       };
@@ -170,6 +234,8 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
           theirs.ref,
           theirs.later,
           theirs.payment,
+          theirs.planned,
+          theirs.channel,
           theirs.product.id,
         ])
           expect(text, `${name} shows ${theirs.mark}`).not.toContain(secret);
@@ -185,6 +251,25 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
       ).rejects.toMatchObject(missing);
       await expect(
         listOffers(reader.id, mine.id, { conversation: theirs.conversation }),
+      ).rejects.toMatchObject(missing);
+      const message = { conversation: theirs.conversation, due: 'tomorrow', text: 'Hello' };
+      for (const action of [
+        { action: 'plan-message', request: crypto.randomUUID(), ...message },
+        { action: 'cancel-message', id: theirs.planned },
+        { action: 'resolve', conversation: theirs.conversation },
+        { action: 'reopen', conversation: theirs.conversation },
+        { action: 'hold', conversation: theirs.conversation, on: true },
+      ])
+        await expect(act(reader, mine.id, action), action.action).rejects.toMatchObject(missing);
+      await expect(
+        previewManual(reader.id, mine.id, previewMessage.parse({ action: 'preview-message', ...message })),
+      ).rejects.toMatchObject(missing);
+      await expect(
+        outreachSettings(
+          reader.id,
+          mine.id,
+          outreachSettingsAction.parse({ action: 'pause', target: `channel:${theirs.channel}`, on: true }),
+        ),
       ).rejects.toMatchObject(missing);
       for (const action of ['find', 'ask'])
         await expect(

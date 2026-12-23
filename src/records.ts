@@ -7,6 +7,8 @@ import { canSend, replyWindowHours, windowed } from './outbox.ts';
 import { type Account, accountsOf } from './accounts.ts';
 import type { SaleKind } from './orders.ts';
 import { cursor, encodeCursor, searchPatterns } from './inbox.ts';
+import type { WorkflowKind } from './outreach-text.ts';
+import { readyTemplates } from './templates.ts';
 
 export type Delivery = 'queued' | 'sending' | 'sent' | 'delivered' | 'read' | 'failed' | 'unsure';
 export type MessageFile = {
@@ -34,6 +36,8 @@ type Message = {
   failure: string | null;
   mentions: string[];
   files: MessageFile[];
+  /** The score this message gave when we asked how it went. */
+  score: number | null;
 };
 type Opportunity = {
   id: string;
@@ -202,6 +206,26 @@ const touchesIn = async (tx: Transaction, conversations: string[]) =>
     )
   ).rows;
 
+export type PlannedMessage = {
+  id: string;
+  workflow: WorkflowKind | 'manual';
+  text: string | null;
+  due_at: string;
+  state: 'scheduled' | 'sent' | 'stopped' | 'task';
+  reason: string | null;
+  settled_at: string | null;
+  opportunity_id: string | null;
+};
+/** What is planned for this chat, then what recently went or did not go, so staff can see why. */
+const outreachIn = async (tx: Transaction, conversation: string) =>
+  (
+    await tx.query<PlannedMessage>(
+      `select id,workflow,text,due_at,state,reason,settled_at,opportunity_id from outreach where conversation_id=$1
+       order by state='scheduled' desc,case when state='scheduled' then due_at end,settled_at desc,id limit 12`,
+      [conversation],
+    )
+  ).rows;
+
 export function readConversation(actor: string, workspace: string, id: string, before?: string) {
   uuid.parse(workspace);
   uuid.parse(id);
@@ -216,6 +240,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
           id: string;
           contact_id: string;
           channel: string;
+          channel_id: string | null;
           assignee: string | null;
           assignee_name: string | null;
           team_id: string | null;
@@ -223,9 +248,15 @@ export function readConversation(actor: string, workspace: string, id: string, b
           kind: ChannelKind | null;
           live: boolean;
           window_until: string | null;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          held_at: string | null;
+          held_by: string | null;
         }>(
-          `select c.id,c.contact_id,c.channel,c.assignee,m.name assignee_name,c.team_id,t.name team_name,h.kind,
-             ${canSend} live,
+          `select c.id,c.contact_id,c.channel,c.channel_id,c.assignee,m.name assignee_name,c.team_id,t.name team_name,h.kind,
+             ${canSend} live,c.resolved_at,c.outreach_held_at held_at,
+             (select s.name from memberships s where (s.workspace_id,s.user_id)=(c.workspace_id,c.resolved_by)) resolved_by,
+             (select s.name from memberships s where (s.workspace_id,s.user_id)=(c.workspace_id,c.outreach_held_by)) held_by,
              case when h.kind=any($2::text[]) then coalesce((select max(i.created_at) from messages i
                where i.conversation_id=c.id and i.direction='incoming'),to_timestamp(0))+make_interval(hours=>${replyWindowHours}) end window_until
            from conversations c
@@ -245,7 +276,8 @@ export function readConversation(actor: string, workspace: string, id: string, b
                on (s.workspace_id,s.user_id)=(n.workspace_id,n.user_id) where n.message_id=m.id),'{}') mentions,
              coalesce((select json_agg(json_build_object('id',f.id,'message_id',f.message_id,'name',f.name,
                'media_type',f.media_type,'byte_count',f.byte_count,'voice',f.voice,'ready',f.ready_at is not null,
-               'failure',f.failure) order by f.created_at,f.id) from attachments f where f.message_id=m.id),'[]'::json) files
+               'failure',f.failure) order by f.created_at,f.id) from attachments f where f.message_id=m.id),'[]'::json) files,
+             (select a.score from survey_answers a where a.message_id=m.id) score
            from messages m where conversation_id=$1
            and ($2::uuid is null or (created_at,arrival)<(select created_at,arrival from messages where id=$2 and conversation_id=$1))
            order by created_at desc,arrival desc limit ${messagePage + 1}`,
@@ -269,6 +301,9 @@ export function readConversation(actor: string, workspace: string, id: string, b
         /** Whether accounts can be looked up and linked, which needs the business's own website. */
         site,
         heard: await touchesIn(tx, [id]),
+        outreach: await outreachIn(tx, id),
+        /** Approved wording for writing to this customer after the reply window has closed. */
+        templates: conversation.channel_id ? await readyTemplates(tx, conversation.channel_id) : [],
         /** The newest message to reach this app, which a reply must have seen. */
         latest: latest?.id ?? null,
         messages: found.slice(0, messagePage).reverse(),

@@ -13,7 +13,7 @@ export async function notify(
   tx: Transaction,
   workspace: string,
   people: string[],
-  kind: 'mention' | 'assigned' | 'unassigned' | 'paid' | 'access',
+  kind: 'mention' | 'assigned' | 'unassigned' | 'paid' | 'access' | 'rating' | 'followup',
   conversation: string,
   message: string | null = null,
 ) {
@@ -78,7 +78,12 @@ async function nextPerson(tx: Transaction, workspace: string, team: string | nul
 }
 
 /** The person already dealing with a customer keeps them. A new chat goes to someone who is here, or to the shared queue. */
-export async function routeConversation(tx: Transaction, workspace: string, conversation: string) {
+export async function routeConversation(
+  tx: Transaction,
+  workspace: string,
+  conversation: string,
+  acknowledges = true,
+) {
   const { rows } = await tx.query<{
     assignee: string | null;
     team_id: string | null;
@@ -92,7 +97,7 @@ export async function routeConversation(tx: Transaction, workspace: string, conv
     [conversation],
   );
   const chat = rows[0];
-  if (chat.acknowledges) await enqueue(tx, workspace, 'away.reply', conversation, 5);
+  if (acknowledges && chat.acknowledges) await enqueue(tx, workspace, 'away.reply', conversation, 5);
   if (chat.assignee) return;
   const person = chat.auto_assign ? await nextPerson(tx, workspace, chat.team_id, chat.language) : null;
   if (!person) return notify(tx, workspace, await supervisors(tx, chat.team_id), 'unassigned', conversation);

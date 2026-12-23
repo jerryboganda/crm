@@ -106,7 +106,11 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
                   </span>
                   <span className="when">
                     <time dateTime={row.at}>{date(row.at)}</time>
-                    {!row.assignee && <strong className="unowned">{t.sharedQueue}</strong>}
+                    {row.closed ? (
+                      <strong>{t.closedMark}</strong>
+                    ) : (
+                      !row.assignee && <strong className="unowned">{t.sharedQueue}</strong>
+                    )}
                   </span>
                 </Link>
               </m.li>

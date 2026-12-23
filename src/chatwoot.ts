@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { TemplateUse } from './templates.ts';
 
 const number = z.number().int().positive();
 const record = z.object({ id: number });
@@ -94,6 +95,7 @@ const inboxDetail = named.extend({
   provider: text,
   reauthorization_required: z.boolean().nullish(),
   provider_config: z.looseObject({}).nullish().catch(null),
+  message_templates: z.array(z.unknown()).nullish().catch(null),
 });
 export type Inbox = z.infer<typeof inboxDetail>;
 
@@ -270,9 +272,11 @@ export class Chatwoot {
       content,
       private: note = false,
       files = [],
+      template,
     }: {
       content: string;
       private?: boolean;
+      template?: TemplateUse | null;
       files?: { name: string; type: string; bytes: Uint8Array; voice?: boolean }[];
     },
   ) {
@@ -280,7 +284,21 @@ export class Chatwoot {
     const fields = { content, message_type: 'outgoing', private: note };
     const attributes = { crm_message: marker };
     if (!files.length)
-      return this.#request(wireMessage, path, { token, body: { ...fields, content_attributes: attributes } });
+      return this.#request(wireMessage, path, {
+        token,
+        body: {
+          ...fields,
+          content_attributes: attributes,
+          ...(template && {
+            template_params: {
+              name: template.name,
+              language: template.language,
+              category: template.category,
+              processed_params: { body: template.values },
+            },
+          }),
+        },
+      });
     const form = new FormData();
     for (const [key, value] of Object.entries(fields)) form.set(key, String(value));
     form.set('content_attributes', JSON.stringify(attributes));

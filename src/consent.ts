@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { audit, membership, requireConversation, worksInbox } from './access.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
+import { stopOutreach } from './outreach-stop.ts';
 
 export const consentRecord = z.object({
   purpose: z.enum(['marketing', 'sales-followup']),
@@ -14,7 +15,8 @@ type ConsentEvent = Pick<RecordInput, 'purpose' | 'status' | 'source'> & {
   id: string;
   verifiedAt: string;
   recordedAt: string;
-  recordedBy: string;
+  /** Null when the customer's own message is the record. */
+  recordedBy: string | null;
 };
 export type ConsentView = {
   current: Record<RecordInput['purpose'], ConsentEvent | null>;
@@ -22,7 +24,7 @@ export type ConsentView = {
 };
 
 const fields = `e.id,e.purpose,e.status,e.source,e.verified_at as "verifiedAt",e.recorded_at as "recordedAt",m.name as "recordedBy"`;
-const records = `from conversation_consent_events e join memberships m
+const records = `from conversation_consent_events e left join memberships m
   on (e.workspace_id,e.recorded_by)=(m.workspace_id,m.user_id) where e.workspace_id=$1 and e.conversation_id=$2`;
 
 async function readConsent(tx: Transaction, workspace: string, conversation: string): Promise<ConsentView> {
@@ -39,6 +41,27 @@ async function readConsent(tx: Transaction, workspace: string, conversation: str
     [workspace, conversation],
   );
   return { current, history };
+}
+
+/** The person asked, so every chat with them goes quiet and not only the one they wrote in. */
+async function stopContact(tx: Transaction, conversation: string) {
+  const { rows } = await tx.query<{ contact_id: string }>(
+    'select contact_id from conversations where id=$1',
+    [conversation],
+  );
+  await stopOutreach(tx, { contact: rows[0].contact_id }, 'optedOut');
+}
+
+/** Takes a customer's own request to stop as final, the moment it arrives. */
+export async function recordStop(tx: Transaction, workspace: string, conversation: string, message: string) {
+  await tx.query(
+    `insert into conversation_consent_events (workspace_id,conversation_id,id,purpose,status,source,verified_at,message_id)
+     select workspace_id,conversation_id,gen_random_uuid(),unnest(array['marketing','sales-followup']),'opt-out',
+       'Customer message',least(created_at,now()),id from messages where id=$1`,
+    [message],
+  );
+  await stopContact(tx, conversation);
+  await audit(tx, workspace, 'system', 'consent.stopped', conversation);
 }
 
 export function conversationConsent(
@@ -72,6 +95,8 @@ export function conversationConsent(
           ],
         );
         if (!result.rows.length) throw new ClientError(400, 'invalid');
+        if (update.purpose === 'sales-followup' && update.status === 'opt-out')
+          await stopContact(tx, conversation);
         await audit(tx, workspace, actor, `consent.${update.purpose}.${update.status}`, conversation);
       }
       return readConsent(tx, workspace, conversation);

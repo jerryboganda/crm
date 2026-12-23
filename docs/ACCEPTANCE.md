@@ -163,17 +163,17 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **3.03 Escalation rules** · implemented / fixture
   - [ ] [3.03/01](BRIEF.md#L338) Test configured working hours, holidays and time zones.
   - [ ] [3.03/02](BRIEF.md#L338) Warn the owner first, then notify the manager and permit reassignment.
-- [ ] **3.04 Interested customers** · open / pending
+- [ ] **3.04 Interested customers** · implemented / fixture
   - [ ] [3.04/01](BRIEF.md#L342) Preview and schedule an approved follow-up.
   - [ ] [3.04/02](BRIEF.md#L342) Pause it on reply, opt-out, sale, closure or manual hold.
   - [ ] [3.04/03](BRIEF.md#L342) Record why it stopped.
-- [ ] **3.05 Checkout recovery** · open / pending
+- [ ] **3.05 Checkout recovery** · implemented / fixture
   - [ ] [3.05/01](BRIEF.md#L346) A stale checkout triggers one eligible reminder.
   - [ ] [3.05/02](BRIEF.md#L346) Recheck payment immediately before sending and suppress it if finance data is unavailable.
-- [ ] **3.06 Consent and limits** · partial / fixture
+- [ ] **3.06 Consent and limits** · implemented / fixture
   - [ ] [3.06/01](BRIEF.md#L350) Record consent source, scope and time.
   - [ ] [3.06/02](BRIEF.md#L350) Test English and Arabic stop requests, quiet hours, frequency caps and immediate suppression.
-- [ ] **3.07 WhatsApp rules** · open / pending
+- [ ] **3.07 WhatsApp rules** · implemented / fixture
   - [ ] [3.07/01](BRIEF.md#L354) Test both sides of the 24-hour window.
   - [ ] [3.07/02](BRIEF.md#L354) Require approved templates outside it.
   - [ ] [3.07/03](BRIEF.md#L354) If unavailable, create an internal task and explain why.
@@ -181,10 +181,10 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [3.08/01](BRIEF.md#L358) Display sent, delivered, read where supported, and failed.
   - [ ] [3.08/02](BRIEF.md#L358) Avoid repeat sends on uncertain delivery.
   - [ ] [3.08/03](BRIEF.md#L358) Offer a safe manual resolution.
-- [ ] **3.09 Customer satisfaction** · open / pending
+- [ ] **3.09 Customer satisfaction** · implemented / fixture
   - [ ] [3.09/01](BRIEF.md#L362) Send one eligible survey after resolution in the customer’s language.
   - [ ] [3.09/02](BRIEF.md#L362) Link the response to the correct thread and flag low ratings.
-- [ ] **3.10 Manager controls** · open / pending
+- [ ] **3.10 Manager controls** · implemented / fixture
   - [ ] [3.10/01](BRIEF.md#L366) Demonstrate pause by workflow, channel or all outreach, a preview with sample recipients and a send history.
   - [ ] [3.10/02](BRIEF.md#L366) Manual replies still work.
 - [ ] **4.01 Grounded reply drafts** · open / pending

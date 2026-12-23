@@ -26,6 +26,7 @@ import { commerceKey, syncChatwootTeams } from './integrations.ts';
 import { cancelInvitation, invitationsFor, invite, listInvitations, useInvitation } from './invitations.ts';
 import { limit, limitAction } from './limits.ts';
 import { receiveMerchant, signMerchant } from './merchant.ts';
+import { resumeOutreach, stopOutreach } from './outreach-stop.ts';
 import { allowOpen, prepareOffer, quoteAction, requireOpportunity } from './offers.ts';
 import { resetMember } from './recovery.ts';
 import { supportState } from './support.ts';
@@ -718,6 +719,7 @@ export async function actWorkspace(
               [action.opportunity],
             );
             closed = rows.map((task) => task.id).join(' ');
+            await stopOutreach(tx, { opportunity: action.opportunity }, 'closed', { by: actor });
           } else if (opportunity.stage === 'Lost') {
             await tx.query(
               `update opportunity_losses set reopened_at=now() where workspace_id=$1 and id=(
@@ -726,6 +728,7 @@ export async function actWorkspace(
               [workspace, action.opportunity],
             );
           }
+          await stopOutreach(tx, { opportunity: action.opportunity }, 'movedOn', { automaticOnly: true });
           await audit(tx, workspace, actor, `opportunity.${action.stage}`, action.opportunity, {
             before: { stage: opportunity.stage, ...(closed && { tasks: closed }) },
             after: { stage: action.stage },
@@ -760,6 +763,7 @@ export async function actWorkspace(
               "update tasks set status='scheduled',reason=null where id=any($1::uuid[]) and status='cancelled'",
               [before.tasks?.split(' ') ?? []],
             );
+            await resumeOutreach(tx, workspace, { opportunity: action.opportunity }, 'closed', actor);
           } else if (before.stage === 'Lost')
             await tx.query(
               `update opportunity_losses set reopened_at=null where id=(select id from opportunity_losses

@@ -1,0 +1,109 @@
+'use client';
+
+import type { Field, Language, WorkflowKind } from '../../src/outreach-text';
+import type { en } from '../language';
+import { useText } from './preferences';
+
+type Label = keyof typeof en;
+type AnyFlow = WorkflowKind | 'manual';
+
+export const flowNames: Record<AnyFlow, Label> = {
+  unanswered: 'flowUnanswered',
+  interested: 'flowInterested',
+  'offer-sent': 'flowOfferSent',
+  'awaiting-payment': 'flowAwaiting',
+  'abandoned-checkout': 'flowAbandoned',
+  survey: 'flowSurvey',
+  manual: 'flowManual',
+};
+export const fieldLabels: Record<Field, Label> = {
+  name: 'fieldName',
+  business: 'fieldBusiness',
+  offer: 'fieldOffer',
+  amount: 'fieldAmount',
+  link: 'fieldLink',
+};
+
+/** Puts a reason code from the server into words. */
+export function useReason() {
+  const t = useText();
+  return (code: string | null) => {
+    const key = `why_${code}`;
+    return code && key in t ? t[key as Label] : '';
+  };
+}
+
+/** A message with the words that can be put in it by name. The new word lands where the cursor was. */
+export function WordingField({
+  label,
+  language,
+  fields,
+  value,
+  onChange,
+}: {
+  label: string;
+  language?: Language;
+  fields: readonly Field[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const t = useText();
+  return (
+    <div className="stack tight">
+      <label>
+        {label}
+        <textarea
+          rows={3}
+          required
+          maxLength={1000}
+          dir={language ? (language === 'ar' ? 'rtl' : 'ltr') : 'auto'}
+          lang={language}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </label>
+      <div className="row" role="group" aria-label={`${t.putIn}: ${label}`}>
+        <span className="small muted" aria-hidden="true">
+          {t.putIn}
+        </span>
+        {fields.map((field) => (
+          <button
+            key={field}
+            type="button"
+            className="text put-in"
+            onClick={(event) => {
+              const area = event.currentTarget
+                .closest('.stack')!
+                .querySelector<HTMLTextAreaElement>('textarea')!;
+              const { selectionStart: from, selectionEnd: to } = area;
+              const word = `{${field}}`;
+              onChange(`${value.slice(0, from)}${word}${value.slice(to)}`);
+              requestAnimationFrame(() => {
+                area.focus();
+                area.setSelectionRange(from + word.length, from + word.length);
+              });
+            }}
+          >
+            {t[fieldLabels[field]]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The message as the customer will see it. */
+export function Bubble({ text, language, label }: { text: string; language?: Language; label?: string }) {
+  return (
+    <div className="stack tight">
+      {label && <span className="small muted">{label}</span>}
+      <p
+        className="message outgoing bubble"
+        dir={language ? (language === 'ar' ? 'rtl' : 'ltr') : 'auto'}
+        lang={language}
+      >
+        {text}
+      </p>
+    </div>
+  );
+}

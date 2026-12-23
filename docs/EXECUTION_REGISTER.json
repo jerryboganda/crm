@@ -1,8 +1,8 @@
 {
   "acceptanceCount": 80,
   "counts": {
-    "IMPLEMENTED BUT NOT VERIFIED": 31,
-    "PENDING AUTONOMOUS EXECUTION": 40,
+    "IMPLEMENTED BUT NOT VERIFIED": 37,
+    "PENDING AUTONOMOUS EXECUTION": 34,
     "BLOCKED BY ACCESS OR PERMISSION": 6,
     "BLOCKED BY USER DECISION": 2,
     "BLOCKED BY EXTERNAL DEPENDENCY": 1
@@ -747,8 +747,8 @@
       ],
       "dependencies": [],
       "responsible": "Engineering and provider administrators",
-      "blocker": "Eight sample events with stable order, account and product identifiers are published in connector-events.json and tested. The education platform has not implemented or agreed to them yet.",
-      "next": "Eight sample events with stable order, account and product identifiers are published in connector-events.json and tested. The education platform has not implemented or agreed to them yet.",
+      "blocker": "Eight sample events with stable order, account and product identifiers are published in connector-events.json and tested. The education platform's side is released but switched off, and it has not been tried with a real payment.",
+      "next": "Eight sample events with stable order, account and product identifiers are published in connector-events.json and tested. The education platform's side is released but switched off, and it has not been tried with a real payment.",
       "subcases": [
         "0.08/01",
         "0.08/02"
@@ -1125,8 +1125,8 @@
       ],
       "dependencies": [],
       "responsible": "Engineering and merchant technical owners",
-      "blocker": "Price, eligibility, region, discount, expiry and inclusions are read at quote time and nothing is quoted when the website does not answer. The education platform does not serve the contract yet.",
-      "next": "Price, eligibility, region, discount, expiry and inclusions are read at quote time and nothing is quoted when the website does not answer. The education platform does not serve the contract yet.",
+      "blocker": "Price, eligibility, region, discount, expiry and inclusions are read at quote time and nothing is quoted when the website does not answer. The education platform's side is released but switched off, and it has not been tried with a real payment.",
+      "next": "Price, eligibility, region, discount, expiry and inclusions are read at quote time and nothing is quoted when the website does not answer. The education platform's side is released but switched off, and it has not been tried with a real payment.",
       "subcases": [
         "2.02/01",
         "2.02/02"
@@ -1176,8 +1176,8 @@
       ],
       "dependencies": [],
       "responsible": "Engineering and merchant technical owners",
-      "blocker": "The link carries only an opaque reference and the order keeps its campaign, opportunity and seller. The education platform's real checkout remains open.",
-      "next": "The link carries only an opaque reference and the order keeps its campaign, opportunity and seller. The education platform's real checkout remains open.",
+      "blocker": "The link carries only an opaque reference and the order keeps its campaign, opportunity and seller. The education platform's side is released but switched off, and it has not been tried with a real payment.",
+      "next": "The link carries only an opaque reference and the order keeps its campaign, opportunity and seller. The education platform's side is released but switched off, and it has not been tried with a real payment.",
       "subcases": [
         "2.04/01",
         "2.04/02"
@@ -1203,8 +1203,8 @@
       ],
       "dependencies": [],
       "responsible": "Engineering and merchant technical owners",
-      "blocker": "Only a correctly signed event or a reviewed offline payment marks a sale paid. The education platform does not send signed events yet.",
-      "next": "Only a correctly signed event or a reviewed offline payment marks a sale paid. The education platform does not send signed events yet.",
+      "blocker": "Only a correctly signed event or a reviewed offline payment marks a sale paid. The education platform's side is released but switched off, and it has not been tried with a real payment.",
+      "next": "Only a correctly signed event or a reviewed offline payment marks a sale paid. The education platform's side is released but switched off, and it has not been tried with a real payment.",
       "subcases": [
         "2.05/01",
         "2.05/02"
@@ -1309,8 +1309,8 @@
       ],
       "dependencies": [],
       "responsible": "Engineering and merchant technical owners",
-      "blocker": "Replay, reverse order, the daily comparison and the repair queue work against a stand-in website. Comparison with the education platform remains open.",
-      "next": "Replay, reverse order, the daily comparison and the repair queue work against a stand-in website. Comparison with the education platform remains open.",
+      "blocker": "Replay, reverse order, the daily comparison and the repair queue work against a stand-in website. The education platform's side is released but switched off, and it has not been tried with a real payment.",
+      "next": "Replay, reverse order, the daily comparison and the repair queue work against a stand-in website. The education platform's side is released but switched off, and it has not been tried with a real payment.",
       "subcases": [
         "2.09/01",
         "2.09/02"
@@ -1357,9 +1357,10 @@
       ],
       "evidence": [
         "browser.spec.ts",
-        "sale.spec.ts",
         "calendar.spec.ts",
-        "postgres.spec.ts"
+        "outreach.spec.ts",
+        "postgres.spec.ts",
+        "sale.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and pilot owners",
@@ -1413,6 +1414,7 @@
       ],
       "evidence": [
         "calendar.spec.ts",
+        "outreach.spec.ts",
         "postgres.spec.ts"
       ],
       "dependencies": [],
@@ -1431,15 +1433,20 @@
       "priority": "High",
       "component": "Tasks and automation",
       "description": "[ ] 3.04 · Interested customers (Build) — Preview and schedule an approved follow-up. Pause it on reply, opt-out, sale, closure or manual hold. Record why it stopped.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "outreach.spec.ts",
+        "live-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and pilot owners",
-      "blocker": "",
-      "next": "Complete the remaining task or outreach controls and verify behavior against policy and delivery state.",
+      "blocker": "Needs one run on a real channel and independent review.",
+      "next": "Needs one run on a real channel and independent review.",
       "subcases": [
         "3.04/01",
         "3.04/02",
@@ -1453,15 +1460,19 @@
       "priority": "High",
       "component": "Tasks and automation",
       "description": "[ ] 3.05 · Checkout recovery (Build) — A stale checkout triggers one eligible reminder. Recheck payment immediately before sending and suppress it if finance data is unavailable.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "outreach.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and pilot owners",
-      "blocker": "",
-      "next": "Complete the remaining task or outreach controls and verify behavior against policy and delivery state.",
+      "blocker": "Needs one run with a real client website and payment provider, and independent review.",
+      "next": "Needs one run with a real client website and payment provider, and independent review.",
       "subcases": [
         "3.05/01",
         "3.05/02"
@@ -1474,19 +1485,21 @@
       "priority": "High",
       "component": "Tasks and automation",
       "description": "[ ] 3.06 · Consent and limits (Build) — Record consent source, scope and time. Test English and Arabic stop requests, quiet hours, frequency caps and immediate suppression.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "consent.spec.ts"
+        "consent.spec.ts",
+        "outreach.spec.ts",
+        "live-screens.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and pilot owners",
-      "blocker": "Purpose-specific opt-in and opt-out record source and verified time with precedence for opt-out. Inbound stop detection, quiet hours, frequency caps and live send enforcement remain open.",
-      "next": "Purpose-specific opt-in and opt-out record source and verified time with precedence for opt-out. Inbound stop detection, quiet hours, frequency caps and live send enforcement remain open.",
+      "blocker": "Stop words, quiet hours, frequency limits and consent are enforced before every automatic message. Needs a legal review of the consent setting for each country, a run on a real channel and independent review.",
+      "next": "Stop words, quiet hours, frequency limits and consent are enforced before every automatic message. Needs a legal review of the consent setting for each country, a run on a real channel and independent review.",
       "subcases": [
         "3.06/01",
         "3.06/02"
@@ -1499,15 +1512,20 @@
       "priority": "High",
       "component": "Tasks and automation",
       "description": "[ ] 3.07 · WhatsApp rules (Adapt) — Test both sides of the 24-hour window. Require approved templates outside it. If unavailable, create an internal task and explain why.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "outreach.spec.ts",
+        "live-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and pilot owners",
-      "blocker": "",
-      "next": "Complete the remaining task or outreach controls and verify behavior against policy and delivery state.",
+      "blocker": "Both sides of the 24-hour window are tested against a stand-in that follows the pinned message server. Needs an approved template on a real WhatsApp number and independent review.",
+      "next": "Both sides of the 24-hour window are tested against a stand-in that follows the pinned message server. Needs an approved template on a real WhatsApp number and independent review.",
       "subcases": [
         "3.07/01",
         "3.07/02",
@@ -1548,15 +1566,20 @@
       "priority": "High",
       "component": "Tasks and automation",
       "description": "[ ] 3.09 · Customer satisfaction (Reuse) — Send one eligible survey after resolution in the customer’s language. Link the response to the correct thread and flag low ratings.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "outreach.spec.ts",
+        "live-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and pilot owners",
-      "blocker": "",
-      "next": "Complete the remaining task or outreach controls and verify behavior against policy and delivery state.",
+      "blocker": "Needs one run on a real channel and independent review.",
+      "next": "Needs one run on a real channel and independent review.",
       "subcases": [
         "3.09/01",
         "3.09/02"
@@ -1569,15 +1592,20 @@
       "priority": "High",
       "component": "Tasks and automation",
       "description": "[ ] 3.10 · Manager controls (Build) — Demonstrate pause by workflow, channel or all outreach, a preview with sample recipients and a send history. Manual replies still work.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "outreach.spec.ts",
+        "live-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and pilot owners",
-      "blocker": "",
-      "next": "Complete the remaining task or outreach controls and verify behavior against policy and delivery state.",
+      "blocker": "Needs one run on a real channel and independent review.",
+      "next": "Needs one run on a real channel and independent review.",
       "subcases": [
         "3.10/01",
         "3.10/02"

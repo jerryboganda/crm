@@ -7,6 +7,7 @@ import { failureOf } from './inbound.ts';
 import { credentialsFor } from './integrations.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { objectStore } from './object-store.ts';
+import type { TemplateUse } from './templates.ts';
 
 /** A message that may have been created can still be on its way into the list, so a missing one is not resent sooner. */
 const settleSeconds = 30;
@@ -28,12 +29,14 @@ type Outgoing = {
   account: string | null;
   live: boolean;
   failure: string | null;
+  outreach_id: string | null;
+  template: TemplateUse | null;
 };
 
 const outgoing = async (tx: Transaction, id: string) =>
   (
     await tx.query<Outgoing>(
-      `select m.id,m.conversation_id,m.external_id::text,m.text,m.direction,m.state,m.attempted_at,m.failure,
+      `select m.id,m.conversation_id,m.external_id::text,m.text,m.direction,m.state,m.attempted_at,m.failure,m.outreach_id,m.template,
          c.external_id::text chat,i.external_id account,
          coalesce(h.archived_at is null and i.status='active',false) live
        from messages m join conversations c on (c.workspace_id,c.id)=(m.workspace_id,m.conversation_id)
@@ -44,7 +47,12 @@ const outgoing = async (tx: Transaction, id: string) =>
     )
   ).rows[0];
 
-const mark = (workspace: string, id: string, state: 'failed' | 'unsure', failure: string | null = null) =>
+export const mark = (
+  workspace: string,
+  id: string,
+  state: 'failed' | 'unsure',
+  failure: string | null = null,
+) =>
   scoped('', workspace, (tx) =>
     tx.query('update messages set state=$2,failure=$3 where id=$1', [id, state, failure]),
   );
@@ -87,9 +95,12 @@ async function link(tx: Transaction, workspace: string, message: Outgoing): Prom
 
 /**
  * Sends one queued reply. The message server has no request keys, so every try after the first looks for the
- * earlier one before it sends anything.
+ * earlier one before it sends anything. An automatic message is checked once more by `allowed` just before it leaves.
  */
-export async function sendMessage(job: Job) {
+export async function sendMessage(
+  job: Job,
+  allowed: (workspace: string, message: string) => Promise<boolean>,
+) {
   const { workspace_id: workspace, subject: id, attempts } = job;
   const work = await scoped('', workspace, async (tx) => {
     const message = await outgoing(tx, id);
@@ -119,6 +130,7 @@ export async function sendMessage(job: Job) {
   if (!work) return;
   if (!work.route) return void (await mark(workspace, id, 'failed', 'channelOff'));
   const { message, route, files } = work;
+  if (message.outreach_id && !message.attempted_at && !(await allowed(workspace, id))) return;
   const server = new Chatwoot(chatwootServer());
   let tried = message.attempted_at;
   try {
@@ -141,7 +153,11 @@ export async function sendMessage(job: Job) {
     );
     tried = new Date();
     const { account, token, chat } = route;
-    const sent = await server.sendMessage(account, token, chat, id, { content: message.text, files: bodies });
+    const sent = await server.sendMessage(account, token, chat, id, {
+      content: message.text,
+      files: bodies,
+      template: message.template,
+    });
     await settle(workspace, id, sent);
   } catch (error) {
     if (error instanceof ChatwootError && error.refused) {
@@ -203,7 +219,7 @@ export const canSend = `(h.id is not null and h.archived_at is null and exists (
     and (k.expires_at is null or k.expires_at>now())))`;
 
 /** Refuses before anything is stored when the channel cannot carry this reply. */
-export async function requireOpenChannel(tx: Transaction, conversation: string) {
+export async function requireOpenChannel(tx: Transaction, conversation: string, template = false) {
   const { rows } = await tx.query<{ live: boolean; kind: string; open: boolean }>(
     `select ${canSend} live,h.kind,
        exists (select 1 from messages m where m.conversation_id=c.id and m.direction='incoming'
@@ -214,7 +230,8 @@ export async function requireOpenChannel(tx: Transaction, conversation: string) 
   const channel = rows[0];
   if (!channel) return false;
   if (!channel.live) throw new ClientError(409, 'channelOff');
-  if (windowed.includes(channel.kind) && !channel.open) throw new ClientError(409, 'windowClosed');
+  if (windowed.includes(channel.kind) && !channel.open && !template)
+    throw new ClientError(409, 'windowClosed');
   return true;
 }
 
@@ -234,10 +251,12 @@ export async function resolveDelivery(
   await requireConversation(tx, message.conversation_id);
   if (step === 'resend' ? !['failed', 'unsure'].includes(message.state ?? '') : message.state !== 'unsure')
     throw new ClientError(409, 'alreadySettled');
+  // The customer answered, paid or opted out in the meantime. Whoever wants to write can write a reply.
+  if (message.failure === 'heldBack') throw new ClientError(409, 'heldBack');
   if (step === 'check') await enqueue(tx, workspace, 'message.check', id);
   else if (step === 'arrived') await tx.query("update messages set state='sent' where id=$1", [id]);
   else {
-    await requireOpenChannel(tx, message.conversation_id);
+    await requireOpenChannel(tx, message.conversation_id, !!message.template);
     const refusedByProvider = message.external_id !== null;
     await tx.query('update messages set state=$2,failure=null where id=$1', [
       id,

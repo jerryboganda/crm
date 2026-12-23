@@ -172,7 +172,7 @@ for (const [locale, theme, t] of [
     await press(page.getByRole('dialog').getByRole('button', { name: t.testPayment }), () =>
       expect(page.getByRole('dialog', { name: t.positive })).toBeVisible(),
     );
-    await press(page.getByRole('dialog').getByRole('button', { name: t.close }), () =>
+    await press(page.getByRole('dialog').getByRole('button', { name: t.close, exact: true }), () =>
       expect(page.getByRole('dialog')).toHaveCount(0),
     );
 
@@ -354,7 +354,7 @@ for (const [locale, theme, t] of [
     await page.setViewportSize({ width: 390, height: 844 });
     await press(button(t.customerAndOffers), () => expect(page.getByRole('dialog')).toBeVisible());
     await page.screenshot({ path: info.outputPath(`phone-sheet-${locale}.png`) });
-    await press(page.getByRole('dialog').getByRole('button', { name: t.close }), () =>
+    await press(page.getByRole('dialog').getByRole('button', { name: t.close, exact: true }), () =>
       expect(page.getByRole('dialog')).toBeHidden(),
     );
     const [composer, tabs] = await Promise.all(

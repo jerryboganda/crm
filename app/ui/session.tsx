@@ -89,10 +89,20 @@ export const joinMoney = (parts: Intl.NumberFormatPart[], locale: string) =>
     .map(({ type, value }) => (type === 'currency' && locale === 'ar' ? `\u2068${value}\u2069` : value))
     .join('');
 
+const lengthOf = (value: number, unit: 'minute' | 'hour' | 'day', locale: string) =>
+  new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(value);
+
 export function useFormats(timeZone: string) {
   const { locale } = usePreferences();
   return useMemo(
     () => ({
+      /** A length someone chose, in the largest unit that holds it exactly. */
+      duration: (minutes: number) =>
+        minutes % 1440 === 0
+          ? lengthOf(minutes / 1440, 'day', locale)
+          : minutes % 60 === 0
+            ? lengthOf(minutes / 60, 'hour', locale)
+            : lengthOf(minutes, 'minute', locale),
       money(amount: number, currency: string) {
         const format = new Intl.NumberFormat(locale, { style: 'currency', currency });
         const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
@@ -105,17 +115,11 @@ export function useFormats(timeZone: string) {
       count: (value: number) => new Intl.NumberFormat(locale).format(value),
       since(iso: string) {
         const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000));
-        const [value, unit] =
-          minutes < 60
-            ? [minutes, 'minute']
-            : minutes < 2880
-              ? [Math.floor(minutes / 60), 'hour']
-              : [Math.floor(minutes / 1440), 'day'];
-        return new Intl.NumberFormat(locale, {
-          style: 'unit',
-          unit: String(unit),
-          unitDisplay: 'long',
-        }).format(Number(value));
+        return minutes < 60
+          ? lengthOf(minutes, 'minute', locale)
+          : minutes < 2880
+            ? lengthOf(Math.floor(minutes / 60), 'hour', locale)
+            : lengthOf(Math.floor(minutes / 1440), 'day', locale);
       },
     }),
     [locale, timeZone],

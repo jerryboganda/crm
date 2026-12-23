@@ -1,5 +1,5 @@
 import { membership } from './access.ts';
-import { merchantEvent, site as ask, SiteUnavailable } from './connector.ts';
+import { merchantEvent, type Site, site as ask, SiteUnavailable } from './connector.ts';
 import { scoped } from './db.ts';
 import { ClientError } from './http.ts';
 import { openIssue, settleIssues } from './issues.ts';
@@ -44,6 +44,37 @@ export const reconcileNow = (actor: string, workspace: string) =>
     'sales.reconcile',
   );
 
+/** Reads every order change since the last complete read, through the same door as the website's live events. */
+export async function readChanges(workspace: string, id: string, site: Site) {
+  let more = true;
+  for (let page = 0; more && page < pages; page++) {
+    const { rows } = await scoped('', workspace, (tx) =>
+      tx.query<{ sync_cursor: string | null }>('select sync_cursor from integrations where id=$1', [id]),
+    );
+    const cursor = rows[0].sync_cursor;
+    const answer = await ask.changes(site, cursor);
+    let unreadable = 0;
+    for (const raw of answer.events) {
+      const event = merchantEvent.safeParse(raw);
+      if (event.success) await takeEvent(workspace, event.data);
+      else unreadable++;
+    }
+    if (unreadable)
+      await scoped('', workspace, (tx) =>
+        openIssue(tx, workspace, {
+          kind: 'connection',
+          subject: `events:${cursor ?? 'start'}`,
+          code: 'unreadableEvents',
+        }),
+      );
+    // Saved after its events, so a stop halfway reads the page again instead of losing it.
+    await scoped('', workspace, (tx) =>
+      tx.query('update integrations set sync_cursor=$2 where id=$1', [id, answer.cursor]),
+    );
+    more = answer.more && answer.cursor !== cursor;
+  }
+}
+
 /**
  * Reads what changed at the website since the last complete read, through the same door as its live events. An event
  * that already arrived is dropped there, so running this again or late changes nothing.
@@ -57,33 +88,7 @@ export async function reconcile({ workspace_id: workspace, attempts }: Job) {
     if (site) {
       const offers = await ask.offers(site, {});
       await scoped('', workspace, (tx) => mirrorOffers(tx, workspace, id, offers, true));
-      let more = true;
-      for (let page = 0; more && page < pages; page++) {
-        const { rows } = await scoped('', workspace, (tx) =>
-          tx.query<{ sync_cursor: string | null }>('select sync_cursor from integrations where id=$1', [id]),
-        );
-        const cursor = rows[0].sync_cursor;
-        const answer = await ask.changes(site, cursor);
-        let unreadable = 0;
-        for (const raw of answer.events) {
-          const event = merchantEvent.safeParse(raw);
-          if (event.success) await takeEvent(workspace, event.data);
-          else unreadable++;
-        }
-        if (unreadable)
-          await scoped('', workspace, (tx) =>
-            openIssue(tx, workspace, {
-              kind: 'connection',
-              subject: `events:${cursor ?? 'start'}`,
-              code: 'unreadableEvents',
-            }),
-          );
-        // Saved after its events, so a stop halfway reads the page again instead of losing it.
-        await scoped('', workspace, (tx) =>
-          tx.query('update integrations set sync_cursor=$2 where id=$1', [id, answer.cursor]),
-        );
-        more = answer.more && answer.cursor !== cursor;
-      }
+      await readChanges(workspace, id, site);
     }
   } catch (error) {
     if (!(error instanceof SiteUnavailable)) throw error;

@@ -22,7 +22,8 @@ const text = {
     verified: 'Verified',
     recorded: 'Recorded',
     history: 'Recent consent history',
-    policy: 'No confirmed consent means outreach is ineligible. Recording consent sends no messages.',
+    policy: 'Every automatic follow-up checks this first. Recording consent sends no messages.',
+    customer: 'The customer asked in this conversation',
   },
   ar: {
     title: 'الموافقة على التواصل',
@@ -42,7 +43,8 @@ const text = {
     verified: 'تاريخ التحقق',
     recorded: 'تاريخ التسجيل',
     history: 'سجل الموافقة الأخير',
-    policy: 'غياب الموافقة المؤكدة يمنع التواصل. تسجيل الموافقة لا يرسل أي رسائل.',
+    policy: 'تُراجَع هذه الموافقة قبل كل متابعة تلقائية. تسجيلها لا يرسل أي رسائل.',
+    customer: 'طلب العميل ذلك في هذه المحادثة',
   },
 };
 const purposes = ['marketing', 'sales-followup'] as const;
@@ -163,11 +165,13 @@ export default function Consent({
                     {view.history.map((entry) => (
                       <li key={entry.id}>
                         <p>
-                          {t[entry.purpose]} · {t[entry.status]} · {entry.source}
+                          {t[entry.purpose]} · {t[entry.status]} ·{' '}
+                          {entry.recordedBy === null ? t.customer : entry.source}
                         </p>
                         <p className="small muted">
                           {t.verified} <bdi>{date.format(new Date(entry.verifiedAt))}</bdi> · {t.recorded}{' '}
-                          <bdi>{date.format(new Date(entry.recordedAt))}</bdi> · {entry.recordedBy}
+                          <bdi>{date.format(new Date(entry.recordedAt))}</bdi>
+                          {entry.recordedBy && ` · ${entry.recordedBy}`}
                         </p>
                       </li>
                     ))}

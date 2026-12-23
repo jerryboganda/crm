@@ -6,6 +6,7 @@ import { ClientError } from './http.ts';
 import { applyMessage, channelFields, type Channel } from './inbound.ts';
 import { credentialsFor } from './integrations.ts';
 import type { Job } from './jobs.ts';
+import { recordTemplates } from './templates.ts';
 
 const everySeconds = 60;
 /** Covers clock differences and work that was in progress when the last read began. */
@@ -70,6 +71,10 @@ export async function catchUp({ workspace_id: workspace }: Job) {
       `select ${channelFields} from channels where integration_id=$1 and archived_at is null`,
       [integration],
     );
+    for (const { id, external_id } of channels.rows) {
+      const inbox = inboxes.find((one) => String(one.id) === external_id);
+      if (inbox) await recordTemplates(tx, workspace, id, inbox);
+    }
     // A delivery report does not touch the conversation, so sent messages are looked at again as they age.
     const watched = await tx.query<{ chat: string; channel_id: string }>(
       `select distinct c.external_id::text chat,c.channel_id from messages m

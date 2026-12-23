@@ -4,7 +4,11 @@ import type { Transaction } from './db.ts';
 import { uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
 import { maximumFile } from './media.ts';
+import { recordStop } from './consent.ts';
+import { stopOutreach } from './outreach-stop.ts';
 import { routeConversation } from './routing.ts';
+import { asksToStop } from './stop-words.ts';
+import { ratingFor, recordRating } from './surveys.ts';
 import { recordTouch, touchFromAddress, touchFromReferral } from './touches.ts';
 
 export type Channel = {
@@ -213,10 +217,13 @@ export async function applyMessage(
 
   const id = crypto.randomUUID();
   const text = wording(message);
+  const fresh = incoming && !imported;
+  const automated = message.message_type === 'template' || message.sender?.type === 'agent_bot';
+  const rating = fresh ? await ratingFor(tx, conversation, text) : null;
   await tx.query(
     `insert into messages (workspace_id,id,conversation_id,direction,text,created_at,external_id,source_id,
-       automated,imported,sent_from,state,failure)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+       automated,imported,sent_from,state,failure,needs_answer)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
     [
       workspace,
       id,
@@ -226,11 +233,12 @@ export async function applyMessage(
       sentAt.toISOString(),
       message.id,
       source,
-      message.message_type === 'template' || message.sender?.type === 'agent_bot',
+      automated,
       imported,
       incoming ? null : message.content_attributes?.external_echo ? 'phone' : 'chatwoot',
       reported,
       failure,
+      rating?.needsAnswer ?? true,
     ],
   );
   for (const part of message.attachments ?? []) {
@@ -253,13 +261,19 @@ export async function applyMessage(
     );
     if (!tooLarge) await enqueue(tx, workspace, 'file.fetch', file);
   }
-  if (incoming && !imported) {
+  if (!incoming && !message.private && !automated && !imported)
+    await stopOutreach(tx, { conversation }, 'staffWrote', { automaticOnly: true });
+  if (fresh) {
     const language = languageOf(text);
     if (language)
       await tx.query('update conversations set language=$2 where id=$1 and language is distinct from $2', [
         conversation,
         language,
       ]);
-    await routeConversation(tx, workspace, conversation);
+    const stops = asksToStop(text);
+    if (stops) await recordStop(tx, workspace, conversation, id);
+    else await stopOutreach(tx, { conversation }, 'replied');
+    if (rating) await recordRating(tx, workspace, conversation, id, rating);
+    if (rating?.needsAnswer ?? true) await routeConversation(tx, workspace, conversation, !stops);
   }
 }

@@ -60,6 +60,7 @@ export type InboxRow = {
   detail: string | null;
   at: string;
   waitingSince: string | null;
+  closed: boolean;
 };
 
 const pageSize = 50;
@@ -105,7 +106,7 @@ function source(queue: Queue) {
       and ((i.kind='email' and i.verified_at is not null and i.value ilike f.pattern)
         or (i.kind='phone' and regexp_replace(i.value,'\\D','','g') like f.digits))))`;
   const own = `(f.stage is null or deal.stage=f.stage) and (f.product is null or ${quoted('q.opportunity_id=deal.id')})`;
-  const shown = `c.id conversation,person.name,c.channel,c.assignee,c.waiting_since`;
+  const shown = `c.id conversation,person.name,c.channel,c.assignee,c.waiting_since,c.resolved_at is not null closed`;
   if (queue === 'overdue' || queue === 'due' || queue === 'scheduled') {
     const today = `(date_trunc('day',now() at time zone f.zone)+interval '1 day') at time zone f.zone`;
     const window = {
@@ -162,7 +163,7 @@ export function listInbox(actor: string, workspace: string, filters: z.infer<typ
         select s.* from (${source(queue)}) s
         where $10::timestamptz is null or (s.at,s.key)${compare}($10::timestamptz,$11::uuid)
         order by s.at ${direction},s.key ${direction} limit ${pageSize + 1}
-      ) select key,conversation,opportunity,name,channel,assignee,
+      ) select key,conversation,opportunity,name,channel,assignee,closed,
         (select i.value from conversations c join contact_identities i
           on (i.workspace_id,i.contact_id)=(c.workspace_id,c.contact_id)
           where c.id=page.conversation and i.kind='phone' order by i.created_at,i.id limit 1) phone,

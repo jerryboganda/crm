@@ -20,43 +20,44 @@ import { DelayLimit } from './site-form';
 import { StockList } from './stock-list';
 import Teams from './teams';
 
-const sections: { slug: string; label: keyof typeof en; owner: boolean }[] = [
-  { slug: '', label: 'preferences', owner: false },
-  { slug: 'workspace', label: 'businessDetails', owner: true },
-  { slug: 'look', label: 'look', owner: true },
-  { slug: 'address', label: 'webAddress', owner: true },
-  { slug: 'catalogue', label: 'catalogue', owner: false },
-  { slug: 'team', label: 'team', owner: true },
-  { slug: 'teams', label: 'teams', owner: true },
-  { slug: 'channels', label: 'channelsTitle', owner: true },
-  { slug: 'sharing', label: 'routingSettings', owner: true },
-  { slug: 'hours', label: 'escalationSettings', owner: true },
-  { slug: 'replies', label: 'manageReplies', owner: true },
-  { slug: 'connections', label: 'connections', owner: true },
-  { slug: 'support', label: 'supportAccess', owner: true },
-  { slug: 'plan', label: 'plan', owner: true },
+/** `for` names who may open a section. Left out, everyone may. */
+const sections: { slug: string; label: keyof typeof en; for?: string[] }[] = [
+  { slug: '', label: 'preferences' },
+  { slug: 'workspace', label: 'businessDetails', for: ['owner'] },
+  { slug: 'look', label: 'look', for: ['owner'] },
+  { slug: 'address', label: 'webAddress', for: ['owner'] },
+  { slug: 'catalogue', label: 'catalogue' },
+  { slug: 'team', label: 'team', for: ['owner'] },
+  { slug: 'teams', label: 'teams', for: ['owner'] },
+  { slug: 'channels', label: 'channelsTitle', for: ['owner'] },
+  { slug: 'sharing', label: 'routingSettings', for: ['owner'] },
+  { slug: 'hours', label: 'escalationSettings', for: ['owner'] },
+  { slug: 'replies', label: 'manageReplies', for: ['owner'] },
+  { slug: 'followups', label: 'autoFollowups', for: ['owner', 'manager'] },
+  { slug: 'history', label: 'outreachHistory', for: ['owner', 'manager'] },
+  { slug: 'connections', label: 'connections', for: ['owner'] },
+  { slug: 'support', label: 'supportAccess', for: ['owner'] },
+  { slug: 'plan', label: 'plan', for: ['owner'] },
 ];
 
 export function SettingsFrame({ children }: { children: ReactNode }) {
   const t = useText();
   const { active } = useWorkspace();
   const path = usePathname();
-  const owns = active.role === 'owner';
+  const allowed = (section: (typeof sections)[number]) => section.for?.includes(active.role) ?? true;
   const here = sections.find(({ slug }) => path === `/settings${slug && `/${slug}`}`);
   return (
     <div className={`settings ${here?.slug ? 'has-open' : ''}`}>
       <nav aria-label={t.settings}>
-        {sections
-          .filter(({ owner }) => owns || !owner)
-          .map(({ slug, label }) => (
-            <Link
-              key={slug}
-              href={`/settings${slug && `/${slug}`}`}
-              aria-current={here?.slug === slug ? 'page' : undefined}
-            >
-              {t[label]}
-            </Link>
-          ))}
+        {sections.filter(allowed).map(({ slug, label }) => (
+          <Link
+            key={slug}
+            href={`/settings${slug && `/${slug}`}`}
+            aria-current={here?.slug === slug ? 'page' : undefined}
+          >
+            {t[label]}
+          </Link>
+        ))}
       </nav>
       <div className="stack">
         {here?.slug && (
@@ -64,7 +65,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
             {t.settings}
           </Link>
         )}
-        {here?.owner && !owns ? (
+        {here && !allowed(here) ? (
           <section className="panel stack">
             <h1>{t[here.label]}</h1>
             <p>{t.denied}</p>

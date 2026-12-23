@@ -108,7 +108,8 @@ export async function overview(actor: string, workspace: string, query: z.infer<
         select m.conversation_id,min(m.created_at) as oldest
         from messages m join inbox c on (m.workspace_id,m.conversation_id)=(c.workspace_id,c.id)
         left join last_responses h on c.id=h.conversation_id
-        where m.direction='incoming' and not m.imported and m.created_at<=now()
+        where m.direction='incoming' and not m.imported and m.needs_answer and m.created_at<=now()
+          and m.arrival>coalesce((select resolved_arrival from conversations r where r.id=c.id),0)
           and m.created_at>coalesce(h.latest,'-infinity'::timestamptz)
         group by m.conversation_id
       ), cohort as (

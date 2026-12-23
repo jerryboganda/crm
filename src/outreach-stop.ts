@@ -1,0 +1,49 @@
+import type { Transaction } from './db.ts';
+import { enqueue } from './jobs.ts';
+
+/**
+ * Withdraws what is still planned and keeps the reason. The check before each send would refuse it anyway, but staff
+ * should not see a follow-up announced for tomorrow when the customer has already answered.
+ */
+export async function stopOutreach(
+  tx: Transaction,
+  about: { conversation: string } | { opportunity: string } | { contact: string } | { id: string },
+  reason: string,
+  { by = null, automaticOnly = false }: { by?: string | null; automaticOnly?: boolean } = {},
+) {
+  const [field, value] = Object.entries(about)[0] as [string, string];
+  const where = {
+    conversation: 'conversation_id=$1',
+    opportunity: 'opportunity_id=$1',
+    contact: 'conversation_id in (select id from conversations where contact_id=$1)',
+    id: 'id=$1',
+  }[field]!;
+  const { rows } = await tx.query<{ id: string }>(
+    `update outreach set state='stopped',reason=$2,settled_at=now(),settled_by=$3
+     where state='scheduled' and ${where} and (not $4::boolean or workflow not in ('manual','survey')) returning id`,
+    [value, reason, by, automaticOnly],
+  );
+  return rows.length;
+}
+
+/** Undoes a stop or a hold, so what was planned is looked at again now. The check before sending still decides. */
+export async function resumeOutreach(
+  tx: Transaction,
+  workspace: string,
+  about: { conversation: string } | { opportunity: string } | { reason: string },
+  reason: string,
+  by: string | null = null,
+) {
+  const [field, value] = Object.entries(about)[0] as [string, string];
+  const where = { conversation: 'conversation_id=$1', opportunity: 'opportunity_id=$1', reason: 'reason=$1' }[
+    field
+  ]!;
+  const { rows } = await tx.query<{ id: string; wait: number }>(
+    `update outreach set state='scheduled',reason=null,settled_at=null,settled_by=null,due_at=greatest(first_due_at,now())
+     where ${where} and reason=$2 and (state='scheduled'
+       or (state='stopped' and settled_by=$3 and settled_at>now()-interval '10 minutes'))
+     returning id,greatest(0,ceil(extract(epoch from due_at-now())))::int wait`,
+    [value, reason, by],
+  );
+  for (const { id, wait } of rows) await enqueue(tx, workspace, 'outreach.send', id, wait);
+}

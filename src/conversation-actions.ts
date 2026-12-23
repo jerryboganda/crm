@@ -4,6 +4,8 @@ import type { Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
 import { requireOpenChannel, resolveDelivery } from './outbox.ts';
+import { actOutreach, outreachActions } from './outreach-manual.ts';
+import { stopOutreach } from './outreach-stop.ts';
 import { freeUp, giveTo, notify } from './routing.ts';
 import { refetchFile } from './attachments.ts';
 import { recordTouch, toldSources } from './touches.ts';
@@ -62,6 +64,7 @@ export const conversationActions = [
       .object({ on: z.boolean(), en: text.max(1000), ar: text.max(1000) })
       .refine(({ on, en, ar }) => !on || (en && ar)),
   }),
+  ...outreachActions,
 ] as const;
 type ConversationAction = z.infer<(typeof conversationActions)[number]>;
 type Reply = Extract<ConversationAction, { action: 'reply' }>;
@@ -209,6 +212,7 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
   }
   const live = await requireOpenChannel(tx, conversation);
   await checkOffers(tx, actor, action);
+  await stopOutreach(tx, { conversation }, 'staffWrote', { automaticOnly: true });
   await tx.query(
     `insert into messages (workspace_id,id,conversation_id,direction,actor,text,request_id,state)
      values ($1,$2,$3,'outgoing',$4,$5,$6,$7)`,
@@ -355,12 +359,14 @@ export async function actConversation(
       await audit(tx, workspace, actor, 'workspace.routing', workspace);
       return { id: workspace };
     }
+    default:
+      return actOutreach(tx, member, actor, action);
   }
 }
 
 export type Notice = {
   id: string;
-  kind: 'mention' | 'assigned' | 'unassigned' | 'failed' | 'paid' | 'access';
+  kind: 'mention' | 'assigned' | 'unassigned' | 'failed' | 'paid' | 'access' | 'rating' | 'followup';
   conversation: string;
   name: string;
   by: string | null;

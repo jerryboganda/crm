@@ -35,6 +35,65 @@ const password = 'live-screens-only-password';
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{(\w+)\}/g, (_, key) => values[key]);
 
+type Look = { locale: 'en' | 'ar'; theme: 'light' | 'dark' };
+/** Gives each page its language and theme, and collects everything that goes wrong on it. */
+async function watched(locale: Look['locale'], theme: Look['theme'], ...pages: Page[]) {
+  const problems: string[] = [];
+  for (const page of pages) {
+    page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+    page.on('pageerror', (error) => problems.push(error.message));
+    page.on('response', async (response) => {
+      if (response.status() < 400) return;
+      const sent = response.request().postData()?.slice(0, 200) ?? '';
+      problems.push(
+        `${response.status()} ${response.url()} ${sent} ${await response.text().catch(() => '')}`,
+      );
+    });
+    await page.context().addCookies([{ name: 'crm-locale', value: locale, url: live.origin }]);
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
+  }
+  return problems;
+}
+async function post(page: Page, path: string, data: object, workspace = '') {
+  const answer = await page.request.post(path, {
+    headers: { origin: live.origin, 'x-workspace': workspace },
+    data,
+  });
+  expect(answer.ok(), await answer.text()).toBeTruthy();
+  return answer.json();
+}
+/** Clicks, waits for what should follow, and keeps a record for the click-through report. */
+const pressing = (log: string[]) => async (target: Locator, outcome: () => Promise<unknown>) => {
+  const name = await target.evaluate((element) =>
+    (element.getAttribute('aria-label') ?? element.textContent ?? '').trim().slice(0, 70),
+  );
+  await target.click();
+  await outcome();
+  log.push(`${new URL(target.page().url()).pathname.replace(/[a-f0-9-]{36}/, ':id')} | ${name}`);
+};
+const button = (page: Page | Locator, name: string) => page.getByRole('button', { name, exact: true });
+const summary = (page: Page | Locator, name: string) =>
+  page.locator('summary').getByText(name, { exact: true });
+const seen = (target: Locator) => () => expect(target.first()).toBeVisible();
+/** Sends signed reports from the message server the way it would. */
+const delivering = (account: number) => {
+  const hook = server.items.webhooks.find(({ account_id }) => account_id === account)!;
+  return async (event: object) => {
+    const body = JSON.stringify(event);
+    const stamp = String(Math.floor(Date.now() / 1000));
+    const answer = await fetch(hook.url, {
+      method: 'POST',
+      body,
+      headers: {
+        'content-type': 'application/json',
+        'x-chatwoot-timestamp': stamp,
+        'x-chatwoot-signature': `sha256=${createHmac('sha256', hook.secret).update(`${stamp}.${body}`).digest('hex')}`,
+      },
+    });
+    expect(answer.ok, await answer.text()).toBeTruthy();
+  };
+};
+
 /** A plain picture, so the test can tell a shown image from a broken one. */
 function picture(width: number, height: number) {
   const crc = (bytes: Buffer) => {
@@ -99,41 +158,9 @@ for (const [locale, theme, t] of [
       viewport: { width: 1280, height: 800 },
     });
     const staff = await context.newPage();
-    const problems: string[] = [];
+    const problems = await watched(locale, theme, owner, staff);
     const log: string[] = [];
-    for (const page of [owner, staff]) {
-      page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
-      page.on('pageerror', (error) => problems.push(error.message));
-      page.on('response', async (response) => {
-        if (response.status() < 400) return;
-        const sent = response.request().postData()?.slice(0, 200) ?? '';
-        problems.push(
-          `${response.status()} ${response.url()} ${sent} ${await response.text().catch(() => '')}`,
-        );
-      });
-      await page.context().addCookies([{ name: 'crm-locale', value: locale, url: live.origin }]);
-      await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
-    }
-    const post = async (page: Page, path: string, data: object, workspace = '') => {
-      const answer = await page.request.post(path, {
-        headers: { origin: live.origin, 'x-workspace': workspace },
-        data,
-      });
-      expect(answer.ok(), await answer.text()).toBeTruthy();
-      return answer.json();
-    };
-    const press = async (target: Locator, outcome: () => Promise<unknown>) => {
-      const name = await target.evaluate((element) =>
-        (element.getAttribute('aria-label') ?? element.textContent ?? '').trim().slice(0, 70),
-      );
-      await target.click();
-      await outcome();
-      log.push(`${new URL(target.page().url()).pathname.replace(/[a-f0-9-]{36}/, ':id')} | ${name}`);
-    };
-    const button = (page: Page | Locator, name: string) => page.getByRole('button', { name, exact: true });
-    const summary = (page: Page | Locator, name: string) =>
-      page.locator('summary').getByText(name, { exact: true });
-    const seen = (target: Locator) => () => expect(target.first()).toBeVisible();
+    const press = pressing(log);
     const saved = (page: Page) => () => expect(page.locator('.toast')).toContainText(t.saved);
     const screen = (page: Page, name: string) =>
       checkScreen(page, name, (file) => info.outputPath(`${file}-${locale}.png`));
@@ -258,21 +285,7 @@ for (const [locale, theme, t] of [
       ({ channel_type }) => channel_type === 'Channel::Whatsapp',
     )!;
     const account = chatInbox.account_id;
-    const hook = server.items.webhooks.find(({ account_id }) => account_id === account)!;
-    const deliver = async (event: object) => {
-      const body = JSON.stringify(event);
-      const stamp = String(Math.floor(Date.now() / 1000));
-      const answer = await fetch(hook.url, {
-        method: 'POST',
-        body,
-        headers: {
-          'content-type': 'application/json',
-          'x-chatwoot-timestamp': stamp,
-          'x-chatwoot-signature': `sha256=${createHmac('sha256', hook.secret).update(`${stamp}.${body}`).digest('hex')}`,
-        },
-      });
-      expect(answer.ok, await answer.text()).toBeTruthy();
-    };
+    const deliver = delivering(account);
     const nadia = {
       id: Math.floor(Math.random() * 1e9),
       name: 'Nadia Hassan',
@@ -495,5 +508,289 @@ for (const [locale, theme, t] of [
 
     writeFileSync(info.outputPath('clicks.txt'), log.join('\n'));
     await context.close();
+    expect(problems).toEqual([]);
+  });
+
+for (const [locale, theme, t] of [
+  ['en', 'light', en],
+  ['ar', 'dark', ar],
+] as const)
+  test(`3.04, 3.06, 3.07, 3.09 and 3.10 · follow-ups are set up, sent, paused and answered in ${locale}, ${theme} theme`, async ({
+    page,
+  }, info) => {
+    test.setTimeout(240_000);
+    const problems = await watched(locale, theme, page);
+    const log: string[] = [];
+    const press = pressing(log);
+    const saved = () => expect(page.locator('.toast')).toContainText(t.saved);
+    const screen = (name: string) =>
+      checkScreen(page, name, (file) => info.outputPath(`${file}-${locale}.png`));
+
+    await post(page, '/api/auth/sign-up/email', {
+      email: `follow-${crypto.randomUUID()}@example.test`,
+      name: 'Mona Owner',
+      password,
+    });
+    const { id: workspace } = await post(page, '/api/workspace', {
+      action: 'create',
+      name: `Follow store ${locale}`,
+      locale,
+      currency: 'GBP',
+      timeZone: 'UTC',
+      template: 'retail',
+    });
+    const read = async (path: string) =>
+      (await page.request.get(path, { headers: { 'x-workspace': workspace } })).json();
+    await expect.poll(async () => (await read('/api/channels')).ready, { timeout: 20_000 }).toBe(true);
+    const phone = `+2010${Math.floor(1e7 + Math.random() * 8.9e7)}`;
+    await post(
+      page,
+      '/api/channels',
+      {
+        action: 'connect-whatsapp',
+        name: 'Main number',
+        phone,
+        phoneNumberId: '123456789',
+        businessAccountId: '987654321',
+        token: 'synthetic-provider-token',
+        appSecret: 'a1b2c3d4'.repeat(4),
+      },
+      workspace,
+    );
+    const inbox = server.items.inboxes.find(({ phone_number }) => phone_number === phone)!;
+    const wording = (name: string, language: string, text: string, status = 'APPROVED') => ({
+      name,
+      language,
+      category: 'MARKETING',
+      status,
+      components: [{ type: 'BODY', text }],
+    });
+    inbox.message_templates = [
+      wording('still_there', 'en_GB', 'Hello {{1}}, is there anything else you would like to know?'),
+      wording('still_there', 'ar', 'أهلًا {{1}}، هل تحتاج أي معلومة أخرى؟'),
+      wording('spring_offer', 'en_GB', 'Our spring offer is here.', 'PENDING'),
+    ];
+    const deliver = delivering(inbox.account_id);
+    const nadia = {
+      id: Math.floor(Math.random() * 1e9),
+      name: 'Nadia Hassan',
+      phone_number: '+201000000077',
+    };
+    const chat = server.chat(inbox.account_id, inbox.id, nadia);
+    const says = async (content: string) =>
+      deliver(server.event('message_created', chat, server.addMessage(chat, { content })));
+
+    // A customer asks, somebody answers, and then nothing.
+    const asks = locale === 'en' ? 'Is the blue bag available?' : 'هل الحقيبة الزرقاء متوفرة؟';
+    await says(asks);
+    await page.goto('/inbox');
+    const row = page.locator('.thread-row').filter({ hasText: 'Nadia Hassan' });
+    await row.click();
+    const thread = page.locator('.thread');
+    const compose = thread.getByRole('textbox', { name: t.compose });
+    const reply = async (text: string) => {
+      await compose.fill(text);
+      await button(thread, fill(t.sendOn, { channel: 'Main number' })).click();
+      await expect(thread.locator('.message.outgoing').filter({ hasText: text })).toContainText(t.sentState);
+    };
+    await reply('Yes, it is.');
+    const conversation = page.url().match(/inbox\/([a-f0-9-]{36})/)![1];
+
+    // Rules first: nobody has agreed on record yet, so the owner allows people who wrote first.
+    await page.goto('/settings/followups');
+    await expect(page.getByRole('heading', { name: t.followupsNone })).toBeVisible();
+    const limits = page.getByRole('region', { name: t.limitsTitle });
+    const later = (hours: number) => new Date(Date.now() + hours * 3600_000).toISOString().slice(11, 16);
+    await limits.getByLabel(t.quietFrom).fill(later(8));
+    await limits.getByLabel(t.quietTo).fill(later(9));
+    await limits.getByLabel(t.perDay).fill('5');
+    await limits.getByLabel(t.perWeek).fill('9');
+    await limits.getByRole('radio', { name: new RegExp(t.consentWroteFirst) }).check();
+    await press(button(limits, t.saveLimits), saved);
+
+    const flow = (name: string) =>
+      page.locator('.flow').filter({ has: page.getByRole('heading', { name, exact: true }) });
+    const quiet = flow(t.flowUnanswered);
+    await expect(quiet.getByText(t.flowOff, { exact: true })).toBeVisible();
+    // Templates arrive with the next look at the message server.
+    await expect
+      .poll(async () => (await read('/api/outreach')).templates.length, {
+        timeout: 90_000,
+        intervals: [2000],
+      })
+      .toBe(3);
+    await page.reload();
+    await expect(page.getByText(t.templatePending)).toBeVisible();
+    await screen('followups-off');
+    await press(
+      quiet.locator('summary').filter({ hasText: t.changeFlow }),
+      seen(quiet.getByLabel(t.waitLength)),
+    );
+    await quiet.getByLabel(t.waitUnit).selectOption('minutes');
+    await quiet.getByLabel(t.waitLength).fill('0');
+    const message = quiet.getByRole('textbox', {
+      name: locale === 'en' ? t.englishWording : t.arabicWording,
+      exact: true,
+    });
+    await message.fill('');
+    const words = quiet.getByRole('group', {
+      name: `${t.putIn}: ${locale === 'en' ? t.englishWording : t.arabicWording}`,
+    });
+    await press(button(words, t.fieldName), () => expect(message).toHaveValue('{name}'));
+    await message.press('End');
+    await message.pressSequentially(locale === 'en' ? ', still thinking?' : '، ما زلت تفكر؟');
+    await expect(quiet.locator('.bubble').first()).toBeVisible();
+    for (const language of ['en', 'ar'] as const) {
+      const label = fill(t.templateFor, { language: language === 'en' ? t.english : t.arabic });
+      await quiet.getByRole('combobox', { name: label }).selectOption('still_there');
+      await quiet
+        .getByRole('combobox', { name: fill(t.templatePart, { part: '1' }) })
+        .last()
+        .selectOption('name');
+    }
+    await expect(button(quiet, t.turnOn)).toHaveCount(0);
+    await press(button(quiet, t.checkFirst), seen(quiet.getByText(t.dryTitle)));
+    const rehearsal = quiet.locator('.rehearsal');
+    await expect(rehearsal).toContainText('Nadia Hassan');
+    await expect(rehearsal).toContainText('Nadia');
+    await expect(rehearsal).toContainText(t.dryStop);
+    await screen('followups-check');
+    await message.press('End');
+    await message.pressSequentially(' ');
+    await expect(rehearsal).toHaveCount(0);
+    await button(quiet, t.checkFirst).click();
+    const before = server.messages.length;
+    await press(button(quiet, t.turnOn), seen(quiet.getByText(t.flowOn, { exact: true })));
+    await expect(page.getByRole('heading', { name: fill(t.followupsOn, { count: '1' }) })).toBeVisible();
+
+    // The silence that was already there does not count. The next one does.
+    await page.goto(`/inbox/${conversation}`);
+    await page.waitForTimeout(3000);
+    expect(server.messages.length).toBe(before);
+    await says(locale === 'en' ? 'And in red?' : 'وبالأحمر؟');
+    await expect(thread.locator('.message').last()).toContainText(
+      locale === 'en' ? 'And in red?' : 'وبالأحمر؟',
+    );
+    await reply('Red is here too.');
+    // The worker looks for silences once a minute.
+    const automatic = thread.locator('.message.outgoing').filter({ hasText: t.automaticReply });
+    await expect(automatic).toContainText(
+      locale === 'en' ? 'Nadia, still thinking?' : 'Nadia، ما زلت تفكر؟',
+      {
+        timeout: 80_000,
+      },
+    );
+
+    // Planned by hand: checked, planned, cancelled, then held.
+    const side = page.getByRole('complementary', { name: t.customerAndOffers });
+    const plans = side.getByRole('region', { name: t.followupsHere });
+    await press(plans.locator('summary').getByText(t.writeLater), seen(plans.getByLabel(t.sendWhen)));
+    const soon = async () => {
+      await plans.getByLabel(t.sendWhen).selectOption('specific');
+      await plans
+        .getByLabel(t.time, { exact: true })
+        .fill(new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 16));
+    };
+    await soon();
+    await plans.getByRole('textbox', { name: t.messageLater, exact: true }).fill('Your red bag is packed.');
+    await press(button(plans, t.checkMessage), seen(plans.locator('[role=status] .bubble')));
+    await press(button(plans, t.planMessage), seen(button(plans, t.cancelMessage)));
+    await screen('later-planned');
+    await press(button(plans, t.cancelMessage), seen(plans.getByText(t.nothingPlanned)));
+    await press(plans.locator('summary').getByText(t.whatHappened), seen(plans.getByText(t.why_cancelled)));
+    await press(button(plans, t.holdAll), seen(button(plans, t.releaseAll)));
+    await expect(plans.locator('.unowned')).toContainText('Mona Owner');
+    await press(button(plans, t.releaseAll), seen(button(plans, t.holdAll)));
+    await plans.locator('summary').getByText(t.writeLater).click();
+    await soon();
+    await plans.getByLabel(t.whichWording).selectOption({ index: 1 });
+    await plans.getByLabel(fill(t.templatePart, { part: '1' })).fill('Nadia');
+    await press(button(plans, t.checkMessage), seen(plans.locator('[role=status] .bubble')));
+    await page.screenshot({ path: info.outputPath(`later-check-${locale}.png`) });
+
+    // Closing asks how it went, and a poor mark reaches the owner.
+    await page.goto('/settings/followups');
+    const survey = flow(t.flowSurvey);
+    await survey.locator('summary').click();
+    await survey.getByLabel(t.waitUnit).selectOption('minutes');
+    await survey.getByLabel(t.waitLength).fill('0');
+    await button(survey, t.checkFirst).click();
+    await press(button(survey, t.turnOn), seen(survey.getByText(t.flowOn, { exact: true })));
+    await page.goto(`/inbox/${conversation}`);
+    await press(button(thread, t.closeConversation), seen(button(thread, t.openAgain)));
+    await expect(automatic).toHaveCount(2, { timeout: 15_000 });
+    await screen('closed');
+    await press(button(thread, t.openAgain), seen(button(thread, t.closeConversation)));
+    await button(thread, t.closeConversation).click();
+    await expect(button(thread, t.openAgain)).toBeVisible();
+    await page.goto('/today');
+    await says('2');
+    const alerts = page.getByRole('region', { name: t.alerts });
+    await expect(alerts).toContainText(t.noticeRating, { timeout: 15_000 });
+    await press(alerts.getByRole('link').first(), seen(thread.getByText(fill(t.rated, { score: '2' }))));
+    await expect(button(thread, t.closeConversation)).toBeVisible();
+
+    // What happened, and why
+    await page.goto('/settings/history');
+    const entries = page.locator('.rehearsal-row');
+    await expect(entries).toHaveCount(4);
+    // Closing it twice did not ask twice.
+    const asked = entries.filter({ hasText: t.flowSurvey });
+    await expect(asked.filter({ hasText: fill(t.rated, { score: '2' }) })).toHaveCount(1);
+    await expect(asked.filter({ hasText: t.why_askedRecently })).toHaveCount(1);
+    await expect(entries.filter({ hasText: t.flowManual })).toContainText(t.why_cancelled);
+    await screen('followup-history');
+    await press(button(page, t.outreachPlanned), seen(page.getByText(t.noOutreachPlanned)));
+    await press(button(page, t.outreachDone), seen(entries));
+    await page.getByLabel(t.whichFollowup).selectOption('survey');
+    await expect(entries).toHaveCount(2);
+
+    // Pausing one, one channel, everything, then off for good
+    await page.goto('/settings/followups');
+    await expect(survey).toContainText(t.ratingFew);
+    const name = { name: t.flowUnanswered };
+    await press(
+      button(quiet, fill(t.pauseNamed, name)),
+      seen(quiet.getByText(t.flowPaused, { exact: true })),
+    );
+    await press(button(quiet, fill(t.resumeNamed, name)), seen(quiet.getByText(t.flowOn, { exact: true })));
+    const sources = page.getByRole('region', { name: t.pauseChannels });
+    const number = { name: 'Main number' };
+    await press(
+      button(sources, fill(t.pauseNamed, number)),
+      seen(button(sources, fill(t.resumeNamed, number))),
+    );
+    await press(
+      button(sources, fill(t.resumeNamed, number)),
+      seen(button(sources, fill(t.pauseNamed, number))),
+    );
+    await press(button(page, t.pauseAll), seen(page.getByRole('heading', { name: t.followupsPaused })));
+    await screen('followups-paused');
+    await press(
+      button(page.locator('.flow-state'), t.resume),
+      seen(page.getByRole('heading', { name: fill(t.followupsOn, { count: '2' }) })),
+    );
+    await screen('followups-on');
+    await quiet.locator('summary').click();
+    await press(button(quiet, t.saveFlow), saved);
+    await press(button(quiet, t.turnOff), seen(quiet.getByText(t.flowOff, { exact: true })));
+
+    // One word from the customer ends it, and a person can still answer
+    await says(locale === 'en' ? 'stop' : 'إلغاء الاشتراك');
+    await page.goto(`/inbox/${conversation}`);
+    await side.locator('summary').getByText(t.writeLater).click();
+    await plans.getByRole('textbox', { name: t.messageLater, exact: true }).fill('Are you sure?');
+    await press(button(plans, t.checkMessage), seen(plans.getByText(t.why_optedOut)));
+    await expect(button(plans, t.planMessage)).toHaveCount(0);
+    await reply('Understood. We will only answer when you write.');
+
+    // On a phone the same controls sit in the customer sheet.
+    await page.setViewportSize({ width: 390, height: 800 });
+    await expect(button(thread, t.closeConversation)).toHaveCount(0);
+    await press(button(page, t.customerAndOffers), seen(button(page, t.closeConversation)));
+    await page.screenshot({ path: info.outputPath(`sheet-${locale}.png`) });
+    await press(button(page, t.closeConversation), seen(button(thread, t.openAgain)));
+
+    writeFileSync(info.outputPath('clicks.txt'), log.join('\n'));
     expect(problems).toEqual([]);
   });
