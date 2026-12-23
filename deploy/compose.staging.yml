@@ -9,8 +9,8 @@ services:
     environment: { NODE_EXTRA_CA_CERTS: /etc/rehearsal/ca.crt }
     volumes: ['./env/rehearsal/ca.crt:/etc/rehearsal/ca.crt:ro']
 
-  chat: &chat-trust
-    environment: { SSL_CERT_FILE: /etc/rehearsal/ca.crt }
+  chat: &chat-trust # Its guard against private addresses would refuse the door, which has no public one.
+    environment: { SSL_CERT_FILE: /etc/rehearsal/ca.crt, SAFE_FETCH_ALLOW_PRIVATE_NETWORK: 'true' }
     volumes:
       - chat-files:/app/storage
       - ./env/rehearsal/ca.crt:/etc/rehearsal/ca.crt:ro
@@ -23,6 +23,7 @@ services:
     cpus: 0.25
     cpu_shares: 128
     mem_limit: 96m
+    memswap_limit: 96m
     pids_limit: 64
     environment:
       MP_SMTP_TLS_CERT: /tls/mail.crt
@@ -38,6 +39,7 @@ services:
     cpus: 0.25
     cpu_shares: 128
     mem_limit: 96m
+    memswap_limit: 96m
     pids_limit: 64
     ports: ['127.0.0.1:${CRM_REHEARSAL_PORT:-8443}:8443']
     volumes:

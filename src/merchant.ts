@@ -37,11 +37,16 @@ const review = (code: string, order?: Order, kind?: IssueKind): Outcome => ({
 });
 const manual = 'manual:';
 
+/** A shop's clock may run a little behind this one, by as much as its signature may be old. */
+const clockDrift = 300_000;
+const onOurClock = (occurred: Date, after: Date) =>
+  occurred < after && after.getTime() - occurred.getTime() <= clockDrift ? after : occurred;
+
 export async function receiveMerchant(workspace: string, timestamp: string, signature: string, raw: string) {
   uuid.parse(workspace);
   if (
     !/^\d{10}$/.test(timestamp) ||
-    Math.abs(Date.now() / 1000 - Number(timestamp)) > 300 ||
+    Math.abs(Date.now() - Number(timestamp) * 1000) > clockDrift ||
     !/^[a-f0-9]{64}$/.test(signature)
   ) {
     throw new ClientError(401, 'unverified');
@@ -121,7 +126,7 @@ async function apply(tx: Transaction, workspace: string, event: MerchantEvent): 
     return applied;
   }
   const occurred = new Date(event.occurredAt);
-  if (occurred.getTime() > Date.now() + 300_000) return review('inFuture', undefined);
+  if (occurred.getTime() > Date.now() + clockDrift) return review('inFuture', undefined);
   if (event.event === 'payment') return applyPayment(tx, workspace, event, occurred);
 
   // A renewal has its own order number under the first sale's reference, so the number is the better match.
@@ -135,13 +140,14 @@ async function apply(tx: Transaction, workspace: string, event: MerchantEvent): 
     return review('currencyDiffers', order);
   if (event.event !== 'refund' && 'amount' in event && event.amount && event.amount !== order.amount)
     return review('amountDiffers', order);
-  if (occurred.getTime() < order.created_at.getTime()) return review('tooEarly', order);
+  const at = onOurClock(occurred, order.settled_at ?? order.sent_at ?? order.created_at);
+  if (at < order.created_at) return review('tooEarly', order);
   if (order.status === 'awaiting') return pending;
-  if (order.settled_at && occurred < order.settled_at) return review('beforePayment', order);
+  if (order.settled_at && at < order.settled_at) return review('beforePayment', order);
   if (event.event === 'refund') return applyRefund(tx, workspace, order, event);
   if (event.event === 'dispatch') {
     if (order.status === 'fulfilled' || order.dispatched_at) return ignored;
-    await dispatchOrder(tx, workspace, order, { ...event, at: occurred, by: 'merchant' });
+    await dispatchOrder(tx, workspace, order, { ...event, at, by: 'merchant' });
     return applied;
   }
   if (event.event === 'expiry') {
@@ -153,7 +159,7 @@ async function apply(tx: Transaction, workspace: string, event: MerchantEvent): 
     return applied;
   }
   if (order.status === 'fulfilled') return ignored;
-  await fulfilOrder(tx, workspace, order, { at: occurred, by: 'merchant', accessUntil: event.accessUntil });
+  await fulfilOrder(tx, workspace, order, { at, by: 'merchant', accessUntil: event.accessUntil });
   return applied;
 }
 
@@ -202,12 +208,13 @@ async function applyPayment(
   }
   if (order.currency !== event.currency) return review('currencyDiffers', order);
   if (order.amount !== event.amount) return review('amountDiffers', order);
-  if (occurred.getTime() < order.created_at.getTime()) return review('tooEarly', order);
-  if (!order.sent_at || occurred < order.sent_at) return review('neverSent', order);
-  if (occurred > order.expires_at) return review('afterExpiry', order);
+  const at = onOurClock(occurred, order.sent_at ?? order.created_at);
+  if (at < order.created_at) return review('tooEarly', order);
+  if (!order.sent_at || at < order.sent_at) return review('neverSent', order);
+  if (at > order.expires_at) return review('afterExpiry', order);
   await settleOrder(tx, workspace, order, {
     provider: event.orderId,
-    at: occurred,
+    at,
     by: 'merchant',
     accessUntil: event.accessUntil,
   });

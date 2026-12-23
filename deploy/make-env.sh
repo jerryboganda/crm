@@ -80,8 +80,6 @@ RAILS_MAX_THREADS=5
 SIDEKIQ_CONCURRENCY=5
 MALLOC_ARENA_MAX=2
 EOF
-# The file store runs as another user and reads only this file.
-chmod 644 env/files.json; chmod 711 env
 
 if [ "$kind" = staging ]; then
   cat >> env/app.env <<EOF
@@ -91,6 +89,7 @@ CRM_MAIL_FROM=Conversation Sales <service@example.test>
 EOF
   mkdir env/rehearsal
   chmod 755 env/rehearsal
+  (
   cd env/rehearsal
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 90 -subj '/CN=Rehearsal' \
     -keyout ca.key -out ca.crt 2>/dev/null
@@ -104,6 +103,7 @@ EOF
   issue door DNS:crm.example.test,DNS:chat.example.test,DNS:mail.example.test
   rm ca.key ca.srl
   chmod 644 ./*
+  )
 else
   cat >> env/app.env <<EOF
 CRM_SMTP_URL=
@@ -111,4 +111,9 @@ CRM_MAIL_FROM=
 EOF
   echo 'Fill in CRM_SMTP_URL and CRM_MAIL_FROM in env/app.env, and the backup place in env/keeper.env.'
 fi
+# Folder defaults on some servers override umask, so the modes are set by name.
+chmod 600 env/*.env env/files.json
+# The file store's own user in its image.
+chown 1000:1000 env/files.json
+chmod 700 env
 echo 'Wrote env/. Copy CRM_CREDENTIAL_KEYS, CRM_BACKUP_PASSWORD and CRM_BACKUP_SALT into your password manager now.'

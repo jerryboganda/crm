@@ -1,4 +1,4 @@
-# The whole service on one server. Every container has a hard ceiling and yields the processor to its neighbours.
+# The whole service on one server. Every container has a hard ceiling, takes no swap and yields the processor.
 name: conversation-sales
 
 x-limits: &limits
@@ -31,6 +31,7 @@ services:
       - -cmax_wal_size=512MB
     cpus: 1
     mem_limit: 768m
+    memswap_limit: 768m
     shm_size: 128m
     networks: [data]
     volumes: [db:/var/lib/postgresql]
@@ -50,8 +51,10 @@ services:
       - -s3
       - -s3.port=8333
       - -s3.config=/etc/files.json
+      - -master.telemetry=false
     cpus: 0.5
     mem_limit: 512m
+    memswap_limit: 512m
     networks: [data]
     volumes:
       - files:/data
@@ -66,6 +69,7 @@ services:
     env_file: [env/app.env, env/owner.env]
     cpus: 1
     mem_limit: 256m
+    memswap_limit: 256m
     networks: [data]
     depends_on:
       db: { condition: service_healthy }
@@ -77,6 +81,7 @@ services:
     env_file: env/app.env
     cpus: 1.5
     mem_limit: 768m
+    memswap_limit: 768m
     networks:
       data:
       chat:
@@ -103,6 +108,7 @@ services:
     env_file: env/app.env
     cpus: 0.75
     mem_limit: 512m
+    memswap_limit: 512m
     stop_grace_period: 30s
     networks: [data, chat, out]
     depends_on:
@@ -115,6 +121,7 @@ services:
     env_file: [env/app.env, env/owner.env, env/keeper.env]
     cpus: 0.5
     mem_limit: 384m
+    memswap_limit: 384m
     networks: [data, chat, out]
     volumes:
       - work:/work
@@ -130,6 +137,7 @@ services:
     command: [postgres, -cshared_buffers=128MB, -cmax_connections=40]
     cpus: 0.75
     mem_limit: 512m
+    memswap_limit: 512m
     networks: [chat]
     volumes: [chat-db:/var/lib/postgresql/data]
     healthcheck:
@@ -144,6 +152,7 @@ services:
     command: [sh, -c, 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
     cpus: 0.25
     mem_limit: 192m
+    memswap_limit: 192m
     networks: [chat]
     volumes: [chat-redis:/data]
 
@@ -153,6 +162,7 @@ services:
     command: [bundle, exec, rails, 'db:chatwoot_prepare']
     cpus: 1
     mem_limit: 1g
+    memswap_limit: 1g
     depends_on:
       chat-db: { condition: service_healthy }
       chat-redis: { condition: service_started }
@@ -163,6 +173,7 @@ services:
     command: [bundle, exec, rails, s, -p, '3000', -b, 0.0.0.0]
     cpus: 1
     mem_limit: 1g
+    memswap_limit: 1g
     networks:
       chat:
       out:
@@ -180,6 +191,7 @@ services:
     command: [bundle, exec, sidekiq, -C, config/sidekiq.yml]
     cpus: 0.75
     mem_limit: 1g
+    memswap_limit: 1g
     networks: [chat, out]
     depends_on:
       chat-prepare: { condition: service_completed_successfully }

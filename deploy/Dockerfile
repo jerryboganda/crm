@@ -22,6 +22,9 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
+# Node links to this library, which the database image does not carry.
+COPY --from=build /usr/lib/*/libatomic.so.1* /usr/local/lib/
+RUN ldconfig && node --version
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/src ./src

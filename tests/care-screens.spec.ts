@@ -270,11 +270,17 @@ for (const [locale, theme, t] of looks) {
            where a.workspace_id=$1 and a.code=wanted.code and a.cleared_at is null)`,
         [owner.workspace],
       );
-    await raise();
+    const raised = (look: () => Promise<unknown>) =>
+      expect(async () => {
+        await raise();
+        await look();
+      }).toPass({ timeout: 30_000 });
 
-    await staff.page.goto('/operator');
     const line = (text: string) => staff.page.getByRole('listitem').filter({ hasText: `${text} · ${name}` });
-    await expect(line(t.code_channel)).toBeVisible();
+    await raised(async () => {
+      await staff.page.goto('/operator');
+      await expect(line(t.code_channel)).toBeVisible({ timeout: 3000 });
+    });
     const form = staff.page.locator('details').filter({ hasText: t.opsHoldReason });
     await staff.press(form.locator('summary'), () => expect(form.getByLabel(t.opsHoldReason)).toBeVisible());
     await form.getByLabel(t.opsClient).selectOption({ label: name });
@@ -283,24 +289,27 @@ for (const [locale, theme, t] of looks) {
     await staff.press(staff.button(t.opsHold, form), () => expect(line(t.target_ai)).toBeVisible());
     await staff.screen('operator');
 
-    await expect(async () => {
-      await raise();
+    await raised(async () => {
       await owner.page.goto('/today');
       await expect(
         owner.page.locator('.setup-prompt').filter({ hasText: t.trouble_channel }),
       ).toHaveAttribute('href', '/settings/channels', { timeout: 3000 });
-    }).toPass();
+    });
     await owner.sees(/Costs jumped/);
     await owner.screen('today-troubles');
-    await manager.page.goto('/today');
-    await manager.sees(t.troubleOwner);
+    await raised(async () => {
+      await manager.page.goto('/today');
+      await expect(manager.page.getByText(t.troubleOwner).first()).toBeVisible({ timeout: 3000 });
+    });
     await expect(manager.page.getByRole('link', { name: t.trouble_channel })).toHaveCount(0);
 
     await staff.press(staff.button(`${t.opsResume}: ${t.target_ai}, ${name}`), () =>
       expect(line(t.target_ai)).toHaveCount(0),
     );
-    await owner.page.reload();
-    await owner.sees(t.trouble_channel);
+    await raised(async () => {
+      await owner.page.reload();
+      await expect(owner.page.getByText(t.trouble_channel).first()).toBeVisible({ timeout: 3000 });
+    });
     await expect(owner.page.getByText(/Costs jumped/)).toHaveCount(0);
     await owner.post('/api/data', { action: 'close', name });
     await staff.page.reload();

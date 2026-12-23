@@ -483,3 +483,23 @@ test('2.10 · finance staff find deals by name and never by who the customer is'
   expect(await names(finance, 'blue')).toEqual([['Blue lamp', null]]);
   expect(await names(owner, '%')).toEqual([]);
 });
+
+test('2.05 · a shop whose clock runs behind still gets its payment and access recorded, in order', async () => {
+  const owner = await person('Clock owner');
+  const business = await shop(owner, 'Clock');
+  const item = await product(owner.id, business.id);
+  const behind = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const quote = await business.offer(await business.deal('Slow clock'), { product: item.id });
+  expect(await business.event({ ...paid(quote.ref, 'o-slow'), occurredAt: behind(2) })).toBe('applied');
+  expect(await business.event({ event: 'activation', orderId: 'o-slow', occurredAt: behind(2) })).toBe(
+    'applied',
+  );
+  const [sale] = await business.query<{ ordered: boolean }>(
+    'select sent_at<=settled_at and settled_at<=fulfilled_at ordered from orders where ref=$1',
+    [quote.ref],
+  );
+  expect(sale.ordered).toBe(true);
+
+  const early = await business.offer(await business.deal('Paid before the link'), { product: item.id });
+  expect(await business.event({ ...paid(early.ref, 'o-early'), occurredAt: behind(6) })).toBe('needs_review');
+});

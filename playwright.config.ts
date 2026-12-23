@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test';
 const postgres = !!process.env.CRM_TEST_DATABASE_URL;
 const mail = process.env.CRM_TEST_AUTH_MAIL_DIR;
 const production = process.env.CRM_TEST_PRODUCTION === '1';
+const deployed = !!process.env.CRM_DEPLOYED_URL;
 // A plan on offer puts every new business on a trial, so these run on their own once the rest is done.
 const billing = process.env.CRM_TEST_BILLING === '1';
 const paid = ['**/platform.spec.ts', '**/billing-screens.spec.ts'];
@@ -49,17 +50,20 @@ const liveServer = {
 
 export default defineConfig({
   testDir: 'tests',
-  testMatch: production
-    ? '**/production.spec.ts'
-    : mail
-      ? '**/auth-verified.spec.ts'
-      : billing
-        ? paid
-        : undefined,
+  testMatch: deployed
+    ? '**/deployed.spec.ts'
+    : production
+      ? '**/production.spec.ts'
+      : mail
+        ? '**/auth-verified.spec.ts'
+        : billing
+          ? paid
+          : undefined,
   testIgnore:
-    production || mail
+    production || mail || deployed
       ? []
       : [
+          '**/deployed.spec.ts',
           '**/production.spec.ts',
           '**/auth-verified.spec.ts',
           ...(postgres ? ['**/storage.spec.ts', '**/live-screens.spec.ts'] : ['**/postgres.spec.ts']),
@@ -70,7 +74,7 @@ export default defineConfig({
   use: { baseURL: origin },
   // In-process specs open their own database, so they can run beside a server suite.
   webServer:
-    process.env.CRM_TEST_SERVER === 'none'
+    deployed || process.env.CRM_TEST_SERVER === 'none'
       ? undefined
       : [
           {

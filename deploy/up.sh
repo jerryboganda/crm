@@ -15,7 +15,7 @@ if [ "$kind" = staging ]; then
 fi
 if ! docker image inspect "conversation-sales-keeper:$commit" >/dev/null 2>&1; then
   docker buildx inspect crm-capped >/dev/null 2>&1 || docker buildx create --name crm-capped --driver docker-container \
-    --driver-opt memory=4g,cpu-quota=200000,cpu-period=100000,cpu-shares=64 >/dev/null
+    --driver-opt memory=4g,memory-swap=4g,cpu-quota=200000,cpu-period=100000,cpu-shares=64 >/dev/null
   for target in app keeper; do
     name=conversation-sales; [ "$target" = app ] || name=conversation-sales-keeper
     docker buildx build --builder crm-capped --file deploy/Dockerfile --target "$target" --tag "$name:$commit" --load \
