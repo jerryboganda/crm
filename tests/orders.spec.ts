@@ -1,0 +1,476 @@
+import { expect, test } from '@playwright/test';
+import { act, sales, sell, shop } from './commerce';
+import { person, takesTurns } from './people';
+import { runJobs } from '../src/jobs';
+import { checkOrder } from '../src/orders';
+import { readRepairs } from '../src/repair';
+import { exportSales, readWorkspace } from '../src/workspace';
+
+takesTurns(test);
+
+const paid = (ref: string, orderId: string, amount = 10000) => ({
+  event: 'payment' as const,
+  ref,
+  orderId,
+  amount,
+  currency: 'GBP',
+});
+const product = async (owner: string, workspace: string, sku = 'SAMPLE-001') =>
+  (await readWorkspace(owner, workspace)).products!.find((row) => row.sku === sku)!;
+
+test('2.03, 2.06 · paid is not active, and late access is given to the person who sold it', async () => {
+  const [owner, seller] = await Promise.all(['Access owner', 'Access seller'].map(person));
+  const business = await shop(owner, 'Access');
+  await business.join(seller, 'agent');
+  await act(owner, business.id, { action: 'assign', conversation: business.conversation, member: seller.id });
+  const [first, second] = [await business.deal('First', seller), await business.deal('Second', seller)];
+  const item = await product(owner.id, business.id);
+  const quote = await business.offer(first, { product: item.id }, seller);
+  await business.offer(second, { product: item.id }, seller);
+  expect(await business.event(paid(quote.ref, 'o-1'))).toBe('applied');
+  expect([await business.stage(first), await business.stage(second)]).toEqual(['Paid', 'Awaiting payment']);
+
+  const [job] = await business.query<{ minutes: number }>(
+    "select round(extract(epoch from run_at-now())/60)::int minutes from jobs where kind='order.check'",
+  );
+  expect(job.minutes).toBe(60);
+  const late = async () => {
+    await business.query("update jobs set run_at=now() where kind='order.check'");
+    await runJobs({ 'order.check': checkOrder });
+  };
+  await late();
+  const [issue] = (await readRepairs(owner.id, business.id)).issues;
+  expect(issue).toMatchObject({ kind: 'access', code: 'late', ref: quote.ref, owner_id: seller.id });
+  const notices = (await readWorkspace(seller.id, business.id)).notices;
+  expect(notices!.map(({ kind }) => kind)).toEqual(['access', 'paid', 'assigned']);
+  expect((await business.order(quote.ref)).late).toBe(true);
+
+  expect(
+    await business.event({ event: 'activation', orderId: 'o-1', accessUntil: '2040-01-01T00:00:00Z' }),
+  ).toBe('applied');
+  expect(await business.stage(first)).toBe('Active');
+  expect(await business.order(quote.ref)).toMatchObject({ status: 'fulfilled', late: false });
+  expect((await readRepairs(owner.id, business.id)).issues).toEqual([]);
+  expect(await business.event({ event: 'expiry', orderId: 'o-1' })).toBe('applied');
+  expect((await business.order(quote.ref)).access_ended_at).not.toBeNull();
+});
+
+test('2.05 · nothing but a signed event marks a sale as paid', async () => {
+  const owner = await person('Trust owner');
+  const business = await shop(owner, 'Trust');
+  const deal = await business.deal('Course');
+  const quote = await business.offer(deal, { product: (await product(owner.id, business.id)).id });
+  await business.say('Here is my receipt, I paid 100 pounds');
+  await expect(business.event(paid(quote.ref, 'forged'), '0'.repeat(64))).rejects.toMatchObject({
+    status: 401,
+  });
+  expect(await business.event({ event: 'checkout', ref: quote.ref })).toBe('applied');
+  expect(await business.stage(deal)).toBe('Awaiting payment');
+
+  const event = { ...paid(quote.ref, 'o-2'), id: 'same-event' };
+  expect(await business.event(event)).toBe('applied');
+  expect(await business.event(event)).toBe('duplicate');
+  expect(await business.event({ ...event, id: 'same-order-again' })).toBe('ignored');
+  expect(await business.event(paid(quote.ref, 'second-order'))).toBe('needs_review');
+  expect((await readWorkspace(owner.id, business.id)).summary!.sales).toBe(1);
+  const [issue] = (await readRepairs(owner.id, business.id)).issues;
+  expect(issue).toMatchObject({
+    kind: 'duplicate',
+    code: 'paidTwice',
+    event: { amount: 10000 },
+    can: ['count', 'close'],
+  });
+  await sell(owner, business.id, {
+    action: 'resolve',
+    issue: issue.id,
+    as: 'close',
+    reason: 'Refunded by the website',
+  });
+  expect((await readRepairs(owner.id, business.id)).issues).toEqual([]);
+});
+
+test('2.07, 2.09 · refunds, renewals and top-ups settle once whatever order they arrive in', async () => {
+  const [owner, closer, renewer] = await Promise.all(
+    ['Money owner', 'Money closer', 'Money renewer'].map(person),
+  );
+  const business = await shop(owner, 'Money');
+  for (const user of [closer, renewer]) await business.join(user, 'agent');
+  await act(owner, business.id, { action: 'assign', conversation: business.conversation, member: closer.id });
+  const deal = await business.deal('Course', closer);
+  const quote = await business.offer(deal, { product: (await product(owner.id, business.id)).id }, closer);
+  await act(owner, business.id, {
+    action: 'assign',
+    conversation: business.conversation,
+    member: renewer.id,
+  });
+
+  const now = Date.now();
+  const at = (seconds: number) => new Date(now + seconds * 1000).toISOString();
+  const story = [
+    { ...paid(quote.ref, 'first'), id: 'e1', occurredAt: at(1) },
+    { event: 'activation', orderId: 'first', ref: quote.ref, id: 'e2', occurredAt: at(2) },
+    {
+      event: 'refund',
+      orderId: 'first',
+      ref: quote.ref,
+      refundId: 'r1',
+      amount: 2500,
+      currency: 'GBP',
+      id: 'e3',
+      occurredAt: at(3),
+    },
+    {
+      event: 'payment',
+      orderId: 'again',
+      parentOrderId: 'first',
+      ref: quote.ref,
+      kind: 'renewal',
+      amount: 8000,
+      currency: 'GBP',
+      id: 'e4',
+      occurredAt: at(4),
+    },
+    { event: 'activation', orderId: 'again', ref: quote.ref, id: 'e5', occurredAt: at(5) },
+    {
+      event: 'refund',
+      orderId: 'again',
+      ref: quote.ref,
+      refundId: 'r2',
+      amount: 8000,
+      currency: 'GBP',
+      id: 'e6',
+      occurredAt: at(6),
+    },
+    {
+      event: 'payment',
+      orderId: 'extra',
+      parentOrderId: 'first',
+      ref: quote.ref,
+      kind: 'top_up',
+      amount: 1500,
+      currency: 'GBP',
+      id: 'e7',
+      occurredAt: at(7),
+    },
+  ] as any[];
+  // A renewal needs the sale it renews, so only the payments keep their order. Everything else arrives backwards.
+  const isPayment = ({ event }: { event: string }) => event === 'payment';
+  for (const event of story.filter((row) => !isPayment(row)).reverse()) await business.event(event);
+  for (const event of story.filter(isPayment)) await business.event(event);
+  for (const event of [...story].reverse()) expect(await business.event(event)).toBe('duplicate');
+
+  const { orders, opportunities } = await business.chat(renewer);
+  const of = (kind: string) => orders.find((row) => row.kind === kind);
+  expect(orders).toHaveLength(3);
+  expect(of('initial')).toMatchObject({ status: 'fulfilled', refunded: 2500 });
+  expect(of('renewal')).toMatchObject({ status: 'fulfilled', refunded: 8000, parent_ref: quote.ref });
+  expect(of('top_up')).toMatchObject({ status: 'paid', refunded: 0, amount: 1500 });
+  expect(opportunities[0].sales_owner).toBe(closer.id);
+  const { money } = await sales(owner, business.id);
+  expect(money).toMatchObject([
+    {
+      currency: 'GBP',
+      gross: 19500,
+      refunds: 10500,
+      orders: 3,
+      initial: 1,
+      renewals: 1,
+      topUps: 1,
+      pipeline: 0,
+    },
+  ]);
+  expect((await readRepairs(owner.id, business.id)).issues).toEqual([]);
+  const csv = await exportSales(owner.id, business.id);
+  expect(csv).toContain('8000,8000,0,renewal,online');
+  expect(
+    await business.event({
+      event: 'refund',
+      orderId: 'first',
+      refundId: 'r9',
+      amount: 9000,
+      currency: 'GBP',
+    }),
+  ).toBe('needs_review');
+});
+
+test('2.08 · an offline payment counts after someone else confirms it, and never twice', async () => {
+  const [owner, seller, books] = await Promise.all(['Cash owner', 'Cash seller', 'Cash finance'].map(person));
+  const business = await shop(owner, 'Cash');
+  await business.join(seller, 'agent');
+  await business.join(books, 'finance');
+  await act(owner, business.id, { action: 'assign', conversation: business.conversation, member: seller.id });
+  const item = await product(owner.id, business.id);
+  const deal = await business.deal('Course', seller);
+  const quote = await business.offer(deal, { product: item.id }, seller);
+  const record = {
+    action: 'record-payment',
+    ref: quote.ref,
+    method: 'bank',
+    reference: 'BANK-778',
+    paidAt: new Date().toISOString(),
+  };
+  await sell(seller, business.id, record);
+  expect(await business.stage(deal)).toBe('Awaiting payment');
+  expect(await business.order(quote.ref)).toMatchObject({
+    status: 'awaiting',
+    recorded: { state: 'waiting' },
+  });
+  await expect(sell(seller, business.id, record)).rejects.toMatchObject({
+    code: /referenceUsed|paymentRecorded/,
+  });
+  const other = await business.offer(await business.deal('Other', seller), { product: item.id }, seller);
+  await expect(
+    sell(seller, business.id, { ...record, ref: other.ref, reference: 'bank-778' }),
+  ).rejects.toMatchObject({ code: 'referenceUsed' });
+
+  const [waiting] = (await readRepairs(books.id, business.id)).payments;
+  expect(waiting).toMatchObject({ reference: 'BANK-778', recorder: 'Cash seller', amount: 10000 });
+  const approve = { action: 'review-payment', payment: waiting.id, approve: true };
+  await expect(sell(seller, business.id, approve)).rejects.toMatchObject({ status: 403 });
+  await sell(books, business.id, approve);
+  expect(await business.stage(deal)).toBe('Paid');
+  expect(await business.order(quote.ref)).toMatchObject({ status: 'paid', manual: true, recorded: null });
+
+  // The same money turns up online. It waits for a decision and is then tied to the sale already counted.
+  expect(await business.event(paid(quote.ref, 'web-55'))).toBe('needs_review');
+  const [issue] = (await readRepairs(owner.id, business.id)).issues;
+  expect(issue).toMatchObject({ kind: 'duplicate', code: 'paidManually', can: ['count', 'same', 'close'] });
+  await sell(owner, business.id, { action: 'resolve', issue: issue.id, as: 'same' });
+  expect((await readWorkspace(owner.id, business.id)).summary).toEqual({
+    sales: 1,
+    net: [{ currency: 'GBP', amount: 10000 }],
+  });
+  expect(await business.event(paid(quote.ref, 'web-55'))).toBe('ignored');
+
+  // Recorded by the owner while finance exists: finance has to look. An online twin has to be ruled out first.
+  await sell(owner, business.id, { ...record, ref: other.ref, reference: 'BANK-779' });
+  const [mine] = (await readRepairs(owner.id, business.id)).payments;
+  await expect(
+    sell(owner, business.id, { action: 'review-payment', payment: mine.id, approve: true }),
+  ).rejects.toMatchObject({ code: 'needsOtherReviewer' });
+  expect(await business.event(paid('8'.repeat(32), 'BANK-779'))).toBe('needs_review');
+  const review = { action: 'review-payment', payment: mine.id, approve: true };
+  await expect(sell(books, business.id, review)).rejects.toMatchObject({ code: 'matchingOnline' });
+  await sell(books, business.id, {
+    action: 'review-payment',
+    payment: mine.id,
+    approve: false,
+    reason: 'Paid online',
+  });
+  expect(await business.order(other.ref)).toMatchObject({
+    status: 'awaiting',
+    recorded: { state: 'rejected', reason: 'Paid online' },
+  });
+  const [log] = await business.query<{ actor: string; detail: object }>(
+    "select actor,detail from tenant_audit where action='payment.rejected'",
+  );
+  expect(log).toEqual({
+    actor: books.id,
+    detail: { before: { state: 'waiting' }, after: { state: 'rejected' }, reason: 'Paid online' },
+  });
+});
+
+test('2.08 · a business of one may confirm its own payment, and money given back is recorded with a reason', async () => {
+  const owner = await person('Solo owner');
+  const business = await shop(owner, 'Solo', 'retail');
+  const deal = await business.deal('Bag');
+  const quote = await business.offer(deal, { product: (await product(owner.id, business.id)).id });
+  const { id } = (await sell(owner, business.id, {
+    action: 'record-payment',
+    ref: quote.ref,
+    method: 'cash',
+    reference: 'TILL-1',
+    paidAt: new Date().toISOString(),
+  })) as { id: string };
+  await sell(owner, business.id, { action: 'review-payment', payment: id, approve: true });
+  const refund = {
+    action: 'record-refund',
+    ref: quote.ref,
+    amount: 500,
+    reference: 'TILL-2',
+    reason: 'Small mark',
+  };
+  await sell(owner, business.id, refund);
+  await expect(sell(owner, business.id, refund)).rejects.toMatchObject({ code: 'referenceUsed' });
+  await expect(
+    sell(owner, business.id, { ...refund, reference: 'TILL-3', amount: 2001 }),
+  ).rejects.toMatchObject({ code: 'refundTooLarge' });
+  expect((await readWorkspace(owner.id, business.id)).summary!.net).toEqual([
+    { currency: 'GBP', amount: 2000 },
+  ]);
+});
+
+test('S1.10 · a shop sells from its own catalogue with stock, delivery and dispatch', async () => {
+  const owner = await person('Shop owner');
+  const business = await shop(owner, 'Corner shop', 'retail');
+  await act(owner, business.id, {
+    action: 'product',
+    sku: 'MUG',
+    name: 'Blue mug',
+    amount: 800,
+    needsDispatch: true,
+    inclusions: ['Gift box'],
+  });
+  const mug = await product(owner.id, business.id, 'MUG');
+  await sell(owner, business.id, { action: 'count-stock', product: mug.id, stock: 3 });
+  const tote = await product(owner.id, business.id);
+  const [first, second] = [await business.deal('Gifts'), await business.deal('More gifts')];
+  const cart = (quantity: number) => ({
+    items: [
+      { product: mug.id, quantity },
+      { product: tote.id, quantity: 1 },
+    ],
+    delivery: 350,
+    deliverTo: '1 Example Street',
+  });
+  await expect(
+    act(owner, business.id, { action: 'quote', opportunity: first, ...cart(4) }),
+  ).rejects.toMatchObject({ code: 'outOfStock' });
+  const one = await business.offer(first, cart(2));
+  expect(one.offer).toEqual({ name: 'Blue mug × 2, Sample everyday tote', amount: 4450, currency: 'GBP' });
+  const two = await business.offer(second, cart(2));
+  expect(await business.event(paid(one.ref, 's-1', 4450))).toBe('applied');
+  expect((await product(owner.id, business.id, 'MUG')).stock).toBe(1);
+
+  // The second buyer paid before anyone noticed. The sale stands and a person decides what to do.
+  expect(await business.event(paid(two.ref, 's-2', 4450))).toBe('applied');
+  expect((await product(owner.id, business.id, 'MUG')).stock).toBe(0);
+  expect((await readRepairs(owner.id, business.id)).issues).toMatchObject([
+    { kind: 'stock', code: 'oversold' },
+  ]);
+
+  await expect(sell(owner, business.id, { action: 'dispatch', ref: '7'.repeat(32) })).rejects.toMatchObject({
+    status: 404,
+  });
+  await sell(owner, business.id, {
+    action: 'dispatch',
+    ref: one.ref,
+    carrier: 'Example Post',
+    tracking: 'EX1',
+  });
+  expect(await business.order(one.ref)).toMatchObject({
+    status: 'paid',
+    needs_dispatch: true,
+    carrier: 'Example Post',
+    deliver_to: '1 Example Street',
+    delivery_amount: 350,
+  });
+  await sell(owner, business.id, { action: 'complete-order', ref: one.ref });
+  expect(await business.stage(first)).toBe('Fulfilled');
+
+  // A price that changed after the offer was written, and an offer past its last day, are both refused.
+  const third = await business.deal('Third');
+  const stale = await act(owner, business.id, { action: 'quote', opportunity: third, product: tote.id });
+  await act(owner, business.id, { action: 'product', sku: 'SAMPLE-001', name: tote.name, amount: 2600 });
+  await expect(
+    business.say(`${stale.offer.name} ${stale.url}`, owner, { offers: [stale.id] }),
+  ).rejects.toMatchObject({ code: 'priceChanged' });
+  await expect(business.say(stale.url)).rejects.toMatchObject({ code: 'priceChanged' });
+  await act(owner, business.id, {
+    action: 'product',
+    sku: 'SAMPLE-001',
+    name: tote.name,
+    amount: 2600,
+    priceUntil: '2020-01-01T00:00:00Z',
+  });
+  await expect(
+    act(owner, business.id, { action: 'quote', opportunity: third, product: tote.id }),
+  ).rejects.toMatchObject({ code: 'priceExpired' });
+});
+
+test('2.03 · a stage moved by mistake can be put back, with the tasks it closed', async () => {
+  const [owner, other] = await Promise.all(['Undo owner', 'Undo manager'].map(person));
+  const business = await shop(owner, 'Undo');
+  await business.join(other, 'manager');
+  const deal = await business.deal('Course');
+  await act(owner, business.id, {
+    action: 'followup',
+    opportunity: deal,
+    due: '2040-01-01T10:00:00Z',
+    note: 'Call',
+  });
+  await act(owner, business.id, { action: 'stage', opportunity: deal, stage: 'Lost', reason: 'Price' });
+  const undo = { action: 'undo-stage', opportunity: deal };
+  await expect(act(other, business.id, undo)).rejects.toMatchObject({ code: 'cannotUndo' });
+  await act(owner, business.id, undo);
+  const chat = await business.chat();
+  expect(chat.opportunities[0]).toMatchObject({ stage: 'New', lost_reason: null });
+  expect(chat.tasks).toMatchObject([{ status: 'scheduled' }]);
+  expect((await readWorkspace(owner.id, business.id)).losses).toEqual([]);
+  await expect(act(owner, business.id, undo)).rejects.toMatchObject({ code: 'cannotUndo' });
+});
+
+test('2.10 · the overview adds up to the orders behind it, for every filter', async () => {
+  const [owner, seller, books] = await Promise.all(['Sums owner', 'Sums seller', 'Sums finance'].map(person));
+  const business = await shop(owner, 'Sums');
+  await business.join(seller, 'agent');
+  await business.join(books, 'finance');
+  await act(owner, business.id, { action: 'product', sku: 'BOOK', name: 'Book', amount: 3000 });
+  const [pack, book] = [await product(owner.id, business.id), await product(owner.id, business.id, 'BOOK')];
+  const sold = await business.offer(await business.deal('Sold'), { product: pack.id });
+  await business.event(paid(sold.ref, 't-1'));
+  await business.event({ event: 'activation', orderId: 't-1' });
+  await business.event({ event: 'refund', orderId: 't-1', refundId: 'x', amount: 1000, currency: 'GBP' });
+  const unpaid = await business.deal('Unpaid');
+  // Offered twice. The newer offer is the one the customer can still accept, so only it counts.
+  await business.offer(unpaid, { product: pack.id });
+  await business.offer(unpaid, { product: book.id });
+  await act(owner, business.id, { action: 'assign', conversation: business.conversation, member: seller.id });
+  const draft = await business.deal('Draft', seller);
+  await act(seller, business.id, { action: 'quote', opportunity: draft, product: book.id });
+  const gone = await business.deal('Gone', seller);
+  await act(seller, business.id, { action: 'quote', opportunity: gone, product: book.id });
+  await act(seller, business.id, { action: 'stage', opportunity: gone, stage: 'Lost', reason: 'Price' });
+  await business.query("update opportunities set created_at='2026-01-05T12:00:00Z' where name='Draft'");
+
+  const all = await sales(owner, business.id);
+  expect(all).toMatchObject({
+    money: [
+      {
+        currency: 'GBP',
+        pipeline: 6000,
+        pipelineDeals: 2,
+        pending: 3000,
+        pendingDeals: 1,
+        gross: 10000,
+        refunds: 1000,
+        orders: 1,
+      },
+    ],
+    stages: { Active: 1, 'Awaiting payment': 1, New: 1, Lost: 1 },
+    confirmed: 1,
+    waiting: 0,
+    next: null,
+  });
+  expect(all.rows.map(({ name }) => name)).toEqual(['Gone', 'Unpaid', 'Sold', 'Draft']);
+  const names = async (query: Record<string, string>, user = owner) =>
+    (await sales(user, business.id, query)).rows.map(({ name }) => name).sort();
+  expect(await names({ stage: 'Awaiting payment' })).toEqual(['Unpaid']);
+  expect(await names({ product: pack.id })).toEqual(['Sold', 'Unpaid']);
+  expect(await names({ from: '2026-01-05', through: '2026-01-05' })).toEqual(['Draft']);
+  expect(await names({ owner: owner.id })).toEqual(['Sold', 'Unpaid']);
+  expect(await names({ owner: seller.id })).toEqual(['Draft', 'Gone']);
+  expect((await sales(owner, business.id, { owner: seller.id })).money).toMatchObject([
+    { pipeline: 3000, orders: 0 },
+  ]);
+  expect(await names({ view: 'board' })).toEqual(['Draft', 'Gone', 'Sold', 'Unpaid']);
+
+  const seen = await sales(books, business.id);
+  expect(seen.money).toEqual(all.money);
+  expect(seen.rows.every(({ customer }) => customer === null)).toBe(true);
+  expect(all.rows.every(({ customer }) => customer === 'Sam Example')).toBe(true);
+  await expect(sales(await person('Sums outsider'), business.id)).rejects.toMatchObject({ status: 403 });
+});
+
+test('2.10 · finance staff find deals by name and never by who the customer is', async () => {
+  const [owner, finance] = await Promise.all(['Search owner', 'Search finance'].map(person));
+  const business = await shop(owner, 'Search', 'retail');
+  await business.join(finance, 'finance');
+  await business.deal('Blue lamp');
+  const names = async (reader: typeof owner, q: string) =>
+    (await sales(reader, business.id, { q })).rows.map(({ name, customer }) => [name, customer]);
+  expect(await names(owner, 'sam')).toEqual([['Blue lamp', 'Sam Example']]);
+  expect(await names(finance, 'sam')).toEqual([]);
+  expect(await names(finance, 'blue')).toEqual([['Blue lamp', null]]);
+  expect(await names(owner, '%')).toEqual([]);
+});

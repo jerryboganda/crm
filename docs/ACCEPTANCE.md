@@ -29,7 +29,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [S1.08/03](BRIEF.md#L143) Test expiry and audit.
 - [ ] **S1.09 No-code onboarding** · implemented / fixture
   - [ ] [S1.09/01](BRIEF.md#L147) A nontechnical owner adds a catalogue, selects a pipeline, connects a test channel, invites staff and sends a test reply without a developer.
-- [ ] **S1.10 Second industry** · partial / fixture
+- [ ] **S1.10 Second industry** · implemented / fixture
   - [ ] [S1.10/01](BRIEF.md#L151) Run an unrelated retailer with no OET account or software.
   - [ ] [S1.10/02](BRIEF.md#L151) Sell an item using the standard catalogue, record payment and show fulfilment without course labels.
 - [ ] **S2.01 Plans and trials** · partial / fixture
@@ -84,7 +84,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **0.07 Board compatibility** · implemented / fixture
   - [ ] [0.07/01](BRIEF.md#L225) Open one customer with two package enquiries and separate deadlines.
   - [ ] [0.07/02](BRIEF.md#L225) Editing either must leave the other intact.
-- [ ] **0.08 Website contract** · partial / pending
+- [ ] **0.08 Website contract** · partial / fixture
   - [ ] [0.08/01](BRIEF.md#L229) Agree sample events for registration, checkout, payment, refund and activation.
   - [ ] [0.08/02](BRIEF.md#L229) Confirm stable order, account and product identifiers.
 - [ ] **0.09 AI and catalogue access** · open / pending
@@ -108,7 +108,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **1.05 Safe simultaneous replies** · implemented / fixture
   - [ ] [1.05/01](BRIEF.md#L260) Show who is replying.
   - [ ] [1.05/02](BRIEF.md#L260) When a phone or staff reply arrives, warn the second sender and retain the unsent draft.
-- [ ] **1.06 Customer history** · partial / fixture
+- [ ] **1.06 Customer history** · implemented / fixture
   - [ ] [1.06/01](BRIEF.md#L264) Show the permitted timeline, account link, profession, country, language, interests, labels and contact details beside the conversation.
 - [ ] **1.07 Find and filter** · implemented / fixture
   - [ ] [1.07/01](BRIEF.md#L268) Search by name, phone or verified email.
@@ -124,10 +124,10 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [1.10/01](BRIEF.md#L280) Show Today, Inbox and Customers.
   - [ ] [1.10/02](BRIEF.md#L280) Open a task directly in the chat.
   - [ ] [1.10/03](BRIEF.md#L280) Return without losing the draft, position or selected customer.
-- [ ] **2.01 Registration matching** · open / pending
+- [ ] **2.01 Registration matching** · implemented / fixture
   - [ ] [2.01/01](BRIEF.md#L287) Link a verified account by secure sign-in or confirmed identifier.
   - [ ] [2.01/02](BRIEF.md#L287) Two people sharing a number must trigger a choice without leaking details.
-- [ ] **2.02 Course and offer lookup** · open / pending
+- [ ] **2.02 Course and offer lookup** · partial / fixture
   - [ ] [2.02/01](BRIEF.md#L291) Fetch current package, eligibility, region, currency, discount, expiry and inclusions from OET.
   - [ ] [2.02/02](BRIEF.md#L291) Stale data blocks automatic quotes.
 - [ ] **2.03 Separate opportunities** · implemented / fixture
@@ -138,20 +138,20 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **2.05 Payment confirmation** · partial / fixture
   - [ ] [2.05/01](BRIEF.md#L303) Accept only a trusted OET payment event.
   - [ ] [2.05/02](BRIEF.md#L303) A screenshot, browser return, duplicate notification or chat message cannot mark a sale paid.
-- [ ] **2.06 Access confirmation** · partial / fixture
+- [ ] **2.06 Access confirmation** · implemented / fixture
   - [ ] [2.06/01](BRIEF.md#L307) Show Paid separately from Active.
   - [ ] [2.06/02](BRIEF.md#L307) Raise an assigned alert if access is delayed.
   - [ ] [2.06/03](BRIEF.md#L307) Confirm when the platform activates the subscription.
-- [ ] **2.07 Refunds and renewals** · partial / fixture
+- [ ] **2.07 Refunds and renewals** · implemented / fixture
   - [ ] [2.07/01](BRIEF.md#L311) Reconcile partial and full refunds, renewals and top-ups.
   - [ ] [2.07/02](BRIEF.md#L311) Preserve original credit and count each distinct settled order once.
-- [ ] **2.08 Manual sales** · open / pending
+- [ ] **2.08 Manual sales** · implemented / fixture
   - [ ] [2.08/01](BRIEF.md#L315) Record a verified offline payment with a unique reference and reviewer.
   - [ ] [2.08/02](BRIEF.md#L315) A matching online record triggers review before double counting.
 - [ ] **2.09 Recovery and sync** · partial / fixture
   - [ ] [2.09/01](BRIEF.md#L319) Replay duplicates and late events in reverse order.
   - [ ] [2.09/02](BRIEF.md#L319) Reconcile daily with OET and surface unmatched records with a repair action.
-- [ ] **2.10 Sales overview** · open / pending
+- [ ] **2.10 Sales overview** · implemented / fixture
   - [ ] [2.10/01](BRIEF.md#L323) Filter opportunities by employee, status, course and date.
   - [ ] [2.10/02](BRIEF.md#L323) Confirm pipeline value, pending payments and confirmed subscriptions against test orders.
 - [ ] **3.01 Follow-up scheduling** · implemented / fixture

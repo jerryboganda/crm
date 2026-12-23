@@ -16,18 +16,10 @@ const reach: Record<string, number> = {
   Lost: 0,
 };
 
-/** The product's motif: one line from enquiry to access, drawn only as far as the evidence goes. */
-export function ThreadLine({ stage, completion }: { stage: string; completion: 'Active' | 'Fulfilled' }) {
-  const t = useText();
-  const reached = reach[stage] ?? 0;
-  const nodes = [
-    t.threadEnquiry,
-    t.threadOffer,
-    t.threadPayment,
-    completion === 'Active' ? t.threadAccess : t.threadDelivery,
-  ];
+/** The stroke alone, for a screen that writes its own words under it. */
+export function ThreadStroke({ reached }: { reached: number }) {
   return (
-    <div className={`threadline ${stage === 'Lost' ? 'is-lost' : ''}`}>
+    <>
       <svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true">
         <path d={wave} className="threadline-base" />
       </svg>
@@ -41,6 +33,23 @@ export function ThreadLine({ stage, completion }: { stage: string; completion: '
       >
         <path d={wave} className="threadline-run" />
       </svg>
+    </>
+  );
+}
+
+/** The product's motif: one line from enquiry to access, drawn only as far as the evidence goes. */
+export function ThreadLine({ stage, completion }: { stage: string; completion: 'Active' | 'Fulfilled' }) {
+  const t = useText();
+  const reached = reach[stage] ?? 0;
+  const nodes = [
+    t.threadEnquiry,
+    t.threadOffer,
+    t.threadPayment,
+    completion === 'Active' ? t.threadAccess : t.threadDelivery,
+  ];
+  return (
+    <div className={`threadline ${stage === 'Lost' ? 'is-lost' : ''}`}>
+      <ThreadStroke reached={reached} />
       <ol>
         {nodes.map((label, index) => {
           const done = stage !== 'Lost' && reached >= index / 3 - 0.01;

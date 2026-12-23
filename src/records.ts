@@ -4,6 +4,8 @@ import { scoped, type Transaction } from './db.ts';
 import type { ChannelKind } from './channels.ts';
 import { ClientError, uuid } from './http.ts';
 import { canSend, replyWindowHours, windowed } from './outbox.ts';
+import { type Account, accountsOf } from './accounts.ts';
+import type { SaleKind } from './orders.ts';
 import { cursor, encodeCursor, searchPatterns } from './inbox.ts';
 
 export type Delivery = 'queued' | 'sending' | 'sent' | 'delivered' | 'read' | 'failed' | 'unsure';
@@ -50,7 +52,7 @@ type Task = {
   note: string;
   status: 'scheduled' | 'done' | 'cancelled';
 };
-type Order = {
+export type Order = {
   ref: string;
   opportunity_id: string;
   status: string;
@@ -61,6 +63,26 @@ type Order = {
   expires_at: string;
   sent_at: string | null;
   settled_at: string | null;
+  kind: SaleKind;
+  parent_ref: string | null;
+  lines: { name: string; quantity: number; unit_amount: number | null }[];
+  delivery_amount: number;
+  deliver_to: string | null;
+  needs_dispatch: boolean;
+  /** The business's own website gives access or ships this order, so nobody marks it done here. */
+  managed: boolean;
+  manual: boolean;
+  opened_at: string | null;
+  access_due_at: string | null;
+  access_until: string | null;
+  access_ended_at: string | null;
+  fulfilled_at: string | null;
+  dispatched_at: string | null;
+  carrier: string | null;
+  tracking: string | null;
+  /** A payment someone recorded by hand that a reviewer has not settled, or has turned down. */
+  recorded: { state: 'waiting' | 'rejected'; reference: string; reason: string | null } | null;
+  late: boolean;
 };
 export type Contact = {
   id: string;
@@ -132,7 +154,17 @@ async function dealsIn(tx: Transaction, conversations: string[], assignment: str
   ).rows;
   const orders = (
     await tx.query<Order>(
-      `select o.ref,q.opportunity_id,o.status,q.name,q.amount,q.currency,o.refunded,q.expires_at,o.sent_at,o.settled_at
+      `select o.ref,q.opportunity_id,o.status,q.name,q.amount,q.currency,o.refunded,q.expires_at,o.sent_at,o.settled_at,
+         q.kind,o.parent_ref,q.delivery_amount,q.deliver_to,o.opened_at,o.access_due_at,o.access_until,o.access_ended_at,
+         o.fulfilled_at,o.dispatched_at,o.carrier,o.tracking,coalesce(o.provider_ref like 'manual:%',false) manual,
+         (select coalesce(bool_or(l.needs_dispatch),false) from quote_lines l where l.quote_id=q.id) needs_dispatch,
+         (select coalesce(json_agg(json_build_object('name',l.name,'quantity',l.quantity,'unit_amount',l.unit_amount)
+           order by l.position),'[]'::json) from quote_lines l where l.quote_id=q.id) lines,
+         q.source_id is not null and exists (select 1 from integrations i where i.kind='commerce' and i.status='active'
+           and i.endpoint is not null) managed,
+         (select json_build_object('state',m.state,'reference',m.reference,'reason',m.reason) from manual_payments m
+           where m.ref=o.ref and m.state<>'approved' order by m.recorded_at desc,m.id limit 1) recorded,
+         exists (select 1 from sales_issues s where s.kind='access' and s.subject=o.ref and s.resolved_at is null) late
        from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
        where q.opportunity_id=any($1::uuid[]) order by q.created_at desc,o.ref`,
       [ids],
@@ -140,6 +172,35 @@ async function dealsIn(tx: Transaction, conversations: string[], assignment: str
   ).rows;
   return { opportunities, tasks, orders };
 }
+
+/** The account number stays on the server. Staff see the masked hint the website gave. */
+const linkedTo = async (tx: Transaction, contact: string): Promise<Account[]> =>
+  (await accountsOf(tx, contact)).map(({ id, hint, method, linked_at }) => ({ id, hint, method, linked_at }));
+
+const sellsOnline = async (tx: Transaction) =>
+  !!(
+    await tx.query(
+      "select 1 from integrations where kind='commerce' and status='active' and endpoint is not null",
+    )
+  ).rows.length;
+
+export type Heard = {
+  id: string;
+  source: string;
+  medium: string | null;
+  campaign: string | null;
+  evidence: 'platform' | 'link' | 'told';
+  at: string;
+};
+/** How this customer arrived, first visit first. */
+const touchesIn = async (tx: Transaction, conversations: string[]) =>
+  (
+    await tx.query<Heard>(
+      `select id,source,medium,coalesce(campaign,campaign_ref) campaign,evidence,occurred_at at from touches
+       where conversation_id=any($1::uuid[]) order by occurred_at,id limit 20`,
+      [conversations],
+    )
+  ).rows;
 
 export function readConversation(actor: string, workspace: string, id: string, before?: string) {
   uuid.parse(workspace);
@@ -198,10 +259,16 @@ export function readConversation(actor: string, workspace: string, id: string, b
         )
       ).rows[0];
       const contact = await contactIn(tx, conversation.contact_id);
+      const accounts = await linkedTo(tx, contact.id);
+      const site = await sellsOnline(tx);
       await auditOnce(tx, workspace, actor, 'contact.viewed', contact.id);
       return {
         conversation,
         contact,
+        accounts,
+        /** Whether accounts can be looked up and linked, which needs the business's own website. */
+        site,
+        heard: await touchesIn(tx, [id]),
         /** The newest message to reach this app, which a reply must have seen. */
         latest: latest?.id ?? null,
         messages: found.slice(0, messagePage).reverse(),
@@ -216,7 +283,20 @@ export type ConversationRecord = Awaited<ReturnType<typeof readConversation>>;
 
 export type HistoryEvent = {
   id: string;
-  kind: 'enquiry' | 'opportunity' | 'quote' | 'checkout' | 'paid' | 'active' | 'lost' | 'reopened';
+  kind:
+    | 'enquiry'
+    | 'opportunity'
+    | 'quote'
+    | 'checkout'
+    | 'paid'
+    | 'renewal'
+    | 'top_up'
+    | 'refund'
+    | 'dispatched'
+    | 'active'
+    | 'ended'
+    | 'lost'
+    | 'reopened';
   at: string;
   conversation: string;
   opportunity: string | null;
@@ -238,7 +318,8 @@ export function readContact(actor: string, workspace: string, id: string) {
       const history = (
         await tx.query<HistoryEvent>(
           `with deal as (select * from opportunities where conversation_id=any($1::uuid[])),
-            sale as (select d.id deal,d.conversation_id,q.*,o.ref,o.sent_at,o.settled_at,o.fulfilled_at from deal d
+            sale as (select d.id deal,d.conversation_id,q.*,o.ref,o.sent_at,o.settled_at,o.fulfilled_at,o.dispatched_at,
+                o.access_ended_at from deal d
               join quotes q on (q.workspace_id,q.opportunity_id)=(d.workspace_id,d.id)
               join orders o on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id))
            select * from (
@@ -246,8 +327,17 @@ export function readContact(actor: string, workspace: string, id: string) {
               null::int amount,null::text currency from conversations where id=any($1::uuid[])
             union all select 'opportunity:'||id,'opportunity',created_at,conversation_id,id,name,null,null from deal
             union all select 'quote:'||id,'quote',created_at,conversation_id,deal,name,amount,currency from sale
-            union all select 'checkout:'||id,'checkout',sent_at,conversation_id,deal,name,amount,currency from sale where sent_at is not null
-            union all select 'paid:'||id,'paid',settled_at,conversation_id,deal,name,amount,currency from sale where settled_at is not null
+              where kind='initial'
+            union all select 'checkout:'||id,'checkout',sent_at,conversation_id,deal,name,amount,currency from sale
+              where sent_at is not null and kind='initial'
+            union all select 'paid:'||id,case when kind='initial' then 'paid' else kind end,settled_at,conversation_id,deal,
+              name,amount,currency from sale where settled_at is not null
+            union all select 'refund:'||s.ref||r.refund_id,'refund',r.refunded_at,s.conversation_id,s.deal,s.name,r.amount,
+              s.currency from sale s join refunds r on (r.workspace_id,r.ref)=(s.workspace_id,s.ref)
+            union all select 'dispatched:'||id,'dispatched',dispatched_at,conversation_id,deal,name,null,null from sale
+              where dispatched_at is not null
+            union all select 'ended:'||id,'ended',access_ended_at,conversation_id,deal,name,null,null from sale
+              where access_ended_at is not null
             union all select 'active:'||id,'active',fulfilled_at,conversation_id,deal,name,null,null from sale where fulfilled_at is not null
             union all select 'lost:'||l.id,'lost',l.lost_at,d.conversation_id,d.id,d.name,null,null
               from opportunity_losses l join deal d on (d.workspace_id,d.id)=(l.workspace_id,l.opportunity_id)
@@ -262,6 +352,9 @@ export function readContact(actor: string, workspace: string, id: string) {
       return {
         contact,
         history,
+        accounts: await linkedTo(tx, id),
+        site: await sellsOnline(tx),
+        heard: await touchesIn(tx, conversations),
         ...(await dealsIn(tx, conversations, member.role === 'agent' ? actor : null)),
       };
     },

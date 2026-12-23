@@ -16,6 +16,9 @@ type SetupAction = z.infer<(typeof setupActions)[number]>;
 
 const demoChannel = 'Demo inbox';
 
+/** Access is given at once, while a parcel takes days. Minutes before someone is told that it is late. */
+export const usualWait = (access: boolean) => (access ? 60 : 2880);
+
 /** Progress is read from the records themselves, so setup resumes wherever it stopped and never claims a step early. */
 export async function readSetup(tx: Transaction, workspace: string) {
   const { rows } = await tx.query<
@@ -56,11 +59,18 @@ export async function actSetup(
   // Two clicks or two tabs must not add two test customers.
   await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 660211))', [workspace]);
   if (action.action === 'pipeline') {
-    await tx.query('update workspaces set pipeline=$2,completion_stage=$3 where id=$1', [
-      workspace,
-      action.pipeline,
-      action.pipeline === 'education' ? 'Active' : 'Fulfilled',
-    ]);
+    // A limit the owner has already changed is theirs to keep.
+    await tx.query(
+      `update workspaces set pipeline=$2,completion_stage=$3,
+         fulfil_minutes=case when fulfil_minutes=$4 then $5 else fulfil_minutes end where id=$1`,
+      [
+        workspace,
+        action.pipeline,
+        action.pipeline === 'education' ? 'Active' : 'Fulfilled',
+        usualWait(action.pipeline !== 'education'),
+        usualWait(action.pipeline === 'education'),
+      ],
+    );
   } else if (action.action === 'skip-setup') {
     await tx.query(
       `update workspaces set setup_skipped=case when $3::boolean then array_append(array_remove(setup_skipped,$2),$2)

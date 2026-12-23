@@ -5,11 +5,14 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { ContactRecord, ContactRow, HistoryEvent } from '../../src/records';
 import type { en } from '../language';
+import { LinkedAccounts } from './accounts';
 import { ContactCard } from './contact';
 import { useList, useRecord } from './data';
 import { Stage } from './deals';
+import { HowTheyFoundUs } from './heard';
 import { SalesOnly } from './inbox';
 import { Page, Person } from './frame';
+import { OrderCard } from './order-card';
 import { fill, useChannelName, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useFormats, useWorkspace } from './session';
@@ -130,7 +133,12 @@ const events: Record<HistoryEvent['kind'], keyof typeof en> = {
   quote: 'eventQuote',
   checkout: 'eventCheckout',
   paid: 'eventPaid',
+  renewal: 'eventRenewal',
+  top_up: 'eventTopUp',
+  refund: 'eventRefund',
+  dispatched: 'eventDispatched',
   active: 'eventActive',
+  ended: 'eventEnded',
   lost: 'eventLost',
   reopened: 'eventReopened',
 };
@@ -219,11 +227,18 @@ export function Customer({ id }: { id: string }) {
                       <Stage stage={deal.stage} />
                     </div>
                     <ThreadLine stage={deal.stage} completion={active.completion_stage} />
+                    {value.orders
+                      .filter((order) => order.opportunity_id === deal.id)
+                      .map((order) => (
+                        <OrderCard key={order.ref} order={order} />
+                      ))}
                   </article>
                 ))}
               </section>
             )}
             <ContactCard contact={value.contact} />
+            {value.site && <LinkedAccounts contact={value.contact} accounts={value.accounts} />}
+            <HowTheyFoundUs heard={value.heard} conversation={value.contact.conversations[0]?.id} />
             <section aria-label={t.conversations}>
               <h3>{t.conversations}</h3>
               <ul className="lines">

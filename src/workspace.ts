@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import {
   audit,
@@ -15,8 +14,8 @@ import {
 import { assertInvitedSeat } from './billing.ts';
 import { followupInstant } from './calendar.mjs';
 import { chatwootPlatform, isProduction, signupOpen, verifiesAccounts } from './config.ts';
+import { checkoutRef } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
-import { homeOf } from './places.ts';
 import { actConversation, conversationActions, noticesFor } from './conversation-actions.ts';
 import { type AwayReply, checkIn, freeUp, presentMinutes } from './routing.ts';
 import { seedExample } from './fixtures.ts';
@@ -26,10 +25,11 @@ import { enqueue } from './jobs.ts';
 import { commerceKey, syncChatwootTeams } from './integrations.ts';
 import { cancelInvitation, invitationsFor, invite, listInvitations, useInvitation } from './invitations.ts';
 import { limit, limitAction } from './limits.ts';
-import { checkoutRef, receiveMerchant, signMerchant } from './merchant.ts';
+import { receiveMerchant, signMerchant } from './merchant.ts';
+import { allowOpen, prepareOffer, quoteAction, requireOpportunity } from './offers.ts';
 import { resetMember } from './recovery.ts';
 import { supportState } from './support.ts';
-import { actSetup, readSetup, setupActions } from './setup.ts';
+import { actSetup, readSetup, setupActions, usualWait } from './setup.ts';
 
 const name = z.string().trim().min(1).max(140);
 const text = z.string().trim().min(1).max(4000);
@@ -94,14 +94,19 @@ export const actions = z.discriminatedUnion('action', [
     sku: name,
     name,
     amount: z.number().int().positive().max(1_000_000_000),
+    needsDispatch: z.boolean().optional(),
+    priceUntil: z.iso.datetime({ offset: true }).nullable().optional(),
+    inclusions: name.array().max(20).optional(),
   }),
+  z.object({ action: z.literal('fulfil-limit'), minutes: z.number().int().min(5).max(43_200) }),
   z.object({
     action: z.literal('stage'),
     opportunity: uuid,
     stage: z.enum(['New', 'Interested', 'Lost']),
     reason: name.optional(),
   }),
-  z.object({ action: z.literal('quote'), opportunity: uuid, product: uuid }),
+  z.object({ action: z.literal('undo-stage'), opportunity: uuid }),
+  quoteAction,
   z.object({
     action: z.literal('followup'),
     opportunity: uuid,
@@ -158,6 +163,12 @@ type Product = {
   amount: number;
   currency: string;
   sku: string;
+  stock: number | null;
+  needs_dispatch: boolean;
+  price_until: string | null;
+  inclusions: string[];
+  /** The business's own website sets this item's name, price and stock. */
+  managed: boolean;
 };
 type Order = {
   ref: string;
@@ -273,7 +284,8 @@ async function snapshotOf(
         : null;
     const products = (
       await directory.query<Product>(
-        'select id,name,sku,amount,currency from products where active order by amount,id',
+        `select id,name,sku,amount,currency,stock,needs_dispatch,price_until,inclusions,source_id is not null managed
+         from products where active order by amount,id`,
       )
     ).rows;
     const orderJoin = `from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
@@ -410,19 +422,6 @@ export async function readWorkspace(...asked: Parameters<typeof snapshotOf>): Pr
   return snapshot;
 }
 
-async function requireOpportunity(tx: Transaction, id: string) {
-  const row = (
-    await tx.query<{ stage: string; assignee: string | null }>(
-      `select p.stage,c.assignee from opportunities p join conversations c
-    on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
-    where p.id=$1 and ${inScope('c')} for update of p`,
-      [id],
-    )
-  ).rows[0];
-  if (!row) throw new ClientError(404, 'missing', { subject: id });
-  return row;
-}
-
 export async function actWorkspace(
   user: {
     id: string;
@@ -457,8 +456,8 @@ export async function actWorkspace(
       }
       // A browser that never saw the answer sends the same request again and gets the same workspace.
       const created = await tx.query(
-        `insert into workspaces (id,name,locale,currency,time_zone,completion_stage,pipeline)
-         values ($1,$2,$3,$4,$5,$6,$7) on conflict (id) do nothing returning id`,
+        `insert into workspaces (id,name,locale,currency,time_zone,completion_stage,pipeline,fulfil_minutes)
+         values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (id) do nothing returning id`,
         [
           id,
           action.name,
@@ -467,6 +466,7 @@ export async function actWorkspace(
           action.timeZone,
           action.template === 'education' ? 'Active' : 'Fulfilled',
           action.template === 'blank' ? null : action.template,
+          usualWait(action.template === 'education'),
         ],
       );
       if (!created.rows.length) {
@@ -514,6 +514,7 @@ export async function actWorkspace(
       'join',
     );
   }
+  if (action.action === 'quote') return prepareOffer(actor, workspace, action);
   if (action.action === 'sandbox-payment') {
     if (isProduction()) throw new ClientError(404, 'missing');
     const event = await scoped(
@@ -523,7 +524,7 @@ export async function actWorkspace(
         const member = await membership(tx, workspace, actor);
         if (!['owner', 'manager'].includes(member.role)) throw new ClientError(403, 'denied');
         const offer = (
-          await tx.query<Product & { sent_at: Date | null }>(
+          await tx.query<{ amount: number; currency: string; sent_at: Date | null }>(
             `select q.amount,q.currency,o.sent_at from orders o join quotes q
         on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id) where o.ref=$1`,
             [action.ref],
@@ -659,17 +660,47 @@ export async function actWorkspace(
           break;
         case 'product':
           if (member.role !== 'owner') throw new ClientError(403, 'denied');
-          await tx.query(
-            `insert into products (workspace_id,id,sku,name,amount,currency) values ($1,$2,$3,$4,$5,$6)
-          on conflict (workspace_id,sku) do update set name=excluded.name,amount=excluded.amount,
-            currency=excluded.currency,updated_at=now()`,
-            [workspace, id, action.sku, action.name, action.amount, member.currency],
-          );
-          break;
+          {
+            // A live item from the business's website changes there. One left over from a removed connection is free.
+            const saved = await tx.query<{ id: string }>(
+              `insert into products (workspace_id,id,sku,name,amount,currency,needs_dispatch,price_until,inclusions)
+               values ($1,$2,$3,$4,$5,$6,coalesce($7::boolean,false),$8,coalesce($9::text[],'{}'))
+               on conflict (workspace_id,sku) do update set name=excluded.name,amount=excluded.amount,active=true,
+                 currency=excluded.currency,updated_at=now(),source_id=null,
+                 needs_dispatch=coalesce($7::boolean,products.needs_dispatch),
+                 inclusions=coalesce($9::text[],products.inclusions),
+                 price_until=case when $10::boolean then excluded.price_until else products.price_until end
+               where products.source_id is null or not products.active returning id`,
+              [
+                workspace,
+                id,
+                action.sku,
+                action.name,
+                action.amount,
+                member.currency,
+                action.needsDispatch ?? null,
+                action.priceUntil ?? null,
+                action.inclusions ?? null,
+                action.priceUntil !== undefined,
+              ],
+            );
+            const [item] = saved.rows;
+            if (!item) throw new ClientError(409, 'managedOnSite');
+            await audit(tx, workspace, actor, 'product', item.id);
+            return { id: item.id };
+          }
+        case 'fulfil-limit':
+          if (member.role !== 'owner') throw new ClientError(403, 'denied');
+          await tx.query('update workspaces set fulfil_minutes=$2 where id=$1', [workspace, action.minutes]);
+          await audit(tx, workspace, actor, 'workspace.fulfil-limit', workspace, {
+            after: { minutes: action.minutes },
+          });
+          return { id: workspace };
         case 'stage': {
           const opportunity = await requireOpportunity(tx, action.opportunity);
           allowOpen(opportunity.stage, action.stage !== 'Lost');
           if (action.stage === 'Lost' && !action.reason) throw new ClientError(400, 'invalid');
+          let closed = '';
           await tx.query('update opportunities set stage=$1,lost_reason=$2 where id=$3', [
             action.stage,
             action.stage === 'Lost' ? action.reason : null,
@@ -681,10 +712,12 @@ export async function actWorkspace(
             values ($1,$2,$3,$4,$5)`,
               [workspace, id, action.opportunity, actor, action.reason],
             );
-            await tx.query(
-              "update tasks set status='cancelled',reason='Opportunity closed' where opportunity_id=$1 and status='scheduled'",
+            const { rows } = await tx.query<{ id: string }>(
+              `update tasks set status='cancelled',reason='Opportunity closed'
+               where opportunity_id=$1 and status='scheduled' returning id`,
               [action.opportunity],
             );
+            closed = rows.map((task) => task.id).join(' ');
           } else if (opportunity.stage === 'Lost') {
             await tx.query(
               `update opportunity_losses set reopened_at=now() where workspace_id=$1 and id=(
@@ -693,36 +726,51 @@ export async function actWorkspace(
               [workspace, action.opportunity],
             );
           }
-          await audit(tx, workspace, actor, `opportunity.${action.stage}`, action.opportunity);
+          await audit(tx, workspace, actor, `opportunity.${action.stage}`, action.opportunity, {
+            before: { stage: opportunity.stage, ...(closed && { tasks: closed }) },
+            after: { stage: action.stage },
+            reason: action.reason,
+          });
           return { id: action.opportunity };
         }
-        case 'quote': {
+        case 'undo-stage': {
           const opportunity = await requireOpportunity(tx, action.opportunity);
-          allowOpen(opportunity.stage);
-          const offer = (
-            await tx.query<Product>('select id,name,amount,currency from products where id=$1 and active', [
-              action.product,
-            ])
-          ).rows[0];
-          if (!offer) throw new ClientError(404, 'missing');
-          await tx.query(
-            `insert into quotes (workspace_id,id,opportunity_id,product_id,name,amount,currency)
-          values ($1,$2,$3,$4,$5,$6,$7)`,
-            [workspace, id, action.opportunity, offer.id, offer.name, offer.amount, offer.currency],
+          const { rows } = await tx.query<{ detail: { before: { stage: string; tasks?: string } } }>(
+            `select detail from (select actor,action,detail,occurred_at from tenant_audit
+               where subject=$1 and action like 'opportunity.%' order by occurred_at desc,id limit 1) last
+             where actor=$2 and occurred_at>now()-interval '10 minutes' and detail->'after'->>'stage'=$3
+               and action<>'opportunity.undone'`,
+            [action.opportunity, actor, opportunity.stage],
           );
-          const ref = randomBytes(16).toString('hex');
-          await tx.query('insert into orders (workspace_id,ref,quote_id) values ($1,$2,$3)', [
-            workspace,
-            ref,
-            id,
-          ]);
-          await audit(tx, workspace, actor, 'quote.checked', id);
-          return {
-            id,
-            ref,
-            offer,
-            url: `${await homeOf(tx)}/?checkout=${ref}`,
-          };
+          const before = rows[0]?.detail.before;
+          if (!before) throw new ClientError(409, 'cannotUndo');
+          await tx.query(
+            `update opportunities set stage=$2,lost_reason=case when $2='Lost' then (select reason from opportunity_losses
+               where opportunity_id=$1 order by lost_at desc,id desc limit 1) end where id=$1`,
+            [action.opportunity, before.stage],
+          );
+          if (opportunity.stage === 'Lost') {
+            // A slip of the hand is not a lost sale, so it leaves the loss report too.
+            await tx.query(
+              `delete from opportunity_losses where id=(select id from opportunity_losses where opportunity_id=$1
+                 order by lost_at desc,id desc limit 1)`,
+              [action.opportunity],
+            );
+            await tx.query(
+              "update tasks set status='scheduled',reason=null where id=any($1::uuid[]) and status='cancelled'",
+              [before.tasks?.split(' ') ?? []],
+            );
+          } else if (before.stage === 'Lost')
+            await tx.query(
+              `update opportunity_losses set reopened_at=null where id=(select id from opportunity_losses
+                 where opportunity_id=$1 order by lost_at desc,id desc limit 1)`,
+              [action.opportunity],
+            );
+          await audit(tx, workspace, actor, 'opportunity.undone', action.opportunity, {
+            before: { stage: opportunity.stage },
+            after: { stage: before.stage },
+          });
+          return { id: action.opportunity };
         }
         case 'followup': {
           const opportunity = await requireOpportunity(tx, action.opportunity);
@@ -794,11 +842,6 @@ export async function actWorkspace(
   );
 }
 
-function allowOpen(stage: string, reopen = false) {
-  if (['Paid', 'Active', 'Fulfilled'].includes(stage) || (stage === 'Lost' && !reopen))
-    throw new ClientError(409, 'closed');
-}
-
 export async function exportSales(actor: string, workspace: string) {
   uuid.parse(workspace);
   await limit('export', actor);
@@ -812,12 +855,15 @@ export async function exportSales(actor: string, workspace: string) {
       const { rows } = await tx.query<
         Pick<Order, 'name' | 'currency' | 'amount' | 'refunded'> & {
           settled_at: Date;
+          kind: string;
+          origin: string;
         }
-      >(`select q.name,q.currency,q.amount,o.refunded,o.settled_at
+      >(`select q.name,q.currency,q.amount,o.refunded,o.settled_at,q.kind,
+        case when o.provider_ref like 'manual:%' then 'manual' else 'online' end origin
       from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
       where o.settled_at is not null order by o.settled_at,o.ref limit 10001`);
       if (rows.length > 10_000) throw new ClientError(413, 'tooLarge');
-      const lines = rows.map(({ name, currency, amount, refunded, settled_at }) => {
+      const lines = rows.map(({ name, currency, amount, refunded, settled_at, kind, origin }) => {
         const item = /^[\s\uFEFF]*[=+@\-＝＋＠－]|^[\t\r\n]/u.test(name) ? `'${name}` : name;
         return [
           `"${item.replaceAll('"', '""')}"`,
@@ -826,10 +872,13 @@ export async function exportSales(actor: string, workspace: string) {
           amount,
           refunded,
           amount - refunded,
+          kind,
+          origin,
         ].join(',');
       });
       await audit(tx, workspace, actor, 'sales.exported', workspace);
-      return ['item,currency,settled_at,amount_minor,refund_minor,net_minor', ...lines].join('\r\n') + '\r\n';
+      const header = 'item,currency,settled_at,amount_minor,refund_minor,net_minor,kind,paid_through';
+      return [header, ...lines].join('\r\n') + '\r\n';
     },
     'sales.export',
   );

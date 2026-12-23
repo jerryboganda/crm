@@ -16,6 +16,8 @@ import { AuthenticatorSettings } from './security';
 import { useFormats, useWorkspace } from './session';
 import { MyLanguages } from './sharing';
 import { ThemeChoice } from './shell';
+import { DelayLimit } from './site-form';
+import { StockList } from './stock-list';
 import Teams from './teams';
 
 const sections: { slug: string; label: keyof typeof en; owner: boolean }[] = [
@@ -276,6 +278,7 @@ export function WorkingHours() {
           </button>
         </div>
       </form>
+      <DelayLimit />
     </Page>
   );
 }
@@ -313,23 +316,9 @@ export function Catalogue() {
   const t = useText();
   const { locale } = usePreferences();
   const { active, snapshot, refresh } = useWorkspace();
-  const { money } = useFormats(active.time_zone);
   return (
     <Page title={t.catalogue}>
-      {snapshot.products.length === 0 ? (
-        <p className="muted">{t.catalogueEmpty}</p>
-      ) : (
-        <ul className="lines">
-          {snapshot.products.map((item) => (
-            <li key={item.id} className="line">
-              <span>
-                {item.name} <bdi className="small muted">{item.sku}</bdi>
-              </span>
-              <bdi>{money(item.amount, item.currency)}</bdi>
-            </li>
-          ))}
-        </ul>
-      )}
+      {snapshot.products.length === 0 ? <p className="muted">{t.catalogueEmpty}</p> : <StockList />}
       {active.role === 'owner' && (
         <>
           <ProductForm />

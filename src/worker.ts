@@ -8,8 +8,10 @@ import { askForHistory, finishHistory } from './history.ts';
 import { sendInvitation } from './invitations.ts';
 import { provisionChatwoot } from './provisioning.ts';
 import { runJobs, type Handler } from './jobs.ts';
+import { checkOrder } from './orders.ts';
 import { checkMessage, retryMessage, sendMessage } from './outbox.ts';
 import type { Runner } from './postgres.ts';
+import { reconcile, scheduleReconcile } from './reconcile.ts';
 import { finishResets } from './recovery.ts';
 import { deliverInboxEscalations, deliverStaffReminders } from './reminders.ts';
 import { acknowledge, drainQueue } from './routing.ts';
@@ -29,6 +31,8 @@ export const handlers: Record<string, Handler> = {
   'channel.remove': removeChannel,
   'history.request': askForHistory,
   'history.finish': finishHistory,
+  'order.check': checkOrder,
+  'sales.reconcile': reconcile,
   'away.reply': (job) => acknowledge(job),
 };
 
@@ -36,6 +40,7 @@ const run: Runner = (workspace, fn) => scoped('', workspace, fn);
 
 const rounds: Record<string, () => Promise<unknown>> = {
   'catch-up': () => scheduleCatchUp(),
+  reconcile: () => scheduleReconcile(),
   jobs: () => runJobs(handlers),
   reminders: () => deliverStaffReminders(run),
   escalations: () => deliverInboxEscalations(run),

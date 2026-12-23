@@ -2,7 +2,7 @@ import type { Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 
 const workspaceFields =
-  'w.id,w.name,w.locale,w.currency,w.time_zone,w.completion_stage,w.sender_name,w.accent,w.logo_id';
+  'w.id,w.name,w.locale,w.currency,w.time_zone,w.completion_stage,w.sender_name,w.accent,w.logo_id,w.fulfil_minutes';
 export const memberFields = `${workspaceFields},m.role`;
 /** Businesses that let this operator in for a limited time. A person who also works there keeps their own role. */
 export const supportedWorkspaces = `select ${workspaceFields},'support' role from support_grants g join workspaces w on w.id=g.workspace_id
@@ -23,6 +23,8 @@ export type Membership = {
   sender_name: string | null;
   accent: string | null;
   logo_id: string | null;
+  /** How long after a payment someone is told that nothing has been given yet. */
+  fulfil_minutes: number;
 };
 
 const ownTeam = (conversation: string) => `${conversation}.team_id in (
@@ -91,18 +93,23 @@ export async function auditOnce(
   if (await fresh()) await audit(tx, workspace, actor, action, subject);
 }
 
+/** What changed and why. Figures and states only: customer details and secrets never go in the log. */
+export type AuditDetail = {
+  before?: Record<string, string | number | boolean | null>;
+  after?: Record<string, string | number | boolean | null>;
+  reason?: string;
+};
+
 export async function audit(
   tx: Transaction,
   workspace: string,
   actor: string,
   action: string,
   subject: string,
+  detail: AuditDetail | null = null,
 ) {
-  await tx.query('insert into tenant_audit (workspace_id,id,actor,action,subject) values ($1,$2,$3,$4,$5)', [
-    workspace,
-    crypto.randomUUID(),
-    actor,
-    action,
-    subject,
-  ]);
+  await tx.query(
+    'insert into tenant_audit (workspace_id,id,actor,action,subject,detail) values ($1,$2,$3,$4,$5,$6)',
+    [workspace, crypto.randomUUID(), actor, action, subject, detail],
+  );
 }

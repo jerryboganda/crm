@@ -13,7 +13,7 @@ export async function notify(
   tx: Transaction,
   workspace: string,
   people: string[],
-  kind: 'mention' | 'assigned' | 'unassigned',
+  kind: 'mention' | 'assigned' | 'unassigned' | 'paid' | 'access',
   conversation: string,
   message: string | null = null,
 ) {
@@ -44,7 +44,7 @@ export async function giveTo(
   if (member && member !== by) await notify(tx, workspace, [member], 'assigned', conversation, note);
 }
 
-const supervisors = async (tx: Transaction, team: string | null) =>
+export const supervisors = async (tx: Transaction, team: string | null) =>
   (
     await tx.query<{ user_id: string }>(
       `select user_id from memberships m where revoked_at is null and (role='owner' or (role='manager'

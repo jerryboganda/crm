@@ -340,8 +340,10 @@ for (const [locale, theme, t] of [
     });
     await draft.fill('Yes. The full price list is attached.');
     await press(send, seen(thread.locator('.message.outgoing').getByText(t.sentState, { exact: true })));
-    const sent = server.messages.findLast(({ message_type }) => message_type === 'outgoing')!;
-    expect(sent).toMatchObject({ content: 'Yes. The full price list is attached.' });
+    // The closed-hours answer can go out after this reply on a slow machine, so the newest message may not be ours.
+    const sent = server.messages.findLast(
+      ({ content }) => content === 'Yes. The full price list is attached.',
+    )!;
     expect(sent.attachments).toHaveLength(1);
     const chat = server.chat(account, chatInbox.id, nadia);
     for (const [status, label] of [

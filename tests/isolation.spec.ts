@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { person, type User, takesTurns } from './people';
+import { sales, sell } from './commerce';
+import { accountAction, actAccount } from '../src/accounts';
 import { listAttachments } from '../src/attachments';
 import { scoped } from '../src/db';
 import { listInbox } from '../src/inbox';
@@ -7,8 +9,11 @@ import { commerceKey } from '../src/integrations';
 import { enqueue, runJobs } from '../src/jobs';
 import { follow, present } from '../src/live';
 import { receiveMerchant, signMerchant } from '../src/merchant';
+import { listOffers } from '../src/offers';
+import { readPayPage } from '../src/pay';
 import { tenantTables } from '../src/postgres';
 import { listContacts, readContact, readConversation } from '../src/records';
+import { readRepairs } from '../src/repair';
 import { overview } from '../src/reporting';
 import { savedReplies } from '../src/saved-replies';
 import { savedViews } from '../src/saved-views';
@@ -63,6 +68,25 @@ async function business(owner: User, template: 'education' | 'retail', mark: str
     lastMessage: messages.find(({ text }) => text === `${mark} message`)!.id,
     request: crypto.randomUUID(),
   });
+  // A second offer, paid by transfer and waiting for somebody to confirm it.
+  const later = await act(owner, id, { action: 'quote', opportunity: open.id, product: products[0].id });
+  const { latest } = await readConversation(owner.id, id, conversation);
+  await act(owner, id, {
+    action: 'reply',
+    conversation,
+    text: `${mark} second ${later.url}`,
+    lastMessage: latest,
+    request: crypto.randomUUID(),
+  });
+  await sell(owner, id, {
+    action: 'record-payment',
+    ref: later.ref,
+    method: 'bank',
+    reference: 'TRANSFER-1',
+    paidAt: new Date().toISOString(),
+    note: `${mark} transfer`,
+  });
+  const [waiting] = (await readRepairs(owner.id, id)).payments;
   const pay = async (key: string, workspace = id, event = 'EVENT-1') => {
     const raw = JSON.stringify({
       id: event,
@@ -86,6 +110,8 @@ async function business(owner: User, template: 'education' | 'retail', mark: str
     deal: deal.id,
     open: open.id,
     ref: quote.ref as string,
+    later: later.ref as string,
+    payment: waiting.id,
     product: products[0],
     pay,
     key,
@@ -125,6 +151,11 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
         report: await overview(reader.id, mine.id, { grain: 'day' }),
         replies: await savedReplies(reader.id, mine.id),
         views: await savedViews(reader.id, mine.id),
+        sales: await sales(reader, mine.id),
+        board: await sales(reader, mine.id, { view: 'board' }),
+        repairs: await readRepairs(reader.id, mine.id),
+        offers: await listOffers(reader.id, mine.id, { conversation: mine.conversation }),
+        'pay page': await readPayPage(mine.ref),
         ...(reader === mine.owner && { export: await exportSales(reader.id, mine.id) }),
       };
       for (const [name, value] of Object.entries(seen)) {
@@ -137,6 +168,8 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
           theirs.deal,
           theirs.open,
           theirs.ref,
+          theirs.later,
+          theirs.payment,
           theirs.product.id,
         ])
           expect(text, `${name} shows ${theirs.mark}`).not.toContain(secret);
@@ -150,6 +183,32 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
       await expect(
         act(reader, mine.id, { action: 'quote', opportunity: mine.open, product: theirs.product.id }),
       ).rejects.toMatchObject(missing);
+      await expect(
+        listOffers(reader.id, mine.id, { conversation: theirs.conversation }),
+      ).rejects.toMatchObject(missing);
+      for (const action of ['find', 'ask'])
+        await expect(
+          actAccount(
+            reader.id,
+            mine.id,
+            accountAction.parse({
+              action,
+              contact: theirs.contact,
+              ...(action === 'find' && { identity: crypto.randomUUID() }),
+            }),
+          ),
+        ).rejects.toMatchObject(missing);
+      for (const action of [
+        { action: 'complete-order', ref: theirs.ref },
+        { action: 'dispatch', ref: theirs.ref },
+        { action: 'record-refund', ref: theirs.ref, amount: 1, reference: 'BACK-1', reason: 'Test' },
+        { action: 'count-stock', product: theirs.product.id, stock: 1 },
+      ])
+        await expect(sell(reader, mine.id, action), action.action).rejects.toMatchObject(missing);
+      // The same answer as for a payment that somebody already decided, so it says nothing about the other business.
+      await expect(
+        sell(reader, mine.id, { action: 'review-payment', payment: theirs.payment, approve: true }),
+      ).rejects.toMatchObject({ code: 'closed' });
       expect((await readWorkspace(reader.id, mine.id, { order: theirs.ref })).active?.id).toBe(mine.id);
     }
     await expect(readWorkspace(mine.owner.id, theirs.id)).rejects.toMatchObject({ status: 403 });

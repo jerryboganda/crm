@@ -6,8 +6,9 @@ import { ClientError } from './http.ts';
 type Change = {
   /** Null after a gap, when anything may have changed. */
   w: string | null;
-  k?: 'message' | 'conversation' | 'presence' | 'notice' | 'access';
-  c?: string;
+  k?: 'message' | 'conversation' | 'presence' | 'notice' | 'access' | 'sale';
+  /** Null when a sale changed, which a reader of the chat may or may not see. */
+  c?: string | null;
   u?: string | null;
 };
 export type LiveUpdate = {
@@ -84,7 +85,7 @@ export async function follow(
     waiting = [];
     if (changes.some(({ w }) => w === null))
       return send({ messages: [], presence: [], lists: true, notices: false });
-    const ids = [...new Set(changes.map(({ c }) => c).filter((id) => id !== undefined))];
+    const ids = [...new Set(changes.map(({ c }) => c).filter((id) => typeof id === 'string'))];
     const open = new Set(
       await scoped(actor, workspace, async (tx) => {
         if (!readsInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
@@ -103,7 +104,9 @@ export async function follow(
       messages,
       presence: of('presence'),
       // Losing a chat has to reach the person who lost it, so a hand-over is announced without saying which chat.
-      lists: messages.length > 0 || changes.some(({ k }) => k === 'conversation' || k === 'notice'),
+      lists:
+        messages.length > 0 ||
+        changes.some(({ k }) => k === 'conversation' || k === 'notice' || k === 'sale'),
       notices: changes.some(({ k }) => k === 'notice'),
     };
     if (listeners.has(listener) && (update.lists || update.presence.length)) send(update);

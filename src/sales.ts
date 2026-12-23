@@ -1,0 +1,198 @@
+import { z } from 'zod';
+import { inScope, membership } from './access.ts';
+import { scoped } from './db.ts';
+import { uuid } from './http.ts';
+import { cursor, encodeCursor, stages } from './inbox.ts';
+import { actPayment, paymentActions } from './payments.ts';
+import { reconcileNow } from './reconcile.ts';
+import { repairAction, resolveIssue } from './repair.ts';
+
+const day = z.iso.date().refine((value) => value >= '2000-01-01' && value <= '9999-12-30');
+const salesFilters = z
+  .object({
+    /** A member, or `none` for deals nobody is credited with or working on. */
+    owner: z.string().min(1).max(100).optional(),
+    stage: z.enum(stages).optional(),
+    product: uuid.optional(),
+    from: day.optional(),
+    through: day.optional(),
+    /** Part of a deal or customer name. */
+    q: z.string().trim().min(1).max(140).optional(),
+    view: z.enum(['list', 'board']).default('list'),
+    cursor: cursor.optional(),
+  })
+  .strict()
+  .refine(({ from, through }) => !from || !through || from <= through);
+
+export const readSalesFilters = (search: URLSearchParams) =>
+  salesFilters.parse(Object.fromEntries([...search].filter(([, value]) => value !== '')));
+
+export type DealRow = {
+  id: string;
+  name: string;
+  stage: (typeof stages)[number];
+  conversation: string;
+  customer: string | null;
+  owner: string | null;
+  at: string;
+  offer: string | null;
+  amount: number | null;
+  currency: string | null;
+  paid: { currency: string; amount: number }[];
+  late: boolean;
+  more: number;
+};
+export type Money = {
+  currency: string;
+  pipeline: number;
+  pipelineDeals: number;
+  pending: number;
+  pendingDeals: number;
+  gross: number;
+  refunds: number;
+  orders: number;
+  initial: number;
+  renewals: number;
+  topUps: number;
+};
+export type SalesOverview = {
+  money: Money[];
+  stages: Partial<Record<(typeof stages)[number], number>>;
+  /** Sales whose access is on, or whose goods have arrived, and that were not fully refunded. */
+  confirmed: number;
+  /** Paid, with nothing given yet. */
+  waiting: number;
+  rows: DealRow[];
+  next: string | null;
+  people: { id: string; name: string }[];
+};
+
+const page = 50;
+const boardColumn = 30;
+
+/** One set of filters decides the deals, and every total is counted from exactly those deals. */
+const chosen = `picked as (
+  select p.*,coalesce(p.sales_owner,c.assignee) person,n.name customer from opportunities p
+    join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
+    join contacts n on (n.workspace_id,n.id)=(c.workspace_id,c.contact_id)
+  where ${inScope('c')}
+    and ($1::text is null or coalesce(p.sales_owner,c.assignee)=$1 or ($1='none' and coalesce(p.sales_owner,c.assignee) is null))
+    and ($2::text is null or p.stage=$2)
+    and ($3::uuid is null or exists (select 1 from quotes q join quote_lines l on (l.workspace_id,l.quote_id)=(q.workspace_id,q.id)
+      where (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id) and l.product_id=$3))
+    and ($4::date is null or p.created_at>=$4::date::timestamp at time zone $6)
+    and ($5::date is null or p.created_at<($5::date+1)::timestamp at time zone $6)
+    and ($7::text is null or strpos(lower(p.name),lower($7))>0 or (not $8::boolean and strpos(lower(n.name),lower($7))>0))
+), sales as (
+  select q.opportunity_id,q.name,q.amount,q.currency,q.kind,q.created_at,q.expires_at,o.ref,o.status,o.refunded,o.sent_at,
+    o.settled_at,o.access_ended_at from quotes q join orders o on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
+  where q.opportunity_id in (select id from picked)
+), offers as (
+  select distinct on (opportunity_id) * from sales where kind='initial' order by opportunity_id,settled_at is null,created_at desc,ref
+)`;
+
+export function readSales(actor: string, workspace: string, filters: z.infer<typeof salesFilters>) {
+  uuid.parse(workspace);
+  return scoped(
+    actor,
+    workspace,
+    async (tx): Promise<SalesOverview> => {
+      const member = await membership(tx, workspace, actor);
+      const values = [
+        filters.owner ?? null,
+        filters.stage ?? null,
+        filters.product ?? null,
+        filters.from ?? null,
+        filters.through ?? null,
+        member.time_zone,
+        filters.q ?? null,
+        // Searching by a name that finance cannot see would tell them it exists.
+        member.role === 'finance',
+      ];
+      const { rows: totals } = await tx.query<
+        Pick<SalesOverview, 'money' | 'stages' | 'confirmed' | 'waiting'>
+      >(
+        `with ${chosen}, live as (
+           select f.*,p.stage from offers f join picked p on p.id=f.opportunity_id
+           where p.stage in ('New','Interested','Offer sent','Awaiting payment')
+         ), sums as (
+           select currency,sum(amount)::float8 pipeline,count(*)::int "pipelineDeals",
+             coalesce(sum(amount) filter(where stage='Awaiting payment' and sent_at is not null and expires_at>now()),0)::float8 pending,
+             count(*) filter(where stage='Awaiting payment' and sent_at is not null and expires_at>now())::int "pendingDeals",
+             0::float8 gross,0::float8 refunds,0 orders,0 initial,0 renewals,0 "topUps" from live group by currency
+           union all
+           select currency,0,0,0,0,sum(amount)::float8,sum(refunded)::float8,count(*)::int,
+             count(*) filter(where kind='initial')::int,count(*) filter(where kind='renewal')::int,
+             count(*) filter(where kind='top_up')::int from sales where settled_at is not null group by currency
+         ) select
+           coalesce((select json_agg(m order by m.currency) from (select currency,sum(pipeline) pipeline,
+             sum("pipelineDeals")::int "pipelineDeals",sum(pending) pending,sum("pendingDeals")::int "pendingDeals",
+             sum(gross) gross,sum(refunds) refunds,sum(orders)::int orders,sum(initial)::int initial,
+             sum(renewals)::int renewals,sum("topUps")::int "topUps" from sums group by currency) m),'[]'::json) money,
+           coalesce((select json_object_agg(stage,total) from (select stage,count(*)::int total from picked group by stage) s),'{}'::json) stages,
+           (select count(*)::int from sales where status='fulfilled' and access_ended_at is null and refunded<amount) confirmed,
+           (select count(*)::int from sales where status='paid' and refunded<amount) waiting`,
+        values,
+      );
+      const board = filters.view === 'board';
+      const { rows } = await tx.query<DealRow>(
+        `with ${chosen}, ranked as (
+           select p.*,row_number() over (partition by p.stage order by p.created_at desc,p.id desc) place,
+             count(*) over (partition by p.stage)::int total from picked p
+         ) select r.id,r.name,r.stage,r.conversation_id conversation,case when not $8::boolean then r.customer end customer,
+           m.name "owner",to_char(r.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,
+           f.name offer,f.amount,f.currency,
+           coalesce((select json_agg(json_build_object('currency',s.currency,'amount',s.net) order by s.currency) from
+             (select currency,sum(amount-refunded)::float8 net from sales where opportunity_id=r.id and settled_at is not null
+              group by currency) s),'[]'::json) paid,
+           exists (select 1 from sales s join sales_issues i on i.kind='access' and i.subject=s.ref and i.resolved_at is null
+             where s.opportunity_id=r.id) late,
+           greatest(r.total-${boardColumn},0) more
+         from ranked r left join offers f on f.opportunity_id=r.id
+           left join memberships m on (m.workspace_id,m.user_id)=(r.workspace_id,r.person)
+         where (not $9::boolean or r.place<=${boardColumn})
+           and ($10::timestamptz is null or (r.created_at,r.id)<($10::timestamptz,$11::uuid))
+         order by r.created_at desc,r.id desc limit case when $9::boolean then null else ${page + 1} end`,
+        [...values, board, filters.cursor?.[0] ?? null, filters.cursor?.[1] ?? null],
+      );
+      const shown = board ? rows : rows.slice(0, page);
+      const last = shown.at(-1);
+      const { rows: people } =
+        member.role === 'agent'
+          ? { rows: [] }
+          : await tx.query<{ id: string; name: string }>(
+              `select user_id id,name from memberships where workspace_id=$1 and role<>'finance'
+                 and (revoked_at is null or exists (select 1 from opportunities p where p.sales_owner=user_id))
+               order by name,user_id`,
+              [workspace],
+            );
+      return {
+        ...totals[0],
+        rows: shown,
+        next: !board && rows.length > page && last ? encodeCursor(last.at, last.id) : null,
+        people,
+      };
+    },
+    'sales.view',
+  );
+}
+
+export const salesAction = z.discriminatedUnion('action', [
+  ...paymentActions,
+  repairAction,
+  z.object({ action: z.literal('reconcile') }).strict(),
+]);
+
+export async function actSales(actor: string, workspace: string, action: z.infer<typeof salesAction>) {
+  uuid.parse(workspace);
+  if (action.action === 'reconcile') return reconcileNow(actor, workspace);
+  return scoped(
+    actor,
+    workspace,
+    (tx) =>
+      action.action === 'resolve'
+        ? resolveIssue(tx, workspace, actor, action)
+        : actPayment(tx, workspace, actor, action),
+    `sales.${action.action}`,
+  );
+}

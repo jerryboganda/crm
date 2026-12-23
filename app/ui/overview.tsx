@@ -1,7 +1,7 @@
 'use client';
 
-import { lossReasons } from './deals';
 import { Page } from './frame';
+import { lossReasons } from './moves';
 import { usePreferences, useText } from './preferences';
 import Reporting from './reporting';
 import { Sales } from './sales';

@@ -368,7 +368,7 @@
         "jobs.spec.ts",
         "storage.spec.ts"
       ],
-      "build": "0.1.0-messaging",
+      "build": "0.1.0-sales",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
@@ -597,19 +597,20 @@
       "component": "Workspace, access, setup",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "sale.spec.ts",
-        "browser.spec.ts"
+        "orders.spec.ts",
+        "sales-screens.spec.ts",
+        "isolation.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-sales",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "The independent retail pilot, stock, quantity, dispatch and merchant approval remain open."
+        "A shop with no website sells, takes payment, dispatches and confirms delivery with no course wording. A real retailer pilot and independent review remain open."
       ],
       "title": "Second industry",
       "approach": "Verify",
@@ -1719,13 +1720,17 @@
       "dependencies": [],
       "owner": null,
       "implementation": "partial",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "verification": "fixture",
+      "tests": [
+        "connector.spec.ts"
+      ],
+      "build": "0.1.0-sales",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
       "blockers": [
-        "The fixture event contract is in ARCHITECTURE.md. The authoritative OET and Fawaterak contracts are pending."
+        "Eight sample events with stable order, account and product identifiers are published in connector-events.json and tested. The education platform has not implemented or agreed to them yet."
       ],
       "title": "Website contract",
       "approach": "Verify",
@@ -1834,9 +1839,10 @@
       "verification": "fixture",
       "tests": [
         "browser.spec.ts",
-        "sale.spec.ts"
+        "sale.spec.ts",
+        "sales-screens.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-sales",
       "evidence": [
         "evidence/VERIFICATION.md",
         "evidence/demo-desktop.png",
@@ -2208,19 +2214,20 @@
       "component": "Inbox and customers",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
         "interface.spec.ts",
-        "records.spec.ts"
+        "records.spec.ts",
+        "sales-screens.spec.ts"
       ],
-      "build": "0.1.0-interface",
+      "build": "0.1.0-sales",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Every field except the merchant account link is shown beside the conversation. Account linking arrives with the sales connectors under 2.01."
+        "Needs independent review with real customer records."
       ],
       "title": "Customer history",
       "approach": "Reuse",
@@ -2541,13 +2548,20 @@
       "component": "Commerce",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "connector.spec.ts",
+        "sales-screens.spec.ts"
+      ],
+      "build": "0.1.0-sales",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Verified email, sign-in with consent, a choice on shared phones and unlinking work against a stand-in website. The education platform's own sign-in page remains open."
+      ],
       "title": "Registration matching",
       "approach": "Build",
       "children": [
@@ -2596,13 +2610,20 @@
       "component": "Commerce",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "connector.spec.ts",
+        "sales-screens.spec.ts"
+      ],
+      "build": "0.1.0-sales",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Price, eligibility, region, discount, expiry and inclusions are read at quote time and nothing is quoted when the website does not answer. The education platform does not serve the contract yet."
+      ],
       "title": "Course and offer lookup",
       "approach": "Build",
       "children": [
@@ -2699,15 +2720,16 @@
       "implementation": "partial",
       "verification": "fixture",
       "tests": [
-        "sale.spec.ts"
+        "connector.spec.ts",
+        "sales-screens.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-sales",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Campaign touches and the authoritative OET checkout API remain open."
+        "The link carries only an opaque reference and the order keeps its campaign, opportunity and seller. The education platform's real checkout remains open."
       ],
       "title": "Tracked checkout",
       "approach": "Build",
@@ -2760,16 +2782,17 @@
       "implementation": "partial",
       "verification": "fixture",
       "tests": [
-        "sale.spec.ts",
-        "browser.spec.ts"
+        "orders.spec.ts",
+        "sales-screens.spec.ts",
+        "sale.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-sales",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Evidence covers the sandbox adapter only. The OET platform must verify authority and production signature."
+        "Only a correctly signed event or a reviewed offline payment marks a sale paid. The education platform does not send signed events yet."
       ],
       "title": "Payment confirmation",
       "approach": "Build",
@@ -2819,18 +2842,19 @@
       "component": "Commerce",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "sale.spec.ts"
+        "orders.spec.ts",
+        "sales-screens.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-sales",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Assigned delayed-activation alert and authoritative platform activation are open."
+        "Paid and active are separate, and late access alerts the seller and then supervisors. Activation from the real platform remains open."
       ],
       "title": "Access confirmation",
       "approach": "Build",
@@ -2897,18 +2921,19 @@
       "component": "Commerce",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "sale.spec.ts"
+        "orders.spec.ts",
+        "sales-screens.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-sales",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Partial refund and deduplication pass. Renewals, top-ups and live reconciliation are open."
+        "Partial and full refunds, renewals and top-ups settle once in any order and keep the first seller. Real refunds and renewals remain open."
       ],
       "title": "Refunds and renewals",
       "approach": "Build",
@@ -2958,13 +2983,20 @@
       "component": "Commerce",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "orders.spec.ts",
+        "sales-screens.spec.ts"
+      ],
+      "build": "0.1.0-sales",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Needs independent review with a real offline payment."
+      ],
       "title": "Manual sales",
       "approach": "Build",
       "children": [
@@ -3016,15 +3048,17 @@
       "implementation": "partial",
       "verification": "fixture",
       "tests": [
-        "sale.spec.ts"
+        "connector.spec.ts",
+        "orders.spec.ts",
+        "sales-screens.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-sales",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "OET polling, repair UI and periodic reconciliation are open."
+        "Replay, reverse order, the daily comparison and the repair queue work against a stand-in website. Comparison with the education platform remains open."
       ],
       "title": "Recovery and sync",
       "approach": "Build",
@@ -3074,13 +3108,20 @@
       "component": "Commerce",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "orders.spec.ts",
+        "sales-screens.spec.ts"
+      ],
+      "build": "0.1.0-sales",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Needs independent review against real test orders."
+      ],
       "title": "Sales overview",
       "approach": "Adapt",
       "children": [

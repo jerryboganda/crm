@@ -1,15 +1,22 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { currencyDigits, minorUnits } from '../../src/money';
+import type { Snapshot } from '../../src/workspace';
+import { instantOf, localOf } from './clock';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 
-export function ProductForm() {
+export type Product = NonNullable<Snapshot['products']>[number];
+
+/** Adds an item, or changes the one it is given. */
+export function ProductForm({ item }: { item?: Product }) {
   const t = useText();
-  const { active, busy, run, write } = useWorkspace();
+  const { active, busy, run, write, post, refresh } = useWorkspace();
   const { count } = useFormats(active.time_zone);
+  const problem = useId();
   const [wrong, setWrong] = useState(false);
+  const [counted, setCounted] = useState(false);
   const digits = currencyDigits(active.currency);
   return (
     <form
@@ -21,22 +28,46 @@ export function ProductForm() {
         const amount = minorUnits(String(fields.get('price')), digits);
         setWrong(!amount);
         if (!amount) return;
+        const until = String(fields.get('priceUntil') ?? '');
+        const inclusions = String(fields.get('inclusions') ?? '')
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean);
+        // A blank on the add form says nothing about an item already saved under that code, so it is left out.
+        const given = <T,>(value: T, blank: boolean) => (item || !blank ? value : undefined);
         void run(async () => {
-          await write({ action: 'product', sku: fields.get('sku'), name: fields.get('name'), amount });
+          const { id } = await write({
+            action: 'product',
+            sku: item?.sku ?? fields.get('sku'),
+            name: fields.get('name'),
+            amount,
+            needsDispatch: given(fields.has('needsDispatch'), !fields.has('needsDispatch')),
+            priceUntil: given(until ? instantOf(until, active.time_zone) : null, !until),
+            inclusions: given(inclusions, !inclusions.length),
+          });
+          if (counted) {
+            const stock = Number(fields.get('stock'));
+            await post('/api/sales', { action: 'count-stock', product: id, stock });
+            await refresh();
+          }
+          if (item) return;
+          setCounted(false);
           form.reset();
         });
       }}
     >
-      <h2>{t.addProduct}</h2>
+      {!item && <h2>{t.addProduct}</h2>}
       <div className="fields">
         <label>
           {t.name}
-          <input required name="name" maxLength={140} />
+          <input required name="name" maxLength={140} defaultValue={item?.name} dir="auto" />
         </label>
-        <label>
-          {t.sku}
-          <input required name="sku" maxLength={140} />
-        </label>
+        {!item && (
+          <label>
+            {t.sku}
+            <input required name="sku" maxLength={140} />
+          </label>
+        )}
         <label>
           {fill(t.price, { currency: active.currency })}
           <input
@@ -44,15 +75,53 @@ export function ProductForm() {
             name="price"
             inputMode="decimal"
             autoComplete="off"
+            defaultValue={item && (item.amount / 10 ** digits).toFixed(digits)}
+            onChange={() => setWrong(false)}
             aria-invalid={wrong}
-            aria-describedby={wrong ? 'price-error' : undefined}
+            aria-describedby={wrong ? problem : undefined}
+          />
+        </label>
+        <label>
+          {t.priceUntil}
+          <input
+            type="datetime-local"
+            name="priceUntil"
+            defaultValue={item?.price_until ? localOf(item.price_until, active.time_zone) : undefined}
           />
         </label>
       </div>
       {wrong && (
-        <p id="price-error" className="notice warning" role="alert">
+        <p id={problem} className="notice warning" role="alert">
           {fill(t.priceInvalid, { digits: count(digits) })}
         </p>
+      )}
+      <label>
+        {t.inclusionsField}
+        <textarea
+          name="inclusions"
+          rows={3}
+          maxLength={2000}
+          dir="auto"
+          defaultValue={item?.inclusions.join('\n')}
+        />
+      </label>
+      <div>
+        <label className="toggle">
+          <input type="checkbox" name="needsDispatch" defaultChecked={item?.needs_dispatch} />
+          {t.needsDispatch}
+        </label>
+        {!item && (
+          <label className="toggle">
+            <input type="checkbox" checked={counted} onChange={(event) => setCounted(event.target.checked)} />
+            {t.countsStock}
+          </label>
+        )}
+      </div>
+      {counted && (
+        <label className="short">
+          {t.stockLeft}
+          <input type="number" name="stock" min={0} max={1_000_000} step={1} required />
+        </label>
       )}
       <div>
         <button disabled={busy} className="primary">

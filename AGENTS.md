@@ -18,7 +18,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## Product rules
 
-This is a multi-tenant sales workspace for many unrelated businesses. OET With Dr Hesham is one client. Anything specific to one client lives in its connector under `src/connectors/`, never in core code, copy, defaults or schema.
+This is a multi-tenant sales workspace for many unrelated businesses. OET With Dr Hesham is one client. Every client website speaks the same contract, `docs/CONNECTOR.md`. Anything specific to one client lives on that client's side of it, never in this code, copy, defaults or schema.
 
 ### Interface, copy and comments
 

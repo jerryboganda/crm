@@ -417,7 +417,7 @@
     font-size: 0.75rem;
   }
   .tab-more {
-    flex: 0 1 25%;
+    flex: 0 1 20%;
   }
   .tab > .tab-count:not(.tab-here) {
     position: absolute;

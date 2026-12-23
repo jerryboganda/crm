@@ -1,8 +1,8 @@
 {
   "acceptanceCount": 80,
   "counts": {
-    "IMPLEMENTED BUT NOT VERIFIED": 24,
-    "PENDING AUTONOMOUS EXECUTION": 47,
+    "IMPLEMENTED BUT NOT VERIFIED": 31,
+    "PENDING AUTONOMOUS EXECUTION": 40,
     "BLOCKED BY ACCESS OR PERMISSION": 6,
     "BLOCKED BY USER DECISION": 2,
     "BLOCKED BY EXTERNAL DEPENDENCY": 1
@@ -267,20 +267,21 @@
       "priority": "Critical",
       "component": "Workspace, access, setup",
       "description": "[ ] S1.10 · Second industry (Verify) — Run an unrelated retailer with no OET account or software. Sell an item using the standard catalogue, record payment and show fulfilment without course labels.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "sale.spec.ts",
-        "browser.spec.ts"
+        "orders.spec.ts",
+        "sales-screens.spec.ts",
+        "isolation.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and workspace administrators",
-      "blocker": "The independent retail pilot, stock, quantity, dispatch and merchant approval remain open.",
-      "next": "The independent retail pilot, stock, quantity, dispatch and merchant approval remain open.",
+      "blocker": "A shop with no website sells, takes payment, dispatches and confirms delivery with no course wording. A real retailer pilot and independent review remain open.",
+      "next": "A shop with no website sells, takes payment, dispatches and confirms delivery with no course wording. A real retailer pilot and independent review remain open.",
       "subcases": [
         "S1.10/01",
         "S1.10/02"
@@ -737,13 +738,17 @@
       "description": "[ ] 0.08 · Website contract (Verify) — Agree sample events for registration, checkout, payment, refund and activation. Confirm stable order, account and product identifiers.",
       "status": "PENDING AUTONOMOUS EXECUTION",
       "implementation": "partial",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "connector.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and provider administrators",
-      "blocker": "The fixture event contract is in ARCHITECTURE.md. The authoritative OET and Fawaterak contracts are pending.",
-      "next": "The fixture event contract is in ARCHITECTURE.md. The authoritative OET and Fawaterak contracts are pending.",
+      "blocker": "Eight sample events with stable order, account and product identifiers are published in connector-events.json and tested. The education platform has not implemented or agreed to them yet.",
+      "next": "Eight sample events with stable order, account and product identifiers are published in connector-events.json and tested. The education platform has not implemented or agreed to them yet.",
       "subcases": [
         "0.08/01",
         "0.08/02"
@@ -787,7 +792,8 @@
       ],
       "evidence": [
         "browser.spec.ts",
-        "sale.spec.ts"
+        "sale.spec.ts",
+        "sales-screens.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and provider administrators",
@@ -943,20 +949,21 @@
       "priority": "High",
       "component": "Inbox and customers",
       "description": "[ ] 1.06 · Customer history (Reuse) — Show the permitted timeline, account link, profession, country, language, interests, labels and contact details beside the conversation.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
         "interface.spec.ts",
-        "records.spec.ts"
+        "records.spec.ts",
+        "sales-screens.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and channel operations",
-      "blocker": "Every field except the merchant account link is shown beside the conversation. Account linking arrives with the sales connectors under 2.01.",
-      "next": "Every field except the merchant account link is shown beside the conversation. Account linking arrives with the sales connectors under 2.01.",
+      "blocker": "Needs independent review with real customer records.",
+      "next": "Needs independent review with real customer records.",
       "subcases": [
         "1.06/01"
       ]
@@ -1080,15 +1087,20 @@
       "priority": "High",
       "component": "Commerce",
       "description": "[ ] 2.01 · Registration matching (Build) — Link a verified account by secure sign-in or confirmed identifier. Two people sharing a number must trigger a choice without leaking details.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "connector.spec.ts",
+        "sales-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and merchant technical owners",
-      "blocker": "",
-      "next": "Exercise the authoritative merchant flow and verify the order ledger and attribution.",
+      "blocker": "Verified email, sign-in with consent, a choice on shared phones and unlinking work against a stand-in website. The education platform's own sign-in page remains open.",
+      "next": "Verified email, sign-in with consent, a choice on shared phones and unlinking work against a stand-in website. The education platform's own sign-in page remains open.",
       "subcases": [
         "2.01/01",
         "2.01/02"
@@ -1102,14 +1114,19 @@
       "component": "Commerce",
       "description": "[ ] 2.02 · Course and offer lookup (Build) — Fetch current package, eligibility, region, currency, discount, expiry and inclusions from OET. Stale data blocks automatic quotes.",
       "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "connector.spec.ts",
+        "sales-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and merchant technical owners",
-      "blocker": "",
-      "next": "Exercise the authoritative merchant flow and verify the order ledger and attribution.",
+      "blocker": "Price, eligibility, region, discount, expiry and inclusions are read at quote time and nothing is quoted when the website does not answer. The education platform does not serve the contract yet.",
+      "next": "Price, eligibility, region, discount, expiry and inclusions are read at quote time and nothing is quoted when the website does not answer. The education platform does not serve the contract yet.",
       "subcases": [
         "2.02/01",
         "2.02/02"
@@ -1154,12 +1171,13 @@
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "sale.spec.ts"
+        "connector.spec.ts",
+        "sales-screens.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and merchant technical owners",
-      "blocker": "Campaign touches and the authoritative OET checkout API remain open.",
-      "next": "Campaign touches and the authoritative OET checkout API remain open.",
+      "blocker": "The link carries only an opaque reference and the order keeps its campaign, opportunity and seller. The education platform's real checkout remains open.",
+      "next": "The link carries only an opaque reference and the order keeps its campaign, opportunity and seller. The education platform's real checkout remains open.",
       "subcases": [
         "2.04/01",
         "2.04/02"
@@ -1179,13 +1197,14 @@
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "sale.spec.ts",
-        "browser.spec.ts"
+        "orders.spec.ts",
+        "sales-screens.spec.ts",
+        "sale.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and merchant technical owners",
-      "blocker": "Evidence covers the sandbox adapter only. The OET platform must verify authority and production signature.",
-      "next": "Evidence covers the sandbox adapter only. The OET platform must verify authority and production signature.",
+      "blocker": "Only a correctly signed event or a reviewed offline payment marks a sale paid. The education platform does not send signed events yet.",
+      "next": "Only a correctly signed event or a reviewed offline payment marks a sale paid. The education platform does not send signed events yet.",
       "subcases": [
         "2.05/01",
         "2.05/02"
@@ -1198,19 +1217,20 @@
       "priority": "High",
       "component": "Commerce",
       "description": "[ ] 2.06 · Access confirmation (Build) — Show Paid separately from Active. Raise an assigned alert if access is delayed. Confirm when the platform activates the subscription.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "sale.spec.ts"
+        "orders.spec.ts",
+        "sales-screens.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and merchant technical owners",
-      "blocker": "Assigned delayed-activation alert and authoritative platform activation are open.",
-      "next": "Assigned delayed-activation alert and authoritative platform activation are open.",
+      "blocker": "Paid and active are separate, and late access alerts the seller and then supervisors. Activation from the real platform remains open.",
+      "next": "Paid and active are separate, and late access alerts the seller and then supervisors. Activation from the real platform remains open.",
       "subcases": [
         "2.06/01",
         "2.06/02",
@@ -1224,19 +1244,20 @@
       "priority": "High",
       "component": "Commerce",
       "description": "[ ] 2.07 · Refunds and renewals (Build) — Reconcile partial and full refunds, renewals and top-ups. Preserve original credit and count each distinct settled order once.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "sale.spec.ts"
+        "orders.spec.ts",
+        "sales-screens.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and merchant technical owners",
-      "blocker": "Partial refund and deduplication pass. Renewals, top-ups and live reconciliation are open.",
-      "next": "Partial refund and deduplication pass. Renewals, top-ups and live reconciliation are open.",
+      "blocker": "Partial and full refunds, renewals and top-ups settle once in any order and keep the first seller. Real refunds and renewals remain open.",
+      "next": "Partial and full refunds, renewals and top-ups settle once in any order and keep the first seller. Real refunds and renewals remain open.",
       "subcases": [
         "2.07/01",
         "2.07/02"
@@ -1249,15 +1270,20 @@
       "priority": "High",
       "component": "Commerce",
       "description": "[ ] 2.08 · Manual sales (Build) — Record a verified offline payment with a unique reference and reviewer. A matching online record triggers review before double counting.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "orders.spec.ts",
+        "sales-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and merchant technical owners",
-      "blocker": "",
-      "next": "Exercise the authoritative merchant flow and verify the order ledger and attribution.",
+      "blocker": "Needs independent review with a real offline payment.",
+      "next": "Needs independent review with a real offline payment.",
       "subcases": [
         "2.08/01",
         "2.08/02"
@@ -1277,12 +1303,14 @@
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "sale.spec.ts"
+        "connector.spec.ts",
+        "orders.spec.ts",
+        "sales-screens.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and merchant technical owners",
-      "blocker": "OET polling, repair UI and periodic reconciliation are open.",
-      "next": "OET polling, repair UI and periodic reconciliation are open.",
+      "blocker": "Replay, reverse order, the daily comparison and the repair queue work against a stand-in website. Comparison with the education platform remains open.",
+      "next": "Replay, reverse order, the daily comparison and the repair queue work against a stand-in website. Comparison with the education platform remains open.",
       "subcases": [
         "2.09/01",
         "2.09/02"
@@ -1295,15 +1323,20 @@
       "priority": "High",
       "component": "Commerce",
       "description": "[ ] 2.10 · Sales overview (Adapt) — Filter opportunities by employee, status, course and date. Confirm pipeline value, pending payments and confirmed subscriptions against test orders.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "orders.spec.ts",
+        "sales-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and merchant technical owners",
-      "blocker": "",
-      "next": "Exercise the authoritative merchant flow and verify the order ledger and attribution.",
+      "blocker": "Needs independent review against real test orders.",
+      "next": "Needs independent review against real test orders.",
       "subcases": [
         "2.10/01",
         "2.10/02"

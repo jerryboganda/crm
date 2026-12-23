@@ -5,6 +5,7 @@ import { uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
 import { maximumFile } from './media.ts';
 import { routeConversation } from './routing.ts';
+import { recordTouch, touchFromAddress, touchFromReferral } from './touches.ts';
 
 export type Channel = {
   id: string;
@@ -167,7 +168,7 @@ export async function applyMessage(
   tx: Transaction,
   workspace: string,
   channel: Channel,
-  chat: { id: number; contact: WireContact | null },
+  chat: { id: number; contact: WireContact | null; page?: unknown },
   message: WireMessage,
 ) {
   if (message.message_type === 'activity') return;
@@ -203,6 +204,12 @@ export async function applyMessage(
     [conversation, message.id, source, reported ?? 'sent', failure, imported],
   );
   if (known.rows.length) return;
+
+  const touch = incoming
+    ? (touchFromReferral(message.content_attributes?.referral) ??
+      touchFromAddress(typeof chat.page === 'string' ? chat.page : null))
+    : null;
+  if (touch) await recordTouch(tx, workspace, conversation, touch, sentAt.toISOString());
 
   const id = crypto.randomUUID();
   const text = wording(message);

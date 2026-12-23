@@ -36,6 +36,13 @@ const good: Notice[] = [
   'passwordUpdated',
   'otherSessionsRevoked',
   'handedOver',
+  'moved',
+  'undone',
+  'comparing',
+  'paymentSentToReview',
+  'accountLinked',
+  'stockSaved',
+  'siteStarts',
 ];
 export const inboxPlace = 'crm:inbox';
 
@@ -47,7 +54,9 @@ type Session = {
   busy: boolean;
   notice?: Notice;
   bad: boolean;
-  notify: (notice?: Notice) => void;
+  /** `undo` adds a button to the message that takes the change back. */
+  notify: (notice?: Notice, undo?: () => void) => void;
+  undo?: () => void;
   refresh: (workspace?: string) => Promise<Snapshot | undefined>;
   forget: () => void;
   run: (work: () => Promise<void>) => Promise<boolean>;
@@ -129,7 +138,11 @@ export function SessionProvider({
   const [snapshot, setSnapshot] = useState<Snapshot | null>();
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<Notice>();
+  const [{ notice, undo }, setMessage] = useState<{ notice?: Notice; undo?: () => void }>({});
+  const setNotice = useCallback(
+    (notice?: Notice, undo?: () => void) => setMessage(notice ? { notice, undo } : {}),
+    [],
+  );
   const [mfa, setMfa] = useState<MfaStep>();
   const [question, setQuestion] = useState<Question>();
   const [cache] = useState(() => new Map<string, unknown>());
@@ -261,6 +274,7 @@ export function SessionProvider({
     notice,
     bad: !!notice && !good.includes(notice),
     notify: setNotice,
+    undo,
     refresh,
     forget,
     run,

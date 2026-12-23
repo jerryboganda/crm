@@ -1,0 +1,16 @@
+const wall = (at: number, timeZone: string) =>
+  new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short', timeStyle: 'medium' }).format(at);
+const ahead = (at: number, timeZone: string) =>
+  Date.parse(`${wall(at, timeZone).replace(' ', 'T')}Z`) - Math.floor(at / 1000) * 1000;
+
+/** What a date field typed in the business's time zone means, whatever zone this device is set to. */
+export function instantOf(local: string, timeZone: string) {
+  const typed = Date.parse(`${local}Z`);
+  // The first guess can land on the other side of a clock change, so its own offset is read again.
+  const guess = typed - ahead(typed, timeZone);
+  return new Date(typed - ahead(guess, timeZone)).toISOString();
+}
+
+/** The same moment in the form a date field shows. */
+export const localOf = (at: string | number, timeZone: string) =>
+  wall(new Date(at).getTime(), timeZone).replace(' ', 'T').slice(0, 16);

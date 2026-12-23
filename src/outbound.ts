@@ -50,49 +50,64 @@ type Options = {
   maximum: number;
   timeout?: number;
 };
+type Outgoing = { method?: string; headers?: Record<string, string>; body?: string };
+type Answer = { status: number; location?: string; body: Buffer };
 
-/** Downloads from an address that outside data supplied, without letting it reach anything on this network. */
-export async function download(address: string, { trusted, maximum, timeout = 30_000 }: Options) {
-  const signal = AbortSignal.timeout(timeout);
+/** One exchange with an address that outside data supplied, without letting it reach anything on this network. */
+async function exchange(
+  url: URL,
+  { trusted, maximum }: Options,
+  signal: AbortSignal,
+  { method = 'GET', headers, body }: Outgoing = {},
+) {
+  const own = trusted !== undefined && url.origin === trusted;
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (!own && (url.protocol !== 'https:' || url.username || (isIP(host) && !isPublicAddress(host))))
+    throw new Error('The address is not public');
+  return new Promise<Answer>((resolve, reject) => {
+    const open = url.protocol === 'https:' ? https : http;
+    const options = { method, headers, signal, ...(own ? {} : { lookup: publicLookup }) };
+    const call = open(url, options, (response) => {
+      const { statusCode: status = 0 } = response;
+      const { location } = response.headers;
+      if (status >= 300 && status < 400) {
+        response.destroy();
+        return resolve({ status, location, body: Buffer.alloc(0) });
+      }
+      const parts: Buffer[] = [];
+      let size = 0;
+      const over = () => {
+        response.destroy();
+        if (status === 200) reject(new TooLarge('The answer is too large'));
+        else resolve({ status, body: Buffer.alloc(0) });
+      };
+      if (Number(response.headers['content-length']) > maximum) return over();
+      response.on('data', (part: Buffer) => {
+        size += part.byteLength;
+        if (size > maximum) return over();
+        parts.push(part);
+      });
+      response.on('end', () => resolve({ status, body: Buffer.concat(parts, size) }));
+      response.on('error', reject);
+      response.on('aborted', () => reject(new Error('The answer stopped early')));
+    });
+    call.on('error', reject);
+    call.end(body);
+  });
+}
+
+export async function download(address: string, options: Options) {
+  const signal = AbortSignal.timeout(options.timeout ?? 30_000);
   let url = new URL(address);
   for (let hop = 0; hop < 5; hop++) {
-    const own = trusted !== undefined && url.origin === trusted;
-    const host = url.hostname.replace(/^\[|\]$/g, '');
-    if (!own && (url.protocol !== 'https:' || url.username || (isIP(host) && !isPublicAddress(host))))
-      throw new Error('The address is not public');
-    const next = await new Promise<Buffer | URL>((resolve, reject) => {
-      const open = url.protocol === 'https:' ? https : http;
-      const call = open(url, { signal, ...(own ? {} : { lookup: publicLookup }) }, (response) => {
-        const { statusCode = 0, headers } = response;
-        if (statusCode >= 300 && statusCode < 400 && headers.location) {
-          response.destroy();
-          return resolve(new URL(headers.location, url));
-        }
-        if (statusCode !== 200) {
-          response.destroy();
-          return reject(new Error(`The file server answered ${statusCode}`));
-        }
-        const parts: Buffer[] = [];
-        let size = 0;
-        const over = () => {
-          response.destroy();
-          reject(new TooLarge('The file is too large'));
-        };
-        if (Number(headers['content-length']) > maximum) return over();
-        response.on('data', (part: Buffer) => {
-          size += part.byteLength;
-          if (size > maximum) return over();
-          parts.push(part);
-        });
-        response.on('end', () => resolve(Buffer.concat(parts, size)));
-        response.on('error', reject);
-        response.on('aborted', () => reject(new Error('The download stopped early')));
-      });
-      call.on('error', reject);
-      call.end();
-    });
-    if (Buffer.isBuffer(next)) return next;
-    url = next;
+    const { status, location, body } = await exchange(url, options, signal);
+    if (status === 200) return body;
+    if (!location || status < 300 || status > 399) throw new Error(`The file server answered ${status}`);
+    url = new URL(location, url);
   }
   throw new Error('Too many redirects');
 }
+
+/** Sends one request and returns whatever came back. A redirect is not followed, because the request is signed. */
+export const call = (address: string, outgoing: Outgoing, options: Options) =>
+  exchange(new URL(address), options, AbortSignal.timeout(options.timeout ?? 10_000), outgoing);

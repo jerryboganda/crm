@@ -1,0 +1,408 @@
+import { z } from 'zod';
+import { accountsOf } from './accounts.ts';
+import { audit, inScope, membership, worksInbox } from './access.ts';
+import { site as ask, type SiteOffer, type SiteQuote } from './connector.ts';
+import { scoped, type Transaction } from './db.ts';
+import { ClientError, uuid } from './http.ts';
+import { limit } from './limits.ts';
+import { newRef } from './orders.ts';
+import { homeOf } from './places.ts';
+import { commerceOf } from './site.ts';
+
+const highest = 1_000_000_000;
+export const quoteAction = z
+  .object({
+    action: z.literal('quote'),
+    opportunity: uuid,
+    /** Shorthand for one of one item. */
+    product: uuid.optional(),
+    items: z
+      .object({ product: uuid, quantity: z.number().int().min(1).max(1000) })
+      .array()
+      .min(1)
+      .max(20)
+      .optional(),
+    account: uuid.optional(),
+    delivery: z.number().int().min(0).max(highest).optional(),
+    deliverTo: z.string().trim().min(1).max(500).optional(),
+  })
+  .refine(({ product, items }) => !product !== !items);
+
+export function allowOpen(stage: string, reopen = false) {
+  if (['Paid', 'Active', 'Fulfilled'].includes(stage) || (stage === 'Lost' && !reopen))
+    throw new ClientError(409, 'closed');
+}
+
+export async function requireOpportunity(tx: Transaction, id: string) {
+  const { rows } = await tx.query<{
+    stage: string;
+    assignee: string | null;
+    conversation_id: string;
+    contact_id: string;
+  }>(
+    `select p.stage,c.assignee,p.conversation_id,c.contact_id from opportunities p join conversations c
+       on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
+     where p.id=$1 and ${inScope('c')} for update of p`,
+    [id],
+  );
+  if (!rows[0]) throw new ClientError(404, 'missing', { subject: id });
+  return rows[0];
+}
+
+export type Offer = {
+  product: string;
+  sku: string;
+  name: string;
+  amount: number;
+  currency: string;
+  regular_amount: number | null;
+  region: string | null;
+  inclusions: string[];
+  stock: number | null;
+  needs_dispatch: boolean;
+  /** Null when it can be offered now. */
+  blocked: string | null;
+  reason: string | null;
+  until: string | null;
+};
+export type OfferList = {
+  /** Where these prices come from, and when they were read there. */
+  from: 'catalogue' | 'site';
+  checked_at: string;
+  accounts: { id: string; hint: string | null }[];
+  account: string | null;
+  offers: Offer[];
+};
+
+/** Keeps a copy of the website's items, so offers can be counted and filtered here. The website keeps the prices. */
+export async function mirrorOffers(
+  tx: Transaction,
+  workspace: string,
+  integration: string,
+  offers: SiteOffer[],
+  complete: boolean,
+) {
+  const rows = offers.map((item) => ({
+    sku: item.id,
+    name: item.name,
+    amount: item.amount,
+    currency: item.currency,
+    needs_dispatch: item.needsDispatch,
+    inclusions: item.inclusions,
+    price_until: item.validUntil ?? null,
+  }));
+  await tx.query(
+    `insert into products (workspace_id,id,sku,name,amount,currency,needs_dispatch,inclusions,price_until,source_id)
+     select $1,gen_random_uuid(),r.sku,r.name,r.amount,r.currency,r.needs_dispatch,r.inclusions,r.price_until,$2
+     from jsonb_to_recordset($3::jsonb) r(sku text,name text,amount int,currency text,needs_dispatch boolean,
+       inclusions text[],price_until timestamptz)
+     on conflict (workspace_id,sku) do update set name=excluded.name,amount=excluded.amount,currency=excluded.currency,
+       needs_dispatch=excluded.needs_dispatch,inclusions=excluded.inclusions,price_until=excluded.price_until,
+       source_id=excluded.source_id,stock=null,active=true,updated_at=now()
+     where $4::boolean or products.source_id is distinct from excluded.source_id`,
+    [workspace, integration, JSON.stringify(rows), complete],
+  );
+  // A price list for one account may leave out items other customers can buy, so only a full list retires anything.
+  if (complete)
+    await tx.query(
+      `update products set active=false,updated_at=now() where active and source_id=$1 and sku<>all($2::text[])`,
+      [integration, rows.map(({ sku }) => sku)],
+    );
+}
+
+export function listOffers(
+  actor: string,
+  workspace: string,
+  about: { conversation: string; account?: string | null },
+) {
+  uuid.parse(workspace);
+  uuid.parse(about.conversation);
+  return readOffers(actor, workspace, about);
+}
+
+async function readOffers(
+  actor: string,
+  workspace: string,
+  about: { conversation: string; account?: string | null },
+): Promise<OfferList> {
+  const at = new Date().toISOString();
+  const known = await scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      if (!worksInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
+      const { rows } = await tx.query<{ contact_id: string; country: string | null }>(
+        `select c.contact_id,p.country from conversations c join contacts p
+           on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id) where c.id=$1 and ${inScope('c')}`,
+        [about.conversation],
+      );
+      if (!rows[0]) throw new ClientError(404, 'missing', { subject: about.conversation });
+      const commerce = await commerceOf(tx, workspace);
+      if (commerce?.site)
+        return {
+          commerce: { id: commerce.id, site: commerce.site },
+          country: rows[0].country,
+          accounts: await accountsOf(tx, rows[0].contact_id),
+        };
+      const { rows: products } = await tx.query<Offer>(
+        `select id product,sku,name,amount,currency,null::int regular_amount,null::text region,inclusions,stock,
+           needs_dispatch,case when price_until<=now() then 'priceExpired' when stock=0 then 'outOfStock' end blocked,
+           null::text reason,price_until until from products where active and source_id is null order by amount,id`,
+      );
+      return { products };
+    },
+    'offers.view',
+  );
+  if (known.products)
+    return { from: 'catalogue', checked_at: at, accounts: [], account: null, offers: known.products };
+  const { commerce, country, accounts } = known;
+  const chosen = about.account
+    ? accounts.find(({ id }) => id === about.account)
+    : accounts.length === 1
+      ? accounts[0]
+      : undefined;
+  if (about.account && !chosen) throw new ClientError(404, 'missing');
+  await limit('lookup', actor);
+  const offers = await ask.offers(commerce.site, { account: chosen?.external_id, country });
+  const ids = await scoped('', workspace, async (tx) => {
+    await mirrorOffers(tx, workspace, commerce.id, offers, false);
+    const { rows } = await tx.query<{ id: string; sku: string }>(
+      'select id,sku from products where source_id=$1 and sku=any($2::text[])',
+      [commerce.id, offers.map(({ id }) => id)],
+    );
+    return new Map(rows.map(({ id, sku }) => [sku, id]));
+  });
+  return {
+    from: 'site',
+    checked_at: at,
+    accounts: accounts.map(({ id, hint }) => ({ id, hint })),
+    account: chosen?.id ?? null,
+    offers: offers.map((item) => ({
+      product: ids.get(item.id)!,
+      sku: item.id,
+      name: item.name,
+      amount: item.amount,
+      currency: item.currency,
+      regular_amount: item.regularAmount ?? null,
+      region: item.region ?? null,
+      inclusions: item.inclusions,
+      stock: item.stock ?? null,
+      needs_dispatch: item.needsDispatch,
+      blocked: !item.eligible
+        ? 'notEligible'
+        : item.validUntil && Date.parse(item.validUntil) <= Date.now()
+          ? 'priceExpired'
+          : item.stock === 0
+            ? 'outOfStock'
+            : null,
+      reason: item.reason ?? null,
+      until: item.validUntil ?? null,
+    })),
+  };
+}
+
+const titled = (lines: { name: string; quantity: number }[]) =>
+  lines
+    .map(({ name, quantity }) => (quantity > 1 ? `${name} × ${quantity}` : name))
+    .join(', ')
+    .slice(0, 500);
+
+type Line = {
+  product: string | null;
+  sku: string;
+  name: string;
+  unit: number;
+  quantity: number;
+  dispatch: boolean;
+};
+type Priced = {
+  ref: string;
+  lines: Line[];
+  amount: number;
+  currency: string;
+  delivery: number;
+  expires: Date;
+  deliverTo?: string;
+  integration?: string;
+  terms?: SiteQuote;
+};
+
+async function insertQuote(
+  tx: Transaction,
+  workspace: string,
+  actor: string,
+  opportunity: string,
+  conversation: string,
+  offer: Priced,
+) {
+  const id = crypto.randomUUID();
+  const { terms } = offer;
+  const name = titled(offer.lines);
+  await tx.query(
+    `insert into quotes (workspace_id,id,opportunity_id,name,amount,currency,kind,delivery_amount,deliver_to,
+       regular_amount,region,inclusions,source_id,checkout_url,expires_at)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+    [
+      workspace,
+      id,
+      opportunity,
+      name,
+      offer.amount,
+      offer.currency,
+      terms?.kind ?? 'initial',
+      offer.delivery,
+      offer.deliverTo ?? null,
+      terms?.regularAmount ?? null,
+      terms?.region ?? null,
+      terms?.inclusions ?? [],
+      offer.integration ?? null,
+      terms?.checkoutUrl ?? null,
+      offer.expires,
+    ],
+  );
+  for (const [index, line] of offer.lines.entries())
+    await tx.query(
+      `insert into quote_lines (workspace_id,quote_id,position,product_id,sku,name,unit_amount,quantity,needs_dispatch)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [workspace, id, index + 1, line.product, line.sku, line.name, line.unit, line.quantity, line.dispatch],
+    );
+  // The first visit on record is what brought this customer, whoever closes the sale later.
+  await tx.query(
+    `insert into orders (workspace_id,ref,quote_id,touch_id) values ($1,$2,$3,
+       (select id from touches where conversation_id=$4 order by occurred_at,id limit 1))`,
+    [workspace, offer.ref, id, conversation],
+  );
+  await audit(tx, workspace, actor, 'quote.checked', id, {
+    after: { amount: offer.amount, currency: offer.currency },
+  });
+  return {
+    id,
+    ref: offer.ref,
+    offer: { name, amount: offer.amount, currency: offer.currency },
+    url: `${await homeOf(tx)}/pay/${offer.ref}`,
+  };
+}
+
+/** Prices an offer. A business with a website has its site do it, and an answer that never comes gives no offer. */
+export async function prepareOffer(actor: string, workspace: string, action: z.infer<typeof quoteAction>) {
+  uuid.parse(workspace);
+  const items = action.items ?? [{ product: action.product!, quantity: 1 }];
+  if (new Set(items.map(({ product }) => product)).size !== items.length)
+    throw new ClientError(400, 'invalid');
+  const ref = newRef();
+  const first = await scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      if (!worksInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
+      const deal = await requireOpportunity(tx, action.opportunity);
+      allowOpen(deal.stage);
+      const commerce = await commerceOf(tx, workspace);
+      const { rows } = await tx.query<{
+        id: string;
+        sku: string;
+        name: string;
+        amount: number;
+        currency: string;
+        stock: number | null;
+        needs_dispatch: boolean;
+        price_until: Date | null;
+      }>(
+        `select id,sku,name,amount,currency,stock,needs_dispatch,price_until from products
+         where id=any($1::uuid[]) and active and source_id is not distinct from $2 for share`,
+        [items.map(({ product }) => product), commerce?.site ? commerce.id : null],
+      );
+      const chosen = items.map(({ product, quantity }) => {
+        const row = rows.find(({ id }) => id === product);
+        if (!row) throw new ClientError(404, 'missing');
+        return { ...row, quantity };
+      });
+      if (commerce?.site) {
+        const accounts = await accountsOf(tx, deal.contact_id);
+        const account = action.account
+          ? accounts.find(({ id }) => id === action.account)
+          : accounts.length === 1
+            ? accounts[0]
+            : undefined;
+        if ((action.account && !account) || (!account && accounts.length > 1))
+          throw new ClientError(409, 'chooseAccount');
+        return {
+          at: { id: commerce.id, site: commerce.site },
+          account: account?.external_id,
+          items: chosen.map(({ sku, quantity }) => ({ id: sku, quantity })),
+          home: await homeOf(tx),
+        };
+      }
+      const [{ currency }] = chosen;
+      if (chosen.some((row) => row.currency !== currency)) throw new ClientError(409, 'mixedCurrencies');
+      const expired = chosen.some(({ price_until: until }) => until && until.getTime() <= Date.now());
+      if (expired) throw new ClientError(409, 'priceExpired');
+      if (chosen.some(({ stock, quantity }) => stock !== null && stock < quantity))
+        throw new ClientError(409, 'outOfStock');
+      const delivery = action.delivery ?? 0;
+      const amount = chosen.reduce((sum, row) => sum + row.amount * row.quantity, delivery);
+      if (amount > highest) throw new ClientError(400, 'invalid');
+      const ends = [Date.now() + 86_400_000, ...chosen.flatMap(({ price_until: u }) => (u ? [+u] : []))];
+      return {
+        made: await insertQuote(tx, workspace, actor, action.opportunity, deal.conversation_id, {
+          ref,
+          amount,
+          currency,
+          delivery,
+          deliverTo: action.deliverTo,
+          expires: new Date(Math.min(...ends)),
+          lines: chosen.map((row) => ({
+            product: row.id,
+            sku: row.sku,
+            name: row.name,
+            unit: row.amount,
+            quantity: row.quantity,
+            dispatch: row.needs_dispatch,
+          })),
+        }),
+      };
+    },
+    'quote',
+  );
+  if (first.made) return first.made;
+  await limit('lookup', actor);
+  const terms = await ask.quote(first.at.site, {
+    ref,
+    account: first.account,
+    items: first.items,
+    returnUrl: `${first.home}/pay/${ref}`,
+  });
+  if (Date.parse(terms.expiresAt) <= Date.now()) throw new ClientError(409, 'priceExpired');
+  return scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      await membership(tx, workspace, actor);
+      const deal = await requireOpportunity(tx, action.opportunity);
+      allowOpen(deal.stage);
+      const { rows } = await tx.query<{ id: string; sku: string }>(
+        'select id,sku from products where source_id=$1 and sku=any($2::text[])',
+        [first.at.id, terms.items.map(({ id }) => id)],
+      );
+      return insertQuote(tx, workspace, actor, action.opportunity, deal.conversation_id, {
+        ref,
+        amount: terms.amount,
+        currency: terms.currency,
+        delivery: terms.deliveryAmount,
+        deliverTo: action.deliverTo,
+        expires: new Date(terms.expiresAt),
+        integration: first.at.id,
+        terms,
+        lines: terms.items.map((item) => ({
+          product: rows.find(({ sku }) => sku === item.id)?.id ?? null,
+          sku: item.id,
+          name: item.name,
+          unit: item.unitAmount,
+          quantity: item.quantity,
+          dispatch: item.needsDispatch,
+        })),
+      });
+    },
+    'quote',
+  );
+}

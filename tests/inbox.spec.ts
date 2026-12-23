@@ -302,8 +302,12 @@ test('2.10 · receipts in different currencies are never added together', async 
         [workspace, product, currency, currency, amount, currency],
       );
       await tx.query(
-        'insert into quotes (workspace_id,id,opportunity_id,product_id,name,amount,currency) values ($1,$2,$3,$4,$5,$6,$7)',
-        [workspace, quote, opportunity, product, currency, amount, currency],
+        'insert into quotes (workspace_id,id,opportunity_id,name,amount,currency) values ($1,$2,$3,$4,$5,$6)',
+        [workspace, quote, opportunity, currency, amount, currency],
+      );
+      await tx.query(
+        'insert into quote_lines (workspace_id,quote_id,position,product_id,name,unit_amount,quantity) values ($1,$2,1,$3,$4,$5,1)',
+        [workspace, quote, product, currency, amount],
       );
       await tx.query(
         "insert into orders (workspace_id,ref,quote_id,status,settled_at) values ($1,$2,$3,'paid',now())",

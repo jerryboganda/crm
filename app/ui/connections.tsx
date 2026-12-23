@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { Integration, Messaging } from '../../src/integrations';
 import { useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
+import { SiteForm } from './site-form';
 
 type Loaded = { key?: string; connected: Integration[]; messaging: Messaging };
 
@@ -37,7 +38,9 @@ export default function Connections() {
     return () => controller.abort();
   }, [workspace, attempt]);
 
-  const waiting = loaded?.messaging === 'waiting';
+  const waiting =
+    loaded?.messaging === 'waiting' ||
+    (!!commerce?.endpoint && !commerce.synced_at && !commerce.sync_failure);
   useEffect(() => {
     if (!waiting) return;
     const timer = window.setInterval(async () => {
@@ -56,7 +59,7 @@ export default function Connections() {
     return () => window.clearInterval(timer);
   }, [workspace, waiting]);
 
-  async function send(action: object) {
+  async function send(action: object, quiet = false): Promise<string | undefined> {
     setBusy(true);
     setFailed(false);
     try {
@@ -65,10 +68,13 @@ export default function Connections() {
         headers: { 'x-workspace': workspace, 'content-type': 'application/json' },
         body: JSON.stringify(action),
       });
-      if (!response.ok) throw new Error('integrations');
-      setLoaded(await response.json());
-    } catch {
-      setFailed(true);
+      const answer = await response.json();
+      if (!response.ok) throw new Error(answer.error);
+      setLoaded(answer);
+    } catch (error) {
+      // A form with its own message next to the field does not need a second one at the top.
+      if (!quiet) setFailed(true);
+      return (error as Error).message || 'unavailable';
     } finally {
       setBusy(false);
     }
@@ -154,6 +160,16 @@ export default function Connections() {
           </div>
         </section>
       ))}
+      {loaded && (
+        <section className="section" aria-label={t.siteTitle}>
+          <SiteForm
+            key={`${commerce?.id}:${commerce?.endpoint}`}
+            site={commerce}
+            busy={busy}
+            save={(action) => send(action, true)}
+          />
+        </section>
+      )}
       {loaded && (
         <form
           key={loaded.key}

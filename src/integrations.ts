@@ -5,7 +5,9 @@ import { origin, scoped, type Transaction } from './db.ts';
 import { recordChannel } from './channels.ts';
 import type { Inbox } from './chatwoot.ts';
 import { chatwootPlatform } from './config.ts';
+import { paymentLink, siteAddress } from './connector.ts';
 import { ClientError, uuid } from './http.ts';
+import { settleIssues } from './issues.ts';
 import { enqueue, PermanentFailure } from './jobs.ts';
 import { open, seal } from './vault.ts';
 
@@ -24,6 +26,15 @@ export const integrationAction = z.discriminatedUnion('action', [
     .strict(),
   z.object({ action: z.literal('provision-chatwoot') }).strict(),
   z.object({ action: z.literal('new-commerce-key'), stopOldKey: z.boolean() }).strict(),
+  z
+    .object({
+      action: z.literal('commerce-site'),
+      /** The website this app may ask for prices and orders. */
+      endpoint: siteAddress.nullable(),
+      /** For a business with a payment page but no such website. */
+      paymentLink: paymentLink.nullable(),
+    })
+    .strict(),
   z.object({ action: z.literal('disconnect'), id: uuid }).strict(),
 ]);
 
@@ -32,10 +43,14 @@ const context = (workspace: string, integration: string, credential: string) =>
 
 async function activeIntegration(tx: Transaction, kind: Kind) {
   return (
-    await tx.query<{ id: string; external_id: string | null }>(
-      "select id,external_id from integrations where kind=$1 and status='active'",
-      [kind],
-    )
+    await tx.query<{
+      id: string;
+      external_id: string | null;
+      endpoint: string | null;
+      payment_link: string | null;
+    }>("select id,external_id,endpoint,payment_link from integrations where kind=$1 and status='active'", [
+      kind,
+    ])
   ).rows[0];
 }
 
@@ -164,6 +179,10 @@ export type Integration = {
   key_created_at: string | null;
   old_key_until: string | null;
   channels: number;
+  endpoint: string | null;
+  payment_link: string | null;
+  synced_at: string | null;
+  sync_failure: string | null;
   webhook: string;
 };
 
@@ -180,7 +199,10 @@ export function integrations(actor: string, workspace: string, action?: z.infer<
       if (action?.action === 'connect-chatwoot') {
         if (chatwootPlatform()) throw new ClientError(409, 'alreadyConnected');
         const account = String(action.account);
-        let current = await activeIntegration(tx, 'chatwoot');
+        let current: { id: string; external_id: string | null } | undefined = await activeIntegration(
+          tx,
+          'chatwoot',
+        );
         if (current && current.external_id !== account) throw new ClientError(409, 'alreadyConnected');
         current ??= await createIntegration(tx, workspace, 'chatwoot', account);
         await tx.query(
@@ -217,6 +239,31 @@ export function integrations(actor: string, workspace: string, action?: z.infer<
         key = randomBytes(32).toString('hex');
         await addCredential(tx, workspace, current.id, key);
         await audit(tx, workspace, actor, 'integration.key_created', current.id);
+      } else if (action?.action === 'commerce-site') {
+        const { endpoint, paymentLink: link } = action;
+        const current =
+          (await activeIntegration(tx, 'commerce')) ??
+          (await createIntegration(tx, workspace, 'commerce', null));
+        if (!(await credentialsFor(tx, workspace, 'commerce'))?.secrets.length) {
+          key = randomBytes(32).toString('hex');
+          await addCredential(tx, workspace, current.id, key);
+        }
+        // Another website has its own history, so reading starts from its beginning.
+        await tx.query(
+          `update integrations set endpoint=$2,payment_link=$3,
+             sync_cursor=case when endpoint is not distinct from $2 then sync_cursor end,
+             synced_at=case when endpoint is not distinct from $2 then synced_at end,sync_failure=null where id=$1`,
+          [current.id, endpoint, link],
+        );
+        if (endpoint) await enqueue(tx, workspace, 'sales.reconcile', workspace);
+        else
+          await tx.query('update products set active=false,updated_at=now() where source_id=$1', [
+            current.id,
+          ]);
+        await settleIssues(tx, 'connection', current.id, 'Address changed');
+        await audit(tx, workspace, actor, 'integration.site_saved', current.id, {
+          after: { website: endpoint, paymentPage: link !== null },
+        });
       } else if (action) {
         const { rows } = await tx.query<{ kind: Kind }>(
           "update integrations set status='disconnected' where id=$1 and status='active' returning kind",
@@ -227,6 +274,11 @@ export function integrations(actor: string, workspace: string, action?: z.infer<
           'update integration_credentials set expires_at=now() where integration_id=$1 and (expires_at is null or expires_at>now())',
           [action.id],
         );
+        if (rows[0].kind === 'commerce') {
+          await tx.query('update products set active=false,updated_at=now() where source_id=$1', [action.id]);
+          await tx.query("delete from jobs where kind='sales.reconcile'");
+          await settleIssues(tx, 'connection', action.id, 'Disconnected');
+        }
         if (rows[0].kind === 'chatwoot') {
           await tx.query("delete from jobs where kind in ('chatwoot.provision','inbox.catch-up')");
           // Letting go of the numbers and pages lets their rightful owner connect them elsewhere.
@@ -237,7 +289,7 @@ export function integrations(actor: string, workspace: string, action?: z.infer<
         await audit(tx, workspace, actor, 'integration.disconnected', action.id);
       }
       const { rows } = await tx.query<Omit<Integration, 'webhook'>>(
-        `select i.id,i.kind,i.external_id,i.created_at,
+        `select i.id,i.kind,i.external_id,i.created_at,i.endpoint,i.payment_link,i.synced_at,i.sync_failure,
         (select max(created_at) from integration_credentials c where c.integration_id=i.id and c.purpose='signing' and c.expires_at is null) key_created_at,
         (select max(expires_at) from integration_credentials c where c.integration_id=i.id and c.purpose='signing' and c.expires_at>now()) old_key_until,
         (select count(*)::int from channels c where c.integration_id=i.id and c.archived_at is null) channels

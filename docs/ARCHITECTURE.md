@@ -32,13 +32,13 @@ The browser sends a requested workspace ID. The server checks and locks active m
 
 Chatwoot owns message transport. Each workspace also has a demo inbox that sends nothing. A reply compares the last known message ID with the current conversation before saving. The request ID prevents duplicate inserts for replayed requests. A checked quote snapshots the catalogue price and currency. An opaque checkout reference points to the quote. Recording the first sent checkout freezes the opportunity’s sales owner. Editing a catalogue row leaves existing quotes intact.
 
-The merchant owns the commerce events. The fixture contract requires `x-event-time` (Unix seconds within five minutes) and `x-event-signature` (hex HMAC-SHA256 of `time.raw_body`). The isolated test harness derives its workspace key from the local fixture secret. A real merchant must use its published signature or another documented verification path before mapping events into this contract. Example synthetic body follows.
-
-```json
-{"id":"test-payment-1","ref":"0123456789abcdef0123456789abcdef","occurredAt":"2040-01-01T10:30:00.000Z","event":"payment","orderId":"merchant-order-1","amount":10000,"currency":"GBP"}
-```
+The client's website or payment provider owns the commerce events. Every client uses one signed contract, described in [CONNECTOR.md](CONNECTOR.md) with [sample events](connector-events.json). Each business has its own signing key, stored encrypted, which its owner can replace. No client has code of its own in this app, and a test fails if product code names one.
 
 The receiver persists a scoped event and updates the order in the same transaction. It serializes settlement decisions within each workspace and takes order locks in the same order as replies. It matches the sent quote amount, currency and expiry. An event with the wrong amount or unmapped reference is retained for review. A mismatched signature fails before writes. Payment credits a settled order once and cancels scheduled tasks on its opportunity. Fulfilment is a separate event. Refunds are append-only by merchant refund reference and cannot exceed receipts. Pending refund or fulfilment can apply after a preceding settlement arrives. Checkout events leave settled state intact. Subscription billing remains open.
+
+Calls to a client's website run outside database transactions. An offer reads the price at that moment and stores its lines. When the website does not answer, no offer is made. A phone number alone never links an account: the customer signs in on the website and agrees, or a confirmed email matches exactly one account.
+
+Paid and active are separate states. An order still without access after the owner's limit alerts the seller, then supervisors. Renewals and top-ups are orders of their own under the first one and keep its seller. An offline payment counts after a second person confirms it, unless nobody else can. Once a day the worker reads the website's changes. What it cannot match waits in a review queue with a repair action.
 
 ## Messages
 

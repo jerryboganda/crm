@@ -3,15 +3,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWorkspace } from './session';
 
+/** Its message is the server's error code, which `app/language.ts` can put into words. */
 export class Refused extends Error {
-  constructor(readonly status: number) {
-    super(`Request refused with ${status}`);
+  constructor(
+    readonly status: number,
+    code: unknown,
+  ) {
+    super(typeof code === 'string' ? code : 'unavailable');
   }
 }
 
 export async function load<T>(path: string, workspace: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, { headers: { 'x-workspace': workspace }, cache: 'no-store', signal });
-  if (!response.ok) throw new Refused(response.status);
+  if (!response.ok) throw new Refused(response.status, (await response.json().catch(() => undefined))?.error);
   return response.json();
 }
 
@@ -49,13 +53,13 @@ export function useRecord<T>(path: string) {
 type Page<T> = { rows: T[]; next: string | null };
 
 /** A list that grows on request and keeps its length when it refreshes, so nobody loses their place. */
-export function useList<T>(path: string) {
+export function useList<T, Extra = unknown>(path: string) {
   const { active, version, cache } = useWorkspace();
   const [, show] = useState(0);
   const [failed, setFailed] = useState('');
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const page = cache.get(path) as Page<T> | undefined;
+  const page = cache.get(path) as (Page<T> & Extra) | undefined;
   const latest = useRef(path);
   latest.current = path;
 
@@ -79,7 +83,7 @@ export function useList<T>(path: string) {
       let fresh = await fetchPage(null, controller.signal);
       while (fresh.next && fresh.rows.length < wanted) {
         const more = await fetchPage(fresh.next, controller.signal);
-        fresh = { rows: [...fresh.rows, ...more.rows], next: more.next };
+        fresh = { ...fresh, rows: [...fresh.rows, ...more.rows], next: more.next };
       }
       if (controller.signal.aborted) return;
       setFailed('');
@@ -91,6 +95,8 @@ export function useList<T>(path: string) {
   }, [path, version, attempt, cache, fetchPage, keep]);
 
   return {
+    /** The newest first page whole, with whatever totals the server sent beside the rows. */
+    page,
     rows: page?.rows,
     more: !!page?.next,
     busy,
@@ -103,7 +109,7 @@ export function useList<T>(path: string) {
         const added = await fetchPage(page.next);
         const shown = cache.get(path) as Page<T> | undefined;
         if (latest.current === path && shown?.next === page.next)
-          keep({ rows: [...shown.rows, ...added.rows], next: added.next });
+          keep({ ...shown, rows: [...shown.rows, ...added.rows], next: added.next });
       } catch {
         setFailed(path);
       } finally {

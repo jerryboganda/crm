@@ -44,6 +44,7 @@ export const wireMessage = record.extend({
       external_echo: z.unknown(),
       external_error: z.unknown(),
       is_unsupported: z.unknown(),
+      referral: z.unknown(),
     })
     .partial()
     .nullish()

@@ -36,6 +36,7 @@ export function Shell({ children }: { children: ReactNode }) {
           { href: '/customers', name: 'customers' },
         ] as const)
       : []),
+    { href: '/sales', name: 'sales' },
     ...(leads ? ([{ href: '/overview', name: 'overview' }] as const) : []),
     { href: '/settings', name: 'settings' },
   ];
@@ -186,15 +187,20 @@ export function ThemeChoice() {
 
 function Toast() {
   const t = useText();
-  const { notice, bad, notify } = useWorkspace();
+  const { notice, bad, notify, undo, busy } = useWorkspace();
   useEffect(() => {
     if (!notice || bad) return;
-    const timer = window.setTimeout(() => notify(undefined), 6000);
+    const timer = window.setTimeout(() => notify(undefined), undo ? 20_000 : 6_000);
     return () => window.clearTimeout(timer);
-  }, [notice, bad, notify]);
+  }, [notice, bad, undo, notify]);
   return (
     <div className={`toast ${notice ? 'is-shown' : ''} ${bad ? 'is-bad' : ''}`}>
       <p role="status">{notice ? t[notice] : ''}</p>
+      {undo && (
+        <button className="text" disabled={busy} onClick={undo}>
+          {t.undo}
+        </button>
+      )}
       {notice && (
         <button className="text" aria-label={t.dismiss} onClick={() => notify(undefined)}>
           {t.close}

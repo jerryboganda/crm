@@ -106,7 +106,7 @@ for (const [locale, theme, t] of [
       expect(deal.getByText(t.interested, { exact: true })).toBeVisible(),
     );
     await press(deal.locator('summary').getByText(t.prepareOffer, { exact: true }), () =>
-      expect(deal.getByLabel(t.product)).toBeVisible(),
+      expect(deal.getByRole('combobox', { name: t.product, exact: true })).toBeVisible(),
     );
     await press(deal.getByRole('button', { name: t.quote }), () =>
       expect(deal.getByRole('button', { name: t.attachOffer })).toBeVisible(),
@@ -116,7 +116,7 @@ for (const [locale, theme, t] of [
       expect(page.locator('.attached')).toHaveCount(0),
     );
     await press(deal.getByRole('button', { name: t.copyDraft }), () =>
-      expect(page.getByLabel(t.compose)).toHaveValue(/checkout=/),
+      expect(page.getByLabel(t.compose)).toHaveValue(/\/pay\//),
     );
     await screen('conversation');
     await press(button(t.send), () => expect(page.getByLabel(t.compose)).toHaveValue(''));
@@ -165,7 +165,7 @@ for (const [locale, theme, t] of [
     await press(button(t.addEmail), sees('sam@example.test'));
 
     // Checkout
-    await press(deal.getByRole('button', { name: new RegExp(t.showCheckout) }), () =>
+    await press(deal.getByRole('button', { name: t.showCheckout, exact: true }), () =>
       expect(page.getByRole('dialog')).toBeVisible(),
     );
     await screen('checkout');
@@ -217,7 +217,7 @@ for (const [locale, theme, t] of [
     await field(t.name).fill('Large tote');
     await field(t.sku).fill('TOTE-L');
     await page.locator('input[name="price"]').fill('12.345');
-    await press(button(t.saveProduct), () => expect(page.locator('#price-error')).toBeVisible());
+    await press(button(t.saveProduct), sees(t.priceInvalid.replace('{digits}', '2')));
     await page.locator('input[name="price"]').fill('12.50');
     await press(button(t.saveProduct), sees('Large tote'));
     await press(summary(locale === 'ar' ? 'استيراد كتالوج CSV' : 'Import catalogue CSV'), () =>
@@ -233,7 +233,7 @@ for (const [locale, theme, t] of [
     );
     await screen('settings-catalogue');
     await press(button(locale === 'ar' ? 'استيراد المنتجات' : 'Import products'), () =>
-      expect(page.getByRole('list').getByText('Mug')).toBeVisible(),
+      expect(page.getByRole('list').getByText('Mug', { exact: true })).toBeVisible(),
     );
 
     await press(section.getByRole('link', { name: t.team, exact: true }), heading(t.team));

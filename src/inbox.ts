@@ -93,7 +93,8 @@ function values(member: Membership, actor: string, filters: ViewFilters) {
 }
 
 const quoted = (scope: string) => `exists (select 1 from quotes q join opportunities p
-  on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id) where q.product_id=f.product and ${scope})`;
+  on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
+  join quote_lines l on (l.workspace_id,l.quote_id)=(q.workspace_id,q.id) where l.product_id=f.product and ${scope})`;
 
 function source(queue: Queue) {
   const people = `from conversations c join contacts person on (person.workspace_id,person.id)=(c.workspace_id,c.contact_id)`;

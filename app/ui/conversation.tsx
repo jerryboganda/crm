@@ -5,11 +5,13 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ConversationRecord } from '../../src/records';
+import { LinkedAccounts } from './accounts';
 import { Composer, type Draft, useDraft } from './composer';
 import Consent from './consent';
 import { ContactCard } from './contact';
 import { load, useRecord } from './data';
 import { Deals } from './deals';
+import { HowTheyFoundUs } from './heard';
 import { useQueue } from './inbox';
 import { Person } from './frame';
 import { type Message, MessageContent } from './message';
@@ -237,6 +239,8 @@ function Context({
         }}
       />
       <ContactCard contact={record.contact} />
+      {record.site && <LinkedAccounts contact={record.contact} accounts={record.accounts} />}
+      <HowTheyFoundUs heard={record.heard} conversation={record.conversation.id} />
       {others.length > 0 && (
         <section>
           <h3>{t.otherConversations}</h3>

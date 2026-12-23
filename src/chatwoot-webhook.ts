@@ -16,6 +16,7 @@ const messageEvent = wireMessage.extend({
     id: providerId,
     inbox_id: providerId,
     account: account.optional(),
+    additional_attributes: z.looseObject({ referer: z.unknown() }).partial().nullish().catch(null),
     meta: z
       .looseObject({ sender: wireContact.nullish().catch(null) })
       .nullish()
@@ -129,8 +130,9 @@ export async function receiveChatwoot(workspace: string, request: Request) {
       ],
     );
     if (!persisted.rows.length) return { status: 'duplicate' };
-    const { id, meta } = event.conversation;
-    await applyMessage(tx, workspace, channel, { id, contact: meta?.sender ?? null }, event);
+    const { id, meta, additional_attributes: more } = event.conversation;
+    const chat = { id, contact: meta?.sender ?? null, page: more?.referer };
+    await applyMessage(tx, workspace, channel, chat, event);
     return { status: 'received' };
   });
 }

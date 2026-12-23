@@ -1,0 +1,71 @@
+[
+  {
+    "id": "evt_1001",
+    "event": "registration",
+    "occurredAt": "2026-12-01T09:00:00Z",
+    "account": { "id": "acct_4821", "hint": "Sam E, joined 2026" },
+    "link": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+    "id": "evt_1002",
+    "event": "checkout",
+    "occurredAt": "2026-12-01T09:05:00Z",
+    "ref": "11111111111111111111111111111111",
+    "orderId": "ord_7001",
+    "amount": 10000,
+    "currency": "GBP"
+  },
+  {
+    "id": "evt_1003",
+    "event": "payment",
+    "occurredAt": "2026-12-01T09:07:00Z",
+    "ref": "11111111111111111111111111111111",
+    "orderId": "ord_7001",
+    "amount": 10000,
+    "currency": "GBP",
+    "items": [{ "id": "PACK-3M", "name": "Three month pack", "quantity": 1 }]
+  },
+  {
+    "id": "evt_1004",
+    "event": "activation",
+    "occurredAt": "2026-12-01T09:08:00Z",
+    "ref": "11111111111111111111111111111111",
+    "orderId": "ord_7001",
+    "accessUntil": "2027-03-01T09:08:00Z"
+  },
+  {
+    "id": "evt_1005",
+    "event": "refund",
+    "occurredAt": "2026-12-02T10:00:00Z",
+    "orderId": "ord_7001",
+    "refundId": "ref_301",
+    "amount": 2000,
+    "currency": "GBP"
+  },
+  {
+    "id": "evt_1006",
+    "event": "payment",
+    "occurredAt": "2027-02-28T09:00:00Z",
+    "orderId": "ord_7090",
+    "parentOrderId": "ord_7001",
+    "kind": "renewal",
+    "amount": 9000,
+    "currency": "GBP",
+    "items": [{ "id": "PACK-3M", "name": "Three month pack", "quantity": 1 }],
+    "accessUntil": "2027-06-01T09:08:00Z"
+  },
+  {
+    "id": "evt_1007",
+    "event": "dispatch",
+    "occurredAt": "2026-12-01T15:00:00Z",
+    "orderId": "ord_7002",
+    "carrier": "Example Post",
+    "tracking": "EX123456789"
+  },
+  {
+    "id": "evt_1008",
+    "event": "expiry",
+    "occurredAt": "2027-06-01T09:08:00Z",
+    "orderId": "ord_7090"
+  }
+]

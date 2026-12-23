@@ -10,11 +10,14 @@ const copy = {
   en: {
     title: 'Import catalogue CSV',
     file: 'Choose a CSV file',
-    help: 'Up to 100 products and 24 KB. Use columns for SKU, name and price (for example, 12.99).',
+    help: 'Up to 100 products and 24 KB. Use columns for SKU, name and price (for example, 12.99). A stock column is optional.',
     columns: 'Match columns',
     sku: 'SKU',
     name: 'Name',
     price: 'Price',
+    stock: 'Stock',
+    noStock: 'The file has no stock column',
+    managed: 'Your website controls this product. Change it there.',
     select: 'Choose a column',
     preview: 'Preview',
     commit: 'Import products',
@@ -42,16 +45,19 @@ const copy = {
   ar: {
     title: 'استيراد كتالوج CSV',
     file: 'اختر ملف CSV',
-    help: 'حتى ١٠٠ منتج و٢٤ كيلوبايت. استخدم أعمدة للرمز والاسم والسعر (مثل 12.99).',
+    help: 'حتى 100 منتج و24 كيلوبايت. استخدم أعمدة للرمز والاسم والسعر (مثل 12.99). عمود المخزون اختياري.',
     columns: 'مطابقة الأعمدة',
     sku: 'الرمز',
     name: 'الاسم',
     price: 'السعر',
+    stock: 'المخزون',
+    noStock: 'لا يوجد عمود للمخزون في الملف',
+    managed: 'موقعك هو المسؤول عن هذا المنتج. غيّره من هناك.',
     select: 'اختر عمودًا',
     preview: 'معاينة',
     commit: 'استيراد المنتجات',
     pending: 'جارٍ التنفيذ…',
-    invalidFile: 'اختر ملف CSV بترميز UTF-8 أصغر من ٢٤ كيلوبايت.',
+    invalidFile: 'اختر ملف CSV بترميز UTF-8 أصغر من 24 كيلوبايت.',
     stale: 'تغيّر الكتالوج. عاين الملف مجددًا قبل الاستيراد.',
     failed: 'تعذّر إكمال الاستيراد.',
     ready: 'معاينة تغييرات المنتجات',
@@ -65,7 +71,7 @@ const copy = {
     headers: 'استخدم عناوين أعمدة غير مكررة وغير فارغة.',
     mapping: 'طابق كل حقل منتج بعمود مختلف.',
     empty: 'لا توجد منتجات في الملف.',
-    limit: 'استخدم ١٠٠ صف منتجات أو أقل.',
+    limit: 'استخدم 100 صف منتجات أو أقل.',
     formula: 'أدخل نصًا عاديًا لا يبدأ بصيغة حسابية.',
     value: 'هذا الحقل غير صالح.',
     duplicate: 'رمز المنتج مكرر في هذا الملف.',
@@ -83,7 +89,7 @@ export default function CatalogueImport({
   onImported: () => void | Promise<void>;
 }) {
   const t = copy[locale];
-  const { money } = useFormats('UTC');
+  const { money, count } = useFormats('UTC');
   const [csv, setCsv] = useState('');
   const [columns, setColumns] = useState<string[]>([]);
   const [mapping, setMapping] = useState<CatalogueMapping>(empty);
@@ -91,6 +97,7 @@ export default function CatalogueImport({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const complete = fields.every((field) => mapping[field]);
+  const counts = preview?.status === 'ready' && !!preview.mapping.stock;
 
   async function readFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -191,17 +198,19 @@ export default function CatalogueImport({
         {columns.length > 0 && (
           <fieldset disabled={busy} className="stack">
             <legend>{t.columns}</legend>
-            {fields.map((field) => (
+            {([...fields, 'stock'] as const).map((field) => (
               <label key={field}>
                 {t[field]}
                 <select
-                  value={mapping[field]}
+                  value={mapping[field] ?? ''}
                   onChange={({ currentTarget }) => {
-                    setMapping({ ...mapping, [field]: currentTarget.value });
+                    // Without a stock column the import leaves every count as it is.
+                    const column = currentTarget.value || (field === 'stock' ? undefined : '');
+                    setMapping({ ...mapping, [field]: column });
                     setPreview(undefined);
                   }}
                 >
-                  <option value="">{t.select}</option>
+                  <option value="">{field === 'stock' ? t.noStock : t.select}</option>
                   {columns.map((column) => (
                     <option key={column} value={column}>
                       {column}
@@ -232,7 +241,7 @@ export default function CatalogueImport({
               </caption>
               <thead>
                 <tr>
-                  {[t.sku, t.name, t.price, t.change].map((heading) => (
+                  {[t.sku, t.name, t.price, ...(counts ? [t.stock] : []), t.change].map((heading) => (
                     <th scope="col" key={heading}>
                       {heading}
                     </th>
@@ -251,6 +260,7 @@ export default function CatalogueImport({
                     <td>
                       <bdi>{money(row.amount, preview.currency)}</bdi>
                     </td>
+                    {counts && <td>{row.stock === undefined ? '' : count(row.stock)}</td>}
                     <td>{t[row.change]}</td>
                   </tr>
                 ))}

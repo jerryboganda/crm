@@ -1,11 +1,12 @@
 # Project status
 
-**Build** `0.1.0-messaging` on branch `completion`. The approved completion plan runs in twelve milestones, M0 to M11. M0 to M4 are built and tested on synthetic data. M5, sales and connectors, is next.
+**Build** `0.1.0-sales` on branch `completion`. The approved completion plan runs in twelve milestones, M0 to M11. M0 to M5 are built and tested on synthetic data. M6, the first client website's side of the connector, is next.
 
-**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Twenty-seven cases have implementations and none has final acceptance. The generated [checklist](ACCEPTANCE.md) holds the state of each case. The [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance.
+**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Thirty-four cases have implementations and none has final acceptance. The generated [checklist](ACCEPTANCE.md) holds the state of each case. The [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance.
 
 ## Working locally
 
+- Milestone 5 adds one connector contract for any client website, live prices and eligibility, account linking with consent, checkout links with an opaque reference, paid and active as separate states with a late alert, renewals and top-ups, offline payments confirmed by a second person, a daily comparison with a review queue, stock, dispatch and delivery for shops, a sales overview with a board, and a payment page for the customer. It has run only against a stand-in website. See the [Delivery Gate](../anti-slop/gate-m5-2026-12-23.md) and the [contract](CONNECTOR.md).
 - Milestone 4 connects conversations to the message server: signed intake, replies that are never sent twice by the system, sent, delivered, read and failed states, files and voice notes in both directions, live screens, who is replying, hand-over with a private note and mention, sharing by presence, team, language and load, an out-of-hours answer, a channel list with owners and approvals, and a one-time import of past WhatsApp chats. It has run only against a stand-in message server. See the [Delivery Gate](../anti-slop/gate-m4-2026-12-23.md).
 - Milestone 3 adds a setup guide that can stop and resume, invitations by email, a message account for each business created by the worker, a logo, colour, locale and web address for each client, authenticator replacement and recovery, read-only support access that the owner approves, and a service console with totals only. See the [Delivery Gate](../anti-slop/gate-m3-2026-12-23.md).
 - Milestone 2 replaces the single-page demo with real addresses for Today, Inbox, each conversation, Customers, each customer, Overview and settings. It adds customer records with profession, country, language, interests, labels, phone and email, light and dark themes, a phone sheet for customer details, saved drafts and positions, and motion that answers each action. See the [Delivery Gate](../anti-slop/gate-m2-2026-12-23.md).
@@ -46,13 +47,13 @@ The release command intentionally exits 1 while any mandatory row is unresolved.
 
 ## Next executable work
 
-Milestone 5: a connector interface for any merchant, retail stock and dispatch, account linking with a safe choice on shared phones, dated offers, paid and active as separate states, renewals, manual sales with a reviewer, and daily reconciliation.
+Milestone 6: the education platform serves the connector contract from its own repository, behind a switch that is off, and is tried against its payment provider's test host.
 
 The messaging work needs one run against the deployed Chatwoot and one real channel of each kind. The accounts and approvals for that are listed in [PROVIDERS.md](PROVIDERS.md).
 
 ## Open work and evidence
 
-Open: real channels and coexistence on a live number, a real mail provider, merchant catalogue and checkout, stock, manual order review, renewals, hosted billing, metering, consent checks before automated messages, AI and transcription, marketing attribution, production deployment, backup and recovery exercises, first-time staff sessions and pilot sign-offs. The IDs and original requirement text live in the [checklist](ACCEPTANCE.md).
+Open: real channels and coexistence on a live number, a real mail provider, a real client website and payment provider, hosted billing, metering, consent checks before automated messages, AI and transcription, marketing attribution, production deployment, backup and recovery exercises, first-time staff sessions and pilot sign-offs. The IDs and original requirement text live in the [checklist](ACCEPTANCE.md).
 
 ## Owner decisions
 

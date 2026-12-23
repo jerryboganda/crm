@@ -5,8 +5,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { ConversationRecord } from '../../src/records';
 import type { en } from '../language';
 import { settledStages, stageLabels } from '../stages';
-import { useCheckout } from './checkout';
 import type { Quote } from './composer';
+import { LossForm, lossReasons, useMove } from './moves';
+import { OfferForm } from './offer-form';
+import { OrderCard } from './order-card';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
@@ -18,14 +20,6 @@ const taskStates: Record<string, keyof typeof en> = {
   scheduled: 'scheduled',
   cancelled: 'cancelled',
   done: 'completed',
-};
-export const lossReasons: Record<string, keyof typeof en> = {
-  price: 'lossPrice',
-  timing: 'lossTiming',
-  no_reply: 'lossNoReply',
-  not_eligible: 'lossNotEligible',
-  alternative: 'lossAlternative',
-  other: 'lossOther',
 };
 
 export function Stage({ stage }: { stage: string }) {
@@ -99,18 +93,18 @@ function DealCard({
   onUse: (offer: Quote, link?: string) => void;
 }) {
   const t = useText();
-  const { active, snapshot, busy, run, submit, post, write, refresh, ask } = useWorkspace();
+  const { active, busy, ask } = useWorkspace();
   const { money, date } = useFormats(active.time_zone);
-  const checkout = useCheckout();
   const card = useRef<HTMLElement>(null);
   const [quote, setQuote] = useState<Quote>();
+  const [offering, setOffering] = useState(false);
+  const move = useMove();
   const tasks = record.tasks.filter((task) => task.opportunity_id === deal.id);
   const orders = record.orders.filter((order) => order.opportunity_id === deal.id);
   const next = tasks.find((task) => task.status === 'scheduled');
   const readOnly = useReadOnly();
   const closed = ['Lost', ...settledStages].includes(deal.stage);
   const working = !closed && !readOnly;
-  const move = (stage: string) => void run(() => write({ action: 'stage', opportunity: deal.id, stage }));
 
   useEffect(() => {
     if (focused) card.current?.scrollIntoView({ block: 'nearest' });
@@ -135,7 +129,7 @@ function DealCard({
         </p>
       )}
       {!readOnly && (deal.stage === 'New' || deal.stage === 'Lost') && (
-        <button className="quiet" disabled={busy} onClick={() => move('Interested')}>
+        <button className="quiet" disabled={busy} onClick={() => void move(deal.id, 'Interested')}>
           {deal.stage === 'New' ? t.markInterested : t.reopen}
         </button>
       )}
@@ -154,47 +148,15 @@ function DealCard({
         </m.div>
       )}
       {working && (
-        <details>
+        <details onToggle={(event) => setOffering(event.currentTarget.open)}>
           <summary>{t.prepareOffer}</summary>
-          {snapshot.products.length ? (
-            <form
-              className="stack"
-              onSubmit={(event) =>
-                submit(event, async (fields) => {
-                  setQuote(
-                    await post('/api/workspace', {
-                      action: 'quote',
-                      opportunity: deal.id,
-                      product: fields.get('product'),
-                    }),
-                  );
-                  await refresh();
-                })
-              }
-            >
-              <label>
-                {t.product}
-                <select name="product" required>
-                  {snapshot.products.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} · {money(item.amount, item.currency)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button className="primary" disabled={busy}>
-                {t.quote}
-              </button>
-            </form>
-          ) : (
-            <p className="muted">{t.noProducts}</p>
+          {offering && (
+            <OfferForm opportunity={deal.id} conversation={record.conversation.id} onQuote={setQuote} />
           )}
         </details>
       )}
       {orders.map((order) => (
-        <button className="quiet" key={order.ref} onClick={() => checkout.open(order.ref)}>
-          {t.showCheckout} · {order.name} · {order.settled_at ? t.paidStage : t.awaiting}
-        </button>
+        <OrderCard key={order.ref} order={order} />
       ))}
       {tasks.map((task) => (
         <TaskLine key={task.id} task={task} record={record} />
@@ -208,31 +170,13 @@ function DealCard({
       {working && (
         <details>
           <summary>{t.markLost}</summary>
-          <form
-            className="stack"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const reason = new FormData(event.currentTarget).get('reason');
+          <LossForm
+            onSubmit={(reason) =>
               void ask({ title: t.confirmLoss, confirm: t.markLost }).then((agreed) => {
-                if (agreed)
-                  void run(() => write({ action: 'stage', opportunity: deal.id, stage: 'Lost', reason }));
-              });
-            }}
-          >
-            <label>
-              {t.lossReason}
-              <select name="reason">
-                {Object.entries(lossReasons).map(([key, label]) => (
-                  <option value={key} key={key}>
-                    {t[label]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button className="danger" disabled={busy}>
-              {t.markLost}
-            </button>
-          </form>
+                if (agreed) void move(deal.id, 'Lost', reason);
+              })
+            }
+          />
         </details>
       )}
     </article>

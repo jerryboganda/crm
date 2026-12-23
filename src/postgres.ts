@@ -113,6 +113,13 @@ export const tenantTables = [
   'conversation_presence',
   'history_imports',
   'channel_access',
+  'quote_lines',
+  'touches',
+  'stock_moves',
+  'customer_accounts',
+  'account_requests',
+  'manual_payments',
+  'sales_issues',
 ];
 
 async function verifyLogin(pool: Pool, role: 'crm_runtime' | 'crm_identity') {

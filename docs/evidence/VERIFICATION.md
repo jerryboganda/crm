@@ -1,5 +1,24 @@
 # Local verification
 
+## Milestone 5, 2026-12-23, build `0.1.0-sales`
+
+Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only. Client websites were stand-ins that follow [CONNECTOR.md](../CONNECTOR.md).
+
+| Command | Result |
+| --- | --- |
+| `npm test` | 118 passed, 3 skipped because they need PostgreSQL |
+| `npm run test:postgres` | 121 passed. Migrations ran twice on a fresh database |
+| `npm run test:verified-auth` | 2 passed on the embedded database |
+| `npm run test:production` | Production build compiled, 2 passed |
+| `npm run types`, `npm run format` | Passed |
+
+- `connector.spec.ts`: the published sample events are valid. Offers show the website's current price and eligibility for the chosen account, and nothing is quoted when it does not answer. A shared phone asks for a choice with masked hints. A link code works once. The checkout address carries only an opaque reference. The daily comparison adds what never arrived, once, and names what it cannot match. Private-network addresses are refused. No product code names a client.
+- `orders.spec.ts`: only a signed event or a reviewed offline payment marks a sale paid. Refunds, renewals and top-ups settle once in any order. Late access alerts the seller. An offline payment that matches an online one waits for a decision. A shop sells, counts stock, dispatches and confirms delivery. The overview matches the orders behind it for every filter. Finance staff cannot find deals by customer.
+- `sales-screens.spec.ts`: both kinds of business in English and Arabic, with the board, the review page, the payment page, the phone sheet and a finance user. [Delivery Gate](../../anti-slop/gate-m5-2026-12-23.md)
+- `isolation.spec.ts`: sales, board, offers, repairs, accounts and payment pages of one business never show another's, and no sales action accepts another's order, payment or item.
+
+Not covered: a real client website, a real payment provider, a real refund, a retailer pilot, browsers other than Chromium, and people using screen readers.
+
 ## Milestone 4, 2026-12-23, build `0.1.0-messaging`
 
 Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only. The message server and Meta were stand-ins that follow the pinned Chatwoot source and Meta's public documents.

@@ -6,6 +6,7 @@ import { enqueue } from './jobs.ts';
 import { requireOpenChannel, resolveDelivery } from './outbox.ts';
 import { freeUp, giveTo, notify } from './routing.ts';
 import { refetchFile } from './attachments.ts';
+import { recordTouch, toldSources } from './touches.ts';
 
 const person = z.string().min(1).max(100);
 const text = z.string().trim().max(4000);
@@ -38,6 +39,12 @@ export const conversationActions = [
     step: z.enum(['check', 'arrived', 'resend']),
   }),
   z.object({ action: z.literal('fetch-file'), file: uuid }),
+  z.object({
+    action: z.literal('heard-from'),
+    conversation: uuid,
+    source: z.enum(toldSources),
+    campaign: text.min(1).max(200).optional(),
+  }),
   z.object({ action: z.literal('away'), away: z.boolean() }),
   z.object({
     action: z.literal('languages'),
@@ -107,6 +114,21 @@ async function addNote(
   return id;
 }
 
+/** A price or stock count that moved after the offer was prepared must not reach the customer as if it still held. */
+async function requireCurrent(tx: Transaction, quote: string) {
+  const { rows } = await tx.query<{ changed: boolean; short: boolean }>(
+    `select bool_or(p.amount<>l.unit_amount or p.currency<>q.currency or not p.active) changed,
+       coalesce(bool_or(p.stock<l.quantity),false) short
+     from quotes q join orders o on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
+       join quote_lines l on (l.workspace_id,l.quote_id)=(q.workspace_id,q.id)
+       join products p on (p.workspace_id,p.id)=(l.workspace_id,l.product_id)
+     where q.id=$1 and q.source_id is null and o.sent_at is null`,
+    [quote],
+  );
+  if (rows[0]?.changed) throw new ClientError(409, 'priceChanged');
+  if (rows[0]?.short) throw new ClientError(409, 'outOfStock');
+}
+
 /** Every offer and checkout link in a reply must still be valid at the moment it is sent. */
 async function checkOffers(tx: Transaction, actor: string, reply: Reply) {
   for (const quote of new Set(reply.offers)) {
@@ -121,17 +143,18 @@ async function checkOffers(tx: Transaction, actor: string, reply: Reply) {
     ).rows[0];
     if (!match) throw new ClientError(409, 'invalidQuote');
     if (!reply.text.includes(match.name)) throw new ClientError(409, 'offerMissing');
+    await requireCurrent(tx, quote);
     await tx.query(
       `update opportunities set sales_owner=coalesce(sales_owner,$1),
          stage=case when stage='Awaiting payment' then stage else 'Offer sent' end where id=$2`,
       [actor, match.opportunity_id],
     );
   }
-  const refs = new Set([...reply.text.matchAll(/\?checkout=([0-9a-f]{32})\b/g)].map((match) => match[1]));
+  const refs = new Set([...reply.text.matchAll(/\/pay\/([0-9a-f]{32})\b/g)].map((match) => match[1]));
   for (const ref of refs) {
     const match = (
-      await tx.query<{ opportunity_id: string }>(
-        `select p.id opportunity_id from orders o join quotes q on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
+      await tx.query<{ opportunity_id: string; quote_id: string }>(
+        `select p.id opportunity_id,q.id quote_id from orders o join quotes q on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
            join opportunities p on (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id)
          where o.ref=$1 and p.conversation_id=$2 and o.status='awaiting' and q.expires_at>now()
            and p.stage not in ('Lost','Paid','Active','Fulfilled') for update of p`,
@@ -139,6 +162,7 @@ async function checkOffers(tx: Transaction, actor: string, reply: Reply) {
       )
     ).rows[0];
     if (!match) throw new ClientError(409, 'invalidQuote');
+    await requireCurrent(tx, match.quote_id);
     await tx.query('update orders set sent_at=coalesce(sent_at,now()) where ref=$1', [ref]);
     await tx.query(
       "update opportunities set stage='Awaiting payment',sales_owner=coalesce(sales_owner,$1) where id=$2",
@@ -281,6 +305,18 @@ export async function actConversation(
     case 'fetch-file':
       await refetchFile(tx, workspace, action.file);
       return { id: action.file };
+    case 'heard-from':
+      await requireConversation(tx, action.conversation);
+      await recordTouch(
+        tx,
+        workspace,
+        action.conversation,
+        { source: action.source, campaign: action.campaign, evidence: 'told' },
+        new Date().toISOString(),
+        actor,
+      );
+      await audit(tx, workspace, actor, 'conversation.heard-from', action.conversation);
+      return { id: action.conversation };
     case 'away': {
       await tx.query(
         `update memberships set away_since=case when $3::boolean then coalesce(away_since,now()) end,seen_at=now()
@@ -324,7 +360,7 @@ export async function actConversation(
 
 export type Notice = {
   id: string;
-  kind: 'mention' | 'assigned' | 'unassigned' | 'failed';
+  kind: 'mention' | 'assigned' | 'unassigned' | 'failed' | 'paid' | 'access';
   conversation: string;
   name: string;
   by: string | null;
