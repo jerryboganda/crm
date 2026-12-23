@@ -18,7 +18,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **S1.05 Isolation across records** · implemented / fixture
   - [ ] [S1.05/01](BRIEF.md#L131) Use identical phone numbers, email addresses, offer codes and order references in two workspaces.
   - [ ] [S1.05/02](BRIEF.md#L131) Verify queries, exports and reports stay separate.
-- [ ] **S1.06 Isolation beyond screens** · partial / fixture
+- [ ] **S1.06 Isolation beyond screens** · implemented / fixture
   - [ ] [S1.06/01](BRIEF.md#L135) Verify files, live notifications, search results, queues, cached data, backups and AI retrieval never return a second company’s content.
 - [ ] **S1.07 Channel ownership** · implemented / fixture
   - [ ] [S1.07/01](BRIEF.md#L139) Link separate test numbers and accounts.
@@ -420,7 +420,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.042/02](BRIEF.md#L42) Store money as integer minor units with currency.
   - [ ] [B.042/03](BRIEF.md#L42) Use UTC instants and tenant-local business calendars with time-zone and daylight-saving tests.
   - [ ] [B.042/04](BRIEF.md#L42) Index high-volume tenant queries and paginate timelines.
-- [ ] **B.044 Brief, line 44** · partial / fixture
+- [ ] **B.044 Brief, line 44** · implemented / fixture
   - [ ] [B.044/01](BRIEF.md#L44) Use least privilege, encryption in transit and at rest, credential rotation, private attachments, expiring downloads, upload limits and file checks.
   - [ ] [B.044/02](BRIEF.md#L44) Rate-limit access and usage per workspace.
   - [ ] [B.044/03](BRIEF.md#L44) Log critical actions with actor, reason, object, timestamp and masked before/after values.

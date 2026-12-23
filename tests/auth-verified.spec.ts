@@ -30,7 +30,7 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
     data: { email: 'unapproved@example.invalid', name: 'Outside the fixture', password },
   });
   expect(outsideFixture.status()).toBe(400);
-  await page.goto('/');
+  await page.goto('/today');
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Verified owner');
   await page.getByLabel('Email').fill(email);
@@ -145,7 +145,7 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
         data: { email: agentEmail, name: 'Invited agent', password },
       });
       await staff.request.get((await findMail('verify-email', agentEmail))!.href);
-      await staff.goto('/');
+      await staff.goto('/today');
       await staff.getByLabel('Email').fill(agentEmail);
       await staff.getByLabel('Password').fill(password);
       await staff.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -183,7 +183,7 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
     expect((await second.request.get('/api/workspace')).status()).toBe(401);
     expect((await page.request.get('/api/workspace')).ok()).toBeTruthy();
     const recovery = await second.newPage();
-    await recovery.goto('/');
+    await recovery.goto('/today');
     await recovery.getByRole('button', { name: 'Forgot password?' }).click();
     await recovery.getByLabel('Email').fill(email);
     await recovery.getByRole('button', { name: 'Send reset link' }).click();

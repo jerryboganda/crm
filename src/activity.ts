@@ -1,0 +1,183 @@
+import { z } from 'zod';
+import { auditOnce, membership } from './access.ts';
+import { scoped } from './db.ts';
+import { ClientError } from './http.ts';
+import { cursor, encodeCursor } from './inbox.ts';
+
+/** The first match names an entry. Each name has its own sentence in both languages, under `did_`. */
+const names = [
+  ['access.denied', 'denied', 'access'],
+  ['activity.viewed', 'activity', 'access'],
+  ['contact.viewed', 'contactOpened', 'access'],
+  ['attachment.download_authorized', 'fileOpened', 'access'],
+  ['report.', 'reportOpened', 'access'],
+  ['export.requested', 'exportMade', 'access'],
+  ['export.downloaded', 'exportTaken', 'access'],
+  ['export.discarded', 'exportDropped', 'access'],
+  ['support.opened', 'supportOpened', 'access'],
+  ['support.requested', 'supportAsked', 'access'],
+  ['support.', 'supportChanged', 'access'],
+  ['operator.', 'operator', 'access'],
+  ['invitation.issued', 'invited', 'people'],
+  ['invitation.accepted', 'joined', 'people'],
+  ['invitation.cancelled', 'uninvited', 'people'],
+  ['staff.revoked', 'staffRemoved', 'people'],
+  ['staff.authenticator_reset', 'staffReset', 'people'],
+  ['staff.away', 'staffAway', 'people'],
+  ['staff.back', 'staffBack', 'people'],
+  ['staff.languages', 'staffLanguages', 'people'],
+  ['staff.scope', 'staffScope', 'people'],
+  ['team.', 'staffScope', 'people'],
+  ['contact.erased', 'contactErased', 'customers'],
+  ['contact.', 'contactChanged', 'customers'],
+  ['account.', 'account', 'customers'],
+  ['consent.', 'consent', 'customers'],
+  ['reply', 'reply', 'customers'],
+  ['attachment.', 'fileAdded', 'customers'],
+  ['delivery.', 'delivery', 'customers'],
+  ['conversation.routed', 'routed', 'customers'],
+  ['conversation.assigned', 'assigned', 'customers'],
+  ['conversation.taken', 'assigned', 'customers'],
+  ['conversation.resolved', 'chatClosed', 'customers'],
+  ['conversation.reopened', 'chatOpened', 'customers'],
+  ['conversation.', 'chatChanged', 'customers'],
+  ['transcript.', 'transcript', 'customers'],
+  ['opportunity', 'deal', 'sales'],
+  ['quote', 'offer', 'sales'],
+  ['followup', 'task', 'sales'],
+  ['task.', 'task', 'sales'],
+  ['payment', 'payment', 'sales'],
+  ['refund', 'refund', 'sales'],
+  ['fulfilment', 'order', 'sales'],
+  ['dispatch', 'order', 'sales'],
+  ['expiry', 'order', 'sales'],
+  ['sales.', 'repair', 'sales'],
+  ['stock.', 'stock', 'sales'],
+  ['product', 'product', 'sales'],
+  ['catalogue.', 'catalogue', 'sales'],
+  ['campaign.', 'spend', 'sales'],
+  ['spend.', 'spend', 'sales'],
+  ['rate.', 'rate', 'sales'],
+  ['outreach.planned', 'outreachPlanned', 'automatic'],
+  ['outreach.cancelled', 'outreachCancelled', 'automatic'],
+  ['outreach.send', 'outreachRan', 'automatic'],
+  ['outreach.stop', 'outreachRan', 'automatic'],
+  ['outreach.task', 'outreachRan', 'automatic'],
+  ['outreach.', 'outreachChanged', 'automatic'],
+  ['ai.drafted', 'aiDraft', 'automatic'],
+  ['ai.', 'aiChanged', 'automatic'],
+  ['answer.', 'answer', 'automatic'],
+  ['review.', 'review', 'automatic'],
+  ['workspace.create', 'created', 'settings'],
+  ['workspace.restored', 'restored', 'settings'],
+  ['workspace.', 'business', 'settings'],
+  ['business', 'business', 'settings'],
+  ['setup.', 'setup', 'settings'],
+  ['saved_reply.', 'savedReply', 'settings'],
+  ['saved_view.', 'savedView', 'settings'],
+  ['channel.', 'channel', 'settings'],
+  ['integration.', 'connection', 'settings'],
+  ['developer.', 'developer', 'settings'],
+  ['branding.', 'look', 'settings'],
+  ['address.', 'look', 'settings'],
+  ['billing.', 'billing', 'settings'],
+  ['data.', 'data', 'settings'],
+  ['retention.', 'data', 'settings'],
+] as const;
+export const topics = ['access', 'people', 'customers', 'sales', 'automatic', 'settings'] as const;
+export type Topic = (typeof topics)[number];
+export type Did = (typeof names)[number][1];
+
+export const describe = (action: string): Did | undefined =>
+  names.find(([start]) =>
+    start.endsWith('.') ? action.startsWith(start) : `${action}.`.startsWith(`${start}.`),
+  )?.[1];
+
+/** The names above, in order, as one SQL expression, so the filter and the wording cannot disagree. */
+const topicOf = `case ${names
+  .map(([start, , topic]) =>
+    start.endsWith('.')
+      ? `when a.action like '${start.replace('_', '\\_')}%' then '${topic}'`
+      : `when a.action='${start}' or a.action like '${start.replace('_', '\\_')}.%' then '${topic}'`,
+  )
+  .join(' ')} else 'settings' end`;
+
+export const activityFilters = z.object({
+  topic: z.enum(topics).optional(),
+  person: z.string().max(100).optional(),
+  cursor: cursor.optional(),
+});
+
+export type Entry = {
+  id: string;
+  at: string;
+  did: Did | null;
+  action: string;
+  /** Null for work that this service did by itself. */
+  person: string | null;
+  by: 'person' | 'support' | 'website' | 'program' | 'service';
+  link: { customer?: string; chat?: string } | null;
+};
+type Row = {
+  id: string;
+  at: string;
+  actor: string;
+  action: string;
+  name: string | null;
+  customer: string | null;
+  chat: string | null;
+};
+const pageSize = 50;
+
+export const readActivity = (actor: string, workspace: string, filters: z.infer<typeof activityFilters>) =>
+  scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      const { role } = await membership(tx, workspace, actor);
+      if (role !== 'owner') throw new ClientError(403, 'denied');
+      const { topic = null, person = null, cursor: [before, after] = [null, null] } = filters;
+      if (!before) await auditOnce(tx, workspace, actor, 'activity.viewed', workspace);
+      const { rows } = await tx.query<Row>(
+        `select a.id,to_char(a.occurred_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,a.actor,a.action,m.name,
+           (select c.id from contacts c where c.workspace_id=a.workspace_id and c.id::text=a.subject) customer,
+           (select c.id from conversations c where c.workspace_id=a.workspace_id and c.id::text=a.subject) chat
+         from tenant_audit a left join memberships m on m.workspace_id=a.workspace_id and m.user_id=a.actor
+         where a.workspace_id=$1 and ($2::text is null or ${topicOf}=$2::text) and ($3::text is null or a.actor=$3::text)
+           and ($4::timestamptz is null or (a.occurred_at,a.id)<($4::timestamptz,$5::uuid))
+         order by a.occurred_at desc,a.id desc limit ${pageSize + 1}`,
+        [workspace, topic, person, before, after],
+      );
+      const { rows: people } = await tx.query<{ id: string; name: string }>(
+        'select user_id id,name from memberships where workspace_id=$1 order by name,user_id',
+        [workspace],
+      );
+      const entries: Entry[] = rows
+        .slice(0, pageSize)
+        .map(({ id, at, actor: who, action, name, customer, chat }) => ({
+          id,
+          at,
+          action,
+          did: describe(action) ?? null,
+          person: name,
+          by: name
+            ? 'person'
+            : who === 'merchant'
+              ? 'website'
+              : who.startsWith('key:')
+                ? 'program'
+                : who === 'system' || !who
+                  ? 'service'
+                  : 'support',
+          link: customer ? { customer } : chat ? { chat } : null,
+        }));
+      const last = entries.at(-1);
+      return {
+        rows: entries,
+        people,
+        next: rows.length > pageSize && last ? encodeCursor(last.at, last.id) : null,
+      };
+    },
+    'activity.read',
+  );
+export type Activity = Awaited<ReturnType<typeof readActivity>>;

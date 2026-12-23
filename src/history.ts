@@ -2,7 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { audit } from './access.ts';
 import { Chatwoot } from './chatwoot.ts';
-import { chatwootServer, metaGraph } from './config.ts';
+import { chatwootPublic, chatwootServer, metaGraph } from './config.ts';
 import { origin, scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 import { channelFields, type Channel } from './inbound.ts';
@@ -97,7 +97,8 @@ async function graph(path: string, token: string, body: object) {
   throw new Error(`Meta answered ${answer.status}`);
 }
 
-const chatwootHook = (phone: string) => `${chatwootServer()}/webhooks/whatsapp/${encodeURIComponent(phone)}`;
+const hookOn = (server: string | undefined, phone: string) =>
+  `${server}/webhooks/whatsapp/${encodeURIComponent(phone)}`;
 const fail = (workspace: string, id: string, failure: string) =>
   scoped('', workspace, (tx) =>
     tx.query(
@@ -152,7 +153,7 @@ export async function finishHistory({ workspace_id: workspace, subject: id }: Jo
   if (target)
     await graph(target.config.phone_number_id, target.config.api_key, {
       webhook_configuration: {
-        override_callback_uri: chatwootHook(target.phone),
+        override_callback_uri: hookOn(chatwootPublic(), target.phone),
         verify_token: target.config.webhook_verify_token,
       },
     });
@@ -357,7 +358,7 @@ export async function receiveWhatsapp(workspace: string, id: string, request: Re
     }
   if (changes.every(({ field }) => field === 'history')) return { status: 'received' };
   // Meta sends a delivery again until it is accepted, so the message server's own answer decides.
-  const passed = await fetch(chatwootHook(held.phone), {
+  const passed = await fetch(hookOn(chatwootServer(), held.phone), {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-hub-signature-256': signature },
     body: new Uint8Array(raw),

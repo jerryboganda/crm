@@ -40,7 +40,7 @@ for (const [locale, theme, t] of [
     const screen = (name: string) =>
       checkScreen(page, name, (file) => info.outputPath(`${file}-${locale}.png`));
 
-    await page.goto('/');
+    await page.goto('/today');
     await expect(button(en.signUp)).toBeVisible();
     if (locale === 'ar')
       await press(button('العربية'), () => expect(page.locator('html')).toHaveAttribute('dir', 'rtl'));

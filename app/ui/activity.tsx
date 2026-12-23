@@ -1,0 +1,133 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import type { Did, Entry, Topic } from '../../src/activity';
+import type { en } from '../language';
+import { useList } from './data';
+import { Page } from './frame';
+import { usePreferences, useText } from './preferences';
+import { conversationLink } from './queue';
+import { useWorkspace } from './session';
+import { ThreadLoader } from './thread-line';
+
+const topicNames: Record<Topic, keyof typeof en> = {
+  access: 'topicAccess',
+  people: 'topicPeople',
+  customers: 'topicCustomers',
+  sales: 'topicSales',
+  automatic: 'topicAutomatic',
+  settings: 'topicSettings',
+};
+const makers: Record<Exclude<Entry['by'], 'person'>, keyof typeof en> = {
+  support: 'bySupport',
+  website: 'byWebsite',
+  program: 'byProgram',
+  service: 'byService',
+};
+
+export function Activity() {
+  const t = useText();
+  const { active } = useWorkspace();
+  const { locale } = usePreferences();
+  const [topic, setTopic] = useState<Topic | ''>('');
+  const [person, setPerson] = useState('');
+  const query = new URLSearchParams();
+  if (topic) query.set('topic', topic);
+  if (person) query.set('person', person);
+  const { page, rows, more, busy, failed, retry, showMore } = useList<
+    Entry,
+    { people: { id: string; name: string }[] }
+  >(`/api/activity?${query}`);
+  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: active.time_zone });
+  const time = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone: active.time_zone });
+  const days: { name: string; entries: Entry[] }[] = [];
+  for (const entry of rows ?? []) {
+    const name = day.format(new Date(entry.at));
+    if (days.at(-1)?.name === name) days.at(-1)!.entries.push(entry);
+    else days.push({ name, entries: [entry] });
+  }
+  const people = page?.people ?? [];
+  return (
+    <Page title={t.activityTitle} note={t.activityHelp}>
+      <div className="fields">
+        <label>
+          {t.activityTopic}
+          <select value={topic} onChange={(event) => setTopic(event.target.value as Topic | '')}>
+            <option value="">{t.activityAll}</option>
+            {(Object.keys(topicNames) as Topic[]).map((name) => (
+              <option key={name} value={name}>
+                {t[topicNames[name]]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t.activityPerson}
+          <select value={person} onChange={(event) => setPerson(event.target.value)}>
+            <option value="">{t.anyone}</option>
+            {people.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {failed && (
+        <div role="alert" className="stack tight">
+          <p>{t.activityError}</p>
+          <div>
+            <button className="quiet" onClick={retry}>
+              {t.retry}
+            </button>
+          </div>
+        </div>
+      )}
+      {!rows && !failed && <ThreadLoader label={t.loading} />}
+      {rows?.length === 0 && <p className="muted">{t.activityNone}</p>}
+      {days.map(({ name, entries }) => (
+        <section className="section" key={name}>
+          <h2>{name}</h2>
+          <ul className="lines">
+            {entries.map((entry) => (
+              <li className="line" key={entry.id}>
+                <span>
+                  <strong>{entry.did ? t[`did_${entry.did}` as `did_${Did}`] : t.did_other}</strong>
+                  <br />
+                  <span className="small muted">
+                    <bdi>{entry.by === 'person' ? entry.person : t[makers[entry.by]]}</bdi>
+                    {entry.link && (
+                      <>
+                        {' · '}
+                        <Link
+                          href={
+                            entry.link.customer
+                              ? `/customers/${entry.link.customer}`
+                              : conversationLink(entry.link.chat!)
+                          }
+                        >
+                          {entry.link.customer ? t.activityCustomer : t.activityChat}
+                        </Link>
+                      </>
+                    )}
+                  </span>
+                </span>
+                <time className="small muted" dateTime={entry.at}>
+                  {time.format(new Date(entry.at))}
+                </time>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {more && (
+        <div>
+          <button className="quiet" disabled={busy} onClick={() => void showMore()}>
+            {t.showMore}
+          </button>
+        </div>
+      )}
+    </Page>
+  );
+}

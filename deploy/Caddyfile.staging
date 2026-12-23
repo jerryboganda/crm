@@ -1,0 +1,16 @@
+{
+	admin off
+	auto_https off
+}
+https://crm.example.test:8443 {
+	tls /tls/door.crt /tls/door.key
+	reverse_proxy crm-app:3000
+}
+https://chat.example.test:8443 {
+	tls /tls/door.crt /tls/door.key
+	reverse_proxy crm-chat:3000
+}
+https://mail.example.test:8443 {
+	tls /tls/door.crt /tls/door.key
+	reverse_proxy mail:8025
+}

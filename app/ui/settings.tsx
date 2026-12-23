@@ -15,10 +15,10 @@ import { ManageReplies } from './saved-replies';
 import { AuthenticatorSettings } from './security';
 import { useFormats, useWorkspace } from './session';
 import { MyLanguages } from './sharing';
-import { ThemeChoice } from './shell';
 import { DelayLimit } from './site-form';
 import { StockList } from './stock-list';
 import Teams from './teams';
+import { ThemeChoice } from './theme-choice';
 
 /** `for` names who may open a section. Left out, everyone may. */
 type Section = { slug: string; label: keyof typeof en; for?: string[] };
@@ -67,6 +67,7 @@ const groups: { label: keyof typeof en; sections: Section[] }[] = [
     sections: [
       { slug: 'plan', label: 'plan', for: ['owner'] },
       { slug: 'support', label: 'supportAccess', for: ['owner'] },
+      { slug: 'activity', label: 'activityTitle', for: ['owner'] },
       { slug: 'data', label: 'dataTitle', for: ['owner'] },
     ],
   },

@@ -1,13 +1,25 @@
+import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { signupOpen } from '../src/config';
+import { ar, en } from './language';
+import './styles/landing.css';
+import { brandHere, preferences } from './title';
+import { Landing } from './ui/landing';
 
-/** Browsers keep the `#invite` part of the address through this redirect. */
-export default async function Home({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = (await preferences()).locale === 'ar' ? ar : en;
+  return { title: { absolute: `${t.brand} · ${t.landingTitle}` }, description: t.landingLead };
+}
+
+/** Visitors see what the product does. Staff, old links and a client's own address go straight to work. */
+export default async function Home({ searchParams }: Props) {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(await searchParams))
     if (typeof value === 'string') query.set(key, value);
-  redirect(query.size ? `/today?${query}` : '/today');
+  const known = (await cookies()).getAll().some(({ name }) => name.endsWith('session_token'));
+  if (query.size || known || (await brandHere())) redirect(query.size ? `/today?${query}` : '/today');
+  return <Landing open={signupOpen()} contact={process.env.CRM_CONTACT_EMAIL ?? null} />;
 }

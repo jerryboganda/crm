@@ -33,11 +33,17 @@ test.beforeAll(async () => {
   server = await fakeChatwoot('channels-platform-token');
   await new Promise<void>((resolve) => meta.listen(0, '127.0.0.1', resolve));
   process.env.CRM_CHATWOOT_URL = server.url;
+  process.env.CRM_CHATWOOT_PUBLIC_URL = 'https://chat.example.test';
   process.env.CRM_CHATWOOT_PLATFORM_TOKEN = 'channels-platform-token';
   process.env.CRM_META_GRAPH_URL = `http://127.0.0.1:${(meta.address() as AddressInfo).port}`;
 });
 test.afterAll(async () => {
-  for (const name of ['CRM_CHATWOOT_URL', 'CRM_CHATWOOT_PLATFORM_TOKEN', 'CRM_META_GRAPH_URL'])
+  for (const name of [
+    'CRM_CHATWOOT_URL',
+    'CRM_CHATWOOT_PUBLIC_URL',
+    'CRM_CHATWOOT_PLATFORM_TOKEN',
+    'CRM_META_GRAPH_URL',
+  ])
     delete process.env[name];
   await server.close();
   meta.close();
@@ -298,7 +304,10 @@ test('S2.06 · a refusal by the number’s owner is shown, and other deliveries 
   const second = await importing('Late shop');
   refuse = undefined;
   expect(await second.history()).toMatchObject({ state: 'failed', failure: 'historyRefused' });
-  expect(calls.at(-1)!.body.webhook_configuration.override_callback_uri).toContain('/webhooks/whatsapp/');
+  // Meta cannot open the private address this app uses, so it is given the public one.
+  expect(calls.at(-1)!.body.webhook_configuration.override_callback_uri).toMatch(
+    /^https:\/\/chat\.example\.test\/webhooks\/whatsapp\//,
+  );
   await asOwner("update channels set connected_at=now()-interval '2 days' where id=$1", [second.channel]);
   await expect(
     second.act({ action: 'import-history', id: second.channel, agreed: true }),

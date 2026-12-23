@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { asOwner, operator, person, type User, takesTurns } from './people';
+import { readActivity } from '../src/activity';
 import { answerAction, approvedAnswers } from '../src/ai/answers';
 import { calibrations } from '../src/ai/calibration';
 import { draftReply } from '../src/ai/drafts';
@@ -214,6 +215,7 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     ).rejects.toMatchObject(denied);
   }
   const closed: Record<string, () => Promise<unknown>> = {
+    activity: () => readActivity(staff.id, id, {}),
     export: () => readExports(staff.id, id),
     report: () => overview(staff.id, id, { grain: 'day' }),
     consent: () => conversationConsent(staff.id, id, conversation),

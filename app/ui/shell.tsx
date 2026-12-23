@@ -8,10 +8,11 @@ import { CareBanner } from './care';
 import { Checkout } from './checkout';
 import { Icon, type IconName } from './icons';
 import { NewNotice } from './notices';
-import { usePreferences, useText, type Theme } from './preferences';
+import { usePreferences, useText } from './preferences';
 import { Rolling } from './rolling';
 import { inboxPlace, useWorkspace } from './session';
 import { SupportBanner } from './support';
+import { ThemeChoice } from './theme-choice';
 import { useAccent, Wordmark } from './wordmark';
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -172,21 +173,6 @@ function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
         {t.signOut}
       </button>
     </div>
-  );
-}
-
-export function ThemeChoice() {
-  const t = useText();
-  const { theme, setTheme } = usePreferences();
-  return (
-    <label>
-      {t.theme}
-      <select value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
-        <option value="system">{t.themeSystem}</option>
-        <option value="light">{t.themeLight}</option>
-        <option value="dark">{t.themeDark}</option>
-      </select>
-    </label>
   );
 }
 

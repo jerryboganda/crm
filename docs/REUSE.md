@@ -42,3 +42,7 @@ The unmodified SeaweedFS `4.59` Windows binary at `60e76eee9075655a9020b59f12514
 ## Upgrade
 
 Record candidate tag, commit and digests in an isolated checkout. Review release notes and Community availability, check notices against the current dependency tree, start a clean disposable stack and run the local contract and real smoke. Also restore an exported test database into the candidate and rerun the checks. A failed migration requires restoring the matching pre-upgrade volumes and image digests together. The current Chatwoot recipe has yet to pass that exercise.
+
+## Deployed images
+
+`deploy/` pins each image by digest and changes none of them: Node.js 26.12.1, PostgreSQL 18.7, pgvector on PostgreSQL 16, SeaweedFS 4.59 (Apache-2.0), rclone 1.76.1 (MIT), Chatwoot Community 4.21.0 and Redis. The private rehearsal adds Mailpit (MIT) and Caddy (Apache-2.0). Redis serves Chatwoot only, on a private network. Read the licence of the Redis release before each update, because it differs between versions.

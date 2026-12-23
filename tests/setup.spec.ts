@@ -37,7 +37,7 @@ for (const [locale, theme, t] of [
       expect(step(name).getByText(state, { exact: true })).toBeVisible();
 
     await signUp(page, 'Guided Owner');
-    await page.goto('/');
+    await page.goto('/today');
     if (locale === 'ar') await button('العربية').click();
     await page.getByLabel(t.business).fill('Guided shop');
     await button(t.create).click();
@@ -106,7 +106,7 @@ for (const [locale, theme, t] of [
 
 test('S1.01 · a lost answer while creating a business is retried without a duplicate', async ({ page }) => {
   await signUp(page, 'Unlucky Owner');
-  await page.goto('/');
+  await page.goto('/today');
   await page.getByLabel(en.business).fill('Only one shop');
   await page.getByLabel(en.currency).selectOption('EGP');
   let lose = true;
@@ -128,7 +128,7 @@ test('S1.01 · a lost answer while creating a business is retried without a dupl
 
 test('S1.01 · an invitation link explains itself to someone who is signed out', async ({ page, browser }) => {
   await signUp(page, 'Inviting Owner');
-  await page.goto('/');
+  await page.goto('/today');
   await page.getByLabel(en.business).fill('Inviting shop');
   await page.getByRole('button', { name: en.create }).click();
   await page.goto('/settings/team');

@@ -261,8 +261,16 @@ for (const [locale, theme, t] of looks) {
     await manager.button(t.accept).click();
     await expect(manager.page.getByRole('heading', { name: t.today })).toBeVisible();
     await asOwner('insert into operators (user_id) values ($1)', [(await staff.join('Held Staff')).id]);
-    for (const code of ['channel', 'website', 'updates', 'sending', 'ai', 'work'])
-      await asOwner('insert into health_alerts (workspace_id,code) values ($1,$2)', [owner.workspace, code]);
+    // Another spec's health round clears whatever it finds no cause for, in every business.
+    const raise = () =>
+      asOwner(
+        `insert into health_alerts (workspace_id,code)
+         select $1,code from unnest(array['channel','website','updates','sending','ai','work']) as wanted(code)
+         where not exists (select 1 from health_alerts a
+           where a.workspace_id=$1 and a.code=wanted.code and a.cleared_at is null)`,
+        [owner.workspace],
+      );
+    await raise();
 
     await staff.page.goto('/operator');
     const line = (text: string) => staff.page.getByRole('listitem').filter({ hasText: `${text} · ${name}` });
@@ -275,12 +283,14 @@ for (const [locale, theme, t] of looks) {
     await staff.press(staff.button(t.opsHold, form), () => expect(line(t.target_ai)).toBeVisible());
     await staff.screen('operator');
 
-    await owner.page.goto('/today');
+    await expect(async () => {
+      await raise();
+      await owner.page.goto('/today');
+      await expect(
+        owner.page.locator('.setup-prompt').filter({ hasText: t.trouble_channel }),
+      ).toHaveAttribute('href', '/settings/channels', { timeout: 3000 });
+    }).toPass();
     await owner.sees(/Costs jumped/);
-    await expect(owner.page.locator('.setup-prompt').filter({ hasText: t.trouble_channel })).toHaveAttribute(
-      'href',
-      '/settings/channels',
-    );
     await owner.screen('today-troubles');
     await manager.page.goto('/today');
     await manager.sees(t.troubleOwner);

@@ -1,0 +1,208 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PGlite } from '@electric-sql/pglite';
+import { expect, test } from '@playwright/test';
+import { shop, type Shop } from './commerce';
+import { asOwner, person } from './people';
+import { database, type Transaction } from '../src/db';
+import { pgTransaction, poolFor, tenantTables } from '../src/postgres';
+import { deliberate, restoreWorkspace, type RestoreOptions } from '../src/restore';
+import { readWorkspace } from '../src/workspace';
+
+const postgres = process.env.CRM_TEST_OWNER_URL;
+const tools = process.env.CRM_TEST_PG_BIN;
+test.skip(!!postgres && !tools, 'needs pg_dump of the same version as the server, named in CRM_TEST_PG_BIN');
+test.setTimeout(120_000);
+
+type Owner = { inside<T>(fn: (tx: Transaction) => Promise<T>): Promise<T>; close(): Promise<unknown> };
+const pooled = (url: string): Owner => {
+  const pool = poolFor(url, 1);
+  return { inside: (fn) => pgTransaction(pool, fn), close: () => pool.end() };
+};
+/** A copy of everything: a real dump on PostgreSQL, a copied folder in the embedded database. */
+async function backup(): Promise<Owner> {
+  if (!postgres) {
+    const connection = await database();
+    if (connection.mode === 'postgres') throw new Error('unreachable');
+    const db = await PGlite.create({ loadDataDir: await connection.db.dumpDataDir() });
+    return { inside: (fn) => db.transaction(fn), close: () => db.close() };
+  }
+  const name = `crm_restore_${crypto.randomUUID().slice(0, 8)}`;
+  const file = join(await mkdtemp(join(tmpdir(), 'crm-dump-')), 'dump');
+  const url = new URL(postgres);
+  const run = (tool: string, ...args: string[]) => execFileSync(join(tools!, tool), args, { stdio: 'pipe' });
+  run('pg_dump', '--format=custom', `--file=${file}`, `--dbname=${url}`);
+  await asOwner(`create database ${name} template template0`);
+  url.pathname = `/${name}`;
+  run('pg_restore', '--exit-on-error', `--dbname=${url}`, file);
+  await rm(file);
+  const copy = pooled(url.href);
+  return {
+    inside: copy.inside,
+    close: async () => {
+      await copy.close();
+      await asOwner(`drop database ${name}`);
+    },
+  };
+}
+async function owned<T>(fn: (tx: Transaction) => Promise<T>) {
+  if (postgres) {
+    const owner = pooled(postgres);
+    return owner.inside(fn).finally(owner.close);
+  }
+  const connection = await database();
+  if (connection.mode === 'postgres') throw new Error('unreachable');
+  return connection.db.transaction(fn);
+}
+const damage = (sql: string, args: unknown[]) =>
+  owned(async (tx) => {
+    await tx.exec('set local session_replication_role=replica');
+    await tx.query(sql, args);
+  });
+const restore = (from: Owner, options: RestoreOptions) =>
+  owned((tx) => from.inside((old) => restoreWorkspace(old, tx, options)));
+/** Everything one business holds, as one value that changes when any row does. */
+const print = async (workspace: string) => {
+  const found: Record<string, unknown> = {};
+  for (const table of tenantTables)
+    found[table] = (
+      await asOwner(
+        `select count(*)::int rows,md5(coalesce(string_agg(r::text,'|' order by r::text),'')) mark from ${table} r
+         where ${table === 'workspaces' ? 'id' : 'workspace_id'}=$1`,
+        [workspace],
+      )
+    ).rows[0];
+  return found;
+};
+const count = async (one: Shop, table: string) =>
+  (await one.query<{ n: number }>(`select count(*)::int n from ${table}`))[0].n;
+
+test('S2.09 · one business gets back what it lost, keeps what came later, and no other business changes', async () => {
+  const [owner, leaver, other] = [
+    await person('Restored Owner'),
+    await person('Restored Leaver'),
+    await person('Restored Other'),
+  ];
+  const [one, two] = [await shop(owner, 'Restored'), await shop(other, 'Untouched')];
+  await one.join(leaver, 'agent');
+  const { products } = await readWorkspace(owner.id, one.id);
+  const deal = await one.deal('Course');
+  const quote = await one.offer(deal, { product: products![0].id });
+  const paid = {
+    event: 'payment' as const,
+    orderId: 'restored-1',
+    ref: quote.ref,
+    amount: quote.offer.amount,
+    currency: 'GBP',
+  };
+  await one.event(paid);
+  await one.say('Before the backup');
+  // A second customer, who will ask to be removed, and two messages caught on their way out.
+  const gone = crypto.randomUUID();
+  await one.query('insert into contacts (workspace_id,id,name) values ($1,$2,$3)', [one.id, gone, 'Salma']);
+  await one.query(
+    "insert into contact_identities (workspace_id,id,contact_id,kind,value) values ($1,gen_random_uuid(),$2,'phone','+201000000077')",
+    [one.id, gone],
+  );
+  const caught = (
+    await one.query<{ id: string }>("select id from messages where direction='outgoing' limit 1")
+  )[0].id;
+  await one.query("update messages set state='queued' where id=$1", [caught]);
+  await one.query(
+    `insert into outreach (workspace_id,id,conversation_id,workflow,send_key,anchor,text,created_by,due_at,first_due_at,state)
+     values ($1,gen_random_uuid(),$2,'manual','restore-test',1,'Later',$3,now()+interval '1 day',now()+interval '1 day','scheduled')`,
+    [one.id, one.conversation, owner.id],
+  );
+
+  const saved = await backup();
+
+  await one.say('After the backup');
+  await two.say('Business as usual');
+  await asOwner('update memberships set revoked_at=now() where workspace_id=$1 and user_id=$2', [
+    one.id,
+    leaver.id,
+  ]);
+  await one.query('select forget_customer($1)', [gone]);
+  const whole = await print(one.id);
+  const untouched = await print(two.id);
+  await damage(
+    'delete from messages where workspace_id=$1 and created_at<(select max(created_at) from messages where workspace_id=$1)',
+    [one.id],
+  );
+  for (const table of ['quote_lines', 'outreach', 'orders', 'merchant_events'])
+    await damage(`delete from ${table} where workspace_id=$1`, [one.id]);
+  await damage("update contacts set name='broken' where workspace_id=$1 and erased_at is null", [one.id]);
+
+  // Looking first changes nothing.
+  const damaged = await print(one.id);
+  await expect(
+    owned(async (tx) => {
+      const seen = await saved.inside((old) => restoreWorkspace(old, tx, { workspace: one.id }));
+      expect(seen.lines).toContainEqual(
+        expect.objectContaining({ table: 'orders', missing: 1, action: 'added' }),
+      );
+      expect(seen.lines).toContainEqual(expect.objectContaining({ table: 'contacts', action: 'left' }));
+      throw new Error('looked');
+    }),
+  ).rejects.toThrow('looked');
+  expect(await print(one.id)).toEqual(damaged);
+
+  const done = await restore(saved, { workspace: one.id, replace: ['contacts'] });
+  expect(done.removedAgain).toBe(1);
+  expect(done.lines).toContainEqual(expect.objectContaining({ table: 'contacts', action: 'replaced' }));
+
+  const after = await print(one.id);
+  for (const table of [
+    'quote_lines',
+    'orders',
+    'merchant_events',
+    'opportunities',
+    'memberships',
+    'conversations',
+  ])
+    expect(after[table], table).toEqual(whole[table]);
+  expect((after.messages as { rows: number }).rows).toBe((whole.messages as { rows: number }).rows);
+  const chat = await one.chat();
+  expect(chat.contact.name).toBe('Sam Example');
+  expect(chat.messages.filter(({ text }) => text === 'After the backup')).toHaveLength(1);
+  // Nothing goes out a second time.
+  expect(
+    (await one.query<{ state: string }>('select state from messages where id=$1', [caught]))[0].state,
+  ).toBe('unsure');
+  expect(await one.query('select state,reason from outreach')).toEqual([
+    { state: 'stopped', reason: 'restored' },
+  ]);
+  await expect(readWorkspace(leaver.id, one.id)).rejects.toThrow('denied');
+  expect(
+    await one.query('select name,erased_at is not null erased from contacts where id=$1', [gone]),
+  ).toEqual([{ name: 'Removed customer', erased: true }]);
+  expect(await one.query('select 1 from contact_identities where contact_id=$1', [gone])).toEqual([]);
+  // The website sends its payment again after the outage, and it still counts once.
+  const { rows } = await asOwner('select event_id,payload from merchant_events where workspace_id=$1', [
+    one.id,
+  ]);
+  expect(rows).toHaveLength(1);
+  expect(await one.event({ ...paid, id: (rows[0] as { event_id: string }).event_id } as typeof paid)).toBe(
+    'duplicate',
+  );
+  expect(await count(one, 'orders')).toBe(1);
+  expect((await one.order(quote.ref)).status).toBe('paid');
+  expect(await print(two.id)).toEqual(untouched);
+
+  await expect(
+    restore(saved, { workspace: one.id, replace: ['conversation_consent_events'] }),
+  ).rejects.toThrow('cannot be replaced');
+  await expect(restore(saved, { workspace: crypto.randomUUID() })).rejects.toThrow('does not hold');
+  await asOwner('insert into erased_workspaces (id,closed_at) values ($1,now())', [one.id]);
+  await expect(restore(saved, { workspace: one.id })).rejects.toThrow('erased at its owner');
+  await asOwner('delete from erased_workspaces where id=$1', [one.id]);
+  await saved.inside((tx) => tx.query("delete from schema_migrations where id like '031%'"));
+  await expect(restore(saved, { workspace: one.id })).rejects.toThrow('same migrations');
+  await saved.close();
+});
+
+test('S2.09 · every table is either restored, or named with the reason that it is not', () => {
+  for (const table of deliberate) expect(tenantTables).toContain(table);
+});

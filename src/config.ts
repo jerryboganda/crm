@@ -39,6 +39,16 @@ export function chatwootPlatform(env: Env = process.env) {
   if (!url || !token) throw new Error('Set both CRM_CHATWOOT_URL and CRM_CHATWOOT_PLATFORM_TOKEN');
   return { url: serviceUrl('CRM_CHATWOOT_URL', url), token };
 }
+/** Where Meta and other outside services reach the message server. The app itself may use a private address. */
+export function chatwootPublic(env: Env = process.env) {
+  const platform = chatwootPlatform(env);
+  const url = env.CRM_CHATWOOT_PUBLIC_URL
+    ? serviceUrl('CRM_CHATWOOT_PUBLIC_URL', env.CRM_CHATWOOT_PUBLIC_URL)
+    : platform?.url;
+  if (platform && env.NODE_ENV === 'production' && !url?.startsWith('https:'))
+    throw new Error('CRM_CHATWOOT_PUBLIC_URL must be an https origin');
+  return url;
+}
 /** Meta's API. Development may point it at a stand-in on this computer. */
 export function metaGraph(env: Env = process.env) {
   const own = env.CRM_META_GRAPH_URL;
@@ -134,6 +144,12 @@ export function productionProblems(env: Env) {
     chatwootPlatform(env);
   } catch {
     problems.push('CRM_CHATWOOT_URL and CRM_CHATWOOT_PLATFORM_TOKEN');
+  }
+  try {
+    if (!problems.includes('CRM_CHATWOOT_URL and CRM_CHATWOOT_PLATFORM_TOKEN'))
+      chatwootPublic({ ...env, NODE_ENV: 'production' });
+  } catch {
+    problems.push('CRM_CHATWOOT_PUBLIC_URL');
   }
   try {
     stripeSettings(env);

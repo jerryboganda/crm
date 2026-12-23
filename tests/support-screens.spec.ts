@@ -123,10 +123,10 @@ for (const [locale, theme, t] of [
       });
     });
     await staff.reload();
-    await expect(staff.locator('.health.is-bad')).toHaveText(t.healthNever);
+    await expect(staff.locator('.health').first()).toHaveText(t.healthNever);
     worker = new Date().toISOString();
     await staff.reload();
-    await expect(staff.locator('.health')).toHaveText(t.healthGood);
+    await expect(staff.locator('.health').first()).toHaveText(t.healthGood);
     await expect(staff.getByText('lost.phone@example.test')).toBeVisible();
     await screen(staff, 'console');
     await staff.unroute('**/api/operator');

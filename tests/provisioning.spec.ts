@@ -174,4 +174,9 @@ test('S1.02 · half a message service configuration is reported before the app s
     productionProblems({ CRM_CHATWOOT_URL: 'http://chat.example.com', CRM_CHATWOOT_PLATFORM_TOKEN: 'x' }),
   ).toContain(problem);
   expect(productionProblems({})).not.toContain(problem);
+  const inside = { CRM_CHATWOOT_URL: 'http://chat:3000', CRM_CHATWOOT_PLATFORM_TOKEN: 'x' };
+  expect(productionProblems(inside)).toContain('CRM_CHATWOOT_PUBLIC_URL');
+  expect(
+    productionProblems({ ...inside, CRM_CHATWOOT_PUBLIC_URL: 'https://chat.example.com' }),
+  ).not.toContain('CRM_CHATWOOT_PUBLIC_URL');
 });

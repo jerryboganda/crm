@@ -816,6 +816,7 @@ a.setup-prompt:hover strong {
 .code {
   display: grid;
   width: max-content;
+  max-width: 100%;
 }
 .fields:has(> label > .hint) {
   align-items: start;
@@ -1582,6 +1583,7 @@ a.figure:hover {
   color: var(--leaf);
 }
 .facts.is-roomy {
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
   gap: var(--s3) var(--s4);
   align-content: start;
 }

@@ -359,23 +359,25 @@
       "component": "Workspace, access, setup",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
         "ai.spec.ts",
         "attachments.spec.ts",
+        "channels.spec.ts",
         "isolation.spec.ts",
         "jobs.spec.ts",
         "postgres.spec.ts",
+        "restore.spec.ts",
         "storage.spec.ts"
       ],
-      "build": "0.1.0-ai",
+      "build": "0.1.0-launch",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Screens, search, files, reports, exports, payment events, jobs, live events and AI context stay apart. Restoring one workspace arrives with the launch milestone and joins the same test."
+        "Run the same isolation tests on the deployed service before public registration opens, then independent review."
       ],
       "title": "Isolation beyond screens",
       "approach": "Build",
@@ -1184,16 +1186,20 @@
       "implementation": "partial",
       "verification": "fixture",
       "tests": [
+        "activity.spec.ts",
+        "postgres.spec.ts",
+        "restore.spec.ts",
+        "server-loss.spec.ts",
         "storage.spec.ts",
-        "postgres.spec.ts"
+        "watch.spec.ts"
       ],
-      "build": "0.1.0-postgres-fixture",
+      "build": "0.1.0-launch",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Complete single-workspace restore, production rollback, credentials and provider-outage alert tests."
+        "Restoring one business, a lost server, expired credentials, failed reminders and a provider outage are rehearsed on synthetic data. Rollback and restore on the deployed service, and a backup outside the server, are open."
       ],
       "title": "Safe operation",
       "approach": "Build",
@@ -5108,15 +5114,19 @@
       "implementation": "partial",
       "verification": "fixture",
       "tests": [
-        "messaging.spec.ts"
+        "landing.spec.ts",
+        "messaging.spec.ts",
+        "restore.spec.ts",
+        "server-loss.spec.ts",
+        "watch.spec.ts"
       ],
-      "build": "0.1.0-messaging",
+      "build": "0.1.0-launch",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Missed webhooks are recovered and lost answers never send twice. Outage, backup and rollback exercises belong to the deployed service."
+        "A dropped webhook, an outage, a backlog, a restore and a stopped worker are rehearsed on synthetic data with nothing lost or doubled. The same drills on the deployed service, and public launch, are open."
       ],
       "title": "Operational readiness",
       "approach": "Build",
@@ -8136,20 +8146,24 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
+        "activity-screens.spec.ts",
+        "activity.spec.ts",
         "care.spec.ts",
-        "support.spec.ts",
-        "isolation.spec.ts"
+        "isolation.spec.ts",
+        "restore.spec.ts",
+        "server-loss.spec.ts",
+        "support.spec.ts"
       ],
-      "build": "0.1.0-reports-billing",
+      "build": "0.1.0-launch",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Retention rules, removal of one customer, a full copy, limits for each business and an audit trail are built. How long backups are kept, and erasing again after a restore, arrive with the launch milestone. No screen shows the whole audit trail yet."
+        "Independent review. How long to keep backups needs the owner's agreement before launch."
       ],
       "title": "Brief, line 44",
       "approach": "Brief",

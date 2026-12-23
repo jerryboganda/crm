@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { createTransport, type Transporter } from 'nodemailer';
 import { isProduction, mailUrl } from './config.ts';
 import { PermanentFailure } from './jobs.ts';
+import type { Trouble } from './watch.ts';
 
 type Copy = { subject: string; en: string; ar: string };
 const copy = {
@@ -143,6 +144,59 @@ export function sendDigest(to: string, url: string, business: string, lines: Dig
       en: `${list(0)}\n\nOpen today’s work, or stop this email under Settings, My preferences:`,
       ar: `${list(1)}\n\nافتح عمل اليوم، أو أوقف هذه الرسالة من الإعدادات ثم تفضيلاتي:`,
     },
+    '',
+  );
+}
+
+const troubleWords: Record<Trouble, [en: string, ar: string]> = {
+  app: ['The app does not answer.', 'التطبيق لا يستجيب.'],
+  worker: [
+    'The worker stopped. Replies and reminders wait until it runs again.',
+    'توقف منفّذ المهام. تنتظر الردود والتذكيرات حتى يعمل من جديد.',
+  ],
+  queue: ['Work has waited more than 15 minutes.', 'تأخرت بعض المهام أكثر من 15 دقيقة.'],
+  backup: [
+    'The last good backup is more than 26 hours old.',
+    'مضى على آخر نسخة احتياطية سليمة أكثر من 26 ساعة.',
+  ],
+  'backup-failed': [
+    'The last backup failed. The keeper tries again every hour, and its log says why.',
+    'فشلت آخر نسخة احتياطية. تتكرر المحاولة كل ساعة، والسبب في سجل خدمة النسخ.',
+  ],
+  'backup-local': [
+    'Backups stay on this server only. Losing the server would lose them too. Set an outside place for them.',
+    'النسخ الاحتياطية على هذا الخادم فقط، وفقدانه يعني فقدانها. حدد مكانًا خارجيًا لها.',
+  ],
+  'restore-failed': [
+    'The weekly test restore failed, so do not rely on the newest backup yet.',
+    'فشلت تجربة الاستعادة الأسبوعية، فلا تعتمد على أحدث نسخة قبل فحصها.',
+  ],
+  chat: ['The message server does not answer.', 'خادم الرسائل لا يستجيب.'],
+  disk: ['The disk is almost full.', 'مساحة القرص أوشكت على النفاد.'],
+  public: [
+    'The public address does not open, although the app may be running.',
+    'العنوان العام لا يفتح، وقد يكون التطبيق نفسه يعمل.',
+  ],
+};
+
+/** For the person who runs the service. It is sent by the keeper, which still runs when the worker does not. */
+export function sendTrouble(to: string, url: string, problems: Trouble[]) {
+  const list = (language: 0 | 1) => problems.map((one) => `• ${troubleWords[one][language]}`).join('\n');
+  return deliver(
+    'service-trouble',
+    to,
+    url,
+    problems.length
+      ? {
+          subject: 'The service needs you · الخدمة تحتاج إليك',
+          en: `${list(0)}\n\nOpen the service console:`,
+          ar: `${list(1)}\n\nافتح لوحة الخدمة:`,
+        }
+      : {
+          subject: 'The service is well again · عادت الخدمة إلى عملها',
+          en: 'Everything the last message named has recovered. The service console:',
+          ar: 'عاد كل ما ذكرته الرسالة السابقة إلى العمل. لوحة الخدمة:',
+        },
     '',
   );
 }

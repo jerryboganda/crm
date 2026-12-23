@@ -7,6 +7,7 @@ import { credentialsFor } from './integrations.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { sendMail } from './mail.ts';
 import { objectStore } from './object-store.ts';
+import { noteErasure } from './recover.ts';
 import { origin } from './db.ts';
 import { homeOf } from './places.ts';
 
@@ -141,6 +142,7 @@ export async function forgetCustomer({ workspace_id: workspace, subject: id }: J
     return { files, sources, api };
   });
   if (!found) return;
+  await noteErasure(workspace, id);
   const [token] = found.api?.secrets ?? [];
   if (token)
     for (const { external_id } of found.sources)

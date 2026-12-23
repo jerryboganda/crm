@@ -139,9 +139,13 @@ for (const [locale, theme, t] of [
 
     // The plot answers a pointer, and the table under it carries the same numbers.
     const plot = page.locator('.plot');
-    const box = (await plot.boundingBox())!;
-    await plot.hover({ position: { x: locale === 'ar' ? 5 : box.width - 5, y: 20 } });
-    await expect(plot.locator('.is-near')).toHaveCount(1);
+    // The plot is drawn again when the week's figures arrive, so the pointer may have to come back.
+    await expect(async () => {
+      const box = (await plot.boundingBox())!;
+      await page.mouse.move(0, 0);
+      await plot.hover({ position: { x: locale === 'ar' ? 5 : box.width - 5, y: 20 } });
+      await expect(plot.locator('.is-near')).toHaveCount(1, { timeout: 1000 });
+    }).toPass();
     await expect(page.locator('.reading')).toContainText('1');
     await page.getByRole('combobox', { name: t.repShow, exact: true }).selectOption('opportunities');
     await expect(page.locator('.reading')).toContainText('4');

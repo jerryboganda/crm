@@ -8,6 +8,7 @@ import { ClientError, uuid } from './http.ts';
 import { credentialsFor, disconnect } from './integrations.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { objectStore } from './object-store.ts';
+import { noteErasure } from './recover.ts';
 import { asking, stripeClient } from './platform/stripe.ts';
 
 /** How long an owner can change their mind, and take a copy, before everything is erased. */
@@ -183,6 +184,7 @@ export async function eraseWorkspace({ workspace_id: workspace }: Job) {
     };
   });
   if (!found) return;
+  await noteErasure(workspace, workspace);
   if (stripeSettings())
     for (const { id } of found.paid) await asking(() => stripeClient().subscriptions.cancel(id));
   const platform = chatwootPlatform();

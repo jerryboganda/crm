@@ -1,0 +1,216 @@
+import { PGlite } from '@electric-sql/pglite';
+import { expect, test } from '@playwright/test';
+import { act, sell } from './commerce';
+import { fakeSite } from './fake-site';
+import { liveShops, type LiveShop } from './live-shop';
+import { asOwner } from './people';
+import { catchUp } from '../src/catch-up';
+import { businessData, dataAction } from '../src/closure';
+import { database, scoped } from '../src/db';
+import { commerceKey, integrationAction, integrations } from '../src/integrations';
+import { objectStore } from '../src/object-store';
+import { outreachSettings, outreachSettingsAction } from '../src/outreach-settings';
+import { erasuresNoted, settleRestored } from '../src/recover';
+import { readRepairs } from '../src/repair';
+
+// The whole database goes back in time here, which other specs on a shared server would not survive.
+test.skip(!!process.env.CRM_TEST_DATABASE_URL, 'uses the embedded database');
+const live = liveShops(test);
+
+const running = globalThis as unknown as { crmDatabase?: Promise<unknown> };
+const embedded = async () => {
+  const connection = await database();
+  if (connection.mode === 'postgres') throw new Error('unreachable');
+  return connection;
+};
+const settleAll = async (...places: LiveShop[]) => {
+  for (let turn = 0; turn < 4; turn++) {
+    for (const { workspace } of places) await live.now(workspace);
+    await live.work(1);
+  }
+};
+
+test('5.09, S2.09 · the server is lost and put back from a dump, with no message lost and nothing sent or counted twice', async () => {
+  const [at, closed] = [await live.shop('Lost server'), await live.shop('Asked to be erased')];
+  const site = await fakeSite();
+  site.key = await scoped('', at.workspace, (tx) => commerceKey(tx, at.workspace));
+  site.offers = [{ id: 'BAG', name: 'Leather bag', amount: 4500, currency: 'GBP' }];
+  await integrations(
+    at.owner.id,
+    at.workspace,
+    integrationAction.parse({ action: 'commerce-site', endpoint: site.address, paymentLink: null }),
+  );
+  await outreachSettings(
+    at.owner.id,
+    at.workspace,
+    outreachSettingsAction.parse({
+      action: 'save-policy',
+      policy: {
+        quietFrom: '00:00',
+        quietTo: '00:00',
+        perDay: 5,
+        perWeek: 14,
+        perDeal: 1,
+        consent: 'wroteFirst',
+      },
+    }),
+  );
+  await at.deliver((await at.says('How much is the bag?')).event);
+  await live.work();
+  const { conversation, contact } = await live.only(at);
+  const deal = await act(at.owner, at.workspace, {
+    action: 'opportunity',
+    conversation: conversation.id,
+    name: 'Bag',
+  });
+  const [product] = await live.query<{ id: string }>(at.workspace, "select id from products where sku='BAG'");
+  const quote = await act(at.owner, at.workspace, {
+    action: 'quote',
+    opportunity: deal.id,
+    product: product.id,
+  });
+  await act(at.owner, at.workspace, {
+    action: 'plan-message',
+    conversation: conversation.id,
+    due: new Date(Date.now() + 3_600_000).toISOString(),
+    text: 'Shall I hold the bag?',
+    request: crypto.randomUUID(),
+  });
+  await live.reply(at, quote.url);
+  await live.work();
+  await live.reply(at, 'Written before, sent after');
+  await live.reply(at, 'Written before, never sent');
+  await catchUp({ workspace_id: at.workspace } as never);
+
+  const before = await embedded();
+  const dump = await before.db.dumpDataDir();
+
+  // The afternoon that the dump knows nothing about.
+  await live.work(1);
+  const unsent = live.server.messages.findIndex(({ content }) => content === 'Written before, never sent');
+  if (unsent >= 0) live.server.messages.splice(unsent, 1);
+  await asOwner('update outreach set due_at=now(),first_due_at=now() where workspace_id=$1', [at.workspace]);
+  await settleAll(at);
+  expect(live.sentTimes('Written before, sent after')).toBe(1);
+  expect(live.sentTimes('Shall I hold the bag?')).toBe(1);
+  await at.deliver((await at.says('I paid just now')).event);
+  site.events = [
+    {
+      id: 'paid-in-the-gap',
+      event: 'payment',
+      ref: quote.ref,
+      orderId: 'gap-1',
+      amount: 4500,
+      currency: 'GBP',
+      occurredAt: new Date().toISOString(),
+    },
+  ];
+  await businessData(
+    closed.owner.id,
+    closed.workspace,
+    dataAction.parse({ action: 'close', name: 'Asked to be erased' }),
+  );
+  await asOwner(
+    "update workspace_closures set requested_at=now()-interval '31 days',erase_at=now()-interval '1 day' where workspace_id=$1",
+    [closed.workspace],
+  );
+  await settleAll(closed);
+  expect((await asOwner('select 1 from workspaces where id=$1', [closed.workspace])).rows).toHaveLength(0);
+  expect(await erasuresNoted()).toContainEqual({ workspace: closed.workspace, subject: closed.workspace });
+
+  const db = await PGlite.create({ loadDataDir: dump });
+  running.crmDatabase = Promise.resolve({ ...before, db });
+  try {
+    expect((await asOwner('select 1 from workspaces where id=$1', [closed.workspace])).rows).toHaveLength(1);
+    await asOwner("insert into worker_beats (name,beat_at) values ('main',now())");
+    const noted = await erasuresNoted();
+    await expect(db.transaction((tx) => settleRestored(tx, noted))).rejects.toThrow('Stop every worker');
+    await asOwner('delete from worker_beats');
+    await asOwner("update outreach set due_at=now()-interval '1 minute' where workspace_id=$1", [
+      at.workspace,
+    ]);
+    const done = await db.transaction((tx) => settleRestored(tx, noted));
+    expect(done).toMatchObject({ erased: 1, replies: 2, stopped: 1 });
+    expect((await asOwner('select 1 from "session"')).rows).toHaveLength(0);
+
+    await sell(at.owner, at.workspace, { action: 'reconcile' });
+    await catchUp({ workspace_id: at.workspace } as never);
+    await settleAll(at, closed);
+    await catchUp({ workspace_id: at.workspace } as never);
+
+    expect(live.sentTimes('Written before, sent after'), 'found, not sent again').toBe(1);
+    expect(live.sentTimes('Written before, never sent'), 'sent now').toBe(1);
+    expect(live.sentTimes('Shall I hold the bag?')).toBe(1);
+    const record = await live.only(at);
+    const texts = record.messages.map(({ text }) => text);
+    for (const text of [
+      'How much is the bag?',
+      'I paid just now',
+      'Shall I hold the bag?',
+      'Written before, sent after',
+    ])
+      expect(
+        texts.filter((one) => one === text),
+        text,
+      ).toHaveLength(1);
+    expect(record.orders).toMatchObject([{ ref: quote.ref, status: 'paid', amount: 4500 }]);
+    // The drill runs every waiting job at once, which also asks early about access.
+    const { issues } = await readRepairs(at.owner.id, at.workspace);
+    expect(issues.filter(({ kind }) => kind !== 'access')).toEqual([]);
+    expect(record.contact.name).toBe(contact.name);
+    expect((await asOwner('select 1 from workspaces where id=$1', [closed.workspace])).rows).toHaveLength(0);
+    expect(await live.query(at.workspace, 'select target from service_pauses')).toEqual([
+      { target: 'followups' },
+    ]);
+  } finally {
+    await db.close();
+    running.crmDatabase = Promise.resolve(before);
+    await site.stop();
+    await objectStore().remove(`erasures/${closed.workspace}/${closed.workspace}`);
+  }
+});
+
+test('5.09 · a monitor outside the app learns that the worker, the queue or the backup stopped, and nothing else', async () => {
+  const { GET } = await import('../app/api/health/work/route');
+  const ask = async () => {
+    const answer = await GET();
+    return [answer.status, await answer.json()];
+  };
+  const beat = (name: string, age: string) =>
+    asOwner(
+      `insert into worker_beats (name,beat_at) values ($1,now()-$2::interval)
+       on conflict (name) do update set beat_at=excluded.beat_at`,
+      [name, age],
+    );
+  await asOwner('delete from jobs');
+  await beat('main', '5 seconds');
+  await beat('backup', '30 hours');
+  // Backups belong to the deployed service, so a development copy does not ask for one.
+  expect(await ask()).toEqual([200, { status: 'ready', problems: [] }]);
+  const mode = process.env.NODE_ENV;
+  Object.assign(process.env, { NODE_ENV: 'production' });
+  try {
+    expect(await ask()).toEqual([503, { status: 'attention', problems: ['backup'] }]);
+    await beat('backup', '1 hour');
+    expect(await ask()).toEqual([200, { status: 'ready', problems: [] }]);
+    // A fresh backup must not hide a worker that stopped.
+    await beat('main', '10 minutes');
+    expect(await ask()).toEqual([503, { status: 'attention', problems: ['worker'] }]);
+    await beat('main', '5 seconds');
+    await asOwner(
+      "insert into jobs (workspace_id,kind,subject,run_at) select id,'digest.send','late',now()-interval '20 minutes' from workspaces limit 1",
+    );
+    expect(await ask()).toEqual([503, { status: 'attention', problems: ['queue'] }]);
+    await asOwner("update jobs set kind='outreach.send'");
+    await asOwner(
+      "insert into service_pauses (workspace_id,target,reason,paused_by) select workspace_id,'followups','Held','x' from jobs on conflict do nothing",
+    );
+    expect(await ask(), 'work that support holds is not late').toEqual([
+      200,
+      { status: 'ready', problems: [] },
+    ]);
+  } finally {
+    Object.assign(process.env, { NODE_ENV: mode });
+    await asOwner('delete from jobs');
+  }
+});

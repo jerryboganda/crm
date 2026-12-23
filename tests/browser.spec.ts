@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('1.10 · staff can rehearse a sale, preserve a draft and use the Arabic layout', async ({
   page,
 }, info) => {
-  await page.goto('/');
+  await page.goto('/today');
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Demo Staff');
   await page.getByLabel('Email').fill('browser-staff@example.test');

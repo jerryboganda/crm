@@ -25,7 +25,7 @@ async function tokenFor(workspace: string, id: string) {
 }
 const digestOf = (token: string) => createHash('sha256').update(token).digest('hex');
 const linkFor = async (tx: Transaction, workspace: string, id: string) =>
-  `${await homeOf(tx)}/#invite=${workspace}.${await tokenFor(workspace, id)}`;
+  `${await homeOf(tx)}/today#invite=${workspace}.${await tokenFor(workspace, id)}`;
 
 export async function invite(tx: Transaction, workspace: string, actor: string, email: string, role: Role) {
   const id = crypto.randomUUID();

@@ -76,6 +76,12 @@ test('S1.05 · the production build enforces its policy headers and still runs',
   });
   expect(headers['x-powered-by']).toBeUndefined();
   expect(await response.text()).toContain(`nonce="${nonce}"`);
+  // The front page proves that its script runs only when a press moves the example sale.
+  const step = page.locator('.sale button').first();
+  const before = await step.innerText();
+  await step.click();
+  await expect(step).not.toHaveText(before);
+  await page.goto('/today');
   await page.getByRole('button', { name: 'Forgot password?' }).click();
   await expect(page.getByRole('button', { name: 'Send reset link' })).toBeVisible();
   expect(problems.filter((text) => !text.includes('401'))).toEqual([]);

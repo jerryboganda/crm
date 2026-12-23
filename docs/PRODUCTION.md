@@ -1,6 +1,6 @@
 # Production settings and rollback
 
-The app starts in production only when every setting below is present and valid. A failed start names the settings to fix and never prints their values. Nothing is deployed yet.
+The app starts in production only when every setting below is present and valid. A failed start names the settings to fix and never prints their values. [OPERATIONS.md](OPERATIONS.md) covers installing, upgrading, backups and recovery.
 
 | Setting | Value |
 | --- | --- |
@@ -10,10 +10,12 @@ The app starts in production only when every setting below is present and valid.
 | `CRM_AUTH_DATABASE_URL` | `crm_identity` login on the same database |
 | `CRM_CREDENTIAL_KEYS` | `version:base64` pairs of 32-byte keys, separated by commas. The highest version encrypts, and older versions still decrypt |
 | `CRM_SMTP_URL`, `CRM_MAIL_FROM` | Mail account and sender. `smtp:` requires TLS except on loopback |
-| `CRM_S3_ENDPOINT`, `CRM_S3_BUCKET`, `CRM_S3_ACCESS_KEY`, `CRM_S3_SECRET_KEY` | Private file store. `http` is accepted only for a container on the private network |
+| `CRM_S3_ENDPOINT`, `CRM_S3_BUCKET`, `CRM_S3_ACCESS_KEY`, `CRM_S3_SECRET_KEY` | Private file store. `http` is accepted only for a container on the private network. The key needs read, write and list on this bucket and nothing else |
 | `CRM_TRUSTED_PROXIES` | Addresses or CIDR ranges of the reverse proxy and the CDN |
 | `CRM_SIGNUP` | Set to `open` to allow public registration. While it is closed, invited people and owners approved in the service console can register |
 | `CRM_CHATWOOT_URL`, `CRM_CHATWOOT_PLATFORM_TOKEN` | Optional pair. Message server address and platform app token. With them each new business gets its own message account. The token reaches every client account, so it stays on the server |
+| `CRM_CHATWOOT_PUBLIC_URL` | Public `https` address of the message server, for Meta. Needed when `CRM_CHATWOOT_URL` is a private address |
+| `CRM_CONTACT_EMAIL` | Optional. Shown on the public front page |
 | `CRM_META_APP_SECRET` | Optional. Secret of the platform's Meta app. Checks deliveries of past WhatsApp chats |
 | `CRM_STRIPE_SECRET_KEY`, `CRM_STRIPE_WEBHOOK_SECRET` | Optional pair. The product's own Stripe account, for what clients pay for this product. Without them nobody is charged and no plan is on offer. A test key shows a test notice on every plan |
 | `CRM_CLIENT_DOMAIN` | Optional. Parent of one address per client, such as `clients.example.com`. Needs a wildcard DNS record and certificate |
@@ -66,7 +68,7 @@ Owners make keys and update addresses under **Settings → Developer access**. [
 
 An owner can take a copy of everything, set how long files and quiet customers are kept, remove one customer, or close the business under **Settings → Your data**. Closing stops all sending and disconnects every service at once. After 30 days the worker erases the business, its files and its message account. The service console lists what is closing. What stays is the date, the anonymous number of the closed business and what it had paid for this product.
 
-**Backups.** A dump still holds what was erased after it was taken. After any restore, erase again every business and customer erased since that dump, before anyone signs in. The backup period and this step belong to S2.09.
+**Backups.** A dump still holds what was erased after it was taken. Each erasure also leaves a note in the file store, without names. After a restore of the whole server, `npm run restore -- server` reads those notes and erases again. Copies leave the backup after `CRM_BACKUP_DAYS`. See [Getting back what was lost](OPERATIONS.md#getting-back-what-was-lost).
 
 ## Holding one client's work
 
@@ -80,7 +82,11 @@ Limits live in `request_limits`, so every app process shares them. The figures a
 
 A refused read, export or change is written to the audit log of the workspace it targeted as `access.denied`, with the attempted action. One account adds at most about 100 such rows per workspace each hour.
 
-## Rollback for migrations 013 to 031
+## Watching
+
+`/api/health` answers when the app and its database work. `/api/health/work` answers 503 and names what stopped: `worker`, `queue` for work that waits more than 15 minutes, or `backup` for a good backup older than 26 hours. It holds no other detail, so any monitor may read it. The keeper reads it every five minutes and writes to the operator.
+
+## Rollback
 
 Migrations run forward only. Take a dump before upgrading.
 
@@ -100,5 +106,6 @@ Migrations run forward only. Take a dump before upgrading.
 | `029-platform-billing` | Additive for the database, but clients keep paying in Stripe while the earlier app shows them no plan. Pause collection in Stripe before going back |
 | `030-developer-access` | Additive. Client programs get 404 until the newer app returns. Updates wait in the queue |
 | `031-care-and-closure` | Do not go back while a business is closing, because the earlier app shows no way to stop it. Stop the worker first. The database still refuses new connections for a closing business. A removed customer stays removed |
+| `032-operations` | Additive. The earlier app shows no backup state |
 
 A rollback has not been rehearsed on production data. That belongs to S2.09 and 5.09.

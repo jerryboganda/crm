@@ -57,6 +57,7 @@ type Health = {
   worker_at: string | null;
   overdue_jobs: number;
   oldest_overdue: string | null;
+  backup_at: string | null;
 };
 
 export async function readConsole(operator: string) {

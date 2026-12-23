@@ -175,6 +175,9 @@ function SignIn({
   const { flags, busy, submit, post, refresh, notify, setMfa } = useSession();
   const [form, setForm] = useState<'signIn' | 'signUp' | 'recover'>('signIn');
   const shown = resetToken ? 'reset' : form;
+  useEffect(() => {
+    if (flags.signupOpen && new URLSearchParams(location.search).has('join')) setForm('signUp');
+  }, [flags.signupOpen]);
   const heading = {
     reset: t.newPassword,
     recover: t.forgotPassword,

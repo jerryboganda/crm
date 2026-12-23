@@ -42,6 +42,8 @@ const jobNames: Record<string, keyof typeof en> = {
 };
 /** The worker reports every few seconds. Two silent minutes mean it stopped, not that it is slow. */
 const silence = 120_000;
+/** A backup runs every night, with two hours to finish. */
+const backupDue = 26 * 3_600_000;
 
 export function OperatorConsole() {
   const t = useText();
@@ -196,8 +198,9 @@ type Act = (action: object, done?: () => void) => void;
 function Health({ health }: { health: Console['health'] }) {
   const t = useText();
   const { date, count } = useFormats(zone);
-  const { checked_at, worker_at, overdue_jobs, oldest_overdue } = health;
+  const { checked_at, worker_at, overdue_jobs, oldest_overdue, backup_at } = health;
   const silent = !worker_at || Date.parse(checked_at) - Date.parse(worker_at) > silence;
+  const unsaved = !backup_at || Date.parse(checked_at) - Date.parse(backup_at) > backupDue;
   const text = !worker_at
     ? t.healthNever
     : silent
@@ -206,9 +209,12 @@ function Health({ health }: { health: Console['health'] }) {
         ? fill(t.healthLate, { count: count(overdue_jobs), time: date(oldest_overdue!) })
         : t.healthGood;
   return (
-    <p className={silent || overdue_jobs ? 'health is-bad' : 'health'} role="status">
-      {text}
-    </p>
+    <div role="status">
+      <p className={silent || overdue_jobs ? 'health is-bad' : 'health'}>{text}</p>
+      <p className={unsaved ? 'health is-bad' : 'health'}>
+        {backup_at ? fill(unsaved ? t.backupLate : t.backupGood, { time: date(backup_at) }) : t.backupNever}
+      </p>
+    </div>
   );
 }
 

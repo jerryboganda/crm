@@ -1,0 +1,202 @@
+# The whole service on one server. Every container has a hard ceiling and yields the processor to its neighbours.
+name: conversation-sales
+
+x-limits: &limits
+  init: true
+  restart: unless-stopped
+  cpu_shares: 128
+  pids_limit: 256
+  security_opt: ['no-new-privileges:true']
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: '3' }
+
+x-chat: &chat
+  <<: *limits
+  image: chatwoot/chatwoot:v4.21.0-ce@sha256:e27f75dd02652da0da511d5f19cf025272ef883937be5e6da145b4e136232a95
+  env_file: env/chat.env
+  networks: [chat]
+  volumes: [chat-files:/app/storage]
+
+services:
+  db:
+    <<: *limits
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    env_file: env/db.env
+    command:
+      - postgres
+      - -cshared_buffers=192MB
+      - -ceffective_cache_size=512MB
+      - -cmax_connections=80
+      - -cmax_wal_size=512MB
+    cpus: 1
+    mem_limit: 768m
+    shm_size: 128m
+    networks: [data]
+    volumes: [db:/var/lib/postgresql]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      start_period: 30s
+
+  files:
+    <<: *limits
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
+    command:
+      - server
+      - -dir=/data
+      - -volume.max=0
+      - -master.volumeSizeLimitMB=1024
+      - -s3
+      - -s3.port=8333
+      - -s3.config=/etc/files.json
+    cpus: 0.5
+    mem_limit: 512m
+    networks: [data]
+    volumes:
+      - files:/data
+      - ./env/files.json:/etc/files.json:ro
+
+  # Creates the two restricted logins and the file bucket, then applies new migrations. It ends before the app starts.
+  prepare:
+    <<: *limits
+    image: conversation-sales:${CRM_VERSION:?}
+    restart: 'no'
+    command: [node, scripts/prepare.mjs]
+    env_file: [env/app.env, env/owner.env]
+    cpus: 1
+    mem_limit: 256m
+    networks: [data]
+    depends_on:
+      db: { condition: service_healthy }
+      files: { condition: service_started }
+
+  app:
+    <<: *limits
+    image: conversation-sales:${CRM_VERSION:?}
+    env_file: env/app.env
+    cpus: 1.5
+    mem_limit: 768m
+    networks:
+      data:
+      chat:
+      out:
+      edge: { aliases: [crm-app] }
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      start_period: 40s
+
+  worker:
+    <<: *limits
+    image: conversation-sales:${CRM_VERSION:?}
+    command: [node, scripts/worker.mjs]
+    env_file: env/app.env
+    cpus: 0.75
+    mem_limit: 512m
+    stop_grace_period: 30s
+    networks: [data, chat, out]
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+
+  # Backs up every night, reads the copy back, and writes to the operator when something stops, even the worker.
+  keeper:
+    <<: *limits
+    image: conversation-sales-keeper:${CRM_VERSION:?}
+    env_file: [env/app.env, env/owner.env, env/keeper.env]
+    cpus: 0.5
+    mem_limit: 384m
+    networks: [data, chat, out]
+    volumes:
+      - work:/work
+      - backups:/backups
+      - chat-files:/chat-files:ro
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+
+  chat-db:
+    <<: *limits
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+    env_file: env/chat-db.env
+    command: [postgres, -cshared_buffers=128MB, -cmax_connections=40]
+    cpus: 0.75
+    mem_limit: 512m
+    networks: [chat]
+    volumes: [chat-db:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -q -U postgres -d chatwoot']
+      interval: 10s
+      start_period: 30s
+
+  chat-redis:
+    <<: *limits
+    image: redis:alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    env_file: env/chat-redis.env
+    command: [sh, -c, 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    cpus: 0.25
+    mem_limit: 192m
+    networks: [chat]
+    volumes: [chat-redis:/data]
+
+  chat-prepare:
+    <<: *chat
+    restart: 'no'
+    command: [bundle, exec, rails, 'db:chatwoot_prepare']
+    cpus: 1
+    mem_limit: 1g
+    depends_on:
+      chat-db: { condition: service_healthy }
+      chat-redis: { condition: service_started }
+
+  chat:
+    <<: *chat
+    entrypoint: docker/entrypoints/rails.sh
+    command: [bundle, exec, rails, s, -p, '3000', -b, 0.0.0.0]
+    cpus: 1
+    mem_limit: 1g
+    networks:
+      chat:
+      out:
+      edge: { aliases: [crm-chat] }
+    depends_on:
+      chat-prepare: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD-SHELL, 'wget -qO- http://127.0.0.1:3000/api >/dev/null']
+      interval: 30s
+      timeout: 10s
+      start_period: 90s
+
+  chat-jobs:
+    <<: *chat
+    command: [bundle, exec, sidekiq, -C, config/sidekiq.yml]
+    cpus: 0.75
+    mem_limit: 1g
+    networks: [chat, out]
+    depends_on:
+      chat-prepare: { condition: service_completed_successfully }
+
+networks:
+  data: { internal: true }
+  chat: { internal: true }
+  out:
+  edge:
+    name: ${CRM_EDGE_NETWORK:-conversation-sales-edge}
+    external: true
+
+volumes:
+  db:
+  files:
+  work:
+  backups:
+  chat-db:
+  chat-redis:
+  chat-files:

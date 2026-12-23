@@ -1,6 +1,12 @@
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join, relative, sep } from 'node:path';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { storageUrl } from './config.ts';
 
 type Store = {
@@ -8,6 +14,8 @@ type Store = {
   get(key: string, expectedBytes: number): Promise<Uint8Array>;
   /** Removing what is already gone is not a mistake. */
   remove(key: string): Promise<void>;
+  /** Every key under a folder, whose name ends in a slash. */
+  list(folder: string): Promise<string[]>;
 };
 
 function configuredStore(): Store {
@@ -69,6 +77,19 @@ function configuredStore(): Store {
           abortSignal: AbortSignal.timeout(30_000),
         });
       },
+      async list(folder) {
+        const keys: string[] = [];
+        let next: string | undefined;
+        do {
+          const page = await client.send(
+            new ListObjectsV2Command({ Bucket: bucket, Prefix: folder, ContinuationToken: next }),
+            { abortSignal: AbortSignal.timeout(30_000) },
+          );
+          keys.push(...(page.Contents ?? []).map(({ Key }) => Key!));
+          next = page.IsTruncated ? page.NextContinuationToken : undefined;
+        } while (next);
+        return keys;
+      },
     };
   }
   const directory = process.env.STARTUP_DB === 'memory://' ? '.data/test-objects' : '.data/objects';
@@ -85,6 +106,17 @@ function configuredStore(): Store {
     },
     async remove(key) {
       await rm(join(directory, key), { force: true });
+    },
+    async list(folder) {
+      const found = await readdir(join(directory, folder), { recursive: true, withFileTypes: true }).catch(
+        (error) => {
+          if (error.code === 'ENOENT') return [];
+          throw error;
+        },
+      );
+      return found
+        .filter((entry) => entry.isFile())
+        .map((entry) => relative(directory, join(entry.parentPath, entry.name)).split(sep).join('/'));
     },
   };
 }
