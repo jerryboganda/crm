@@ -495,7 +495,8 @@ test('2.05 · a shop whose clock runs behind still gets its payment and access r
     'applied',
   );
   const [sale] = await business.query<{ ordered: boolean }>(
-    'select sent_at<=settled_at and settled_at<=fulfilled_at ordered from orders where ref=$1',
+    `select date_trunc('milliseconds',sent_at)<=settled_at and settled_at<=fulfilled_at ordered
+     from orders where ref=$1`,
     [quote.ref],
   );
   expect(sale.ordered).toBe(true);

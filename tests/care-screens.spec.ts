@@ -265,9 +265,8 @@ for (const [locale, theme, t] of looks) {
     const raise = () =>
       asOwner(
         `insert into health_alerts (workspace_id,code)
-         select $1,code from unnest(array['channel','website','updates','sending','ai','work']) as wanted(code)
-         where not exists (select 1 from health_alerts a
-           where a.workspace_id=$1 and a.code=wanted.code and a.cleared_at is null)`,
+         select $1,unnest(array['channel','website','updates','sending','ai','work'])
+         on conflict (workspace_id,code) do update set cleared_at=null`,
         [owner.workspace],
       );
     const raised = (look: () => Promise<unknown>) =>
