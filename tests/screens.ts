@@ -15,22 +15,23 @@ async function small(page: Page) {
 
 /** Checks overflow at six widths, then target size, contrast and markup on a phone and a wide screen. */
 export async function checkScreen(page: Page, name: string, shot: (file: string) => string) {
-  // The title arrives after the page when the server streams it.
-  await expect(page).toHaveTitle(/\S/);
   for (const width of [360, 390, 720, 768, 1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const widest = await page.locator('body').evaluate((body) => body.scrollWidth);
     expect(widest, `${name} overflows at ${width}px`).toBeLessThanOrEqual(width);
     if (width !== 390 && width !== 1440) continue;
-    // Colours are measured once fades have finished and stayed finished.
+    // Colours are measured once fades have finished and stayed finished. The title streams in after the page,
+    // and a change of language replaces it.
     await page.waitForFunction(
       () => {
-        const moving = document
-          .getAnimations()
-          .some(
-            ({ playState, effect }) =>
-              playState === 'running' && effect?.getComputedTiming().iterations !== Infinity,
-          );
+        const moving =
+          !document.title ||
+          document
+            .getAnimations()
+            .some(
+              ({ playState, effect }) =>
+                playState === 'running' && effect?.getComputedTiming().iterations !== Infinity,
+            );
         const root = document.documentElement;
         if (moving) root.dataset.still = '';
         else root.dataset.still ||= String(performance.now());

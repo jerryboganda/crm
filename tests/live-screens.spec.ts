@@ -258,7 +258,11 @@ for (const [locale, theme, t] of [
     await press(summary(phone, t.phoneStays), seen(phone.getByText(t.phoneStaysList)));
     await press(summary(phone, t.historyTitle), seen(phone.getByText(t.historyHelp)));
     await phone.getByLabel(t.historyAgree).check();
-    await press(button(phone, t.historyStart), seen(phone.getByText(t.historyRequested)));
+    await press(
+      button(phone, t.historyStart),
+      // The worker may have started before the screen shows the request.
+      seen(phone.getByText(t.historyRequested).or(phone.getByRole('progressbar', { name: t.historyTitle }))),
+    );
 
     const page = kind(t.kindInstagram);
     await expect(page.getByText(t.metaHelp)).toBeVisible();
