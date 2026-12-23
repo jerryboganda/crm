@@ -68,6 +68,20 @@ function login(url, database) {
   };
 }
 
+const databases = [
+  { dump: 'crm.dump', url: owner, count: 'select count(*) from messages' },
+  ...(chat ? [{ dump: 'chat.dump', url: chat, count: 'select count(*) from messages' }] : []),
+];
+const databaseOf = (url) => new URL(url).pathname.slice(1);
+const ask = async (url, name, query) =>
+  (await run('psql', ['-qXAtc', query], { env: login(url, name) })).trim();
+
+/** A dump only goes back into a server of its own version, so each server is served by its own tools. */
+async function tool(name, url) {
+  const version = await ask(url, 'postgres', 'show server_version_num');
+  return `/usr/lib/postgresql/${Math.floor(Number(version) / 10_000)}/bin/${name}`;
+}
+
 const hidden = async (value) => (await run('rclone', ['obscure', '-'], { input: value })).trim();
 const cloud = {
   RCLONE_CONFIG: '/dev/null',
@@ -85,16 +99,15 @@ const rclone = (...args) => run('rclone', [...args, '--stats=0', '--retries=3'],
 
 async function backup(at) {
   const stamp = stampOf(at);
-  const dumps = [['crm.dump', owner], ...(chat ? [['chat.dump', chat]] : [])];
-  for (const [file, url] of dumps) {
+  for (const { dump: file, url } of databases) {
     const local = `${place}/${file}`;
     await rm(local, { force: true });
     try {
-      await run('pg_dump', ['--format=custom', '--file', local], { env: login(url) });
+      await run(await tool('pg_dump', url), ['--format=custom', '--file', local], { env: login(url) });
       await rclone('copyto', local, `safe:db/${stamp}/${file}`);
       // Reading the stored copy back is the only proof that it arrived whole and that the password opens it.
       await rclone('check', place, `safe:db/${stamp}`, '--download', '--one-way', '--include', `/${file}`);
-      await run('pg_restore', ['--list', local]);
+      await run(await tool('pg_restore', url), ['--list', local]);
     } finally {
       await rm(local, { force: true });
     }
@@ -120,67 +133,69 @@ async function chosen(name = 'latest') {
   return found.slice(0, -1);
 }
 
-/** Replaces one database with a dump from the backup, without the dump ever touching the disk. */
-async function bringIn(stamp, dump, url, name) {
+const discard = (url, name) => ask(url, 'postgres', `drop database if exists "${name}" with (force)`);
+
+/** Fills a new database from the backup, without the dump ever touching the disk. */
+async function bringIn(stamp, { dump, url }, name) {
+  await discard(url, name);
+  await ask(url, 'postgres', `create database "${name}"`);
   const source = command('rclone', ['cat', `safe:db/${stamp}/${dump}`], {
     env: cloud,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  const target = command('pg_restore', ['--exit-on-error', '--dbname', name], {
+  const target = command(await tool('pg_restore', url), ['--exit-on-error', '--dbname', name], {
     env: login(url, name),
     stdio: ['pipe', 'ignore', 'pipe'],
   });
   await Promise.all([pipeline(source.child.stdout, target.child.stdin), source.done, target.done]);
 }
-async function emptied(url, name) {
-  const admin = { env: login(url, 'postgres') };
-  await run('psql', ['-qXc', `drop database if exists "${name}" with (force)`], admin);
-  await run('psql', ['-qXc', `create database "${name}"`], admin);
-}
-const databaseOf = (url) => new URL(url).pathname.slice(1);
 const spare = 'crm_backup';
-const discard = (name) =>
-  run('psql', ['-qXc', `drop database if exists "${name}" with (force)`], { env: login(owner, 'postgres') });
 
-/** Puts the newest copy into a spare database and counts what came back. */
+/** Puts the newest copies into spare databases and counts the messages that came back. */
 async function rehearse(stamp) {
-  const name = 'crm_rehearsal';
-  await emptied(owner, name);
-  try {
-    await bringIn(stamp, 'crm.dump', owner, name);
-    const url = new URL(owner);
-    url.pathname = `/${name}`;
-    const copy = poolFor(url.href, 1);
+  const counts = [];
+  for (const one of databases) {
+    const name = `${databaseOf(one.url)}_rehearsal`;
     try {
-      const count =
-        'select (select count(*) from workspaces)::int businesses,(select count(*) from messages)::int messages';
-      return (await copy.query(count)).rows[0];
+      await bringIn(stamp, one, name);
+      counts.push(`${one.dump} ${await ask(one.url, name, one.count)}`);
     } finally {
-      await copy.end();
+      await discard(one.url, name);
     }
-  } finally {
-    await discard(name);
   }
+  return counts.join(', ');
 }
 
 /** Puts everything back as it was at one backup. The app, the worker and the message server must be stopped. */
 async function replaceAll(stamp) {
-  for (const [dump, url] of [['crm.dump', owner], ...(chat ? [['chat.dump', chat]] : [])]) {
-    const { rows } =
-      url === owner
-        ? await pool.query(
-            "select count(*)::int n from pg_stat_activity where datname=current_database() and usename in ('crm_runtime','crm_identity')",
-          )
-        : { rows: [{ n: 0 }] };
-    if (rows[0].n) throw new Error('The app or the worker is still connected. Stop them first.');
-    if (url === owner) await pool.end();
-    await emptied(url, databaseOf(url));
-    await bringIn(stamp, dump, url, databaseOf(url));
-    console.log(`${dump} is back`);
+  await pool.end();
+  for (const { url } of databases) {
+    const connected = await ask(
+      url,
+      'postgres',
+      `select count(*) from pg_stat_activity where datname='${databaseOf(url)}'`,
+    );
+    if (connected !== '0') throw new Error('Something still uses the databases. Stop the services first.');
+  }
+  // Every copy has to come back whole before the first live database goes.
+  for (const one of databases) {
+    const name = `${databaseOf(one.url)}_incoming`;
+    try {
+      await bringIn(stamp, one, name);
+    } catch (error) {
+      for (const { url } of databases) await discard(url, `${databaseOf(url)}_incoming`);
+      throw new Error(`Nothing was replaced. ${error.message}`, { cause: error });
+    }
+    console.log(`${one.dump} came back whole, messages: ${await ask(one.url, name, one.count)}`);
+  }
+  for (const { url } of databases) {
+    const name = databaseOf(url);
+    await discard(url, name);
+    await ask(url, 'postgres', `alter database "${name}_incoming" rename to "${name}"`);
   }
   await rclone('copy', 'safe:files/now', `store:${process.env.CRM_S3_BUCKET}`);
   if (process.env.CRM_CHAT_FILES) await rclone('copy', 'safe:chat-files/now', process.env.CRM_CHAT_FILES);
-  console.log('The files are back. Next: node scripts/restore.mjs server');
+  console.log('The databases and files are back. Next: node scripts/restore.mjs server');
 }
 
 const beat = () =>
@@ -215,12 +230,10 @@ async function backUp(at) {
     const week = `${at.getUTCFullYear()}-${Math.floor(at.getTime() / 604_800_000)}`;
     if (state.rehearsed !== week)
       try {
-        const { businesses, messages } = await rehearse(stamp);
+        const counts = await rehearse(stamp);
         state.rehearsed = week;
         state.failed = state.failed.filter((one) => one !== 'restore-failed');
-        console.log(
-          `Restored that copy into a spare database: ${businesses} businesses, ${messages} messages`,
-        );
+        console.log(`Restored that copy into spare databases. Messages: ${counts}`);
       } catch (error) {
         state.failed = [...new Set([...state.failed, 'restore-failed'])];
         console.error('The restore rehearsal failed.', error.message);
@@ -277,11 +290,10 @@ const commands = {
   },
   open: async () => {
     const stamp = await chosen(name);
-    await emptied(owner, spare);
-    await bringIn(stamp, 'crm.dump', owner, spare);
+    await bringIn(stamp, databases[0], spare);
     console.log(`${stamp} is open beside the live database. Next: node scripts/restore.mjs look <business>`);
   },
-  close: () => discard(spare),
+  close: () => discard(owner, spare),
   replace: async () => {
     if (!name || sure !== '--everything') throw new Error('Name a backup and add --everything');
     await replaceAll(await chosen(name));

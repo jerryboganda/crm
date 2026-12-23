@@ -201,7 +201,7 @@ networks:
   chat: { internal: true }
   out:
   edge:
-    name: ${CRM_EDGE_NETWORK:-conversation-sales-edge}
+    name: ${CRM_EDGE_NETWORK:?}
     external: true
 
 volumes:

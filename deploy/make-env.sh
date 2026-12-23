@@ -1,13 +1,15 @@
 #!/bin/sh
 # Writes the settings of one installation with fresh random secrets. It never prints them and never overwrites them.
-# Usage: ./make-env.sh staging | ./make-env.sh production https://crm.example.com https://chat.example.com operator@example.com
+# Usage: ./make-env.sh staging
+#        ./make-env.sh production https://crm.example.com https://chat.example.com operator@example.com <proxy network>
 set -eu
 cd "$(dirname "$0")"
 kind=${1:-}
 case "$kind" in
-  staging) app=https://crm.example.test:8443; chat=https://chat.example.test:8443; operator=operator@example.test ;;
-  production) app=${2:?public app address}; chat=${3:?public chat address}; operator=${4:?operator email} ;;
-  *) echo "Usage: $0 staging | $0 production <app address> <chat address> <operator email>" >&2; exit 2 ;;
+  staging) app=https://crm.example.test:8443; chat=https://chat.example.test:8443; operator=operator@example.test; edge=conversation-sales-edge ;;
+  production) app=${2:?public app address}; chat=${3:?public chat address}; operator=${4:?operator email}
+    edge=${5:?docker network of the reverse proxy} ;;
+  *) echo "Usage: $0 staging | $0 production <app address> <chat address> <operator email> <proxy network>" >&2; exit 2 ;;
 esac
 [ ! -e env ] || { echo "env/ exists already. Nothing was changed." >&2; exit 1; }
 umask 077
@@ -16,6 +18,7 @@ random() { openssl rand -hex "${1:-24}"; }
 owner=$(random); runtime=$(random); identity=$(random); chatdb=$(random); redis=$(random)
 key=$(random 12); secret=$(random); ownkey=$(random 12); ownsecret=$(random)
 
+printf 'CRM_VERSION=\nCRM_EDGE_NETWORK=%s\n' "$edge" > env/compose.env
 cat > env/db.env <<EOF
 POSTGRES_USER=crm_owner
 POSTGRES_DB=crm

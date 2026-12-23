@@ -5,12 +5,8 @@ set -eu
 cd "$(dirname "$0")"
 kind=${1:?staging or production}; commit=${2:?commit}
 repository=${CRM_REPOSITORY:-https://github.com/jerryboganda/crm.git}
-export CRM_VERSION="$commit"
-[ -d env ] || { echo 'Run make-env.sh first.' >&2; exit 1; }
-files='-p conversation-sales -f compose.yml'
+[ -f env/compose.env ] || { echo 'Run make-env.sh first.' >&2; exit 1; }
 if [ "$kind" = staging ]; then
-  # Its own project name keeps the rehearsal's volumes apart from real ones.
-  files='-p conversation-sales-staging -f compose.yml -f compose.staging.yml'
   docker network inspect conversation-sales-edge >/dev/null 2>&1 || docker network create conversation-sales-edge >/dev/null
 fi
 if ! docker image inspect "conversation-sales-keeper:$commit" >/dev/null 2>&1; then
@@ -24,13 +20,13 @@ if ! docker image inspect "conversation-sales-keeper:$commit" >/dev/null 2>&1; t
   # The builder holds its cache in a container that would keep running.
   docker buildx rm crm-capped >/dev/null
 fi
-# shellcheck disable=SC2086
-docker compose $files up -d --wait --wait-timeout 600 --remove-orphans
+sed -i "s/^CRM_VERSION=.*/CRM_VERSION=$commit/" env/compose.env
+./do.sh "$kind" up -d --wait --wait-timeout 600 --remove-orphans
 if grep -q '^CRM_CHATWOOT_PLATFORM_TOKEN=pending$' env/app.env; then
-  token=$(docker compose $files exec -T chat bundle exec rails runner \
+  token=$(./do.sh "$kind" exec -T chat bundle exec rails runner \
     'puts "token:" + PlatformApp.find_or_create_by!(name: "Conversation Sales").access_token.token' | sed -n 's/^token://p')
   [ -n "$token" ] || { echo 'The message server gave no platform token.' >&2; exit 1; }
   sed -i "s/^CRM_CHATWOOT_PLATFORM_TOKEN=pending$/CRM_CHATWOOT_PLATFORM_TOKEN=$token/" env/app.env
-  docker compose $files up -d --wait --wait-timeout 300 app worker keeper
+  ./do.sh "$kind" up -d --wait --wait-timeout 300 app worker keeper
 fi
-docker compose $files ps --format 'table {{.Service}}\t{{.Status}}'
+./do.sh "$kind" ps --format 'table {{.Service}}\t{{.Status}}'

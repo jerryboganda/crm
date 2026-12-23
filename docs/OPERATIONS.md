@@ -21,32 +21,38 @@ Only `app` and `chat` join the network of the reverse proxy. No container opens 
 ## First installation
 
 1. Copy the `deploy` folder to the server.
-2. Create the settings. The script writes random secrets into `deploy/env`, shows none of them and never replaces existing ones.
+2. Create the settings. The last word is the Docker network of the reverse proxy. The script writes random secrets into `env`, shows none of them and never replaces existing ones.
 
    ```bash
-   ./make-env.sh production https://crm.example.com https://chat.example.com operator@example.com
+   ./make-env.sh production https://crm.example.com https://chat.example.com operator@example.com proxy_network
    ```
 
 3. Copy `CRM_CREDENTIAL_KEYS`, `CRM_BACKUP_PASSWORD` and `CRM_BACKUP_SALT` into a password manager. A backup is useless without them.
 4. Fill in the mail account in `env/app.env` and the place for backups in `env/keeper.env`.
-5. Set `CRM_EDGE_NETWORK` to the network of the reverse proxy, then build and start one commit.
+5. Build and start one commit. The build is held to two processor cores.
 
    ```bash
-   CRM_EDGE_NETWORK=proxy_network ./up.sh production <commit>
+   ./up.sh production <commit>
    ```
 
 6. Point the proxy at `crm-app:3000` for the app and `crm-chat:3000` for the message server. Turn off response buffering for `/api/live`.
 7. Open `/api/health` and `/api/health/work`. Both must answer 200. The second one reports `backup` until the first backup outside the server succeeds.
-8. Add yourself as an operator with `docker compose exec` and the command under **Operators** in [PRODUCTION.md](PRODUCTION.md#operators), using the settings of `env/owner.env`.
+8. Create your account in the app, turn on its authenticator, then make it an operator.
 
-`./up.sh staging <commit>` starts a private rehearsal instead. It has its own volumes, certificate and mailbox, and one port on the server's own loopback.
+   ```bash
+   ./do.sh production exec keeper node scripts/operator.mjs add operator@example.com
+   ```
+
+`./do.sh production` takes any `docker compose` command, such as `ps`, `logs worker` or `restart app`.
+
+`./up.sh staging <commit>` starts a private rehearsal instead. It has its own volumes, certificate and mailbox, and one port on the server's own loopback. `deployed.spec.ts` checks it end to end, and stops parts of it to see that nothing is lost. The first lines of that file name its settings.
 
 ## Upgrading and going back
 
 Take a backup first, then start the new commit:
 
 ```bash
-docker compose -p conversation-sales exec keeper node scripts/keeper.mjs backup
+./do.sh production exec keeper node scripts/keeper.mjs backup
 ./up.sh production <new commit>
 ```
 
@@ -54,7 +60,7 @@ Migrations run before the new app starts. If the new version misbehaves, read th
 
 ## Backups
 
-The keeper works every night at `CRM_BACKUP_HOUR`, in UTC. It writes both databases and both file stores to `CRM_BACKUP_REMOTE`, encrypted before they leave, and reads each dump back to compare it. Once a week it puts the newest dump into a spare database and counts what came back. Copies older than `CRM_BACKUP_DAYS` go, and the newest always stays.
+The keeper works every night at `CRM_BACKUP_HOUR`, in UTC. It writes both databases and both file stores to `CRM_BACKUP_REMOTE`, encrypted before they leave, and reads each dump back to compare it. Once a week it puts both dumps into spare databases and counts the messages that came back. Copies older than `CRM_BACKUP_DAYS` go, and the newest always stays.
 
 `CRM_BACKUP_REMOTE` is an [rclone](https://rclone.org/overview/) path. Its account settings are `RCLONE_CONFIG_…` variables in `env/keeper.env`. While the path is a folder on the same server, the keeper says so by email every day and the backup does not count as good.
 
@@ -64,7 +70,7 @@ It looks every five minutes and writes when two looks in a row find the same pro
 
 | Message | First thing to do |
 | --- | --- |
-| The app does not answer | `docker compose ps`, then the log of `app`. A failed start names the settings to fix |
+| The app does not answer | `./do.sh production ps`, then the log of `app`. A failed start names the settings to fix |
 | The worker stopped | The log of `worker`. Nothing is lost, because waiting work stays in the database |
 | Work has waited more than 15 minutes | Service console, stopped and waiting jobs. One client's trouble can be held there |
 | The last backup failed, or is older than 26 hours | The log of `keeper`. It tries again every hour |
@@ -79,22 +85,36 @@ Owners hear about their own connections, stopped automatic work and unsent messa
 
 ### One business
 
-Put the dump into a spare database, look, then bring the records back. Other businesses are not touched, and what the business did after the backup stays.
+The keeper opens a backup beside the live database. Then look, and bring the records back. Other businesses are not touched, and what the business did after the backup stays.
 
 ```bash
-npm run restore -- look <business>
-npm run restore -- bring <business>
+./do.sh production exec keeper node scripts/keeper.mjs list
+./do.sh production exec keeper node scripts/keeper.mjs open latest
+./do.sh production exec keeper node scripts/restore.mjs look <business>
+./do.sh production exec keeper node scripts/restore.mjs bring <business>
+./do.sh production exec keeper node scripts/keeper.mjs close
 ```
 
-`CRM_BACKUP_DATABASE_URL` names the spare database. The first command changes nothing and lists every table with what would happen to it. Files that are missing from the store are named, so they can be copied from the backup.
+`look` changes nothing. It lists each table where the backup and the business differ, and what `bring` would do. Records that both have but that differ stay as they are, unless `--replace=<table>` names the table. Files missing from the store are named, so they can be copied from the backup.
 
 ### The whole server
 
-1. Stop `app`, `worker`, `chat` and `chat-jobs`.
-2. Restore both dumps into empty databases, and both file stores.
-3. Run `npm run restore -- server`. It signs everyone out, repeats every erasure made since the dump, stops messages that were planned, looks up replies that were on their way out, and holds automatic follow-ups for every business.
-4. Start the containers. Check a few businesses, then release the follow-ups in the service console.
-5. Ask connected shops to send again what they sent since the dump. Repeats change nothing.
+On a new server, copy the saved `env` folder or its keys into place and run `up.sh` first, so the databases and logins exist.
+
+1. Stop everything that writes, then put back both databases and both file stores.
+
+   ```bash
+   ./do.sh production stop app worker chat chat-jobs keeper
+   ./do.sh production run --rm --user root --volume conversation-sales_chat-files:/chat-files keeper node scripts/keeper.mjs replace latest --everything
+   ./do.sh production run --rm keeper node scripts/restore.mjs server
+   ```
+
+   `replace` brings both databases back beside the live ones first. If either copy is damaged, it stops there and replaces nothing.
+
+   The last command signs everyone out, repeats every erasure made since the backup, stops messages that were planned, looks up replies that were on their way out, and holds automatic follow-ups for every business.
+2. Start again with `./up.sh production <commit>`. Use the commit that made the backup, or a newer one.
+3. Check a few businesses, then release the follow-ups in the service console.
+4. Ask connected shops to send again what they sent since the backup. Repeats change nothing.
 
 ## Keys
 

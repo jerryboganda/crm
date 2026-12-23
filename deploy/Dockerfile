@@ -24,7 +24,9 @@ COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
 # Node links to this library, which the database image does not carry.
 COPY --from=build /usr/lib/*/libatomic.so.1* /usr/local/lib/
-RUN ldconfig && node --version
+# The message server's database is version 16, and a newer dump tool writes what version 16 cannot read back.
+RUN ldconfig && node --version \
+  && apt-get update && apt-get install -y --no-install-recommends postgresql-client-16 && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/src ./src
