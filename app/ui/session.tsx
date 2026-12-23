@@ -258,12 +258,16 @@ export function SessionProvider({
   );
 
   const post = useCallback(async (address: string, body: object, workspace = current.current) => {
+    // A dropped line, or a page from something in between, is not an answer from this service.
+    const lost = () => {
+      throw new Error('noAnswer');
+    };
     const response = await fetch(address, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-workspace': workspace },
       body: JSON.stringify(body),
-    });
-    const result = await response.json();
+    }).catch(lost);
+    const result = await response.json().catch(lost);
     if (response.ok) return result;
     if (result.code === 'EMAIL_NOT_VERIFIED') throw new Error('verifyEmailNotice');
     if (result.code === 'INVITATION_REQUIRED') throw new Error('invitationRequired');

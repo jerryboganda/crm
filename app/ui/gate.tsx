@@ -107,7 +107,7 @@ function Status() {
   );
 }
 
-function Authenticator({ step }: { step: MfaStep }) {
+function Authenticator({ step, above }: { step: MfaStep; above?: ReactNode }) {
   const t = useText();
   const { snapshot, submit, post, busy, refresh, setMfa, forget } = useSession();
   const [enrolment, setEnrolment] = useState<{ key: string; backupCodes: string[] }>();
@@ -119,6 +119,7 @@ function Authenticator({ step }: { step: MfaStep }) {
     snapshot.workspaces.every(({ role }) => role === 'agent' || role === 'finance');
   return (
     <Entry>
+      {above}
       <form
         className="panel stack"
         onSubmit={(event) =>
@@ -147,6 +148,7 @@ function Authenticator({ step }: { step: MfaStep }) {
         }
       >
         <h1>{step === 'challenge' ? t.mfaVerify : t[step]}</h1>
+        {enrolling && <p>{t.mfaWhy}</p>}
         {enrolment && (
           <>
             <p>{t.mfaKey}</p>
@@ -182,6 +184,7 @@ function Authenticator({ step }: { step: MfaStep }) {
             {t.cancel}
           </button>
         )}
+        {enrolling && !optional && <Leave />}
         <Status />
       </form>
     </Entry>
@@ -476,6 +479,9 @@ function Setup({ optional }: { optional: boolean }) {
         </div>
       </Entry>
     );
+  // The server refuses a new business without an authenticator, so that step comes before the form.
+  if ((flags.emailRecovery || flags.links) && !snapshot?.rights.enrolled)
+    return <Authenticator step="mfaRequired" above={!optional && <InvitedTo />} />;
   return (
     <Entry>
       {!optional && <InvitedTo />}

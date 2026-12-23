@@ -21,6 +21,8 @@ export const en = {
   otherSessionsRevoked: 'Other sessions signed out.',
   signIn: 'Sign in',
   mfaRequired: 'Set up an authenticator',
+  mfaWhy:
+    'Your account protects customer records. You sign in with your password and a code from an app on your phone, such as Google Authenticator.',
   mfaSignIn: 'Sign in again with your authenticator',
   mfaCode: 'Authenticator or recovery code',
   mfaKey: 'Enter this setup key in your authenticator app.',
@@ -116,6 +118,7 @@ export const en = {
   loading: 'Loading…',
   saved: 'Saved',
   unavailable: 'Something went wrong. Try again.',
+  noAnswer: 'No answer came back from the service. Check your connection, then try again.',
   changed: 'The conversation changed. Review the latest messages and try again. Your draft is saved.',
   reviewLatest: 'I reviewed the latest messages',
   denied: 'You don’t have permission for this workspace or action.',
@@ -2466,6 +2469,8 @@ export const ar: typeof en = {
   otherSessionsRevoked: 'تم تسجيل الخروج من الجلسات الأخرى.',
   signIn: 'تسجيل الدخول',
   mfaRequired: 'إعداد تطبيق المصادقة',
+  mfaWhy:
+    'حسابك يحمي بيانات العملاء. تسجّل الدخول بكلمة المرور ورمز من تطبيق على هاتفك، مثل Google Authenticator.',
   mfaSignIn: 'سجّل الدخول مجدداً باستخدام تطبيق المصادقة',
   mfaCode: 'رمز المصادقة أو رمز الاسترداد',
   mfaKey: 'أدخل مفتاح الإعداد هذا في تطبيق المصادقة.',
@@ -2561,6 +2566,7 @@ export const ar: typeof en = {
   loading: 'جارٍ التحميل…',
   saved: 'تم الحفظ',
   unavailable: 'حدث خطأ. حاول مرة أخرى.',
+  noAnswer: 'لم يصل رد من الخدمة. تحقق من اتصالك ثم حاول مرة أخرى.',
   changed: 'تغيرت المحادثة. راجع الرسائل الجديدة وحاول مرة أخرى. تم حفظ المسودة.',
   reviewLatest: 'راجعت أحدث الرسائل',
   denied: 'ليس لديك صلاحية للوصول إلى هذه المساحة أو لتنفيذ هذا الإجراء.',

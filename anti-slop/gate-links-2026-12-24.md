@@ -1,6 +1,6 @@
 # Delivery Gate, joining by link, 2026-12-24
 
-Full report. Covers what changes on a service without a mail account: sign-up from a link, the signed-in link page, **Team access**, and three parts of the service console. Mode: during. Direction: `DESIGN.md`, ENERGY 3 / RHYTHM 2 / MOTION 3.
+Full report. Covers what changes on a service without a mail account: sign-up from a link, the authenticator step, the signed-in link page, **Team access**, and three parts of the service console. Mode: during. Direction: `DESIGN.md`, ENERGY 3 / RHYTHM 2 / MOTION 3.
 
 Evidence comes from `links.spec.ts` on PostgreSQL. Each screen was checked in Arabic with the dark theme and in English with the light theme, and the captured screens were reviewed by eye.
 
@@ -57,4 +57,4 @@ Evidence comes from `links.spec.ts` on PostgreSQL. Each screen was checked in Ar
 | R-11 | PASS | 6px controls, 14px panels |
 | R-15, R-16 | PASS | Buttons name the act: "Make link", "New password link", "Set up my business" |
 
-Found by this gate and fixed: a third button beside a name, and the link box, ran off the side of a phone.
+Found by this gate and fixed: a third button beside a name, and the link box, ran off the side of a phone. On the live service a lost request read as a fault of the form, and the form came before the authenticator it needs. The authenticator now comes first and says why, and a lost answer says so.

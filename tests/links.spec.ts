@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import { type Route, expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { base32 } from '@better-auth/utils/base32';
 import { createOTP } from '@better-auth/utils/otp';
 import { ar, en } from '../app/language';
@@ -96,13 +96,28 @@ test('S1.01 · an owner opens a business from a link, with no email, and brings 
   await page.getByLabel(en.name, { exact: true }).fill('First owner');
   await page.getByLabel(en.password).fill(password);
   await page.getByRole('button', { name: en.signUp }).click();
-  await page.getByLabel(en.business).fill('Linked business');
-  await page.getByRole('button', { name: en.create }).click();
+  await expect(page.getByRole('heading', { name: en.mfaRequired })).toBeVisible();
+  await inBoth(page, async (t, locale) => {
+    await page.reload();
+    await expect(page.getByText(t.mfaWhy)).toBeVisible();
+    await expect(page.getByRole('button', { name: t.create })).toHaveCount(0);
+    await checkScreen(page, 'authenticator', shot(locale));
+  });
   await page.getByLabel(en.password, { exact: true }).fill(password);
   await page.getByRole('button', { name: en.mfaRequired }).click();
   const key = await page.getByLabel(en.mfaKey).textContent();
   await page.getByLabel(en.mfaCode).fill(await createOTP(base32.decode(key!)).totp());
   await page.getByRole('button', { name: en.mfaVerify }).click();
+  await page.getByLabel(en.business).fill('Linked business');
+  // Neither a dropped line nor a page from something in between may read as a fault of the form.
+  for (const lose of [
+    (route: Route) => route.abort('connectionreset'),
+    (route: Route) => route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }),
+  ]) {
+    await page.route('**/api/workspace', lose, { times: 1 });
+    await page.getByRole('button', { name: en.create }).click();
+    await expect(page.getByText(en.noAnswer)).toBeVisible();
+  }
   await page.getByRole('button', { name: en.create }).click();
   await expect(page).toHaveURL(/\/setup$/);
 

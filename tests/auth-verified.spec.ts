@@ -50,7 +50,7 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Create workspace' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Set up an authenticator' })).toBeVisible();
   const create = () =>
     page.request.post('/api/workspace', {
       headers: { origin },
@@ -67,8 +67,6 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
         })
       ).ok(),
     ).toBeTruthy();
-    await page.getByLabel('Business name').fill('Verified business');
-    await page.getByRole('button', { name: 'Create workspace' }).click();
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Set up an authenticator' }).click();
     const key = await page.getByLabel('Enter this setup key in your authenticator app.').textContent();
@@ -160,7 +158,7 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
       const refused = await staff.request.get('/api/workspace', { headers: { 'x-workspace': workspace } });
       expect(refused.status()).toBe(403);
       await staff.reload();
-      await expect(staff.getByRole('heading', { name: 'Set up your workspace' })).toBeVisible();
+      await expect(staff.getByRole('heading', { name: 'Set up an authenticator' })).toBeVisible();
     } finally {
       await agent.close();
     }

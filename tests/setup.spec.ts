@@ -118,7 +118,7 @@ test('S1.01 · a lost answer while creating a business is retried without a dupl
   });
   const create = page.getByRole('button', { name: en.create });
   await create.click();
-  await expect(page.getByRole('status')).toHaveText(en.unavailable);
+  await expect(page.getByRole('status')).toHaveText(en.noAnswer);
   await create.click();
   await expect(page.getByRole('heading', { name: 'Get Only one shop ready' })).toBeVisible();
   const { workspaces } = await (await page.request.get('/api/workspace')).json();
