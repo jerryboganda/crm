@@ -3,6 +3,7 @@ import { closedSince } from './calendar.mjs';
 import { scoped, type Transaction } from './db.ts';
 import { enqueue, type Job } from './jobs.ts';
 import type { EscalationPolicy } from './workspace.ts';
+import { planStops } from './platform/usage.ts';
 
 /** A screen checks in every few seconds, so silence for this long means the person has left. */
 export const presentMinutes = 15;
@@ -181,6 +182,7 @@ export async function acknowledge(
     const { hours, holidays } = chat.escalation_policy;
     const closed = closedSince(clock.toISOString(), chat.time_zone, hours, holidays);
     if (!closed || (chat.away_replied_at && chat.away_replied_at.getTime() >= Date.parse(closed))) return;
+    if (await planStops(tx, workspace, 'messages')) return;
     const id = crypto.randomUUID();
     await tx.query('update conversations set away_replied_at=$2 where id=$1', [
       conversation,

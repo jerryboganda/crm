@@ -11,6 +11,7 @@ import { maximumFile, mediaType } from './media.ts';
 import { objectStore } from './object-store.ts';
 import { download, TooLarge } from './outbound.ts';
 import { uploadBytes } from './uploads.ts';
+import { assertRoom } from './platform/usage.ts';
 
 const lifetime = 90;
 const fields = 'id,conversation_id,name,media_type,byte_count,created_at';
@@ -64,7 +65,15 @@ export async function uploadAttachment(
   uuid.parse(workspace);
   uuid.parse(conversation);
   await limit('upload', actor);
-  await scoped(actor, workspace, (tx) => access(tx, actor, workspace, conversation), 'attachment.upload');
+  await scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      await access(tx, actor, workspace, conversation);
+      await assertRoom(tx, workspace, 'file');
+    },
+    'attachment.upload',
+  );
   let name: string;
   try {
     name = decodeURIComponent(request.headers.get('x-file-name') ?? '')

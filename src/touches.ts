@@ -68,14 +68,16 @@ export function touchFromAddress(address: string | null | undefined): Touch | nu
   const tag = (name: string) => part(url.searchParams.get(name), name === 'utm_campaign' ? 200 : 60);
   const click = (Object.keys(clicks) as (keyof typeof clicks)[]).find((name) => url.searchParams.get(name));
   const source = tag('utm_source')?.toLowerCase() ?? (click && clicks[click]);
-  if (!source) return null;
+  const landing = part(url.origin + url.pathname, 500);
+  // A page opened without any tag says that much: nobody sent this visitor.
+  if (!source) return { source: 'direct', landing, evidence: 'link' };
   return {
     source,
     medium: tag('utm_medium')?.toLowerCase() ?? (click && 'ad'),
     campaign: tag('utm_campaign'),
     campaign_ref: part(url.searchParams.get('utm_id'), 200),
     click_id: click && part(url.searchParams.get(click), 500),
-    landing: part(url.origin + url.pathname, 500),
+    landing,
     evidence: 'link',
   };
 }

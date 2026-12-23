@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import type { en } from '../language';
-import Billing from './billing';
+import { MorningEmail } from './care';
 import CatalogueImport from './catalogue-import';
 import Connections from './connections';
 import { Page } from './frame';
@@ -21,46 +21,88 @@ import { StockList } from './stock-list';
 import Teams from './teams';
 
 /** `for` names who may open a section. Left out, everyone may. */
-const sections: { slug: string; label: keyof typeof en; for?: string[] }[] = [
-  { slug: '', label: 'preferences' },
-  { slug: 'workspace', label: 'businessDetails', for: ['owner'] },
-  { slug: 'look', label: 'look', for: ['owner'] },
-  { slug: 'address', label: 'webAddress', for: ['owner'] },
-  { slug: 'catalogue', label: 'catalogue' },
-  { slug: 'team', label: 'team', for: ['owner'] },
-  { slug: 'teams', label: 'teams', for: ['owner'] },
-  { slug: 'channels', label: 'channelsTitle', for: ['owner'] },
-  { slug: 'sharing', label: 'routingSettings', for: ['owner'] },
-  { slug: 'hours', label: 'escalationSettings', for: ['owner'] },
-  { slug: 'replies', label: 'manageReplies', for: ['owner'] },
-  { slug: 'answers', label: 'answersTitle', for: ['owner', 'manager', 'agent'] },
-  { slug: 'ai', label: 'aiTitle', for: ['owner', 'manager'] },
-  { slug: 'accuracy', label: 'accuracyTitle', for: ['owner', 'manager'] },
-  { slug: 'followups', label: 'autoFollowups', for: ['owner', 'manager'] },
-  { slug: 'history', label: 'outreachHistory', for: ['owner', 'manager'] },
-  { slug: 'connections', label: 'connections', for: ['owner'] },
-  { slug: 'support', label: 'supportAccess', for: ['owner'] },
-  { slug: 'plan', label: 'plan', for: ['owner'] },
+type Section = { slug: string; label: keyof typeof en; for?: string[] };
+const groups: { label: keyof typeof en; sections: Section[] }[] = [
+  { label: 'groupYou', sections: [{ slug: '', label: 'preferences' }] },
+  {
+    label: 'groupBusiness',
+    sections: [
+      { slug: 'workspace', label: 'businessDetails', for: ['owner'] },
+      { slug: 'look', label: 'look', for: ['owner'] },
+      { slug: 'address', label: 'webAddress', for: ['owner'] },
+      { slug: 'catalogue', label: 'catalogue' },
+      { slug: 'rates', label: 'ratesTitle', for: ['owner', 'manager'] },
+    ],
+  },
+  {
+    label: 'groupTeam',
+    sections: [
+      { slug: 'team', label: 'team', for: ['owner'] },
+      { slug: 'teams', label: 'teams', for: ['owner'] },
+      { slug: 'sharing', label: 'routingSettings', for: ['owner'] },
+      { slug: 'hours', label: 'escalationSettings', for: ['owner'] },
+    ],
+  },
+  {
+    label: 'conversations',
+    sections: [
+      { slug: 'channels', label: 'channelsTitle', for: ['owner'] },
+      { slug: 'replies', label: 'manageReplies', for: ['owner'] },
+      { slug: 'answers', label: 'answersTitle', for: ['owner', 'manager', 'agent'] },
+      { slug: 'followups', label: 'autoFollowups', for: ['owner', 'manager'] },
+      { slug: 'history', label: 'outreachHistory', for: ['owner', 'manager'] },
+    ],
+  },
+  {
+    label: 'groupSystems',
+    sections: [
+      { slug: 'connections', label: 'connections', for: ['owner'] },
+      { slug: 'ai', label: 'aiTitle', for: ['owner', 'manager'] },
+      { slug: 'accuracy', label: 'accuracyTitle', for: ['owner', 'manager'] },
+      { slug: 'developers', label: 'devTitle', for: ['owner'] },
+    ],
+  },
+  {
+    label: 'groupAccount',
+    sections: [
+      { slug: 'plan', label: 'plan', for: ['owner'] },
+      { slug: 'support', label: 'supportAccess', for: ['owner'] },
+      { slug: 'data', label: 'dataTitle', for: ['owner'] },
+    ],
+  },
 ];
 
 export function SettingsFrame({ children }: { children: ReactNode }) {
   const t = useText();
   const { active } = useWorkspace();
   const path = usePathname();
-  const allowed = (section: (typeof sections)[number]) => section.for?.includes(active.role) ?? true;
-  const here = sections.find(({ slug }) => path === `/settings${slug && `/${slug}`}`);
+  const allowed = (section: Section) => section.for?.includes(active.role) ?? true;
+  const here = groups
+    .flatMap(({ sections }) => sections)
+    .find(({ slug }) => path === `/settings${slug && `/${slug}`}`);
+  const open = groups.map((group) => ({ ...group, sections: group.sections.filter(allowed) }));
+  // Someone who may open three pages needs no headings to find them.
+  const named = open.reduce((count, { sections }) => count + sections.length, 0) > 6;
   return (
     <div className={`settings ${here?.slug ? 'has-open' : ''}`}>
       <nav aria-label={t.settings}>
-        {sections.filter(allowed).map(({ slug, label }) => (
-          <Link
-            key={slug}
-            href={`/settings${slug && `/${slug}`}`}
-            aria-current={here?.slug === slug ? 'page' : undefined}
-          >
-            {t[label]}
-          </Link>
-        ))}
+        {open.map(
+          ({ label: group, sections }) =>
+            sections.length > 0 && (
+              <div key={group} role="group" aria-label={t[group]}>
+                {named && <p aria-hidden="true">{t[group]}</p>}
+                {sections.map(({ slug, label }) => (
+                  <Link
+                    key={slug}
+                    href={`/settings${slug && `/${slug}`}`}
+                    aria-current={here?.slug === slug ? 'page' : undefined}
+                  >
+                    {t[label]}
+                  </Link>
+                ))}
+              </div>
+            ),
+        )}
       </nav>
       <div className="stack">
         {here?.slug && (
@@ -98,6 +140,7 @@ export function MyPreferences() {
         <ThemeChoice />
       </div>
       <MyLanguages />
+      <MorningEmail />
       <section className="section">
         <h2>{t.security}</h2>
         <p className="muted">{t.securityHelp}</p>
@@ -301,17 +344,6 @@ export function ConnectedSystems() {
   return (
     <Page title={t.connections}>
       <Connections />
-    </Page>
-  );
-}
-
-export function Plan() {
-  const t = useText();
-  const { locale } = usePreferences();
-  const { active } = useWorkspace();
-  return (
-    <Page title={t.plan}>
-      <Billing workspace={active.id} locale={locale} timeZone={active.time_zone} />
     </Page>
   );
 }

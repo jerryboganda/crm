@@ -1,73 +1,54 @@
 'use client';
 
+import Link from 'next/link';
+import type { SalesOverview } from '../../src/sales';
+import { useRecord } from './data';
+import { MoneyThread } from './money-thread';
 import { useText } from './preferences';
-import { Rolling } from './rolling';
 import { useFormats, useWorkspace } from './session';
+import { ThreadLoader } from './thread-line';
 
+const shown = 5;
+
+/** The money this person may see, from the same figures as the sales page, with the newest paid orders. */
 export function Sales() {
   const t = useText();
-  const { active, snapshot, busy, run } = useWorkspace();
+  const { active, snapshot } = useWorkspace();
   const { money, date } = useFormats(active.time_zone);
-  const { summary, orders } = snapshot;
-  const settled = orders.filter((order) => order.settled_at);
+  const { value, error, retry } = useRecord<SalesOverview>('/api/sales?view=list');
+  const settled = snapshot.orders.filter((order) => order.settled_at).slice(0, shown);
   return (
     <section className="section" aria-label={t.sales}>
       <h2>{t.sales}</h2>
-      {settled.length === 0 ? (
-        <p className="muted">{t.noSalesHelp}</p>
-      ) : (
-        <>
-          <div className="figures">
-            <div>
-              <span className="muted small">{t.paid}</span>
-              <span className="figure">
-                <Rolling value={summary.sales} />
+      {error && (
+        <div role="alert" className="row">
+          <p>{t.loadError}</p>
+          <button className="quiet" onClick={retry}>
+            {t.retry}
+          </button>
+        </div>
+      )}
+      {!value && !error && <ThreadLoader label={t.loading} />}
+      {value && <MoneyThread overview={value} />}
+      {settled.length > 0 && (
+        <ul className="lines">
+          {settled.map((order) => (
+            <li key={order.ref} className="line">
+              <span>
+                {order.name}
+                <br />
+                <span className="small muted">{date(String(order.settled_at))}</span>
               </span>
-            </div>
-            {summary.net.map(({ currency, amount }) => (
-              <div key={currency}>
-                <span className="muted small">{t.net}</span>
-                <bdi className="figure">{money(amount, currency)}</bdi>
-              </div>
-            ))}
-          </div>
-          <ul className="lines">
-            {settled.map((order) => (
-              <li key={order.ref} className="line">
-                <span>
-                  {order.name}
-                  <br />
-                  <span className="small muted">{date(String(order.settled_at))}</span>
-                </span>
-                <bdi>{money(order.amount - order.refunded, order.currency)}</bdi>
-              </li>
-            ))}
-          </ul>
-        </>
+              <bdi>{money(order.amount - order.refunded, order.currency)}</bdi>
+            </li>
+          ))}
+        </ul>
       )}
-      {active.role === 'owner' && (
-        <button
-          className="quiet"
-          disabled={busy}
-          onClick={() =>
-            void run(async () => {
-              const response = await fetch('/api/exports/sales', {
-                method: 'POST',
-                headers: { 'x-workspace': active.id },
-              });
-              if (!response.ok) throw new Error((await response.json()).error);
-              const address = URL.createObjectURL(await response.blob());
-              const link = document.createElement('a');
-              link.href = address;
-              link.download = 'settled-sales.csv';
-              link.click();
-              window.setTimeout(() => URL.revokeObjectURL(address), 1000);
-            })
-          }
-        >
-          {t.exportSales}
-        </button>
-      )}
+      <div>
+        <Link className="line-link" href="/sales">
+          {t.openSales}
+        </Link>
+      </div>
     </section>
   );
 }

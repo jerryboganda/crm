@@ -1,5 +1,28 @@
 # Local verification
 
+## Milestone 9, 2026-12-23, build `0.1.0-reports-billing`
+
+Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only. Stripe, the client's own systems and the message server were stand-ins that follow the public documents. No real payment account was used.
+
+| Command | Result |
+| --- | --- |
+| `npm test` | 192 passed, 9 skipped (they need PostgreSQL or an operator) |
+| `npm run test:postgres` | 183 passed, 4 skipped (they need a server with its own worker), 2 failed. One was the fault described below. The other looked up a word that now also heads a menu group. Both were corrected and passed when their files ran again. The 10 billing tests run on their own afterwards and passed |
+| `npm run test:verified-auth` | 2 passed on the embedded database |
+| `npm run test:production` | Production build compiled, 2 passed |
+| `npm run types`, `npm run format` | Passed |
+
+- `reports.spec.ts`, `report-screens.spec.ts`: the reference figures give 20% conversion, 180 net and 3.0 return on a spend of 40. Each figure opens its own records. Currencies stay apart without a dated rate. Files are prepared by the worker, expire, and mask contact details unless the owner asks for them.
+- `platform.spec.ts`, `billing-screens.spec.ts`: trial, seats, plan change with its cost first, renewal, failed payment, grace, recovery, invoice, refund, cancellation and return. Use is counted once, forecast and capped. Client sales and platform income do not touch each other.
+- `developers.spec.ts`, `care-screens.spec.ts`: a key does only what it was given, over HTTP, until it is revoked. Updates are signed, retried, stopped and sent again.
+- `care.spec.ts`: a busy business takes at most four places at a time. Support can hold one kind of work for one business. Alerts open and clear for each business. One customer or one whole business can be erased while the others stay, and every table is either in the owner's copy or named as left out.
+- `isolation.spec.ts`: reports, files, plans, keys, updates, copies and closing stay inside one business.
+- [Delivery Gate](../../anti-slop/gate-m9-2026-12-23.md)
+
+Real faults found and fixed. An item code with a percent sign broke the client API, because the address was decoded twice. The service console was wider than a small phone while a business was closing. In Arabic, "Cancel" and "Revoke" were the same word. The previous milestone's run in CI showed that fast typing in the wording of a follow-up could move the caret.
+
+Not covered: Stripe's own sandbox, a real advertising export, a load test on the deployed server, erasing on a real message server, and restoring a backup.
+
 ## Milestone 8, 2026-12-23, build `0.1.0-ai`
 
 Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only. AI services were stand-ins that follow each provider's public documents. No real model was called.

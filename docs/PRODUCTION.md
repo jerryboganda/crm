@@ -15,6 +15,7 @@ The app starts in production only when every setting below is present and valid.
 | `CRM_SIGNUP` | Set to `open` to allow public registration. While it is closed, invited people and owners approved in the service console can register |
 | `CRM_CHATWOOT_URL`, `CRM_CHATWOOT_PLATFORM_TOKEN` | Optional pair. Message server address and platform app token. With them each new business gets its own message account. The token reaches every client account, so it stays on the server |
 | `CRM_META_APP_SECRET` | Optional. Secret of the platform's Meta app. Checks deliveries of past WhatsApp chats |
+| `CRM_STRIPE_SECRET_KEY`, `CRM_STRIPE_WEBHOOK_SECRET` | Optional pair. The product's own Stripe account, for what clients pay for this product. Without them nobody is charged and no plan is on offer. A test key shows a test notice on every plan |
 | `CRM_CLIENT_DOMAIN` | Optional. Parent of one address per client, such as `clients.example.com`. Needs a wildcard DNS record and certificate |
 | `CRM_DOMAIN_TARGET` | Optional. Host name that a client's own domain points to. Needs a certificate for each client domain |
 | `CRM_DNS_SERVERS` | Optional. Resolver addresses for the ownership check. The system resolver is used otherwise |
@@ -45,6 +46,32 @@ An operator can also approve a new owner while registration is closed, and start
 
 Owners manage keys under **Settings → Connections**. A new shop key leaves the previous one working for one day unless the owner stops it. Webhook addresses carry the workspace: `/api/webhooks/merchant/<workspace>` and `/api/webhooks/chatwoot/<workspace>`. Each delivery is checked against that workspace's own secret, account and inboxes. Each business gets its Chatwoot account from the worker when the platform settings are present. Without them, the owner connects an existing account through the API.
 
+## Plans and billing
+
+The money clients pay for this product and the money their customers pay them never meet. Billing uses its own Stripe account, secret, webhook address and tables.
+
+1. In Stripe, make a product and a recurring price for each plan. For extra use, make a metered price on a meter that adds up its values.
+2. Use a restricted key with write access to Customers, Checkout Sessions, Subscriptions, Customer portal and Meter events, and read access to Prices, Meters, Invoices and Charges.
+3. Send the events `customer.updated`, `customer.subscription.*`, `invoice.*` and `charge.refunded` to `/api/webhooks/billing`. An event only makes the app read the account again, so a missing or repeated one does no harm.
+4. Turn on the customer portal for payment methods and invoices. Leave plan changes and cancellation off there, because the app shows their effect first.
+5. Put each price on offer under **Service console → Plans and income**. The amounts come from Stripe. The limits are set there.
+
+Refunds are made in Stripe. The console links to each client's Stripe page.
+
+## Client API
+
+Owners make keys and update addresses under **Settings → Developer access**. [API.md](API.md) is the reference for their developers.
+
+## Closing a business and keeping records
+
+An owner can take a copy of everything, set how long files and quiet customers are kept, remove one customer, or close the business under **Settings → Your data**. Closing stops all sending and disconnects every service at once. After 30 days the worker erases the business, its files and its message account. The service console lists what is closing. What stays is the date, the anonymous number of the closed business and what it had paid for this product.
+
+**Backups.** A dump still holds what was erased after it was taken. After any restore, erase again every business and customer erased since that dump, before anyone signs in. The backup period and this step belong to S2.09.
+
+## Holding one client's work
+
+The service console can hold automatic follow-ups, AI or outgoing updates for one business, with a reason that the business sees. Held work waits and goes on afterwards. The worker gives each business at most four jobs at a time, so a busy one cannot keep the others waiting.
+
 ## Request limits
 
 Limits live in `request_limits`, so every app process shares them. The figures are in `src/limits.ts`. Sign-in and registration allow three attempts per address in ten seconds in production. The worker removes expired counters.
@@ -53,7 +80,7 @@ Limits live in `request_limits`, so every app process shares them. The figures a
 
 A refused read, export or change is written to the audit log of the workspace it targeted as `access.denied`, with the attempted action. One account adds at most about 100 such rows per workspace each hour.
 
-## Rollback for migrations 013 to 027
+## Rollback for migrations 013 to 031
 
 Migrations run forward only. Take a dump before upgrading.
 
@@ -69,5 +96,9 @@ Migrations run forward only. Take a dump before upgrading.
 | `025-sales-and-connectors` | Restore the dump, or fix forward. It moves each offer's item into offer lines and drops the old column, so the earlier app cannot read offers. Ask each connected website to keep its events and send them again after the restore. Repeats change nothing |
 | `026-outreach` | Pause everything under **Settings → Automatic follow-ups** and stop the worker first. Then restore the dump, or fix forward. The earlier app cannot show a customer's own stop request or the two new alerts, and it does not run messages planned for later |
 | `027-ai` | Additive. Pause everything under **Settings → AI help** and stop the worker first. The earlier app runs on this schema and ignores AI services, approved answers, transcripts, findings and priorities. Queued AI jobs wait until the newer worker returns. Disconnect the services too if the newer app will not return, so no unused keys stay stored |
+| `028-reports` | Additive. The earlier app ignores campaigns, spend, rates and prepared files. Delete the objects under `exports/` in the file store, because nothing else will |
+| `029-platform-billing` | Additive for the database, but clients keep paying in Stripe while the earlier app shows them no plan. Pause collection in Stripe before going back |
+| `030-developer-access` | Additive. Client programs get 404 until the newer app returns. Updates wait in the queue |
+| `031-care-and-closure` | Do not go back while a business is closing, because the earlier app shows no way to stop it. Stop the worker first. The database still refuses new connections for a closing business. A removed customer stays removed |
 
 A rollback has not been rehearsed on production data. That belongs to S2.09 and 5.09.

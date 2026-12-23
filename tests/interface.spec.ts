@@ -97,11 +97,8 @@ test('0.07 · two enquiries from one customer keep separate deadlines, stages an
   });
 
   await tote.locator('summary').getByText('Close as lost', { exact: true }).click();
-  await tote.getByRole('button', { name: 'Close as lost' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   expect((await saved()).tote.stage).toBe('Interested');
-  await tote.getByRole('button', { name: 'Close as lost' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Close as lost' }).click();
+  await tote.getByRole('button', { name: 'Price', exact: true }).click();
   await expect(tote.getByText('Lost', { exact: true })).toBeVisible();
   expect(await saved()).toEqual({
     tote: { stage: 'Lost', due: '2040-05-05T09:30:00.000Z', status: 'cancelled' },
@@ -261,7 +258,7 @@ test('0.06 and 1.06 · direct links open for permitted staff on desktop and phon
     await other.getByLabel('Search by name').fill('Sam');
     await expect(other.getByText('No customer you can open matches', { exact: false })).toBeVisible();
     const headers = { origin: origin(), 'x-workspace': workspace };
-    expect((await visitor.request.post('/api/exports/sales', { headers })).status()).toBe(403);
+    expect((await visitor.request.get('/api/exports', { headers })).status()).toBe(403);
     expect(
       (await visitor.request.get(`/api/attachments?conversation=${conversation}`, { headers })).status(),
     ).toBe(404);

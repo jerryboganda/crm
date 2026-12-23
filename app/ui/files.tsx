@@ -84,6 +84,7 @@ export function SentFile({ file, helped }: { file: MessageFile; helped: boolean 
   const named = (text: string) => fill(text, { name: `\u2068${file.name}\u2069` });
 
   if (file.failure === 'historyFile') return <p className="file-note small">{t.fileInHistory}</p>;
+  if (file.failure === 'fileExpired') return <p className="file-note small muted">{named(t.fileExpired)}</p>;
   if (file.failure === 'fileTooLarge') return <p className="file-note small">{named(t.fileOver)}</p>;
   if (file.failure)
     return (

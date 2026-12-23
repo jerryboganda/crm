@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { parse } from 'csv-parse/sync';
 import { z } from 'zod';
 import { audit, membership } from './access.ts';
+import { controls, readTable, unsafeCell } from './csv.ts';
 import { scoped } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { currencyDigits, minorUnits } from './money.ts';
@@ -73,81 +73,31 @@ export type CataloguePreview =
       revision: string;
     };
 
-const unsafeCell = (value: string) => /^[=+\-@]/u.test(value.normalize('NFKC').trimStart());
-const controls = /[\u0000-\u001f\u007f]/u;
-
 function catalogueRows(csv: string, selected: CatalogueMapping | undefined, currency: string) {
-  const issues: CatalogueIssue[] = [];
+  const table = readTable<keyof CatalogueMapping | 'currency'>(csv, {
+    required: fields,
+    optional: ['stock'],
+    noticed: ['currency'],
+    limit: 100,
+    mapping: selected,
+  });
+  const resolved = mapping.safeParse(table.mapping).data;
+  const issues = table.issues as CatalogueIssue[];
   const rows: Product[] = [];
-  let records: string[][];
-  try {
-    records = parse(csv, {
-      bom: true,
-      skip_empty_lines: true,
-      max_record_size: 8192,
-    });
-  } catch {
-    return {
-      columns: [],
-      issues: [{ code: 'malformed' }] as CatalogueIssue[],
-      rows,
-    };
-  }
-  const [header = [], ...data] = records;
-  const columns = header.map((value) => value.trim());
-  const lowered = columns.map((value) => value.toLowerCase());
-  if (
-    !columns.length ||
-    columns.length > 25 ||
-    columns.some((value) => !value || value.length > 140 || controls.test(value)) ||
-    new Set(lowered).size !== columns.length
-  ) {
-    return {
-      columns: [],
-      issues: [{ code: 'headers' }] as CatalogueIssue[],
-      rows,
-    };
-  }
-  const automatic = mapping.safeParse(
-    Object.fromEntries([...fields, 'stock'].map((field) => [field, columns[lowered.indexOf(field)]])),
-  );
-  const resolved = selected ?? (automatic.success ? automatic.data : undefined);
-  if (
-    !resolved ||
-    Object.values(resolved).some((column) => column && !columns.includes(column)) ||
-    new Set(Object.values(resolved)).size !== Object.values(resolved).length
-  ) {
-    return { columns, issues: [{ code: 'mapping' }] as CatalogueIssue[], rows };
-  }
-  if (!data.length || data.length > 100) {
-    return {
-      columns,
-      mapping: resolved,
-      issues: [{ code: data.length ? 'limit' : 'empty' }] as CatalogueIssue[],
-      rows,
-    };
-  }
-
-  const thresholds = fields.map((field) => columns.indexOf(resolved[field]));
-  const stockColumn = resolved.stock ? columns.indexOf(resolved.stock) : -1;
-  const currencyColumn = lowered.indexOf('currency');
   const digits = currencyDigits(currency);
   const seen = new Set<string>();
-  for (const [index, entry] of data.entries()) {
-    const record = index + 2;
-    const [sku, name, amountText] = thresholds.map((column) => entry[column].trim());
+  for (const { record, cells } of table.rows) {
+    const { sku = '', name = '', price = '', stock: count = '' } = cells;
     const selectedText = { sku, name };
-    if (currencyColumn !== -1) {
-      const sourceCurrency = entry[currencyColumn].trim().toUpperCase();
-      if (sourceCurrency && sourceCurrency !== currency) issues.push({ record, code: 'currency' });
-    }
+    if (cells.currency && cells.currency.toUpperCase() !== currency)
+      issues.push({ record, code: 'currency' });
     for (const field of ['sku', 'name'] as const) {
       if (unsafeCell(selectedText[field])) issues.push({ record, field, code: 'formula' });
       else if (controls.test(selectedText[field])) issues.push({ record, field, code: 'value' });
     }
     if (sku && seen.has(sku)) issues.push({ record, field: 'sku', code: 'duplicate' });
     seen.add(sku);
-    const amount = minorUnits(amountText, digits) ?? NaN;
+    const amount = minorUnits(price, digits) ?? NaN;
     const parsed = actions.safeParse({ action: 'product', sku, name, amount });
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
@@ -156,12 +106,11 @@ function catalogueRows(csv: string, selected: CatalogueMapping | undefined, curr
           issues.push({ record, field, code: 'value' });
       }
     }
-    const count = stockColumn === -1 ? '' : entry[stockColumn].trim();
     // An empty cell says nothing about stock, so it must not turn into a count of zero.
     if (count && !/^\d{1,9}$/.test(count)) issues.push({ record, field: 'stock', code: 'value' });
     rows.push({ sku, name, amount, ...(count && { stock: Number(count) }) });
   }
-  return { columns, mapping: resolved, rows, issues };
+  return { columns: table.columns, mapping: resolved, rows, issues };
 }
 
 type Committed = { status: 'committed'; changed: number };
@@ -228,7 +177,7 @@ export async function importCatalogue(
             actor,
             currency,
             request.csv,
-            [...fields, 'stock' as const].map((key) => parsed.mapping[key]),
+            [...fields, 'stock' as const].map((key) => parsed.mapping?.[key]),
             existing,
           ]),
         )

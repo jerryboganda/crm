@@ -36,6 +36,51 @@ const copy = {
     en: `Our support team asks for permission to look at ${business}. Nobody gets in until you approve. See the reason and decide here:`,
     ar: `يطلب فريق الدعم الإذن بالاطلاع على ${business}. لن يدخل أحد قبل موافقتك. اطلع على السبب وقرر من هنا:`,
   }),
+  'payment-late': (business: string) => ({
+    subject: `A payment for ${business} failed · تعذّر سداد اشتراك ${business}`,
+    en: `The last payment for ${business} did not go through. Everything keeps working for 7 days while we try again. Update the card here:`,
+    ar: `لم تنجح آخر دفعة لاشتراك ${business}. تستمر كل الخدمات 7 أيام ونعيد المحاولة خلالها. حدّث البطاقة من هنا:`,
+  }),
+  'trial-ending': (business: string) => ({
+    subject: `The trial for ${business} ends soon · تنتهي تجربة ${business} قريبًا`,
+    en: `The trial for ${business} ends within 3 days. After that, automatic follow-ups and AI stop until you choose a plan. Your messages and records stay, and your team can still reply. Choose a plan here:`,
+    ar: `تنتهي الفترة التجريبية لـ ${business} خلال 3 أيام. بعدها تتوقف المتابعة التلقائية والذكاء الاصطناعي حتى تختار خطة. تبقى الرسائل والسجلات، ويستطيع فريقك الرد. اختر خطة من هنا:`,
+  }),
+  'messages-near': (business: string) => ({
+    subject: `${business} has used 80% of its messages · استهلك ${business} 80% من الرسائل`,
+    en: `${business} has sent 80% of the messages in this period's plan. At 100%, automatic messages pause and your team can still reply. See what is left here:`,
+    ar: `أرسل ${business} 80% من رسائل الخطة لهذه الفترة. عند 100% تتوقف الرسائل التلقائية ويستطيع فريقك الرد. اطّلع على المتبقي من هنا:`,
+  }),
+  'messages-full': (business: string) => ({
+    subject: `${business} has used all its messages · استهلك ${business} كل الرسائل`,
+    en: `${business} has sent every message in this period's plan. Unless you agreed to pay for more, automatic messages are paused. Your team can still reply. See your choices here:`,
+    ar: `أرسل ${business} كل رسائل الخطة لهذه الفترة. ما لم توافق على رسائل إضافية مدفوعة، توقفت الرسائل التلقائية. يستطيع فريقك الرد. اطّلع على الخيارات من هنا:`,
+  }),
+  'ai-near': (business: string) => ({
+    subject: `${business} has used 80% of its AI requests · استهلك ${business} 80% من طلبات الذكاء الاصطناعي`,
+    en: `${business} has used 80% of the AI requests in this period's plan. At 100%, drafts, transcripts and reply checks pause. See what is left here:`,
+    ar: `استهلك ${business} 80% من طلبات الذكاء الاصطناعي لهذه الفترة. عند 100% تتوقف المسودات والتفريغ الصوتي وفحص الردود. اطّلع على المتبقي من هنا:`,
+  }),
+  'ai-full': (business: string) => ({
+    subject: `${business} has used all its AI requests · استهلك ${business} كل طلبات الذكاء الاصطناعي`,
+    en: `${business} has used every AI request in this period's plan. Unless you agreed to pay for more, drafts, transcripts and reply checks are paused. See your choices here:`,
+    ar: `استهلك ${business} كل طلبات الذكاء الاصطناعي لهذه الفترة. ما لم توافق على طلبات إضافية مدفوعة، توقفت المسودات والتفريغ الصوتي وفحص الردود. اطّلع على الخيارات من هنا:`,
+  }),
+  'needs-attention': (business: string) => ({
+    subject: `A connection for ${business} needs you · اتصال في ${business} يحتاج إليك`,
+    en: `One of the connections for ${business} stopped working, so messages or orders may not arrive. See which one and fix it here:`,
+    ar: `توقف أحد اتصالات ${business} عن العمل، وقد لا تصل الرسائل أو الطلبات. اعرف أيها وأصلحه من هنا:`,
+  }),
+  'client-trouble': (business: string) => ({
+    subject: `${business} needs a look · ${business} يحتاج إلى مراجعة`,
+    en: `Something went wrong for ${business}. The service console says what:`,
+    ar: `حدثت مشكلة لدى ${business}. التفاصيل في لوحة الخدمة:`,
+  }),
+  'webhook-stopped': (business: string) => ({
+    subject: `Updates from ${business} to your program stopped · توقفت التحديثات من ${business} إلى برنامجك`,
+    en: `One of the addresses that receives updates from ${business} did not answer 10 times in a row, so we stopped sending to it. Check your program, then turn the address on again here:`,
+    ar: `أحد العناوين التي تستقبل تحديثات ${business} لم يستجب 10 مرات متتالية، فأوقفنا الإرسال إليه. افحص برنامجك ثم شغّل العنوان من جديد من هنا:`,
+  }),
   'owner-approved': () => ({
     subject: 'You can create your business · يمكنك إنشاء نشاطك',
     en: 'Your request to start a business was approved. Within 14 days, create an account with this email address here:',
@@ -66,15 +111,47 @@ function senderOf(configured: string, name: string) {
   return { name: name || own.replaceAll('"', ''), address };
 }
 
+export type DigestLine = {
+  name: 'waiting' | 'overdue' | 'today' | 'reviews' | 'payments' | 'sales';
+  count: number;
+  amount?: string;
+};
+const digestLines: Record<DigestLine['name'], [en: string, ar: string]> = {
+  waiting: ['Customers waiting for a reply', 'عملاء ينتظرون ردًا'],
+  overdue: ['Follow-ups past their time', 'متابعات فات موعدها'],
+  today: ['Follow-ups due today', 'متابعات اليوم'],
+  reviews: ['Replies to check', 'ردود بانتظار المراجعة'],
+  payments: ['Payments to confirm', 'دفعات بانتظار التأكيد'],
+  sales: ['Paid yesterday', 'المدفوع أمس'],
+};
+
+export function sendDigest(to: string, url: string, business: string, lines: DigestLine[]) {
+  const list = (language: 0 | 1) =>
+    lines
+      .map(
+        ({ name, count, amount }) =>
+          `${digestLines[name][language]}: ${count}${amount ? ` (${amount})` : ''}`,
+      )
+      .join('\n');
+  const name = oneLine(business);
+  return deliver(
+    'digest',
+    to,
+    url,
+    {
+      subject: `${name} today · ${name} اليوم`,
+      en: `${list(0)}\n\nOpen today’s work, or stop this email under Settings, My preferences:`,
+      ar: `${list(1)}\n\nافتح عمل اليوم، أو أوقف هذه الرسالة من الإعدادات ثم تفضيلاتي:`,
+    },
+    '',
+  );
+}
+
 /** Answers whether the message left this app. The local demo writes a file, or nothing at all. */
-export async function sendMail(
-  purpose: MailPurpose,
-  to: string,
-  url: string,
-  business = '',
-  sender = business,
-) {
-  const { subject, en, ar } = copy[purpose](oneLine(business));
+export const sendMail = (purpose: MailPurpose, to: string, url: string, business = '', sender = business) =>
+  deliver(purpose, to, url, copy[purpose](oneLine(business)), sender);
+
+async function deliver(purpose: string, to: string, url: string, { subject, en, ar }: Copy, sender: string) {
   const from = senderOf(process.env.CRM_MAIL_FROM ?? '', oneLine(sender));
   if (isProduction()) {
     try {
@@ -99,7 +176,7 @@ export async function sendMail(
   await mkdir(directory, { recursive: true, mode: 0o700 });
   await writeFile(
     join(directory, `${crypto.randomUUID()}.json`),
-    JSON.stringify({ purpose, to, url, subject, sender: from.name }),
+    JSON.stringify({ purpose, to, url, subject, sender: from.name, text: en }),
     { flag: 'wx', mode: 0o600 },
   );
   return true;

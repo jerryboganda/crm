@@ -138,6 +138,21 @@ export const tenantTables = [
   'reviews',
   'review_decisions',
   'ai_calibrations',
+  'campaigns',
+  'campaign_keys',
+  'ad_spend',
+  'fx_rates',
+  'exports',
+  'subscriptions',
+  'platform_invoices',
+  'usage_periods',
+  'api_keys',
+  'webhook_endpoints',
+  'webhook_deliveries',
+  'service_pauses',
+  'health_alerts',
+  'workspace_closures',
+  'retention_rules',
 ];
 
 async function verifyLogin(pool: Pool, role: 'crm_runtime' | 'crm_identity') {

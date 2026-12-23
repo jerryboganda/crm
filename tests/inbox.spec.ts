@@ -3,11 +3,12 @@ import { expect, test } from '@playwright/test';
 import { person, type User } from './people';
 import { scoped } from '../src/db';
 import { inboxFilters, listInbox } from '../src/inbox';
-import { overview, reportFilters } from '../src/reporting';
+import { reportFilters } from '../src/reports/filters';
+import { overview } from '../src/reports/overview';
 import { actions, actWorkspace, readWorkspace } from '../src/workspace';
 import { savedViews } from '../src/saved-views';
 import { readConversation } from '../src/records';
-import { wholeInProcess } from './whole';
+import { received, wholeInProcess } from './whole';
 
 const act = (user: User, workspace: string, data: object) =>
   actWorkspace(user, workspace, actions.parse(data)) as Promise<{ id: string; ref: string; url: string }>;
@@ -274,7 +275,7 @@ test('2.03 · one buyer’s opportunities move independently to the ending their
     expect(await stages()).toEqual({ First: 'Paid', Second: 'New' });
     await act(owner, workspace, { action: 'stage', opportunity: second.id, stage: 'Lost', reason: 'price' });
     expect(await stages()).toEqual({ First: 'Paid', Second: 'Lost' });
-    expect((await read()).summary).toEqual({
+    expect((await read()).received).toEqual({
       sales: 1,
       net: [{ currency: 'GBP', amount: start.products![0].amount }],
     });
@@ -315,7 +316,7 @@ test('2.10 · receipts in different currencies are never added together', async 
       );
     }
   });
-  expect((await readWorkspace(owner.id, workspace)).summary).toEqual({
+  expect(await received(owner.id, workspace)).toEqual({
     sales: 2,
     net: [
       { currency: 'EGP', amount: 50000 },

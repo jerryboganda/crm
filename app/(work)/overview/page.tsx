@@ -1,8 +1,8 @@
 import { titled } from '../../title';
-import { Overview } from '../../ui/overview';
+import { BusinessReport } from '../../ui/reports/business';
 
 export const generateMetadata = titled('overview');
 
 export default function Page() {
-  return <Overview />;
+  return <BusinessReport />;
 }

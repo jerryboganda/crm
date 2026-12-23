@@ -45,6 +45,24 @@ export function metaGraph(env: Env = process.env) {
   if (own && env.NODE_ENV !== 'production' && new URL(own).hostname === '127.0.0.1') return own;
   return 'https://graph.facebook.com/v24.0';
 }
+/** What businesses pay for this service. A test key outside production, so that no trial run can charge a card. */
+export function stripeSettings(env: Env = process.env) {
+  const { CRM_STRIPE_SECRET_KEY: key, CRM_STRIPE_WEBHOOK_SECRET: secret, CRM_STRIPE_API: api } = env;
+  if (!key && !secret) return null;
+  if (!key || !secret) throw new Error('Set both CRM_STRIPE_SECRET_KEY and CRM_STRIPE_WEBHOOK_SECRET');
+  const [, mode] = key.match(/^(?:sk|rk)_(live|test)_\w+$/) ?? [];
+  if (!mode || !secret.startsWith('whsec_'))
+    throw new Error('The Stripe settings are not a key and a secret');
+  const local = env.NODE_ENV !== 'production';
+  if (local && mode === 'live') throw new Error('A live Stripe key works only in production');
+  return {
+    key,
+    secret,
+    live: mode === 'live',
+    api: local && api && new URL(api).hostname === '127.0.0.1' ? api : undefined,
+  };
+}
+
 export const chatwootServer = () => {
   const platform = chatwootPlatform();
   if (!platform) throw new Error('The message service is not configured');
@@ -116,6 +134,11 @@ export function productionProblems(env: Env) {
     chatwootPlatform(env);
   } catch {
     problems.push('CRM_CHATWOOT_URL and CRM_CHATWOOT_PLATFORM_TOKEN');
+  }
+  try {
+    stripeSettings(env);
+  } catch {
+    problems.push('CRM_STRIPE_SECRET_KEY and CRM_STRIPE_WEBHOOK_SECRET');
   }
   try {
     clientHosts(env);

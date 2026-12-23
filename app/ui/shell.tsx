@@ -4,6 +4,7 @@ import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { CareBanner } from './care';
 import { Checkout } from './checkout';
 import { Icon, type IconName } from './icons';
 import { NewNotice } from './notices';
@@ -76,7 +77,10 @@ export function Shell({ children }: { children: ReactNode }) {
         {!flags.place && switcher('rail-workspace')}
         <nav aria-label={t.mainNavigation}>
           {links.map(({ href, name, count }) => {
-            const here = path.startsWith(`/${name}`) || (name === 'overview' && path.startsWith('/review'));
+            const here =
+              path.startsWith(`/${name}`) ||
+              (name === 'overview' && path.startsWith('/review')) ||
+              (name === (leads ? 'overview' : 'sales') && path.startsWith('/downloads'));
             return (
               <Link
                 key={name}
@@ -109,6 +113,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <Account switcher={!flags.place && switcher('account-workspace')} leads={leads} />
       <main id="main" tabIndex={-1} className="content">
         <SupportBanner />
+        <CareBanner />
         {flags.demo && <span className="demo">{t.demo}</span>}
         {children}
       </main>

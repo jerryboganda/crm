@@ -9,7 +9,7 @@ export type Job = {
 };
 export type Handler = (job: Job) => Promise<void>;
 
-const attemptsAllowed = 8;
+export const attemptsAllowed = 8;
 /** A crashed worker loses its claim after this long, and another one picks the job up. */
 const claimSeconds = 300;
 
@@ -55,27 +55,85 @@ async function settle(job: Job, error?: unknown) {
   });
 }
 
+type Due = { workspace_id: string; id: string };
 /** Only kinds with a handler are claimed, so an older worker leaves newer work alone during an upgrade. */
+const dueJobs = async (kinds: string[], batch: number, engaged: string[] = [], most = batch) =>
+  (
+    await scoped('', '', (tx) =>
+      tx.query<Due>('select workspace_id,id from due_jobs($1,$2,$3::uuid[],$4)', [
+        kinds,
+        batch,
+        engaged,
+        most,
+      ]),
+    )
+  ).rows;
+
+async function perform(handlers: Record<string, Handler>, due: Due) {
+  const job = await claim(due.workspace_id, due.id);
+  if (!job) return 0;
+  try {
+    await handlers[job.kind](job);
+  } catch (error) {
+    await settle(job, error);
+    return 1;
+  }
+  await settle(job);
+  return 1;
+}
+
 export async function runJobs(handlers: Record<string, Handler>, batch = 16) {
-  const { rows } = await scoped('', '', (tx) =>
-    tx.query<{ workspace_id: string; id: string }>('select workspace_id,id from due_jobs($1,$2)', [
-      Object.keys(handlers),
-      batch,
-    ]),
-  );
-  const results = await Promise.all(
-    rows.map(async (due) => {
-      const job = await claim(due.workspace_id, due.id);
-      if (!job) return 0;
-      try {
-        await handlers[job.kind](job);
-      } catch (error) {
-        await settle(job, error);
-        return 1;
-      }
-      await settle(job);
-      return 1;
-    }),
-  );
+  const due = await dueJobs(Object.keys(handlers), batch);
+  const results = await Promise.all(due.map((one) => perform(handlers, one)));
   return results.reduce<number>((total, done) => total + done, 0);
+}
+
+/**
+ * Keeps up to `size` jobs going, and no more than `each` for one business. A slow job takes one place and holds up
+ * nobody else, so a business with hundreds of jobs leaves room for one with a single message to send.
+ */
+export function jobPool(handlers: Record<string, Handler>, size = 16, each = 4) {
+  const kinds = Object.keys(handlers);
+  const running = new Map<string, string>();
+  const share = (workspace: string) => [...running.values()].filter((home) => home === workspace).length;
+  const work = new Set<Promise<void>>();
+  let looking = false;
+  let again = false;
+
+  async function fill(): Promise<void> {
+    if (looking) return void (again = true);
+    looking = true;
+    try {
+      do {
+        again = false;
+        if (running.size >= size) break;
+        const engaged = [...new Set(running.values())].filter((home) => share(home) >= each);
+        for (const due of await dueJobs(kinds, size, engaged, each)) {
+          if (running.size >= size || running.has(due.id) || share(due.workspace_id) >= each) continue;
+          running.set(due.id, due.workspace_id);
+          const one = perform(handlers, due)
+            .then(
+              (done) => done > 0,
+              (error) => {
+                console.error('A job was not settled', (error as { code?: string }).code ?? 'unknown');
+                return false;
+              },
+            )
+            .then((done) => {
+              running.delete(due.id);
+              work.delete(one);
+              // A finished job frees a place at once. A failed look waits for the next round.
+              if (done)
+                void fill().catch(() => {
+                  // The next round reports it.
+                });
+            });
+          work.add(one);
+        }
+      } while (again);
+    } finally {
+      looking = false;
+    }
+  }
+  return { fill, idle: () => Promise.all(work) };
 }

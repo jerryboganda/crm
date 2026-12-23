@@ -6,7 +6,7 @@ import type { ConversationRecord } from '../../src/records';
 import type { en } from '../language';
 import { settledStages, stageLabels } from '../stages';
 import type { Quote } from './composer';
-import { LossForm, lossReasons, useMove } from './moves';
+import { LossReasons, lossReasons, useMove } from './moves';
 import { OfferForm } from './offer-form';
 import { OrderCard } from './order-card';
 import { fill, useText } from './preferences';
@@ -93,7 +93,7 @@ function DealCard({
   onUse: (offer: Quote, link?: string) => void;
 }) {
   const t = useText();
-  const { active, busy, ask } = useWorkspace();
+  const { active, busy } = useWorkspace();
   const { money, date } = useFormats(active.time_zone);
   const card = useRef<HTMLElement>(null);
   const [quote, setQuote] = useState<Quote>();
@@ -170,13 +170,7 @@ function DealCard({
       {working && (
         <details>
           <summary>{t.markLost}</summary>
-          <LossForm
-            onSubmit={(reason) =>
-              void ask({ title: t.confirmLoss, confirm: t.markLost }).then((agreed) => {
-                if (agreed) void move(deal.id, 'Lost', reason);
-              })
-            }
-          />
+          <LossReasons onChoose={(reason) => void move(deal.id, 'Lost', reason)} />
         </details>
       )}
     </article>

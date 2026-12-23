@@ -1,0 +1,80 @@
+# Client API and updates
+
+This is for a business that wants its own systems to read its records here, or to hear when they change. An owner
+sets both up under **Settings, Developer access**. A business website that sells through this product uses
+`docs/CONNECTOR.md` instead.
+
+## Keys
+
+- A key belongs to one business and can do only what the owner ticked.
+- It is shown once. The database holds a SHA-256 digest of it.
+- It ends after 30, 90 or 365 days, or when the owner revokes it. Revoking works on the next request.
+- Send it as `Authorization: Bearer <key>`. Keep it on a server. Never put it in a web page or an app.
+
+| Permission | Allows |
+|---|---|
+| `contacts:read` | `GET /api/v1/contacts`, `GET /api/v1/contacts/{id}` |
+| `conversations:read` | `GET /api/v1/conversations`, `GET /api/v1/conversations/{id}`. Never the message text |
+| `opportunities:read` | `GET /api/v1/opportunities`, `GET /api/v1/opportunities/{id}` |
+| `orders:read` | `GET /api/v1/orders`, `GET /api/v1/orders/{reference}` |
+| `catalogue:read` | `GET /api/v1/catalogue`, `GET /api/v1/catalogue/{sku}` |
+| `catalogue:write` | `PUT /api/v1/catalogue/{sku}` |
+
+## Reading
+
+A list answers `{ "data": [...], "next": "..." }`, oldest first. Pass `next` back as `after` for the following page.
+`next` is `null` on the last page. `limit` is 1 to 100 and starts at 50. Encode an id that holds other characters
+than letters and digits, as in `/catalogue/TEA%20100%25`.
+
+Amounts are whole numbers in the smallest unit of their currency: `900` with `GBP` is £9.00.
+
+A contact with `"erased": true` was removed at the request of the owner. Delete your copy.
+
+## Writing the catalogue
+
+```
+PUT /api/v1/catalogue/TEA-1
+{ "name": "Whole leaf", "amount": 900, "currency": "GBP", "stock": 4, "active": true }
+```
+
+The body says what the item should be, so sending it twice changes nothing the second time. Leave `stock` out to
+keep the present count, or send `null` to stop counting. An item that comes from the connected website is changed
+there, and answers 409 here.
+
+## Errors
+
+The body is `{ "error": "<code>" }`.
+
+| Status | Code | Meaning |
+|---|---|---|
+| 400 | `invalid` | A field is missing or has the wrong form |
+| 401 | `keyInvalid` | The key is unknown, revoked or past its date |
+| 403 | `scopeMissing` | The key may not do this |
+| 404 | `missing` | No such record in this business |
+| 409 | `managedOnSite` | The connected website owns this item |
+| 422 | `currencyOther` | The price is not in the currency of the business |
+| 429 | `tooMany` | More than 600 requests in a minute for the business. Wait, then try again |
+
+## Updates to your address
+
+We send a `POST` when a record changes:
+
+```
+x-event-id: 0b7c…
+x-event-time: 1766500000
+x-event-signature: 5f2c…
+{ "id": "0b7c…", "event": "order.changed", "changedAt": "2026-01-02T10:00:00Z", "data": { … } }
+```
+
+`data` has the same form as the API gives. The events are `contact.changed`, `conversation.changed`,
+`opportunity.changed` and `order.changed`. A test sends `test` without `data`.
+
+1. **Check it is ours.** Compute HMAC-SHA256 of `<x-event-time>.<raw body>` with your signing secret, in lower-case
+   hex. It must equal one of the comma-separated values in `x-event-signature`. Compare in constant time.
+2. **Refuse old ones.** Reject a time more than five minutes from yours.
+3. **Expect repeats.** The same `x-event-id` can arrive twice. Handle it once.
+4. **Answer 2xx quickly.** Any other answer is tried again, eight times over about an hour and a half. Each try
+   reads the record again, so a late one carries what is true at that moment. Order is not guaranteed.
+
+An answer of 410 stops the address at once. Ten changes given up in a row stop it too, and the owners get an email.
+After a new signing secret, both secrets sign for one day.

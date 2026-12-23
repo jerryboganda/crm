@@ -14,6 +14,7 @@ import {
 } from './outreach-text.ts';
 import { homeOf } from './places.ts';
 import { fillTemplate, findTemplate, type TemplateUse } from './templates.ts';
+import { planStops } from './platform/usage.ts';
 
 const time = z.iso.time({ precision: -1 });
 export const policySchema = z
@@ -92,6 +93,9 @@ type Facts = {
   opted_in: boolean;
   paused: boolean;
   in_review: boolean;
+  workspace_id: string;
+  /** Its own message already stands in the chat and in the count. */
+  counted: boolean;
   offer: string | null;
   amount: number | null;
   currency: string | null;
@@ -115,7 +119,8 @@ async function factsOf(tx: Transaction, plan: Plan, clock: Date) {
        choice as (select distinct on (conversation_id,purpose) conversation_id,purpose,status from conversation_consent_events
          where conversation_id in (select id from own)
          order by conversation_id,purpose,verified_at desc,(status='opt-out') desc,recorded_at desc,id desc)
-     select c.contact_id,c.channel_id,h.kind,${canSend} live,c.resolved_at is not null resolved,
+     select c.workspace_id,c.contact_id,
+       exists (select 1 from messages m where m.outreach_id=$6::uuid and m.state is distinct from 'failed') counted,c.channel_id,h.kind,${canSend} live,c.resolved_at is not null resolved,
        c.outreach_held_at is not null held,
        coalesce(c.language,case when p.language in ('en','ar') then p.language end,w.locale) language,
        w.name business,p.name customer,w.time_zone,w.outreach_policy policy,d.stage,
@@ -219,6 +224,8 @@ export async function decide(
 
   if (facts.held) return { do: 'wait', reason: 'held', until: minutes(clock, 60) };
   if (facts.paused) return { do: 'wait', reason: 'paused', until: minutes(clock, 15) };
+  const stopped = await planStops(tx, facts.workspace_id, 'messages', facts.counted ? 1 : 0);
+  if (stopped) return { do: 'wait', reason: stopped, until: minutes(clock, 60) };
   if (facts.in_review) return { do: 'wait', reason: 'paymentInReview', until: minutes(clock, 60) };
   if (!finance) return { do: 'wait', reason: 'financeUnavailable', until: minutes(clock, 15) };
   if (automatic && !survey && rules?.acts === 'task') return { do: 'task', reason: 'byHand' };

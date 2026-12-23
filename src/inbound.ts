@@ -209,10 +209,11 @@ export async function applyMessage(
   );
   if (known.rows.length) return;
 
-  const touch = incoming
-    ? (touchFromReferral(message.content_attributes?.referral) ??
-      touchFromAddress(typeof chat.page === 'string' ? chat.page : null))
-    : null;
+  const touch =
+    incoming && !imported
+      ? (touchFromReferral(message.content_attributes?.referral) ??
+        touchFromAddress(typeof chat.page === 'string' ? chat.page : null))
+      : null;
   if (touch) await recordTouch(tx, workspace, conversation, touch, sentAt.toISOString());
 
   const id = crypto.randomUUID();

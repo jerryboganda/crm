@@ -15,6 +15,8 @@ async function small(page: Page) {
 
 /** Checks overflow at five widths, then target size, contrast and markup on a phone and a wide screen. */
 export async function checkScreen(page: Page, name: string, shot: (file: string) => string) {
+  // The title arrives after the page when the server streams it.
+  await expect(page).toHaveTitle(/\S/);
   for (const width of [360, 390, 768, 1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const widest = await page.locator('body').evaluate((body) => body.scrollWidth);

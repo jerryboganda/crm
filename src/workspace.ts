@@ -11,7 +11,7 @@ import {
   supportedWorkspaces,
   worksInbox,
 } from './access.ts';
-import { assertInvitedSeat } from './billing.ts';
+import { assertInvitedSeat, beginTrial, planNotice } from './billing.ts';
 import { followupInstant } from './calendar.mjs';
 import { chatwootPlatform, isProduction, signupOpen, verifiesAccounts } from './config.ts';
 import { checkoutRef } from './connector.ts';
@@ -28,6 +28,7 @@ import { limit, limitAction } from './limits.ts';
 import { receiveMerchant, signMerchant } from './merchant.ts';
 import { resumeOutreach, stopOutreach } from './outreach-stop.ts';
 import { allowOpen, prepareOffer, quoteAction, requireOpportunity } from './offers.ts';
+import type { PauseTarget, Trouble } from './operators.ts';
 import { resetMember } from './recovery.ts';
 import { supportState } from './support.ts';
 import { actSetup, readSetup, setupActions, usualWait } from './setup.ts';
@@ -144,6 +145,7 @@ export const actions = z.discriminatedUnion('action', [
     })
     .refine(({ token, invitation }) => !token !== !invitation),
   z.object({ action: z.literal('revoke'), member: z.string().min(1).max(100) }),
+  z.object({ action: z.literal('digest'), on: z.boolean() }),
   z.object({ action: z.literal('reset-authenticator'), member: z.string().min(1).max(100) }),
   z.object({
     action: z.literal('team'),
@@ -231,6 +233,25 @@ async function escalationAlertsFor(tx: Transaction, actor: string, role: Members
 }
 
 /** What this person may do outside any one business. */
+/** What everyone should know about the service itself: work held by support, a business that is closing, and trouble to fix. */
+async function careFor(tx: Transaction, workspace: string, role: Membership['role'], actor: string) {
+  const leads = role === 'owner' || role === 'manager';
+  const { rows } = await tx.query<{
+    closing: string | null;
+    pauses: { target: PauseTarget; reason: string }[];
+    troubles: Trouble[];
+    digest: boolean;
+  }>(
+    `select (select erase_at from workspace_closures) closing,
+       (select coalesce(json_agg(json_build_object('target',target,'reason',reason) order by target),'[]') from service_pauses) pauses,
+       array(select code from health_alerts where $2 and cleared_at is null order by opened_at,code) troubles,
+       exists(select 1 from memberships where workspace_id=$1 and user_id=$3 and digest) digest
+     from workspaces where id=$1`,
+    [workspace, leads, actor],
+  );
+  return rows[0];
+}
+
 async function rightsOf(tx: Transaction, actor: string, email?: string) {
   const { rows } = await tx.query<{ operator: boolean; mayOwn: boolean }>(
     `select is_operator($1) operator,$2::text is not null and owner_approved($2) "mayOwn"`,
@@ -300,42 +321,12 @@ async function snapshotOf(
         [order ?? null],
       )
     ).rows;
-    const receipts = (
-      await directory.query<{
-        currency: string;
-        sales: number;
-        amount: number;
-      }>(
-        `select q.currency,count(*)::int sales,sum(q.amount-o.refunded)::float8 amount
-      ${orderJoin} where ${inScope('c')} and o.settled_at is not null group by q.currency order by q.currency`,
-      )
-    ).rows;
-    const summary = {
-      sales: receipts.reduce((total, row) => total + row.sales, 0),
-      net: receipts.map(({ currency, amount }) => ({ currency, amount })),
-    };
     const counts = canReadInbox ? await countQueues(directory, checked, actor) : null;
     const staff = ['owner', 'manager'].includes(checked.role)
       ? (
           await directory.query<Staff>(
             `select user_id,name,role,scope,languages from memberships
       where workspace_id=$1 and revoked_at is null order by name,user_id`,
-            [active.id],
-          )
-        ).rows
-      : [];
-    const losses = ['owner', 'manager'].includes(checked.role)
-      ? (
-          await directory.query<{
-            reason: string;
-            total: number;
-            recovered: number;
-          }>(
-            `select reason,count(*)::int total,
-        count(recovered_order_ref)::int recovered from opportunity_losses l
-        join opportunities p on (p.workspace_id,p.id)=(l.workspace_id,l.opportunity_id)
-        join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
-        where l.workspace_id=$1 and ${inScope('c')} group by reason order by total desc,reason`,
             [active.id],
           )
         ).rows
@@ -411,14 +402,14 @@ async function snapshotOf(
       counts,
       /** What the reply checks found and nobody has settled. */
       reviews,
+      care: await careFor(directory, active.id, checked.role, actor),
+      plan: owns ? await planNotice(directory, active.id) : null,
       teams,
       channels,
       reminderAlerts,
       products,
       orders,
-      summary,
       staff,
-      losses,
       escalationAlerts,
       escalationPolicy,
     };
@@ -491,6 +482,7 @@ export async function actWorkspace(
         user.name,
       ]);
       await seedExample(tx, id, actor, action.currency, action.template);
+      await beginTrial(tx, id);
       if (chatwootPlatform()) await enqueue(tx, id, 'chatwoot.provision', id);
       await audit(tx, id, actor, 'workspace.create', id);
       return { id };
@@ -525,6 +517,21 @@ export async function actWorkspace(
       'join',
     );
   }
+  if (action.action === 'digest')
+    // Everyone on the staff may choose this for themselves, finance included. A visiting operator has no row to change.
+    return scoped(
+      actor,
+      workspace,
+      async (tx) => {
+        const { rows } = await tx.query(
+          'update memberships set digest=$3 where workspace_id=$1 and user_id=$2 and revoked_at is null returning user_id',
+          [workspace, actor, action.on],
+        );
+        if (!rows.length) throw new ClientError(403, 'denied');
+        return { id: actor };
+      },
+      'digest',
+    );
   if (action.action === 'quote') return prepareOffer(actor, workspace, action);
   if (action.action === 'sandbox-payment') {
     if (isProduction()) throw new ClientError(404, 'missing');
@@ -853,47 +860,5 @@ export async function actWorkspace(
       return { id };
     },
     action.action,
-  );
-}
-
-export async function exportSales(actor: string, workspace: string) {
-  uuid.parse(workspace);
-  await limit('export', actor);
-  return scoped(
-    actor,
-    workspace,
-    async (tx) => {
-      const member = await membership(tx, workspace, actor);
-      if (member.role !== 'owner') throw new ClientError(403, 'denied');
-      // shortcut: cap this synchronous fixture export at 10,000 rows, switch to queued export with private storage before supporting larger workspaces.
-      const { rows } = await tx.query<
-        Pick<Order, 'name' | 'currency' | 'amount' | 'refunded'> & {
-          settled_at: Date;
-          kind: string;
-          origin: string;
-        }
-      >(`select q.name,q.currency,q.amount,o.refunded,o.settled_at,q.kind,
-        case when o.provider_ref like 'manual:%' then 'manual' else 'online' end origin
-      from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
-      where o.settled_at is not null order by o.settled_at,o.ref limit 10001`);
-      if (rows.length > 10_000) throw new ClientError(413, 'tooLarge');
-      const lines = rows.map(({ name, currency, amount, refunded, settled_at, kind, origin }) => {
-        const item = /^[\s\uFEFF]*[=+@\-＝＋＠－]|^[\t\r\n]/u.test(name) ? `'${name}` : name;
-        return [
-          `"${item.replaceAll('"', '""')}"`,
-          currency,
-          settled_at.toISOString(),
-          amount,
-          refunded,
-          amount - refunded,
-          kind,
-          origin,
-        ].join(',');
-      });
-      await audit(tx, workspace, actor, 'sales.exported', workspace);
-      const header = 'item,currency,settled_at,amount_minor,refund_minor,net_minor,kind,paid_through';
-      return [header, ...lines].join('\r\n') + '\r\n';
-    },
-    'sales.export',
   );
 }

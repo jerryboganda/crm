@@ -10,7 +10,8 @@ import { channelAction, channelSettings } from '../src/channel-settings';
 import { scoped } from '../src/db';
 import { confirmHook, receiveWhatsapp } from '../src/history';
 import { runJobs } from '../src/jobs';
-import { overview, reportFilters } from '../src/reporting';
+import { reportFilters } from '../src/reports/filters';
+import { overview } from '../src/reports/overview';
 import { handlers } from '../src/worker';
 import { actWorkspace, readWorkspace } from '../src/workspace';
 

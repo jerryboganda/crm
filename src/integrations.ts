@@ -150,6 +150,27 @@ export async function syncChatwootTeams(tx: Transaction, workspace: string) {
     await enqueue(tx, workspace, 'chatwoot.provision', workspace);
 }
 
+export async function disconnect(tx: Transaction, id: string) {
+  const { rows } = await tx.query<{ kind: Kind }>(
+    "update integrations set status='disconnected' where id=$1 and status='active' returning kind",
+    [id],
+  );
+  if (!rows.length) throw new ClientError(404, 'missing');
+  await tx.query(
+    'update integration_credentials set expires_at=now() where integration_id=$1 and (expires_at is null or expires_at>now())',
+    [id],
+  );
+  if (rows[0].kind === 'commerce') {
+    await tx.query('update products set active=false,updated_at=now() where source_id=$1', [id]);
+    await tx.query("delete from jobs where kind='sales.reconcile'");
+    await settleIssues(tx, 'connection', id, 'Disconnected');
+  } else {
+    await tx.query("delete from jobs where kind in ('chatwoot.provision','inbox.catch-up')");
+    // Letting go of the numbers and pages lets their rightful owner connect them elsewhere.
+    await tx.query("update channels set asset=null,state='attention' where integration_id=$1", [id]);
+  }
+}
+
 export type Messaging = 'unavailable' | 'absent' | 'waiting' | 'failed' | 'connected';
 async function messaging(tx: Transaction): Promise<Messaging> {
   if (await activeIntegration(tx, 'chatwoot')) return 'connected';
@@ -265,27 +286,7 @@ export function integrations(actor: string, workspace: string, action?: z.infer<
           after: { website: endpoint, paymentPage: link !== null },
         });
       } else if (action) {
-        const { rows } = await tx.query<{ kind: Kind }>(
-          "update integrations set status='disconnected' where id=$1 and status='active' returning kind",
-          [action.id],
-        );
-        if (!rows.length) throw new ClientError(404, 'missing');
-        await tx.query(
-          'update integration_credentials set expires_at=now() where integration_id=$1 and (expires_at is null or expires_at>now())',
-          [action.id],
-        );
-        if (rows[0].kind === 'commerce') {
-          await tx.query('update products set active=false,updated_at=now() where source_id=$1', [action.id]);
-          await tx.query("delete from jobs where kind='sales.reconcile'");
-          await settleIssues(tx, 'connection', action.id, 'Disconnected');
-        }
-        if (rows[0].kind === 'chatwoot') {
-          await tx.query("delete from jobs where kind in ('chatwoot.provision','inbox.catch-up')");
-          // Letting go of the numbers and pages lets their rightful owner connect them elsewhere.
-          await tx.query("update channels set asset=null,state='attention' where integration_id=$1", [
-            action.id,
-          ]);
-        }
+        await disconnect(tx, action.id);
         await audit(tx, workspace, actor, 'integration.disconnected', action.id);
       }
       const { rows } = await tx.query<Omit<Integration, 'webhook'>>(

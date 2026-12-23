@@ -56,6 +56,13 @@ export function ContactCard({ contact }: { contact: Contact }) {
     [t.labels, contact.labels],
   ] as const;
   const bare = !facts.length && lists.every(([, values]) => !values.length);
+  if (contact.erased)
+    return (
+      <section aria-label={t.profile}>
+        <h3>{t.profile}</h3>
+        <p className="muted">{t.forgotten}</p>
+      </section>
+    );
   return (
     <section aria-label={t.profile}>
       <h3>{t.profile}</h3>

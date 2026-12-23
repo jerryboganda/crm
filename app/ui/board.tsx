@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DealRow, SalesOverview } from '../../src/sales';
 import { settledStages, stageLabels } from '../stages';
 import { Dialog } from './dialog';
-import { LossForm, useMove } from './moves';
+import { LossReasons, useMove } from './moves';
 import { fill, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useFormats, useWorkspace } from './session';
@@ -109,10 +109,10 @@ export function Board({ overview, stage }: { overview: SalesOverview; stage: str
         )}
       </AnimatePresence>
       {losing && (
-        <Dialog title={t.confirmLoss} onClose={() => setLosing(undefined)}>
+        <Dialog title={t.markLost} onClose={() => setLosing(undefined)}>
           <p dir="auto">{losing.name}</p>
-          <LossForm
-            onSubmit={(reason) => {
+          <LossReasons
+            onChoose={(reason) => {
               setLosing(undefined);
               void place(losing, 'Lost', reason);
             }}

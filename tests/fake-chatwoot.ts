@@ -163,6 +163,21 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
       if (!users.find(({ access_token }) => access_token === token)?.accounts.has(account)) return [401, {}];
       return inConversation(method, path, account, input);
     }
+    const person = /^\/api\/v1\/accounts\/(\d+)\/contacts\/(\d+)$/.exec(path);
+    if (person && method === 'DELETE') {
+      const account = Number(person[1]);
+      if (!users.find(({ access_token }) => access_token === token)?.accounts.has(account)) return [401, {}];
+      const left = conversations.filter(({ contact }) => contact?.id !== Number(person[2]));
+      if (left.length === conversations.length) return [404, {}];
+      conversations.splice(0, conversations.length, ...left);
+      return [200, {}];
+    }
+    const closed = /^\/platform\/api\/v1\/accounts\/(\d+)$/.exec(path);
+    if (closed && method === 'DELETE') {
+      if (token !== platformToken) return [401, {}];
+      const at = accounts.findIndex(({ id }) => id === Number(closed[1]));
+      return at < 0 ? [404, {}] : [200, accounts.splice(at, 1)[0]];
+    }
     const gone = /^\/api\/v1\/accounts\/(\d+)\/inboxes\/(\d+)$/.exec(path);
     if (gone && method === 'DELETE') {
       const at = items.inboxes.findIndex(

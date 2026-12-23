@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import type { Overview } from '../src/reporting';
+import type { Overview } from '../src/reports/overview';
 import { whole } from './whole';
 
 test('5.01–5.03 · overview counts manual first replies and distinct converted opportunities using authorized records', async ({
@@ -145,10 +145,8 @@ test('5.01–5.03 · overview counts manual first replies and distinct converted
     pending: { unanswered: 0, oldestUnansweredAt: null },
     receipts: [{ currency: 'GBP', orders: 2, grossMinor: '20000', refundsMinor: '2000', netMinor: '18000' }],
     staffReceipts: [{ staffId: ownerId, staffName: 'Report owner', netMinor: '18000' }],
-    attribution: null,
-    roas: null,
-    quality: null,
-    satisfaction: null,
+    quality: { sent: 1, judged: 0, wrong: 0 },
+    satisfaction: { asked: 0, answered: 0, mean: null },
   });
   expect(after.firstReply.meanSeconds).toBeGreaterThan(1100);
   expect(after.firstReply.medianSeconds).toBe(after.firstReply.meanSeconds);

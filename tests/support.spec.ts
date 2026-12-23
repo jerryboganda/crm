@@ -12,7 +12,10 @@ import { actTranscript } from '../src/ai/transcripts';
 import { listAttachments } from '../src/attachments';
 import { branding } from '../src/branding';
 import { conversationConsent } from '../src/consent';
+import { readBilling } from '../src/billing';
+import { businessData } from '../src/closure';
 import { scoped } from '../src/db';
+import { developers } from '../src/developers';
 import { identity } from '../src/identity';
 import { listInbox } from '../src/inbox';
 import { runJobs } from '../src/jobs';
@@ -21,11 +24,12 @@ import { changeContact, listContacts, readContact, readConversation } from '../s
 import { cancelReset, finishResets, resetMember, waitingResets } from '../src/recovery';
 import { previewManual, previewMessage } from '../src/outreach-manual';
 import { historyFilters, outreachHistory, outreachSettings } from '../src/outreach-settings';
-import { overview } from '../src/reporting';
+import { overview } from '../src/reports/overview';
+import { actExports, readExports } from '../src/exports';
 import { savedReplies } from '../src/saved-replies';
 import { savedViews } from '../src/saved-views';
 import { notifyOwners, supportAccess } from '../src/support';
-import { actions, actWorkspace, exportSales, readWorkspace } from '../src/workspace';
+import { actions, actWorkspace, readWorkspace } from '../src/workspace';
 
 takesTurns(test);
 
@@ -193,6 +197,7 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     routing: { autoAssign: false, awayReply: { on: false, en: '', ar: '' } },
     'plan-message': { conversation, due: 'tomorrow', text: 'Hello', request: uuid },
     'cancel-message': { id: uuid },
+    digest: { on: true },
     resolve: { conversation },
     reopen: { conversation },
     hold: { conversation, on: true },
@@ -209,7 +214,7 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     ).rejects.toMatchObject(denied);
   }
   const closed: Record<string, () => Promise<unknown>> = {
-    export: () => exportSales(staff.id, id),
+    export: () => readExports(staff.id, id),
     report: () => overview(staff.id, id, { grain: 'day' }),
     consent: () => conversationConsent(staff.id, id, conversation),
     files: () => listAttachments(staff.id, id, conversation),
@@ -240,6 +245,11 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     'words of a voice note': () =>
       actTranscript(staff.id, id, { action: 'save-transcript', file: uuid, text: 'Hello' }),
     'replies to review': () => readReviews(staff.id, id, reviewFilters.parse({})),
+    'developer access': () => developers(staff.id, id),
+    'plan and invoices': () => readBilling(staff.id, id),
+    'business data': () => businessData(staff.id, id),
+    'close the business': () => businessData(staff.id, id, { action: 'close', name: 'Any' }),
+    'whole business export': () => actExports(staff.id, id, { action: 'business' }),
     'review decision': () => actReview(staff.id, id, { action: 'clear', message: uuid }),
   };
   for (const [name, attempt] of Object.entries(closed))

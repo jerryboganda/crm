@@ -29,6 +29,12 @@ The unmodified SeaweedFS `4.59` Windows binary at `60e76eee9075655a9020b59f12514
 
 `src/mail.ts` uses `nodemailer@11.1.0` (MIT-0) to send account emails over SMTP. It adds no further runtime packages. [Nodemailer source](https://github.com/nodemailer/nodemailer)
 
+## Billing
+
+`src/platform` uses `stripe@23.4.0` (MIT) for what clients pay for this product, with API version `2026-12-16.endive` fixed in code. Card details are entered on Stripe's own pages and never reach this app. Hosted checkout and the hosted portal replace any payment form of our own. [stripe-node](https://github.com/stripe/stripe-node)
+
+`src/zip.ts` writes the files an owner takes away in the plain ZIP format with Node's own `zlib`, so it adds no dependency.
+
 ## Interface
 
 `app/ui` uses `motion@15.0.3` (MIT) through its small `m` components for layout changes, gestures and exits, and React view transitions for page changes. `@fontsource-variable/readex-pro@5.3.1` (OFL-1.1) serves the typeface from the app, so no font request leaves the product. `@axe-core/playwright@4.14.1` (MPL-2.0) is a test-only dependency and is not shipped. [Motion](https://github.com/motiondivision/motion) · [Readex Pro](https://github.com/fontsource/font-files) · [axe-core](https://github.com/dequelabs/axe-core-npm)

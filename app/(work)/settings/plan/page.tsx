@@ -1,8 +1,8 @@
 import { titled } from '../../../title';
-import { Plan } from '../../../ui/settings';
+import { PlanPage } from '../../../ui/plan';
 
 export const generateMetadata = titled('plan');
 
 export default function Page() {
-  return <Plan />;
+  return <PlanPage />;
 }

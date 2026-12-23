@@ -1,0 +1,101 @@
+import { parse } from 'csv-parse/sync';
+
+export const unsafeCell = (value: string) => /^[=+\-@]/u.test(value.normalize('NFKC').trimStart());
+export const controls = /[\u0000-\u001f\u007f]/u;
+
+export type TableIssue<Field extends string> = {
+  record?: number;
+  field?: Field;
+  code: 'malformed' | 'headers' | 'mapping' | 'empty' | 'limit';
+};
+type Table<Field extends string> = {
+  columns: string[];
+  mapping?: Partial<Record<Field, string>>;
+  issues: TableIssue<Field>[];
+  /** Trimmed cells by field, with the line number a person sees in their sheet. */
+  rows: { record: number; cells: Partial<Record<Field, string>> }[];
+};
+
+/** Reads a sheet and finds the column for each field, by its own name unless the person chose another. */
+export function readTable<Field extends string>(
+  csv: string,
+  {
+    required,
+    optional,
+    noticed = [],
+    limit,
+    mapping,
+  }: {
+    required: readonly Field[];
+    optional: readonly Field[];
+    /** Read by their own name even when the person chose the other columns, so a check cannot be mapped away. */
+    noticed?: readonly Field[];
+    limit: number;
+    mapping?: Partial<Record<Field, string>>;
+  },
+): Table<Field> {
+  const refuse = (code: TableIssue<Field>['code'], columns: string[] = []): Table<Field> => ({
+    columns,
+    issues: [{ code }],
+    rows: [],
+    ...(mapping && { mapping }),
+  });
+  let records: string[][];
+  try {
+    records = parse(csv, { bom: true, skip_empty_lines: true, max_record_size: 8192 });
+  } catch {
+    return refuse('malformed');
+  }
+  const [header = [], ...data] = records;
+  const columns = header.map((value) => value.trim());
+  const lowered = columns.map((value) => value.toLowerCase());
+  if (
+    !columns.length ||
+    columns.length > 60 ||
+    columns.some((value) => !value || value.length > 140 || controls.test(value)) ||
+    new Set(lowered).size !== columns.length
+  )
+    return refuse('headers');
+  const fields = [...required, ...optional];
+  const chosen =
+    mapping ??
+    (Object.fromEntries(
+      fields.flatMap((field) => (lowered.includes(field) ? [[field, columns[lowered.indexOf(field)]]] : [])),
+    ) as Partial<Record<Field, string>>);
+  const used = Object.values<string | undefined>(chosen).filter((column) => column !== undefined);
+  if (
+    required.some((field) => !chosen[field]) ||
+    used.some((column) => !columns.includes(column)) ||
+    new Set(used).size !== used.length
+  )
+    return refuse('mapping', columns);
+  if (!data.length || data.length > limit)
+    return { ...refuse(data.length ? 'limit' : 'empty', columns), mapping: chosen };
+  const places = fields.flatMap((field) => {
+    const column = chosen[field];
+    return column === undefined ? [] : [[field, columns.indexOf(column)] as const];
+  });
+  for (const field of noticed)
+    if (lowered.includes(field)) places.push([field, lowered.indexOf(field)] as const);
+  return {
+    columns,
+    mapping: chosen,
+    issues: [],
+    rows: data.map((entry, index) => ({
+      record: index + 2,
+      cells: Object.fromEntries(places.map(([field, place]) => [field, entry[place].trim()])) as Partial<
+        Record<Field, string>
+      >,
+    })),
+  };
+}
+
+/** A name that starts like a formula would run in a spreadsheet, so it is written as plain text. */
+export const cell = (value: string | number | null | undefined) => {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') return String(value);
+  const text = /^[\s\uFEFF]*[=+@\-＝＋＠－]|^[\t\r\n]/u.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(text) || text !== text.trim() ? `"${text.replaceAll('"', '""')}"` : text;
+};
+export const csvLine = (values: (string | number | null | undefined)[]) =>
+  values.map(cell).join(',') + '\r\n';

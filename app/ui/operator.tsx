@@ -20,6 +20,25 @@ const jobNames: Record<string, keyof typeof en> = {
   'voice.transcribe': 'useTranscript',
   'reply.check': 'useCheck',
   'ai.calibrate': 'useCalibration',
+  'message.send': 'jobSend',
+  'message.check': 'jobSend',
+  'message.retry': 'jobSend',
+  'away.reply': 'jobSend',
+  'outreach.send': 'jobFollowup',
+  'order.check': 'jobSales',
+  'sales.reconcile': 'jobSales',
+  'export.build': 'jobExport',
+  'export.expire': 'jobExport',
+  'webhook.send': 'jobUpdates',
+  'webhook.stopped': 'jobUpdates',
+  'billing.sync': 'jobBilling',
+  'billing.measure': 'jobBilling',
+  'billing.tell': 'jobBilling',
+  'retention.run': 'jobCare',
+  'customer.forget': 'jobCare',
+  'workspace.close': 'jobCare',
+  'workspace.erase': 'jobCare',
+  'digest.send': 'jobDigest',
 };
 /** The worker reports every few seconds. Two silent minutes mean it stopped, not that it is slow. */
 const silence = 120_000;
@@ -76,10 +95,22 @@ export function OperatorConsole() {
         <>
           <p className="muted">{t.operatorHelp}</p>
           <Health health={seen.health} />
+          <Attention alerts={seen.alerts} />
           <Stopped jobs={seen.failed} act={act} />
+          <Holds seen={seen} act={act} />
+          <Closures closures={seen.closures} />
           <Clients seen={seen} act={act} />
           <Owners seen={seen} act={act} />
           {seen.recovery && <Resets resets={seen.resets} act={act} />}
+          <section className="section">
+            <h2>{t.opsPlans}</h2>
+            <p className="muted">{t.opsPlansHelp}</p>
+            <p>
+              <Link href="/operator/plans" className="line-link">
+                {t.opsPlans}
+              </Link>
+            </p>
+          </section>
           <section className="section">
             <h2>{t.examplesTitle}</h2>
             <p className="muted">{t.examplesHelp}</p>
@@ -220,6 +251,137 @@ function Stopped({ jobs, act }: { jobs: Console['failed']; act: Act }) {
             </m.li>
           );
         })}
+      </ul>
+    </section>
+  );
+}
+
+function Attention({ alerts }: { alerts: Console['alerts'] }) {
+  const t = useText();
+  const { date } = useFormats(zone);
+  return (
+    <section className="section">
+      <h2>{t.opsAttention}</h2>
+      {!alerts.length && <p className="muted">{t.opsAttentionNone}</p>}
+      <ul className="lines">
+        {alerts.map((alert) => (
+          <m.li layout="position" className="line line-wraps" key={`${alert.workspace_id} ${alert.code}`}>
+            <span>
+              <strong>{t[`code_${alert.code}`]}</strong> · <bdi>{alert.business}</bdi>
+            </span>
+            <span className="small muted">{fill(t.opsSince, { time: date(alert.opened_at) })}</span>
+          </m.li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const targets = ['followups', 'ai', 'updates'] as const;
+
+function Holds({ seen: { pauses, clients }, act }: { seen: Console; act: Act }) {
+  const t = useText();
+  const { busy } = useSession();
+  const { date } = useFormats(zone);
+  return (
+    <section className="section">
+      <h2>{t.opsHolds}</h2>
+      <p className="muted">{t.opsHoldsHelp}</p>
+      {!pauses.length && <p className="muted">{t.opsHoldsNone}</p>}
+      <ul className="lines">
+        {pauses.map((pause) => (
+          <m.li layout="position" className="line line-wraps" key={`${pause.workspace_id} ${pause.target}`}>
+            <span>
+              <strong>{t[`target_${pause.target}`]}</strong> · <bdi>{pause.business}</bdi>
+              <br />
+              <span className="small" dir="auto">
+                {pause.reason}
+              </span>
+              <br />
+              <span className="small muted">{fill(t.opsSince, { time: date(pause.paused_at) })}</span>
+            </span>
+            <button
+              className="quiet"
+              disabled={busy}
+              aria-label={`${t.opsResume}: ${t[`target_${pause.target}`]}, ${pause.business}`}
+              onClick={() =>
+                act({ action: 'resume-work', workspace: pause.workspace_id, target: pause.target })
+              }
+            >
+              {t.opsResume}
+            </button>
+          </m.li>
+        ))}
+      </ul>
+      {clients.length > 0 && (
+        <details>
+          <summary>{t.opsHold}</summary>
+          <form
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              act({ action: 'pause-work', ...Object.fromEntries(new FormData(form)) }, () => form.reset());
+            }}
+          >
+            <div className="fields">
+              <label>
+                {t.opsClient}
+                <select name="workspace">
+                  {clients.map(({ id, name }) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {t.opsHoldWhat}
+                <select name="target">
+                  {targets.map((target) => (
+                    <option key={target} value={target}>
+                      {t[`target_${target}`]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <label>
+              {t.opsHoldReason}
+              <textarea name="reason" rows={2} minLength={3} maxLength={300} required dir="auto" />
+            </label>
+            <div>
+              <button className="danger" disabled={busy}>
+                {t.opsHold}
+              </button>
+            </div>
+          </form>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function Closures({ closures }: { closures: Console['closures'] }) {
+  const t = useText();
+  const { date } = useFormats(zone);
+  if (!closures.length) return null;
+  return (
+    <section className="section">
+      <h2>{t.opsClosing}</h2>
+      <ul className="lines">
+        {closures.map((closure) => (
+          <li className="line line-wraps" key={closure.workspace_id}>
+            <span className="stack tight">
+              <strong>
+                <bdi>{closure.business}</bdi>
+              </strong>
+              <span className="small muted">
+                {fill(t.opsClosingDates, { asked: date(closure.requested_at), date: date(closure.erase_at) })}
+              </span>
+            </span>
+          </li>
+        ))}
       </ul>
     </section>
   );

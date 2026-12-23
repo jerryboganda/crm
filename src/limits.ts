@@ -11,12 +11,15 @@ const budgets = {
   join: [10, 600],
   invite: [60, 3600],
   export: [10, 600],
+  download: [60, 600],
   import: [60, 600],
   upload: [120, 600],
   connection: [30, 3600],
   lookup: [60, 600],
   draft: [60, 600],
   pay: [300, 60],
+  /** One business's programs together, however many keys they use. */
+  client: [600, 60],
   authenticator: [10, 600],
   recovery: [30, 600],
 } as const;

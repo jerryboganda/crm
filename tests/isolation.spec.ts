@@ -11,7 +11,12 @@ import { aiAction, aiSettings } from '../src/ai/settings';
 import { actTranscript, transcriptAction } from '../src/ai/transcripts';
 import { accountAction, actAccount } from '../src/accounts';
 import { listAttachments } from '../src/attachments';
+import { actExports, buildExport, openExport, readExports } from '../src/exports';
+import { readBilling } from '../src/billing';
+import { readClient, scopes } from '../src/client-api';
+import { businessData } from '../src/closure';
 import { scoped } from '../src/db';
+import { developerAction, developers } from '../src/developers';
 import { listInbox } from '../src/inbox';
 import { commerceKey } from '../src/integrations';
 import { enqueue, runJobs } from '../src/jobs';
@@ -30,10 +35,14 @@ import { readPayPage } from '../src/pay';
 import { tenantTables } from '../src/postgres';
 import { listContacts, readContact, readConversation } from '../src/records';
 import { readRepairs } from '../src/repair';
-import { overview } from '../src/reporting';
+import { campaignReport } from '../src/reports/campaigns';
+import { lossReport } from '../src/reports/losses';
+import { overview } from '../src/reports/overview';
+import { recordFilters, reportRecords } from '../src/reports/records';
+import { actSpend, spendAction, type SpendPreview } from '../src/reports/spend';
 import { savedReplies } from '../src/saved-replies';
 import { savedViews } from '../src/saved-views';
-import { actions, actWorkspace, exportSales, readWorkspace } from '../src/workspace';
+import { actions, actWorkspace, readWorkspace } from '../src/workspace';
 
 takesTurns(test);
 
@@ -155,6 +164,14 @@ async function business(owner: User, template: 'education' | 'retail', mark: str
     );
   });
   const channel = ((await outreachSettings(owner.id, id)) as OutreachSettings).channels[0].id;
+  const csv = `source,campaign,date,amount\ntiktok,${mark} advert,${new Date().toISOString().slice(0, 10)},5`;
+  const { revision } = (await actSpend(
+    owner.id,
+    id,
+    spendAction.parse({ action: 'preview', csv }),
+  )) as SpendPreview;
+  await actSpend(owner.id, id, spendAction.parse({ action: 'commit', csv, revision }));
+  const [advert] = (await campaignReport(owner.id, id, { grain: 'day' })).campaigns;
   const pay = async (key: string, workspace = id, event = 'EVENT-1') => {
     const raw = JSON.stringify({
       id: event,
@@ -182,6 +199,7 @@ async function business(owner: User, template: 'education' | 'retail', mark: str
     payment: waiting.id,
     planned,
     channel,
+    advert: advert.id!,
     product: products[0],
     pay,
     key,
@@ -206,6 +224,23 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
       act(both, id, { action: 'join', token: url.split('.').at(-1) }),
     );
   }
+  const files = new Map<string, string[]>();
+  for (const { id, owner } of [a, b]) {
+    const ids = [];
+    for (const kind of ['sales', 'customers', 'staff'] as const)
+      ids.push(
+        (
+          await actExports(owner.id, id, {
+            action: 'request',
+            kind,
+            filters: { grain: 'day' },
+            fullContacts: kind === 'customers',
+          })
+        ).id,
+      );
+    files.set(id, ids);
+  }
+  await runJobs({ 'export.build': buildExport });
   for (const [mine, theirs] of [
     [a, b],
     [b, a],
@@ -228,7 +263,17 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
         'follow-ups': await outreachSettings(reader.id, mine.id),
         'planned messages': await outreachHistory(reader.id, mine.id, waitingOnes),
         'pay page': await readPayPage(mine.ref),
-        ...(reader === mine.owner && { export: await exportSales(reader.id, mine.id) }),
+        campaigns: await campaignReport(reader.id, mine.id, { grain: 'day' }),
+        losses: await lossReport(reader.id, mine.id, { grain: 'day' }),
+        records: await reportRecords(reader.id, mine.id, recordFilters.parse({ measure: 'orders' })),
+        files: await readExports(reader.id, mine.id),
+        ...(reader === mine.owner && {
+          contents: await Promise.all(
+            files
+              .get(mine.id)!
+              .map(async (id) => Buffer.from((await openExport(reader.id, mine.id, id)).bytes).toString()),
+          ),
+        }),
       };
       for (const [name, value] of Object.entries(seen)) {
         const text = JSON.stringify(value);
@@ -244,6 +289,8 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
           theirs.payment,
           theirs.planned,
           theirs.channel,
+          theirs.advert,
+          ...files.get(theirs.id)!,
           theirs.product.id,
         ])
           expect(text, `${name} shows ${theirs.mark}`).not.toContain(secret);
@@ -259,6 +306,10 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
       ).rejects.toMatchObject(missing);
       await expect(
         listOffers(reader.id, mine.id, { conversation: theirs.conversation }),
+      ).rejects.toMatchObject(missing);
+      await expect(openExport(reader.id, mine.id, files.get(theirs.id)![0])).rejects.toMatchObject(missing);
+      await expect(
+        actSpend(reader.id, mine.id, { action: 'link', campaign: theirs.advert, key: 'x' }),
       ).rejects.toMatchObject(missing);
       const message = { conversation: theirs.conversation, due: 'tomorrow', text: 'Hello' };
       for (const action of [
@@ -342,6 +393,49 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
     await expect(present(b.owner.id, a.id, a.conversation, true)).rejects.toMatchObject({ status: 403 });
   } finally {
     stops.forEach((stop) => stop());
+  }
+
+  // A key reads one business, whatever it asks for and whichever records the two have in common.
+  for (const [mine, theirs] of [
+    [a, b],
+    [b, a],
+  ] as const) {
+    const { secret } = await developers(
+      mine.owner.id,
+      mine.id,
+      developerAction.parse({
+        action: 'new-key',
+        name: 'Website',
+        scopes: scopes.filter((scope) => scope.endsWith(':read')),
+        days: 30,
+      }),
+    );
+    const ask = (name: string, item?: string) =>
+      readClient(
+        new Request(`http://127.0.0.1/api/v1/${name}`, {
+          headers: { host: '127.0.0.1', authorization: `Bearer ${secret}` },
+        }),
+        name,
+        item,
+      );
+    for (const name of ['contacts', 'conversations', 'opportunities', 'orders']) {
+      const page = JSON.stringify(await ask(name));
+      expect(page, name).toContain('"id"');
+      for (const own of [theirs.id, theirs.contact, theirs.conversation, theirs.product.id])
+        expect(page, name).not.toContain(own);
+    }
+    await expect(ask('contacts', theirs.contact)).rejects.toMatchObject({ status: 404 });
+    for (const attempt of [
+      () => developers(mine.owner.id, theirs.id),
+      () => businessData(mine.owner.id, theirs.id),
+      () => businessData(mine.owner.id, theirs.id, { action: 'close', name: 'Any' }),
+      () => readBilling(mine.owner.id, theirs.id),
+      () => actExports(mine.owner.id, theirs.id, { action: 'business' }),
+    ])
+      await expect(attempt()).rejects.toMatchObject({ status: 403 });
+    await expect(
+      businessData(mine.owner.id, mine.id, { action: 'forget', contact: theirs.contact }),
+    ).rejects.toMatchObject({ status: 404 });
   }
 
   // Every tenant table, read without any filter of its own. A table added later is covered the day it is listed.

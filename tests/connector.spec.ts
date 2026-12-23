@@ -13,6 +13,7 @@ import { reconcile, scheduleReconcile } from '../src/reconcile';
 import { changeContact, contactChange } from '../src/records';
 import { readRepairs } from '../src/repair';
 import { readWorkspace } from '../src/workspace';
+import { received } from './whole';
 
 takesTurns(test);
 
@@ -334,7 +335,7 @@ test('2.09 · the daily check picks up what never arrived, once, and names what 
       opportunity: other,
     }),
   ).rejects.toMatchObject({ code: 'closed' });
-  expect((await readWorkspace(business.owner.id, business.id)).summary).toEqual({
+  expect(await received(business.owner.id, business.id)).toEqual({
     sales: 2,
     net: [{ currency: 'GBP', amount: 8500 }],
   });

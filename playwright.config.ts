@@ -3,6 +3,9 @@ import { defineConfig } from '@playwright/test';
 const postgres = !!process.env.CRM_TEST_DATABASE_URL;
 const mail = process.env.CRM_TEST_AUTH_MAIL_DIR;
 const production = process.env.CRM_TEST_PRODUCTION === '1';
+// A plan on offer puts every new business on a trial, so these run on their own once the rest is done.
+const billing = process.env.CRM_TEST_BILLING === '1';
+const paid = ['**/platform.spec.ts', '**/billing-screens.spec.ts'];
 // Separate ports and build folders let the three suites run at the same time.
 const [port, distDir] = production
   ? [3104, '.next-production']
@@ -13,6 +16,8 @@ const [port, distDir] = production
       : [3101, '.next-fixture'];
 const origin = `http://127.0.0.1:${port}`;
 process.env.CRM_TEST_ORIGIN = origin;
+
+export const stripePort = 3109;
 
 const local = {
   STARTUP_DB: 'memory://',
@@ -44,7 +49,13 @@ const liveServer = {
 
 export default defineConfig({
   testDir: 'tests',
-  testMatch: production ? '**/production.spec.ts' : mail ? '**/auth-verified.spec.ts' : undefined,
+  testMatch: production
+    ? '**/production.spec.ts'
+    : mail
+      ? '**/auth-verified.spec.ts'
+      : billing
+        ? paid
+        : undefined,
   testIgnore:
     production || mail
       ? []
@@ -52,9 +63,10 @@ export default defineConfig({
           '**/production.spec.ts',
           '**/auth-verified.spec.ts',
           ...(postgres ? ['**/storage.spec.ts', '**/live-screens.spec.ts'] : ['**/postgres.spec.ts']),
+          ...(postgres && !billing ? paid : []),
         ],
   // Each spec file makes its own people and workspaces, so files can share a server.
-  workers: production || mail ? 1 : process.env.CI ? 2 : 4,
+  workers: production || mail || billing ? 1 : process.env.CI ? 2 : 4,
   use: { baseURL: origin },
   // In-process specs open their own database, so they can run beside a server suite.
   webServer:
@@ -91,6 +103,11 @@ export default defineConfig({
                   CRM_LOCAL_AUTH_MAIL_DIR: mail ?? '',
                   // On PostgreSQL the specs run queued work themselves, because they share one queue.
                   CRM_WORKER: postgres && !mail ? '' : 'jobs',
+                  ...(billing && {
+                    CRM_STRIPE_SECRET_KEY: 'sk_test_local_only',
+                    CRM_STRIPE_WEBHOOK_SECRET: 'whsec_local_only',
+                    CRM_STRIPE_API: `http://127.0.0.1:${stripePort}`,
+                  }),
                   CRM_CLIENT_DOMAIN: 'clients.localhost',
                   CRM_DOMAIN_TARGET: 'clients.localhost',
                   CRM_DNS_SERVERS: `127.0.0.1:${port + 1000}`,

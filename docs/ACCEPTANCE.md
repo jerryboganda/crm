@@ -32,29 +32,29 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **S1.10 Second industry** · implemented / fixture
   - [ ] [S1.10/01](BRIEF.md#L151) Run an unrelated retailer with no OET account or software.
   - [ ] [S1.10/02](BRIEF.md#L151) Sell an item using the standard catalogue, record payment and show fulfilment without course labels.
-- [ ] **S2.01 Plans and trials** · partial / fixture
+- [ ] **S2.01 Plans and trials** · implemented / fixture
   - [ ] [S2.01/01](BRIEF.md#L158) Create a trial, apply a seat allowance, add a number, change plan and check future renewal terms.
   - [ ] [S2.01/02](BRIEF.md#L158) No developer or deployment is required.
-- [ ] **S2.02 Hosted subscription billing** · open / pending
+- [ ] **S2.02 Hosted subscription billing** · implemented / fixture
   - [ ] [S2.02/01](BRIEF.md#L162) Test successful renewal, failed payment, grace period, recovery, invoice, cancellation, refund and resubscription in a provider sandbox.
-- [ ] **S2.03 Usage and cost controls** · partial / fixture
+- [ ] **S2.03 Usage and cost controls** · implemented / fixture
   - [ ] [S2.03/01](BRIEF.md#L166) Reconcile unique billable events for seats, channels, AI and messaging.
   - [ ] [S2.03/02](BRIEF.md#L166) Show remaining allowance, forecast, alerts and spending cap behaviour.
-- [ ] **S2.04 Separate money flows** · partial / fixture
+- [ ] **S2.04 Separate money flows** · implemented / fixture
   - [ ] [S2.04/01](BRIEF.md#L170) A client’s customer pays for a product.
   - [ ] [S2.04/02](BRIEF.md#L170) Platform subscription revenue must not change.
   - [ ] [S2.04/03](BRIEF.md#L170) Paying the SaaS invoice must not change merchant sales.
-- [ ] **S2.05 Imports and integrations** · partial / fixture
+- [ ] **S2.05 Imports and integrations** · implemented / fixture
   - [ ] [S2.05/01](BRIEF.md#L174) Preview a CSV, map fields, reject errors and replay safely.
   - [ ] [S2.05/02](BRIEF.md#L174) Test signed API events, scoped keys, outbound webhooks, retries and revocation.
 - [ ] **S2.06 Optional WhatsApp history** · implemented / fixture
   - [ ] [S2.06/01](BRIEF.md#L178) Test authorised import and refusal.
   - [ ] [S2.06/02](BRIEF.md#L178) De-duplicate history and live events.
   - [ ] [S2.06/03](BRIEF.md#L178) Imported records cannot cause sends, missed-reply alerts or new sales.
-- [ ] **S2.07 Fair capacity** · open / pending
+- [ ] **S2.07 Fair capacity** · implemented / fixture
   - [ ] [S2.07/01](BRIEF.md#L182) Simulate a busy workspace and a quiet one.
   - [ ] [S2.07/02](BRIEF.md#L182) Verify queue fairness, per-client limits, independent pause controls and workspace-level health alerts.
-- [ ] **S2.08 Export and closure** · partial / fixture
+- [ ] **S2.08 Export and closure** · implemented / fixture
   - [ ] [S2.08/01](BRIEF.md#L186) Export a single workspace, revoke integrations, cancel jobs and execute the agreed retention process.
   - [ ] [S2.08/02](BRIEF.md#L186) Verify closure leaves the other business intact.
 - [ ] **S2.09 Safe operation** · partial / fixture
@@ -222,26 +222,26 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **4.10 Quality calibration** · partial / fixture
   - [ ] [4.10/01](BRIEF.md#L409) Compare with bilingual human labels before launch.
   - [ ] [4.10/02](BRIEF.md#L409) Record false flags and missed errors by language, medium and category after every model change.
-- [ ] **5.01 Manager overview** · partial / fixture
+- [ ] **5.01 Manager overview** · implemented / fixture
   - [ ] [5.01/01](BRIEF.md#L416) Show daily and weekly volumes, pending replies, overdue work, follow-ups, quality and payment counts.
   - [ ] [5.01/02](BRIEF.md#L416) Drill into supporting records.
-- [ ] **5.02 Team performance** · partial / fixture
+- [ ] **5.02 Team performance** · implemented / fixture
   - [ ] [5.02/01](BRIEF.md#L420) Compare employees by date, team and channel.
   - [ ] [5.02/02](BRIEF.md#L420) Verify first human response, unanswered count, reviewed quality and satisfaction with test chats.
-- [ ] **5.03 Conversion and revenue** · partial / fixture
+- [ ] **5.03 Conversion and revenue** · implemented / fixture
   - [ ] [5.03/01](BRIEF.md#L424) Verify per-agent sales, conversion and net receipts after a transfer, refund and repeat order.
   - [ ] [5.03/02](BRIEF.md#L424) Team totals must reconcile to finance.
-- [ ] **5.04 Ad attribution** · open / pending
+- [ ] **5.04 Ad attribution** · implemented / fixture
   - [ ] [5.04/01](BRIEF.md#L428) Check Facebook, Instagram, TikTok, direct, organic and unknown journeys.
   - [ ] [5.04/02](BRIEF.md#L428) Preserve campaign IDs and distinguish inferred from confirmed links.
-- [ ] **5.05 Spend and ROAS** · open / pending
+- [ ] **5.05 Spend and ROAS** · implemented / fixture
   - [ ] [5.05/01](BRIEF.md#L432) Import spend by campaign, date and currency.
   - [ ] [5.05/02](BRIEF.md#L432) Reimport the same file without duplicates.
   - [ ] [5.05/03](BRIEF.md#L432) Missing or zero spend shows an unavailable ratio.
-- [ ] **5.06 Lost sales** · partial / fixture
+- [ ] **5.06 Lost sales** · implemented / fixture
   - [ ] [5.06/01](BRIEF.md#L436) Select a reason in one tap.
   - [ ] [5.06/02](BRIEF.md#L436) Compare reasons by course and source, allow reopening and link a recovered sale to the original opportunity.
-- [ ] **5.07 Reports and exports** · partial / fixture
+- [ ] **5.07 Reports and exports** · implemented / fixture
   - [ ] [5.07/01](BRIEF.md#L440) Filter, compare periods and export permitted customer, sales and employee data.
   - [ ] [5.07/02](BRIEF.md#L440) Check masked fields, expiry and an audit entry for each download.
 - [ ] **5.08 Usability test** · open / pending
@@ -420,7 +420,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.042/02](BRIEF.md#L42) Store money as integer minor units with currency.
   - [ ] [B.042/03](BRIEF.md#L42) Use UTC instants and tenant-local business calendars with time-zone and daylight-saving tests.
   - [ ] [B.042/04](BRIEF.md#L42) Index high-volume tenant queries and paginate timelines.
-- [ ] **B.044 Brief, line 44** · open / pending
+- [ ] **B.044 Brief, line 44** · partial / fixture
   - [ ] [B.044/01](BRIEF.md#L44) Use least privilege, encryption in transit and at rest, credential rotation, private attachments, expiring downloads, upload limits and file checks.
   - [ ] [B.044/02](BRIEF.md#L44) Rate-limit access and usage per workspace.
   - [ ] [B.044/03](BRIEF.md#L44) Log critical actions with actor, reason, object, timestamp and masked before/after values.
@@ -450,7 +450,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.051/01](BRIEF.md#L51) Customers answers “What has already happened?”
   - [ ] [B.051/02](BRIEF.md#L51) Show a permitted, searchable history with contacts, linked accounts, deals, tasks, orders and access.
   - [ ] [B.051/03](BRIEF.md#L51) Support lightweight lists and an optional drag-and-drop board with a keyboard and touch alternative.
-- [ ] **B.053 Brief, line 53** · open / pending
+- [ ] **B.053 Brief, line 53** · implemented / fixture
   - [ ] [B.053/01](BRIEF.md#L53) Managers get a concise exception list, review queue and drill-down reports.
   - [ ] [B.053/02](BRIEF.md#L53) Owners get setup, team, rules, usage, billing and integrations.
   - [ ] [B.053/03](BRIEF.md#L53) Operators get a separate health and commercial dashboard.
@@ -596,7 +596,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.088/10](BRIEF.md#L88) Start with one configurable all-core-features plan and optional metered usage.
   - [ ] [B.088/11](BRIEF.md#L88) Do not invent production prices.
   - [ ] [B.088/12](BRIEF.md#L88) Use payment-provider sandbox settings and clearly labelled test values.
-- [ ] **B.091 Brief, line 91** · open / pending
+- [ ] **B.091 Brief, line 91** · implemented / fixture
   - [ ] [B.091/01](BRIEF.md#L91) Keep SaaS subscription funds and merchants’ customer payments completely separate in credentials, records, permissions, webhooks, invoices, reconciliation and analytics.
   - [ ] [B.091/02](BRIEF.md#L91) Use hosted checkout and portal capabilities such as Stripe Billing where available with an adapter for alternatives.
   - [ ] [B.091/03](BRIEF.md#L91) Re-read verified subscription state and handle duplicate or late events.

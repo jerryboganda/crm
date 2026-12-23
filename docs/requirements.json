@@ -661,18 +661,20 @@
       "component": "Billing and operations",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
+        "platform.spec.ts",
+        "billing-screens.spec.ts",
         "billing.spec.ts"
       ],
-      "build": "0.1.0-private-integrations",
+      "build": "0.1.0-reports-billing",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "The no-charge Core demo trial and seat allowance work locally. Number allowances, real plans, invoices and renewal terms are open."
+        "A trial, seats, a channel limit, a plan change with its cost shown first and the next renewal run without a developer. Ran against a stand-in for Stripe. Needs a Stripe test account and approved prices."
       ],
       "title": "Plans and trials",
       "approach": "Build",
@@ -722,13 +724,20 @@
       "component": "Billing and operations",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "platform.spec.ts",
+        "billing-screens.spec.ts"
+      ],
+      "build": "0.1.0-reports-billing",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Renewal, failed payment, grace, recovery, invoice, cancellation, refund and return pass against a stand-in for Stripe. The check asks for the provider sandbox, so it needs a Stripe test account."
+      ],
       "title": "Hosted subscription billing",
       "approach": "Adapt",
       "children": [
@@ -760,18 +769,19 @@
       "component": "Billing and operations",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "billing.spec.ts"
+        "platform.spec.ts",
+        "billing-screens.spec.ts"
       ],
-      "build": "0.1.0-private-integrations",
+      "build": "0.1.0-reports-billing",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Active seat usage and capacity checks pass. Channel, message and AI cost events, forecasts and spend limits are open."
+        "Seats, channels, messages, AI and storage are counted once each, with what is left, a forecast, warnings and an optional paid excess with a cap. Needs comparison with a real Stripe meter and real provider invoices."
       ],
       "title": "Usage and cost controls",
       "approach": "Build",
@@ -821,19 +831,19 @@
       "component": "Billing and operations",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "billing.spec.ts",
+        "platform.spec.ts",
         "sale.spec.ts"
       ],
-      "build": "0.1.0-private-integrations",
+      "build": "0.1.0-reports-billing",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Merchant settlement leaves the trial and capacity record unchanged. Hosted billing and reverse monetary isolation need a separate billing sandbox."
+        "A customer payment leaves platform income unchanged, and a plan payment leaves client sales unchanged. Needs the same proof with a real payment account on each side."
       ],
       "title": "Separate money flows",
       "approach": "Build",
@@ -900,18 +910,21 @@
       "component": "Billing and operations",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "catalogue-import.spec.ts"
+        "catalogue-import.spec.ts",
+        "developers.spec.ts",
+        "care-screens.spec.ts",
+        "reports.spec.ts"
       ],
-      "build": "0.1.0-private-integrations",
+      "build": "0.1.0-reports-billing",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Catalogue CSV mapping, preview, validation, stale review and atomic replay pass. More import types, durable catalogue version history and signed outbound integration remain open."
+        "CSV preview, matching, rejected rows and replay pass for the catalogue and for spending. Keys with limited permissions, signed updates, retries, a new secret and revocation pass over HTTP. Needs one real client system."
       ],
       "title": "Imports and integrations",
       "approach": "Build",
@@ -1041,13 +1054,21 @@
       "component": "Billing and operations",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "care.spec.ts",
+        "care-screens.spec.ts",
+        "isolation.spec.ts"
+      ],
+      "build": "0.1.0-reports-billing",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "A business with a long queue takes at most four places, so a quiet one is served at once. Support can hold one kind of work for one business, and each business has its own alerts. Needs a load test on the deployed server."
+      ],
       "title": "Fair capacity",
       "approach": "Build",
       "children": [
@@ -1096,18 +1117,21 @@
       "component": "Billing and operations",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "sale.spec.ts"
+        "care.spec.ts",
+        "care-screens.spec.ts",
+        "isolation.spec.ts",
+        "storage.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-reports-billing",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Only a masked sales export is available. Tenant archival, closure and retention workflows are open."
+        "An owner takes the whole business away in files, closing stops and disconnects everything, and the business is erased after 30 days while the other stays intact. Backups and a real message server are open."
       ],
       "title": "Export and closure",
       "approach": "Build",
@@ -4570,18 +4594,19 @@
       "component": "Reporting and release",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "reporting.spec.ts"
+        "reports.spec.ts",
+        "report-screens.spec.ts"
       ],
-      "build": "0.1.0-private-integrations",
+      "build": "0.1.0-reports-billing",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Daily/weekly workspace reporting covers activity, current unanswered and overdue counts, first replies and settled sales. Quality, satisfaction and source drill-down remain open."
+        "Activity, waiting, late work, sales, quality and satisfaction for a period, each with the records behind it. Needs review by a manager on real work."
       ],
       "title": "Manager overview",
       "approach": "Adapt",
@@ -4631,18 +4656,19 @@
       "component": "Reporting and release",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "reporting.spec.ts"
+        "reports.spec.ts",
+        "report-screens.spec.ts"
       ],
-      "build": "0.1.0-private-integrations",
+      "build": "0.1.0-reports-billing",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Manual first-response timing excludes private notes and unproven authors. Team-level filters, business-hours response timing, quality and satisfaction remain open."
+        "Results for each person and team, with first replies counted in working hours and a warning when a figure is young. Needs review by a manager on real work."
       ],
       "title": "Team performance",
       "approach": "Adapt",
@@ -4692,19 +4718,20 @@
       "component": "Reporting and release",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "reporting.spec.ts",
-        "sale.spec.ts"
+        "reports.spec.ts",
+        "report-screens.spec.ts",
+        "reporting.spec.ts"
       ],
-      "build": "0.1.0-private-integrations",
+      "build": "0.1.0-reports-billing",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Distinct 30-day opportunity conversion, maturity, net confirmed receipts and frozen credit pass local fixtures. Eligibility, FX and authoritative finance reconciliation remain open."
+        "The reference figures pass: 10 opportunities, two sales of 100 and one refund of 20 give 20% and 180 net. Currencies stay apart unless the owner gave a dated rate. Needs reconciliation with real finance records."
       ],
       "title": "Conversion and revenue",
       "approach": "Build",
@@ -4754,13 +4781,20 @@
       "component": "Reporting and release",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "reports.spec.ts",
+        "report-screens.spec.ts"
+      ],
+      "build": "0.1.0-reports-billing",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "First and last source, what the customer said, and unknown sources stay visible and separate. Needs a real advert that opens a WhatsApp chat."
+      ],
       "title": "Ad attribution",
       "approach": "Build",
       "children": [
@@ -4809,13 +4843,20 @@
       "component": "Reporting and release",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "reports.spec.ts",
+        "report-screens.spec.ts"
+      ],
+      "build": "0.1.0-reports-billing",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Spending comes from a checked file, and the reference figure of 3.0 on a spend of 40 passes. A missing rate shows as missing. Needs a real export from an advertising account."
+      ],
       "title": "Spend and ROAS",
       "approach": "Build",
       "children": [
@@ -4881,18 +4922,20 @@
       "component": "Reporting and release",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
+        "reports.spec.ts",
+        "report-screens.spec.ts",
         "losses.spec.ts"
       ],
-      "build": "0.1.0-private-integrations",
+      "build": "0.1.0-reports-billing",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Scoped lost reasons and reopen are supported, and a subsequent verified payment links a recovered sale to the same opportunity. Course and source comparison remain open."
+        "Reasons are compared by item, source, person and period, and a recovered sale stays linked to its loss. Needs review by a manager on real work."
       ],
       "title": "Lost sales",
       "approach": "Build",
@@ -4942,18 +4985,20 @@
       "component": "Reporting and release",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "sale.spec.ts"
+        "reports.spec.ts",
+        "report-screens.spec.ts",
+        "care.spec.ts"
       ],
-      "build": "0.1.0-fixture",
+      "build": "0.1.0-reports-billing",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Sales export is isolated and contains no buyer data. Customer and employee exports, filters and expiry are open."
+        "Sales, customers and team results are prepared in the background, kept for 24 hours, limited by role and logged. Phones and addresses are masked unless the owner asks. Needs review by an owner on real work."
       ],
       "title": "Reports and exports",
       "approach": "Adapt",
@@ -8091,13 +8136,21 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "care.spec.ts",
+        "support.spec.ts",
+        "isolation.spec.ts"
+      ],
+      "build": "0.1.0-reports-billing",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Retention rules, removal of one customer, a full copy, limits for each business and an audit trail are built. How long backups are kept, and erasing again after a restore, arrive with the launch milestone. No screen shows the whole audit trail yet."
+      ],
       "title": "Brief, line 44",
       "approach": "Brief",
       "children": [
@@ -8617,13 +8670,22 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "care.spec.ts",
+        "care-screens.spec.ts",
+        "platform.spec.ts",
+        "report-screens.spec.ts"
+      ],
+      "build": "0.1.0-reports-billing",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Managers see exceptions and the review queue, owners see use, billing and connections, and operators see health and income. Routine news comes in one optional morning email. Needs real users."
+      ],
       "title": "Brief, line 53",
       "approach": "Brief",
       "children": [
@@ -11167,13 +11229,20 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "platform.spec.ts",
+        "billing-screens.spec.ts"
+      ],
+      "build": "0.1.0-reports-billing",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Payments for this product use their own account, secret, address and tables, on pages hosted by Stripe. Ran only against a stand-in for Stripe."
+      ],
       "title": "Brief, line 91",
       "approach": "Brief",
       "children": [

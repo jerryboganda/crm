@@ -297,14 +297,13 @@ for (const [locale, theme, t] of languages)
     }
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
     await card('Third order').getByRole('combobox').selectOption('Lost');
-    await expect(page.getByRole('dialog', { name: t.confirmLoss })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: t.markLost })).toBeVisible();
     await crm.screen('board-lost');
     await press(button(t.cancel, page.getByRole('dialog')), () =>
       expect(column(t.interested).getByRole('link', { name: 'Third order' })).toBeVisible(),
     );
     await card('Third order').getByRole('combobox').selectOption('Lost');
-    await page.getByRole('dialog').getByRole('combobox').selectOption('price');
-    await press(button(t.markLost, page.getByRole('dialog')), () =>
+    await press(button(t.lossPrice, page.getByRole('dialog')), () =>
       expect(column(t.lost).getByRole('link', { name: 'Third order' })).toBeVisible(),
     );
     await press(button(t.asList), () => expect(page.locator('.board')).toHaveCount(0));

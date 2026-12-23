@@ -1,0 +1,167 @@
+import { audit } from './access.ts';
+import { Chatwoot, ChatwootError } from './chatwoot.ts';
+import { chatwootServer } from './config.ts';
+import { scoped } from './db.ts';
+import { addressesOf } from './identity.ts';
+import { credentialsFor } from './integrations.ts';
+import { enqueue, type Job } from './jobs.ts';
+import { sendMail } from './mail.ts';
+import { objectStore } from './object-store.ts';
+import { origin } from './db.ts';
+import { homeOf } from './places.ts';
+
+const due = new Map<string, number>();
+/** Several workers may each take a round. The queue holds one job for one subject, so nothing runs twice. */
+const every = (name: string, minutes: number, clock: number) => {
+  if (clock < (due.get(name) ?? 0)) return false;
+  due.set(name, clock + minutes * 60_000);
+  return true;
+};
+
+export async function watchHealth(clock = Date.now()) {
+  if (!every('health', 5, clock)) return;
+  const { rows } = await scoped('', '', (tx) =>
+    tx.query<{ workspace_id: string; code: string; opened: boolean }>('select * from health_changes()'),
+  );
+  for (const { workspace_id: workspace, code, opened } of rows)
+    await scoped('', workspace, async (tx) => {
+      if (!opened)
+        return void (await tx.query(
+          'update health_alerts set cleared_at=now() where code=$1 and cleared_at is null',
+          [code],
+        ));
+      const { rows: fresh } = await tx.query(
+        `insert into health_alerts as a (workspace_id,code,told_at) values ($1,$2,now())
+         on conflict (workspace_id,code) do update set opened_at=now(),cleared_at=null,
+           told_at=case when a.told_at<now()-interval '1 day' then now() else a.told_at end
+         returning told_at=now() tell`,
+        [workspace, code],
+      );
+      // A problem that comes and goes is told once a day.
+      if ((fresh[0] as { tell: boolean }).tell) await enqueue(tx, workspace, 'health.tell', code);
+    });
+}
+
+/** Only an owner can reconnect a channel or repair their own website. Support looks after the rest. */
+const ownersFix = ['channel', 'website'];
+export async function tellHealth({ workspace_id: workspace, subject: code }: Job) {
+  const found = await scoped('', workspace, async (tx) => {
+    const { rows } = await tx.query<{ name: string; owners: string[] }>(
+      `select w.name,array(select user_id from memberships where role='owner' and revoked_at is null) owners
+       from workspaces w,health_alerts a where w.id=$1 and a.code=$2 and a.cleared_at is null`,
+      [workspace, code],
+    );
+    const { rows: staff } = await tx.query<{ user_id: string }>('select user_id from operators_to_tell()');
+    return rows[0] && { ...rows[0], operators: staff.map(({ user_id }) => user_id), home: await homeOf(tx) };
+  });
+  if (!found) return;
+  for (const email of await addressesOf(found.operators))
+    await sendMail('client-trouble', email, `${origin}/operator`, found.name, '');
+  if (ownersFix.includes(code))
+    for (const email of await addressesOf(found.owners))
+      await sendMail('needs-attention', email, `${found.home}/today`, found.name, '');
+}
+
+export async function scheduleRetention(clock = Date.now()) {
+  if (!every('retention', 24 * 60, clock)) return;
+  const { rows } = await scoped('', '', (tx) =>
+    tx.query<{ workspace_id: string }>('select workspace_id from open_workspaces()'),
+  );
+  for (const { workspace_id } of rows)
+    await scoped('', workspace_id, (tx) => enqueue(tx, workspace_id, 'retention.run', workspace_id));
+}
+
+const filesAtOnce = 100;
+const peopleAtOnce = 50;
+/** Applies the owner's rules for how long things are kept. Without rules only this app's own notes are cleared. */
+export async function applyRetention({ workspace_id: workspace }: Job) {
+  const found = await scoped('', workspace, async (tx) => {
+    await tx.query(
+      "delete from webhook_deliveries where state in ('delivered','failed') and created_at<now()-interval '30 days'",
+    );
+    const { rows: rules } = await tx.query<{ files_months: number | null; people_months: number | null }>(
+      'select files_months,people_months from retention_rules',
+    );
+    if (!rules[0]) return { files: [], more: false };
+    const { files_months: files, people_months: people } = rules[0];
+    // Somebody whose access still runs is a customer, however quiet.
+    const { rows: gone } = await tx.query<{ id: string }>(
+      `select p.id from contacts p where $1::int is not null and p.erased_at is null
+         and p.created_at<now()-make_interval(months=>$1::int)
+         and not exists (select 1 from conversations c where c.contact_id=p.id
+           and coalesce(c.last_message_at,c.created_at)>=now()-make_interval(months=>$1::int))
+         and not exists (select 1 from orders o join quotes q on q.id=o.quote_id join opportunities d on d.id=q.opportunity_id
+           join conversations c on c.id=d.conversation_id where c.contact_id=p.id
+             and (o.access_until>now() or o.settled_at>=now()-make_interval(months=>$1::int)))
+         and not exists (select 1 from jobs j where j.kind='customer.forget' and j.subject=p.id::text)
+       order by p.created_at,p.id limit ${peopleAtOnce}`,
+      [people],
+    );
+    for (const { id } of gone) await enqueue(tx, workspace, 'customer.forget', id);
+    const { rows: old } = await tx.query<{ id: string }>(
+      `select id from attachments where $1::int is not null and ready_at is not null
+         and created_at<now()-make_interval(months=>$1::int) order by created_at,id limit ${filesAtOnce}`,
+      [files],
+    );
+    if (gone.length || old.length)
+      await audit(tx, workspace, 'system', 'retention.applied', workspace, {
+        after: { people: gone.length, files: old.length },
+      });
+    return {
+      files: old.map(({ id }) => id),
+      more: gone.length === peopleAtOnce || old.length === filesAtOnce,
+    };
+  });
+  for (const id of found.files) await objectStore().remove(`${workspace}/${id}`);
+  await scoped('', workspace, async (tx) => {
+    if (found.files.length)
+      await tx.query(
+        "update attachments set ready_at=null,failure='fileExpired' where id=any($1::uuid[]) and ready_at is not null",
+        [found.files],
+      );
+    if (found.more) await enqueue(tx, workspace, 'retention.run', workspace, 5);
+  });
+}
+
+/** Removes one customer everywhere this service put them: the message server, the file store, then our own records. */
+export async function forgetCustomer({ workspace_id: workspace, subject: id }: Job) {
+  const found = await scoped('', workspace, async (tx) => {
+    const { rows } = await tx.query('select 1 from contacts where id=$1 and erased_at is null', [id]);
+    if (!rows.length) return;
+    const { rows: files } = await tx.query<{ id: string }>(
+      'select a.id from attachments a join conversations c on c.id=a.conversation_id where c.contact_id=$1',
+      [id],
+    );
+    const { rows: sources } = await tx.query<{ external_id: string }>(
+      `select s.external_id::text external_id from contact_sources s join integrations i on i.id=s.integration_id
+       where s.contact_id=$1 and i.kind='chatwoot' and i.status='active'`,
+      [id],
+    );
+    const api = sources.length ? await credentialsFor(tx, workspace, 'chatwoot', 'api') : null;
+    return { files, sources, api };
+  });
+  if (!found) return;
+  const [token] = found.api?.secrets ?? [];
+  if (token)
+    for (const { external_id } of found.sources)
+      await gone(() =>
+        new Chatwoot(chatwootServer()).deleteContact(
+          Number(found.api!.external_id),
+          token,
+          Number(external_id),
+        ),
+      );
+  for (const file of found.files) await objectStore().remove(`${workspace}/${file.id}`);
+  await scoped('', workspace, async (tx) => {
+    await tx.query('select forget_customer($1)', [id]);
+    await audit(tx, workspace, 'system', 'contact.erased', id);
+  });
+}
+
+export async function gone(remove: () => Promise<unknown>) {
+  try {
+    await remove();
+  } catch (error) {
+    if (!(error instanceof ChatwootError && error.status === 404)) throw error;
+  }
+}

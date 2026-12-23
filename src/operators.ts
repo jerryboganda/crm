@@ -2,11 +2,16 @@ import { z } from 'zod';
 import { audit } from './access.ts';
 import { requireUser } from './auth.ts';
 import { signupOpen, verifiesAccounts } from './config.ts';
-import { origin, scoped } from './db.ts';
+import { origin, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { sendMail } from './mail.ts';
 import { cancelReset, requestReset, waitingResets } from './recovery.ts';
 import { operatorGrants, requestSupport, supportRequest } from './support.ts';
+
+async function onlyOperators(tx: Transaction) {
+  const { rows } = await tx.query<{ yes: boolean }>('select acting_operator() yes');
+  if (!rows[0].yes) throw new ClientError(403, 'denied');
+}
 
 /** The console runs the whole service, so it always needs an authenticator, whatever else the person may do. */
 export async function requireOperator(request: Request) {
@@ -18,6 +23,10 @@ export async function requireOperator(request: Request) {
   if (verifiesAccounts() && !person.mfaVerified) throw new ClientError(403, 'mfaRequired');
   return person;
 }
+
+export const pauseTargets = ['followups', 'ai', 'updates'] as const;
+export type PauseTarget = (typeof pauseTargets)[number];
+export type Trouble = 'work' | 'channel' | 'website' | 'updates' | 'sending' | 'ai';
 
 type Client = {
   id: string;
@@ -60,6 +69,25 @@ export async function readConsole(operator: string) {
       owners: (
         await tx.query<{ id: string; email: string; expires_at: string }>('select * from approved_owners()')
       ).rows,
+      alerts: (
+        await tx.query<{ workspace_id: string; business: string; code: Trouble; opened_at: string }>(
+          'select * from operator_alerts()',
+        )
+      ).rows,
+      pauses: (
+        await tx.query<{
+          workspace_id: string;
+          business: string;
+          target: PauseTarget;
+          reason: string;
+          paused_at: string;
+        }>('select * from operator_pauses()')
+      ).rows,
+      closures: (
+        await tx.query<{ workspace_id: string; business: string; requested_at: string; erase_at: string }>(
+          'select * from operator_closures()',
+        )
+      ).rows,
       grants: await operatorGrants(tx, operator),
     })),
   ]);
@@ -70,6 +98,14 @@ export type Console = Awaited<ReturnType<typeof readConsole>>;
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
 export const consoleAction = z.discriminatedUnion('action', [
   z.object({ action: z.literal('retry-job'), workspace: uuid, job: uuid }),
+  z.object({
+    action: z.literal('pause-work'),
+    workspace: uuid,
+    target: z.enum(pauseTargets),
+    /** The business reads this, so it has to say why. */
+    reason: z.string().trim().min(3).max(300),
+  }),
+  z.object({ action: z.literal('resume-work'), workspace: uuid, target: z.enum(pauseTargets) }),
   supportRequest.extend({ action: z.literal('request-support') }),
   z.object({ action: z.literal('withdraw-support'), workspace: uuid, grant: uuid }),
   z.object({ action: z.literal('approve-owner'), email }),
@@ -100,6 +136,30 @@ export async function actConsole(
         if (!rows.length) throw new ClientError(409, 'jobGone');
         await audit(tx, action.workspace, operator.id, 'operator.job_retried', action.job);
         return { id: action.job };
+      });
+    case 'pause-work':
+      return scoped(operator.id, action.workspace, async (tx) => {
+        await onlyOperators(tx);
+        const { rows } = await tx.query(
+          `insert into service_pauses (workspace_id,target,reason,paused_by) select id,$2,$3,$4 from workspaces where id=$1
+           on conflict (workspace_id,target) do update set reason=excluded.reason,paused_by=excluded.paused_by returning 1`,
+          [action.workspace, action.target, action.reason, operator.id],
+        );
+        if (!rows.length) throw new ClientError(404, 'missing');
+        await audit(tx, action.workspace, operator.id, 'operator.work_paused', action.target, {
+          reason: action.reason,
+        });
+        return { target: action.target };
+      });
+    case 'resume-work':
+      return scoped(operator.id, action.workspace, async (tx) => {
+        await onlyOperators(tx);
+        const { rows } = await tx.query('delete from service_pauses where target=$1 returning 1', [
+          action.target,
+        ]);
+        if (rows.length)
+          await audit(tx, action.workspace, operator.id, 'operator.work_resumed', action.target);
+        return { target: action.target };
       });
     case 'withdraw-support':
       return scoped(operator.id, action.workspace, async (tx) => {

@@ -1,0 +1,161 @@
+import { inScope } from './access.ts';
+import type { Transaction } from './db.ts';
+import { PermanentFailure } from './jobs.ts';
+import { objectStore } from './object-store.ts';
+import { zipWriter } from './zip.ts';
+
+/** Every table of a business is on one of these two lists. A test fails when a new one is on neither. */
+export const exported = [
+  'workspaces',
+  'memberships',
+  'teams',
+  'team_members',
+  'contacts',
+  'contact_identities',
+  'conversations',
+  'messages',
+  'message_mentions',
+  'attachments',
+  'transcripts',
+  'conversation_consent_events',
+  'opportunities',
+  'opportunity_losses',
+  'tasks',
+  'products',
+  'product_versions',
+  'stock_moves',
+  'quotes',
+  'quote_lines',
+  'orders',
+  'refunds',
+  'manual_payments',
+  'merchant_events',
+  'customer_accounts',
+  'sales_issues',
+  'touches',
+  'campaigns',
+  'campaign_keys',
+  'ad_spend',
+  'fx_rates',
+  'saved_replies',
+  'saved_views',
+  'approved_answers',
+  'message_templates',
+  'outreach_workflows',
+  'outreach_pauses',
+  'outreach',
+  'survey_answers',
+  'offer_readings',
+  'ai_settings',
+  'ai_usage',
+  'ai_drafts',
+  'message_checks',
+  'reviews',
+  'review_decisions',
+  'channels',
+  'workspace_addresses',
+  'support_grants',
+  'platform_invoices',
+  'usage_periods',
+  'retention_rules',
+  'tenant_audit',
+] as const;
+/** Keys and secrets, queues, and notes this app keeps to run itself. */
+export const withheld = [
+  'invitations',
+  'integration_credentials',
+  'integrations',
+  'account_requests',
+  'ai_services',
+  'ai_sign_ins',
+  'ai_calibrations',
+  'api_keys',
+  'webhook_endpoints',
+  'webhook_deliveries',
+  'history_imports',
+  'jobs',
+  'reminder_jobs',
+  'inbox_escalations',
+  'notifications',
+  'conversation_presence',
+  'chatwoot_events',
+  'chatwoot_provisioning',
+  'channel_access',
+  'contact_sources',
+  'exports',
+  'subscriptions',
+  'workspace_billing',
+  'workspace_closures',
+  'service_pauses',
+  'health_alerts',
+] as const;
+
+const readMe = `This file holds the records of one business.
+
+Each .jsonl file is one kind of record, with one record on each line in JSON. Times are in UTC. Amounts are whole
+numbers in the smallest unit of their currency. Records point at each other by "id".
+
+Pictures, sound and documents come in separate files. attachments.jsonl lists them, and each one is stored under
+files/<conversation id>/<attachment id>.
+`;
+const pageSize = 2000;
+const fileLimit = 500_000_000;
+const partLimit = 100_000_000;
+
+export async function writeRecords(tx: Transaction) {
+  const zip = zipWriter();
+  let rows = 0;
+  zip.add('README.txt', Buffer.from(readMe));
+  for (const table of exported) {
+    // Names come from the list above, never from a request.
+    await tx.query(`declare records no scroll cursor for select to_jsonb(r)::text line from ${table} r`);
+    const lines: string[] = [];
+    for (;;) {
+      const page = (await tx.query<{ line: string }>(`fetch ${pageSize} from records`)).rows;
+      lines.push(...page.map(({ line }) => line));
+      if (page.length < pageSize) break;
+    }
+    await tx.query('close records');
+    if (lines.length) zip.add(`${table}.jsonl`, Buffer.from(lines.join('\n') + '\n'));
+    rows += lines.length;
+    if (zip.size > fileLimit) throw new PermanentFailure('tooLarge');
+  }
+  return { bytes: zip.finish(), rows };
+}
+
+type StoredFile = { id: string; conversation_id: string; name: string; byte_count: number };
+export const filesAfter = async (tx: Transaction, after: string | null) => {
+  const { rows } = await tx.query<StoredFile>(
+    `select a.id,a.conversation_id,a.name,a.byte_count::float8 byte_count from attachments a
+     join conversations c on c.id=a.conversation_id where a.ready_at is not null and ${inScope('c')}
+       and ($1::uuid is null or a.id>$1::uuid) order by a.id limit 1001`,
+    [after],
+  );
+  let bytes = 0;
+  const taken = rows.slice(0, 1000).filter(({ byte_count }, index) => {
+    bytes += byte_count;
+    return index === 0 || bytes <= partLimit;
+  });
+  return { files: taken, more: rows.length > taken.length };
+};
+
+/** Read outside a transaction, because storage can be slow and the database should not wait for it. */
+export async function writeFiles(workspace: string, files: StoredFile[]) {
+  const zip = zipWriter();
+  let missing = 0;
+  for (const { id, conversation_id, name, byte_count } of files) {
+    const plain = name.replace(/[^\p{L}\p{N}._ -]+/gu, '_').slice(-80);
+    try {
+      zip.add(
+        `files/${conversation_id}/${id}-${plain}`,
+        await objectStore().get(`${workspace}/${id}`, byte_count),
+        true,
+      );
+    } catch {
+      missing++;
+    }
+  }
+  if (missing === files.length && missing > 0) throw new Error('The file store did not answer');
+  if (missing) zip.add('MISSING.txt', Buffer.from(`${missing} files could not be read.\n`));
+  return { bytes: zip.finish(), rows: files.length - missing };
+}

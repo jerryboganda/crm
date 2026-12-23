@@ -238,7 +238,9 @@ export function Customer({ id }: { id: string }) {
             )}
             <ContactCard contact={value.contact} />
             {value.site && <LinkedAccounts contact={value.contact} accounts={value.accounts} />}
-            <HowTheyFoundUs heard={value.heard} conversation={value.contact.conversations[0]?.id} />
+            {!value.contact.erased && (
+              <HowTheyFoundUs heard={value.heard} conversation={value.contact.conversations[0]?.id} />
+            )}
             <section aria-label={t.conversations}>
               <h3>{t.conversations}</h3>
               <ul className="lines">
@@ -259,9 +261,38 @@ export function Customer({ id }: { id: string }) {
                 ))}
               </ul>
             </section>
+            {active.role === 'owner' && !value.contact.erased && <Forget id={id} name={value.contact.name} />}
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function Forget({ id, name }: { id: string; name: string }) {
+  const t = useText();
+  const { busy, ask, run, post, notify } = useWorkspace();
+  return (
+    <div>
+      <button
+        className="danger"
+        disabled={busy}
+        onClick={() =>
+          void ask({
+            title: fill(t.forgetTitle, { name }),
+            detail: t.forgetHelp,
+            confirm: t.forgetConfirm,
+          }).then((agreed) => {
+            if (!agreed) return;
+            void run(async () => {
+              await post('/api/data', { action: 'forget', contact: id });
+              notify('forgetStarted');
+            });
+          })
+        }
+      >
+        {t.forgetCustomer}
+      </button>
     </div>
   );
 }

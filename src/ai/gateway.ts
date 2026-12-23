@@ -13,6 +13,7 @@ import { scoped, type Transaction } from '../db.ts';
 import { ClientError } from '../http.ts';
 import { open } from '../vault.ts';
 import { type Purpose, type Service, speechModel, textModel, textOptions } from './providers.ts';
+import { planStops } from '../platform/usage.ts';
 
 // The library would print a provider's warnings, which can quote what was sent.
 globalThis.AI_SDK_LOG_WARNINGS = false;
@@ -82,9 +83,13 @@ function reserve(workspace: string, purpose: Purpose, need: Need) {
     const settings = await settingsOf(tx);
     if (!settings?.agreed_at || !allows[need.operation](settings)) throw new ClientError(409, 'aiOff');
     if (settings.paused_at) throw new ClientError(409, 'aiPaused');
+    const { rows: held } = await tx.query("select 1 from service_pauses where target='ai'");
+    if (held.length) throw new ClientError(409, 'aiHeld');
     const service = await serviceFor(tx, purpose);
     if (!service) throw new ClientError(409, 'aiNotConnected');
     await tx.query('select pg_advisory_xact_lock(hashtextextended($1,230027))', [workspace]);
+    const stopped = need.operation !== 'test' && (await planStops(tx, workspace, 'ai'));
+    if (stopped) throw new ClientError(409, stopped);
     const used = await usedThisMonth(tx, workspace);
     if (
       used.tokens + (need.tokens ?? 0) > settings.text_cap ||

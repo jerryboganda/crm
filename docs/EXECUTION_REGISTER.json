@@ -1,8 +1,8 @@
 {
   "acceptanceCount": 80,
   "counts": {
-    "IMPLEMENTED BUT NOT VERIFIED": 47,
-    "PENDING AUTONOMOUS EXECUTION": 24,
+    "IMPLEMENTED BUT NOT VERIFIED": 61,
+    "PENDING AUTONOMOUS EXECUTION": 10,
     "BLOCKED BY ACCESS OR PERMISSION": 6,
     "BLOCKED BY USER DECISION": 2,
     "BLOCKED BY EXTERNAL DEPENDENCY": 1
@@ -295,19 +295,21 @@
       "priority": "High",
       "component": "Billing and operations",
       "description": "[ ] S2.01 · Plans and trials (Build) — Create a trial, apply a seat allowance, add a number, change plan and check future renewal terms. No developer or deployment is required.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
+        "platform.spec.ts",
+        "billing-screens.spec.ts",
         "billing.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering, operations and billing",
-      "blocker": "The no-charge Core demo trial and seat allowance work locally. Number allowances, real plans, invoices and renewal terms are open.",
-      "next": "The no-charge Core demo trial and seat allowance work locally. Number allowances, real plans, invoices and renewal terms are open.",
+      "blocker": "A trial, seats, a channel limit, a plan change with its cost shown first and the next renewal run without a developer. Ran against a stand-in for Stripe. Needs a Stripe test account and approved prices.",
+      "next": "A trial, seats, a channel limit, a plan change with its cost shown first and the next renewal run without a developer. Ran against a stand-in for Stripe. Needs a Stripe test account and approved prices.",
       "subcases": [
         "S2.01/01",
         "S2.01/02"
@@ -320,15 +322,20 @@
       "priority": "High",
       "component": "Billing and operations",
       "description": "[ ] S2.02 · Hosted subscription billing (Adapt) — Test successful renewal, failed payment, grace period, recovery, invoice, cancellation, refund and resubscription in a provider sandbox.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "platform.spec.ts",
+        "billing-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering, operations and billing",
-      "blocker": "",
-      "next": "Complete operational controls and verify separate subscription and merchant flows.",
+      "blocker": "Renewal, failed payment, grace, recovery, invoice, cancellation, refund and return pass against a stand-in for Stripe. The check asks for the provider sandbox, so it needs a Stripe test account.",
+      "next": "Renewal, failed payment, grace, recovery, invoice, cancellation, refund and return pass against a stand-in for Stripe. The check asks for the provider sandbox, so it needs a Stripe test account.",
       "subcases": [
         "S2.02/01"
       ]
@@ -340,19 +347,20 @@
       "priority": "High",
       "component": "Billing and operations",
       "description": "[ ] S2.03 · Usage and cost controls (Build) — Reconcile unique billable events for seats, channels, AI and messaging. Show remaining allowance, forecast, alerts and spending cap behaviour.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "billing.spec.ts"
+        "platform.spec.ts",
+        "billing-screens.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering, operations and billing",
-      "blocker": "Active seat usage and capacity checks pass. Channel, message and AI cost events, forecasts and spend limits are open.",
-      "next": "Active seat usage and capacity checks pass. Channel, message and AI cost events, forecasts and spend limits are open.",
+      "blocker": "Seats, channels, messages, AI and storage are counted once each, with what is left, a forecast, warnings and an optional paid excess with a cap. Needs comparison with a real Stripe meter and real provider invoices.",
+      "next": "Seats, channels, messages, AI and storage are counted once each, with what is left, a forecast, warnings and an optional paid excess with a cap. Needs comparison with a real Stripe meter and real provider invoices.",
       "subcases": [
         "S2.03/01",
         "S2.03/02"
@@ -365,20 +373,20 @@
       "priority": "High",
       "component": "Billing and operations",
       "description": "[ ] S2.04 · Separate money flows (Build) — A client’s customer pays for a product. Platform subscription revenue must not change. Paying the SaaS invoice must not change merchant sales.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "billing.spec.ts",
+        "platform.spec.ts",
         "sale.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering, operations and billing",
-      "blocker": "Merchant settlement leaves the trial and capacity record unchanged. Hosted billing and reverse monetary isolation need a separate billing sandbox.",
-      "next": "Merchant settlement leaves the trial and capacity record unchanged. Hosted billing and reverse monetary isolation need a separate billing sandbox.",
+      "blocker": "A customer payment leaves platform income unchanged, and a plan payment leaves client sales unchanged. Needs the same proof with a real payment account on each side.",
+      "next": "A customer payment leaves platform income unchanged, and a plan payment leaves client sales unchanged. Needs the same proof with a real payment account on each side.",
       "subcases": [
         "S2.04/01",
         "S2.04/02",
@@ -392,19 +400,22 @@
       "priority": "High",
       "component": "Billing and operations",
       "description": "[ ] S2.05 · Imports and integrations (Build) — Preview a CSV, map fields, reject errors and replay safely. Test signed API events, scoped keys, outbound webhooks, retries and revocation.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "catalogue-import.spec.ts"
+        "catalogue-import.spec.ts",
+        "developers.spec.ts",
+        "care-screens.spec.ts",
+        "reports.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering, operations and billing",
-      "blocker": "Catalogue CSV mapping, preview, validation, stale review and atomic replay pass. More import types, durable catalogue version history and signed outbound integration remain open.",
-      "next": "Catalogue CSV mapping, preview, validation, stale review and atomic replay pass. More import types, durable catalogue version history and signed outbound integration remain open.",
+      "blocker": "CSV preview, matching, rejected rows and replay pass for the catalogue and for spending. Keys with limited permissions, signed updates, retries, a new secret and revocation pass over HTTP. Needs one real client system.",
+      "next": "CSV preview, matching, rejected rows and replay pass for the catalogue and for spending. Keys with limited permissions, signed updates, retries, a new secret and revocation pass over HTTP. Needs one real client system.",
       "subcases": [
         "S2.05/01",
         "S2.05/02"
@@ -447,15 +458,21 @@
       "priority": "High",
       "component": "Billing and operations",
       "description": "[ ] S2.07 · Fair capacity (Build) — Simulate a busy workspace and a quiet one. Verify queue fairness, per-client limits, independent pause controls and workspace-level health alerts.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "care.spec.ts",
+        "care-screens.spec.ts",
+        "isolation.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering, operations and billing",
-      "blocker": "",
-      "next": "Complete operational controls and verify separate subscription and merchant flows.",
+      "blocker": "A business with a long queue takes at most four places, so a quiet one is served at once. Support can hold one kind of work for one business, and each business has its own alerts. Needs a load test on the deployed server.",
+      "next": "A business with a long queue takes at most four places, so a quiet one is served at once. Support can hold one kind of work for one business, and each business has its own alerts. Needs a load test on the deployed server.",
       "subcases": [
         "S2.07/01",
         "S2.07/02"
@@ -468,19 +485,22 @@
       "priority": "High",
       "component": "Billing and operations",
       "description": "[ ] S2.08 · Export and closure (Build) — Export a single workspace, revoke integrations, cancel jobs and execute the agreed retention process. Verify closure leaves the other business intact.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "sale.spec.ts"
+        "care.spec.ts",
+        "care-screens.spec.ts",
+        "isolation.spec.ts",
+        "storage.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering, operations and billing",
-      "blocker": "Only a masked sales export is available. Tenant archival, closure and retention workflows are open.",
-      "next": "Only a masked sales export is available. Tenant archival, closure and retention workflows are open.",
+      "blocker": "An owner takes the whole business away in files, closing stops and disconnects everything, and the business is erased after 30 days while the other stays intact. Backups and a real message server are open.",
+      "next": "An owner takes the whole business away in files, closing stops and disconnects everything, and the business is erased after 30 days while the other stays intact. Backups and a real message server are open.",
       "subcases": [
         "S2.08/01",
         "S2.08/02"
@@ -1890,19 +1910,20 @@
       "priority": "High",
       "component": "Reporting and release",
       "description": "[ ] 5.01 · Manager overview (Adapt) — Show daily and weekly volumes, pending replies, overdue work, follow-ups, quality and payment counts. Drill into supporting records.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "reporting.spec.ts"
+        "reports.spec.ts",
+        "report-screens.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering, operations and independent QA",
-      "blocker": "Daily/weekly workspace reporting covers activity, current unanswered and overdue counts, first replies and settled sales. Quality, satisfaction and source drill-down remain open.",
-      "next": "Daily/weekly workspace reporting covers activity, current unanswered and overdue counts, first replies and settled sales. Quality, satisfaction and source drill-down remain open.",
+      "blocker": "Activity, waiting, late work, sales, quality and satisfaction for a period, each with the records behind it. Needs review by a manager on real work.",
+      "next": "Activity, waiting, late work, sales, quality and satisfaction for a period, each with the records behind it. Needs review by a manager on real work.",
       "subcases": [
         "5.01/01",
         "5.01/02"
@@ -1915,19 +1936,20 @@
       "priority": "High",
       "component": "Reporting and release",
       "description": "[ ] 5.02 · Team performance (Adapt) — Compare employees by date, team and channel. Verify first human response, unanswered count, reviewed quality and satisfaction with test chats.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "reporting.spec.ts"
+        "reports.spec.ts",
+        "report-screens.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering, operations and independent QA",
-      "blocker": "Manual first-response timing excludes private notes and unproven authors. Team-level filters, business-hours response timing, quality and satisfaction remain open.",
-      "next": "Manual first-response timing excludes private notes and unproven authors. Team-level filters, business-hours response timing, quality and satisfaction remain open.",
+      "blocker": "Results for each person and team, with first replies counted in working hours and a warning when a figure is young. Needs review by a manager on real work.",
+      "next": "Results for each person and team, with first replies counted in working hours and a warning when a figure is young. Needs review by a manager on real work.",
       "subcases": [
         "5.02/01",
         "5.02/02"
@@ -1940,20 +1962,21 @@
       "priority": "High",
       "component": "Reporting and release",
       "description": "[ ] 5.03 · Conversion and revenue (Build) — Verify per-agent sales, conversion and net receipts after a transfer, refund and repeat order. Team totals must reconcile to finance.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "reporting.spec.ts",
-        "sale.spec.ts"
+        "reports.spec.ts",
+        "report-screens.spec.ts",
+        "reporting.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering, operations and independent QA",
-      "blocker": "Distinct 30-day opportunity conversion, maturity, net confirmed receipts and frozen credit pass local fixtures. Eligibility, FX and authoritative finance reconciliation remain open.",
-      "next": "Distinct 30-day opportunity conversion, maturity, net confirmed receipts and frozen credit pass local fixtures. Eligibility, FX and authoritative finance reconciliation remain open.",
+      "blocker": "The reference figures pass: 10 opportunities, two sales of 100 and one refund of 20 give 20% and 180 net. Currencies stay apart unless the owner gave a dated rate. Needs reconciliation with real finance records.",
+      "next": "The reference figures pass: 10 opportunities, two sales of 100 and one refund of 20 give 20% and 180 net. Currencies stay apart unless the owner gave a dated rate. Needs reconciliation with real finance records.",
       "subcases": [
         "5.03/01",
         "5.03/02"
@@ -1966,15 +1989,20 @@
       "priority": "High",
       "component": "Reporting and release",
       "description": "[ ] 5.04 · Ad attribution (Build) — Check Facebook, Instagram, TikTok, direct, organic and unknown journeys. Preserve campaign IDs and distinguish inferred from confirmed links.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "reports.spec.ts",
+        "report-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering, operations and independent QA",
-      "blocker": "",
-      "next": "Complete the report or release evidence and check the result against its source.",
+      "blocker": "First and last source, what the customer said, and unknown sources stay visible and separate. Needs a real advert that opens a WhatsApp chat.",
+      "next": "First and last source, what the customer said, and unknown sources stay visible and separate. Needs a real advert that opens a WhatsApp chat.",
       "subcases": [
         "5.04/01",
         "5.04/02"
@@ -1987,15 +2015,20 @@
       "priority": "High",
       "component": "Reporting and release",
       "description": "[ ] 5.05 · Spend and ROAS (Build) — Import spend by campaign, date and currency. Reimport the same file without duplicates. Missing or zero spend shows an unavailable ratio.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "reports.spec.ts",
+        "report-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering, operations and independent QA",
-      "blocker": "",
-      "next": "Complete the report or release evidence and check the result against its source.",
+      "blocker": "Spending comes from a checked file, and the reference figure of 3.0 on a spend of 40 passes. A missing rate shows as missing. Needs a real export from an advertising account.",
+      "next": "Spending comes from a checked file, and the reference figure of 3.0 on a spend of 40 passes. A missing rate shows as missing. Needs a real export from an advertising account.",
       "subcases": [
         "5.05/01",
         "5.05/02",
@@ -2009,19 +2042,21 @@
       "priority": "High",
       "component": "Reporting and release",
       "description": "[ ] 5.06 · Lost sales (Build) — Select a reason in one tap. Compare reasons by course and source, allow reopening and link a recovered sale to the original opportunity.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
+        "reports.spec.ts",
+        "report-screens.spec.ts",
         "losses.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering, operations and independent QA",
-      "blocker": "Scoped lost reasons and reopen are supported, and a subsequent verified payment links a recovered sale to the same opportunity. Course and source comparison remain open.",
-      "next": "Scoped lost reasons and reopen are supported, and a subsequent verified payment links a recovered sale to the same opportunity. Course and source comparison remain open.",
+      "blocker": "Reasons are compared by item, source, person and period, and a recovered sale stays linked to its loss. Needs review by a manager on real work.",
+      "next": "Reasons are compared by item, source, person and period, and a recovered sale stays linked to its loss. Needs review by a manager on real work.",
       "subcases": [
         "5.06/01",
         "5.06/02"
@@ -2034,19 +2069,21 @@
       "priority": "High",
       "component": "Reporting and release",
       "description": "[ ] 5.07 · Reports and exports (Adapt) — Filter, compare periods and export permitted customer, sales and employee data. Check masked fields, expiry and an audit entry for each download.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "partial",
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
       "verification": "fixture",
       "files": [
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "sale.spec.ts"
+        "reports.spec.ts",
+        "report-screens.spec.ts",
+        "care.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering, operations and independent QA",
-      "blocker": "Sales export is isolated and contains no buyer data. Customer and employee exports, filters and expiry are open.",
-      "next": "Sales export is isolated and contains no buyer data. Customer and employee exports, filters and expiry are open.",
+      "blocker": "Sales, customers and team results are prepared in the background, kept for 24 hours, limited by role and logged. Phones and addresses are masked unless the owner asks. Needs review by an owner on real work.",
+      "next": "Sales, customers and team results are prepared in the background, kept for 24 hours, limited by role and logged. Phones and addresses are masked unless the owner asks. Needs review by an owner on real work.",
       "subcases": [
         "5.07/01",
         "5.07/02"
@@ -2640,14 +2677,20 @@
       "component": "Cross-cutting",
       "description": "Use least privilege, encryption in transit and at rest, credential rotation, private attachments, expiring downloads, upload limits and file checks. Rate-limit access and usage per workspace. Log critical actions with actor, reason, object, timestamp and masked before/after values. Protect audit history from ordinary edits. Support configurable retention, deletion, consent records, data portability, recovery exercises and documented privacy and subprocessor review. Do not store card details.\nDefault to three staff destinations only. Show one obvious next action in each context. Hide complex tools behind optional details. Use concise everyday language. Never expose technical identifiers, raw provider errors, endless settings or developer configuration to ordinary staff.",
       "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "care.spec.ts",
+        "support.spec.ts",
+        "isolation.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and responsible provider owners",
-      "blocker": "",
-      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "blocker": "Retention rules, removal of one customer, a full copy, limits for each business and an audit trail are built. How long backups are kept, and erasing again after a restore, arrive with the launch milestone. No screen shows the whole audit trail yet.",
+      "next": "Retention rules, removal of one customer, a full copy, limits for each business and an audit trail are built. How long backups are kept, and erasing again after a restore, arrive with the launch milestone. No screen shows the whole audit trail yet.",
       "subcases": [
         "B.044/01",
         "B.044/02",
@@ -2741,15 +2784,22 @@
       "priority": "High",
       "component": "Cross-cutting",
       "description": "Managers get a concise exception list, review queue and drill-down reports. Owners get setup, team, rules, usage, billing and integrations. Operators get a separate health and commercial dashboard. Provide an inbox alert for important events and a quiet digest for routine updates. Make every alert actionable.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "care.spec.ts",
+        "care-screens.spec.ts",
+        "platform.spec.ts",
+        "report-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and responsible provider owners",
-      "blocker": "",
-      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "blocker": "Managers see exceptions and the review queue, owners see use, billing and connections, and operators see health and income. Routine news comes in one optional morning email. Needs real users.",
+      "next": "Managers see exceptions and the review queue, owners see use, billing and connections, and operators see health and income. Routine news comes in one optional morning email. Needs real users.",
       "subcases": [
         "B.053/01",
         "B.053/02",
@@ -3193,15 +3243,20 @@
       "priority": "High",
       "component": "Cross-cutting",
       "description": "Keep SaaS subscription funds and merchants’ customer payments completely separate in credentials, records, permissions, webhooks, invoices, reconciliation and analytics. Use hosted checkout and portal capabilities such as Stripe Billing where available with an adapter for alternatives. Re-read verified subscription state and handle duplicate or late events. Track seats, numbers, messages, AI calls, transcription, storage, cost, allowances, cap warnings and opt-in overages. Never surprise-charge. Preserve core security and explain any blocked paid operation. Show platform-level trials, active subscribers, recurring revenue, churn, failed renewals, gross margin inputs, provider costs, profitability by tenant, service health and support history.\nStart S1 and S2 foundations together with phase 0. Build the initial demonstration, then phases 1 and 2 for staff, sales and integrations. Deliver phases 3 and 4 for automation and AI against stable event contracts. Begin instrumentation at the first event, complete phase 5 reporting and usability, verify both pilots and finish the S2 commercial gate. These are ordering choices, never scope reductions. A configuration, licence or third-party dependency that blocks one path must not stop work on unrelated features.",
-      "status": "PENDING AUTONOMOUS EXECUTION",
-      "implementation": "open",
-      "verification": "pending",
-      "files": [],
-      "evidence": [],
+      "status": "IMPLEMENTED BUT NOT VERIFIED",
+      "implementation": "implemented",
+      "verification": "fixture",
+      "files": [
+        "evidence/VERIFICATION.md"
+      ],
+      "evidence": [
+        "platform.spec.ts",
+        "billing-screens.spec.ts"
+      ],
       "dependencies": [],
       "responsible": "Engineering and responsible provider owners",
-      "blocker": "",
-      "next": "Apply the source clause to the linked workstream and add case-level evidence before release.",
+      "blocker": "Payments for this product use their own account, secret, address and tables, on pages hosted by Stripe. Ran only against a stand-in for Stripe.",
+      "next": "Payments for this product use their own account, secret, address and tables, on pages hosted by Stripe. Ran only against a stand-in for Stripe.",
       "subcases": [
         "B.091/01",
         "B.091/02",

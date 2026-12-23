@@ -1,0 +1,671 @@
+'use client';
+
+import * as m from 'motion/react-m';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import type { BillingView, ChangePreview } from '../../src/billing';
+import type { en } from '../language';
+import { useRecord } from './data';
+import { Page } from './frame';
+import { fill, usePreferences, useText } from './preferences';
+import { useFormats, useWorkspace } from './session';
+import { ThreadLoader } from './thread-line';
+
+type Offer = BillingView['plans'][number];
+type Measure = BillingView['use'][number]['measure'];
+const names: Record<Measure, keyof typeof en> = { messages: 'planMessagesUsed', ai: 'planAiUsed' };
+const each: Record<Measure, keyof typeof en> = { messages: 'planEachMessage', ai: 'planEachAi' };
+const extraNames: Record<Measure, keyof typeof en> = { messages: 'planMoreMessages', ai: 'planMoreAi' };
+
+function useDay() {
+  const { locale } = usePreferences();
+  const { active } = useWorkspace();
+  const format = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: active.time_zone });
+  return (at: string | Date) => format.format(new Date(at));
+}
+
+/** One unit of extra use can cost less than the smallest coin. */
+function useUnitPrice() {
+  const { locale } = usePreferences();
+  return (unit: string, currency: string) => {
+    const { maximumFractionDigits: digits = 2 } = new Intl.NumberFormat('en', {
+      style: 'currency',
+      currency,
+    }).resolvedOptions();
+    return new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: 6 }).format(
+      +unit / 10 ** digits,
+    );
+  };
+}
+
+function usePlan() {
+  const { active, run, post, notify } = useWorkspace();
+  const { value, error, retry } = useRecord<BillingView>('/api/billing');
+  const change = (action: object, done: () => void = () => notify('saved')) =>
+    run(async () => {
+      try {
+        await post('/api/billing', action);
+        done();
+      } finally {
+        retry();
+      }
+    });
+  /** The provider's own page takes the card. This app never sees it. */
+  const leave = (action: object) =>
+    run(async () => {
+      const { url } = await post('/api/billing', action);
+      location.assign(url);
+    });
+  return { active, value, error, retry, change, leave };
+}
+type Actions = Pick<ReturnType<typeof usePlan>, 'change' | 'leave'>;
+
+export function PlanPage() {
+  const t = useText();
+  const { value, error, retry, change, leave } = usePlan();
+  const router = useRouter();
+  const paid = useSearchParams().get('paid') === '1';
+  const asked = useRef(false);
+  const { notify } = useWorkspace();
+  useEffect(() => {
+    if (!paid || asked.current) return;
+    asked.current = true;
+    void change({ action: 'refresh' }, () => notify('planThanks')).then(() =>
+      router.replace('/settings/plan', { scroll: false }),
+    );
+  });
+  return (
+    <Page title={t.plan} note={value?.payments === 'test' ? t.planTest : undefined}>
+      {error && (
+        <div role="alert" className="row">
+          <p>{t.planLoadError}</p>
+          <button className="quiet" onClick={retry}>
+            {t.retry}
+          </button>
+        </div>
+      )}
+      {!value && !error && <ThreadLoader label={t.loading} />}
+      {value && (
+        <>
+          <Standing view={value} leave={leave} change={change} />
+          <Use view={value} />
+          <Choose view={value} change={change} leave={leave} />
+          <Extra view={value} change={change} />
+          <Invoices view={value} leave={leave} />
+          <Leaving view={value} change={change} />
+        </>
+      )}
+    </Page>
+  );
+}
+
+const live = ({ subscription }: BillingView) =>
+  ['trialing', 'active', 'past_due'].includes(subscription?.status ?? '');
+const chosen = ({ plans, subscription }: BillingView) => plans.find(({ id }) => id === subscription?.plan);
+
+function Standing({ view, leave, change }: { view: BillingView } & Actions) {
+  const t = useText();
+  const day = useDay();
+  const { active, busy } = useWorkspace();
+  const { count, money } = useFormats(active.time_zone);
+  const { standing, subscription, trial, seatsUsed, seatLimit } = view;
+  const plan = chosen(view);
+  const until = subscription?.cancelAt;
+  const sold = view.plans.some(({ offered }) => offered);
+  const [title, detail] =
+    standing === 'restricted'
+      ? [t.planEndedTitle, t.planEndedHelp]
+      : standing === 'grace'
+        ? [t.planLate, fill(t.planLateHelp, { date: day(subscription!.graceUntil!) })]
+        : until
+          ? [fill(t.planEndsOn, { date: day(until) }), t.planEndsHelp]
+          : standing === 'active'
+            ? [plan?.name ?? t.plan, null]
+            : standing === 'trial'
+              ? [
+                  fill(t.planTrialUntil, { date: day(trial!.endsAt) }),
+                  sold ? t.planTrialHelp : t.planTrialFree,
+                ]
+              : [t.planOpenTitle, t.planOpenHelp];
+  const urgent = standing === 'restricted' || standing === 'grace';
+  return (
+    <section className={`stack plan-standing ${urgent ? 'is-urgent' : ''}`}>
+      <h2>
+        <bdi>{title}</bdi>
+      </h2>
+      {detail && <p>{detail}</p>}
+      <dl className="figures">
+        <div>
+          <dt className="small muted">{t.planSeats}</dt>
+          <dd className="figure">
+            {seatLimit === null || standing === 'restricted'
+              ? count(seatsUsed)
+              : fill(t.planOf, { used: count(seatsUsed), all: count(seatLimit) })}
+          </dd>
+        </div>
+        {plan && live(view) && (
+          <div>
+            <dt className="small muted">{plan.every === 'year' ? t.planYearly : t.planMonthly}</dt>
+            <dd className="figure">{money(plan.seat_minor * (subscription?.seats ?? 0), plan.currency)}</dd>
+          </div>
+        )}
+        {live(view) && !urgent && !until && subscription?.periodEnd && (
+          <div>
+            <dt className="small muted">
+              {subscription.status === 'trialing' ? t.planFirstPayment : t.planRenews}
+            </dt>
+            <dd className="figure">{day(subscription.periodEnd)}</dd>
+          </div>
+        )}
+      </dl>
+      {subscription && (
+        <div className="row">
+          {until && live(view) && (
+            <button className="primary" disabled={busy} onClick={() => void change({ action: 'resume' })}>
+              {t.planResume}
+            </button>
+          )}
+          <button
+            className={standing === 'grace' ? 'primary' : 'quiet'}
+            disabled={busy}
+            onClick={() => void leave({ action: 'portal' })}
+          >
+            {t.planCard}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Use({ view }: { view: BillingView }) {
+  const t = useText();
+  const day = useDay();
+  const { locale } = usePreferences();
+  const { active } = useWorkspace();
+  const { count, money } = useFormats(active.time_zone);
+  const plan = chosen(view);
+  const size = (bytes: number) =>
+    new Intl.NumberFormat(locale, { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 }).format(
+      bytes / 1_048_576,
+    );
+  const rows = [
+    ...view.use.map(({ measure, used, allowance, payable, cost, spent, forecast }) => ({
+      name: t[names[measure]],
+      used,
+      allowance,
+      text: count(used),
+      all: allowance === null ? null : count(allowance),
+      notes: [
+        payable > 0 &&
+          plan &&
+          fill(t.planExtraSoFar, { count: count(payable), cost: money(cost, plan.currency) }),
+        spent
+          ? t[measure === 'messages' ? 'planMessagesSpent' : 'planAiSpent']
+          : !!forecast && fill(t.planForecast, { count: count(forecast), date: day(view.window.end) }),
+      ],
+      late: spent,
+    })),
+    {
+      name: t.channelsTitle,
+      used: view.channels.used,
+      allowance: view.channels.allowance,
+      text: count(view.channels.used),
+      all: view.channels.allowance === null ? null : count(view.channels.allowance),
+      notes: [],
+      late: false,
+    },
+    {
+      name: t.planStorage,
+      used: view.storage.used,
+      allowance: view.storage.allowance,
+      text: size(view.storage.used),
+      all: view.storage.allowance === null ? null : size(view.storage.allowance),
+      notes: [
+        view.storage.allowance !== null && view.storage.used >= view.storage.allowance && t.planStorageSpent,
+      ],
+      late: view.storage.allowance !== null && view.storage.used >= view.storage.allowance,
+    },
+  ];
+  return (
+    <section className="section">
+      <h2>{t.planUse}</h2>
+      <p className="muted small">
+        {fill(t.planUseDates, { from: day(view.window.start), to: day(view.window.end) })}
+      </p>
+      <dl className="plan-use">
+        {rows.map(({ name, used, allowance, text, all, notes, late }) => (
+          <div key={name} className="stack tight">
+            <dt>{name}</dt>
+            <dd>
+              <strong>{all === null ? text : fill(t.planOf, { used: text, all })}</strong>
+              {allowance === null && view.plans.length > 0 && (
+                <span className="small muted"> {t.planNoLimit}</span>
+              )}
+              {allowance !== null && (
+                <progress value={Math.min(used, allowance)} max={Math.max(1, allowance)} aria-label={name} />
+              )}
+              {notes.filter(Boolean).map((note) => (
+                <span key={String(note)} className={`small ${late ? 'is-late' : 'muted'}`}>
+                  {note}
+                </span>
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {(view.detail.tokens > 0 || view.detail.audio_seconds > 0) && (
+        <p className="small muted">
+          {fill(t.planAiDetail, {
+            tokens: count(view.detail.tokens),
+            minutes: count(Math.ceil(view.detail.audio_seconds / 60)),
+          })}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Seats and plan together, with what they come to while they are being chosen. */
+function Choose({ view, change, leave }: { view: BillingView } & Actions) {
+  const t = useText();
+  const day = useDay();
+  const { active, busy, run, post } = useWorkspace();
+  const { count, money } = useFormats(active.time_zone);
+  const current = chosen(view);
+  const offers = view.plans.filter(({ offered, id }) => offered || id === current?.id);
+  const [plan, setPlan] = useState(current?.id ?? offers[0]?.id);
+  const [seats, setSeats] = useState(
+    String(view.subscription?.seats ?? Math.max(view.seatsUsed, view.seatLimit ?? 1)),
+  );
+  const [preview, setPreview] = useState<ChangePreview>();
+  const offer = offers.find(({ id }) => id === plan);
+  const number = Number(seats);
+  const valid = Number.isInteger(number) && number >= view.seatsUsed && number <= 100;
+  const running = live(view);
+  const same = running && plan === current?.id && number === view.subscription?.seats;
+  const every = (one: Offer) => (one.every === 'year' ? t.planPerYear : t.planPerMonth);
+
+  if (!offers.length || view.payments === 'off') return <TrialSeats view={view} change={change} />;
+  if (running && view.subscription?.cancelAt) return null;
+  return (
+    <section className="section">
+      <h2>{running ? t.planChange : t.planChoose}</h2>
+      <form
+        className="stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!running) return void leave({ action: 'checkout', plan, seats: number });
+          void run(async () =>
+            setPreview(await post('/api/billing', { action: 'preview', plan, seats: number })),
+          );
+        }}
+      >
+        <fieldset className="choices stack">
+          <legend>{t.plan}</legend>
+          {offers.map((one) => (
+            <label className="choice" key={one.id}>
+              <input
+                type="radio"
+                name="plan"
+                value={one.id}
+                checked={plan === one.id}
+                onChange={() => {
+                  setPlan(one.id);
+                  setPreview(undefined);
+                }}
+              />
+              <span>
+                <strong dir="auto">{one.name}</strong>
+                <span className="hint">
+                  {fill(every(one), { price: money(one.seat_minor, one.currency) })}
+                </span>
+                <span className="hint">
+                  {[
+                    one.messages
+                      ? fill(t.planHasMessages, { count: count(one.messages) })
+                      : t.planAnyMessages,
+                    one.ai_calls === null ? t.planAnyAi : fill(t.planHasAi, { count: count(one.ai_calls) }),
+                    one.channels
+                      ? fill(t.planHasChannels, { count: count(one.channels) })
+                      : t.planAnyChannels,
+                  ].join(' · ')}
+                </span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <div className="fields">
+          <label>
+            {t.planSeats}
+            <input
+              type="number"
+              name="seats"
+              inputMode="numeric"
+              min={view.seatsUsed}
+              max={100}
+              step={1}
+              required
+              value={seats}
+              onChange={(event) => {
+                setSeats(event.target.value);
+                setPreview(undefined);
+              }}
+            />
+          </label>
+          <p>
+            {offer && valid && (
+              <m.strong
+                key={`${offer.id} ${number}`}
+                className="plan-sum"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.18 }}
+              >
+                {fill(offer.every === 'year' ? t.planSumYear : t.planSumMonth, {
+                  amount: money(offer.seat_minor * number, offer.currency),
+                })}
+              </m.strong>
+            )}
+          </p>
+        </div>
+        {!running && (
+          <p className="small muted">{view.trial?.status === 'active' ? t.planPayTrial : t.planPayNow}</p>
+        )}
+        {!preview && (
+          <div>
+            <button className="primary" disabled={busy || !valid || same}>
+              {running ? t.planSeeCost : t.planPay}
+            </button>
+          </div>
+        )}
+      </form>
+      {preview && (
+        <m.div
+          className="notice stack"
+          role="status"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22 }}
+        >
+          <p>
+            <strong>
+              {preview.due > 0
+                ? fill(t.planDueNow, { amount: money(preview.due, preview.currency) })
+                : t.planNothingNow}
+            </strong>
+          </p>
+          <p>
+            {[
+              preview.credit > 0 && fill(t.planCredit, { amount: money(preview.credit, preview.currency) }),
+              preview.renewsAt
+                ? fill(t.planThen, {
+                    amount: money(preview.renewal, preview.currency),
+                    date: day(preview.renewsAt),
+                  })
+                : fill(preview.every === 'year' ? t.planThenYearly : t.planThenMonthly, {
+                    amount: money(preview.renewal, preview.currency),
+                  }),
+            ]
+              .filter(Boolean)
+              .join(' ')}
+          </p>
+          <div className="row">
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() =>
+                void change({ action: 'change', plan, seats: number, at: preview.at, due: preview.due }).then(
+                  () => setPreview(undefined),
+                )
+              }
+            >
+              {preview.due > 0
+                ? fill(t.planPayAmount, { amount: money(preview.due, preview.currency) })
+                : t.planConfirm}
+            </button>
+            <button className="quiet" disabled={busy} onClick={() => setPreview(undefined)}>
+              {t.cancel}
+            </button>
+          </div>
+        </m.div>
+      )}
+      {!running && view.trial && <TrialSeats view={view} change={change} />}
+    </section>
+  );
+}
+
+/** Seats while nobody pays for them. */
+function TrialSeats({ view, change }: { view: BillingView; change: Actions['change'] }) {
+  const t = useText();
+  const { busy, submit } = useWorkspace();
+  const { trial, seatsUsed } = view;
+  if (live(view) || view.standing === 'restricted') return null;
+  return (
+    <form
+      className="stack"
+      key={trial?.seatLimit ?? 'none'}
+      onSubmit={(event) =>
+        submit(event, async (fields) => {
+          await change({
+            action: trial ? 'seat-limit' : 'start',
+            seatLimit: Number(fields.get('seatLimit')),
+          });
+        })
+      }
+    >
+      <div className="fields">
+        <label>
+          {t.planTrialSeats}
+          <input
+            name="seatLimit"
+            type="number"
+            inputMode="numeric"
+            min={seatsUsed}
+            max={100}
+            step={1}
+            required
+            defaultValue={trial?.seatLimit ?? Math.max(3, seatsUsed)}
+          />
+        </label>
+        <div>
+          <button className="quiet" disabled={busy}>
+            {trial ? t.planSaveSeats : t.planStartTrial}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+function Extra({ view, change }: { view: BillingView; change: Actions['change'] }) {
+  const t = useText();
+  const price = useUnitPrice();
+  const { locale } = usePreferences();
+  const { active, busy, submit } = useWorkspace();
+  const { count, money } = useFormats(active.time_zone);
+  const plan = chosen(view);
+  const { subscription } = view;
+  const offered = Object.entries(plan?.extras ?? {}) as [Measure, string][];
+  const [on, setOn] = useState<Measure[]>(subscription?.extras ?? []);
+  if (!live(view) || !plan || !offered.length) return null;
+  const digits =
+    new Intl.NumberFormat('en', { style: 'currency', currency: plan.currency }).resolvedOptions()
+      .maximumFractionDigits ?? 2;
+  const guess = (measure: Measure, unit: string) => {
+    const { forecast, allowance } = view.use.find((one) => one.measure === measure)!;
+    if (forecast === null) return t.planGuessLater;
+    const beyond = Math.max(0, forecast - (allowance ?? forecast));
+    return beyond
+      ? fill(t.planGuess, { count: count(beyond), cost: money(Math.round(beyond * +unit), plan.currency) })
+      : t.planGuessNone;
+  };
+  return (
+    <section className="section">
+      <h2>{t.planExtra}</h2>
+      <p className="muted">{t.planExtraHelp}</p>
+      <form
+        className="stack"
+        onSubmit={(event) =>
+          submit(event, async (fields) => {
+            const cap = Math.round(Number(fields.get('cap')) * 10 ** digits);
+            await change({ action: 'extras', measures: on, cap: on.length ? cap : null });
+          })
+        }
+      >
+        <fieldset className="choices stack">
+          <legend className="sr-only">{t.planExtra}</legend>
+          {offered.map(([measure, unit]) => (
+            <label className="choice" key={measure}>
+              <input
+                type="checkbox"
+                checked={on.includes(measure)}
+                onChange={(event) =>
+                  setOn(event.target.checked ? [...on, measure] : on.filter((one) => one !== measure))
+                }
+              />
+              <span>
+                <strong>{t[extraNames[measure]]}</strong>
+                <span className="hint">{fill(t[each[measure]], { price: price(unit, plan.currency) })}</span>
+                <span className="hint">{guess(measure, unit)}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {on.length > 0 && (
+          <div className="fields">
+            <label>
+              {fill(t.planCap, {
+                currency:
+                  new Intl.DisplayNames(locale, { type: 'currency' }).of(plan.currency) ?? plan.currency,
+              })}
+              <input
+                name="cap"
+                type="number"
+                inputMode="decimal"
+                min={1}
+                max={100_000}
+                step={1 / 10 ** digits}
+                required
+                defaultValue={subscription?.extraCap ? subscription.extraCap / 10 ** digits : ''}
+              />
+              <span className="hint">{t.planCapHelp}</span>
+            </label>
+          </div>
+        )}
+        <div>
+          <button className="quiet" disabled={busy}>
+            {t.planSaveExtra}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+const states: Record<string, keyof typeof en> = {
+  paid: 'invoicePaid',
+  open: 'invoiceOpen',
+  void: 'invoiceVoid',
+  uncollectible: 'invoiceOpen',
+};
+
+function Invoices({ view: { invoices }, leave }: { view: BillingView; leave: Actions['leave'] }) {
+  const t = useText();
+  const day = useDay();
+  const { active, busy } = useWorkspace();
+  const { money } = useFormats(active.time_zone);
+  if (!invoices.length) return null;
+  return (
+    <section className="section">
+      <h2>{t.invoices}</h2>
+      <ul className="lines">
+        {invoices.map((invoice) => {
+          const name = invoice.number ?? day(invoice.created_at);
+          return (
+            <li className="line line-wraps" key={invoice.id}>
+              <span className="stack tight">
+                <strong>{money(invoice.total, invoice.currency)}</strong>
+                <span className="small muted">
+                  {t[states[invoice.status] ?? 'invoiceOpen']}
+                  {invoice.refunded > 0 &&
+                    ` · ${fill(t.invoiceRefunded, { amount: money(invoice.refunded, invoice.currency) })}`}
+                  {' · '}
+                  <bdi>{day(invoice.created_at)}</bdi>
+                  {invoice.number && (
+                    <>
+                      {' · '}
+                      <bdi>{invoice.number}</bdi>
+                    </>
+                  )}
+                </span>
+              </span>
+              <button
+                className="quiet"
+                disabled={busy}
+                aria-label={`${t.invoiceOpenPage}: ${name}`}
+                onClick={() => void leave({ action: 'invoice', id: invoice.id })}
+              >
+                {t.invoiceOpenPage}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function Leaving({ view, change }: { view: BillingView; change: Actions['change'] }) {
+  const t = useText();
+  const day = useDay();
+  const { ask, busy } = useWorkspace();
+  const { subscription } = view;
+  if (!live(view) || subscription?.cancelAt) return null;
+  const date = subscription?.periodEnd ? day(subscription.periodEnd) : '';
+  return (
+    <section className="section">
+      <h2>{t.planStop}</h2>
+      <p className="muted">{fill(t.planStopHelp, { date })}</p>
+      <div>
+        <button
+          className="quiet"
+          disabled={busy}
+          onClick={() =>
+            void ask({
+              title: t.planStopAsk,
+              detail: fill(t.planStopHelp, { date }),
+              confirm: t.planStop,
+            }).then((agreed) => {
+              if (agreed) void change({ action: 'cancel' });
+            })
+          }
+        >
+          {t.planStop}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Tells owners on Today when the plan needs them, and says nothing when it does not. */
+export function PlanPrompt() {
+  const t = useText();
+  const day = useDay();
+  const { plan } = useWorkspace().snapshot;
+  if (!plan) return null;
+  const date = plan.until ? day(plan.until) : '';
+  const [title, detail] =
+    plan.standing === 'grace'
+      ? [t.planLate, fill(t.planLateHelp, { date })]
+      : plan.standing === 'trial'
+        ? [fill(t.planTrialUntil, { date }), t.planTrialHelp]
+        : [t.planEndedTitle, t.planEndedHelp];
+  return (
+    <Link className="setup-prompt" href="/settings/plan">
+      <strong>{title}</strong>
+      <span>{detail}</span>
+    </Link>
+  );
+}

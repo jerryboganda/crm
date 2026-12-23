@@ -165,7 +165,9 @@ for (const [locale, theme, t] of [
 
     await owner.reload();
     await owner.getByText(t.supportOpened).click();
-    await expect(owner.getByText(t.supportOpenedWork, { exact: true })).toBeVisible();
+    await expect(
+      owner.getByRole('main').getByRole('region').getByText(t.supportOpenedWork, { exact: true }),
+    ).toBeVisible();
     await screen(owner, 'support-live');
     await end.click();
     await owner.getByRole('dialog').getByRole('button', { name: t.supportEnd }).click();

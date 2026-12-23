@@ -244,6 +244,25 @@ export class Chatwoot {
     );
   }
 
+  /** These answer with an empty page, and the work itself goes on after the answer. */
+  async #erase(token: string, path: string) {
+    const response = await this.#fetch(`${this.#origin}${path}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${token}` },
+      redirect: 'error',
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!response.ok) throw new ChatwootError(response.status);
+  }
+
+  deleteContact(account: number, token: string, contact: number) {
+    return this.#erase(token, `/api/v1/accounts/${number.parse(account)}/contacts/${number.parse(contact)}`);
+  }
+
+  deleteAccount(platformToken: string, account: number) {
+    return this.#erase(platformToken, `/platform/api/v1/accounts/${number.parse(account)}`);
+  }
+
   /** Every conversation touched in the last `seconds`, unpaged. */
   async conversationsSince(account: number, token: string, seconds: number) {
     const path = `/api/v1/accounts/${number.parse(account)}/conversations?status=all&assignee_type=all&updated_within=${Math.ceil(seconds)}`;

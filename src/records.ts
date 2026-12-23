@@ -104,6 +104,8 @@ export type Contact = {
   interests: string[];
   labels: string[];
   updated_at: string;
+  /** Removed at the owner's request. Only sales figures are left. */
+  erased: boolean;
   identities: { id: string; kind: 'phone' | 'email'; value: string; verified: boolean }[];
   conversations: {
     id: string;
@@ -130,7 +132,7 @@ export const requireInbox = (actor: string, workspace: string) =>
 
 async function contactIn(tx: Transaction, id: string): Promise<Contact> {
   const { rows } = await tx.query<Contact>(
-    `select p.id,p.name,p.profession,p.country,p.language,p.interests,p.labels,
+    `select p.id,p.name,p.profession,p.country,p.language,p.interests,p.labels,p.erased_at is not null erased,
       to_char(p.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') updated_at,
       coalesce((select json_agg(json_build_object('id',i.id,'kind',i.kind,'value',i.value,'verified',i.verified_at is not null)
         order by i.created_at,i.id) from contact_identities i where i.contact_id=p.id),'[]'::json) identities,
@@ -467,7 +469,10 @@ export function changeContact(
     workspace,
     async (tx) => {
       if (!worksInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
-      const held = await tx.query(`select id from contacts p where id=$1 and ${reach} for update`, [id]);
+      const held = await tx.query(
+        `select id from contacts p where id=$1 and p.erased_at is null and ${reach} for update`,
+        [id],
+      );
       if (!held.rows.length) throw new ClientError(404, 'missing', { subject: id });
       if (change.action === 'profile') {
         const saved = await tx.query(
@@ -546,7 +551,7 @@ export function listContacts(actor: string, workspace: string, filters: z.infer<
             order by i.created_at,i.id limit 1) phone,
           to_char(mine.at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at
          from mine join contacts p on p.id=mine.id
-         where ($1::text is null or p.name ilike $1 or exists (select 1 from contact_identities i where i.contact_id=p.id
+         where p.erased_at is null and ($1::text is null or p.name ilike $1 or exists (select 1 from contact_identities i where i.contact_id=p.id
             and ((i.kind='email' and i.verified_at is not null and i.value ilike $1)
               or (i.kind='phone' and regexp_replace(i.value,'\\D','','g') like $2))))
           and ($3::timestamptz is null or (mine.at,p.id)<($3::timestamptz,$4::uuid))

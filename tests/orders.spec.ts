@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { act, sales, sell, shop } from './commerce';
-import { person, takesTurns } from './people';
+import { asOwner, person, takesTurns } from './people';
 import { runJobs } from '../src/jobs';
 import { checkOrder } from '../src/orders';
 import { readRepairs } from '../src/repair';
-import { exportSales, readWorkspace } from '../src/workspace';
+import { actExports, buildExport, openExport } from '../src/exports';
+import { readWorkspace } from '../src/workspace';
+import { received } from './whole';
 
 takesTurns(test);
 
@@ -72,7 +74,7 @@ test('2.05 · nothing but a signed event marks a sale as paid', async () => {
   expect(await business.event(event)).toBe('duplicate');
   expect(await business.event({ ...event, id: 'same-order-again' })).toBe('ignored');
   expect(await business.event(paid(quote.ref, 'second-order'))).toBe('needs_review');
-  expect((await readWorkspace(owner.id, business.id)).summary!.sales).toBe(1);
+  expect((await received(owner.id, business.id)).sales).toBe(1);
   const [issue] = (await readRepairs(owner.id, business.id)).issues;
   expect(issue).toMatchObject({
     kind: 'duplicate',
@@ -180,8 +182,17 @@ test('2.07, 2.09 · refunds, renewals and top-ups settle once whatever order the
     },
   ]);
   expect((await readRepairs(owner.id, business.id)).issues).toEqual([]);
-  const csv = await exportSales(owner.id, business.id);
-  expect(csv).toContain('8000,8000,0,renewal,online');
+  // The events above carry times a few seconds ahead, and a report stops at this moment.
+  await asOwner('update orders set settled_at=now() where workspace_id=$1', [business.id]);
+  const { id: file } = await actExports(owner.id, business.id, {
+    action: 'request',
+    kind: 'sales',
+    filters: { grain: 'day' },
+    fullContacts: false,
+  });
+  await runJobs({ 'export.build': buildExport });
+  const csv = Buffer.from((await openExport(owner.id, business.id, file)).bytes).toString('utf8');
+  expect(csv).toMatch(/,renewal,[^,]+,GBP,80\.00,80\.00,0\.00,/);
   expect(
     await business.event({
       event: 'refund',
@@ -236,7 +247,7 @@ test('2.08 · an offline payment counts after someone else confirms it, and neve
   const [issue] = (await readRepairs(owner.id, business.id)).issues;
   expect(issue).toMatchObject({ kind: 'duplicate', code: 'paidManually', can: ['count', 'same', 'close'] });
   await sell(owner, business.id, { action: 'resolve', issue: issue.id, as: 'same' });
-  expect((await readWorkspace(owner.id, business.id)).summary).toEqual({
+  expect(await received(owner.id, business.id)).toEqual({
     sales: 1,
     net: [{ currency: 'GBP', amount: 10000 }],
   });
@@ -295,9 +306,7 @@ test('2.08 · a business of one may confirm its own payment, and money given bac
   await expect(
     sell(owner, business.id, { ...refund, reference: 'TILL-3', amount: 2001 }),
   ).rejects.toMatchObject({ code: 'refundTooLarge' });
-  expect((await readWorkspace(owner.id, business.id)).summary!.net).toEqual([
-    { currency: 'GBP', amount: 2000 },
-  ]);
+  expect((await received(owner.id, business.id)).net).toEqual([{ currency: 'GBP', amount: 2000 }]);
 });
 
 test('S1.10 · a shop sells from its own catalogue with stock, delivery and dispatch', async () => {
@@ -396,7 +405,7 @@ test('2.03 · a stage moved by mistake can be put back, with the tasks it closed
   const chat = await business.chat();
   expect(chat.opportunities[0]).toMatchObject({ stage: 'New', lost_reason: null });
   expect(chat.tasks).toMatchObject([{ status: 'scheduled' }]);
-  expect((await readWorkspace(owner.id, business.id)).losses).toEqual([]);
+  expect(await business.query('select id from opportunity_losses')).toEqual([]);
   await expect(act(owner, business.id, undo)).rejects.toMatchObject({ code: 'cannotUndo' });
 });
 

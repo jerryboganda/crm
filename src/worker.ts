@@ -7,10 +7,11 @@ import { recheckAddress } from './branding.ts';
 import { catchUp, scheduleCatchUp } from './catch-up.ts';
 import { removeChannel } from './channel-settings.ts';
 import { scoped } from './db.ts';
+import { buildExport, expireExport } from './exports.ts';
 import { askForHistory, finishHistory } from './history.ts';
 import { sendInvitation } from './invitations.ts';
 import { provisionChatwoot } from './provisioning.ts';
-import { runJobs, type Handler } from './jobs.ts';
+import { jobPool, type Handler } from './jobs.ts';
 import { checkOrder } from './orders.ts';
 import { checkMessage, retryMessage, sendMessage } from './outbox.ts';
 import { clearToSend, planOutreach, sendOutreach } from './outreach.ts';
@@ -20,6 +21,12 @@ import { finishResets } from './recovery.ts';
 import { deliverInboxEscalations, deliverStaffReminders } from './reminders.ts';
 import { acknowledge, drainQueue } from './routing.ts';
 import { notifyOwners } from './support.ts';
+import { syncJob } from './billing.ts';
+import { applyRetention, forgetCustomer, scheduleRetention, tellHealth, watchHealth } from './care.ts';
+import { eraseWorkspace, finishClosing } from './closure.ts';
+import { scheduleDigests, sendDigests } from './digest.ts';
+import { deliverWebhook, tellStopped } from './webhooks.ts';
+import { measureUse, scheduleBilling, tellOwners } from './platform/watch.ts';
 
 export const handlers: Record<string, Handler> = {
   'invitation.send': sendInvitation,
@@ -41,16 +48,34 @@ export const handlers: Record<string, Handler> = {
   'ai.calibrate': calibrate,
   'voice.transcribe': transcribeVoice,
   'reply.check': checkReply,
+  'export.build': buildExport,
+  'export.expire': expireExport,
   'away.reply': (job) => acknowledge(job),
+  'webhook.send': deliverWebhook,
+  'webhook.stopped': tellStopped,
+  'health.tell': tellHealth,
+  'retention.run': applyRetention,
+  'customer.forget': forgetCustomer,
+  'workspace.close': finishClosing,
+  'workspace.erase': eraseWorkspace,
+  'digest.send': sendDigests,
+  'billing.sync': syncJob,
+  'billing.measure': measureUse,
+  'billing.tell': tellOwners,
 };
 
 const run: Runner = (workspace, fn) => scoped('', workspace, fn);
 
+const pool = jobPool(handlers);
 const rounds: Record<string, () => Promise<unknown>> = {
   'catch-up': () => scheduleCatchUp(),
   reconcile: () => scheduleReconcile(),
+  billing: () => scheduleBilling(),
   outreach: () => planOutreach(),
-  jobs: () => runJobs(handlers),
+  health: () => watchHealth(),
+  retention: () => scheduleRetention(),
+  digests: scheduleDigests,
+  jobs: pool.fill,
   reminders: () => deliverStaffReminders(run),
   escalations: () => deliverInboxEscalations(run),
   resets: finishResets,
@@ -79,4 +104,6 @@ export async function runWorker(signal: AbortSignal, pause = 2000, names?: strin
     await runOnce(names);
     await wait(pause, undefined, { signal }).catch(() => {});
   }
+  // Work already begun gets a moment to finish. What does not is picked up by the next worker.
+  await Promise.race([pool.idle(), wait(20_000, undefined, { ref: false })]);
 }

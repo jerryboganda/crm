@@ -188,17 +188,8 @@ for (const [locale, theme, t] of [
     );
     await screen('customers');
 
-    // Overview
+    // Overview, which has a spec of its own
     await press(link(t.overview), heading(t.overview));
-    const apply = button(locale === 'ar' ? 'تطبيق الفلاتر' : 'Apply filters');
-    await expect(apply).toBeEnabled();
-    await page.locator('select[name="grain"]').selectOption('week');
-    await press(apply, () => expect(page.getByRole('table').first()).toBeVisible());
-    await screen('overview');
-    const saving = page.waitForEvent('download');
-    await press(button(t.exportSales), async () =>
-      expect((await saving).suggestedFilename()).toBe('settled-sales.csv'),
-    );
 
     // Settings
     await press(link(t.settings), heading(t.preferences));
@@ -318,14 +309,9 @@ for (const [locale, theme, t] of [
     await press(button(t.retry), () => expect(page.getByText(t.connectionsError)).toHaveCount(0));
 
     await press(section.getByRole('link', { name: t.plan }), heading(t.plan));
-    await press(button(locale === 'ar' ? 'بدء الفترة التجريبية' : 'Start trial'), () =>
-      expect(button(locale === 'ar' ? 'حفظ الحد المسموح' : 'Save allowance')).toBeVisible(),
-    );
+    await press(button(t.planStartTrial), () => expect(button(t.planSaveSeats)).toBeVisible());
     await page.locator('input[name="seatLimit"]').fill('5');
-    await press(
-      button(locale === 'ar' ? 'حفظ الحد المسموح' : 'Save allowance'),
-      sees(locale === 'ar' ? 'تم حفظ الحد المسموح للمقاعد.' : 'Seat allowance saved.'),
-    );
+    await press(button(t.planSaveSeats), sees(t.saved));
     await screen('settings-plan');
 
     await press(section.getByRole('link', { name: t.businessDetails }), heading(t.businessDetails));

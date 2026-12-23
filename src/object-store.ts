@@ -1,11 +1,13 @@
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { storageUrl } from './config.ts';
 
 type Store = {
   put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
   get(key: string, expectedBytes: number): Promise<Uint8Array>;
+  /** Removing what is already gone is not a mistake. */
+  remove(key: string): Promise<void>;
 };
 
 function configuredStore(): Store {
@@ -62,6 +64,11 @@ function configuredStore(): Store {
         if (bytes.byteLength !== expectedBytes) throw new Error('Incomplete stored attachment');
         return bytes;
       },
+      async remove(key) {
+        await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }), {
+          abortSignal: AbortSignal.timeout(30_000),
+        });
+      },
     };
   }
   const directory = process.env.STARTUP_DB === 'memory://' ? '.data/test-objects' : '.data/objects';
@@ -75,6 +82,9 @@ function configuredStore(): Store {
       const path = join(directory, key);
       if ((await stat(path)).size !== expectedBytes) throw new Error('Unexpected stored attachment size');
       return readFile(path);
+    },
+    async remove(key) {
+      await rm(join(directory, key), { force: true });
     },
   };
 }

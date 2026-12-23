@@ -3,9 +3,11 @@
 import * as m from 'motion/react-m';
 import Link from 'next/link';
 import type { InboxRow, Queue } from '../../src/inbox';
+import { TroublePrompts } from './care';
 import { Page, Person } from './frame';
 import { InvitedTo } from './invitations';
 import { Availability, ForYou } from './notices';
+import { PlanPrompt } from './plan';
 import { fill, useText } from './preferences';
 import { conversationLink, queueLabels, useInboxRows } from './queue';
 import { Rolling } from './rolling';
@@ -29,6 +31,8 @@ export function Today() {
     >
       <InvitedTo />
       <SupportPrompt />
+      <TroublePrompts />
+      <PlanPrompt />
       <SetupPrompt />
       {finance ? <Sales /> : <Work />}
     </Page>

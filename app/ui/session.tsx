@@ -45,6 +45,10 @@ const good: Notice[] = [
   'siteStarts',
   'aiConnected',
   'reviewSettled',
+  'planThanks',
+  'dataCopyStarted',
+  'dataReopened',
+  'forgetStarted',
 ];
 export const inboxPlace = 'crm:inbox';
 
@@ -91,7 +95,7 @@ export const joinMoney = (parts: Intl.NumberFormatPart[], locale: string) =>
     .map(({ type, value }) => (type === 'currency' && locale === 'ar' ? `\u2068${value}\u2069` : value))
     .join('');
 
-const lengthOf = (value: number, unit: 'minute' | 'hour' | 'day', locale: string) =>
+const lengthOf = (value: number, unit: 'second' | 'minute' | 'hour' | 'day', locale: string) =>
   new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(value);
 
 export function useFormats(timeZone: string) {
@@ -115,6 +119,15 @@ export function useFormats(timeZone: string) {
           new Date(iso),
         ),
       count: (value: number) => new Intl.NumberFormat(locale).format(value),
+      /** A measured wait, to one decimal once it runs into hours. */
+      wait: (seconds: number) =>
+        seconds < 60
+          ? lengthOf(Math.round(seconds), 'second', locale)
+          : seconds < 3570
+            ? lengthOf(Math.round(seconds / 60), 'minute', locale)
+            : seconds < 172_800
+              ? lengthOf(Math.round(seconds / 360) / 10, 'hour', locale)
+              : lengthOf(Math.round(seconds / 8640) / 10, 'day', locale),
       since(iso: string) {
         const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000));
         return minutes < 60

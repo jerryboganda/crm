@@ -9,6 +9,7 @@ import { historyFor, requestHistory, type HistoryImport } from './history.ts';
 import { ClientError, uuid } from './http.ts';
 import { credentialsFor } from './integrations.ts';
 import { enqueue, type Job } from './jobs.ts';
+import { assertRoom } from './platform/usage.ts';
 
 export const managedKinds = ['whatsapp', 'instagram', 'messenger', 'web', 'email', 'telegram'] as const;
 export type ManagedKind = (typeof managedKinds)[number];
@@ -162,6 +163,7 @@ async function connect(actor: string, workspace: string, action: Connect) {
     workspace,
     async (tx) => {
       await requireOwner(tx, workspace, actor);
+      await assertRoom(tx, workspace, 'channel');
       return accountOf(tx, workspace);
     },
     `channel.${action.action}`,

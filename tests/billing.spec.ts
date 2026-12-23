@@ -40,7 +40,7 @@ test('S2.01 and S2.04 · a no-charge trial enforces a scoped seat limit independ
   const workspace = await provision(owner, 'retail');
   const otherWorkspace = await provision(guests[0].client, 'blank');
   const headers = { 'x-workspace': workspace };
-  const endpoint = '/api/billing/trial';
+  const endpoint = '/api/billing';
   const act = async (data: object) => {
     const response = await owner.post('/api/workspace', { headers, data });
     expect(response.status(), await response.text()).toBe(200);
@@ -57,7 +57,7 @@ test('S2.01 and S2.04 · a no-charge trial enforces a scoped seat limit independ
     expect(response.status(), await response.text()).toBe(status);
     return response.json();
   };
-  expect(await billing()).toEqual({ seatsUsed: 1, trial: null });
+  expect(await billing()).toMatchObject({ seatsUsed: 1, trial: null, standing: 'open' });
   expect((await guests[0].client.get(endpoint, { headers })).status()).toBe(403);
   expect(
     (
@@ -70,8 +70,12 @@ test('S2.01 and S2.04 · a no-charge trial enforces a scoped seat limit independ
   const started = await change({ action: 'start', seatLimit: 1 });
   expect(started.trial).toMatchObject({ status: 'active', seatLimit: 1 });
   expect(Date.parse(started.trial.endsAt) - Date.parse(started.trial.startedAt)).toBe(14 * 86_400_000);
-  expect(await change({ action: 'start', seatLimit: 5 })).toEqual(started);
-  expect(await billing(guests[0].client, otherWorkspace)).toEqual({ seatsUsed: 1, trial: null });
+  expect((await change({ action: 'start', seatLimit: 5 })).trial).toEqual(started.trial);
+  expect(await billing(guests[0].client, otherWorkspace)).toMatchObject({
+    seatsUsed: 1,
+    trial: null,
+    standing: 'open',
+  });
 
   const invitations: string[] = [];
   for (const guest of guests) {
@@ -110,7 +114,14 @@ test('S2.01 and S2.04 · a no-charge trial enforces a scoped seat limit independ
     request: crypto.randomUUID(),
   });
   await act({ action: 'sandbox-payment', ref: quote.ref });
-  const after = await (await owner.get('/api/workspace', { headers })).json();
-  expect(after.summary).toEqual({ sales: 1, net: [{ currency: 'GBP', amount: 2500 }] });
-  expect(await billing()).toEqual(capacityBeforePayment);
+  const after = await whole(owner, headers['x-workspace']);
+  expect(after.received).toEqual({ sales: 1, net: [{ currency: 'GBP', amount: 2500 }] });
+  const { standing, seatsUsed, trial, subscription, invoices } = await billing();
+  expect({ standing, seatsUsed, trial, subscription, invoices }).toEqual({
+    standing: 'trial',
+    seatsUsed: 2,
+    trial: capacityBeforePayment.trial,
+    subscription: null,
+    invoices: [],
+  });
 });

@@ -1,6 +1,5 @@
 'use client';
 
-import type { FormEvent } from 'react';
 import type { en } from '../language';
 import { useText } from './preferences';
 import { useWorkspace } from './session';
@@ -32,30 +31,20 @@ export function useMove() {
     });
 }
 
-export function LossForm({ onSubmit }: { onSubmit: (reason: string) => void }) {
+/** The reason is the button. A wrong tap is taken back with Undo, so nothing asks twice. */
+export function LossReasons({ onChoose }: { onChoose: (reason: string) => void }) {
   const t = useText();
   const { busy } = useWorkspace();
   return (
-    <form
-      className="stack"
-      onSubmit={(event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        onSubmit(String(new FormData(event.currentTarget).get('reason')));
-      }}
-    >
-      <label>
-        {t.lossReason}
-        <select name="reason">
-          {Object.entries(lossReasons).map(([key, label]) => (
-            <option value={key} key={key}>
-              {t[label]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button className="danger" disabled={busy}>
-        {t.markLost}
-      </button>
-    </form>
+    <div className="stack tight">
+      <p className="hint">{t.lossHelp}</p>
+      <div className="row" role="group" aria-label={t.lossReason}>
+        {Object.entries(lossReasons).map(([key, label]) => (
+          <button type="button" className="quiet" key={key} disabled={busy} onClick={() => onChoose(key)}>
+            {t[label]}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { flushSync } from 'react-dom';
 import type { Field, Language, WorkflowKind } from '../../src/outreach-text';
 import type { en } from '../language';
 import { useText } from './preferences';
@@ -77,11 +78,10 @@ export function WordingField({
                 .querySelector<HTMLTextAreaElement>('textarea')!;
               const { selectionStart: from, selectionEnd: to } = area;
               const word = `{${field}}`;
-              onChange(`${value.slice(0, from)}${word}${value.slice(to)}`);
-              requestAnimationFrame(() => {
-                area.focus();
-                area.setSelectionRange(from + word.length, from + word.length);
-              });
+              // Written at once, so a key pressed right after this lands behind the new word.
+              flushSync(() => onChange(`${value.slice(0, from)}${word}${value.slice(to)}`));
+              area.focus();
+              area.setSelectionRange(from + word.length, from + word.length);
             }}
           >
             {t[fieldLabels[field]]}

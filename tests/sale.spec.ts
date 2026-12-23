@@ -95,7 +95,7 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
   expect(assigned.tasks).toMatchObject([
     { id: independent.id, owner_id: agentMember.user_id, note: 'Call on the second day' },
   ]);
-  expect((await read(edu, eduId)).summary.sales).toBe(0);
+  expect((await read(edu, eduId)).received.sales).toBe(0);
   expect((await edu.post(`/api/webhooks/merchant/${eduId}`, { data: { ref: quote.ref } })).status()).toBe(
     401,
   );
@@ -103,7 +103,7 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
   await act({ action: 'sandbox-payment', ref: quote.ref });
   const after = await read(edu, eduId);
   expect(after.messages.at(-1).text).toContain('I checked the offer');
-  expect(after.summary).toMatchObject({ sales: 1, net: [{ currency: 'GBP', amount: 10000 }] });
+  expect(after.received).toMatchObject({ sales: 1, net: [{ currency: 'GBP', amount: 10000 }] });
   expect(after.orders).toHaveLength(1);
   expect(after.opportunities.find((row: { id: string }) => row.id === one.id).stage).toBe('Paid');
   expect(after.opportunities.find((row: { id: string }) => row.id === one.id).sales_owner).toBe(
@@ -113,7 +113,7 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
   expect(after.tasks.find((row: { opportunity_id: string }) => row.opportunity_id === two.id).status).toBe(
     'scheduled',
   );
-  expect((await read(retail, retailId)).summary.sales).toBe(0);
+  expect((await read(retail, retailId)).received.sales).toBe(0);
   for (const [client, workspace, receipts] of [
     [edu, eduId, [{ currency: 'GBP', netMinor: '10000' }]],
     [retail, retailId, []],
@@ -155,7 +155,7 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
   expect(
     await deliver(eduId, { ...event, id: 'stale-checkout', event: 'checkout', amount: 10000 }),
   ).toMatchObject({ status: 'ignored' });
-  expect((await read(edu, eduId)).summary).toMatchObject({
+  expect((await read(edu, eduId)).received).toMatchObject({
     sales: 1,
     net: [{ currency: 'GBP', amount: 8000 }],
   });
@@ -189,7 +189,7 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
   expect(
     await deliver(retailId, { ...otherEvent, id: 'wrong-retail-price', event: 'payment', amount: 10000 }),
   ).toMatchObject({ status: 'needs_review' });
-  expect((await read(retail, retailId)).summary.sales).toBe(0);
+  expect((await read(retail, retailId)).received.sales).toBe(0);
   expect(
     await deliver(retailId, {
       ...otherEvent,
@@ -202,26 +202,18 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
   expect(
     await deliver(retailId, { ...otherEvent, id: 'paid-retail', event: 'payment', amount: 2500 }),
   ).toMatchObject({ status: 'applied' });
-  expect((await read(retail, retailId)).summary).toMatchObject({
+  expect((await read(retail, retailId)).received).toMatchObject({
     sales: 1,
     net: [{ currency: 'GBP', amount: 2400 }],
   });
-  expect((await read(edu, eduId)).summary).toMatchObject({
+  expect((await read(edu, eduId)).received).toMatchObject({
     sales: 1,
     net: [{ currency: 'GBP', amount: 8000 }],
   });
-  const exportSales = (client: typeof edu, workspace: string) =>
-    client.post('/api/exports/sales', { headers: { 'x-workspace': workspace } });
-  expect((await exportSales(agent, eduId)).status()).toBe(403);
-  expect((await exportSales(edu, retailId)).status()).toBe(403);
-  const csv = await exportSales(retail, retailId);
-  expect(csv.status()).toBe(200);
-  expect(csv.headers()['cache-control']).toBe('no-store');
-  const exported = await csv.text();
-  expect(exported).toContain('"\'=1+1 ""Synthetic tote"""');
-  expect(exported).toContain('2500,100,2400');
-  expect(exported).not.toContain('Sample study pack');
-  expect(exported).not.toContain(b.conversations[0].phone);
+  const files = (client: typeof edu, workspace: string) =>
+    client.get('/api/exports', { headers: { 'x-workspace': workspace } });
+  expect((await files(agent, eduId)).status()).toBe(403);
+  expect((await files(edu, retailId)).status()).toBe(403);
   const competingQuotes: { url: string; ref: string }[] = [];
   for (const name of ['Second retail offer', 'Third retail offer']) {
     const opportunity = await retailAct({ action: 'opportunity', conversation: b.conversations[0].id, name });
@@ -250,7 +242,7 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
     ),
   );
   expect(settled.map(({ status }) => status).sort()).toEqual(['applied', 'needs_review']);
-  expect((await read(retail, retailId)).summary).toMatchObject({
+  expect((await read(retail, retailId)).received).toMatchObject({
     sales: 2,
     net: [{ currency: 'GBP', amount: 4900 }],
   });

@@ -59,12 +59,18 @@ try {
   env.CRM_TEST_DATABASE_URL = login('crm_runtime', runtimePassword);
   env.CRM_TEST_AUTH_DATABASE_URL = login('crm_identity', identityPassword);
   console.log('Applied migrations twice on a fresh disposable database. Running the PostgreSQL test suite.');
-  const result = spawnSync(
-    process.execPath,
-    ['node_modules/@playwright/test/cli.js', 'test', ...process.argv.slice(2)],
-    { stdio: 'inherit', env },
-  );
-  process.exitCode = result.status ?? 1;
+  const run = (args, billing) =>
+    spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', ...args], {
+      stdio: 'inherit',
+      env: { ...env, CRM_TEST_BILLING: billing ? '1' : '' },
+    }).status ?? 1;
+  const args = process.argv.slice(2);
+  const named = args.filter((arg) => arg.includes('.spec'));
+  const paid = (spec) => /platform|billing-screens/.test(spec);
+  if (named.length || process.env.CRM_TEST_PRODUCTION)
+    process.exitCode = run(args, named.length > 0 && named.every(paid));
+  // A plan on offer changes what every new business gets, so the paid specs wait until the others are done.
+  else process.exitCode = run(args, false) || run(['--output', 'test-results/postgres-billing'], true);
 } catch (error) {
   console.error('Disposable PostgreSQL test setup failed', error.code ?? error.name);
   process.exitCode = 1;

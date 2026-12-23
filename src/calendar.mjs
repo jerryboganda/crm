@@ -89,3 +89,48 @@ export function quietUntil(reference, timeZone, from, to) {
   const day = now.toPlainDate().add({ days: overnight && after ? 1 : 0 });
   return day.toZonedDateTime({ timeZone, plainTime: ends }).toInstant().toString();
 }
+
+/**
+ * Seconds of opening time inside each span. Hours the business was closed do not count.
+ * @param {[number, number][]} spans start and end in milliseconds
+ * @param {string} timeZone
+ * @param {{day: number, opens: string, closes: string}[]} hours
+ * @param {string[]} holidays
+ * @returns {number[]}
+ */
+export function openSeconds(spans, timeZone, hours, holidays) {
+  if (!spans.length) return [];
+  const closed = new Set(holidays);
+  const dateOf = (at) =>
+    Temporal.Instant.fromEpochMilliseconds(at).toZonedDateTimeISO(timeZone).toPlainDate();
+  const last = dateOf(spans.reduce((latest, [, end]) => Math.max(latest, end), 0));
+  /** @type {[number, number, number][]} opening, closing, and the open time before this day */
+  const days = [];
+  let before = 0;
+  // A shift that ends at midnight belongs to the day before, so the list starts one day early.
+  let date = dateOf(spans.reduce((earliest, [start]) => Math.min(earliest, start), Infinity)).subtract({
+    days: 1,
+  });
+  for (; Temporal.PlainDate.compare(date, last) <= 0; date = date.add({ days: 1 })) {
+    const shift = hours.find(({ day }) => day === date.dayOfWeek);
+    if (!shift || closed.has(date.toString())) continue;
+    const endDate = shift.closes === '00:00' ? date.add({ days: 1 }) : date;
+    const opens = date.toPlainDateTime(shift.opens).toZonedDateTime(timeZone).epochMilliseconds;
+    const closes = endDate.toPlainDateTime(shift.closes).toZonedDateTime(timeZone).epochMilliseconds;
+    days.push([opens, closes, before]);
+    before += closes - opens;
+  }
+  /** Open time from the first day up to this moment. */
+  const upTo = (at) => {
+    let [low, high] = [0, days.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (days[middle][0] <= at) low = middle + 1;
+      else high = middle;
+    }
+    if (!low) return 0;
+    const [opens, closes, earlier] = days[low - 1];
+    return earlier + Math.min(at, closes) - opens;
+  };
+  return spans.map(([start, end]) => Math.max(0, upTo(end) - upTo(start)) / 1000);
+}

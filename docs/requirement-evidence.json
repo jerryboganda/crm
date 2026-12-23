@@ -99,53 +99,53 @@
     ]
   },
   "S2.01": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-private-integrations",
-    "tests": ["billing.spec.ts"],
+    "build": "0.1.0-reports-billing",
+    "tests": ["platform.spec.ts", "billing-screens.spec.ts", "billing.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "The no-charge Core demo trial and seat allowance work locally. Number allowances, real plans, invoices and renewal terms are open."
+      "A trial, seats, a channel limit, a plan change with its cost shown first and the next renewal run without a developer. Ran against a stand-in for Stripe. Needs a Stripe test account and approved prices."
     ]
   },
   "S2.03": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-private-integrations",
-    "tests": ["billing.spec.ts"],
+    "build": "0.1.0-reports-billing",
+    "tests": ["platform.spec.ts", "billing-screens.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "Active seat usage and capacity checks pass. Channel, message and AI cost events, forecasts and spend limits are open."
+      "Seats, channels, messages, AI and storage are counted once each, with what is left, a forecast, warnings and an optional paid excess with a cap. Needs comparison with a real Stripe meter and real provider invoices."
     ]
   },
   "S2.04": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-private-integrations",
-    "tests": ["billing.spec.ts", "sale.spec.ts"],
+    "build": "0.1.0-reports-billing",
+    "tests": ["platform.spec.ts", "sale.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "Merchant settlement leaves the trial and capacity record unchanged. Hosted billing and reverse monetary isolation need a separate billing sandbox."
+      "A customer payment leaves platform income unchanged, and a plan payment leaves client sales unchanged. Needs the same proof with a real payment account on each side."
     ]
   },
   "S2.05": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-private-integrations",
-    "tests": ["catalogue-import.spec.ts"],
+    "build": "0.1.0-reports-billing",
+    "tests": ["catalogue-import.spec.ts", "developers.spec.ts", "care-screens.spec.ts", "reports.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "Catalogue CSV mapping, preview, validation, stale review and atomic replay pass. More import types, durable catalogue version history and signed outbound integration remain open."
+      "CSV preview, matching, rejected rows and replay pass for the catalogue and for spending. Keys with limited permissions, signed updates, retries, a new secret and revocation pass over HTTP. Needs one real client system."
     ]
   },
   "S2.08": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-fixture",
-    "tests": ["sale.spec.ts"],
+    "build": "0.1.0-reports-billing",
+    "tests": ["care.spec.ts", "care-screens.spec.ts", "isolation.spec.ts", "storage.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "Only a masked sales export is available. Tenant archival, closure and retention workflows are open."
+      "An owner takes the whole business away in files, closing stops and disconnects everything, and the business is erased after 30 days while the other stays intact. Backups and a real message server are open."
     ]
   },
   "S2.09": {
@@ -366,53 +366,53 @@
     "blockers": ["Needs delivery reports from real channels and independent review."]
   },
   "5.01": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-private-integrations",
-    "tests": ["reporting.spec.ts"],
+    "build": "0.1.0-reports-billing",
+    "tests": ["reports.spec.ts", "report-screens.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "Daily/weekly workspace reporting covers activity, current unanswered and overdue counts, first replies and settled sales. Quality, satisfaction and source drill-down remain open."
+      "Activity, waiting, late work, sales, quality and satisfaction for a period, each with the records behind it. Needs review by a manager on real work."
     ]
   },
   "5.02": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-private-integrations",
-    "tests": ["reporting.spec.ts"],
+    "build": "0.1.0-reports-billing",
+    "tests": ["reports.spec.ts", "report-screens.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "Manual first-response timing excludes private notes and unproven authors. Team-level filters, business-hours response timing, quality and satisfaction remain open."
+      "Results for each person and team, with first replies counted in working hours and a warning when a figure is young. Needs review by a manager on real work."
     ]
   },
   "5.03": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-private-integrations",
-    "tests": ["reporting.spec.ts", "sale.spec.ts"],
+    "build": "0.1.0-reports-billing",
+    "tests": ["reports.spec.ts", "report-screens.spec.ts", "reporting.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "Distinct 30-day opportunity conversion, maturity, net confirmed receipts and frozen credit pass local fixtures. Eligibility, FX and authoritative finance reconciliation remain open."
+      "The reference figures pass: 10 opportunities, two sales of 100 and one refund of 20 give 20% and 180 net. Currencies stay apart unless the owner gave a dated rate. Needs reconciliation with real finance records."
     ]
   },
   "5.06": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-private-integrations",
-    "tests": ["losses.spec.ts"],
+    "build": "0.1.0-reports-billing",
+    "tests": ["reports.spec.ts", "report-screens.spec.ts", "losses.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "Scoped lost reasons and reopen are supported, and a subsequent verified payment links a recovered sale to the same opportunity. Course and source comparison remain open."
+      "Reasons are compared by item, source, person and period, and a recovered sale stays linked to its loss. Needs review by a manager on real work."
     ]
   },
   "5.07": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-fixture",
-    "tests": ["sale.spec.ts"],
+    "build": "0.1.0-reports-billing",
+    "tests": ["reports.spec.ts", "report-screens.spec.ts", "care.spec.ts"],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "Sales export is isolated and contains no buyer data. Customer and employee exports, filters and expiry are open."
+      "Sales, customers and team results are prepared in the background, kept for 24 hours, limited by role and logged. Phones and addresses are masked unless the owner asks. Needs review by an owner on real work."
     ]
   },
   "5.08": {
@@ -718,6 +718,76 @@
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
       "77 examples and the comparison are built, and checks stay in trial until a model passes. A bilingual person has to confirm the answers, and a real model has to be measured."
+    ]
+  },
+  "S2.02": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-reports-billing",
+    "tests": ["platform.spec.ts", "billing-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Renewal, failed payment, grace, recovery, invoice, cancellation, refund and return pass against a stand-in for Stripe. The check asks for the provider sandbox, so it needs a Stripe test account."
+    ]
+  },
+  "S2.07": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-reports-billing",
+    "tests": ["care.spec.ts", "care-screens.spec.ts", "isolation.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "A business with a long queue takes at most four places, so a quiet one is served at once. Support can hold one kind of work for one business, and each business has its own alerts. Needs a load test on the deployed server."
+    ]
+  },
+  "5.04": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-reports-billing",
+    "tests": ["reports.spec.ts", "report-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "First and last source, what the customer said, and unknown sources stay visible and separate. Needs a real advert that opens a WhatsApp chat."
+    ]
+  },
+  "5.05": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-reports-billing",
+    "tests": ["reports.spec.ts", "report-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Spending comes from a checked file, and the reference figure of 3.0 on a spend of 40 passes. A missing rate shows as missing. Needs a real export from an advertising account."
+    ]
+  },
+  "B.044": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-reports-billing",
+    "tests": ["care.spec.ts", "support.spec.ts", "isolation.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Retention rules, removal of one customer, a full copy, limits for each business and an audit trail are built. How long backups are kept, and erasing again after a restore, arrive with the launch milestone. No screen shows the whole audit trail yet."
+    ]
+  },
+  "B.053": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-reports-billing",
+    "tests": ["care.spec.ts", "care-screens.spec.ts", "platform.spec.ts", "report-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Managers see exceptions and the review queue, owners see use, billing and connections, and operators see health and income. Routine news comes in one optional morning email. Needs real users."
+    ]
+  },
+  "B.091": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-reports-billing",
+    "tests": ["platform.spec.ts", "billing-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Payments for this product use their own account, secret, address and tables, on pages hosted by Stripe. Ran only against a stand-in for Stripe."
     ]
   }
 }

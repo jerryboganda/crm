@@ -1,0 +1,216 @@
+'use client';
+
+import { useState, type ChangeEvent } from 'react';
+import type { SpendField, SpendIssue, SpendPreview } from '../../../src/reports/spend';
+import type { en } from '../../language';
+import { fill, useText } from '../preferences';
+import { useFormats, useWorkspace } from '../session';
+import { useDays, useFamily } from './frame';
+
+type Label = keyof typeof en;
+const fields: [SpendField, Label][] = [
+  ['source', 'spendSource'],
+  ['campaign', 'spendCampaign'],
+  ['date', 'spendDate'],
+  ['amount', 'spendAmount'],
+  ['currency', 'spendCurrency'],
+  ['id', 'spendId'],
+];
+const optional = ['currency', 'id'];
+const issueLabels: Record<SpendIssue['code'], Label> = {
+  malformed: 'csvMalformed',
+  headers: 'csvHeaders',
+  mapping: 'csvMapping',
+  empty: 'csvEmpty',
+  limit: 'csvLimit',
+  formula: 'csvFormula',
+  value: 'csvValue',
+  duplicate: 'csvDuplicate',
+};
+const largest = 393_216;
+type Mapping = Partial<Record<SpendField, string>>;
+
+export function SpendImport({ onImported }: { onImported: () => void }) {
+  const t = useText();
+  const { active, busy, run, post } = useWorkspace();
+  const { count, money } = useFormats(active.time_zone);
+  const day = useDays();
+  const family = useFamily();
+  const [csv, setCsv] = useState('');
+  const [columns, setColumns] = useState<string[]>([]);
+  const [mapping, setMapping] = useState<Mapping>({});
+  const [preview, setPreview] = useState<SpendPreview>();
+  const [status, setStatus] = useState('');
+  const complete = fields.every(([field]) => optional.includes(field) || mapping[field]);
+
+  async function read(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    setCsv('');
+    setColumns([]);
+    setMapping({});
+    setPreview(undefined);
+    setStatus('');
+    if (!file) return;
+    if (!file.size || file.size > largest) return setStatus(t.spendBadFile);
+    try {
+      setCsv(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()));
+    } catch {
+      setStatus(t.spendBadFile);
+    }
+  }
+
+  function send(action: 'preview' | 'commit') {
+    setStatus('');
+    void run(async () => {
+      const result: SpendPreview | { status: 'committed'; changed: number } = await post('/api/spend', {
+        action,
+        csv,
+        mapping: complete ? mapping : undefined,
+        revision: action === 'commit' ? preview?.revision : undefined,
+      });
+      if (result.status === 'committed') {
+        setPreview(undefined);
+        setStatus(result.changed ? fill(t.spendDone, { count: count(result.changed) }) : t.spendSame);
+        onImported();
+        return;
+      }
+      setColumns(result.columns);
+      if (result.mapping) setMapping(result.mapping);
+      setPreview(result);
+    }).then((worked) => {
+      // A refused import was checked against costs that have since changed.
+      if (!worked && action === 'commit') setPreview(undefined);
+    });
+  }
+
+  const problem = ({ record, field, code }: SpendIssue) =>
+    [
+      record && fill(t.csvRow, { row: count(record) }),
+      field && t[fields.find(([name]) => name === field)![1]],
+      t[issueLabels[code]],
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+  return (
+    <details className="section">
+      <summary>{t.spendTitle}</summary>
+      <div className="stack">
+        <form
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            send('preview');
+          }}
+        >
+          <p className="muted">{t.spendHelp}</p>
+          <label>
+            {t.spendFile}
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              disabled={busy}
+              onChange={(event) => void read(event)}
+            />
+            <span className="hint">{t.spendFormat}</span>
+          </label>
+          {columns.length > 0 && (
+            <fieldset disabled={busy} className="stack">
+              <legend>{t.spendMatch}</legend>
+              <div className="fields">
+                {fields.map(([field, label]) => (
+                  <label key={field}>
+                    {t[label]}
+                    <select
+                      value={mapping[field] ?? ''}
+                      onChange={(event) => {
+                        setMapping({ ...mapping, [field]: event.target.value || undefined });
+                        setPreview(undefined);
+                      }}
+                    >
+                      <option value="">{optional.includes(field) ? t.spendNoColumn : t.spendChoose}</option>
+                      {columns.map((column) => (
+                        <option key={column} value={column}>
+                          {column}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          <div>
+            <button className="quiet" disabled={busy || !csv || (columns.length > 0 && !complete)}>
+              {t.spendCheck}
+            </button>
+          </div>
+        </form>
+        {preview?.status === 'invalid' && (
+          <div role="status" className="stack tight">
+            <p>{t.spendIssues}</p>
+            <ul className="method">
+              {preview.issues.map((issue, index) => (
+                <li key={index}>{problem(issue)}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {preview?.status === 'ready' && (
+          <>
+            <div role="status" className="stack tight">
+              <p>
+                {fill(t.spendCounts, {
+                  add: count(preview.counts.add),
+                  update: count(preview.counts.update),
+                  same: count(preview.counts.unchanged),
+                })}
+              </p>
+              <p>
+                {fill(t.spendTotal, {
+                  totals: preview.totals.map(({ currency, amount }) => money(amount, currency)).join(' + '),
+                })}
+              </p>
+            </div>
+            <div className="scroll-x" role="group" aria-label={t.spendRows} tabIndex={0}>
+              <table>
+                <caption>{t.spendRows}</caption>
+                <thead>
+                  <tr>
+                    {[t.spendSource, t.spendCampaign, t.spendDate, t.spendAmount].map((heading) => (
+                      <th scope="col" key={heading}>
+                        {heading}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.rows.map((row) => (
+                    <tr key={`${row.source} ${row.campaign} ${row.date} ${row.currency}`}>
+                      <td>
+                        <bdi>{family(row.source)}</bdi>
+                      </td>
+                      <td>
+                        <bdi>{row.campaign}</bdi>
+                      </td>
+                      <td>{day(row.date)}</td>
+                      <td>
+                        <bdi>{money(row.amount, row.currency)}</bdi>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <button className="primary" disabled={busy} onClick={() => send('commit')}>
+                {t.spendCommit}
+              </button>
+            </div>
+          </>
+        )}
+        {status && <p role="status">{status}</p>}
+      </div>
+    </details>
+  );
+}

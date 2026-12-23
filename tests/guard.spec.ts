@@ -5,9 +5,16 @@ import { productionProblems, proxyList, signupOpen } from '../src/config';
 import { scoped } from '../src/db';
 import { listInbox } from '../src/inbox';
 import { clientAddress, limit, take } from '../src/limits';
-import { overview } from '../src/reporting';
-import { actWorkspace, exportSales, readWorkspace } from '../src/workspace';
+import { overview } from '../src/reports/overview';
+import { actExports } from '../src/exports';
+import { actWorkspace, readWorkspace } from '../src/workspace';
 
+const salesFile = {
+  action: 'request' as const,
+  kind: 'sales' as const,
+  filters: { grain: 'day' as const },
+  fullContacts: false,
+};
 type Person = Awaited<ReturnType<typeof person>>;
 const create = async (owner: Person, name: string) =>
   (
@@ -47,8 +54,8 @@ test('1.09 · refused reads, exports and changes are recorded in the workspace t
   const denied = { status: 403 };
 
   await expect(readWorkspace(outsider.id, target)).rejects.toMatchObject(denied);
-  await expect(exportSales(outsider.id, target)).rejects.toMatchObject(denied);
-  await expect(exportSales(agent.id, target)).rejects.toMatchObject(denied);
+  await expect(actExports(outsider.id, target, salesFile)).rejects.toMatchObject(denied);
+  await expect(actExports(agent.id, target, salesFile)).rejects.toMatchObject(denied);
   await expect(overview(agent.id, target, { grain: 'day' })).rejects.toMatchObject(denied);
   await expect(
     actWorkspace(agent, target, { action: 'invite', email: 'x@example.test', role: 'agent' }),
@@ -69,10 +76,10 @@ test('1.09 · refused reads, exports and changes are recorded in the workspace t
   const rows = await log(target, 'access.denied');
   expect(rows.filter(({ actor }) => actor === outsider.id).map(({ subject }) => subject)).toEqual([
     'read',
-    'sales.export',
+    'export.request',
   ]);
   expect(rows.filter(({ actor }) => actor === agent.id).map(({ subject }) => subject)).toEqual([
-    'sales.export',
+    'export.request',
     'report.view',
     'invite',
     'assign',

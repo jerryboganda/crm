@@ -138,6 +138,9 @@
   background: var(--rail);
   color: var(--on-rail);
 }
+.support-banner.is-inline {
+  position: static;
+}
 .support-banner p {
   flex: 1 1 18rem;
   font-size: var(--label);

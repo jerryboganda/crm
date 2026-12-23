@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { LossReport } from '../src/reports/losses';
 import { whole } from './whole';
 
 test('5.06 · a closed opportunity keeps its loss reason and links a later verified sale after reopening', async ({
@@ -27,6 +28,11 @@ test('5.06 · a closed opportunity keeps its loss reason and links a later verif
   expect(created.status(), await created.text()).toBe(200);
   const headers = { ...base, 'x-workspace': (await created.json()).id };
   const read = () => whole(request, headers['x-workspace']);
+  const losses = async () => {
+    const answer = await request.get('/api/reports/losses', { headers });
+    const { rows }: LossReport = await answer.json();
+    return rows.map(({ reason, lost, reopened, recovered }) => ({ reason, lost, reopened, recovered }));
+  };
   const act = async (data: object, status = 200) => {
     const result = await request.post('/api/workspace', { headers, data });
     expect(result.status(), await result.text()).toBe(status);
@@ -49,13 +55,13 @@ test('5.06 · a closed opportunity keeps its loss reason and links a later verif
   await act({ action: 'stage', opportunity: one.id, stage: 'Lost' }, 400);
   await act({ action: 'stage', opportunity: one.id, stage: 'Lost', reason: 'price' });
   const lost = await read();
-  expect(lost.losses).toEqual([{ reason: 'price', total: 1, recovered: 0 }]);
+  expect(await losses()).toEqual([{ reason: 'price', lost: 1, reopened: 0, recovered: 0 }]);
   expect(lost.tasks[0].status).toBe('cancelled');
   expect(lost.opportunities.find(({ id }: { id: string }) => id === two.id).stage).toBe('New');
   await act({ action: 'stage', opportunity: one.id, stage: 'Interested' });
   await act({ action: 'sandbox-payment', ref: quote.ref });
   const recovered = await read();
-  expect(recovered.losses).toEqual([{ reason: 'price', total: 1, recovered: 1 }]);
+  expect(await losses()).toEqual([{ reason: 'price', lost: 1, reopened: 1, recovered: 1 }]);
   expect(recovered.opportunities.find(({ id }: { id: string }) => id === one.id).stage).toBe('Paid');
   expect(recovered.orders[0].opportunity_id).toBe(one.id);
 });

@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { Repairs } from '../../src/repair';
 import type { DealRow, SalesOverview } from '../../src/sales';
 import { stageLabels } from '../stages';
 import { Board, DealMoney, Late } from './board';
+import { useChoices } from './choices';
 import { useList, useRecord } from './data';
 import { Stage } from './deals';
 import { Page } from './frame';
@@ -19,25 +19,12 @@ import { ThreadLoader } from './thread-line';
 const narrowing = ['owner', 'stage', 'product', 'from', 'through'] as const;
 const known = [...narrowing, 'q', 'view'] as const;
 
-/** The address holds every choice, so a view can be bookmarked or sent to a colleague. */
-function useChoices() {
-  const params = useSearchParams();
-  const chosen = Object.fromEntries(known.map((name) => [name, params.get(name) ?? ''])) as Record<
-    (typeof known)[number],
-    string
-  >;
-  const choose = (change: Partial<typeof chosen>) => {
-    const next = new URLSearchParams();
-    for (const [name, value] of Object.entries({ ...chosen, ...change })) if (value) next.set(name, value);
-    window.history.replaceState(null, '', next.size ? `?${next}` : window.location.pathname);
-  };
-  return { chosen, choose };
-}
+type Choices = ReturnType<typeof useChoices<(typeof known)[number]>>;
 
 export function SalesPage() {
   const t = useText();
   const { active } = useWorkspace();
-  const { chosen, choose } = useChoices();
+  const { chosen, choose } = useChoices(known);
   const board = chosen.view === 'board';
   const list = useList<DealRow, SalesOverview>(
     `/api/sales?${new URLSearchParams({ ...chosen, view: board ? 'board' : 'list' })}`,
@@ -52,7 +39,17 @@ export function SalesPage() {
   const settled = !!list.page || last.current?.view === chosen.view;
 
   return (
-    <Page title={t.sales} note={t.salesNote}>
+    <Page
+      title={t.sales}
+      note={t.salesNote}
+      actions={
+        reviews && (
+          <Link className="line-link" href="/downloads">
+            {t.filesTitle}
+          </Link>
+        )
+      }
+    >
       {reviews && <ToReview />}
       {list.failed && (
         <div role="alert" className="row">
@@ -112,8 +109,8 @@ function Narrow({
   narrowed,
 }: {
   people: SalesOverview['people'];
-  chosen: ReturnType<typeof useChoices>['chosen'];
-  choose: ReturnType<typeof useChoices>['choose'];
+  chosen: Choices['chosen'];
+  choose: Choices['choose'];
   narrowed: boolean;
 }) {
   const t = useText();

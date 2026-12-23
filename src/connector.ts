@@ -116,7 +116,8 @@ const changes = z.object({
 });
 
 /** Only development may reach a website on this computer, which is how the test stand-in works. */
-const local = (address: string) =>
+/** Tests answer on this machine. A live server never reaches into its own network. */
+export const local = (address: string) =>
   !isProduction() && new URL(address).hostname === '127.0.0.1' ? new URL(address).origin : undefined;
 
 export const siteAddress = z

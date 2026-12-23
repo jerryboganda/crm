@@ -19,7 +19,8 @@ import {
   outreachSettingsAction,
 } from '../src/outreach-settings';
 import { render, usual, type WorkflowKind } from '../src/outreach-text';
-import { overview, reportFilters } from '../src/reporting';
+import { reportFilters } from '../src/reports/filters';
+import { overview } from '../src/reports/overview';
 import { asksToStop, ratingIn } from '../src/stop-words';
 import { startPayment } from '../src/pay';
 import { act, shop as demoShop } from './commerce';

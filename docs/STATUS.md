@@ -1,11 +1,12 @@
 # Project status
 
-**Build** `0.1.0-ai` on branch `completion`. The approved completion plan runs in twelve milestones, M0 to M11. M0 to M5, M7 and M8 are built and tested on synthetic data. M6, the first client website's side of the connector, is released there but switched off. M9, reports and billing, is next.
+**Build** `0.1.0-reports-billing` on branch `completion`. The approved completion plan runs in twelve milestones, M0 to M11. M0 to M5 and M7 to M9 are built and tested on synthetic data. M6, the first client website's side of the connector, is released there but switched off. M10, the public launch, is next.
 
-**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Fifty cases have implementations and none has final acceptance. The generated [checklist](ACCEPTANCE.md) holds the state of each case. The [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance.
+**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Sixty-four cases have implementations and none has final acceptance. The generated [checklist](ACCEPTANCE.md) holds the state of each case. The [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance.
 
 ## Working locally
 
+- Milestone 9 adds reports that open the records behind each figure, advertising spend with dated exchange rates, lost-sale comparisons, and files that expire after a day. The product can charge clients through its own Stripe account, with trials, seats, limits, optional paid excess, grace and cancellation, and never mixes that money with client sales. Owners give their own programs limited keys and signed updates, take a copy of the whole business, set how long things are kept, remove one customer, and close the business. A busy client cannot hold up the others, and the service console shows trouble, income and closures. No real Stripe account has been used. See the [Delivery Gate](../anti-slop/gate-m9-2026-12-23.md) and the [client API](API.md).
 - Milestone 8 lets each client connect its own AI provider with a monthly limit. Staff can ask for a suggested reply that names its sources and carries only prices the app inserted. Voice notes get editable words. Sent replies are compared with what was true when they left, and a supervisor settles each finding with a reason. Likely buyers are ordered with reasons. AI never sends a message. Checks stay in trial until the model passes a test on examples that a bilingual person confirmed. It has run only against a stand-in service. See the [Delivery Gate](../anti-slop/gate-m8-2026-12-23.md).
 - Milestone 7 adds six automatic follow-ups that start switched off, messages planned from a conversation, closing a conversation with a rating request, approved WhatsApp templates, one policy check before anything automatic is sent, a check against real conversations before a workflow is turned on, pauses by workflow, channel or everything, and a history with reasons. See the [Delivery Gate](../anti-slop/gate-m7-2026-12-23.md).
 - Milestone 6 lives in the first client's own repository. It answers the same [contract](CONNECTOR.md) as any other website, so this product holds no code for that client. It is switched off and has not been tried with a real payment.
@@ -50,7 +51,7 @@ The release command intentionally exits 1 while any mandatory row is unresolved.
 
 ## Next executable work
 
-Milestone 9: reports with the records behind each figure, advertising spend and exchange rates, exports, the product's own billing with plans and limits, API keys and outgoing events.
+Milestone 10: a deployment recipe with limits that protect the other services on the server, backups off the server, restoring one business, a rehearsed rollback, outage drills, monitoring, a public page and the launch itself. It waits for room on the server and access to the domain.
 
 The first client website needs one run against its payment provider's test host before its switch goes on.
 
@@ -58,7 +59,7 @@ The messaging work needs one run against the deployed Chatwoot and one real chan
 
 ## Open work and evidence
 
-Open: real channels and coexistence on a live number, a real mail provider, a real client website and payment provider, hosted billing, metering, a real AI provider and its accuracy in Arabic, marketing attribution, production deployment, backup and recovery exercises, first-time staff sessions and pilot sign-offs. The IDs and original requirement text live in the [checklist](ACCEPTANCE.md).
+Open: real channels and coexistence on a live number, a real mail provider, a real client website and payment provider, a real Stripe test account and approved prices, a real AI provider and its accuracy in Arabic, a real advert that opens a chat, production deployment, backup and recovery exercises, first-time staff sessions and pilot sign-offs. The IDs and original requirement text live in the [checklist](ACCEPTANCE.md).
 
 ## Owner decisions
 
