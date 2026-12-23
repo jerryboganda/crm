@@ -43,6 +43,7 @@ export const exported = [
   'message_templates',
   'outreach_workflows',
   'outreach_pauses',
+  'broadcasts',
   'outreach',
   'survey_answers',
   'offer_readings',

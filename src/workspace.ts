@@ -31,6 +31,7 @@ import { allowOpen, prepareOffer, quoteAction, requireOpportunity } from './offe
 import type { PauseTarget, Trouble } from './operators.ts';
 import { resetMember } from './recovery.ts';
 import { supportState } from './support.ts';
+import { askedBroadcasts } from './broadcasts.ts';
 import { actSetup, readSetup, setupActions, usualWait } from './setup.ts';
 
 const name = z.string().trim().min(1).max(140);
@@ -396,6 +397,8 @@ async function snapshotOf(
       viewer: actor,
       workspaces,
       support: await supportState(directory, actor, checked.role),
+      /** Broadcasts that wait for this owner's word. */
+      broadcasts: owns ? await askedBroadcasts(directory) : 0,
       invitations: owns ? await listInvitations(directory) : [],
       setup: owns ? await readSetup(directory, active.id) : null,
       active: checked,

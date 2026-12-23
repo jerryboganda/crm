@@ -122,6 +122,7 @@ export const tenantTables = [
   'sales_issues',
   'outreach_workflows',
   'outreach_pauses',
+  'broadcasts',
   'message_templates',
   'outreach',
   'survey_answers',

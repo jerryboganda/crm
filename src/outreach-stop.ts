@@ -3,13 +3,18 @@ import { enqueue } from './jobs.ts';
 
 /**
  * Withdraws what is still planned and keeps the reason. The check before each send would refuse it anyway, but staff
- * should not see a follow-up announced for tomorrow when the customer has already answered.
+ * should not see a follow-up announced for tomorrow when the customer has already answered. A broadcast is not about this
+ * chat, so an answer or a sale leaves it standing.
  */
 export async function stopOutreach(
   tx: Transaction,
   about: { conversation: string } | { opportunity: string } | { contact: string } | { id: string },
   reason: string,
-  { by = null, automaticOnly = false }: { by?: string | null; automaticOnly?: boolean } = {},
+  {
+    by = null,
+    automaticOnly = false,
+    broadcasts = false,
+  }: { by?: string | null; automaticOnly?: boolean; broadcasts?: boolean | 'only' } = {},
 ) {
   const [field, value] = Object.entries(about)[0] as [string, string];
   const where = {
@@ -20,8 +25,9 @@ export async function stopOutreach(
   }[field]!;
   const { rows } = await tx.query<{ id: string }>(
     `update outreach set state='stopped',reason=$2,settled_at=now(),settled_by=$3
-     where state='scheduled' and ${where} and (not $4::boolean or workflow not in ('manual','survey')) returning id`,
-    [value, reason, by, automaticOnly],
+     where state='scheduled' and ${where} and (not $4::boolean or workflow not in ('manual','survey'))
+       and ($5::text='all' or (workflow='broadcast')=($5::text='only')) returning id`,
+    [value, reason, by, automaticOnly, 'id' in about || broadcasts === true ? 'all' : broadcasts || 'none'],
   );
   return rows.length;
 }

@@ -446,6 +446,12 @@ function Guide({ base }: { base: string }) {
             {'PUT /catalogue/{sku}'}
           </bdi>
         </dd>
+        <dt>{t.devAll}</dt>
+        <dd>
+          <a href="/api/v1/openapi.json" target="_blank" rel="noreferrer">
+            {t.devOpenApi}
+          </a>
+        </dd>
       </dl>
       <p className="muted">{t.devSigned}</p>
     </section>

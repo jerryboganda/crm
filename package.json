@@ -20,8 +20,10 @@
     "restore": "node scripts/restore.mjs",
     "types": "tsc --noEmit",
     "format": "prettier --check --single-quote --print-width 110 app src scripts tests infra/*.yml deploy/*.yml *.ts",
+    "demo:accounts": "node scripts/demo.mjs",
     "demo:reset": "node scripts/reset-demo.mjs",
     "test:chatwoot": "node scripts/chatwoot-smoke.mjs",
+    "schema": "node scripts/schema.mjs",
     "requirements": "node scripts/requirements.mjs generate",
     "release:check": "node scripts/requirements.mjs release"
   },

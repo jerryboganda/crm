@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { ar } from '../app/language';
+import { ar, en } from '../app/language';
 import { whole } from './whole';
 
 test.use({ actionTimeout: 5000 });
@@ -351,4 +351,54 @@ test('0.06 · failures say what to do, and a phone, 200% zoom and light Arabic a
   } finally {
     await phone.close();
   }
+});
+
+test('B.055 · a lost or slow connection keeps the draft, says so, and sends one reply', async ({
+  page,
+}, info) => {
+  test.setTimeout(60_000);
+  await signUp(page.request, 'Train Staff');
+  const { conversation } = await shop(page.request);
+  await page.goto(`/inbox/${conversation}`);
+  const box = page.getByLabel('Write a reply');
+  const send = page.getByRole('button', { name: 'Send to demo inbox' });
+  const sent = page.locator('.timeline').getByText('Written in a tunnel');
+  await box.fill('Written in a tunnel');
+  await page.context().setOffline(true);
+  await send.click();
+  await expect(page.getByText(en.offline)).toBeVisible();
+  await expect(box).toHaveValue('Written in a tunnel');
+  await expect(sent).toHaveCount(0);
+
+  await page.context().setOffline(false);
+  await page.reload();
+  await expect(box).toHaveValue('Written in a tunnel');
+
+  const line = await page.context().newCDPSession(page);
+  const speed = (latency: number, throughput: number) =>
+    line.send('Network.emulateNetworkConditions', {
+      offline: false,
+      latency,
+      downloadThroughput: throughput,
+      uploadThroughput: throughput,
+    });
+  await line.send('Network.enable');
+  await speed(1500, 50_000);
+  await send.click();
+  // While the reply is on its way a second press has nothing to press.
+  await expect(send).toBeDisabled();
+  await expect(sent).toHaveCount(1, { timeout: 20_000 });
+  await expect(box).toHaveValue('');
+  // The code of a page is only this large in development.
+  await speed(1500, -1);
+  await page.getByRole('link', { name: 'Customers', exact: true }).first().click();
+  const leaving = page.locator('.leaving').getByText(en.loading);
+  await expect(leaving).toBeVisible();
+  await page.screenshot({ path: info.outputPath('leaving-1280-en.png') });
+  await expect(page).toHaveURL(/\/customers/, { timeout: 20_000 });
+  await expect(leaving).toHaveCount(0);
+  await expect(page.locator('#main').getByText('Sam Example').first()).toBeVisible({ timeout: 20_000 });
+  await speed(0, -1);
+  await page.goto(`/inbox/${conversation}`);
+  await expect(sent).toHaveCount(1);
 });

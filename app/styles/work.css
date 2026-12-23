@@ -1032,6 +1032,31 @@ details > .guide-head {
 .flow[data-on] .flow-path > li:nth-child(2)::after {
   transition-delay: 300ms;
 }
+.flow-path > li[data-reached]::before {
+  border-color: var(--signal);
+  background: var(--signal);
+}
+.flow-path > li:has(+ [data-reached])::after {
+  background-size: 100% 100%;
+}
+/* A wider gap across than between a box and its own words, so each box reads with the right label. */
+.row:has(> .toggle + .toggle) {
+  gap: 0 var(--s5);
+}
+.tally {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: var(--s3) var(--s4);
+}
+.tally dt {
+  color: var(--muted);
+  font-size: var(--label);
+}
+.tally dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
 .flow details > form {
   padding-block: var(--s3) var(--s2);
 }

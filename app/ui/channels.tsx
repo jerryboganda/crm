@@ -96,6 +96,7 @@ export function Channels() {
           key={access.kind}
           access={access}
           ready={value.ready}
+          signIn={access.kind === 'whatsapp' && value.ready ? value.signIn : null}
           channels={value.channels.filter(({ kind }) => kind === access.kind)}
         />
       ))}
@@ -107,10 +108,12 @@ function Kind({
   access,
   channels,
   ready,
+  signIn,
 }: {
   access: ChannelAccess;
   channels: ConnectedChannel[];
   ready: boolean;
+  signIn: string | null;
 }) {
   const t = useText();
   const { kind } = access;
@@ -123,13 +126,14 @@ function Kind({
         <p className="muted">{access.approval === 'submitted' ? t.channelWaiting : t.channelNone}</p>
       )}
       {channels.map((channel) => (
-        <Connected channel={channel} key={channel.id} />
+        <Connected channel={channel} signIn={signIn} key={channel.id} />
       ))}
+      {signIn && <WhatsappLink at={signIn} />}
       {!form
         ? channels.length === 0 && <p>{t.metaHelp}</p>
         : ready && (
             <details key={channels.length}>
-              <summary>{fill(t.connectChannel, { channel: label })}</summary>
+              <summary>{signIn ? t.waKeys : fill(t.connectChannel, { channel: label })}</summary>
               <ConnectForm kind={kind} />
             </details>
           )}
@@ -144,7 +148,27 @@ function Kind({
   );
 }
 
-function Connected({ channel }: { channel: ConnectedChannel }) {
+/** A plain link, because the sign-in page needs its own security headers and those come with a full page load. */
+function WhatsappLink({ at, channel }: { at: string; channel?: string }) {
+  const t = useText();
+  const { active } = useWorkspace();
+  if (window.location.origin !== at)
+    return (
+      <p>
+        {t.waElsewhere} <bdi>{new URL(at).host}</bdi>
+      </p>
+    );
+  const query = new URLSearchParams({ workspace: active.id, ...(channel && { channel }) });
+  return (
+    <div>
+      <a className={channel ? 'button primary' : 'button quiet'} href={`/connect/whatsapp?${query}`}>
+        {channel ? t.waRenew : t.waConnect}
+      </a>
+    </div>
+  );
+}
+
+function Connected({ channel, signIn }: { channel: ConnectedChannel; signIn?: string | null }) {
   const t = useText();
   const { active, snapshot, busy, run, submit, ask } = useWorkspace();
   const { date } = useFormats(active.time_zone);
@@ -168,6 +192,7 @@ function Connected({ channel }: { channel: ConnectedChannel }) {
           {attention ? t.channelReconnect : fill(t.channelSince, { time: date(channel.connected_at) })}
         </span>
       </p>
+      {attention && signIn && <WhatsappLink at={signIn} channel={channel.id} />}
       <details>
         <summary>
           {t.channelDetails}

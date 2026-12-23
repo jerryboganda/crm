@@ -115,6 +115,11 @@ test('S2.09 · one business gets back what it lost, keeps what came later, and n
      values ($1,gen_random_uuid(),$2,'manual','restore-test',1,'Later',$3,now()+interval '1 day',now()+interval '1 day','scheduled')`,
     [one.id, one.conversation, owner.id],
   );
+  await one.query(
+    `insert into broadcasts (workspace_id,id,name,audience,text_en,per_minute,created_by,approved_by,approved_at)
+     values ($1,gen_random_uuid(),'Going out','{}','News',30,$2,$2,now())`,
+    [one.id, owner.id],
+  );
 
   const saved = await backup();
 
@@ -131,7 +136,7 @@ test('S2.09 · one business gets back what it lost, keeps what came later, and n
     'delete from messages where workspace_id=$1 and created_at<(select max(created_at) from messages where workspace_id=$1)',
     [one.id],
   );
-  for (const table of ['quote_lines', 'outreach', 'orders', 'merchant_events'])
+  for (const table of ['quote_lines', 'outreach', 'broadcasts', 'orders', 'merchant_events'])
     await damage(`delete from ${table} where workspace_id=$1`, [one.id]);
   await damage("update contacts set name='broken' where workspace_id=$1 and erased_at is null", [one.id]);
 
@@ -173,6 +178,9 @@ test('S2.09 · one business gets back what it lost, keeps what came later, and n
   ).toBe('unsure');
   expect(await one.query('select state,reason from outreach')).toEqual([
     { state: 'stopped', reason: 'restored' },
+  ]);
+  expect(await one.query('select stopped_at is not null stopped from broadcasts')).toEqual([
+    { stopped: true },
   ]);
   await expect(readWorkspace(leaver.id, one.id)).rejects.toThrow('denied');
   expect(

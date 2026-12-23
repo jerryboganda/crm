@@ -23,6 +23,7 @@ import { enqueue, runJobs } from '../src/jobs';
 import { follow, present } from '../src/live';
 import { receiveMerchant, signMerchant } from '../src/merchant';
 import { listOffers } from '../src/offers';
+import { broadcastAction, broadcasts } from '../src/broadcasts';
 import { previewManual, previewMessage } from '../src/outreach-manual';
 import {
   historyFilters,
@@ -53,6 +54,21 @@ const act = (user: User, workspace: string, data: object) =>
 const waitingOnes = historyFilters.parse({ view: 'history', when: 'planned' });
 
 /** Two businesses that share a buyer phone, an order number and a SKU, and differ in everything that must stay private. */
+const newBroadcast = (mark: string) => ({
+  action: 'save',
+  revision: null,
+  name: `${mark} broadcast`,
+  channel: null,
+  audience: {
+    ...{ language: 'any', labels: [], interests: [], professions: [], countries: [], stages: [] },
+    ...{ bought: 'any', product: null, wroteWithin: null, silentFor: null },
+  },
+  en: `${mark} news`,
+  ar: `${mark} news`,
+  templates: {},
+  due: null,
+  perMinute: 30,
+});
 async function business(owner: User, template: 'education' | 'retail', mark: string) {
   const { id } = await act(owner, '', {
     action: 'create',
@@ -152,6 +168,8 @@ async function business(owner: User, template: 'education' | 'retail', mark: str
     request: crypto.randomUUID(),
   });
   const planned = (await outreachHistory(owner.id, id, waitingOnes)).rows[0].id;
+  const broadcast = crypto.randomUUID();
+  await broadcasts(owner.id, id, broadcastAction.parse({ ...newBroadcast(mark), id: broadcast }));
   await scoped(owner.id, id, async (tx) => {
     const integration = crypto.randomUUID();
     await tx.query(
@@ -198,6 +216,7 @@ async function business(owner: User, template: 'education' | 'retail', mark: str
     later: later.ref as string,
     payment: waiting.id,
     planned,
+    broadcast,
     channel,
     advert: advert.id!,
     product: products[0],
@@ -262,6 +281,12 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
         offers: await listOffers(reader.id, mine.id, { conversation: mine.conversation }),
         'follow-ups': await outreachSettings(reader.id, mine.id),
         'planned messages': await outreachHistory(reader.id, mine.id, waitingOnes),
+        broadcasts: await broadcasts(reader.id, mine.id),
+        'broadcast check': await broadcasts(
+          reader.id,
+          mine.id,
+          broadcastAction.parse({ ...newBroadcast(mine.mark), action: 'preview' }),
+        ),
         'pay page': await readPayPage(mine.ref),
         campaigns: await campaignReport(reader.id, mine.id, { grain: 'day' }),
         losses: await lossReport(reader.id, mine.id, { grain: 'day' }),
@@ -288,6 +313,7 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
           theirs.later,
           theirs.payment,
           theirs.planned,
+          theirs.broadcast,
           theirs.channel,
           theirs.advert,
           ...files.get(theirs.id)!,
@@ -330,6 +356,20 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
           outreachSettingsAction.parse({ action: 'pause', target: `channel:${theirs.channel}`, on: true }),
         ),
       ).rejects.toMatchObject(missing);
+      const revision = '2026-01-01T00:00:00.000000Z';
+      for (const action of [
+        { action: 'approve', id: theirs.broadcast, revision },
+        { action: 'ask', id: theirs.broadcast, revision },
+        { action: 'stop', id: theirs.broadcast },
+        { action: 'discard', id: theirs.broadcast },
+        { action: 'test', id: theirs.broadcast, contact: mine.contact, request: crypto.randomUUID() },
+        { ...newBroadcast(mine.mark), action: 'save', id: crypto.randomUUID(), channel: theirs.channel },
+      ])
+        if (action.action !== 'approve' || reader === mine.owner)
+          await expect(
+            broadcasts(reader.id, mine.id, broadcastAction.parse(action)),
+            action.action,
+          ).rejects.toMatchObject(missing);
       for (const action of ['find', 'ask'])
         await expect(
           actAccount(

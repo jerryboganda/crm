@@ -34,6 +34,25 @@
     transform: translateY(0.9em);
   }
 }
+.leaving {
+  position: fixed;
+  inset-block-start: var(--s3);
+  inset-inline: 0;
+  z-index: 25;
+  width: fit-content;
+  margin-inline: auto;
+  padding: var(--s2) var(--s4);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  pointer-events: none;
+  animation: appear var(--move) var(--out);
+}
+.leaving .loader {
+  grid-template-columns: 6rem auto;
+  align-items: center;
+  width: auto;
+}
 .dialog[open],
 .account:popover-open {
   animation: rise var(--move) var(--out);

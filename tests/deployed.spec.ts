@@ -272,6 +272,7 @@ test('S1.06 · on the deployed service neither business can see or reach the oth
     'attachments?conversation=:chat',
     'billing',
     'branding',
+    'broadcasts?view=list',
     'channels',
     'consent?conversation=:chat',
     `contacts?q=${encodeURIComponent(phone)}`,

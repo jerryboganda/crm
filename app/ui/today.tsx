@@ -3,6 +3,7 @@
 import * as m from 'motion/react-m';
 import Link from 'next/link';
 import type { InboxRow, Queue } from '../../src/inbox';
+import { BroadcastPrompt } from './broadcasts';
 import { TroublePrompts } from './care';
 import { Page, Person } from './frame';
 import { InvitedTo } from './invitations';
@@ -31,6 +32,7 @@ export function Today() {
     >
       <InvitedTo />
       <SupportPrompt />
+      <BroadcastPrompt />
       <TroublePrompts />
       <PlanPrompt />
       <SetupPrompt />

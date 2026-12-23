@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { liveShops, type LiveShop } from './live-shop';
+import { liveShops, planNow, type LiveShop } from './live-shop';
 import { asOwner, person, takesTurns } from './people';
 import { fakeSite } from './fake-site';
 import { quietUntil } from '../src/calendar.mjs';
@@ -8,7 +8,7 @@ import { conversationConsent } from '../src/consent';
 import { scoped } from '../src/db';
 import { commerceKey, integrationAction, integrations } from '../src/integrations';
 import { listInbox } from '../src/inbox';
-import { planOutreach, sendOutreach } from '../src/outreach';
+import { sendOutreach } from '../src/outreach';
 import { previewManual, previewMessage } from '../src/outreach-manual';
 import {
   type DryRun,
@@ -29,9 +29,8 @@ takesTurns(test);
 const live = liveShops(test);
 const { shop, work, now, query, only, reply, state, sentTimes, colleague } = live;
 
-let clock = Date.now();
 /** Planning runs once a minute, so each call here is a later minute. */
-const plan = () => planOutreach((clock += 120_000));
+const plan = planNow;
 const set = (at: LiveShop, data: object, by = at.owner) =>
   outreachSettings(by.id, at.workspace, outreachSettingsAction.parse(data));
 const day = {

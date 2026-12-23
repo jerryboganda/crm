@@ -20,6 +20,11 @@ sets both up under **Settings, Developer access**. A business website that sells
 | `catalogue:read` | `GET /api/v1/catalogue`, `GET /api/v1/catalogue/{sku}` |
 | `catalogue:write` | `PUT /api/v1/catalogue/{sku}` |
 
+## For tools
+
+`GET /api/v1/openapi.json` describes every call, field and answer in OpenAPI 3.1. It needs no key. It is built from
+the rules the server itself applies, and the tests hold real answers against it.
+
 ## Reading
 
 A list answers `{ "data": [...], "next": "..." }`, oldest first. Pass `next` back as `after` for the following page.

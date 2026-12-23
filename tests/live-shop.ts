@@ -8,8 +8,13 @@ import { receiveChatwoot } from '../src/chatwoot-webhook';
 import { scoped } from '../src/db';
 import { credentialsFor } from '../src/integrations';
 import { runJobs } from '../src/jobs';
+import { planOutreach } from '../src/outreach';
 import { handlers } from '../src/worker';
 import { actWorkspace } from '../src/workspace';
+
+let clock = Date.now();
+/** The planner remembers its last round for the whole process, so specs that share one must share this clock. */
+export const planNow = () => planOutreach((clock += 120_000));
 
 /** Businesses connected to a stand-in message server, for specs that call the services in process. */
 export function liveShops(test: typeof Test) {

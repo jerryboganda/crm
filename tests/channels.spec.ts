@@ -67,6 +67,11 @@ async function shop(name: string) {
   return { owner, workspace, act };
 }
 const appSecret = 'a1b2c3d4'.repeat(4);
+const signInWith = {
+  CRM_META_APP_ID: '1234567890',
+  CRM_META_CONFIG_ID: '9876543210',
+  CRM_META_APP_SECRET: 'local-only-app-secret',
+};
 const number = () => `+2012${Math.floor(1e7 + Math.random() * 8.9e7)}`;
 const whatsapp = (phone: string) => ({
   action: 'connect-whatsapp',
@@ -149,6 +154,67 @@ test('S1.07 · a number another business holds is refused, and removing it lets 
   await catchUp({ workspace_id: first.workspace } as never);
   expect(find(await channelSettings(first.owner.id, first.workspace), 'whatsapp')).toBeUndefined();
   expect(find(await second.act(whatsapp(phone)), 'whatsapp').address).toBe(phone);
+});
+
+test('B.059 · signing in with Meta connects a number, renews it, and never takes one from another business', async () => {
+  const [first, second] = [await shop('Sign-in one'), await shop('Sign-in two')];
+  const phone = number();
+  const back = (code: string, channel: string | null = null, phoneApp = false) => ({
+    action: 'sign-in-whatsapp',
+    code,
+    businessAccountId: '987654321',
+    phoneNumberId: phoneApp ? null : '123456789',
+    phoneApp,
+    channel,
+  });
+  server.signIns.set('code-one', phone);
+  expect((await channelSettings(first.owner.id, first.workspace)).signIn).toBeNull();
+  await expect(first.act(back('code-one'))).rejects.toMatchObject({ code: 'signInOff' });
+  Object.assign(process.env, signInWith);
+  try {
+    const joined = await first.act(back('code-one', null, true));
+    const channel = find(joined, 'whatsapp');
+    expect([channel.address, channel.state]).toEqual([phone, 'connected']);
+    expect(joined.signIn).toMatch(/^http/);
+    expect(JSON.stringify(joined)).not.toContain('key-from');
+
+    // A code works once, and a number that is taken stays where it is.
+    await expect(first.act(back('code-one'))).rejects.toMatchObject({ code: 'signInRefused' });
+    server.signIns.set('code-two', phone);
+    await expect(second.act(back('code-two'))).rejects.toMatchObject({ code: 'signInRefused' });
+    await expect(second.act(back('code-two', channel.id))).rejects.toMatchObject({ code: 'missing' });
+    expect(find(await channelSettings(second.owner.id, second.workspace), 'whatsapp')).toBeUndefined();
+
+    // Meta ends old sign-ins. The same number comes back on the same channel, with its name and team kept.
+    await first.act({ action: 'channel', id: channel.id, name: 'Front desk', team: null });
+    const inbox = server.items.inboxes.find(({ phone_number }) => phone_number === phone)!;
+    inbox.reauthorization_required = true;
+    await catchUp({ workspace_id: first.workspace } as never);
+    expect(find(await channelSettings(first.owner.id, first.workspace), 'whatsapp').state).toBe('attention');
+    server.signIns.set('code-three', number());
+    await expect(first.act(back('code-three', channel.id))).rejects.toMatchObject({ code: 'signInRefused' });
+    server.signIns.set('code-four', phone);
+    const renewed = await first.act(back('code-four', channel.id));
+    expect(renewed.channels.filter(({ kind }) => kind === 'whatsapp')).toMatchObject([
+      { id: channel.id, name: 'Front desk', state: 'connected' },
+    ]);
+    expect(inbox.provider_config.api_key).toBe('key-from-code-four');
+
+    const agent = await person('Sign-in agent');
+    await asOwner("insert into memberships (workspace_id,user_id,role,name) values ($1,$2,'agent','Agent')", [
+      first.workspace,
+      agent.id,
+    ]);
+    await expect(
+      channelSettings(agent.id, first.workspace, channelAction.parse(back('code-five'))),
+    ).rejects.toMatchObject({ status: 403 });
+    const kept = await scoped('', first.workspace, async (tx) =>
+      Promise.all(['channels', 'jobs', 'tenant_audit'].map((table) => tx.query(`select * from ${table}`))),
+    );
+    expect(JSON.stringify(kept)).not.toMatch(/code-(one|two|three|four|five)/);
+  } finally {
+    for (const name of Object.keys(signInWith)) delete process.env[name];
+  }
 });
 
 const signed = (body: string, secret = appSecret) =>

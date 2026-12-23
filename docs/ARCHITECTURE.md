@@ -1,4 +1,6 @@
-# Local architecture and operations
+# How it is built
+
+[SCHEMA.md](SCHEMA.md) lists every table. [API.md](API.md) and `/api/v1/openapi.json` describe what clients' programs can call. [CONNECTOR.md](CONNECTOR.md) describes what a client's website sends and answers.
 
 ```mermaid
 flowchart LR
@@ -9,12 +11,16 @@ flowchart LR
   Worker[Background worker] --> Jobs[Due job IDs]
   Jobs --> Scope
   App --> Local[Demo inbox]
+  App --> Files[(Private file store)]
   CW -- signed webhook --> App
   Worker -- outbox --> CW[Chatwoot Community]
   DB -- names of changed records --> Live[Open screens]
-  Sandbox[Signed sandbox merchant event] --> Verify[Verify timestamp and signature]
+  Shop[Client's website or payment page] -- signed event --> Verify[Verify timestamp and signature]
   Verify --> Scope
-  Smoke[Local integration harness] --> CW
+  Worker -- signed calls --> Shop
+  Worker --> AI[The client's own AI provider]
+  Stripe[Service billing in Stripe] -- signed event --> App
+  CW <--> Meta[WhatsApp, Telegram, email and web chat]
 ```
 
 The browser sends a requested workspace ID. The server checks and locks active membership using the authenticated user before reading protected data. PostgreSQL row-level security and composite foreign keys constrain tenant tables. The embedded fixture uses one migration and authentication connection and `SET LOCAL ROLE crm_runtime` for product transactions. The [standard PostgreSQL mode](POSTGRES.md) uses two separately authenticated non-owner pools and verifies their privileges at startup. A separate process applies schema migrations with an administrative connection. Both modes set and clear tenant context at transaction boundaries.
@@ -34,7 +40,43 @@ Chatwoot owns message transport. Each workspace also has a demo inbox that sends
 
 The client's website or payment provider owns the commerce events. Every client uses one signed contract, described in [CONNECTOR.md](CONNECTOR.md) with [sample events](connector-events.json). Each business has its own signing key, stored encrypted, which its owner can replace. No client has code of its own in this app, and a test fails if product code names one.
 
-The receiver persists a scoped event and updates the order in the same transaction. It serializes settlement decisions within each workspace and takes order locks in the same order as replies. It matches the sent quote amount, currency and expiry. An event with the wrong amount or unmapped reference is retained for review. A mismatched signature fails before writes. Payment credits a settled order once and cancels scheduled tasks on its opportunity. Fulfilment is a separate event. Refunds are append-only by merchant refund reference and cannot exceed receipts. Pending refund or fulfilment can apply after a preceding settlement arrives. Checkout events leave settled state intact. Subscription billing remains open.
+The receiver persists a scoped event and updates the order in the same transaction. It serializes settlement decisions within each workspace and takes order locks in the same order as replies. It matches the sent quote amount, currency and expiry. An event with the wrong amount or unmapped reference is retained for review. A mismatched signature fails before writes. Payment credits a settled order once and cancels scheduled tasks on its opportunity. Fulfilment is a separate event. Refunds are append-only by merchant refund reference and cannot exceed receipts. Pending refund or fulfilment can apply after a preceding settlement arrives. Checkout events leave settled state intact. What clients pay for this service is kept in tables of its own and never meets these orders.
+
+```mermaid
+sequenceDiagram
+  participant S as Staff
+  participant A as App
+  participant W as Client's website
+  participant C as Customer
+  S->>A: Prepare an offer
+  A->>W: Price for this account, signed
+  W-->>A: Lines, amount, expiry, checkout address
+  S->>C: Reply with the checkout link
+  Note over A: The seller is fixed when this first offer leaves
+  C->>W: Pays
+  W->>A: payment, signed
+  A->>A: Check amount, currency and expiry. Store the event once
+  A->>A: Mark paid, credit the seller, cancel this deal's reminders
+  W->>A: activation, signed
+  A->>S: Paid and active
+  opt Money goes back
+    W->>A: refund, signed
+    A->>A: Lower net receipts. The sale stays credited
+  end
+  opt An event never arrived
+    A->>W: What changed since yesterday?
+    W-->>A: The missing event, applied once
+  end
+```
+
+| Data | Who decides it | When two sources differ |
+| --- | --- | --- |
+| Message text and delivery | Message server | The app follows it. States only move forward |
+| Customers, deals, tasks, consent, reviews | This app | The last checked change wins. A stale form is refused and shows the newer record |
+| Price, eligibility, stock from a website | Client's website | Read again for each offer. No answer means no offer |
+| Payment, access, refund | Client's website or payment provider | A signed event counts. A mismatch waits in **Payments to review** |
+| Payment made offline | Two people in the business | Counts after the second confirms |
+| What a client pays for this service | Stripe | Read again from Stripe after each event |
 
 Calls to a client's website run outside database transactions. An offer reads the price at that moment and stores its lines. When the website does not answer, no offer is made. A phone number alone never links an account: the customer signs in on the website and agrees, or a confirmed email matches exactly one account.
 
@@ -50,9 +92,43 @@ Chatwoot is the only sender. No other part of the product can write to a custome
 4. Chatwoot sends each webhook once. Every minute the worker also reads the conversations that changed since its last complete read, which recovers anything missed while this app was down.
 5. States only move forward: sent, delivered, read. A refusal carries the provider's reason.
 
+```mermaid
+sequenceDiagram
+  participant S as Staff
+  participant A as App
+  participant W as Worker
+  participant M as Message server
+  participant C as Customer
+  C->>M: Message
+  M->>A: Signed webhook
+  A->>A: Store once, pick a person, start the clock
+  A-->>S: Live update
+  S->>A: Reply, with the last message seen
+  A->>A: Save the reply and its job together
+  W->>M: Send with a marker
+  alt Answer arrives
+    M-->>W: Accepted
+  else Answer is lost
+    W->>M: Is a message with this marker there?
+  end
+  M->>C: Deliver
+  M->>A: Delivered, then read
+```
+
 New conversations go by presence, then team, language and open work. With nobody there, the conversation stays in the shared queue and supervisors get an alert. The out-of-hours answer goes once in each closed period and does not count as a reply. WhatsApp refuses a free reply 24 hours after the customer last wrote, and so does this app.
 
 Files from customers are copied into private storage by the worker, by type and size, from the message server's address only.
+
+### Broadcasts
+
+A broadcast is one message to many customers. It goes through the same policy check and the same sender as every follow-up.
+
+1. An owner or manager writes it and chooses people by language, label, interest, stage, purchases or activity. The check counts who would get it and who is left out, and why. It sends nothing.
+2. An owner approves one exact version. An edit after that needs a new approval.
+3. The worker creates one message for each person, in groups, at the chosen pace. Each one is checked again just before it leaves: marketing consent, stop requests, quiet hours, limits, the 24-hour window and an approved template.
+4. **Pause all broadcasts** holds everything that has not left. **Stop for good** ends one broadcast.
+
+A person with two chats gets one message. Two contacts who share a phone number share its stop request.
 
 ## Live updates
 
@@ -78,12 +154,10 @@ Platform tokens for the message server stay in the worker and the server setting
 
 The owner selects an IANA business time zone. Follow-up presets use that zone and the app stores UTC instants. Manually entered ambiguous or skipped times are rejected with a staff-facing error. The PostgreSQL worker reads only due job identifiers across workspaces. It processes each under its own tenant context, locks the scheduled task and records its alert in the same transaction that acknowledges the job. Concurrent workers cannot emit a second alert for the same schedule. Rescheduling replaces the pending job and resets the alert, while cancellation removes the job. The Today drill-down lists each task with its conversation. The internal worker does not send customer messages or apply working-hours escalation rules.
 
-## Local recovery and checks
+## Local data
 
-- The embedded app applies pending SQL migrations before starting. For a local backup, stop the server and copy the `.data` directory to protected storage. Restore the backup against the same version before testing an upgrade. The fixture reset moves the data to a separate archive. Treat an archive as sensitive and remove it after the agreed local retention period. Follow [the PostgreSQL guide](POSTGRES.md) for a separate database.
-- Test failures or outage exercises belong in `docs/STATUS.md` and the evidence ledger. Health and the settlement and reply tests are currently implemented. A production repair queue, alerting, storage retention, tested restoration across PostgreSQL instances and queue replay are pending.
-- Runtime infrastructure costs depend on the database, private object store, queue, messaging runtime and storage. Variable costs are provider-priced message units, AI text units, transcription minutes, storage-months, egress and payment service charges. No rates or subscription price are assumed. An operator can use these units when assembling approved rates and budget limits.
+The embedded app applies pending migrations before it starts. `npm run demo:reset` moves the local data to a dated folder. For a backup, stop the app and copy `.data`. Backups, restore and alarms for a real server are in [OPERATIONS.md](OPERATIONS.md).
 
-## Pilot evidence
+## What has been tried
 
-The developer fixture checks service behaviour and Chromium at widths 360, 390, 768, 1280 and 1440. It does not replace screen-reader review, zoom and slow-network validation, operator recovery exercises or the five-person usability study. Record time and errors for each of the five staff tasks on phone and desktop and repeat after fixes. The [desktop evidence](evidence/demo-desktop.png) and [Arabic mobile evidence](evidence/demo-mobile-ar.png) use synthetic records only.
+[VERIFICATION.md](evidence/VERIFICATION.md) lists what ran and what did not. The automated checks cover six widths, both languages, both themes, the keyboard, 200% zoom, a slow line and a lost connection. They do not replace a person with a screen reader or the [five first-time users](USABILITY.md).

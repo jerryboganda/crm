@@ -5,6 +5,8 @@ import './styles/base.css';
 import './styles/shell.css';
 import './styles/work.css';
 import './styles/motion.css';
+import { Suspense } from 'react';
+import { Leaving } from './ui/leaving';
 import { PreferencesProvider } from './ui/preferences';
 import { ar, en } from './language';
 import { accentTokens } from '../src/accent';
@@ -37,7 +39,12 @@ export default async function Layout({ children }: Readonly<{ children: React.Re
       style={accent ? (accentTokens(accent).tokens as React.CSSProperties) : undefined}
     >
       <body>
-        <PreferencesProvider initial={chosen}>{children}</PreferencesProvider>
+        <PreferencesProvider initial={chosen}>
+          <Suspense>
+            <Leaving />
+          </Suspense>
+          {children}
+        </PreferencesProvider>
       </body>
     </html>
   );

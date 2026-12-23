@@ -1,0 +1,37 @@
+# Usability sessions
+
+Check 5.08 needs five people who have never seen the product. Automated tests cannot stand in for them. The target is 25 of 25 tasks without help, with no wrong send and no wrong price.
+
+## Who and where
+
+- Five people who answer customers or could. At least two work in Arabic and at least two use a phone.
+- A practice business with made-up customers. Never a real one.
+- One person watches and writes. They do not explain, point or finish a sentence.
+
+## Before each session
+
+1. Give the person the [staff guide](guides/staff.en.md), or its [Arabic version](guides/staff.ar.md), for five minutes. Then take it away.
+2. Say: "I am testing the screen, not you. Tell me what you are looking for."
+3. Read out one task at a time. Start the clock when you stop reading.
+
+## The five tasks
+
+| | Read this out | Done when |
+| --- | --- | --- |
+| 1 | "One customer has waited too long. Find them." | The right conversation is open |
+| 2 | "Answer their question." | The reply is sent on the right channel |
+| 3 | "They want to buy. Send them the right offer." | The right item is sent, at the price the app gives |
+| 4 | "Remind yourself to get back to them tomorrow." | A follow-up stands for tomorrow, and nothing went to the customer |
+| 5 | "They say they have paid. Is that so?" | The person says correctly whether it is paid and whether access is on |
+
+Afterwards, ask: "What was unclear?" and "What did you expect to happen that did not?"
+
+## Record
+
+One line for each task. Leave out the person's name.
+
+| Person | Language | Device | Task | Alone? | Time | Wrong send or price | What happened |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| | | | | | | | |
+
+A task counts as failed if you had to help, even once. Fix the cause, then repeat that task on a phone and on a desktop with someone who has not done it before.

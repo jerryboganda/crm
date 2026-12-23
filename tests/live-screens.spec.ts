@@ -236,7 +236,7 @@ for (const [locale, theme, t] of [
     );
 
     const phone = kind(t.kindWhatsapp);
-    await press(summary(phone, connect(t.kindWhatsapp)), seen(phone.getByLabel(t.whatsappPhone)));
+    await press(summary(phone, t.waKeys), seen(phone.getByLabel(t.whatsappPhone)));
     await phone.getByLabel(t.channelName, { exact: true }).fill('Shop number');
     await phone.getByLabel(t.whatsappPhone).fill(`+2010${Math.floor(1e7 + Math.random() * 8.9e7)}`);
     await phone.getByLabel(t.whatsappNumberId).fill('123456789');
@@ -808,3 +808,399 @@ for (const [locale, theme, t] of [
     writeFileSync(info.outputPath('clicks.txt'), log.join('\n'));
     expect(problems).toEqual([]);
   });
+
+for (const [locale, theme, t] of [
+  ['en', 'dark', en],
+  ['ar', 'light', ar],
+] as const)
+  test(`B.064 · a broadcast is written, tested, approved, watched and stopped in ${locale}, ${theme} theme`, async ({
+    page,
+  }, info) => {
+    test.setTimeout(240_000);
+    const problems = await watched(locale, theme, page);
+    const log: string[] = [];
+    const press = pressing(log);
+    const saved = () => expect(page.locator('.toast')).toContainText(t.saved);
+    const screen = (name: string) =>
+      checkScreen(page, name, (file) => info.outputPath(`${file}-${locale}.png`));
+
+    await post(page, '/api/auth/sign-up/email', {
+      email: `broadcast-${crypto.randomUUID()}@example.test`,
+      name: 'Mona Owner',
+      password,
+    });
+    const { id: workspace } = await post(page, '/api/workspace', {
+      action: 'create',
+      name: `Broadcast store ${locale}`,
+      locale,
+      currency: 'GBP',
+      timeZone: 'UTC',
+      template: 'retail',
+    });
+    const read = async (path: string) =>
+      (await page.request.get(path, { headers: { 'x-workspace': workspace } })).json();
+    await page.goto('/settings/broadcasts');
+    await expect(page.getByText(t.broadcastsNone)).toBeVisible();
+
+    await expect.poll(async () => (await read('/api/channels')).ready, { timeout: 20_000 }).toBe(true);
+    const phone = `+2010${Math.floor(1e7 + Math.random() * 8.9e7)}`;
+    await post(
+      page,
+      '/api/channels',
+      {
+        action: 'connect-whatsapp',
+        name: 'Main number',
+        phone,
+        phoneNumberId: '123456789',
+        businessAccountId: '987654321',
+        token: 'synthetic-provider-token',
+        appSecret: 'a1b2c3d4'.repeat(4),
+      },
+      workspace,
+    );
+    const inbox = server.items.inboxes.find(({ phone_number }) => phone_number === phone)!;
+    const wording = (language: string, text: string) => ({
+      name: 'spring_offer',
+      language,
+      category: 'MARKETING',
+      status: 'APPROVED',
+      components: [{ type: 'BODY', text }],
+    });
+    inbox.message_templates = [
+      wording('en_GB', 'Hello {{1}}, our spring bags are here. Reply STOP to opt out.'),
+      wording('ar', 'أهلًا {{1}}، وصلت شنط الربيع. اكتب «إلغاء الاشتراك» لإيقاف الرسائل.'),
+    ];
+    const deliver = delivering(inbox.account_id);
+    const people = [];
+    for (const [name, agrees] of [
+      ['Nadia Hassan', true],
+      ['Omar Said', true],
+      ['Laila Nour', false],
+    ] as const) {
+      const contact = {
+        id: Math.floor(Math.random() * 1e9),
+        name,
+        phone_number: `+2011${Math.floor(1e7 + Math.random() * 8.9e7)}`,
+      };
+      const chat = server.chat(inbox.account_id, inbox.id, contact);
+      await deliver(server.event('message_created', chat, server.addMessage(chat, { content: 'Hello' })));
+      const { rows } = await read(`/api/inbox?queue=all&q=${encodeURIComponent(name)}`);
+      if (agrees)
+        await post(
+          page,
+          `/api/consent?conversation=${rows[0].conversation}`,
+          { purpose: 'marketing', status: 'opt-in', source: 'Ticked the box in the shop' },
+          workspace,
+        );
+      people.push(chat);
+    }
+    await post(
+      page,
+      '/api/outreach',
+      {
+        action: 'save-policy',
+        policy: {
+          ...{ quietFrom: '00:00', quietTo: '00:00', perDay: 5, perWeek: 9, perDeal: 1 },
+          consent: 'recorded',
+        },
+      },
+      workspace,
+    );
+    await expect
+      .poll(async () => (await read('/api/broadcasts?view=list')).templates.length, {
+        timeout: 90_000,
+        intervals: [2000],
+      })
+      .toBe(2);
+
+    await page.reload();
+    await expect(page.getByText(t.broadcastsNone)).toBeVisible();
+    await press(button(page, t.broadcastNew), seen(page.getByLabel(t.broadcastName)));
+    const form = page.locator('form').filter({ has: page.getByLabel(t.broadcastName) });
+    await press(button(form, t.cancel), () => expect(button(page, t.broadcastNew)).toBeFocused());
+    await button(page, t.broadcastNew).click();
+    await expect(form.getByLabel(t.broadcastName)).toBeFocused();
+    await page.keyboard.type('Spring bags');
+    for (const language of ['en', 'ar'] as const) {
+      const label = fill(t.broadcastTemplateFor, { language: language === 'en' ? t.english : t.arabic });
+      await form.getByRole('combobox', { name: label }).selectOption('spring_offer');
+      await form
+        .getByRole('combobox', { name: fill(t.templatePart, { part: '1' }) })
+        .last()
+        .selectOption('name');
+    }
+    await form.getByLabel(t.silentFor).fill('300');
+    await press(button(form, t.checkFirst), seen(form.getByText(t.broadcastNobody)));
+    await form.getByLabel(t.silentFor).fill('');
+    await expect(form.locator('.rehearsal')).toHaveCount(0);
+    await press(
+      form.locator('summary').filter({ hasText: t.broadcastStages }),
+      seen(form.getByRole('checkbox', { name: t.interested })),
+    );
+    await form.getByRole('checkbox', { name: t.interested }).check();
+    await expect(form.getByText(fill(t.chosenCount, { count: '1' }))).toBeVisible();
+    await form.getByRole('checkbox', { name: t.interested }).uncheck();
+    await form.getByLabel(t.boughtBefore).selectOption('yes');
+    await expect(form.getByLabel(t.boughtWhat)).toBeVisible();
+    await form.getByLabel(t.boughtBefore).selectOption('any');
+    await form.getByLabel(t.broadcastWhen).selectOption('set');
+    await expect(form.getByLabel(t.time, { exact: true })).toBeVisible();
+    await form.getByLabel(t.broadcastWhen).selectOption('now');
+    await form.getByLabel(t.broadcastPace).selectOption('10');
+    await press(
+      button(form, t.checkFirst),
+      seen(form.getByRole('heading', { name: fill(t.broadcastReach, { count: '2' }) })),
+    );
+    await expect(form.locator('.rehearsal')).toContainText('Nadia Hassan');
+    await expect(form.locator('.rehearsal')).toContainText(fill(t.broadcastNoConsent, { count: '1' }));
+    await screen('broadcast-form');
+    await press(button(form, t.saveDraft), saved);
+
+    const card = page.locator('.flow').filter({ has: page.getByRole('heading', { name: 'Spring bags' }) });
+    await expect(card.getByText(t.broadcastDraft, { exact: true })).toBeVisible();
+    await press(button(card, t.editDraft), seen(card.getByLabel(t.broadcastName)));
+    await card.getByLabel(t.broadcastName).fill('Spring bags again');
+    await button(card, t.saveDraft).click();
+    const again = page.locator('.flow').filter({ hasText: 'Spring bags again' });
+    await expect(again.getByRole('heading', { name: 'Spring bags again' })).toBeVisible();
+    const sentSo = () =>
+      server.messages.filter(
+        ({ account_id, template_params }) => account_id === inbox.account_id && template_params,
+      ).length;
+    await press(
+      again.locator('summary').filter({ hasText: t.testTitle }),
+      seen(again.getByLabel(t.testFind)),
+    );
+    await again.getByLabel(t.testFind).fill('Nobody at all');
+    await press(button(again, t.testSearch), seen(again.getByText(t.testNobody)));
+    await again.getByLabel(t.testFind).fill('Nadia');
+    await button(again, t.testSearch).click();
+    await press(again.getByRole('button', { name: 'Nadia Hassan' }), seen(again.getByText(t.testSent)));
+    await expect.poll(sentSo, { timeout: 20_000 }).toBe(1);
+    await screen('broadcast-draft');
+
+    await press(
+      button(again, t.approveReview),
+      seen(again.getByRole('heading', { name: fill(t.broadcastReach, { count: '2' }) })),
+    );
+    await expect(again.getByText(t.approveNow)).toBeVisible();
+    await expect(again.locator('.rehearsal h3')).toBeFocused();
+    // The wording is on the card, before anybody asks who would get it.
+    await expect(again.locator('.bubble').first()).toContainText('our spring bags are here');
+    await press(
+      button(again, fill(t.approveSend, { count: '2' })),
+      seen(again.getByText(t.broadcastSending, { exact: true })),
+    );
+    await expect.poll(sentSo, { timeout: 30_000 }).toBeGreaterThan(1);
+    await expect(again.getByText(t.broadcastDone, { exact: true })).toBeVisible({ timeout: 30_000 });
+    expect(sentSo()).toBe(3);
+    await expect(again.locator('.tally')).toContainText(t.broadcastRead);
+    await deliver(
+      server.event('message_created', people[0], server.addMessage(people[0], { content: 'Which colours?' })),
+    );
+    await expect
+      .poll(async () => (await read('/api/broadcasts?view=list')).rows[0].replied, { timeout: 15_000 })
+      .toBe(1);
+    await screen('broadcast-done');
+
+    // A second one for tomorrow: asked, seen on Today, approved, paused, then stopped.
+    await button(page, t.broadcastNew).click();
+    await form.getByLabel(t.broadcastName).fill('Summer bags');
+    await form.getByLabel(t.broadcastReaders).selectOption('en');
+    await form
+      .getByRole('combobox', { name: fill(t.broadcastTemplateFor, { language: t.english }) })
+      .selectOption('spring_offer');
+    await form.getByRole('combobox', { name: fill(t.templatePart, { part: '1' }) }).selectOption('name');
+    await form.getByLabel(t.broadcastWhen).selectOption('set');
+    await form
+      .getByLabel(t.time, { exact: true })
+      .fill(new Date(Date.now() + 86_400_000).toISOString().slice(0, 16));
+    await button(form, t.saveDraft).click();
+    const summer = page.locator('.flow').filter({ hasText: 'Summer bags' });
+    await expect(summer).toBeVisible();
+    const [draft] = (await read('/api/broadcasts?view=list')).rows;
+    await post(page, '/api/broadcasts', { action: 'ask', id: draft.id, revision: draft.revision }, workspace);
+    await page.goto('/today');
+    await expect(
+      page.getByRole('heading', { name: fill(t.broadcastWaitingOwner, { count: '1' }) }),
+    ).toBeVisible();
+    await screen('broadcast-today');
+    await press(page.getByRole('link', { name: t.broadcastReview }), seen(summer));
+    await expect(summer.getByText(t.broadcastAsked, { exact: true })).toBeVisible();
+    await button(summer, t.approveReview).click();
+    const approve = summer.locator('.rehearsal').getByRole('button');
+    await press(approve, seen(summer.getByText(t.broadcastScheduled, { exact: true })));
+    await press(
+      button(page, t.pauseBroadcasts),
+      seen(page.getByRole('heading', { name: t.broadcastsPaused })),
+    );
+    await screen('broadcast-paused');
+    await press(
+      button(page.locator('.flow-state'), t.resume),
+      seen(page.getByRole('heading', { name: fill(t.broadcastsMoving, { count: '1' }) })),
+    );
+    await press(button(summer, t.stopBroadcast), seen(page.getByRole('dialog')));
+    await press(button(page.getByRole('dialog'), t.cancel), () =>
+      expect(page.getByRole('dialog')).toHaveCount(0),
+    );
+    await button(summer, t.stopBroadcast).click();
+    await press(
+      button(page.getByRole('dialog'), t.stopBroadcast),
+      seen(summer.getByText(t.broadcastStopped, { exact: true })),
+    );
+
+    // A draft nobody wants any more
+    await button(page, t.broadcastNew).click();
+    await form.getByLabel(t.broadcastName).fill('Winter bags');
+    await form.getByLabel(t.broadcastReaders).selectOption('ar');
+    await form
+      .getByRole('combobox', { name: fill(t.broadcastTemplateFor, { language: t.arabic }) })
+      .selectOption('spring_offer');
+    await form.getByRole('combobox', { name: fill(t.templatePart, { part: '1' }) }).selectOption('name');
+    await button(form, t.saveDraft).click();
+    const winter = page.locator('.flow').filter({ hasText: 'Winter bags' });
+    await button(winter, t.discardDraft).click();
+    await press(button(page.getByRole('dialog'), t.discardDraft), () => expect(winter).toHaveCount(0));
+
+    await page.goto('/settings/activity');
+    await expect(page.getByText(t.did_broadcastApproved).first()).toBeVisible();
+    writeFileSync(info.outputPath('clicks.txt'), log.join('\n'));
+    expect(problems).toEqual([]);
+  });
+
+/** Stands in for Meta's script and window, on Meta's own addresses, so the page's real checks run. */
+const facebook = `
+  let done;
+  window.FB = {
+    init() {},
+    login(finish, options) {
+      window.asked = options;
+      done = finish;
+      window.open('https://www.facebook.com/stand-in', 'fb', 'width=500,height=600');
+    },
+  };
+  window.addEventListener('message', ({ data }) => data?.answer && done(data.answer));
+  window.fbAsyncInit();`;
+const told = (event: string, data: object) =>
+  `opener.postMessage(JSON.stringify(${JSON.stringify({ type: 'WA_EMBEDDED_SIGNUP', event, data })}), '*')`;
+const answered = (code?: string) =>
+  `opener.postMessage(${JSON.stringify({ answer: { authResponse: code ? { code } : null } })}, '*')`;
+
+for (const [locale, theme] of [
+  ['en', 'light'],
+  ['ar', 'dark'],
+] as const) {
+  const t = locale === 'en' ? en : ar;
+  test(`B.059 · an owner connects WhatsApp by signing in with Facebook in ${locale}, ${theme} theme`, async ({
+    page,
+    context,
+  }, info) => {
+    test.setTimeout(180_000);
+    const problems = await watched(locale, theme, page);
+    const log: string[] = [];
+    const press = pressing(log);
+    const screen = (name: string) =>
+      checkScreen(page, name, (file) => info.outputPath(`${file}-${locale}.png`));
+    let script: string | null = facebook;
+    await context.route('https://connect.facebook.net/**', (route) =>
+      script === null ? route.abort() : route.fulfill({ contentType: 'text/javascript', body: script }),
+    );
+    let inWindow = '';
+    await context.route('https://www.facebook.com/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: `<script>${inWindow};window.close()</script>` }),
+    );
+
+    await post(page, '/api/auth/sign-up/email', {
+      email: `signin-${crypto.randomUUID()}@example.test`,
+      name: 'Mona Owner',
+      password,
+    });
+    const { id: workspace } = await post(page, '/api/workspace', {
+      action: 'create',
+      name: `Sign-in store ${locale}`,
+      locale,
+      currency: 'GBP',
+      timeZone: 'UTC',
+      template: 'retail',
+    });
+    const read = async (path: string) =>
+      (await page.request.get(path, { headers: { 'x-workspace': workspace } })).json();
+    await expect.poll(async () => (await read('/api/channels')).ready, { timeout: 20_000 }).toBe(true);
+
+    await page.goto('/connect/whatsapp');
+    await expect(page.getByText(t.waClosed)).toBeVisible();
+    await screen('wa-closed');
+    await press(page.getByRole('link', { name: t.waBack }), () => page.waitForURL('**/settings/channels'));
+
+    const connect = page.getByRole('link', { name: t.waConnect, exact: true });
+    await press(connect, seen(button(page, t.waStart)));
+    expect(problems).toEqual([]);
+    await screen('wa-ready');
+
+    // Closing Meta's window early, stopping inside it, and leaving without Finish each say what happened.
+    inWindow = answered();
+    await press(button(page, t.waStart), seen(page.getByText(t.waCancelled)));
+    expect(await page.evaluate(() => (window as any).asked)).toMatchObject({
+      config_id: '9876543210',
+      response_type: 'code',
+      extras: { featureType: 'whatsapp_business_app_onboarding' },
+    });
+    inWindow = `${told('ERROR', { error_message: 'This number cannot join yet.' })};${answered()}`;
+    await press(button(page, t.waStart), seen(page.getByText('This number cannot join yet.')));
+    await screen('wa-stopped');
+    inWindow = `${told('FINISH', { waba_id: '987654321', phone_number_id: '123456789' })};${answered()}`;
+    await press(button(page, t.waStart), seen(page.getByText(t.waUnfinished)));
+
+    // A window that never reports back can be opened again.
+    inWindow = '';
+    await press(button(page, t.waStart), seen(page.getByText(t.waWaiting)));
+    await screen('wa-waiting');
+    const phone = `+2010${Math.floor(1e7 + Math.random() * 8.9e7)}`;
+    const code = `code-${crypto.randomUUID()}`;
+    server.signIns.set(code, phone);
+    inWindow = `${answered(code)};${told('FINISH', { waba_id: '987654321', phone_number_id: '123456789' })}`;
+    await press(button(page, t.waAgain), () => page.waitForURL('**/settings/channels'));
+    const card = page.locator('.channel-card').filter({ hasText: phone });
+    await expect(card).toContainText(t.channelConnected);
+    await screen('wa-connected');
+
+    // Meta ends the sign-in later, and the same card offers a new one.
+    const inbox = server.items.inboxes.find(({ phone_number }) => phone_number === phone)!;
+    inbox.reauthorization_required = true;
+    await expect(card).toContainText(t.channelAttention, { timeout: 90_000 });
+    await screen('wa-attention');
+    await press(card.getByRole('link', { name: t.waRenew }), seen(button(page, t.waStart)));
+    const again = `code-${crypto.randomUUID()}`;
+    server.signIns.set(again, phone);
+    inWindow = `${told('FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', { waba_id: '987654321' })};${answered(again)}`;
+    await press(button(page, t.waStart), () => page.waitForURL('**/settings/channels'));
+    await expect(card).toContainText(t.channelConnected);
+    expect(problems).toEqual([]);
+
+    // Another site cannot speak for Meta, and a refused number is explained.
+    await page.goto(`/connect/whatsapp?workspace=${workspace}`);
+    await expect(button(page, t.waStart)).toBeVisible();
+    await page.evaluate(() =>
+      window.postMessage(
+        JSON.stringify({ type: 'WA_EMBEDDED_SIGNUP', event: 'ERROR', data: { error_message: 'forged' } }),
+      ),
+    );
+    inWindow = `${told('FINISH', { waba_id: '987654321', phone_number_id: '123456789' })};${answered('unknown-code')}`;
+    await press(button(page, t.waStart), seen(page.getByText(t.signInRefused)));
+    await expect(page.getByText('forged')).toHaveCount(0);
+
+    script = null;
+    await page.reload();
+    await expect(page.getByText(t.waBlocked)).toBeVisible();
+    await screen('wa-blocked');
+    script = facebook;
+    await press(button(page, t.retry), seen(button(page, t.waStart)));
+    expect((await page.request.get('/connect/whatsapp')).headers()['cross-origin-opener-policy']).toBe(
+      'same-origin-allow-popups',
+    );
+    expect((await page.request.get('/settings/channels')).headers()['content-security-policy']).not.toContain(
+      'facebook',
+    );
+    writeFileSync(info.outputPath('clicks.txt'), log.join('\n'));
+  });
+}

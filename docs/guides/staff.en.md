@@ -1,0 +1,50 @@
+# Guide for sales staff
+
+[العربية](staff.ar.md) · Five minutes to read. Words in **bold** are written on the screen.
+
+## Find who is waiting
+
+1. Open **Today**. The customer who has waited longest is under **Next to answer**.
+2. Press **Open conversation**. Everyone else waiting is under **Also waiting**.
+3. To look for someone, open **Inbox** and search by name, phone or verified email.
+
+A conversation in the **Shared queue** belongs to nobody yet. Press **Take this conversation** before you answer, so two people do not write at once.
+
+## Reply
+
+1. Read the latest messages, then write under **Write a reply**.
+2. Check the button. It names where the reply goes, for example **Send on {channel}**.
+3. If the button is off, the reason is written beside it. On WhatsApp, a normal reply is possible for 24 hours after the customer's last message.
+
+If the customer writes while you type, press **I reviewed the latest messages** and send again. Your draft is kept.
+
+A failed message stays in the conversation with its reason. **Send again** warns you when the first one may have arrived.
+
+## Leave a note for a colleague
+
+Choose **Private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over** and say what they should know.
+
+## Send an offer
+
+1. Open **Customer and offers**, then **Prepare an offer**.
+2. Choose the item. You cannot type a price. It comes from the catalogue or from your website.
+3. Press **Check offer**, then **Use offer in reply**, and send.
+
+Prices end at the time shown. After that, the app checks the offer again before it can go out.
+
+## Remember to follow up
+
+1. In the same place, open **Staff reminder** and choose **Later today**, **Tomorrow morning** or **Choose a time**.
+2. Write what should happen next and press **Schedule follow-up**.
+
+This reminds you. It sends the customer nothing. To write a message that goes out later, use **Messages for later**. It stops by itself when the customer replies or pays.
+
+## Check a payment
+
+The order shows where it is: **Waiting for payment until {time}**, **Paid {time}**, then **Access on since {time}** or **Delivered {time}**. Paid does not mean active. If access is late, the order says so.
+
+For cash or a bank transfer, press **Record a payment** and enter its reference. A second person has to confirm it before it counts as a sale.
+
+## When you leave your desk
+
+Change **Availability**. New conversations then go to others. Yours stay with you until you hand them over.

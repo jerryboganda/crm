@@ -12,6 +12,8 @@ import {
   fieldsFor,
   fieldsIn,
   type Language,
+  type OutreachKind,
+  outreachKinds,
   usual,
   type WorkflowKind,
   workflowKinds,
@@ -191,7 +193,7 @@ async function save(tx: Transaction, workspace: string, actor: string, action: S
     case 'pause': {
       const [type, name] = [action.target.split(':')[0], action.target.slice(action.target.indexOf(':') + 1)];
       if (type === 'channel') await requireChannels(tx, [name]);
-      if (type === 'workflow' && name !== 'manual' && !workflowKinds.includes(name as WorkflowKind))
+      if (type === 'workflow' && !outreachKinds.includes(name as OutreachKind))
         throw new ClientError(404, 'missing');
       if (action.on)
         await tx.query(
@@ -299,13 +301,13 @@ export const historyFilters = z
   .object({
     view: z.literal('history'),
     when: z.enum(['planned', 'done']).default('done'),
-    workflow: z.enum([...workflowKinds, 'manual']).optional(),
+    workflow: z.enum(outreachKinds).optional(),
     cursor: cursor.optional(),
   })
   .strict();
 export type OutreachRow = {
   id: string;
-  workflow: WorkflowKind | 'manual';
+  workflow: OutreachKind;
   conversation: string;
   name: string;
   channel: string;

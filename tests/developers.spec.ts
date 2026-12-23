@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test';
 import { act, shop, type Shop } from './commerce';
 import { person, takesTurns, type User } from './people';
 import { readClient, writeItem } from '../src/client-api';
+import { describeApi, records } from '../src/client-api-doc';
 import { scoped } from '../src/db';
 import { developerAction, developers } from '../src/developers';
 import { runJobs } from '../src/jobs';
@@ -297,4 +298,47 @@ test('S2.05 · an update never goes to an address inside our own network', async
     failure: 'unreachable',
   });
   await act(owner, mine.id, { action: 'opportunity', conversation: mine.conversation, name: 'Still works' });
+});
+
+test('B.028 · the published description of the client API matches what it really answers', async () => {
+  const owner = await person('Description owner');
+  const mine = await shop(owner, 'Description shop', 'retail');
+  const deal = await mine.deal('Tea order');
+  const quote = await mine.offer(deal, { product: await firstItem(mine) });
+  await mine.event({
+    event: 'payment',
+    ref: quote.ref,
+    orderId: 'D-1',
+    ...(await mine.query<{ amount: number; currency: string }>('select amount,currency from quotes'))[0],
+  });
+  await mine.query("update contacts set country='EG',labels='{Regular}'");
+  const key = (
+    await change(owner, mine.id, {
+      action: 'new-key',
+      name: 'Everything',
+      scopes: ['contacts:read', 'conversations:read', 'opportunities:read', 'orders:read', 'catalogue:read'],
+      days: 30,
+    })
+  ).secret!;
+
+  const described = JSON.parse(JSON.stringify(describeApi('https://crm.example.test')));
+  expect(described.servers).toEqual([{ url: 'https://crm.example.test/api/v1' }]);
+  const listed = Object.keys(described.paths).filter((path) => !path.includes('{'));
+  expect(listed).toHaveLength(Object.keys(records).length);
+  for (const path of listed) {
+    const { items } =
+      described.paths[path].get.responses[200].content['application/json'].schema.properties.data;
+    const name = items.$ref.split('/').at(-1) as keyof typeof records;
+    const { data } = JSON.parse(JSON.stringify(await ask(key, path.slice(1))));
+    expect(data.length, path).toBeGreaterThan(0);
+    // Strict, so a field the description leaves out fails as well as one it invents.
+    for (const row of data) records[name].parse(row);
+  }
+
+  const inside = JSON.stringify(described);
+  for (const [, name] of inside.matchAll(/"#\/components\/schemas\/(\w+)"/g))
+    expect(described.components.schemas, name).toHaveProperty(name);
+  const body = described.paths['/catalogue/{sku}'].put.requestBody.content['application/json'].schema;
+  expect(body.required).toEqual(['name', 'amount', 'currency']);
+  expect(inside).not.toContain(mine.id);
 });

@@ -63,6 +63,10 @@ export async function settleRestored(
     `update outreach set state='stopped',reason='restored',settled_at=now()
      where state='scheduled' and due_at<=now() returning 1`,
   );
+  await count(
+    `update broadcasts set stopped_at=now() where approved_at is not null and planned_at is null and stopped_at is null
+       and greatest(due_at,approved_at)<=now() returning 1`,
+  );
   const held = await count(
     `insert into service_pauses (workspace_id,target,reason,paused_by)
      select id,'followups',case locale when 'ar' then 'نراجع السجلات بعد استعادتها من نسخة احتياطية.'

@@ -61,6 +61,21 @@ A number can keep using the WhatsApp Business app beside the Cloud API. Meta doc
 
 `CRM_META_APP_SECRET` checks the signature on import deliveries. When the message server holds an app secret for one number, that secret is used first. Whether Meta sends history to a callback set on one number has not been confirmed on a live account.
 
+### Signing in with Facebook
+
+An owner presses **Connect a number with Facebook** under **Settings → Channels**. Meta's window lets them pick or add a number, and the message server trades the answer for that client's own key. The same step renews a number whose sign-in has ended. This is Meta's Embedded Signup, version 4, with numbers from the WhatsApp Business app allowed.
+
+To turn it on:
+
+1. Complete Meta's business verification, Tech Provider access verification and app review for the WhatsApp permissions in the table above.
+2. In the Meta app, add Facebook Login for Business. Under its settings turn on the JavaScript SDK sign-in, and list the app's public address under both **Allowed domains** and **Valid OAuth redirect URIs**.
+3. Create a login configuration of the type WhatsApp Embedded Signup and copy its ID.
+4. Set `CRM_META_APP_ID`, `CRM_META_CONFIG_ID` and `CRM_META_APP_SECRET` for the app, and the same values as `WHATSAPP_APP_ID`, `WHATSAPP_CONFIGURATION_ID` and `WHATSAPP_APP_SECRET` for the message server. Both need a restart.
+
+Meta's script runs on `/connect/whatsapp` alone. That page shows no customer data, has its own security headers, and is left by a full page load. A client who uses their own web address opens this one page on the shared address, because Meta accepts only listed addresses.
+
+It was tested with stand-ins for Meta's window and the message server. No real number has joined this way yet.
+
 ### Approved WhatsApp templates
 
 WhatsApp accepts free text only within 24 hours of the customer's last message. After that it needs a template the business has had approved.

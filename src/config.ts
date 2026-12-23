@@ -49,11 +49,20 @@ export function chatwootPublic(env: Env = process.env) {
     throw new Error('CRM_CHATWOOT_PUBLIC_URL must be an https origin');
   return url;
 }
+export const graphVersion = 'v24.0';
 /** Meta's API. Development may point it at a stand-in on this computer. */
 export function metaGraph(env: Env = process.env) {
   const own = env.CRM_META_GRAPH_URL;
   if (own && env.NODE_ENV !== 'production' && new URL(own).hostname === '127.0.0.1') return own;
-  return 'https://graph.facebook.com/v24.0';
+  return `https://graph.facebook.com/${graphVersion}`;
+}
+/** Lets a client connect a number by signing in with Meta. The message server holds the same app and secret. */
+export function metaSignIn(env: Env = process.env) {
+  const { CRM_META_APP_ID: app, CRM_META_CONFIG_ID: config, CRM_META_APP_SECRET: secret } = env;
+  if (!app && !config) return null;
+  if (!app || !config || !secret || !/^\d{5,30}$/.test(app) || !/^\d{5,30}$/.test(config))
+    throw new Error('Set CRM_META_APP_ID, CRM_META_CONFIG_ID and CRM_META_APP_SECRET together');
+  return { app, config };
 }
 /** What businesses pay for this service. A test key outside production, so that no trial run can charge a card. */
 export function stripeSettings(env: Env = process.env) {
@@ -155,6 +164,11 @@ export function productionProblems(env: Env) {
     stripeSettings(env);
   } catch {
     problems.push('CRM_STRIPE_SECRET_KEY and CRM_STRIPE_WEBHOOK_SECRET');
+  }
+  try {
+    metaSignIn(env);
+  } catch {
+    problems.push('CRM_META_APP_ID, CRM_META_CONFIG_ID and CRM_META_APP_SECRET');
   }
   try {
     clientHosts(env);

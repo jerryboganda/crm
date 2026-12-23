@@ -7,7 +7,7 @@ import { canSend, replyWindowHours, windowed } from './outbox.ts';
 import { type Account, accountsOf } from './accounts.ts';
 import type { SaleKind } from './orders.ts';
 import { cursor, encodeCursor, searchPatterns } from './inbox.ts';
-import type { WorkflowKind } from './outreach-text.ts';
+import type { OutreachKind } from './outreach-text.ts';
 import { readyTemplates } from './templates.ts';
 import { settingsOf } from './ai/gateway.ts';
 import type { Category } from './ai/judge.ts';
@@ -223,7 +223,7 @@ const helpIn = async (tx: Transaction) => {
 
 export type PlannedMessage = {
   id: string;
-  workflow: WorkflowKind | 'manual';
+  workflow: OutreachKind;
   text: string | null;
   due_at: string;
   state: 'scheduled' | 'sent' | 'stopped' | 'task';

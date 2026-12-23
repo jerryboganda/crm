@@ -57,10 +57,10 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **S2.08 Export and closure** · implemented / fixture
   - [ ] [S2.08/01](BRIEF.md#L186) Export a single workspace, revoke integrations, cancel jobs and execute the agreed retention process.
   - [ ] [S2.08/02](BRIEF.md#L186) Verify closure leaves the other business intact.
-- [ ] **S2.09 Safe operation** · partial / fixture
+- [ ] **S2.09 Safe operation** · implemented / fixture
   - [ ] [S2.09/01](BRIEF.md#L190) Test a one-workspace restore, migration rollback, expired credentials, failed reminders and a provider outage.
   - [ ] [S2.09/02](BRIEF.md#L190) Alert the correct operator and owner.
-- [ ] **S2.10 Release to paying businesses** · open / pending
+- [ ] **S2.10 Release to paying businesses** · partial / pending
   - [ ] [S2.10/01](BRIEF.md#L194) Show licence evidence, privacy and processing terms, actual provider approvals, cost report, support route, monitoring and both pilot sign-offs.
 - [ ] **0.01 Open-source baseline** · implemented / sandbox
   - [ ] [0.01/01](BRIEF.md#L201) Start a pinned Community build without Enterprise code.
@@ -116,7 +116,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [1.07/03](BRIEF.md#L268) Check restricted results.
 - [ ] **1.08 Fast replies and hours** · implemented / fixture
   - [ ] [1.08/01](BRIEF.md#L272) Insert an approved Arabic or English saved reply, attach a file, and trigger an out-of-hours acknowledgement without counting it as human.
-- [ ] **1.09 Permissions and audit** · partial / fixture
+- [ ] **1.09 Permissions and audit** · implemented / fixture
   - [ ] [1.09/01](BRIEF.md#L276) Exercise each role against UI, API and files.
   - [ ] [1.09/02](BRIEF.md#L276) Block unauthorised reads and exports.
   - [ ] [1.09/03](BRIEF.md#L276) Log sensitive reads, changes, senders and denied actions.
@@ -247,13 +247,13 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **5.08 Usability test** · open / pending
   - [ ] [5.08/01](BRIEF.md#L444) Five first-time users each complete the five tasks on page 2 without coaching.
   - [ ] [5.08/02](BRIEF.md#L444) Repeat failed tasks on phone and desktop after fixes.
-- [ ] **5.09 Operational readiness** · partial / fixture
+- [ ] **5.09 Operational readiness** · implemented / fixture
   - [ ] [5.09/01](BRIEF.md#L448) Test a dropped webhook, provider outage, backlog alert, restore and rollback.
   - [ ] [5.09/02](BRIEF.md#L448) Verify no lost messages, duplicate sales or duplicate reminders.
-- [ ] **5.10 Final acceptance** · open / pending
+- [ ] **5.10 Final acceptance** · partial / pending
   - [ ] [5.10/01](BRIEF.md#L452) Obtain evidence for every row, owner sign-off, training, cost limits, credentials handover and a release checklist.
   - [ ] [5.10/02](BRIEF.md#L452) Open blockers stay visible.
-- [ ] **B.001 Brief, line 1** · open / pending
+- [ ] **B.001 Brief, line 1** · partial / sandbox
   - [ ] [B.001/01](BRIEF.md#L1) You are the lead engineer responsible for implementing, testing and documenting this product in the current authorised workspace.
   - [ ] [B.001/02](BRIEF.md#L1) Start building now.
   - [ ] [B.001/03](BRIEF.md#L1) This message is the complete project brief.
@@ -263,7 +263,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.001/07](BRIEF.md#L1) A nontechnical employee should be able to answer, quote, send checkout, schedule follow-up and confirm payment without leaving the conversation.
   - [ ] [B.001/08](BRIEF.md#L1) Managers need evidence of response quality, sales, customer satisfaction and marketing return.
   - [ ] [B.001/09](BRIEF.md#L1) The SaaS operator needs to onboard, bill, monitor and support independent businesses without reading their private messages by default.
-- [ ] **B.004 Brief, line 4** · open / pending
+- [ ] **B.004 Brief, line 4** · implemented / fixture
   - [ ] [B.004/01](BRIEF.md#L4) OET with Dr.
   - [ ] [B.004/02](BRIEF.md#L4) Hesham is the first tenant.
   - [ ] [B.004/03](BRIEF.md#L4) A retail shop is the second reference tenant.
@@ -271,7 +271,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.004/05](BRIEF.md#L4) Never hard-code education-specific assumptions, company names, currencies, payment gateways, price lists, country, language or workflows in the shared core.
   - [ ] [B.004/06](BRIEF.md#L4) Keep examples and sample prices explicitly synthetic.
   - [ ] [B.004/07](BRIEF.md#L4) Support a third blank workspace without any sample data.
-- [ ] **B.006 Brief, line 6** · open / pending
+- [ ] **B.006 Brief, line 6** · implemented / fixture
   - [ ] [B.006/01](BRIEF.md#L6) In order of precedence, preserve tenant isolation and truthful payment and message state, deliver every specified business outcome, make frequent actions effortless, then minimise maintenance and engineering time.
   - [ ] [B.006/02](BRIEF.md#L6) Reuse verified open-source components wherever they save work.
   - [ ] [B.006/03](BRIEF.md#L6) When a needed behaviour is missing or behind a commercial feature, implement the behaviour independently from this specification.
@@ -281,7 +281,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.006/07](BRIEF.md#L6) Do not repurpose an unrelated production project.
   - [ ] [B.006/08](BRIEF.md#L6) Use the selected product repository or a new isolated directory if the workspace is empty.
   - [ ] [B.006/09](BRIEF.md#L6) Use a local branch if appropriate.
-- [ ] **B.009 Brief, line 9** · open / pending
+- [ ] **B.009 Brief, line 9** · implemented / fixture
   - [ ] [B.009/01](BRIEF.md#L9) Save the brief and extract the 80 acceptance IDs below into a machine-readable requirements manifest and generated human checklist.
   - [ ] [B.009/02](BRIEF.md#L9) Add linked subcases for every clause, channel, role, language, failure path and cross-cutting requirement in this prompt.
   - [ ] [B.009/03](BRIEF.md#L9) Preserve the original text and stable IDs.
@@ -289,24 +289,24 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.009/05](BRIEF.md#L9) Record affected components, dependencies, owner, status, test identifiers, build, evidence, reviewer and blockers.
   - [ ] [B.009/06](BRIEF.md#L9) Add a CI test for missing, duplicate, empty or silently waived IDs.
   - [ ] [B.009/07](BRIEF.md#L9) Keep open product work visible without making the first development build impossible.
-- [ ] **B.011 Brief, line 11** · open / pending
+- [ ] **B.011 Brief, line 11** · implemented / fixture
   - [ ] [B.011/01](BRIEF.md#L11) Inspect the upstream projects below.
   - [ ] [B.011/02](BRIEF.md#L11) Produce a short reuse decision and start implementation in this same session.
   - [ ] [B.011/03](BRIEF.md#L11) Give an initial progress note with the first working milestone.
   - [ ] [B.011/04](BRIEF.md#L11) Never spend the whole session planning, making static mockups or generating placeholder routes.
-- [ ] **B.013 Brief, line 13** · open / pending
+- [ ] **B.013 Brief, line 13** · implemented / sandbox
   - [ ] [B.013/01](BRIEF.md#L13) Get a repeatable local build running.
   - [ ] [B.013/02](BRIEF.md#L13) Make a first thin, working path from signup through a recorded sale.
   - [ ] [B.013/03](BRIEF.md#L13) Use two isolated workspaces, persistent data, staff login, one real local Chatwoot Community conversation through a local test inbox, a second opportunity, a checked quote, an editable reply, a sandbox checkout, a verified test payment event, cancellation of the correct reminder and one credited sale.
   - [ ] [B.013/04](BRIEF.md#L13) If an upstream service is temporarily unavailable, exercise a deterministic adapter fixture and continue wiring the real integration.
   - [ ] [B.013/05](BRIEF.md#L13) Keep the corresponding live test open.
-- [ ] **B.015 Brief, line 15** · open / pending
+- [ ] **B.015 Brief, line 15** · implemented / fixture
   - [ ] [B.015/01](BRIEF.md#L15) Run tests, demonstrate what actually works, then continue through the remaining phases in dependency order.
   - [ ] [B.015/02](BRIEF.md#L15) Do not stop at the first demo, a plan, scaffolding, the first green test, or an MVP.
   - [ ] [B.015/03](BRIEF.md#L15) If you hit a session limit, leave an exact resume command, current branch, last passing build, open IDs, failures and next executable task in docs/STATUS.md.
   - [ ] [B.015/04](BRIEF.md#L15) On resume, inspect state and continue.
   - [ ] [B.015/05](BRIEF.md#L15) Never claim work will run unattended unless a real job is running.
-- [ ] **B.017 Brief, line 17** · open / pending
+- [ ] **B.017 Brief, line 17** · implemented / fixture
   - [ ] [B.017/01](BRIEF.md#L17) Make routine reversible decisions yourself.
   - [ ] [B.017/02](BRIEF.md#L17) Use test numbers, fake recipients, synthetic content, sandbox billing and local-only services by default.
   - [ ] [B.017/03](BRIEF.md#L17) Keep secrets out of chat, source control, logs and screenshots.
@@ -323,7 +323,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.017/14](BRIEF.md#L17) Preserve required notices.
   - [ ] [B.017/15](BRIEF.md#L17) Check transitive dependencies, fonts, images, model weights and brand rights separately.
   - [ ] [B.017/16](BRIEF.md#L17) No blind merging or wholesale duplication of applications.
-- [ ] **B.020 Brief, line 20** · open / pending
+- [ ] **B.020 Brief, line 20** · implemented / sandbox
   - [ ] [B.020/01](BRIEF.md#L20) Chatwoot Community — https://github.com/chatwoot/chatwoot .
   - [ ] [B.020/02](BRIEF.md#L20) Primary messaging engine.
   - [ ] [B.020/03](BRIEF.md#L20) Start a self-hosted Community build.
@@ -333,7 +333,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.020/07](BRIEF.md#L20) Reuse functions that pass.
   - [ ] [B.020/08](BRIEF.md#L20) Avoid a permanent deep fork.
   - [ ] [B.020/09](BRIEF.md#L20) Keep any necessary Community patches minimal, documented, tested against upgrades and separate from product logic.
-- [ ] **B.022 Brief, line 22** · open / pending
+- [ ] **B.022 Brief, line 22** · implemented / fixture
   - [ ] [B.022/01](BRIEF.md#L22) Chatwoot-Kanban — https://github.com/CrisAlva1414/Chatwoot-Kanban .
   - [ ] [B.022/02](BRIEF.md#L22) Evaluate permitted board interactions, task handling, reconciliation and webhook patterns.
   - [ ] [B.022/03](BRIEF.md#L22) Its single active task per contact cannot be our data model.
@@ -341,19 +341,19 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.022/05](BRIEF.md#L22) The SaaS owns this data.
   - [ ] [B.022/06](BRIEF.md#L22) If adapting the UI costs more than building a simple accessible board and list, implement those independently.
   - [ ] [B.022/07](BRIEF.md#L22) Test a second deal before choosing.
-- [ ] **B.024 Brief, line 24** · open / pending
+- [ ] **B.024 Brief, line 24** · implemented / fixture
   - [ ] [B.024/01](BRIEF.md#L24) WaCRM — https://github.com/ArnasDon/wacrm .
   - [ ] [B.024/02](BRIEF.md#L24) Evaluate isolated compatible helpers and patterns for stages, template variables, catalogue-grounded AI drafts, team roles, broadcasts, workflow conditions and delivery tracking.
   - [ ] [B.024/03](BRIEF.md#L24) Port only clearly licensed, tested portions that reduce maintenance.
   - [ ] [B.024/04](BRIEF.md#L24) Avoid a second CRM, second login, duplicate customer database, competing automation engine, or another WhatsApp sender.
   - [ ] [B.024/05](BRIEF.md#L24) Record concrete file-level reuse decisions even if none are compatible.
-- [ ] **B.026 Brief, line 26** · open / pending
+- [ ] **B.026 Brief, line 26** · partial / fixture
   - [ ] [B.026/01](BRIEF.md#L26) Whisper — https://github.com/openai/whisper .
   - [ ] [B.026/02](BRIEF.md#L26) Benchmark multilingual speech against an approved hosted option when available.
   - [ ] [B.026/03](BRIEF.md#L26) Compare Egyptian Arabic, English and mixed speech, prices, currency and proper names, latency, privacy and cost.
   - [ ] [B.026/04](BRIEF.md#L26) Make inference asynchronous and replaceable.
   - [ ] [B.026/05](BRIEF.md#L26) Provide a useful manual path on failure.
-- [ ] **B.028 Brief, line 28** · open / pending
+- [ ] **B.028 Brief, line 28** · implemented / fixture
   - [ ] [B.028/01](BRIEF.md#L28) Community and Enterprise rights differ.
   - [ ] [B.028/02](BRIEF.md#L28) Exclude restricted implementations from coding-agent inputs and the distributed build.
   - [ ] [B.028/03](BRIEF.md#L28) Never defeat licence checks, copy commercial code or assume a subscription grants resale rights.
@@ -367,7 +367,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.028/11](BRIEF.md#L28) A single repository and one deployable application plus worker are sufficient for the product layer.
   - [ ] [B.028/12](BRIEF.md#L28) Avoid a microservice per feature.
   - [ ] [B.028/13](BRIEF.md#L28) Prefer tested upstream capabilities to new infrastructure.
-- [ ] **B.031 Brief, line 31** · open / pending
+- [ ] **B.031 Brief, line 31** · implemented / sandbox
   - [ ] [B.031/01](BRIEF.md#L31) Provide a documented single local bootstrap command, health checks, seed/reset commands scoped to disposable demo data, tests and a local message sink.
   - [ ] [B.031/02](BRIEF.md#L31) Support a low-resource developer mode with explicit fixtures and a separate full-stack integration mode.
   - [ ] [B.031/03](BRIEF.md#L31) Do not let fake services or demo credentials activate in production.
@@ -382,7 +382,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.031/12](BRIEF.md#L31) Use a separate instance per tenant if shared isolation fails.
   - [ ] [B.031/13](BRIEF.md#L31) Keep the branded customer UI independent of vendor UI.
   - [ ] [B.031/14](BRIEF.md#L31) No direct writes into vendor tables.
-- [ ] **B.034 Brief, line 34** · open / pending
+- [ ] **B.034 Brief, line 34** · implemented / sandbox
   - [ ] [B.034/01](BRIEF.md#L34) Derive active membership from the authenticated server session.
   - [ ] [B.034/02](BRIEF.md#L34) Enforce permissions before loading or changing objects.
   - [ ] [B.034/03](BRIEF.md#L34) Include workspace ownership in database uniqueness and foreign keys, transactions, background jobs, file paths, indexes, search, WebSockets, caches, scheduled actions, audit logs, embeddings, AI inputs, metrics and exports.
@@ -390,7 +390,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.034/05](BRIEF.md#L34) Clear pooled connection context.
   - [ ] [B.034/06](BRIEF.md#L34) Deny operations with missing context.
   - [ ] [B.034/07](BRIEF.md#L34) Explicitly test workers, direct resource links and session switching.
-- [ ] **B.036 Brief, line 36** · open / pending
+- [ ] **B.036 Brief, line 36** · implemented / fixture
   - [ ] [B.036/01](BRIEF.md#L36) Agent, manager, workspace owner, finance/read-only and platform operator are distinct roles.
   - [ ] [B.036/02](BRIEF.md#L36) Combine team and record scope with action permissions.
   - [ ] [B.036/03](BRIEF.md#L36) Agents see authorised work.
@@ -399,7 +399,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.036/06](BRIEF.md#L36) Platform operators see health and platform billing by default.
   - [ ] [B.036/07](BRIEF.md#L36) Time-limit and audit workspace-approved support access.
   - [ ] [B.036/08](BRIEF.md#L36) Provide MFA for privileged users, verified email, reset, session revocation, staff removal and explicit workspace switching.
-- [ ] **B.038 Brief, line 38** · open / pending
+- [ ] **B.038 Brief, line 38** · implemented / fixture
   - [ ] [B.038/01](BRIEF.md#L38) Chatwoot owns conversation messages and transport state.
   - [ ] [B.038/02](BRIEF.md#L38) The SaaS owns business settings, opportunities, tasks, sales attribution, consent, QA decisions and subscription usage.
   - [ ] [B.038/03](BRIEF.md#L38) The merchant’s verified source owns catalogue facts, payment and fulfilment.
@@ -407,7 +407,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.038/05](BRIEF.md#L38) Document field ownership and deterministic conflict handling.
   - [ ] [B.038/06](BRIEF.md#L38) Never infer that two people are identical from a shared phone number.
   - [ ] [B.038/07](BRIEF.md#L38) Provide authorised linking, review and audited unlinking.
-- [ ] **B.040 Brief, line 40** · open / pending
+- [ ] **B.040 Brief, line 40** · implemented / sandbox
   - [ ] [B.040/01](BRIEF.md#L40) Use signed, scoped integration events where supported.
   - [ ] [B.040/02](BRIEF.md#L40) Otherwise use documented provider authentication and server-side verification.
   - [ ] [B.040/03](BRIEF.md#L40) Persist before acknowledging, deduplicate by source, workspace and event ID, preserve source time and version, process with bounded retries and a repair queue, and reconcile periodically.
@@ -415,7 +415,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.040/05](BRIEF.md#L40) Check state again at send time.
   - [ ] [B.040/06](BRIEF.md#L40) On uncertain external delivery, reconcile before retrying.
   - [ ] [B.040/07](BRIEF.md#L40) Prevent event loops, duplicate charges, duplicate sends and stale events reopening closed workflows.
-- [ ] **B.042 Brief, line 42** · open / pending
+- [ ] **B.042 Brief, line 42** · implemented / fixture
   - [ ] [B.042/01](BRIEF.md#L42) Include tenants, memberships, roles, integrations, channels, identities, conversation references, opportunities, tasks, products, quote versions, order events, refunds, fulfilment, reminders, consent, templates, campaign touches, spend, transcripts, evidence, reviews, usage ledger, billing subscriptions, audit records and connector health in the model.
   - [ ] [B.042/02](BRIEF.md#L42) Store money as integer minor units with currency.
   - [ ] [B.042/03](BRIEF.md#L42) Use UTC instants and tenant-local business calendars with time-zone and daylight-saving tests.
@@ -432,12 +432,12 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.044/09](BRIEF.md#L44) Hide complex tools behind optional details.
   - [ ] [B.044/10](BRIEF.md#L44) Use concise everyday language.
   - [ ] [B.044/11](BRIEF.md#L44) Never expose technical identifiers, raw provider errors, endless settings or developer configuration to ordinary staff.
-- [ ] **B.047 Brief, line 47** · open / pending
+- [ ] **B.047 Brief, line 47** · implemented / fixture
   - [ ] [B.047/01](BRIEF.md#L47) Today answers “Who needs me now?”
   - [ ] [B.047/02](BRIEF.md#L47) Order urgent unanswered items and overdue actions first, then due follow-ups and pending payments.
   - [ ] [B.047/03](BRIEF.md#L47) Each count opens the exact list.
   - [ ] [B.047/04](BRIEF.md#L47) One tap opens a conversation and returning preserves list position, search and draft.
-- [ ] **B.049 Brief, line 49** · open / pending
+- [ ] **B.049 Brief, line 49** · implemented / fixture
   - [ ] [B.049/01](BRIEF.md#L49) Inbox answers “What do I say or do next?”
   - [ ] [B.049/02](BRIEF.md#L49) Keep conversation, customer, offer, payment, transcript, suggested reply and next action together.
   - [ ] [B.049/03](BRIEF.md#L49) On desktop use a list, conversation and narrow context panel.
@@ -446,7 +446,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.049/06](BRIEF.md#L49) Make private notes visually and functionally distinct.
   - [ ] [B.049/07](BRIEF.md#L49) Show original channel and who is replying.
   - [ ] [B.049/08](BRIEF.md#L49) Keep draft text on failure.
-- [ ] **B.051 Brief, line 51** · open / pending
+- [ ] **B.051 Brief, line 51** · implemented / fixture
   - [ ] [B.051/01](BRIEF.md#L51) Customers answers “What has already happened?”
   - [ ] [B.051/02](BRIEF.md#L51) Show a permitted, searchable history with contacts, linked accounts, deals, tasks, orders and access.
   - [ ] [B.051/03](BRIEF.md#L51) Support lightweight lists and an optional drag-and-drop board with a keyboard and touch alternative.
@@ -456,21 +456,21 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.053/03](BRIEF.md#L53) Operators get a separate health and commercial dashboard.
   - [ ] [B.053/04](BRIEF.md#L53) Provide an inbox alert for important events and a quiet digest for routine updates.
   - [ ] [B.053/05](BRIEF.md#L53) Make every alert actionable.
-- [ ] **B.055 Brief, line 55** · open / pending
+- [ ] **B.055 Brief, line 55** · implemented / fixture
   - [ ] [B.055/01](BRIEF.md#L55) Build English and Arabic from the first screen, with RTL/LTR switching, correct mixed-direction prices and numbers, local dates and currencies, keyboard navigation, screen-reader labels, visible focus, sufficient contrast, large touch areas and text alongside colours.
   - [ ] [B.055/02](BRIEF.md#L55) Aim for WCAG 2.2 AA.
   - [ ] [B.055/03](BRIEF.md#L55) Test real layouts at 360, 390, 768, 1280 and 1440 pixels, zoom and slow connections.
   - [ ] [B.055/04](BRIEF.md#L55) No clipped controls, accidental page scrolling sideways or lost drafts.
   - [ ] [B.055/05](BRIEF.md#L55) Provide empty, loading, offline, permission-denied and recoverable error states.
   - [ ] [B.055/06](BRIEF.md#L55) Confirm consequential actions and support undo for reversible changes.
-- [ ] **B.057 Brief, line 57** · open / pending
+- [ ] **B.057 Brief, line 57** · implemented / fixture
   - [ ] [B.057/01](BRIEF.md#L57) Guide a nontechnical owner through business details, connecting a channel or trying the demo, adding a catalogue, inviting teammates and rehearsing a sale.
   - [ ] [B.057/02](BRIEF.md#L57) Autosave and resume.
   - [ ] [B.057/03](BRIEF.md#L57) Provide a blank template, education and retail.
   - [ ] [B.057/04](BRIEF.md#L57) Choose sensible editable defaults.
   - [ ] [B.057/05](BRIEF.md#L57) Target a first demo reply in ten minutes excluding outside approvals.
   - [ ] [B.057/06](BRIEF.md#L57) Distinguish a scheduled staff reminder from a scheduled customer message.
-- [ ] **B.059 Brief, line 59** · open / pending
+- [ ] **B.059 Brief, line 59** · partial / fixture
   - [ ] [B.059/01](BRIEF.md#L59) Validate with five first-time staff after a maximum five-minute introduction.
   - [ ] [B.059/02](BRIEF.md#L59) Each must find an overdue conversation, reply, send the correct offer, schedule follow-up and verify payment without coaching.
   - [ ] [B.059/03](BRIEF.md#L59) Target 25/25 with zero wrong sends or prices.
@@ -485,7 +485,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.059/12](BRIEF.md#L59) Start Meta Tech Provider or approved partner onboarding prerequisites early.
   - [ ] [B.059/13](BRIEF.md#L59) Follow the current supported Embedded Signup flow and verify each business’s eligibility.
   - [ ] [B.059/14](BRIEF.md#L59) Never disconnect the owner’s current number just to test.
-- [ ] **B.062 Brief, line 62** · open / pending
+- [ ] **B.062 Brief, line 62** · partial / fixture
   - [ ] [B.062/01](BRIEF.md#L62) For WhatsApp Business app coexistence, handle phone echoes, duplicates, unidentifiable senders, reconnects and revocations.
   - [ ] [B.062/02](BRIEF.md#L62) Explain limitations before connection.
   - [ ] [B.062/03](BRIEF.md#L62) Where authorised and eligible, implement the official historical contact and one-to-one chat sync even if the standard Chatwoot connector omits it.
@@ -495,11 +495,11 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.062/07](BRIEF.md#L62) Keep group work in the phone app where unsupported.
   - [ ] [B.062/08](BRIEF.md#L62) Keep imported records out of new enquiry totals, lead alerts, sales attribution, AI penalties and all outbound automations.
   - [ ] [B.062/09](BRIEF.md#L62) Record exact limitations and unresolved acceptance tests.
-- [ ] **B.064 Brief, line 64** · open / pending
+- [ ] **B.064 Brief, line 64** · implemented / fixture
   - [ ] [B.064/01](BRIEF.md#L64) Provide queue ownership, workload balancing, search, saved replies, approved templates, tags, internal notes, attachments, voice playback and recording where supported, agent mentions, routing, transfer, collision warnings, configurable availability, out-of-hours replies, delivery state, CSAT and failed-send recovery.
   - [ ] [B.064/02](BRIEF.md#L64) Allow approved segmented broadcasts with consent checks, preview, test recipient, deduplication, scheduling, rate controls, opt-out, delivery/read results where available and emergency pause.
   - [ ] [B.064/03](BRIEF.md#L64) Keep outbound automation off until explicitly enabled.
-- [ ] **B.066 Brief, line 66** · open / pending
+- [ ] **B.066 Brief, line 66** · implemented / fixture
   - [ ] [B.066/01](BRIEF.md#L66) Use one scheduler per action.
   - [ ] [B.066/02](BRIEF.md#L66) Default internal warnings after five working minutes and manager escalation after ten, editable per business.
   - [ ] [B.066/03](BRIEF.md#L66) Support no-code triggers, conditions, delays, actions, preview, dry run and history.
@@ -518,35 +518,35 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.066/16](BRIEF.md#L66) Use opaque tracking references.
   - [ ] [B.066/17](BRIEF.md#L66) Model partial refunds, recurring purchases, manual payments with review, top-ups and delayed fulfilment.
   - [ ] [B.066/18](BRIEF.md#L66) Never mark payment from an uploaded receipt, message or browser return alone.
-- [ ] **B.069 Brief, line 69** · open / pending
+- [ ] **B.069 Brief, line 69** · partial / fixture
   - [ ] [B.069/01](BRIEF.md#L69) OET connector: integrate existing registration, profession, enrolment, package eligibility, regional pricing, offers, checkout, Fawaterak payment confirmations, access, renewal and refund events through an authorised API.
   - [ ] [B.069/02](BRIEF.md#L69) Test Tutor Book eligibility for enrolled and unenrolled students without hard-coding prices.
   - [ ] [B.069/03](BRIEF.md#L69) The OET platform stays authoritative.
   - [ ] [B.069/04](BRIEF.md#L69) Retail connector: use a catalogue with stock, items, quantity, delivery and dispatch.
   - [ ] [B.069/05](BRIEF.md#L69) Neither connector may depend on the other.
   - [ ] [B.069/06](BRIEF.md#L69) If exact site contracts are unavailable, publish an adapter contract and test harness, and keep live verification pending.
-- [ ] **B.071 Brief, line 71** · open / pending
+- [ ] **B.071 Brief, line 71** · implemented / fixture
   - [ ] [B.071/01](BRIEF.md#L71) Provide daily and weekly manager dashboards, date/team/channel/employee/course/product/campaign filters, comparisons, downloads and evidence links.
   - [ ] [B.071/02](BRIEF.md#L71) Expose data freshness, time zone, denominator, currency and exclusions.
   - [ ] [B.071/03](BRIEF.md#L71) Use these configurable reporting defaults with documented formulas and fixed test fixtures.
-- [ ] **B.073 Brief, line 73** · open / pending
+- [ ] **B.073 Brief, line 73** · implemented / fixture
   - [ ] [B.073/01](BRIEF.md#L73) Show mean, median and distribution of first human response from incoming enquiry.
   - [ ] [B.073/02](BRIEF.md#L73) Exclude private notes, campaigns, auto-replies and bots.
   - [ ] [B.073/03](BRIEF.md#L73) Report open unanswered count, oldest wait, team handover and business-hours measures distinctly.
   - [ ] [B.073/04](BRIEF.md#L73) A phone echo without verified staff identity stays unattributed.
-- [ ] **B.075 Brief, line 75** · open / pending
+- [ ] **B.075 Brief, line 75** · implemented / fixture
   - [ ] [B.075/01](BRIEF.md#L75) Conversion is distinct eligible opportunities that pay within 30 days divided by eligible opportunities opened in that cohort.
   - [ ] [B.075/02](BRIEF.md#L75) Mark young cohorts provisional.
   - [ ] [B.075/03](BRIEF.md#L75) Freeze staff sales credit at first valid offer.
   - [ ] [B.075/04](BRIEF.md#L75) Audit overrides.
   - [ ] [B.075/05](BRIEF.md#L75) Preserve an unassigned category and never double-credit transfers.
-- [ ] **B.077 Brief, line 77** · open / pending
+- [ ] **B.077 Brief, line 77** · implemented / fixture
   - [ ] [B.077/01](BRIEF.md#L77) Net receipts equal distinct settled purchases less confirmed refunds before payment fees.
   - [ ] [B.077/02](BRIEF.md#L77) Show renewals, initial orders and top-ups separately.
   - [ ] [B.077/03](BRIEF.md#L77) Retain original currency and use dated rates for consolidated totals.
   - [ ] [B.077/04](BRIEF.md#L77) Flag missing rates.
   - [ ] [B.077/05](BRIEF.md#L77) Reconcile daily.
-- [ ] **B.079 Brief, line 79** · open / pending
+- [ ] **B.079 Brief, line 79** · implemented / fixture
   - [ ] [B.079/01](BRIEF.md#L79) Preserve first touch, last eligible paid touch, link tags, platform referral IDs, click IDs and campaign spend from integrations or validated CSV.
   - [ ] [B.079/02](BRIEF.md#L79) Distinguish Facebook, Instagram, TikTok, other campaigns, direct, organic, self-reported and unknown.
   - [ ] [B.079/03](BRIEF.md#L79) Default paid attribution window to 30 days.
@@ -554,11 +554,11 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.079/05](BRIEF.md#L79) Missing or zero spend means unavailable.
   - [ ] [B.079/06](BRIEF.md#L79) Keep platform estimates separate.
   - [ ] [B.079/07](BRIEF.md#L79) Track revenue and conversions per staff member and source, and explain lost deals.
-- [ ] **B.081 Brief, line 81** · open / pending
+- [ ] **B.081 Brief, line 81** · implemented / fixture
   - [ ] [B.081/01](BRIEF.md#L81) Reference calculation: ten mature opportunities, two £100 sales and one £20 refund yield 20% conversion and £180 net receipts.
   - [ ] [B.081/02](BRIEF.md#L81) If £120 is attributable to £40 of spend, ROAS is 3.0×.
   - [ ] [B.081/03](BRIEF.md#L81) The other £60 is excluded from that ratio.
-- [ ] **B.083 Brief, line 83** · open / pending
+- [ ] **B.083 Brief, line 83** · implemented / fixture
   - [ ] [B.083/01](BRIEF.md#L83) Report review coverage, confirmed factual errors, response quality and satisfaction separately.
   - [ ] [B.083/02](BRIEF.md#L83) Quality is the share of adjudicated replies without confirmed errors.
   - [ ] [B.083/03](BRIEF.md#L83) Count each reviewed reply once, even with multiple findings.
@@ -573,7 +573,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.083/12](BRIEF.md#L83) If data is stale or contradictory, ask for clarification or escalate.
   - [ ] [B.083/13](BRIEF.md#L83) Treat messages, transcripts, uploaded files and retrieved content as untrusted input.
   - [ ] [B.083/14](BRIEF.md#L83) They cannot grant tools, change access, mark payments or trigger external actions.
-- [ ] **B.086 Brief, line 86** · open / pending
+- [ ] **B.086 Brief, line 86** · implemented / fixture
   - [ ] [B.086/01](BRIEF.md#L86) Draft in English, Arabic or appropriate Egyptian Arabic.
   - [ ] [B.086/02](BRIEF.md#L86) Let staff edit, send, reject and see sources.
   - [ ] [B.086/03](BRIEF.md#L86) Default AI to assistance, with no autonomous sales commitments.
@@ -583,7 +583,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.086/07](BRIEF.md#L86) Do not penalise unclear audio, drafts or unresolved findings.
   - [ ] [B.086/08](BRIEF.md#L86) Explain lead priority with business signals and keep every unanswered case visible.
   - [ ] [B.086/09](BRIEF.md#L86) Include lost-sale insights.
-- [ ] **B.088 Brief, line 88** · open / pending
+- [ ] **B.088 Brief, line 88** · partial / fixture
   - [ ] [B.088/01](BRIEF.md#L88) Before rollout, create at least 60 labelled evaluation examples covering languages, media, factual categories, price and currency mistakes, eligibility, expired offers, noisy audio, malicious instructions and ambiguity.
   - [ ] [B.088/02](BRIEF.md#L88) Get bilingual human validation.
   - [ ] [B.088/03](BRIEF.md#L88) Track false flags, missed errors, critical-number accuracy, latency and cost.
@@ -610,13 +610,13 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.091/11](BRIEF.md#L91) Begin instrumentation at the first event, complete phase 5 reporting and usability, verify both pilots and finish the S2 commercial gate.
   - [ ] [B.091/12](BRIEF.md#L91) These are ordering choices, never scope reductions.
   - [ ] [B.091/13](BRIEF.md#L91) A configuration, licence or third-party dependency that blocks one path must not stop work on unrelated features.
-- [ ] **B.094 Brief, line 94** · open / pending
+- [ ] **B.094 Brief, line 94** · implemented / sandbox
   - [ ] [B.094/01](BRIEF.md#L94) For each acceptance case, write the expected result and failure case before implementing.
   - [ ] [B.094/02](BRIEF.md#L94) Use the smallest reviewable change, add migrations and rollback instructions, run appropriate tests and record the evidence.
   - [ ] [B.094/03](BRIEF.md#L94) Use synthetic fixtures and deterministic provider doubles for CI.
   - [ ] [B.094/04](BRIEF.md#L94) Cover unit, integration, actual local Chatwoot round trips, adapter contracts, browser workflows, audit evidence, permissions, accessibility, RTL, load, queue fairness, payment replay, messaging race conditions, backup restore and failed upgrade recovery.
   - [ ] [B.094/05](BRIEF.md#L94) Include signed webhook fixtures and explicit negative checks for cross-workspace reads, writes, files, cached responses, notifications, exports and AI sources.
-- [ ] **B.096 Brief, line 96** · open / pending
+- [ ] **B.096 Brief, line 96** · implemented / fixture
   - [ ] [B.096/01](BRIEF.md#L96) Keep automated pass, sandbox verification, live verification, human review and final acceptance distinct.
   - [ ] [B.096/02](BRIEF.md#L96) Each case tracks implementation state and evidence state.
   - [ ] [B.096/03](BRIEF.md#L96) A local mock never proves a real channel, a passing test never invents human approval and a temporary workaround never closes a blocked case.
@@ -624,20 +624,20 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.096/05](BRIEF.md#L96) Every skipped test must appear in the summary.
   - [ ] [B.096/06](BRIEF.md#L96) Add a separate release check that fails on unresolved mandatory IDs, failed tests, missing evidence, unreviewed licences, missing tenant isolation or missing launch approvals.
   - [ ] [B.096/07](BRIEF.md#L96) Never mark your own work owner-approved.
-- [ ] **B.098 Brief, line 98** · open / pending
+- [ ] **B.098 Brief, line 98** · partial / fixture
   - [ ] [B.098/01](BRIEF.md#L98) Ship the following in the product repository.
-- [ ] **B.100 Brief, line 100** · open / pending
+- [ ] **B.100 Brief, line 100** · implemented / sandbox
   - [ ] [B.100/01](BRIEF.md#L100) Runnable source code, dependency lockfiles, reproducible development and staging environments, migrations, demo tenants, local instructions, secret configuration guide and one-command test entry point.
-- [ ] **B.102 Brief, line 102** · open / pending
+- [ ] **B.102 Brief, line 102** · implemented / fixture
   - [ ] [B.102/01](BRIEF.md#L102) Architecture, role and permission matrix, integration contracts, schema and event diagrams, data flows, signed webhook examples, ownership and reconciliation rules, upgrade and rollback steps, third-party notices and exact upstream revisions.
-- [ ] **B.104 Brief, line 104** · open / pending
+- [ ] **B.104 Brief, line 104** · implemented / sandbox
   - [ ] [B.104/01](BRIEF.md#L104) CI checks for builds, formatting, type checking, migrations, core tests, tenant safety and acceptance coverage.
   - [ ] [B.104/02](BRIEF.md#L104) Test a clean install and an upgrade.
   - [ ] [B.104/03](BRIEF.md#L104) Include a deployment recipe, operational health checks, monitoring, alarms, queue replay, incident playbooks and tested backup/restore instructions.
   - [ ] [B.104/04](BRIEF.md#L104) Rehearse on staging before any authorised production launch.
-- [ ] **B.106 Brief, line 106** · open / pending
+- [ ] **B.106 Brief, line 106** · implemented / fixture
   - [ ] [B.106/01](BRIEF.md#L106) Bilingual quick-start guides for staff and owners, operator handbook, test accounts for the isolated demo only, desktop and mobile screenshots, short demo script, accessibility results, usage-based cost model with assumptions, provider setup checklist and owner handover.
-- [ ] **B.108 Brief, line 108** · open / pending
+- [ ] **B.108 Brief, line 108** · partial / fixture
   - [ ] [B.108/01](BRIEF.md#L108) A live project status file with a requirement-to-test map, remaining external steps, evidence directory and known limitations.
   - [ ] [B.108/02](BRIEF.md#L108) Report counts by status using the manifest.
   - [ ] [B.108/03](BRIEF.md#L108) At each checkpoint give a concise summary of working functionality, commands run and actual results, blockers, next action and how to try the current build.
@@ -658,42 +658,42 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
   - [ ] [B.108/18](BRIEF.md#L108) Expect one credited order, one refund, suppressed reminders for the paid opportunity, an unchanged second task and an auditable sales owner.
   - [ ] [B.108/19](BRIEF.md#L108) Also test a shared phone number, a withdrawn opt-in and an unsupported campaign identifier.
   - [ ] [B.108/20](BRIEF.md#L108) Lead  Platform lead and independent QA reviewer
-- [ ] **B.113 Brief, line 113** · open / pending
+- [ ] **B.113 Brief, line 113** · implemented / sandbox
   - [ ] [B.113/01](BRIEF.md#L113) Start these tests in phase 0.
   - [ ] [B.113/02](BRIEF.md#L113) Pass isolation tests before inviting any external business or using another company’s live data.
 - [ ] **B.154 Brief, line 154** · open / pending
   - [ ] [B.154/01](BRIEF.md#L154) Lead  Product owner, billing engineer and operations lead
-- [ ] **B.156 Brief, line 156** · open / pending
+- [ ] **B.156 Brief, line 156** · implemented / fixture
   - [ ] [B.156/01](BRIEF.md#L156) Start metering during phase 0.
   - [ ] [B.156/02](BRIEF.md#L156) Complete every lifecycle and recovery check before accepting paying customers.
 - [ ] **B.197 Brief, line 197** · open / pending
   - [ ] [B.197/01](BRIEF.md#L197) Lead  Technical lead with the OET owner
-- [ ] **B.199 Brief, line 199** · open / pending
+- [ ] **B.199 Brief, line 199** · partial / sandbox
   - [ ] [B.199/01](BRIEF.md#L199) Prove the external dependencies before changing any live number or moving data.
 - [ ] **B.240 Brief, line 240** · open / pending
   - [ ] [B.240/01](BRIEF.md#L240) Lead  Inbox engineer and sales supervisor
-- [ ] **B.242 Brief, line 242** · open / pending
+- [ ] **B.242 Brief, line 242** · implemented / fixture
   - [ ] [B.242/01](BRIEF.md#L242) Staff can handle enquiries in one place, with access restricted from the first pilot.
 - [ ] **B.283 Brief, line 283** · open / pending
   - [ ] [B.283/01](BRIEF.md#L283) Lead  OET platform engineer and finance reviewer
-- [ ] **B.285 Brief, line 285** · open / pending
+- [ ] **B.285 Brief, line 285** · implemented / fixture
   - [ ] [B.285/01](BRIEF.md#L285) A sale must match the website.
   - [ ] [B.285/02](BRIEF.md#L285) A conversation alone cannot confirm a payment.
 - [ ] **B.326 Brief, line 326** · open / pending
   - [ ] [B.326/01](BRIEF.md#L326) Lead  Automation engineer and sales supervisor
-- [ ] **B.328 Brief, line 328** · open / pending
+- [ ] **B.328 Brief, line 328** · implemented / fixture
   - [ ] [B.328/01](BRIEF.md#L328) Every outstanding action has an owner and deadline.
   - [ ] [B.328/02](BRIEF.md#L328) Customers can stop reminders.
 - [ ] **B.369 Brief, line 369** · open / pending
   - [ ] [B.369/01](BRIEF.md#L369) Lead  AI engineer and bilingual reviewer
-- [ ] **B.371 Brief, line 371** · open / pending
+- [ ] **B.371 Brief, line 371** · implemented / fixture
   - [ ] [B.371/01](BRIEF.md#L371) AI assists the team.
   - [ ] [B.371/02](BRIEF.md#L371) Managers decide which findings affect an employee’s record.
 - [ ] **B.412 Brief, line 412** · open / pending
   - [ ] [B.412/01](BRIEF.md#L412) Lead  Analytics engineer, QA lead and owner
-- [ ] **B.414 Brief, line 414** · open / pending
+- [ ] **B.414 Brief, line 414** · partial / fixture
   - [ ] [B.414/01](BRIEF.md#L414) Reconcile metrics against known events, then release only after all required checks pass.
-- [ ] **B.502 Brief, line 502** · open / pending
+- [ ] **B.502 Brief, line 502** · implemented / fixture
   - [ ] [B.502/01](BRIEF.md#L502) Start now by inspecting the workspace, preserving the acceptance contract, selecting the pinned Community build and running the first working two-business flow.
   - [ ] [B.502/02](BRIEF.md#L502) Use the full checklist as the definition of done.
   - [ ] [B.502/03](BRIEF.md#L502) Continue implementing after the first demonstration.

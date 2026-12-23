@@ -1,0 +1,72 @@
+# Before the first paying client
+
+What checks S2.10 and 5.10 ask for, what there is, and who has to act. An open line stays open here until someone other than the builder has seen the proof.
+
+## The list
+
+| Needed | State | Who acts |
+| --- | --- | --- |
+| Licence evidence | Ready to review: [decisions](REUSE.md), [software list](sbom.cdx.json), [Chatwoot licence](CHATWOOT-LICENSE.txt) | Reviewer |
+| Privacy and processing terms | Open. The facts for the lawyer are in [DATA.md](DATA.md) | Owner and lawyer |
+| Provider approvals | Open. [What each one must grant](PROVIDERS.md#channels-and-what-each-provider-must-grant) | Owner, at Meta |
+| Cost report | [Measured without real clients](COSTS.md). Real use is open | Owner, after the pilots |
+| Support route | Built: approved, read-only, logged. The support address and hours are open | Owner |
+| Monitoring | Built and rehearsed: [what the keeper tells you](OPERATIONS.md#what-the-keeper-tells-you) | Operator |
+| Backup outside the server | Open. Needs a storage account | Owner |
+| Room on the server | Open. Memory and swap are nearly used up by what already runs there | Owner |
+| Education pilot sign-off | Open | First client |
+| Retail pilot sign-off | Open. Needs a real shop | Retail client |
+| Five usability sessions | Open. [Script](USABILITY.md) | Owner |
+| Arabic and English answers checked by a bilingual person | Open. 77 examples under **Settings → AI accuracy** | Owner |
+| Training | [Staff](guides/staff.en.md) and [owner](guides/owner.en.md) guides, also in [Arabic](guides/owner.ar.md) | Owner |
+| Every check accepted | Open. `npm run release:check` lists what is missing | Independent reviewer |
+
+## Launch day
+
+1. Confirm there is room: at least 6 GB of memory free after everything else, and 40 GB of disk.
+2. Install by [the handbook](OPERATIONS.md#first-installation), with sign-up closed.
+3. Point the domain at it, and let the proxy answer only your own address for now. Check `/api/health` and `/api/health/work`.
+4. Send mail to a test mailbox, as `compose.staging.yml` does, open sign-up and run `deployed.spec.ts` against the public address. Every isolation test must pass.
+5. Close sign-up, remove the test businesses and put the real mail account in.
+6. Wait for one backup outside the server, and restore it once.
+7. Let the proxy answer everyone, and set `CRM_SIGNUP=open`.
+8. Watch the first day. To stop new sign-ups, take that setting away and restart the app. Existing clients keep working.
+
+## Handing over the keys
+
+The person who runs the service holds these in a password manager. None of them is in this repository.
+
+| Key | Where it is used | If it leaks |
+| --- | --- | --- |
+| `CRM_CREDENTIAL_KEYS` | Opens clients' stored keys | Add a new version, then have clients replace theirs |
+| `CRM_BACKUP_PASSWORD`, `CRM_BACKUP_SALT` | Open the backups | Set new ones and take a new backup. Delete the old copies |
+| Server login, domain account, mail account, storage account | Operating the service | Change at the provider |
+| Stripe key and webhook secret | Charging clients | Roll both in Stripe |
+| Meta app secret | Connecting WhatsApp | Reset it in Meta's app settings |
+
+Lose the first two rows and neither the stored keys nor the backups can be opened again.
+
+## Who answers for what
+
+The brief names a lead for each part. The owner fills in people. Until then those lines stay open.
+
+| Part | Lead the brief asks for | Name |
+| --- | --- | --- |
+| Isolation and access | Platform lead and an independent QA reviewer | |
+| Plans, billing and recovery | Product owner, billing engineer and operations lead | |
+| Outside connections | Technical lead with the first client's owner | |
+| Inbox | Inbox engineer and sales supervisor | |
+| Sales and payments | The client's platform engineer and a finance reviewer | |
+| Follow-ups | Automation engineer and sales supervisor | |
+| AI and reviews | AI engineer and a bilingual reviewer | |
+| Reports and release | Analytics engineer, QA lead and owner | |
+
+## Sign-off
+
+| Part | Name | Date | Build | Decision |
+| --- | --- | --- | --- | --- |
+| Education pilot | | | | |
+| Retail pilot | | | | |
+| Security and isolation | | | | |
+| Privacy terms | | | | |
+| Final acceptance | | | | |

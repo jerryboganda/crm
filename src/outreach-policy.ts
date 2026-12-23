@@ -6,11 +6,12 @@ import { canSend, replyWindowHours, windowed } from './outbox.ts';
 import {
   type Field,
   type Language,
+  type OutreachKind,
   priced,
   properName,
   render,
+  stopLine,
   type Values,
-  type WorkflowKind,
 } from './outreach-text.ts';
 import { homeOf } from './places.ts';
 import { fillTemplate, findTemplate, type TemplateUse } from './templates.ts';
@@ -37,13 +38,16 @@ export type Workflow = {
   delay_minutes: number;
   acts: 'send' | 'task';
   channels: string[];
-  text_en: string;
-  text_ar: string;
+  text_en: string | null;
+  text_ar: string | null;
   templates: Partial<Record<Language, TemplateChoice>>;
 };
 export type Plan = {
   id: string | null;
-  workflow: WorkflowKind | 'manual';
+  workflow: OutreachKind;
+  /** Which broadcast this belongs to, and whether it goes to one person as a test. */
+  broadcast_id?: string | null;
+  test?: boolean;
   conversation_id: string;
   opportunity_id: string | null;
   ref: string | null;
@@ -90,6 +94,7 @@ type Facts = {
   answered: boolean;
   staff_wrote: boolean;
   opted_out: boolean;
+  /** A clear yes to offers and news, on this channel. Following up one sale needs less. */
   opted_in: boolean;
   paused: boolean;
   in_review: boolean;
@@ -115,7 +120,7 @@ async function factsOf(tx: Transaction, plan: Plan, clock: Date) {
   const { rows } = await tx.query<Facts>(
     `with own as (select id from conversations where contact_id=(select contact_id from conversations where id=$1)),
        sent as (select o.workflow,o.settled_at,coalesce(o.opportunity_id,o.conversation_id) about from outreach o
-         where o.conversation_id in (select id from own) and o.state='sent' and o.id is distinct from $6::uuid),
+         where o.conversation_id in (select id from own) and o.state='sent' and o.id is distinct from $6::uuid and not o.test),
        choice as (select distinct on (conversation_id,purpose) conversation_id,purpose,status from conversation_consent_events
          where conversation_id in (select id from own)
          order by conversation_id,purpose,verified_at desc,(status='opt-out') desc,recorded_at desc,id desc)
@@ -128,22 +133,26 @@ async function factsOf(tx: Transaction, plan: Plan, clock: Date) {
        exists (select 1 from messages m where m.conversation_id=c.id and m.direction='incoming' and m.arrival>$4::bigint) answered,
        exists (select 1 from messages m where m.conversation_id=c.id and m.direction='outgoing' and not m.automated
          and m.state is distinct from 'failed' and m.arrival>$4::bigint) staff_wrote,
-       exists (select 1 from choice where purpose='sales-followup' and status='opt-out') opted_out,
-       exists (select 1 from choice where purpose='sales-followup' and status='opt-in' and conversation_id=c.id) opted_in,
+       exists (select 1 from choice where purpose=$8 and status='opt-out') opted_out,
+       exists (select 1 from choice join conversations a on a.id=choice.conversation_id where choice.purpose=$8 and choice.status='opt-in'
+         and (a.id=c.id or ($8='marketing' and a.channel_id is not distinct from c.channel_id))) opted_in,
        exists (select 1 from outreach_pauses u where u.target in ('all','workflow:'||$5::text,'channel:'||c.channel_id)) paused,
        exists (select 1 from orders r join quotes z on (z.workspace_id,z.id)=(r.workspace_id,r.quote_id)
          where z.opportunity_id=$2 and (exists (select 1 from manual_payments y where y.ref=r.ref and y.state='waiting')
            or exists (select 1 from sales_issues i where i.ref=r.ref and i.kind in ('payment','duplicate') and i.resolved_at is null))) in_review,
        s.name offer,s.amount,s.currency,s.expires_at>$7::timestamptz offer_open,s.status order_status,
        s.opened_at is not null opened,
-       (select count(*)::int from sent where about=coalesce($2::uuid,$1::uuid) and workflow not in ('manual','survey')) deal_sent,
+       (select count(*)::int from sent where about=coalesce($2::uuid,$1::uuid) and workflow not in ('manual','survey','broadcast')) deal_sent,
        exists (select 1 from sent where workflow='survey' and settled_at>$7::timestamptz-interval '${surveyEveryDays} days') surveyed,
        (select count(*)::int from sent where settled_at>$7::timestamptz-interval '1 day') day_count,
        (select min(settled_at) from sent where settled_at>$7::timestamptz-interval '1 day') day_first,
        (select count(*)::int from sent where settled_at>$7::timestamptz-interval '7 days') week_count,
        (select min(settled_at) from sent where settled_at>$7::timestamptz-interval '7 days') week_first,
+       coalesce((select json_build_object('enabled_at',case when b.stopped_at is null then b.approved_at end,'delay_minutes',0,
+         'acts','send','channels','[]'::json,'text_en',b.text_en,'text_ar',b.text_ar,'templates',b.templates)
+         from broadcasts b where b.id=$9::uuid),
        (select json_build_object('enabled_at',x.enabled_at,'delay_minutes',x.delay_minutes,'acts',x.acts,'channels',x.channels,
-         'text_en',x.text_en,'text_ar',x.text_ar,'templates',x.templates) from outreach_workflows x where x.kind=$5::text) settings
+         'text_en',x.text_en,'text_ar',x.text_ar,'templates',x.templates) from outreach_workflows x where x.kind=$5::text)) settings
      from conversations c join workspaces w on w.id=c.workspace_id join contacts p on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id)
      left join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
      left join opportunities d on (d.workspace_id,d.id)=(c.workspace_id,$2::uuid)
@@ -159,6 +168,8 @@ async function factsOf(tx: Transaction, plan: Plan, clock: Date) {
       plan.workflow,
       plan.id,
       clock.toISOString(),
+      plan.workflow === 'broadcast' ? 'marketing' : 'sales-followup',
+      plan.broadcast_id ?? null,
     ],
   );
   return rows[0];
@@ -197,19 +208,21 @@ export async function decide(
   const rules = settings ?? facts.settings;
   const automatic = plan.workflow !== 'manual';
   const survey = plan.workflow === 'survey';
+  const broadcast = plan.workflow === 'broadcast';
   if (clock.getTime() - plan.first_due_at.getTime() > staleDays * 86_400_000) return stop('tooLate');
   if (
     automatic &&
-    (!rules?.enabled_at || (rules.channels.length && !rules.channels.includes(facts.channel_id ?? '')))
+    ((!rules?.enabled_at && !plan.test) ||
+      (rules?.channels.length && !rules.channels.includes(facts.channel_id ?? '')))
   )
-    return stop('turnedOff');
+    return stop(broadcast ? 'broadcastStopped' : 'turnedOff');
   if (facts.opted_out) return stop('optedOut');
-  if (facts.answered) return stop('replied');
-  if (automatic && facts.staff_wrote) return stop('staffWrote');
+  if (facts.answered && !broadcast) return stop('replied');
+  if (automatic && facts.staff_wrote && !broadcast) return stop('staffWrote');
   if (survey) {
     if (!facts.resolved) return stop('reopened');
     if (facts.surveyed) return stop('askedRecently');
-  } else {
+  } else if (!broadcast) {
     if (facts.resolved) return stop('resolved');
     if (facts.stage === 'Lost') return stop('closed');
     if (['Paid', 'Active', 'Fulfilled'].includes(facts.stage ?? '')) return stop('paid');
@@ -233,10 +246,14 @@ export async function decide(
   const since = facts.last_in ? clock.getTime() - facts.last_in.getTime() : Infinity;
   const restricted = windowed.includes(facts.kind ?? '');
   const open = !restricted || since < replyWindowHours * 3_600_000 - windowMargin;
-  const implied = facts.policy.consent === 'wroteFirst' && open && since < impliedDays * 86_400_000;
-  if (!facts.opted_in && !(survey && open) && !implied) return stop('noConsent');
+  // Offers to many people need a clear yes from each of them, even in a chat that is open now.
+  const implied =
+    !broadcast && facts.policy.consent === 'wroteFirst' && open && since < impliedDays * 86_400_000;
+  if (!facts.opted_in && !(survey && open) && !implied) return stop(broadcast ? 'noMarketing' : 'noConsent');
+  /** Nobody is waiting for these, so what cannot go is dropped and no one gets a task. */
+  const unasked = survey || broadcast;
   if (facts.channel_id && !facts.live)
-    return survey ? stop('channelOff') : { do: 'task', reason: 'channelOff' };
+    return unasked ? stop('channelOff') : { do: 'task', reason: 'channelOff' };
 
   const quiet = quietUntil(
     clock.toISOString(),
@@ -244,11 +261,11 @@ export async function decide(
     facts.policy.quietFrom,
     facts.policy.quietTo,
   );
-  if (quiet) return { do: 'wait', reason: 'quietHours', until: new Date(quiet) };
+  if (quiet && !plan.test) return { do: 'wait', reason: 'quietHours', until: new Date(quiet) };
   // Someone asked for this one message at this time, but it still counts towards what the customer receives.
-  if (facts.week_count >= facts.policy.perWeek)
+  if (!plan.test && facts.week_count >= facts.policy.perWeek)
     return { do: 'wait', reason: 'enoughThisWeek', until: minutes(facts.week_first!, 7 * 1440 + 1) };
-  if (facts.day_count >= facts.policy.perDay)
+  if (!plan.test && facts.day_count >= facts.policy.perDay)
     return { do: 'wait', reason: 'enoughToday', until: minutes(facts.day_first!, 1441) };
 
   const live = !!facts.channel_id;
@@ -260,20 +277,29 @@ export async function decide(
     return { do: 'send', text: plan.text!, template: plan.template, live };
   }
   const values = await valuesFor(tx, plan, facts);
-  if (open) {
-    const wording = plan.text ?? rules?.[facts.language === 'ar' ? 'text_ar' : 'text_en'];
-    return { do: 'send', text: render(wording!, values), template: null, live };
+  // A broadcast in one language still reaches someone whose language changed after it was planned.
+  const spoken: Language =
+    broadcast && !rules?.[`text_${facts.language}`] && !rules?.templates[facts.language]
+      ? facts.language === 'ar'
+        ? 'en'
+        : 'ar'
+      : facts.language;
+  // Everyone on WhatsApp gets the wording it approved, whether or not they wrote today.
+  if (open && !(broadcast && facts.kind === 'whatsapp')) {
+    const wording = plan.text ?? rules?.[`text_${spoken}`];
+    const text = render(wording!, values);
+    return { do: 'send', text: broadcast ? `${text}\n\n${stopLine[spoken]}` : text, template: null, live };
   }
   if (facts.kind !== 'whatsapp')
-    return survey ? stop('windowClosed') : { do: 'task', reason: 'windowClosed' };
-  const choice = automatic ? rules?.templates[facts.language] : undefined;
-  const template = choice && (await findTemplate(tx, facts.channel_id!, choice.name, facts.language));
-  const unready: Verdict = survey ? stop('noTemplate') : { do: 'task', reason: 'noTemplate' };
+    return unasked ? stop('windowClosed') : { do: 'task', reason: 'windowClosed' };
+  const choice = automatic ? rules?.templates[spoken] : undefined;
+  const template = choice && (await findTemplate(tx, facts.channel_id!, choice.name, spoken));
+  const unready: Verdict = unasked ? stop('noTemplate') : { do: 'task', reason: 'noTemplate' };
   if (!template) return unready;
   const filled: Record<string, string> = {};
   for (const field of template.fields) {
     const from = choice!.values[field];
-    const value = values[from] || (from === 'name' ? greeting[facts.language] : '');
+    const value = values[from] || (from === 'name' ? greeting[spoken] : '');
     if (!value) return unready;
     filled[field] = value;
   }

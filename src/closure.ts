@@ -79,6 +79,9 @@ export function businessData(actor: string, workspace: string, action?: z.infer<
           await tx.query('update ai_services set removed_at=now(),secret=null where removed_at is null');
           await tx.query('update outreach_workflows set enabled_at=null');
           await tx.query(
+            'update broadcasts set stopped_at=now() where stopped_at is null and approved_at is not null',
+          );
+          await tx.query(
             "update outreach set state='stopped',reason='closing',settled_at=now() where state='scheduled'",
           );
           await tx.query('update channels set archived_at=now(),asset=null where archived_at is null');

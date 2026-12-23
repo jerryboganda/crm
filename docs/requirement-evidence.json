@@ -59,6 +59,7 @@
       "ai.spec.ts",
       "attachments.spec.ts",
       "channels.spec.ts",
+      "deployed.spec.ts",
       "isolation.spec.ts",
       "jobs.spec.ts",
       "postgres.spec.ts",
@@ -151,20 +152,21 @@
     ]
   },
   "S2.09": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
     "build": "0.1.0-launch",
     "tests": [
       "activity.spec.ts",
+      "deployed.spec.ts",
       "postgres.spec.ts",
       "restore.spec.ts",
       "server-loss.spec.ts",
       "storage.spec.ts",
       "watch.spec.ts"
     ],
-    "evidence": ["evidence/VERIFICATION.md"],
+    "evidence": ["OPERATIONS.md", "evidence/VERIFICATION.md"],
     "blockers": [
-      "Restoring one business, a lost server, expired credentials, failed reminders and a provider outage are rehearsed on synthetic data. Rollback and restore on the deployed service, and a backup outside the server, are open."
+      "Every drill passed on a private rehearsal of the launch recipe with synthetic data. A backup outside the server and independent review are open."
     ]
   },
   "0.01": {
@@ -188,7 +190,7 @@
     "implementation": "implemented",
     "verification": "fixture",
     "build": "0.1.0-messaging",
-    "tests": ["messaging.spec.ts", "attachments.spec.ts", "live-screens.spec.ts"],
+    "tests": ["attachments.spec.ts", "deployed.spec.ts", "live-screens.spec.ts", "messaging.spec.ts"],
     "evidence": ["ATTACHMENTS.md", "evidence/VERIFICATION.md"],
     "blockers": ["Needs files in both directions on a real channel and independent review."]
   },
@@ -243,13 +245,23 @@
     "blockers": ["Needs a real channel and independent review."]
   },
   "1.09": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
-    "build": "0.1.0-core-repair",
-    "tests": ["guard.spec.ts", "inbox.spec.ts", "sale.spec.ts", "attachments.spec.ts", "production.spec.ts"],
+    "build": "0.1.0-handover",
+    "tests": [
+      "guard.spec.ts",
+      "inbox.spec.ts",
+      "sale.spec.ts",
+      "attachments.spec.ts",
+      "production.spec.ts",
+      "activity.spec.ts",
+      "activity-screens.spec.ts",
+      "support.spec.ts",
+      "records.spec.ts"
+    ],
     "evidence": ["evidence/VERIFICATION.md"],
     "blockers": [
-      "Team scope, refusals, report views, downloads and exports are enforced and logged. Logging each opened customer record, an owner view of the log and operator support grants remain open."
+      "Opened customer records, refusals, downloads and exports are logged, and owners can read the log. Independent review."
     ]
   },
   "1.10": {
@@ -425,7 +437,8 @@
     ]
   },
   "5.08": {
-    "blockers": ["Automated browser evidence cannot replace five first-time staff and follow-up interviews."]
+    "blockers": ["Automated browser evidence cannot replace five first-time staff and follow-up interviews."],
+    "evidence": ["USABILITY.md"]
   },
   "1.07": {
     "implementation": "implemented",
@@ -532,19 +545,20 @@
     "blockers": ["Awaiting independent review."]
   },
   "5.09": {
-    "implementation": "partial",
+    "implementation": "implemented",
     "verification": "fixture",
     "build": "0.1.0-launch",
     "tests": [
+      "deployed.spec.ts",
       "landing.spec.ts",
       "messaging.spec.ts",
       "restore.spec.ts",
       "server-loss.spec.ts",
       "watch.spec.ts"
     ],
-    "evidence": ["evidence/VERIFICATION.md"],
+    "evidence": ["OPERATIONS.md", "evidence/VERIFICATION.md"],
     "blockers": [
-      "A dropped webhook, an outage, a backlog, a restore and a stopped worker are rehearsed on synthetic data with nothing lost or doubled. The same drills on the deployed service, and public launch, are open."
+      "Every drill passed on a private rehearsal of the launch recipe with synthetic data. The same checks at the public address, and independent review, are open."
     ]
   },
   "2.01": {
@@ -810,5 +824,644 @@
     "blockers": [
       "Payments for this product use their own account, secret, address and tables, on pages hosted by Stripe. Ran only against a stand-in for Stripe."
     ]
+  },
+  "S2.10": {
+    "implementation": "partial",
+    "verification": "pending",
+    "build": "0.1.0-launch",
+    "tests": [],
+    "evidence": ["COSTS.md", "DATA.md", "OPERATIONS.md", "RELEASE.md", "REUSE.md"],
+    "blockers": [
+      "Licence evidence, a cost report without real clients, support access and monitoring are ready for review. Approved terms, provider approvals and both pilot sign-offs are open."
+    ]
+  },
+  "5.10": {
+    "implementation": "partial",
+    "verification": "pending",
+    "build": "0.1.0-launch",
+    "tests": ["guides.spec.ts"],
+    "evidence": [
+      "RELEASE.md",
+      "guides/owner.ar.md",
+      "guides/owner.en.md",
+      "guides/staff.ar.md",
+      "guides/staff.en.md"
+    ],
+    "blockers": [
+      "Guides, cost limits, the list of keys to hand over and the release list are written. Training, pilots, the owner's sign-off and an independent reviewer for every row are open."
+    ]
+  },
+  "B.001": {
+    "implementation": "partial",
+    "verification": "sandbox",
+    "build": "0.1.0-handover",
+    "tests": [
+      "sale.spec.ts",
+      "walkthrough.spec.ts",
+      "reports.spec.ts",
+      "support-screens.spec.ts",
+      "deployed.spec.ts"
+    ],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "The product does each of these jobs on synthetic data. No business subscribes to it yet, and real channels, payments and AI providers have not been used."
+    ]
+  },
+  "B.004": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["connector.spec.ts", "isolation.spec.ts", "workspaces.spec.ts", "sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "One build serves an education, a retail and a blank business. A test fails if product code names a client. Independent review."
+    ]
+  },
+  "B.006": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["isolation.spec.ts", "orders.spec.ts", "messaging.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md", "STATUS.md", "REUSE.md"],
+    "blockers": ["Work left undone is listed by name in STATUS.md and RELEASE.md. Independent review."]
+  },
+  "B.009": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["requirements.mjs"],
+    "evidence": ["evidence/VERIFICATION.md", "ACCEPTANCE.md"],
+    "blockers": [
+      "Subcases are split by sentence. Roles, languages and failure paths are named in the tests rather than as rows of their own. Independent review."
+    ]
+  },
+  "B.011": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["requirements.mjs"],
+    "evidence": ["evidence/VERIFICATION.md", "REUSE.md"],
+    "blockers": ["The reuse decisions name files and revisions. Independent review."]
+  },
+  "B.013": {
+    "implementation": "implemented",
+    "verification": "sandbox",
+    "build": "0.1.0-handover",
+    "tests": ["sale.spec.ts", "isolation.spec.ts", "chatwoot.spec.ts", "deployed.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Ran on a deployed copy with a real Chatwoot server and a test inbox. The payment came from a signed test event, not from a payment provider."
+    ]
+  },
+  "B.015": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["requirements.mjs"],
+    "evidence": ["evidence/VERIFICATION.md", "STATUS.md"],
+    "blockers": ["STATUS.md holds the branch, the resume commands and the next work. Independent review."]
+  },
+  "B.017": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["guard.spec.ts", "production.spec.ts", "requirements.mjs"],
+    "evidence": ["evidence/VERIFICATION.md", "PROVIDERS.md", "REUSE.md", "sbom.cdx.json"],
+    "blockers": [
+      "No secrets are in the repository and nothing was sent to real customers. The missing approvals are listed with what each unlocks. Independent review."
+    ]
+  },
+  "B.020": {
+    "implementation": "implemented",
+    "verification": "sandbox",
+    "build": "0.1.0-handover",
+    "tests": [
+      "chatwoot.spec.ts",
+      "provisioning.spec.ts",
+      "channels.spec.ts",
+      "messaging.spec.ts",
+      "deployed.spec.ts"
+    ],
+    "evidence": ["evidence/VERIFICATION.md", "REUSE.md"],
+    "blockers": [
+      "The pinned Community build runs without a fork. Its own WhatsApp, Instagram, Messenger, email and Telegram connectors have not been used with live accounts."
+    ]
+  },
+  "B.022": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["sale.spec.ts", "inbox.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md", "REUSE.md"],
+    "blockers": ["Not adopted, because it allows one active task for each contact. Independent review."]
+  },
+  "B.024": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["broadcasts.spec.ts", "outreach.spec.ts", "ai.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md", "REUSE.md"],
+    "blockers": ["No code was taken. The decision names the files that were read. Independent review."]
+  },
+  "B.026": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["ai.spec.ts", "ai-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md", "REUSE.md"],
+    "blockers": [
+      "Transcription runs in the background through the speech provider each client chooses, and staff can type the words. The comparison of Whisper with a hosted service needs approved recordings and a provider key."
+    ]
+  },
+  "B.028": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["developers.spec.ts", "jobs.spec.ts", "storage.spec.ts", "production.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md", "REUSE.md", "API.md"],
+    "blockers": [
+      "Queued work is kept in PostgreSQL instead of Redis, so a job and its change succeed or fail together. Redis serves Chatwoot only. The delivery model and attributions need the owner's confirmation before launch."
+    ]
+  },
+  "B.031": {
+    "implementation": "implemented",
+    "verification": "sandbox",
+    "build": "0.1.0-handover",
+    "tests": [
+      "browser.spec.ts",
+      "production.spec.ts",
+      "guard.spec.ts",
+      "connector.spec.ts",
+      "deployed.spec.ts"
+    ],
+    "evidence": ["evidence/VERIFICATION.md", "DEMO.md", "OPERATIONS.md"],
+    "blockers": ["One command starts the demo. Production refuses demo settings. Independent review."]
+  },
+  "B.034": {
+    "implementation": "implemented",
+    "verification": "sandbox",
+    "build": "0.1.0-handover",
+    "tests": ["isolation.spec.ts", "postgres.spec.ts", "guard.spec.ts", "deployed.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md", "ARCHITECTURE.md", "SCHEMA.md"],
+    "blockers": ["Checked again on the deployed copy. No embeddings are stored. Independent review."]
+  },
+  "B.036": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": [
+      "support.spec.ts",
+      "support-screens.spec.ts",
+      "workspaces.spec.ts",
+      "auth-verified.spec.ts",
+      "guard.spec.ts"
+    ],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["The rehearsal used a local mailbox, not a real mail provider. Independent review."]
+  },
+  "B.038": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["connector.spec.ts", "records.spec.ts", "orders.spec.ts", "catalogue-import.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md", "ARCHITECTURE.md"],
+    "blockers": [
+      "Who owns each kind of data, and what happens when two sources differ, is written down. Independent review."
+    ]
+  },
+  "B.040": {
+    "implementation": "implemented",
+    "verification": "sandbox",
+    "build": "0.1.0-handover",
+    "tests": [
+      "orders.spec.ts",
+      "connector.spec.ts",
+      "messaging.spec.ts",
+      "chatwoot.spec.ts",
+      "outreach.spec.ts",
+      "deployed.spec.ts"
+    ],
+    "evidence": ["evidence/VERIFICATION.md", "CONNECTOR.md"],
+    "blockers": [
+      "Tried with a lost webhook, a lost answer and a stopped worker on the deployed copy. No real merchant has sent events."
+    ]
+  },
+  "B.042": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["storage.spec.ts", "calendar.spec.ts", "orders.spec.ts", "records.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md", "SCHEMA.md"],
+    "blockers": [
+      "SCHEMA.md is generated from the migrations, and a test keeps it current. Independent review."
+    ]
+  },
+  "B.047": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["inbox.spec.ts", "walkthrough.spec.ts", "interface.spec.ts", "browser.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Independent review."]
+  },
+  "B.049": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": [
+      "interface.spec.ts",
+      "browser.spec.ts",
+      "reply-collision.spec.ts",
+      "messaging.spec.ts",
+      "live-screens.spec.ts"
+    ],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Needs real users."]
+  },
+  "B.051": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["records.spec.ts", "sales-screens.spec.ts", "interface.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["The board also works by keyboard and by a plain list of moves. Independent review."]
+  },
+  "B.055": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["interface.spec.ts", "walkthrough.spec.ts", "browser.spec.ts", "look.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Checked automatically at six widths, at 200% zoom, on a slow line and offline, with axe rules for WCAG 2.2 AA. Nobody has used it with a screen reader yet."
+    ]
+  },
+  "B.057": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["setup.spec.ts", "workspaces.spec.ts", "catalogue-import.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["The guide stops and resumes. The ten-minute target has not been timed with a real owner."]
+  },
+  "B.059": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["channels.spec.ts", "live-screens.spec.ts", "messaging.spec.ts", "guard.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md", "PROVIDERS.md", "USABILITY.md"],
+    "blockers": [
+      "Owners can connect WhatsApp by signing in with Facebook, tested with stand-ins for Meta and the message server. The five-person test has not been held, and no live number has joined."
+    ]
+  },
+  "B.062": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["channels.spec.ts", "messaging.spec.ts", "live-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md", "PROVIDERS.md"],
+    "blockers": [
+      "Echoes, repeats, reconnection and the import of past chats run against stand-ins. Each needs one eligible number from the WhatsApp Business app."
+    ]
+  },
+  "B.064": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": [
+      "broadcasts.spec.ts",
+      "messaging.spec.ts",
+      "saved-replies.spec.ts",
+      "live-screens.spec.ts",
+      "attachments.spec.ts",
+      "care.spec.ts"
+    ],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Broadcasts go only to people who agreed, after an owner approves the exact version. Not sent on a real channel."
+    ]
+  },
+  "B.066": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["outreach.spec.ts", "care.spec.ts", "sale.spec.ts", "orders.spec.ts", "developers.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "A business chooses one of three stage sets. The stage names are fixed, so figures compare. No reminder has gone out on a real channel."
+    ]
+  },
+  "B.069": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["connector.spec.ts", "orders.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md", "CONNECTOR.md"],
+    "blockers": [
+      "The education website's side is released there and switched off. It needs one run against its payment provider's test host. The retail side needs a real shop."
+    ]
+  },
+  "B.071": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["reports.spec.ts", "report-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Independent review."]
+  },
+  "B.073": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["reports.spec.ts", "reporting.spec.ts", "report-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Independent review."]
+  },
+  "B.075": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["reports.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Independent review."]
+  },
+  "B.077": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["reports.spec.ts", "orders.spec.ts", "connector.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Independent review."]
+  },
+  "B.079": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["reports.spec.ts", "report-screens.spec.ts", "messaging.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["No real advert has opened a chat yet."]
+  },
+  "B.081": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["reports.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["The fixture gives 20%, £180 and 3.0. Independent review."]
+  },
+  "B.083": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["ai.spec.ts", "ai-screens.spec.ts", "reports.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Each business brings its own AI key, as the owner decided. The service sells no AI of its own. No real provider has been called."
+    ]
+  },
+  "B.086": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["ai.spec.ts", "ai-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Ran only against a stand-in service, so the quality of the Arabic is unknown."]
+  },
+  "B.088": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["ai.spec.ts", "platform.spec.ts", "billing-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "There are 77 examples. A bilingual person must confirm the labels, and a real model must pass them. Plans, trials and refunds ran only against a stand-in for Stripe."
+    ]
+  },
+  "B.094": {
+    "implementation": "implemented",
+    "verification": "sandbox",
+    "build": "0.1.0-handover",
+    "tests": [
+      "postgres.spec.ts",
+      "isolation.spec.ts",
+      "connector.spec.ts",
+      "jobs.spec.ts",
+      "restore.spec.ts",
+      "server-loss.spec.ts",
+      "deployed.spec.ts"
+    ],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "CI runs the memory and PostgreSQL suites. Upgrade, rollback and recovery were rehearsed on the deployed copy. Independent review."
+    ]
+  },
+  "B.096": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["requirements.mjs"],
+    "evidence": ["evidence/VERIFICATION.md", "ACCEPTANCE.md", "RELEASE.md"],
+    "blockers": [
+      "The release check fails until a reviewer has accepted every row. Licences, isolation and approvals are rows of their own. Independent review."
+    ]
+  },
+  "B.098": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["requirements.mjs"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "See the entries that follow. The status counts and the launch recommendation wait for the open checks."
+    ]
+  },
+  "B.100": {
+    "implementation": "implemented",
+    "verification": "sandbox",
+    "build": "0.1.0-handover",
+    "tests": ["browser.spec.ts", "storage.spec.ts", "deployed.spec.ts", "production.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md", "DEMO.md", "OPERATIONS.md", "PRODUCTION.md"],
+    "blockers": ["Independent review."]
+  },
+  "B.102": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["storage.spec.ts", "connector.spec.ts", "developers.spec.ts"],
+    "evidence": [
+      "evidence/VERIFICATION.md",
+      "ARCHITECTURE.md",
+      "SCHEMA.md",
+      "CONNECTOR.md",
+      "API.md",
+      "PRODUCTION.md"
+    ],
+    "blockers": ["SCHEMA.md and the OpenAPI file are generated. Independent review."]
+  },
+  "B.104": {
+    "implementation": "implemented",
+    "verification": "sandbox",
+    "build": "0.1.0-handover",
+    "tests": [
+      "storage.spec.ts",
+      "postgres.spec.ts",
+      "watch.spec.ts",
+      "restore.spec.ts",
+      "server-loss.spec.ts",
+      "deployed.spec.ts"
+    ],
+    "evidence": ["evidence/VERIFICATION.md", "OPERATIONS.md"],
+    "blockers": ["Rehearsed on the private copy. Backups still need a place outside that server."]
+  },
+  "B.106": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["guides.spec.ts", "browser.spec.ts", "interface.spec.ts"],
+    "evidence": [
+      "evidence/VERIFICATION.md",
+      "DEMO.md",
+      "guides/staff.en.md",
+      "guides/staff.ar.md",
+      "guides/owner.en.md",
+      "guides/owner.ar.md",
+      "OPERATIONS.md",
+      "COSTS.md",
+      "PROVIDERS.md",
+      "RELEASE.md",
+      "evidence/demo-desktop.png",
+      "evidence/demo-mobile-ar.png"
+    ],
+    "blockers": ["Handover to the owner has not happened yet."]
+  },
+  "B.108": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": [
+      "isolation.spec.ts",
+      "sale.spec.ts",
+      "orders.spec.ts",
+      "connector.spec.ts",
+      "reports.spec.ts",
+      "requirements.mjs"
+    ],
+    "evidence": ["evidence/VERIFICATION.md", "STATUS.md"],
+    "blockers": [
+      "The combined case for two businesses passes. A launch recommendation has to wait for the open checks."
+    ]
+  },
+  "B.113": {
+    "implementation": "implemented",
+    "verification": "sandbox",
+    "build": "0.1.0-handover",
+    "tests": ["isolation.spec.ts", "deployed.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "They pass on the deployed copy. They run once more on the public address before anyone outside is invited."
+    ]
+  },
+  "B.156": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["platform.spec.ts", "restore.spec.ts", "server-loss.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": [
+      "Use has been counted since the first release with plans. Real payment and a backup outside the server come before paying customers."
+    ]
+  },
+  "B.199": {
+    "implementation": "partial",
+    "verification": "sandbox",
+    "build": "0.1.0-handover",
+    "tests": ["deployed.spec.ts", "connector.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md", "PROVIDERS.md"],
+    "blockers": [
+      "The message server is proven. Meta, the first client's payment provider, Stripe, mail and AI are not. No live number was changed."
+    ]
+  },
+  "B.242": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["messaging.spec.ts", "live-screens.spec.ts", "guard.spec.ts", "isolation.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Needs a pilot."]
+  },
+  "B.285": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["orders.spec.ts", "connector.spec.ts", "sale.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Not yet compared with a real website's payments."]
+  },
+  "B.328": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["outreach.spec.ts", "sale.spec.ts", "postgres.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Independent review."]
+  },
+  "B.371": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["ai.spec.ts", "ai-screens.spec.ts"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["Independent review."]
+  },
+  "B.414": {
+    "implementation": "partial",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["reports.spec.ts", "requirements.mjs"],
+    "evidence": ["evidence/VERIFICATION.md"],
+    "blockers": ["The figures match the known events. Release waits for the required checks."]
+  },
+  "B.502": {
+    "implementation": "implemented",
+    "verification": "fixture",
+    "build": "0.1.0-handover",
+    "tests": ["sale.spec.ts", "requirements.mjs"],
+    "evidence": ["evidence/VERIFICATION.md", "STATUS.md", "RELEASE.md"],
+    "blockers": ["What needs outside approval is listed. Independent review."]
+  },
+  "B.154": {
+    "implementation": "open",
+    "verification": "pending",
+    "blockers": ["The owner names this person in RELEASE.md, under \"Who answers for what\"."]
+  },
+  "B.197": {
+    "implementation": "open",
+    "verification": "pending",
+    "blockers": ["The owner names this person in RELEASE.md, under \"Who answers for what\"."]
+  },
+  "B.240": {
+    "implementation": "open",
+    "verification": "pending",
+    "blockers": ["The owner names this person in RELEASE.md, under \"Who answers for what\"."]
+  },
+  "B.283": {
+    "implementation": "open",
+    "verification": "pending",
+    "blockers": ["The owner names this person in RELEASE.md, under \"Who answers for what\"."]
+  },
+  "B.326": {
+    "implementation": "open",
+    "verification": "pending",
+    "blockers": ["The owner names this person in RELEASE.md, under \"Who answers for what\"."]
+  },
+  "B.369": {
+    "implementation": "open",
+    "verification": "pending",
+    "blockers": ["The owner names this person in RELEASE.md, under \"Who answers for what\"."]
+  },
+  "B.412": {
+    "implementation": "open",
+    "verification": "pending",
+    "blockers": ["The owner names this person in RELEASE.md, under \"Who answers for what\"."]
   }
 }

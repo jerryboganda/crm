@@ -6,7 +6,7 @@ import type { en } from '../language';
 import { useText } from './preferences';
 
 type Label = keyof typeof en;
-type AnyFlow = WorkflowKind | 'manual';
+type AnyFlow = WorkflowKind | 'manual' | 'broadcast';
 
 export const flowNames: Record<AnyFlow, Label> = {
   unanswered: 'flowUnanswered',
@@ -16,6 +16,7 @@ export const flowNames: Record<AnyFlow, Label> = {
   'abandoned-checkout': 'flowAbandoned',
   survey: 'flowSurvey',
   manual: 'flowManual',
+  broadcast: 'broadcasts',
 };
 export const fieldLabels: Record<Field, Label> = {
   name: 'fieldName',

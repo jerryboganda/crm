@@ -1,5 +1,70 @@
 # Local verification
 
+## Milestone 11, 2026-12-24, build `0.1.0-handover`
+
+Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only. Facebook, Meta and the message server were stand-ins that follow the public documents.
+
+| Command | Result |
+| --- | --- |
+| `npm test` | 225 passed, 9 skipped (they need PostgreSQL or an operator), 3 failed. All three were faults of the tests. They were corrected and passed when they ran again |
+| `npm run test:postgres` | 211 passed, 7 skipped, 2 failed. One was among the three above and the other depended on which test's worker came first. Both were corrected and passed when their files ran again. The 10 billing tests ran on their own and passed |
+| `npm run test:verified-auth` | 2 passed on the embedded database |
+| `npm run test:production` | Production build compiled, 2 passed |
+| `npm run types`, `npm run format` | Passed |
+
+- `broadcasts.spec.ts`, `live-screens.spec.ts`: a broadcast reaches only customers whose agreement is recorded, after an owner approved that exact version. It can be paused or stopped, and each message is checked again just before it leaves.
+- `channels.spec.ts`, `live-screens.spec.ts`: an owner connects WhatsApp by signing in with Facebook, and each way it can stop says what to do next.
+- `interface.spec.ts`: on a slow line a press on a link shows that the page is coming, and one press on Send gives one reply. Offline, the draft stays. Pages were also checked at 200% zoom.
+- `developers.spec.ts`: the API description matches what the API returns.
+- `storage.spec.ts`: the table reference matches the migrations.
+- `guides.spec.ts`: every screen word in the guides and the demo script is on the screen, and no document links to a missing file.
+- [Delivery Gate](../../anti-slop/gate-m11-2026-12-24.md)
+
+Not covered: the same list as milestone 10, Facebook's real sign-in, and five first-time staff.
+
+## Milestone 10, 2026-12-23, build `0.1.0-launch`
+
+Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, in CI on Linux, and on a private rehearsal on the owner's server. The rehearsal uses the launch recipe with its own certificate and mailbox, a real Chatwoot Community server and made-up businesses. It has no public address. No real provider, customer or payment was involved.
+
+| Command | Result |
+| --- | --- |
+| `npm test` | 206 passed, 9 skipped (they need PostgreSQL or an operator) |
+| `npm run test:postgres` | 197 passed, 6 skipped. The 10 billing tests ran on their own afterwards and passed |
+| `npm run test:verified-auth` | 2 passed on the embedded database, 2 on PostgreSQL |
+| `npm run test:production` | Production build compiled, 2 passed |
+| `tests/deployed.spec.ts` on the rehearsal | 5 passed |
+| `npm run types`, `npm run format` | Passed |
+
+What `deployed.spec.ts` showed on the rehearsal:
+
+- Two businesses signed up through real emails and authenticators, got separate message accounts, and each heard only its own website visitor.
+- A picture from a visitor was copied to private storage. The other business got 404 with its own workspace and 403 with this one.
+- One payment and one refund counted once, although each arrived twice. A wrong key was refused.
+- Neither business could read the other through any list, search or record address.
+- With the worker stopped, a message and a reply waited and each arrived once after it started. The operator got one email about the stop and one that named what works again.
+- With the message server stopped, a reply waited and arrived once. With the app stopped, a visitor's message was missed by the webhook and collected afterwards, once.
+
+Drills run by hand on the rehearsal:
+
+| Drill | Result |
+| --- | --- |
+| One business loses its orders, refunds, messages and phone links | Brought back from the newest backup, identical. The other business did not change |
+| Every message, order, customer and file is lost, in the app and in the message server | Both databases and the file came back identical in under two minutes. New sign-ups, messages and payments worked afterwards |
+| The newest backup is cut short | Refused. Nothing was replaced |
+| Going back to the release of milestone 9 on the newer database, then forward | Both worked. The older release put the test payment aside for review, because it lacks the clock fix below |
+| The worker stops with a job due at 18:31 | "The worker stopped" was sent at 18:42 and "Work has waited more than 15 minutes" at 18:52. After the worker returned the job ran within 20 seconds, and the all-clear was sent at 19:02 |
+
+Real faults found by the rehearsal and fixed:
+
+- A shop whose clock ran 11 seconds behind had a genuine payment put aside for review.
+- Recovering the whole server emptied the message server's database and then stopped, because the newer database tool writes what version 16 cannot read. Each server now gets its own version of the tool, every copy must come back whole before anything live goes, and the weekly test restore covers both databases.
+- Recovery stopped when no file had ever been stored.
+- Customers' files were fetched through the public address, although the message server is a neighbour.
+- Settings files on the rehearsal could be read by other accounts of that server for about two minutes. The script now sets their permissions itself.
+- The email about a recovery did not say what had recovered.
+
+Not covered: a public address and certificate, a backup outside the server, a real mail provider, Meta, Stripe, a real client website, payment provider or AI provider, browsers other than Chromium, and people using screen readers. The server is short of memory, so nothing public was started. [Delivery Gate](../../anti-slop/gate-m10-2026-12-23.md)
+
 ## Milestone 9, 2026-12-23, build `0.1.0-reports-billing`
 
 Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only. Stripe, the client's own systems and the message server were stand-ins that follow the public documents. No real payment account was used.
@@ -196,8 +261,8 @@ Not covered: a deployed server, a real mail provider, live Chatwoot callbacks, s
 - `saved-replies.spec.ts` checked owner approval/archive, finance and cross-workspace denial, and Arabic snippet insertion into an editable draft without sending. Changing the authenticated staff member on the same browser and conversation showed an empty draft for the new viewer.
 - `consent.spec.ts` checked assigned access, separate marketing and sales-follow-up purposes, verified source and time, append-only history, opt-out precedence and independent manual support replies. The fixture does not exercise real provider STOP commands or scheduling policy enforcement.
 
-## Verification still open
+## What was open at that earlier build
 
-The embedded backup test runs only in the fixture suite. Native login, connection reuse, competing workers and some audit checks run only in the PostgreSQL suite. The targeted axe-core check is separate from the Playwright counts. Manual keyboard, screen-reader, browser zoom and slow-connection checks are pending. Chatwoot callback reachability, branded timeline reconciliation, real connector and merchant verification, production PostgreSQL and worker deployment, single-workspace restore, bilingual AI calibration and real-user acceptance remain open. See [status](../STATUS.md) and [provider gates](../PROVIDERS.md).
+The embedded backup test runs only in the fixture suite. Native login, connection reuse, competing workers and some audit checks run only in the PostgreSQL suite. The targeted axe-core check is separate from the Playwright counts. Manual keyboard, screen-reader, zoom and slow-connection checks were pending. Later milestones above closed several of these. Chatwoot callback reachability, branded timeline reconciliation, real connector and merchant verification, production PostgreSQL and worker deployment, single-workspace restore, bilingual AI calibration and real-user acceptance remain open. See [status](../STATUS.md) and [provider gates](../PROVIDERS.md).
 
 The supplemental accessibility scan loaded the npm `axe-core@4.14.1` bundle into a disposable Chromium session and selected `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa` rules. The four scanned states reported no violations. File picker dialogs, downloaded files, manual assistive technology and human usability were outside that scan.

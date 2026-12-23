@@ -350,7 +350,10 @@ function FlowForm({ flow, settings }: { flow: WorkflowView; settings: OutreachSe
 const ready = ({ status, usable }: Template) => status === 'APPROVED' && usable;
 
 /** Which approved wording stands in when WhatsApp no longer takes free text, and what fills its gaps. */
-function TemplateChoice({
+export function TemplateChoice({
+  named = 'templateFor',
+  none = 'noTemplateChosen',
+  required,
   language,
   templates,
   fields,
@@ -358,6 +361,9 @@ function TemplateChoice({
   sample,
   onChange,
 }: {
+  named?: Label;
+  none?: Label;
+  required?: boolean;
   language: Language;
   templates: Template[];
   fields: readonly Field[];
@@ -373,7 +379,7 @@ function TemplateChoice({
       all.findIndex((other) => other.name === one.name && other.language === one.language) === at,
   );
   const template = options.find(({ name }) => name === chosen?.name);
-  const label = fill(t.templateFor, { language: language === 'en' ? t.english : t.arabic });
+  const label = fill(t[named], { language: language === 'en' ? t.english : t.arabic });
   if (!options.length)
     return (
       <p className="hint">
@@ -387,12 +393,13 @@ function TemplateChoice({
       <label>
         {label}
         <select
+          required={required}
           value={template ? template.name : ''}
           onChange={(event) =>
             onChange(event.target.value ? { name: event.target.value, values: {} } : undefined)
           }
         >
-          <option value="">{t.noTemplateChosen}</option>
+          <option value="">{t[none]}</option>
           {[...new Set(options.map(({ name }) => name))].map((name) => (
             <option key={name} value={name}>
               {name}

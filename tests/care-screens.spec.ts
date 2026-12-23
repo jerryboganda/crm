@@ -119,6 +119,9 @@ for (const [locale, theme, t] of looks) {
     const people = await page.request.get('/api/v1/contacts', with_);
     expect(people.status(), await people.text()).toBe(200);
     expect((await page.request.get('/api/v1/orders', with_)).status()).toBe(403);
+    const description = page.getByRole('link', { name: t.devOpenApi });
+    await expect(description).toHaveAttribute('href', '/api/v1/openapi.json');
+    expect((await (await page.request.get('/api/v1/openapi.json')).json()).openapi).toBe('3.1.0');
     const code = 'TEA 100% / جديد';
     const saved = await page.request.put(`/api/v1/catalogue/${encodeURIComponent(code)}`, {
       ...with_,
@@ -145,7 +148,10 @@ for (const [locale, theme, t] of looks) {
     const recent = page.locator('details').filter({ hasText: t.devRecentNone });
     await press(recent.locator('summary'), () => sees(t.devRecentNone));
     await press(button(`${t.devTry}: ${address}`), () =>
-      expect(state(works ? t.sent_delivered : t.sent_waiting)).toBeVisible(),
+      // Specs share one queue on PostgreSQL, so another one may have sent it already.
+      expect(
+        works ? state(t.sent_delivered) : state(t.sent_waiting).or(state(t.sent_delivered)),
+      ).toBeVisible(),
     );
     if (works) {
       expect(heard.map(({ event }) => event)).toEqual(['test']);

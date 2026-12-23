@@ -1,11 +1,19 @@
 # Project status
 
-**Build** `0.1.0-launch` on branch `completion`. The approved completion plan runs in twelve milestones, M0 to M11. M0 to M5 and M7 to M9 are built and tested on synthetic data. M6, the first client website's side of the connector, is released there but switched off. M10, the public launch, is under way: everything it needs in this repository is built, and nothing is public yet.
+**Build** `0.1.0-handover` on branch `completion`. The approved completion plan runs in twelve milestones, M0 to M11. M0 to M5 and M7 to M9 are built and tested on synthetic data. M6, the first client website's side of the connector, is released there but switched off. M10 is built and was rehearsed on a private copy on the real server. Nothing is public yet. For M11 the guides and documents are written. The parts that need people are open.
 
-**Release** Blocked. The [manifest](requirements.json) records all 80 acceptance IDs, 65 cross-cutting entries and 551 linked subcases. Sixty-five cases have implementations and none has final acceptance. The generated [checklist](ACCEPTANCE.md) holds the state of each case. The [master execution register](EXECUTION_REGISTER.md) records priority, responsibility, evidence and next work across those IDs. Every case still needs final acceptance.
+**Release** Blocked. The [manifest](requirements.json) records what is built and what is proven:
+
+| | Built | Partly built | Not started | Accepted by a reviewer |
+| --- | --- | --- | --- | --- |
+| 80 acceptance checks | 68 | 11 | 1 | 0 |
+| 65 entries from the rest of the brief | 48 | 10 | 7 | 0 |
+
+"Built" means it works with made-up data in the automated tests. The [checklist](ACCEPTANCE.md) holds the state of each case, the [execution register](EXECUTION_REGISTER.md) its tests and what is missing, and [RELEASE.md](RELEASE.md) who has to act.
 
 ## Working locally
 
+- Milestone 11 adds guides for staff and owners in both languages, a demo with ready accounts, a table reference and an API description that are generated and tested, broadcasts to customers who agreed, connecting WhatsApp by signing in with Facebook, and a sign that a page is on its way on slow lines. See the [Delivery Gate](../anti-slop/gate-m11-2026-12-24.md) and [the demo](DEMO.md).
 - Milestone 10 adds a public front page with a sale the visitor can play, an activity log for owners, a recipe for one server with fixed limits, encrypted nightly backups with a weekly test restore, email to the operator when something stops, the return of one business from a backup without touching the others, and safe recovery of a whole server. See the [Delivery Gate](../anti-slop/gate-m10-2026-12-23.md) and [the handbook](OPERATIONS.md).
 - Milestone 9 adds reports that open the records behind each figure, advertising spend with dated exchange rates, lost-sale comparisons, and files that expire after a day. The product can charge clients through its own Stripe account, with trials, seats, limits, optional paid excess, grace and cancellation, and never mixes that money with client sales. Owners give their own programs limited keys and signed updates, take a copy of the whole business, set how long things are kept, remove one customer, and close the business. A busy client cannot hold up the others, and the service console shows trouble, income and closures. No real Stripe account has been used. See the [Delivery Gate](../anti-slop/gate-m9-2026-12-23.md) and the [client API](API.md).
 - Milestone 8 lets each client connect its own AI provider with a monthly limit. Staff can ask for a suggested reply that names its sources and carries only prices the app inserted. Voice notes get editable words. Sent replies are compared with what was true when they left, and a supervisor settles each finding with a reason. Likely buyers are ordered with reasons. AI never sends a message. Checks stay in trial until the model passes a test on examples that a bilingual person confirmed. It has run only against a stand-in service. See the [Delivery Gate](../anti-slop/gate-m8-2026-12-23.md).
@@ -52,15 +60,14 @@ The release command intentionally exits 1 while any mandatory row is unresolved.
 
 ## Next executable work
 
-Milestone 10: a deployment recipe with limits that protect the other services on the server, backups off the server, restoring one business, a rehearsed rollback, outage drills, monitoring, a public page and the launch itself. It waits for room on the server and access to the domain.
-
-The first client website needs one run against its payment provider's test host before its switch goes on.
-
-The messaging work needs one run against the deployed Chatwoot and one real channel of each kind. The accounts and approvals for that are listed in [PROVIDERS.md](PROVIDERS.md).
+1. Launch. It waits for room on the server, a certificate for the public address, a mail account and a place for backups outside the server. [RELEASE.md](RELEASE.md#launch-day) has the steps.
+2. One run of the first client's website against its payment provider's test host, before its switch goes on.
+3. One real channel of each kind. [PROVIDERS.md](PROVIDERS.md) lists the accounts and approvals.
+4. One real AI provider, with the 77 examples checked by a bilingual person.
 
 ## Open work and evidence
 
-Open: real channels and coexistence on a live number, a real mail provider, a real client website and payment provider, a real Stripe test account and approved prices, a real AI provider and its accuracy in Arabic, a real advert that opens a chat, production deployment, backup and recovery exercises, first-time staff sessions and pilot sign-offs. The IDs and original requirement text live in the [checklist](ACCEPTANCE.md).
+Not proven: real channels and numbers shared with a phone, a real mail provider, a real client website and payment provider, a real Stripe account and prices, a real AI provider and its Arabic, a real advert that opens a chat, the public address, a backup outside the server, a screen-reader user, five first-time staff, and both pilots.
 
 ## Owner decisions
 

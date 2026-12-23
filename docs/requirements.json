@@ -365,6 +365,7 @@
         "ai.spec.ts",
         "attachments.spec.ts",
         "channels.spec.ts",
+        "deployed.spec.ts",
         "isolation.spec.ts",
         "jobs.spec.ts",
         "postgres.spec.ts",
@@ -1183,10 +1184,11 @@
       "component": "Billing and operations",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
         "activity.spec.ts",
+        "deployed.spec.ts",
         "postgres.spec.ts",
         "restore.spec.ts",
         "server-loss.spec.ts",
@@ -1195,11 +1197,12 @@
       ],
       "build": "0.1.0-launch",
       "evidence": [
+        "OPERATIONS.md",
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Restoring one business, a lost server, expired credentials, failed reminders and a provider outage are rehearsed on synthetic data. Rollback and restore on the deployed service, and a backup outside the server, are open."
+        "Every drill passed on a private rehearsal of the launch recipe with synthetic data. A backup outside the server and independent review are open."
       ],
       "title": "Safe operation",
       "approach": "Build",
@@ -1249,13 +1252,21 @@
       "component": "Billing and operations",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
+      "implementation": "partial",
       "verification": "pending",
       "tests": [],
-      "build": null,
-      "evidence": [],
+      "build": "0.1.0-launch",
+      "evidence": [
+        "COSTS.md",
+        "DATA.md",
+        "OPERATIONS.md",
+        "RELEASE.md",
+        "REUSE.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Licence evidence, a cost report without real clients, support access and monitoring are ready for review. Approved terms, provider approvals and both pilot sign-offs are open."
+      ],
       "title": "Release to paying businesses",
       "approach": "Verify",
       "children": [
@@ -1564,9 +1575,10 @@
       "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "messaging.spec.ts",
         "attachments.spec.ts",
-        "live-screens.spec.ts"
+        "deployed.spec.ts",
+        "live-screens.spec.ts",
+        "messaging.spec.ts"
       ],
       "build": "0.1.0-messaging",
       "evidence": [
@@ -2423,22 +2435,26 @@
       "component": "Inbox and customers",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
         "guard.spec.ts",
         "inbox.spec.ts",
         "sale.spec.ts",
         "attachments.spec.ts",
-        "production.spec.ts"
+        "production.spec.ts",
+        "activity.spec.ts",
+        "activity-screens.spec.ts",
+        "support.spec.ts",
+        "records.spec.ts"
       ],
-      "build": "0.1.0-core-repair",
+      "build": "0.1.0-handover",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Team scope, refusals, report views, downloads and exports are enforced and logged. Logging each opened customer record, an owner view of the log and operator support grants remain open."
+        "Opened customer records, refusals, downloads and exports are logged, and owners can read the log. Independent review."
       ],
       "title": "Permissions and audit",
       "approach": "Build",
@@ -5058,7 +5074,9 @@
       "verification": "pending",
       "tests": [],
       "build": null,
-      "evidence": [],
+      "evidence": [
+        "USABILITY.md"
+      ],
       "reviewer": null,
       "blockers": [
         "Automated browser evidence cannot replace five first-time staff and follow-up interviews."
@@ -5111,9 +5129,10 @@
       "component": "Reporting and release",
       "dependencies": [],
       "owner": null,
-      "implementation": "partial",
+      "implementation": "implemented",
       "verification": "fixture",
       "tests": [
+        "deployed.spec.ts",
         "landing.spec.ts",
         "messaging.spec.ts",
         "restore.spec.ts",
@@ -5122,11 +5141,12 @@
       ],
       "build": "0.1.0-launch",
       "evidence": [
+        "OPERATIONS.md",
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "A dropped webhook, an outage, a backlog, a restore and a stopped worker are rehearsed on synthetic data with nothing lost or doubled. The same drills on the deployed service, and public launch, are open."
+        "Every drill passed on a private rehearsal of the launch recipe with synthetic data. The same checks at the public address, and independent review, are open."
       ],
       "title": "Operational readiness",
       "approach": "Build",
@@ -5176,13 +5196,23 @@
       "component": "Reporting and release",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
+      "implementation": "partial",
       "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "tests": [
+        "guides.spec.ts"
+      ],
+      "build": "0.1.0-launch",
+      "evidence": [
+        "RELEASE.md",
+        "guides/owner.ar.md",
+        "guides/owner.en.md",
+        "guides/staff.ar.md",
+        "guides/staff.en.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Guides, cost limits, the list of keys to hand over and the release list are written. Training, pilots, the owner's sign-off and an independent reviewer for every row are open."
+      ],
       "title": "Final acceptance",
       "approach": "Verify",
       "children": [
@@ -5231,13 +5261,23 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "sandbox",
+      "tests": [
+        "sale.spec.ts",
+        "walkthrough.spec.ts",
+        "reports.spec.ts",
+        "support-screens.spec.ts",
+        "deployed.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The product does each of these jobs on synthetic data. No business subscribes to it yet, and real channels, payments and AI providers have not been used."
+      ],
       "title": "Brief, line 1",
       "approach": "Brief",
       "children": [
@@ -5405,13 +5445,22 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "connector.spec.ts",
+        "isolation.spec.ts",
+        "workspaces.spec.ts",
+        "sale.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "One build serves an education, a retail and a blank business. A test fails if product code names a client. Independent review."
+      ],
       "title": "Brief, line 4",
       "approach": "Brief",
       "children": [
@@ -5545,13 +5594,23 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "isolation.spec.ts",
+        "orders.spec.ts",
+        "messaging.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "STATUS.md",
+        "REUSE.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Work left undone is listed by name in STATUS.md and RELEASE.md. Independent review."
+      ],
       "title": "Brief, line 6",
       "approach": "Brief",
       "children": [
@@ -5719,13 +5778,20 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "requirements.mjs"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "ACCEPTANCE.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Subcases are split by sentence. Roles, languages and failure paths are named in the tests rather than as rows of their own. Independent review."
+      ],
       "title": "Brief, line 9",
       "approach": "Brief",
       "children": [
@@ -5859,13 +5925,20 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "requirements.mjs"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "REUSE.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The reuse decisions name files and revisions. Independent review."
+      ],
       "title": "Brief, line 11",
       "approach": "Brief",
       "children": [
@@ -5948,13 +6021,22 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "sandbox",
+      "tests": [
+        "sale.spec.ts",
+        "isolation.spec.ts",
+        "chatwoot.spec.ts",
+        "deployed.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Ran on a deployed copy with a real Chatwoot server and a test inbox. The payment came from a signed test event, not from a payment provider."
+      ],
       "title": "Brief, line 13",
       "approach": "Brief",
       "children": [
@@ -6054,13 +6136,20 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "requirements.mjs"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "STATUS.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "STATUS.md holds the branch, the resume commands and the next work. Independent review."
+      ],
       "title": "Brief, line 15",
       "approach": "Brief",
       "children": [
@@ -6160,13 +6249,24 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "guard.spec.ts",
+        "production.spec.ts",
+        "requirements.mjs"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "PROVIDERS.md",
+        "REUSE.md",
+        "sbom.cdx.json"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "No secrets are in the repository and nothing was sent to real customers. The missing approvals are listed with what each unlocks. Independent review."
+      ],
       "title": "Brief, line 17",
       "approach": "Brief",
       "children": [
@@ -6453,13 +6553,24 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "sandbox",
+      "tests": [
+        "chatwoot.spec.ts",
+        "provisioning.spec.ts",
+        "channels.spec.ts",
+        "messaging.spec.ts",
+        "deployed.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "REUSE.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The pinned Community build runs without a fork. Its own WhatsApp, Instagram, Messenger, email and Telegram connectors have not been used with live accounts."
+      ],
       "title": "Brief, line 20",
       "approach": "Brief",
       "children": [
@@ -6627,13 +6738,21 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "sale.spec.ts",
+        "inbox.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "REUSE.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Not adopted, because it allows one active task for each contact. Independent review."
+      ],
       "title": "Brief, line 22",
       "approach": "Brief",
       "children": [
@@ -6767,13 +6886,22 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "broadcasts.spec.ts",
+        "outreach.spec.ts",
+        "ai.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "REUSE.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "No code was taken. The decision names the files that were read. Independent review."
+      ],
       "title": "Brief, line 24",
       "approach": "Brief",
       "children": [
@@ -6873,13 +7001,21 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "ai.spec.ts",
+        "ai-screens.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "REUSE.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Transcription runs in the background through the speech provider each client chooses, and staff can type the words. The comparison of Whisper with a hosted service needs approved recordings and a provider key."
+      ],
       "title": "Brief, line 26",
       "approach": "Brief",
       "children": [
@@ -6979,13 +7115,24 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "developers.spec.ts",
+        "jobs.spec.ts",
+        "storage.spec.ts",
+        "production.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "REUSE.md",
+        "API.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Queued work is kept in PostgreSQL instead of Redis, so a job and its change succeed or fail together. Redis serves Chatwoot only. The delivery model and attributions need the owner's confirmation before launch."
+      ],
       "title": "Brief, line 28",
       "approach": "Brief",
       "children": [
@@ -7221,13 +7368,25 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "sandbox",
+      "tests": [
+        "browser.spec.ts",
+        "production.spec.ts",
+        "guard.spec.ts",
+        "connector.spec.ts",
+        "deployed.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "DEMO.md",
+        "OPERATIONS.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "One command starts the demo. Production refuses demo settings. Independent review."
+      ],
       "title": "Brief, line 31",
       "approach": "Brief",
       "children": [
@@ -7480,13 +7639,24 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "sandbox",
+      "tests": [
+        "isolation.spec.ts",
+        "postgres.spec.ts",
+        "guard.spec.ts",
+        "deployed.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "ARCHITECTURE.md",
+        "SCHEMA.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Checked again on the deployed copy. No embeddings are stored. Independent review."
+      ],
       "title": "Brief, line 34",
       "approach": "Brief",
       "children": [
@@ -7620,13 +7790,23 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "support.spec.ts",
+        "support-screens.spec.ts",
+        "workspaces.spec.ts",
+        "auth-verified.spec.ts",
+        "guard.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The rehearsal used a local mailbox, not a real mail provider. Independent review."
+      ],
       "title": "Brief, line 36",
       "approach": "Brief",
       "children": [
@@ -7777,13 +7957,23 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "connector.spec.ts",
+        "records.spec.ts",
+        "orders.spec.ts",
+        "catalogue-import.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "ARCHITECTURE.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Who owns each kind of data, and what happens when two sources differ, is written down. Independent review."
+      ],
       "title": "Brief, line 38",
       "approach": "Brief",
       "children": [
@@ -7917,13 +8107,25 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "sandbox",
+      "tests": [
+        "orders.spec.ts",
+        "connector.spec.ts",
+        "messaging.spec.ts",
+        "chatwoot.spec.ts",
+        "outreach.spec.ts",
+        "deployed.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "CONNECTOR.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Tried with a lost webhook, a lost answer and a stopped worker on the deployed copy. No real merchant has sent events."
+      ],
       "title": "Brief, line 40",
       "approach": "Brief",
       "children": [
@@ -8057,13 +8259,23 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "storage.spec.ts",
+        "calendar.spec.ts",
+        "orders.spec.ts",
+        "records.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "SCHEMA.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "SCHEMA.md is generated from the migrations, and a test keeps it current. Independent review."
+      ],
       "title": "Brief, line 42",
       "approach": "Brief",
       "children": [
@@ -8366,13 +8578,22 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "inbox.spec.ts",
+        "walkthrough.spec.ts",
+        "interface.spec.ts",
+        "browser.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Independent review."
+      ],
       "title": "Brief, line 47",
       "approach": "Brief",
       "children": [
@@ -8455,13 +8676,23 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "interface.spec.ts",
+        "browser.spec.ts",
+        "reply-collision.spec.ts",
+        "messaging.spec.ts",
+        "live-screens.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Needs real users."
+      ],
       "title": "Brief, line 49",
       "approach": "Brief",
       "children": [
@@ -8612,13 +8843,21 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "records.spec.ts",
+        "sales-screens.spec.ts",
+        "interface.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The board also works by keyboard and by a plain list of moves. Independent review."
+      ],
       "title": "Brief, line 51",
       "approach": "Brief",
       "children": [
@@ -8799,13 +9038,22 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "interface.spec.ts",
+        "walkthrough.spec.ts",
+        "browser.spec.ts",
+        "look.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Checked automatically at six widths, at 200% zoom, on a slow line and offline, with axe rules for WCAG 2.2 AA. Nobody has used it with a screen reader yet."
+      ],
       "title": "Brief, line 55",
       "approach": "Brief",
       "children": [
@@ -8922,13 +9170,21 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "setup.spec.ts",
+        "workspaces.spec.ts",
+        "catalogue-import.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The guide stops and resumes. The ten-minute target has not been timed with a real owner."
+      ],
       "title": "Brief, line 57",
       "approach": "Brief",
       "children": [
@@ -9045,13 +9301,24 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "channels.spec.ts",
+        "live-screens.spec.ts",
+        "messaging.spec.ts",
+        "guard.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "PROVIDERS.md",
+        "USABILITY.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Owners can connect WhatsApp by signing in with Facebook, tested with stand-ins for Meta and the message server. The five-person test has not been held, and no live number has joined."
+      ],
       "title": "Brief, line 59",
       "approach": "Brief",
       "children": [
@@ -9304,13 +9571,22 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "channels.spec.ts",
+        "messaging.spec.ts",
+        "live-screens.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "PROVIDERS.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Echoes, repeats, reconnection and the import of past chats run against stand-ins. Each needs one eligible number from the WhatsApp Business app."
+      ],
       "title": "Brief, line 62",
       "approach": "Brief",
       "children": [
@@ -9478,13 +9754,24 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "broadcasts.spec.ts",
+        "messaging.spec.ts",
+        "saved-replies.spec.ts",
+        "live-screens.spec.ts",
+        "attachments.spec.ts",
+        "care.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Broadcasts go only to people who agreed, after an owner approves the exact version. Not sent on a real channel."
+      ],
       "title": "Brief, line 64",
       "approach": "Brief",
       "children": [
@@ -9550,13 +9837,23 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "outreach.spec.ts",
+        "care.spec.ts",
+        "sale.spec.ts",
+        "orders.spec.ts",
+        "developers.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "A business chooses one of three stage sets. The stage names are fixed, so figures compare. No reminder has gone out on a real channel."
+      ],
       "title": "Brief, line 66",
       "approach": "Brief",
       "children": [
@@ -9877,13 +10174,21 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "connector.spec.ts",
+        "orders.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "CONNECTOR.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The education website's side is released there and switched off. It needs one run against its payment provider's test host. The retail side needs a real shop."
+      ],
       "title": "Brief, line 69",
       "approach": "Brief",
       "children": [
@@ -10000,13 +10305,20 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "reports.spec.ts",
+        "report-screens.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Independent review."
+      ],
       "title": "Brief, line 71",
       "approach": "Brief",
       "children": [
@@ -10072,13 +10384,21 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "reports.spec.ts",
+        "reporting.spec.ts",
+        "report-screens.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Independent review."
+      ],
       "title": "Brief, line 73",
       "approach": "Brief",
       "children": [
@@ -10161,13 +10481,19 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "reports.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Independent review."
+      ],
       "title": "Brief, line 75",
       "approach": "Brief",
       "children": [
@@ -10267,13 +10593,21 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "reports.spec.ts",
+        "orders.spec.ts",
+        "connector.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Independent review."
+      ],
       "title": "Brief, line 77",
       "approach": "Brief",
       "children": [
@@ -10373,13 +10707,21 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "reports.spec.ts",
+        "report-screens.spec.ts",
+        "messaging.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "No real advert has opened a chat yet."
+      ],
       "title": "Brief, line 79",
       "approach": "Brief",
       "children": [
@@ -10513,13 +10855,19 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "reports.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The fixture gives 20%, £180 and 3.0. Independent review."
+      ],
       "title": "Brief, line 81",
       "approach": "Brief",
       "children": [
@@ -10585,13 +10933,21 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "ai.spec.ts",
+        "ai-screens.spec.ts",
+        "reports.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Each business brings its own AI key, as the owner decided. The service sells no AI of its own. No real provider has been called."
+      ],
       "title": "Brief, line 83",
       "approach": "Brief",
       "children": [
@@ -10844,13 +11200,20 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "ai.spec.ts",
+        "ai-screens.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Ran only against a stand-in service, so the quality of the Arabic is unknown."
+      ],
       "title": "Brief, line 86",
       "approach": "Brief",
       "children": [
@@ -11018,13 +11381,21 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "ai.spec.ts",
+        "platform.spec.ts",
+        "billing-screens.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "There are 77 examples. A bilingual person must confirm the labels, and a real model must pass them. Plans, trials and refunds ran only against a stand-in for Stripe."
+      ],
       "title": "Brief, line 88",
       "approach": "Brief",
       "children": [
@@ -11492,13 +11863,25 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "sandbox",
+      "tests": [
+        "postgres.spec.ts",
+        "isolation.spec.ts",
+        "connector.spec.ts",
+        "jobs.spec.ts",
+        "restore.spec.ts",
+        "server-loss.spec.ts",
+        "deployed.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "CI runs the memory and PostgreSQL suites. Upgrade, rollback and recovery were rehearsed on the deployed copy. Independent review."
+      ],
       "title": "Brief, line 94",
       "approach": "Brief",
       "children": [
@@ -11598,13 +11981,21 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "requirements.mjs"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "ACCEPTANCE.md",
+        "RELEASE.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The release check fails until a reviewer has accepted every row. Licences, isolation and approvals are rows of their own. Independent review."
+      ],
       "title": "Brief, line 96",
       "approach": "Brief",
       "children": [
@@ -11738,13 +12129,19 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "requirements.mjs"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "See the entries that follow. The status counts and the launch recommendation wait for the open checks."
+      ],
       "title": "Brief, line 98",
       "approach": "Brief",
       "children": [
@@ -11776,13 +12173,25 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "sandbox",
+      "tests": [
+        "browser.spec.ts",
+        "storage.spec.ts",
+        "deployed.spec.ts",
+        "production.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "DEMO.md",
+        "OPERATIONS.md",
+        "PRODUCTION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Independent review."
+      ],
       "title": "Brief, line 100",
       "approach": "Brief",
       "children": [
@@ -11814,13 +12223,26 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "storage.spec.ts",
+        "connector.spec.ts",
+        "developers.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "ARCHITECTURE.md",
+        "SCHEMA.md",
+        "CONNECTOR.md",
+        "API.md",
+        "PRODUCTION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "SCHEMA.md and the OpenAPI file are generated. Independent review."
+      ],
       "title": "Brief, line 102",
       "approach": "Brief",
       "children": [
@@ -11852,13 +12274,25 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "sandbox",
+      "tests": [
+        "storage.spec.ts",
+        "postgres.spec.ts",
+        "watch.spec.ts",
+        "restore.spec.ts",
+        "server-loss.spec.ts",
+        "deployed.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "OPERATIONS.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Rehearsed on the private copy. Backups still need a place outside that server."
+      ],
       "title": "Brief, line 104",
       "approach": "Brief",
       "children": [
@@ -11941,13 +12375,32 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "guides.spec.ts",
+        "browser.spec.ts",
+        "interface.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "DEMO.md",
+        "guides/staff.en.md",
+        "guides/staff.ar.md",
+        "guides/owner.en.md",
+        "guides/owner.ar.md",
+        "OPERATIONS.md",
+        "COSTS.md",
+        "PROVIDERS.md",
+        "RELEASE.md",
+        "evidence/demo-desktop.png",
+        "evidence/demo-mobile-ar.png"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Handover to the owner has not happened yet."
+      ],
       "title": "Brief, line 106",
       "approach": "Brief",
       "children": [
@@ -11979,13 +12432,25 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "isolation.spec.ts",
+        "sale.spec.ts",
+        "orders.spec.ts",
+        "connector.spec.ts",
+        "reports.spec.ts",
+        "requirements.mjs"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "STATUS.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The combined case for two businesses passes. A launch recommendation has to wait for the open checks."
+      ],
       "title": "Brief, line 108",
       "approach": "Brief",
       "children": [
@@ -12340,13 +12805,20 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "sandbox",
+      "tests": [
+        "isolation.spec.ts",
+        "deployed.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "They pass on the deployed copy. They run once more on the public address before anyone outside is invited."
+      ],
       "title": "Brief, line 113",
       "approach": "Brief",
       "children": [
@@ -12401,7 +12873,9 @@
       "build": null,
       "evidence": [],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The owner names this person in RELEASE.md, under \"Who answers for what\"."
+      ],
       "title": "Brief, line 154",
       "approach": "Brief",
       "children": [
@@ -12433,13 +12907,21 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "platform.spec.ts",
+        "restore.spec.ts",
+        "server-loss.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Use has been counted since the first release with plans. Real payment and a backup outside the server come before paying customers."
+      ],
       "title": "Brief, line 156",
       "approach": "Brief",
       "children": [
@@ -12494,7 +12976,9 @@
       "build": null,
       "evidence": [],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The owner names this person in RELEASE.md, under \"Who answers for what\"."
+      ],
       "title": "Brief, line 197",
       "approach": "Brief",
       "children": [
@@ -12526,13 +13010,21 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "sandbox",
+      "tests": [
+        "deployed.spec.ts",
+        "connector.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "PROVIDERS.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The message server is proven. Meta, the first client's payment provider, Stripe, mail and AI are not. No live number was changed."
+      ],
       "title": "Brief, line 199",
       "approach": "Brief",
       "children": [
@@ -12570,7 +13062,9 @@
       "build": null,
       "evidence": [],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The owner names this person in RELEASE.md, under \"Who answers for what\"."
+      ],
       "title": "Brief, line 240",
       "approach": "Brief",
       "children": [
@@ -12602,13 +13096,22 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "messaging.spec.ts",
+        "live-screens.spec.ts",
+        "guard.spec.ts",
+        "isolation.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Needs a pilot."
+      ],
       "title": "Brief, line 242",
       "approach": "Brief",
       "children": [
@@ -12646,7 +13149,9 @@
       "build": null,
       "evidence": [],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The owner names this person in RELEASE.md, under \"Who answers for what\"."
+      ],
       "title": "Brief, line 283",
       "approach": "Brief",
       "children": [
@@ -12678,13 +13183,21 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "orders.spec.ts",
+        "connector.spec.ts",
+        "sale.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Not yet compared with a real website's payments."
+      ],
       "title": "Brief, line 285",
       "approach": "Brief",
       "children": [
@@ -12739,7 +13252,9 @@
       "build": null,
       "evidence": [],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The owner names this person in RELEASE.md, under \"Who answers for what\"."
+      ],
       "title": "Brief, line 326",
       "approach": "Brief",
       "children": [
@@ -12771,13 +13286,21 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "outreach.spec.ts",
+        "sale.spec.ts",
+        "postgres.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Independent review."
+      ],
       "title": "Brief, line 328",
       "approach": "Brief",
       "children": [
@@ -12832,7 +13355,9 @@
       "build": null,
       "evidence": [],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The owner names this person in RELEASE.md, under \"Who answers for what\"."
+      ],
       "title": "Brief, line 369",
       "approach": "Brief",
       "children": [
@@ -12864,13 +13389,20 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "ai.spec.ts",
+        "ai-screens.spec.ts"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "Independent review."
+      ],
       "title": "Brief, line 371",
       "approach": "Brief",
       "children": [
@@ -12925,7 +13457,9 @@
       "build": null,
       "evidence": [],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The owner names this person in RELEASE.md, under \"Who answers for what\"."
+      ],
       "title": "Brief, line 412",
       "approach": "Brief",
       "children": [
@@ -12957,13 +13491,20 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "partial",
+      "verification": "fixture",
+      "tests": [
+        "reports.spec.ts",
+        "requirements.mjs"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "The figures match the known events. Release waits for the required checks."
+      ],
       "title": "Brief, line 414",
       "approach": "Brief",
       "children": [
@@ -12995,13 +13536,22 @@
       "component": "Cross-cutting",
       "dependencies": [],
       "owner": null,
-      "implementation": "open",
-      "verification": "pending",
-      "tests": [],
-      "build": null,
-      "evidence": [],
+      "implementation": "implemented",
+      "verification": "fixture",
+      "tests": [
+        "sale.spec.ts",
+        "requirements.mjs"
+      ],
+      "build": "0.1.0-handover",
+      "evidence": [
+        "evidence/VERIFICATION.md",
+        "STATUS.md",
+        "RELEASE.md"
+      ],
       "reviewer": null,
-      "blockers": [],
+      "blockers": [
+        "What needs outside approval is listed. Independent review."
+      ],
       "title": "Brief, line 502",
       "approach": "Brief",
       "children": [

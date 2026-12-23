@@ -14,6 +14,7 @@ import { provisionChatwoot } from './provisioning.ts';
 import { jobPool, type Handler } from './jobs.ts';
 import { checkOrder } from './orders.ts';
 import { checkMessage, retryMessage, sendMessage } from './outbox.ts';
+import { startBroadcast } from './broadcasts.ts';
 import { clearToSend, planOutreach, sendOutreach } from './outreach.ts';
 import type { Runner } from './postgres.ts';
 import { reconcile, scheduleReconcile } from './reconcile.ts';
@@ -45,6 +46,7 @@ export const handlers: Record<string, Handler> = {
   'order.check': checkOrder,
   'sales.reconcile': reconcile,
   'outreach.send': (job) => sendOutreach(job),
+  'broadcast.start': startBroadcast,
   'ai.calibrate': calibrate,
   'voice.transcribe': transcribeVoice,
   'reply.check': checkReply,

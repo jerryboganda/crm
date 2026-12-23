@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir, readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { expect, test } from '@playwright/test';
@@ -61,6 +62,7 @@ test('S2.09 · fixture records survive restart and restore with row security ena
     { id: '030-developer-access' },
     { id: '031-care-and-closure' },
     { id: '032-operations' },
+    { id: '033-broadcasts' },
   ]);
   const archive = await reopened.dumpDataDir().finally(() => reopened.close());
   const restored = await PGlite.create({ loadDataDir: archive });
@@ -90,4 +92,8 @@ test('S2.09 · fixture records survive restart and restore with row security ena
   } finally {
     await restored.close();
   }
+});
+
+test('B.102 · the table reference matches the migrations', () => {
+  execFileSync(process.execPath, ['scripts/schema.mjs', 'check'], { stdio: 'pipe' });
 });

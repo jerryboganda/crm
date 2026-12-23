@@ -44,12 +44,12 @@ async function readConsent(tx: Transaction, workspace: string, conversation: str
 }
 
 /** The person asked, so every chat with them goes quiet and not only the one they wrote in. */
-async function stopContact(tx: Transaction, conversation: string) {
+async function stopContact(tx: Transaction, conversation: string, broadcasts: boolean | 'only') {
   const { rows } = await tx.query<{ contact_id: string }>(
     'select contact_id from conversations where id=$1',
     [conversation],
   );
-  await stopOutreach(tx, { contact: rows[0].contact_id }, 'optedOut');
+  await stopOutreach(tx, { contact: rows[0].contact_id }, 'optedOut', { broadcasts });
 }
 
 /** Takes a customer's own request to stop as final, the moment it arrives. */
@@ -60,7 +60,7 @@ export async function recordStop(tx: Transaction, workspace: string, conversatio
        'Customer message',least(created_at,now()),id from messages where id=$1`,
     [message],
   );
-  await stopContact(tx, conversation);
+  await stopContact(tx, conversation, true);
   await audit(tx, workspace, 'system', 'consent.stopped', conversation);
 }
 
@@ -95,8 +95,8 @@ export function conversationConsent(
           ],
         );
         if (!result.rows.length) throw new ClientError(400, 'invalid');
-        if (update.purpose === 'sales-followup' && update.status === 'opt-out')
-          await stopContact(tx, conversation);
+        if (update.status === 'opt-out')
+          await stopContact(tx, conversation, update.purpose === 'marketing' ? 'only' : false);
         await audit(tx, workspace, actor, `consent.${update.purpose}.${update.status}`, conversation);
       }
       return readConsent(tx, workspace, conversation);

@@ -18,6 +18,8 @@ For the person who runs the server. Settings are explained in [PRODUCTION.md](PR
 
 Only `app` and `chat` join the network of the reverse proxy. No container opens a port to the internet, and the databases and file stores have no route out.
 
+[What to have ready before the first paying client](RELEASE.md) · [What it costs](COSTS.md) · [What is stored](DATA.md)
+
 ## First installation
 
 1. Copy the `deploy` folder to the server.

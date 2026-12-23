@@ -74,6 +74,8 @@ const batch = 500;
 /** A backup cannot say whether these went out, so nothing sends them again. A person or the message server settles them. */
 const asFound: Record<string, string> = {
   messages: `to_jsonb(r)||case when r.state in ('queued','sending') then '{"state":"unsure"}' else '{}' end::jsonb`,
+  broadcasts: `to_jsonb(r)||case when r.approved_at is not null and r.planned_at is null and r.stopped_at is null
+    then jsonb_build_object('stopped_at',now()) else '{}' end`,
   outreach: `to_jsonb(r)||case when r.state='scheduled'
     then jsonb_build_object('state','stopped','reason','restored','settled_at',now()) else '{}' end`,
 };

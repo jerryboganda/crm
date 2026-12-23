@@ -16,7 +16,7 @@ export const scopes = [
   'catalogue:write',
 ] as const;
 export type Scope = (typeof scopes)[number];
-const collections: Record<string, { resource: Resource; scope: Scope }> = {
+export const collections: Record<string, { resource: Resource; scope: Scope }> = {
   contacts: { resource: 'contact', scope: 'contacts:read' },
   conversations: { resource: 'conversation', scope: 'conversations:read' },
   opportunities: { resource: 'opportunity', scope: 'opportunities:read' },
@@ -71,7 +71,7 @@ export async function readClient(request: Request, name: string, id?: string) {
   });
 }
 
-const item = z
+export const item = z
   .object({
     name: z.string().trim().min(1).max(140),
     amount: z.number().int().positive().max(1_000_000_000),

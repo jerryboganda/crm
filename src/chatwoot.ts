@@ -120,7 +120,12 @@ export class Chatwoot {
   async #request<T>(
     shape: z.ZodType<T>,
     path: string,
-    { token, body, method }: { token?: string; body?: object | FormData; method?: 'PATCH' | 'DELETE' } = {},
+    {
+      token,
+      body,
+      method,
+      patience = body instanceof FormData ? 60_000 : 10_000,
+    }: { token?: string; body?: object | FormData; method?: 'PATCH' | 'DELETE'; patience?: number } = {},
   ) {
     const response = await this.#fetch(`${this.#origin}${path}`, {
       method: method ?? (body ? 'POST' : 'GET'),
@@ -130,7 +135,7 @@ export class Chatwoot {
       },
       body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
       redirect: 'error',
-      signal: AbortSignal.timeout(body instanceof FormData ? 60_000 : 10_000),
+      signal: AbortSignal.timeout(patience),
     });
     if (!response.ok) throw new ChatwootError(response.status);
     return shape.parse(await response.json());
@@ -233,6 +238,20 @@ export class Chatwoot {
     return this.#request(inboxDetail, `/api/v1/accounts/${number.parse(account)}/inboxes`, {
       token,
       body: { name, enable_auto_assignment: false, channel },
+    });
+  }
+
+  /** The message server trades the code for the client's own key, registers the number and turns its deliveries on. */
+  signInWhatsapp(
+    account: number,
+    token: string,
+    signed: { code: string; waba_id: string; phone_number_id?: string; is_coexistence: boolean },
+    inbox?: number,
+  ) {
+    return this.#request(record, `/api/v1/accounts/${number.parse(account)}/whatsapp/authorization`, {
+      token,
+      body: { ...signed, ...(inbox && { inbox_id: number.parse(inbox) }) },
+      patience: 60_000,
     });
   }
 

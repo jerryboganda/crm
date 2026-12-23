@@ -50,6 +50,7 @@ const groups: { label: keyof typeof en; sections: Section[] }[] = [
       { slug: 'replies', label: 'manageReplies', for: ['owner'] },
       { slug: 'answers', label: 'answersTitle', for: ['owner', 'manager', 'agent'] },
       { slug: 'followups', label: 'autoFollowups', for: ['owner', 'manager'] },
+      { slug: 'broadcasts', label: 'broadcasts', for: ['owner', 'manager'] },
       { slug: 'history', label: 'outreachHistory', for: ['owner', 'manager'] },
     ],
   },

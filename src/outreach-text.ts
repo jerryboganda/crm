@@ -9,6 +9,9 @@ export const workflowKinds = [
   'survey',
 ] as const;
 export type WorkflowKind = (typeof workflowKinds)[number];
+/** Everything that can put an automatic message in a chat. */
+export const outreachKinds = [...workflowKinds, 'manual', 'broadcast'] as const;
+export type OutreachKind = (typeof outreachKinds)[number];
 export type Language = 'en' | 'ar';
 
 export const fieldNames = ['name', 'business', 'offer', 'amount', 'link'] as const;
@@ -16,7 +19,7 @@ export type Field = (typeof fieldNames)[number];
 const person: Field[] = ['name', 'business'];
 const offer: Field[] = [...person, 'offer', 'amount'];
 /** What each message can speak about. A link exists only once a checkout link was sent. */
-export const fieldsFor: Record<WorkflowKind | 'manual', readonly Field[]> = {
+export const fieldsFor: Record<OutreachKind, readonly Field[]> = {
   unanswered: person,
   interested: person,
   'offer-sent': offer,
@@ -24,6 +27,7 @@ export const fieldsFor: Record<WorkflowKind | 'manual', readonly Field[]> = {
   'abandoned-checkout': [...offer, 'link'],
   survey: person,
   manual: [...offer, 'link'],
+  broadcast: person,
 };
 
 export const usual: Record<WorkflowKind, { delay: number; en: string; ar: string }> = {
@@ -57,6 +61,12 @@ export const usual: Record<WorkflowKind, { delay: number; en: string; ar: string
     en: 'Thank you for contacting {business}. How did we do? Reply with a number from 1 (poor) to 5 (great).',
     ar: 'شكرًا لتواصلك مع {business}. إيه رأيك في خدمتنا؟ رد برقم من 1 (ضعيفة) إلى 5 (ممتازة).',
   },
+};
+
+/** Goes under every broadcast in our own words. An approved template carries its own way out. */
+export const stopLine: Record<Language, string> = {
+  en: 'Reply STOP to get no more of these messages.',
+  ar: 'للتوقف عن استقبال هذه الرسائل اكتب: وقف',
 };
 
 export type Values = Partial<Record<Field, string>>;

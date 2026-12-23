@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
 
 test('1.10 · staff can rehearse a sale, preserve a draft and use the Arabic layout', async ({
@@ -85,8 +87,10 @@ test('1.10 · staff can rehearse a sale, preserve a draft and use the Arabic lay
   await page.getByRole('button', { name: 'Close', exact: true }).first().click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText(/· Cancelled/)).toHaveCount(1);
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.screenshot({ path: info.outputPath('demo-desktop.png'), fullPage: true });
+  await page.locator('.toast').getByRole('button').click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByText('Synthetic tote order').first().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('demo-desktop.png') });
   const widths = [360, 390, 768, 1280, 1440];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
@@ -105,6 +109,41 @@ test('1.10 · staff can rehearse a sale, preserve a draft and use the Arabic lay
       `RTL overflow at ${width}px`,
     ).toBeLessThanOrEqual(width);
   }
-  await page.setViewportSize({ width: 390, height: 900 });
-  await page.screenshot({ path: info.outputPath('demo-mobile-ar.png'), fullPage: true });
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: info.outputPath('demo-mobile-ar.png') });
+});
+
+test('B.106 · the demo accounts open both sample businesses, each with the rights of its role', async ({
+  playwright,
+  baseURL,
+}) => {
+  test.skip(
+    !!process.env.CRM_TEST_DATABASE_URL,
+    'the script refuses anything but the embedded demo database',
+  );
+  const run = promisify(execFile);
+  await run(process.execPath, ['scripts/demo.mjs', baseURL!]);
+  await expect(run(process.execPath, ['scripts/demo.mjs', 'https://crm.example.test'])).rejects.toThrow(
+    'on this computer only',
+  );
+  for (const [role, sees] of [
+    ['owner', true],
+    ['agent', false],
+  ] as const) {
+    const client = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { origin: baseURL! } });
+    const entered = await client.post('/api/auth/sign-in/email', {
+      data: { email: `${role}@demo.test`, password: 'demo-accounts-only' },
+    });
+    expect(entered.status(), await entered.text()).toBe(200);
+    const home = await (await client.get('/api/workspace')).json();
+    expect(home.workspaces.map(({ name }: { name: string }) => name).sort()).toEqual([
+      'Demo College',
+      'Demo Shop',
+    ]);
+    expect(
+      (await client.get('/api/activity', { headers: { 'x-workspace': home.workspaces[0].id } })).ok(),
+    ).toBe(sees);
+    await client.dispose();
+  }
 });

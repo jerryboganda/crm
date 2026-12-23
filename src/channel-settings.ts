@@ -3,8 +3,8 @@ import { z } from 'zod';
 import { audit, membership } from './access.ts';
 import { recordChannel, type ChannelKind } from './channels.ts';
 import { Chatwoot, ChatwootError } from './chatwoot.ts';
-import { chatwootPlatform, chatwootServer } from './config.ts';
-import { scoped, type Transaction } from './db.ts';
+import { chatwootPlatform, chatwootServer, metaSignIn } from './config.ts';
+import { origin, scoped, type Transaction } from './db.ts';
 import { historyFor, requestHistory, type HistoryImport } from './history.ts';
 import { ClientError, uuid } from './http.ts';
 import { credentialsFor } from './integrations.ts';
@@ -67,6 +67,14 @@ export const channelAction = z.discriminatedUnion('action', [
       .trim()
       .regex(/^[a-f0-9]{32}$/),
   }),
+  z.object({
+    action: z.literal('sign-in-whatsapp'),
+    code: z.string().min(1).max(4000),
+    businessAccountId: digits,
+    phoneNumberId: digits.nullable(),
+    phoneApp: z.boolean(),
+    channel: uuid.nullable(),
+  }),
   z.object({ action: z.literal('channel'), id: uuid, name, team: uuid.nullable() }),
   z.object({ action: z.literal('remove-channel'), id: uuid }),
   z.object({
@@ -80,6 +88,8 @@ export const channelAction = z.discriminatedUnion('action', [
 ]);
 type ChannelAction = z.infer<typeof channelAction>;
 type Connect = Extract<ChannelAction, { action: `connect-${string}` }>;
+type SignIn = Extract<ChannelAction, { action: 'sign-in-whatsapp' }>;
+type Change = Exclude<ChannelAction, Connect | SignIn>;
 
 export type ConnectedChannel = {
   id: string;
@@ -188,12 +198,53 @@ async function connect(actor: string, workspace: string, action: Connect) {
   }
 }
 
-async function change(
-  tx: Transaction,
-  workspace: string,
-  actor: string,
-  action: Exclude<ChannelAction, Connect>,
-) {
+/** Connects a number, or renews the key of one already here. Meta's code works once and only for some minutes. */
+async function signIn(actor: string, workspace: string, action: SignIn) {
+  const target = await scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      await requireOwner(tx, workspace, actor);
+      if (!metaSignIn()) throw new ClientError(409, 'signInOff');
+      if (!action.channel) await assertRoom(tx, workspace, 'channel');
+      const { rows } = await tx.query<{ external_id: string }>(
+        "select external_id from channels where id=$1 and kind='whatsapp' and archived_at is null",
+        [action.channel],
+      );
+      if (action.channel && !rows[0]) throw new ClientError(404, 'missing');
+      return { ...(await accountOf(tx, workspace)), inbox: rows[0] && Number(rows[0].external_id) };
+    },
+    'channel.sign-in-whatsapp',
+  );
+  const { account, token, integration } = target;
+  const server = new Chatwoot(chatwootServer());
+  try {
+    const { id } = await server.signInWhatsapp(
+      account,
+      token,
+      {
+        code: action.code,
+        waba_id: action.businessAccountId,
+        phone_number_id: action.phoneNumberId ?? undefined,
+        is_coexistence: action.phoneApp,
+      },
+      target.inbox,
+    );
+    const inbox = (await server.inboxes(account, token)).find((one) => one.id === id);
+    if (!inbox) throw new ClientError(503, 'signInUnknown');
+    await scoped(actor, workspace, async (tx) => {
+      await recordChannel(tx, workspace, integration, inbox);
+      await audit(tx, workspace, actor, 'channel.connected', String(id));
+    });
+  } catch (error) {
+    if (error instanceof ClientError) throw error;
+    // A lost answer may hide a number that joined. The next catch-up adds it.
+    if (error instanceof ChatwootError && error.refused) throw new ClientError(409, 'signInRefused');
+    throw new ClientError(503, 'signInUnknown');
+  }
+}
+
+async function change(tx: Transaction, workspace: string, actor: string, action: Change) {
   if (action.action === 'channel-access') {
     if (action.owner) {
       const { rows } = await tx.query(
@@ -262,15 +313,15 @@ export async function removeChannel({ workspace_id: workspace, subject: id }: Jo
 
 export async function channelSettings(actor: string, workspace: string, action?: ChannelAction) {
   uuid.parse(workspace);
-  if (action && 'action' in action && action.action.startsWith('connect-'))
-    await connect(actor, workspace, action as Connect);
+  if (action?.action === 'sign-in-whatsapp') await signIn(actor, workspace, action);
+  else if (action?.action.startsWith('connect-')) await connect(actor, workspace, action as Connect);
   return scoped(
     actor,
     workspace,
     async (tx) => {
       await requireOwner(tx, workspace, actor);
-      if (action && !action.action.startsWith('connect-'))
-        await change(tx, workspace, actor, action as Exclude<ChannelAction, Connect>);
+      if (action && action.action !== 'sign-in-whatsapp' && !action.action.startsWith('connect-'))
+        await change(tx, workspace, actor, action as Change);
       const channels = await tx.query<Omit<ConnectedChannel, 'history'>>(
         `select h.id,h.kind,h.name,h.address,h.state,h.team_id,h.connected_at,h.snippet from channels h
            join integrations i on (i.workspace_id,i.id)=(h.workspace_id,h.integration_id)
@@ -282,6 +333,8 @@ export async function channelSettings(actor: string, workspace: string, action?:
       const history = await historyFor(tx);
       return {
         ready: !!(await credentialsFor(tx, workspace, 'chatwoot', 'api'))?.secrets[0],
+        /** The one address where Meta lets people sign in. */
+        signIn: metaSignIn() ? origin : null,
         channels: channels.rows.map((row): ConnectedChannel => ({
           ...row,
           history: history.find(({ channel_id }) => channel_id === row.id) ?? null,

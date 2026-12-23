@@ -20,6 +20,8 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
   const messages: Row[] = [];
   const relayed: { url: string; body: any }[] = [];
   const downloads = new Map<string, Buffer>();
+  /** Codes Meta gave out, and the number each one stands for. A code works once. */
+  const signIns = new Map<string, string>();
   const kinds = ['incoming', 'outgoing', 'activity', 'template'];
   const wire = (message: Row) => ({
     ...message,
@@ -185,6 +187,32 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
       );
       return at < 0 ? [404, {}] : [200, items.inboxes.splice(at, 1)[0]];
     }
+    const joining = /^\/api\/v1\/accounts\/(\d+)\/whatsapp\/authorization$/.exec(path);
+    if (joining) {
+      const account = Number(joining[1]);
+      if (!users.find(({ access_token }) => access_token === token)?.accounts.has(account)) return [401, {}];
+      const number = signIns.get(input.code);
+      signIns.delete(input.code);
+      const known = items.inboxes.find(({ phone_number }) => phone_number === number);
+      if (!number || !input.waba_id || known?.id !== input.inbox_id) return [422, { success: false }];
+      const row: Row = known ?? { id: nextId++, account_id: account };
+      Object.assign(row, {
+        name: 'Verified shop WhatsApp',
+        channel_type: 'Channel::Whatsapp',
+        phone_number: number,
+        provider: 'whatsapp_cloud',
+        reauthorization_required: false,
+        provider_config: {
+          api_key: `key-from-${input.code}`,
+          phone_number_id: input.phone_number_id ?? '123456789',
+          business_account_id: input.waba_id,
+          source: 'embedded_signup',
+          webhook_verify_token: 'chatwoot-verify',
+        },
+      });
+      if (!known) items.inboxes.push(row);
+      return [200, { success: true, id: row.id, name: row.name, channel_type: 'whatsapp' }];
+    }
     const scoped = /^\/api\/v1\/accounts\/(\d+)\/(teams|inboxes|webhooks)$/.exec(path);
     if (!scoped) return [404, {}];
     const account = Number(scoped[1]);
@@ -248,6 +276,7 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     items,
     requests,
     messages,
+    signIns,
     relayed,
     /** What the customer or the business phone does outside this app. */
     chat(account: number, inbox: number, contact: Person) {

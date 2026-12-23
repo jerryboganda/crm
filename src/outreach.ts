@@ -1,4 +1,5 @@
 import { audit } from './access.ts';
+import { resumeBroadcasts } from './broadcasts.ts';
 import { SiteUnavailable } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
 import { openIssue, settleIssues } from './issues.ts';
@@ -58,6 +59,7 @@ async function planFor(tx: Transaction, workspace: string) {
        and not exists (select 1 from jobs j where j.kind='outreach.send' and j.subject=o.id::text and j.failed_at is null) limit 200`,
   );
   for (const { id } of stranded) await enqueue(tx, workspace, 'outreach.send', id);
+  await resumeBroadcasts(tx, workspace);
   const { rows: workflows } = await tx.query<Workflow & { kind: WorkflowKind }>(
     "select * from outreach_workflows where enabled_at is not null and kind<>'survey'",
   );
@@ -68,7 +70,7 @@ async function planFor(tx: Transaction, workspace: string) {
          select x.*,x.at+make_interval(mins=>$4) due from (${candidatesFor(kind, '(cardinality($5::uuid[])=0 or c.channel_id=any($5::uuid[]))')}) x
          where x.at>=$3 and not exists (select 1 from outreach o where o.send_key=x.send_key)
            and (select count(*) from outreach o where coalesce(o.opportunity_id,o.conversation_id)=coalesce(x.opportunity_id,x.conversation_id)
-             and o.state='sent' and o.workflow not in ('manual','survey'))
+             and o.state='sent' and o.workflow not in ('manual','survey','broadcast'))
              <(select (outreach_policy->>'perDeal')::int from workspaces where id=$1)
          order by x.at limit 200) f
        on conflict do nothing returning id,greatest(0,extract(epoch from due_at-now()))::int wait`,
@@ -95,7 +97,7 @@ export async function planOutreach(clock = Date.now()) {
   }
 }
 
-const planFields = `id,workflow,conversation_id,opportunity_id,ref,anchor::text,text,template,first_due_at,due_at,state,message_id`;
+const planFields = `id,workflow,broadcast_id,test,conversation_id,opportunity_id,ref,anchor::text,text,template,first_due_at,due_at,state,message_id`;
 type Held = Plan & { id: string; due_at: Date; state: string; message_id: string | null };
 
 /** The deal comes after the chat, as it does when someone replies, so the two can never wait for each other. */

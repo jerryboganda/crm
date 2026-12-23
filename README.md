@@ -1,48 +1,54 @@
 # Conversation Sales
 
-[GitHub project](https://github.com/jerryboganda/crm)
+One inbox where a team answers customers, makes offers and follows up, and where a sale counts only when the payment is confirmed. In English and Arabic, for many separate businesses.
 
-The local build supports two synthetic businesses and a blank workspace. Staff can sign in, handle a demo enquiry, prepare a catalogue-backed quote, edit and send a reply to the local message sink, schedule an internal follow-up and simulate a verified payment. Only the paid opportunity’s reminders are cancelled. The sales record keeps the original offer owner across a transfer.
+![The inbox after a confirmed payment](docs/evidence/demo-desktop.png)
 
-## Run locally
+It is not ready for paying clients. [STATUS.md](docs/STATUS.md) says what works, what ran only against stand-ins, and what waits for an outside approval.
 
-Run the bootstrap command from this directory with Node 26.12.1 and npm 11.20.0.
+## Try it on your computer
+
+You need Node 26.12.1 and npm 11.20.0.
 
 ```powershell
 npm.cmd run bootstrap
 ```
 
-Bootstrap installs the locked packages and starts the loopback server. Open [the demo](http://127.0.0.1:3100). Create an account with a synthetic `.test` email and a password of at least 12 characters. Use the **Education example** for the OET rehearsal, **Retail example** for the second business, and **Blank workspace** to start empty. All example items and prices are synthetic. The first two templates share a synthetic phone and catalogue code by design.
-
-`GET /api/health` checks the database and reports the runtime mode. Data persists under `.data`; restart with `npm.cmd run dev`. To reset only the demo, stop its server and run `npm.cmd run demo:reset`. This moves `.data` to a dated archive in the same repository. To restore, stop the server, archive the current `.data` first, and rename the desired archive to `.data`.
-
-Use the language button to switch between Arabic and English. From **Today**, open **Needs a reply**, select the synthetic conversation and add an opportunity. Choose a catalogue item, check the offer and add the checkout link to the reply. Edit it, send to the demo inbox, create a staff reminder and open the checkout to simulate payment. Verify the cancelled reminder and the recorded sale on **Today**. The test checkout moves no money.
-
-Owners can create a local staff invitation under **Today → Team access**. Open the link in a separate browser session, sign in with the invited `.test` email and accept. Use **Assigned to** in the conversation context to give an agent access. Owners can revoke access from **Team access**. Demo invites are copied manually and have a 48-hour expiry.
-
-## Verify
+Then, in a second window:
 
 ```powershell
-npm.cmd ci
-npx.cmd playwright install chromium
-npm.cmd test
-npm.cmd run types
-npm.cmd run build
-npm.cmd run release:check
+npm.cmd run demo:accounts
 ```
 
-The release check is expected to fail while mandatory work is open. See [current status](docs/STATUS.md), the [generated checklist](docs/ACCEPTANCE.md), the [provider gates](docs/PROVIDERS.md), [upstream decisions](docs/REUSE.md) and the [local operating notes](docs/ARCHITECTURE.md).
+Open <http://127.0.0.1:3100>. [DEMO.md](docs/DEMO.md) has the accounts and a ten-minute walk through a sale. Your data stays in `.data`. `npm.cmd run demo:reset` moves it aside and starts clean.
 
-The [PostgreSQL integration guide](docs/POSTGRES.md) covers the standard database runtime and the separate `npm.cmd run test:postgres` acceptance suite.
+## Check a change
 
-The [production guide](docs/PRODUCTION.md) lists the required settings, request limits and rollback steps. `npm.cmd run test:production` builds the app and checks it in production mode.
+```powershell
+npm.cmd test
+npm.cmd run types
+npm.cmd run format
+npm.cmd run build
+```
 
-Use [private files](docs/ATTACHMENTS.md) for the workspace storage setup and [the execution register](docs/EXECUTION_REGISTER.md) for the remaining case-level work. Owners can preview catalogue CSV changes, manage locally approved reply snippets and start an explicitly no-charge demo trial. Confirmed consent and loss history are separate from actual delivery.
+[POSTGRES.md](docs/POSTGRES.md) sets up the same tests on real PostgreSQL. `npm.cmd run release:check` fails until an independent reviewer has accepted every requirement, and that is on purpose.
 
-## بدء الاستخدام بالعربية
+## Find your way
 
-افتح [العرض المحلي](http://127.0.0.1:3100) واختر **العربية**. أنشئ حساباً ببريد ينتهي بـ `.test` وكلمة مرور من ١٢ حرفاً على الأقل. اختر المثال التعليمي أو مثال المتجر لاستخدام بيانات وأسعار تجريبية، أو اختر مساحة فارغة.
+| You want to | Read |
+| --- | --- |
+| Use it | Staff guide in [English](docs/guides/staff.en.md) and [Arabic](docs/guides/staff.ar.md), owner guide in [English](docs/guides/owner.en.md) and [Arabic](docs/guides/owner.ar.md) |
+| Run it on a server | [OPERATIONS.md](docs/OPERATIONS.md), [PRODUCTION.md](docs/PRODUCTION.md), [COSTS.md](docs/COSTS.md) |
+| Connect a website or program | [CONNECTOR.md](docs/CONNECTOR.md), [API.md](docs/API.md) |
+| Connect WhatsApp, email, AI or Stripe | [PROVIDERS.md](docs/PROVIDERS.md) |
+| Change the code | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [SCHEMA.md](docs/SCHEMA.md), [DESIGN.md](DESIGN.md), [AGENTS.md](AGENTS.md) |
+| Check what is done | [STATUS.md](docs/STATUS.md), [ACCEPTANCE.md](docs/ACCEPTANCE.md), [VERIFICATION.md](docs/evidence/VERIFICATION.md) |
+| Launch it | [RELEASE.md](docs/RELEASE.md), [USABILITY.md](docs/USABILITY.md), [DATA.md](docs/DATA.md) |
 
-من **اليوم** افتح **بانتظار الرد**. اختر المحادثة وأضف فرصة، ثم اختر عنصراً وتحقق من عرضه. أضف رابط الدفع إلى مسودة الرد وعدّلها وأرسلها إلى صندوق الوارد التجريبي. أضف تذكيراً للموظف، ثم افتح الدفع التجريبي وحاكِ عملية الدفع. راجع إلغاء التذكير وعد إلى **اليوم** لعرض البيع المؤكد. لن يتم تحصيل أموال.
+The [reuse decisions](docs/REUSE.md) and [third-party notices](THIRD_PARTY_NOTICES.md) name what comes from others.
 
-يمكن لمالك المساحة إنشاء دعوة من **صلاحيات الفريق**. افتح الرابط في جلسة متصفح أخرى وسجّل الدخول بالبريد المدعو ثم اقبل الدعوة. يستطيع المالك تعيين المحادثة أو إلغاء الصلاحية من مساحة العمل نفسها.
+## بالعربية
+
+صندوق واحد يرد منه الفريق على العملاء ويرسل العروض ويتابعها، ولا تُحسب عملية البيع إلا بعد تأكيد الدفع.
+
+للتجربة على جهازك شغّل الأمرين أعلاه، ثم افتح <http://127.0.0.1:3100> واضغط **العربية**. بعدها اقرأ [دليل الموظف](docs/guides/staff.ar.md) أو [دليل المالك](docs/guides/owner.ar.md). كل الأسماء والأسعار في التجربة وهمية، ولا تُرسل أي رسالة ولا يُحصّل أي مبلغ.

@@ -23,6 +23,7 @@ import { runJobs } from '../src/jobs';
 import { actConsole, readConsole } from '../src/operators';
 import { changeContact, listContacts, readContact, readConversation } from '../src/records';
 import { cancelReset, finishResets, resetMember, waitingResets } from '../src/recovery';
+import { broadcasts } from '../src/broadcasts';
 import { previewManual, previewMessage } from '../src/outreach-manual';
 import { historyFilters, outreachHistory, outreachSettings } from '../src/outreach-settings';
 import { overview } from '../src/reports/overview';
@@ -225,6 +226,7 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     replies: () => savedReplies(staff.id, id),
     views: () => savedViews(staff.id, id),
     'follow-ups': () => outreachSettings(staff.id, id),
+    broadcasts: () => broadcasts(staff.id, id),
     'follow-up history': () => outreachHistory(staff.id, id, historyFilters.parse({ view: 'history' })),
     'message preview': () =>
       previewManual(

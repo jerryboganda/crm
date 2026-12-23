@@ -17,6 +17,7 @@ The app starts in production only when every setting below is present and valid.
 | `CRM_CHATWOOT_PUBLIC_URL` | Public `https` address of the message server, for Meta. Needed when `CRM_CHATWOOT_URL` is a private address |
 | `CRM_CONTACT_EMAIL` | Optional. Shown on the public front page |
 | `CRM_META_APP_SECRET` | Optional. Secret of the platform's Meta app. Checks deliveries of past WhatsApp chats |
+| `CRM_META_APP_ID`, `CRM_META_CONFIG_ID` | Optional pair, with the secret above. Lets owners connect a WhatsApp number by signing in with Facebook. [PROVIDERS.md](PROVIDERS.md#signing-in-with-facebook) lists what Meta needs first |
 | `CRM_STRIPE_SECRET_KEY`, `CRM_STRIPE_WEBHOOK_SECRET` | Optional pair. The product's own Stripe account, for what clients pay for this product. Without them nobody is charged and no plan is on offer. A test key shows a test notice on every plan |
 | `CRM_CLIENT_DOMAIN` | Optional. Parent of one address per client, such as `clients.example.com`. Needs a wildcard DNS record and certificate |
 | `CRM_DOMAIN_TARGET` | Optional. Host name that a client's own domain points to. Needs a certificate for each client domain |
@@ -107,5 +108,6 @@ Migrations run forward only. Take a dump before upgrading.
 | `030-developer-access` | Additive. Client programs get 404 until the newer app returns. Updates wait in the queue |
 | `031-care-and-closure` | Do not go back while a business is closing, because the earlier app shows no way to stop it. Stop the worker first. The database still refuses new connections for a closing business. A removed customer stays removed |
 | `032-operations` | Additive. The earlier app shows no backup state |
+| `033-broadcasts` | Press **Stop for good** on every unfinished broadcast and stop the worker first, because the earlier worker does not know these messages. Additive after that. The earlier app shows no broadcasts |
 
-A rollback has not been rehearsed on production data. That belongs to S2.09 and 5.09.
+Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.
