@@ -182,6 +182,7 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     'cancel-invitation': { invitation: uuid },
     revoke: { member: owner.id },
     'reset-authenticator': { member: owner.id },
+    'password-link': { member: owner.id },
     assign: { conversation, member: owner.id },
     team: { name: 'Team', members: [] },
     'member-scope': { member: owner.id, scope: 'workspace' },

@@ -13,6 +13,7 @@ erDiagram
   "user" ||--o{ authenticator_resets : has
   "user" ||--o{ memberships : has
   "user" ||--o{ operators : has
+  "user" ||--o{ password_links : has
   memberships ||--o{ invitations : has
   memberships ||--o{ team_members : has
   teams ||--o{ team_members : has
@@ -36,8 +37,9 @@ erDiagram
 | `workspace_addresses` | One business. In its copy | `workspace_id` uuid, `kind` text, `host` text, `token` text, `created_at` timestamptz, `checked_at` timestamptz?, `verified_at` timestamptz?, `missing_since` timestamptz?, `taken` boolean, `seen_at` timestamptz? |
 | `support_grants` | One business. In its copy | `workspace_id` uuid, `id` uuid, `operator_id` text, `operator_name` text, `reason` text, `hours` integer, `requested_at` timestamptz, `decided_by` text?, `approved_at` timestamptz?, `declined_at` timestamptz?, `expires_at` timestamptz?, `ended_at` timestamptz? |
 | `operators` | Shared by the service | `user_id` text, `added_at` timestamptz |
-| `owner_approvals` | Shared by the service | `id` uuid, `email` text, `approved_by` text, `created_at` timestamptz, `used_at` timestamptz?, `revoked_at` timestamptz? |
+| `owner_approvals` | Shared by the service | `id` uuid, `email` text, `approved_by` text, `created_at` timestamptz, `used_at` timestamptz?, `revoked_at` timestamptz?, `link_digest` text?, `claimed_by` text? |
 | `authenticator_resets` | Shared by the service | `id` uuid, `user_id` text, `requested_by` text, `reason` text, `cancel_digest` text, `created_at` timestamptz, `run_at` timestamptz, `cancelled_at` timestamptz?, `done_at` timestamptz? |
+| `password_links` | Shared by the service | `id` uuid, `user_id` text, `made_by` text, `reason` text, `created_at` timestamptz |
 | `workspace_closures` | One business. Left out of its copy | `workspace_id` uuid, `requested_by` text, `requested_at` timestamptz, `erase_at` timestamptz |
 | `retention_rules` | One business. In its copy | `workspace_id` uuid, `files_months` integer?, `people_months` integer?, `updated_by` text, `updated_at` timestamptz |
 | `erased_workspaces` | Shared by the service | `id` uuid, `closed_at` timestamptz, `erased_at` timestamptz |

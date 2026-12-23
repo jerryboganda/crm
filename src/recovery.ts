@@ -1,16 +1,17 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { audit, membership } from './access.ts';
 import { auth } from './auth.ts';
-import { verifiesAccounts } from './config.ts';
+import { linksOnly, verifiesAccounts } from './config.ts';
 import { origin, scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 import { identity } from './identity.ts';
 import { limit } from './limits.ts';
 import { sendMail } from './mail.ts';
+import { makePasswordLink } from './password-link.ts';
+import { homeOf } from './places.ts';
+import { digestOf, newToken } from './tokens.ts';
 
 const delay = '24 hours';
-const digestOf = (token: string) => createHash('sha256').update(token).digest('hex');
 
 /** Ends every session, except the one named, which has to enrol again before it opens anything protected. */
 async function forgetAuthenticator(tx: Transaction, person: string, keep: string | null = null) {
@@ -89,9 +90,44 @@ export async function resetMember(actor: string, workspace: string, member: stri
   return { id: member };
 }
 
+/** For a service without mail, where nobody can ask for a new password alone. */
+export async function memberPasswordLink(actor: string, workspace: string, member: string) {
+  const home = await scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      if ((await membership(tx, workspace, actor)).role !== 'owner') throw new ClientError(403, 'denied');
+      if (!linksOnly()) throw new ClientError(404, 'missing');
+      const { rows } = await tx.query<{ elsewhere: boolean }>(
+        `select works_elsewhere(user_id,workspace_id) elsewhere from memberships
+         where workspace_id=$1 and user_id=$2 and role<>'owner' and revoked_at is null`,
+        [workspace, member],
+      );
+      if (!rows[0]) throw new ClientError(404, 'missing');
+      if (rows[0].elsewhere) throw new ClientError(409, 'resetNeedsSupport');
+      await audit(tx, workspace, actor, 'staff.password_link', member);
+      return homeOf(tx);
+    },
+    'password-link',
+  );
+  const url = await identity(async (tx) => {
+    const { rows } = await tx.query<{ email: string }>('select email from "user" where id=$1', [member]);
+    return rows[0] && makePasswordLink(tx, actor, `Owner of ${workspace}`, rows[0].email, home);
+  });
+  if (!url) throw new ClientError(404, 'missing');
+  return { id: member, url };
+}
+
+export async function passwordLink(operator: string, email: string, reason: string) {
+  if (!linksOnly()) throw new ClientError(404, 'missing');
+  const url = await identity((tx) => makePasswordLink(tx, operator, reason, email, origin));
+  if (!url) throw new ClientError(404, 'noAccount');
+  return { url };
+}
+
 /** The person is told first and has a day to stop it, because an operator cannot see who is really asking. */
 export async function requestReset(operator: string, email: string, reason: string) {
-  const token = randomBytes(32).toString('hex');
+  const token = newToken();
   return identity(async (tx) => {
     const { rows } = await tx.query<{ id: string; email: string }>(
       'select id,email from "user" where lower(email)=lower($1) and "twoFactorEnabled"',
@@ -105,9 +141,12 @@ export async function requestReset(operator: string, email: string, reason: stri
       [rows[0].id, operator, reason, digestOf(token), delay],
     );
     if (!made.rows[0]) throw new ClientError(409, 'resetWaiting');
+    const url = `${origin}/keep-authenticator#${token}`;
+    // Without mail the operator passes the warning on, so the person can still stop it.
+    if (linksOnly()) return { id: made.rows[0].id, url };
     // Inside the transaction, so a warning that cannot be sent leaves no reset behind.
     try {
-      await sendMail('authenticator-reset', rows[0].email, `${origin}/keep-authenticator#${token}`);
+      await sendMail('authenticator-reset', rows[0].email, url);
     } catch {
       throw new ClientError(502, 'mailFailed');
     }

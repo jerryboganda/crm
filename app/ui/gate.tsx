@@ -3,13 +3,17 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
+import type { readLink } from '../../src/links';
 import { InvitedTo } from './invitations';
 import { fill, usePreferences, useText } from './preferences';
 import { useSession, type MfaStep } from './session';
-import { ThreadLine } from './thread-line';
+import { ThreadLine, ThreadLoader } from './thread-line';
 import { Wordmark } from './wordmark';
 
 const zones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
+
+/** A link someone was given. Without a workspace it opens a new business. `about` is null when unknown. */
+type Handed = { workspace?: string; token: string; about?: Awaited<ReturnType<typeof readLink>> | null };
 
 /** Shows whatever still stands between this person and a workspace. The address stays, so a deep link opens after sign-in. */
 export function Gate({
@@ -23,32 +27,54 @@ export function Gate({
   operator: boolean;
   children: ReactNode;
 }) {
-  const { snapshot, flags, notify } = useSession();
+  const t = useText();
+  const { snapshot, flags, notify, post } = useSession();
   const [resetToken, setResetToken] = useState<string>();
-  const [invitation, setInvitation] = useState<{ workspace: string; token: string }>();
+  const [link, setLink] = useState<Handed>();
 
   useEffect(() => {
     const address = new URL(location.href);
-    if (flags.emailRecovery && address.searchParams.get('reset') === '1') {
+    if ((flags.emailRecovery || flags.links) && address.searchParams.get('reset') === '1') {
       const token = address.searchParams.get('token');
       if (token) setResetToken(token);
       else notify('invalidResetLink');
       for (const key of ['reset', 'token', 'error']) address.searchParams.delete(key);
       history.replaceState(null, '', address);
     }
-    const invite = location.hash.match(/^#invite=([a-f0-9-]{36})\.([a-f0-9]{64})$/);
-    if (invite) {
-      setInvitation({ workspace: invite[1], token: invite[2] });
-      history.replaceState(null, '', location.pathname + location.search);
-    }
-  }, [flags.emailRecovery, notify]);
+    const handed = location.hash.match(/^#(?:invite=([a-f0-9-]{36})\.|owner=)([a-f0-9]{64})$/);
+    if (!handed) return;
+    const [, workspace, token] = handed;
+    history.replaceState(null, '', location.pathname + location.search);
+    if (!flags.links) return setLink({ workspace, token, about: null });
+    setLink({ workspace, token });
+    void (async () => {
+      try {
+        setLink({ workspace, token, about: await post('/api/link', { action: 'read', token }) });
+      } catch (error) {
+        const closed = error instanceof Error && error.message === 'linkClosed';
+        setLink(closed ? undefined : { workspace, token, about: null });
+        notify(closed ? 'linkClosed' : 'unavailable');
+      }
+    })();
+  }, [flags.emailRecovery, flags.links, notify, post]);
 
   if (mfa) return <Authenticator step={mfa} />;
+  if (link && link.about === undefined)
+    return (
+      <Entry>
+        <ThreadLoader label={t.loading} />
+      </Entry>
+    );
   if (!snapshot || resetToken)
     return (
-      <SignIn resetToken={resetToken} invited={!!invitation} onResetDone={() => setResetToken(undefined)} />
+      <SignIn
+        resetToken={resetToken}
+        link={link}
+        onResetDone={() => setResetToken(undefined)}
+        onLinkDone={() => setLink(undefined)}
+      />
     );
-  if (invitation) return <Invitation {...invitation} onDone={() => setInvitation(undefined)} />;
+  if (link) return <Invitation link={link} onDone={() => setLink(undefined)} />;
   if (operator) return children;
   if (setup || !snapshot.active) return <Setup optional={!!snapshot.active} />;
   return children;
@@ -162,18 +188,44 @@ function Authenticator({ step }: { step: MfaStep }) {
   );
 }
 
+/** Uses the link for whoever is signed in, and answers with the business it opened, if any. */
+function useLink() {
+  const { post } = useSession();
+  return async ({ workspace, token }: Handed) => {
+    if (!workspace) await post('/api/link', { action: 'claim', token });
+    else await post('/api/workspace', { action: 'join', token }, workspace);
+    return workspace ?? '';
+  };
+}
+
+function useLinkText() {
+  const t = useText();
+  return ({ workspace, about }: Handed) =>
+    !workspace
+      ? t.ownerLinkText
+      : about?.business && about.role
+        ? fill(t.invitedAs, { business: about.business, role: t[about.role] })
+        : t.invitationNotice;
+}
+
 function SignIn({
   resetToken,
-  invited,
+  link,
   onResetDone,
+  onLinkDone,
 }: {
   resetToken?: string;
-  invited: boolean;
+  link?: Handed;
   onResetDone: () => void;
+  onLinkDone: () => void;
 }) {
   const t = useText();
+  const take = useLink();
+  const linkText = useLinkText();
   const { flags, busy, submit, post, refresh, notify, setMfa } = useSession();
-  const [form, setForm] = useState<'signIn' | 'signUp' | 'recover'>('signIn');
+  const [form, setForm] = useState<'signIn' | 'signUp' | 'recover'>(
+    link?.about && !link.about.known ? 'signUp' : 'signIn',
+  );
   const shown = resetToken ? 'reset' : form;
   useEffect(() => {
     if (flags.signupOpen && new URLSearchParams(location.search).has('join')) setForm('signUp');
@@ -206,11 +258,24 @@ function SignIn({
       notify('resetLinkNotice');
       return;
     }
-    const result = await post(
-      `/api/auth/${form === 'signUp' ? 'sign-up' : 'sign-in'}/email`,
-      Object.fromEntries(fields),
-    );
+    const result = await post(`/api/auth/${form === 'signUp' ? 'sign-up' : 'sign-in'}/email`, {
+      ...Object.fromEntries(fields),
+      ...(flags.links && form === 'signUp' && { link: link?.token }),
+    });
     if (result.twoFactorRedirect) return setMfa('challenge');
+    if (flags.links && link) {
+      try {
+        await refresh(await take(link));
+      } catch (error) {
+        // The authenticator comes first for some roles, and the link is still needed after it.
+        if (error instanceof Error && error.message === 'mfaRequired') throw error;
+        await refresh('');
+        onLinkDone();
+        throw error;
+      }
+      onLinkDone();
+      return;
+    }
     if (form === 'signUp' && flags.emailRecovery) {
       setForm('signIn');
       notify('verifyEmailNotice');
@@ -228,7 +293,7 @@ function SignIn({
       </div>
       <form className="panel stack" key={shown} onSubmit={(event) => submit(event, enter)}>
         <h2>{heading}</h2>
-        {invited && !resetToken && <p>{t.invitationNotice}</p>}
+        {link && !resetToken && <p>{linkText(link)}</p>}
         {shown === 'signUp' && (
           <label>
             {t.name}
@@ -238,7 +303,16 @@ function SignIn({
         {shown !== 'reset' && (
           <label>
             {t.email}
-            <input name="email" type="email" autoComplete="email" maxLength={254} required />
+            <input
+              name="email"
+              type="email"
+              autoComplete="email"
+              maxLength={254}
+              required
+              defaultValue={link?.about?.email}
+              readOnly={!!link?.about}
+            />
+            {link?.about && <span className="hint">{t.linkEmailHint}</span>}
           </label>
         )}
         {shown !== 'recover' && (
@@ -255,11 +329,16 @@ function SignIn({
           </label>
         )}
         {flags.demo && shown === 'signUp' && <p className="muted small">{t.synthetic}</p>}
+        {!flags.demo && ['signUp', 'reset'].includes(shown) && (
+          <p className="muted small">{t.passwordRule}</p>
+        )}
         <button className="primary" disabled={busy}>
           {go}
         </button>
         <div className="row">
-          {(flags.signupOpen || invited || shown !== 'signIn') && (
+          {(link?.about
+            ? link.about.known === (shown === 'signUp')
+            : flags.signupOpen || link || shown !== 'signIn') && (
             <button
               className="text"
               disabled={busy}
@@ -279,32 +358,37 @@ function SignIn({
             </button>
           )}
         </div>
+        {flags.links && shown === 'signIn' && <p className="muted small">{t.forgotByHand}</p>}
         <Status />
       </form>
     </Entry>
   );
 }
 
-function Invitation({ workspace, token, onDone }: { workspace: string; token: string; onDone: () => void }) {
+function Invitation({ link, onDone }: { link: Handed; onDone: () => void }) {
   const t = useText();
-  const { run, busy, post, refresh } = useSession();
+  const take = useLink();
+  const linkText = useLinkText();
+  const router = useRouter();
+  const { run, busy, refresh } = useSession();
   return (
     <Entry>
       <section className="panel stack">
-        <h1>{t.accept}</h1>
+        <h1>{link.workspace ? t.accept : t.ownerLinkTitle}</h1>
+        {(!link.workspace || link.about) && <p>{linkText(link)}</p>}
         <div className="row">
           <button
             className="primary"
             disabled={busy}
             onClick={() =>
               void run(async () => {
-                await post('/api/workspace', { action: 'join', token }, workspace);
-                await refresh(workspace);
+                await refresh(await take(link));
+                if (!link.workspace) router.replace('/setup/new');
                 onDone();
               })
             }
           >
-            {t.accept}
+            {link.workspace ? t.accept : t.ownerLinkGo}
           </button>
           <button className="quiet" disabled={busy} onClick={onDone}>
             {t.cancel}

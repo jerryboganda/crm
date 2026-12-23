@@ -8,7 +8,7 @@ const file = new URL('../docs/SCHEMA.md', import.meta.url);
 const areas = {
   'Businesses and people': [
     'workspaces memberships invitations teams team_members workspace_addresses support_grants operators',
-    'owner_approvals authenticator_resets workspace_closures retention_rules erased_workspaces tenant_audit',
+    'owner_approvals authenticator_resets password_links workspace_closures retention_rules erased_workspaces tenant_audit',
   ],
   'Customers and conversations': [
     'contacts contact_identities contact_sources conversations messages message_mentions attachments',

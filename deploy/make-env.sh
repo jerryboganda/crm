@@ -118,7 +118,7 @@ else
 CRM_SMTP_URL=
 CRM_MAIL_FROM=
 EOF
-  echo 'Fill in CRM_SMTP_URL and CRM_MAIL_FROM in env/app.env, and the backup place in env/keeper.env.'
+  echo 'Fill in the backup place in env/keeper.env. A mail account in env/app.env is optional: without one, people join by link.'
 fi
 # Folder defaults on some servers override umask, so the modes are set by name.
 chmod 600 env/*.env env/files.json

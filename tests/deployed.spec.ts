@@ -10,12 +10,14 @@ import { type APIRequestContext, expect, test } from '@playwright/test';
  * Runs against a service that is already up, through its real proxy, mail and message server. See docs/OPERATIONS.md.
  * CRM_DEPLOYED_DOOR is the local end of a tunnel, for a rehearsal whose names exist nowhere else.
  * CRM_DEPLOYED_HOST is that rehearsal's server in the SSH settings. With it, parts of the service are stopped too.
+ * CRM_DEPLOYED_LINKS is the server of a service without mail, where accounts start from the operator's links.
  */
 const app = process.env.CRM_DEPLOYED_URL!;
 const chat = process.env.CRM_DEPLOYED_CHAT!;
 const mail = process.env.CRM_DEPLOYED_MAIL!;
 const door = Number(process.env.CRM_DEPLOYED_DOOR);
 const host = process.env.CRM_DEPLOYED_HOST;
+const links = process.env.CRM_DEPLOYED_LINKS;
 const phone = '+201005550123';
 const order = `ORDER-${randomBytes(3).toString('hex')}`;
 const patient = { timeout: 90_000, intervals: [1000, 2000, 3000] };
@@ -56,15 +58,24 @@ async function business(open: () => Promise<APIRequestContext>, mark: string, te
     expect(answer.ok(), `${path} answered ${answer.status()} ${await answer.text()}`).toBeTruthy();
     return answer.json() as Json;
   };
-  await send('/api/auth/sign-up/email', { email, password, name: `${mark} Owner` });
-  let link = '';
-  await expect(async () => {
-    const { messages } = await (await outside.get(`${mail}/api/v1/search?query=to:${email}`)).json();
-    const { Text } = await (await outside.get(`${mail}/api/v1/message/${messages[0].ID}`)).json();
-    link = Text.match(new RegExp(`${app}/\\S+`))[0];
-  }).toPass(patient);
-  await request.get(link);
-  await send('/api/auth/sign-in/email', { email, password });
+  const account = { email, password, name: `${mark} Owner` };
+  if (links) {
+    const invite = `docker exec conversation-sales-keeper-1 node scripts/operator.mjs invite ${email}`;
+    const said = execFileSync('ssh', [links, invite], { encoding: 'utf8' });
+    const token = said.match(/#owner=([0-9a-f]{64})/)![1];
+    await send('/api/auth/sign-up/email', { ...account, link: token });
+    await send('/api/link', { action: 'claim', token });
+  } else {
+    await send('/api/auth/sign-up/email', account);
+    let link = '';
+    await expect(async () => {
+      const { messages } = await (await outside.get(`${mail}/api/v1/search?query=to:${email}`)).json();
+      const { Text } = await (await outside.get(`${mail}/api/v1/message/${messages[0].ID}`)).json();
+      link = Text.match(new RegExp(`${app}/\\S+`))[0];
+    }).toPass(patient);
+    await request.get(link);
+    await send('/api/auth/sign-in/email', { email, password });
+  }
   const { totpURI } = await send('/api/auth/two-factor/enable', { password });
   const code = await createOTP(base32.decode(new URL(totpURI).searchParams.get('secret')!)).totp();
   await send('/api/auth/two-factor/verify-totp', { code });

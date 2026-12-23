@@ -8,6 +8,7 @@ import type { WebhookEvent } from '../../src/webhooks';
 import type { en } from '../language';
 import { useRecord } from './data';
 import { Page } from './frame';
+import { CopyButton } from './copy-field';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
@@ -106,7 +107,6 @@ export function Developers() {
 
 function Secret({ value, onDone }: { value: string; onDone: () => void }) {
   const t = useText();
-  const [copied, setCopied] = useState(false);
   return (
     <m.div
       className="one-time stack"
@@ -119,18 +119,7 @@ function Secret({ value, onDone }: { value: string; onDone: () => void }) {
         <input value={value} readOnly dir="ltr" autoFocus onFocus={(event) => event.target.select()} />
       </label>
       <div className="row">
-        <button
-          className="primary"
-          onClick={() =>
-            void navigator.clipboard.writeText(value).then(
-              () => setCopied(true),
-              // The value is selected already, so the keyboard still works where the browser says no.
-              () => setCopied(false),
-            )
-          }
-        >
-          {copied ? t.devCopied : t.devCopy}
-        </button>
+        <CopyButton value={value} />
         <button
           className="quiet"
           onClick={(event) => {
@@ -141,9 +130,6 @@ function Secret({ value, onDone }: { value: string; onDone: () => void }) {
         >
           {t.devDone}
         </button>
-        <span className="sr-only" role="status">
-          {copied ? t.devCopied : ''}
-        </span>
       </div>
     </m.div>
   );

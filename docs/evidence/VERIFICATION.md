@@ -1,5 +1,15 @@
 # Local verification
 
+## Joining by link, 2026-12-24, build `0.1.0-links`
+
+The owner chose links instead of a mail account. `links.spec.ts` runs against its own server without mail, on PostgreSQL. All three tests pass:
+
+- An owner opens a business from a link, invites staff by link, and gives one of them a new password by link. Nobody registers without a link or with one made for another address.
+- An address registered by someone else through one business's link shows no other business's invitations, owner approval or operator rights. Neither owner can change the password of a person who works in both.
+- The operator makes links for new owners, passwords and lost authenticators. A newer link ends the older one.
+
+The rehearsal server, on commit `3bdd793`, passed all five tests of `deployed.spec.ts` in 14.4 minutes, including the outage drill. That run used mail.
+
 ## Milestone 11, 2026-12-24, build `0.1.0-handover`
 
 Run on Windows with Node 26.12.1, Chromium and PostgreSQL 18.7 over loopback, with synthetic data only. Facebook, Meta and the message server were stand-ins that follow the public documents.

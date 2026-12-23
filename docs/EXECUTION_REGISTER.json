@@ -25,12 +25,13 @@
         "workspaces.spec.ts",
         "setup.spec.ts",
         "auth-verified.spec.ts",
-        "support.spec.ts"
+        "support.spec.ts",
+        "links.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and workspace administrators",
-      "blocker": "Awaiting independent review and delivery through the real mail account.",
-      "next": "Awaiting independent review and delivery through the real mail account.",
+      "blocker": "Awaiting independent review. The owner chose links, so delivery through a real mail account is untested.",
+      "next": "Awaiting independent review. The owner chose links, so delivery through a real mail account is untested.",
       "subcases": [
         "S1.01/01",
         "S1.01/02"
@@ -111,7 +112,8 @@
         "auth-verified.spec.ts",
         "support.spec.ts",
         "support-screens.spec.ts",
-        "sale.spec.ts"
+        "sale.spec.ts",
+        "links.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and workspace administrators",
@@ -139,7 +141,8 @@
         "inbox.spec.ts",
         "sale.spec.ts",
         "integrations.spec.ts",
-        "postgres.spec.ts"
+        "postgres.spec.ts",
+        "links.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and workspace administrators",

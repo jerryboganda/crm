@@ -164,6 +164,12 @@ test('S1.05 · production refuses to start with missing, shared or development s
     expect(productionProblems({ ...env, CRM_LOCAL_AUTH_MAIL_DIR: '.data/mail' })).toEqual([
       'CRM_LOCAL_AUTH_MAIL_DIR (remove)',
     ]);
+    // Without a mail account people join by link, and registration cannot be open.
+    const quiet = { ...env, CRM_SMTP_URL: '', CRM_MAIL_FROM: undefined };
+    expect(productionProblems(quiet)).toEqual([]);
+    expect(productionProblems({ ...quiet, CRM_SIGNUP: 'open' })).toEqual(['CRM_SIGNUP (needs CRM_SMTP_URL)']);
+    expect(productionProblems({ ...env, CRM_MAIL_FROM: '' })).toEqual(['CRM_MAIL_FROM']);
+    expect(productionProblems({ ...env, CRM_LOCAL_AUTH: 'links' })).toEqual(['CRM_LOCAL_AUTH (remove)']);
     const meta = 'CRM_META_APP_ID, CRM_META_CONFIG_ID and CRM_META_APP_SECRET';
     const signIn = { CRM_META_APP_ID: '1234567890', CRM_META_CONFIG_ID: '9876543210' };
     expect(productionProblems({ ...env, ...signIn })).toEqual([meta]);

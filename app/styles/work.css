@@ -1122,9 +1122,15 @@ details > .guide-head {
 .line-wraps {
   flex-wrap: wrap;
 }
-.line > .line-field,
+.line-wraps > .row:last-child:not(:first-child) {
+  flex: 0 1 auto;
+}
+.line-wraps > .line-field:not(:first-child),
 .line-wraps > details[open]:last-child:not(:first-child) {
   flex: 1 0 100%;
+}
+.line-field {
+  min-width: 0;
 }
 .workday {
   display: grid;

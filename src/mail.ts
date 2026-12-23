@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createTransport, type Transporter } from 'nodemailer';
-import { isProduction, mailUrl } from './config.ts';
+import { isProduction, mailUrl, sendsMail } from './config.ts';
 import { PermanentFailure } from './jobs.ts';
 import type { Trouble } from './watch.ts';
 
@@ -223,11 +223,12 @@ export function sendTrouble(
   );
 }
 
-/** Answers whether the message left this app. The local demo writes a file, or nothing at all. */
+/** Answers whether the message left this app. Without a mail account nothing leaves. */
 export const sendMail = (purpose: MailPurpose, to: string, url: string, business = '', sender = business) =>
   deliver(purpose, to, url, copy[purpose](oneLine(business)), sender);
 
 async function deliver(purpose: string, to: string, url: string, { subject, en, ar }: Copy, sender: string) {
+  if (!sendsMail()) return false;
   const from = senderOf(process.env.CRM_MAIL_FROM ?? '', oneLine(sender));
   if (isProduction()) {
     try {
@@ -247,8 +248,8 @@ async function deliver(purpose: string, to: string, url: string, { subject, en, 
     }
     return true;
   }
-  const directory = process.env.CRM_LOCAL_AUTH_MAIL_DIR;
-  if (!directory || !to.toLowerCase().endsWith('.test')) return false;
+  const directory = process.env.CRM_LOCAL_AUTH_MAIL_DIR!;
+  if (!to.toLowerCase().endsWith('.test')) return false;
   await mkdir(directory, { recursive: true, mode: 0o700 });
   await writeFile(
     join(directory, `${crypto.randomUUID()}.json`),

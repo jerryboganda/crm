@@ -9,10 +9,10 @@ The app starts in production only when every setting below is present and valid.
 | `CRM_DATABASE_URL` | `crm_runtime` login. Add `?sslmode=verify-full` when the database is outside the private network |
 | `CRM_AUTH_DATABASE_URL` | `crm_identity` login on the same database |
 | `CRM_CREDENTIAL_KEYS` | `version:base64` pairs of 32-byte keys, separated by commas. The highest version encrypts, and older versions still decrypt |
-| `CRM_SMTP_URL`, `CRM_MAIL_FROM` | Mail account and sender. `smtp:` requires TLS except on loopback |
+| `CRM_SMTP_URL`, `CRM_MAIL_FROM` | Optional pair. Mail account and sender. `smtp:` requires TLS except on loopback. Without it [people join by link](OPERATIONS.md#without-a-mail-account) |
 | `CRM_S3_ENDPOINT`, `CRM_S3_BUCKET`, `CRM_S3_ACCESS_KEY`, `CRM_S3_SECRET_KEY` | Private file store. `http` is accepted only for a container on the private network. The key needs read, write and list on this bucket and nothing else |
 | `CRM_TRUSTED_PROXIES` | Addresses or CIDR ranges of the reverse proxy and the CDN |
-| `CRM_SIGNUP` | Set to `open` to allow public registration. While it is closed, invited people and owners approved in the service console can register |
+| `CRM_SIGNUP` | Set to `open` to allow public registration, which needs the mail account. While it is closed, invited people and owners approved in the service console can register |
 | `CRM_CHATWOOT_URL`, `CRM_CHATWOOT_PLATFORM_TOKEN` | Optional pair. Message server address and platform app token. With them each new business gets its own message account. The token reaches every client account, so it stays on the server |
 | `CRM_CHATWOOT_PUBLIC_URL` | Public `https` address of the message server, for Meta. Needed when `CRM_CHATWOOT_URL` is a private address |
 | `CRM_CONTACT_EMAIL` | Optional. Shown on the public front page |
@@ -23,7 +23,7 @@ The app starts in production only when every setting below is present and valid.
 | `CRM_DOMAIN_TARGET` | Optional. Host name that a client's own domain points to. Needs a certificate for each client domain |
 | `CRM_DNS_SERVERS` | Optional. Resolver addresses for the ownership check. The system resolver is used otherwise |
 
-`CRM_LOCAL_AUTH_MAIL_DIR` and `STARTUP_DB` must be absent. Run migrations with `NODE_ENV=production` and `CRM_MIGRATION_DATABASE_URL`. Expose the app only through the proxy, because request limits read the forwarded address.
+`CRM_LOCAL_AUTH_MAIL_DIR`, `CRM_LOCAL_AUTH` and `STARTUP_DB` must be absent. Run migrations with `NODE_ENV=production` and `CRM_MIGRATION_DATABASE_URL`. Expose the app only through the proxy, because request limits read the forwarded address.
 
 Keep `CRM_CREDENTIAL_KEYS` in a password manager outside the server and its backups. Without it, a restored database cannot open client connections and each client must reconnect.
 
@@ -109,5 +109,6 @@ Migrations run forward only. Take a dump before upgrading.
 | `031-care-and-closure` | Do not go back while a business is closing, because the earlier app shows no way to stop it. Stop the worker first. The database still refuses new connections for a closing business. A removed customer stays removed |
 | `032-operations` | Additive. The earlier app shows no backup state |
 | `033-broadcasts` | Press **Stop for good** on every unfinished broadcast and stop the worker first, because the earlier worker does not know these messages. Additive after that. The earlier app shows no broadcasts |
+| `034-sign-up-links` | Additive. The earlier app needs a mail account and does not read owner links |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

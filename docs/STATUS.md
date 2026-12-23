@@ -84,3 +84,6 @@ The owner answered the 22 questions from the [checkpoint report](../output/pdf/P
 | DEC-007, ACC-008 | Assign the two pilot leads by domain and prepare the tests for five first-time staff and an independent reviewer. Human participation and sign-off require actual participants. |
 | DEC-008, ACC-008 | Prepare the full enterprise launch scope. Commercial sign-off needs the accountable product, privacy, pricing and support owners. Production release is a separate gate. |
 | DEC-009, ACC-009 | Start with synthetic spend and referral fixtures. Use a sanitized, dated export with currency and time zone for the final pilot reconciliation when one is available. |
+| DEC-010, 2026-12-24 | Launch on the existing server, in place of the rehearsal and within fixed limits. |
+| DEC-011, 2026-12-24 | No mail account. Everyone joins by a link that someone hands over. |
+| DEC-012, 2026-12-24 | Backups outside the server come later. Until then they share the server's fate. |

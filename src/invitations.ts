@@ -1,10 +1,12 @@
-import { createHash, createHmac } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { audit, type Membership } from './access.ts';
+import { linksOnly } from './config.ts';
 import { database, scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { sendMail } from './mail.ts';
 import { homeOf } from './places.ts';
+import { digestOf } from './tokens.ts';
 
 type Role = Exclude<Membership['role'], 'owner' | 'support'>;
 export type OpenInvitation = {
@@ -23,7 +25,6 @@ async function tokenFor(workspace: string, id: string) {
     .update(JSON.stringify(['invitation-v1', workspace, id]))
     .digest('hex');
 }
-const digestOf = (token: string) => createHash('sha256').update(token).digest('hex');
 const linkFor = async (tx: Transaction, workspace: string, id: string) =>
   `${await homeOf(tx)}/today#invite=${workspace}.${await tokenFor(workspace, id)}`;
 
@@ -36,7 +37,7 @@ export async function invite(tx: Transaction, workspace: string, actor: string, 
      returning id`,
     [workspace, id, digestOf(await tokenFor(workspace, id)), email, role, actor],
   );
-  await enqueue(tx, workspace, 'invitation.send', rows[0].id);
+  if (!linksOnly()) await enqueue(tx, workspace, 'invitation.send', rows[0].id);
   await audit(tx, workspace, actor, 'invitation.issued', role);
   return { id: rows[0].id, url: await linkFor(tx, workspace, rows[0].id) };
 }

@@ -280,9 +280,9 @@ async function round() {
   if (bavail / blocks < 0.1 || bavail * bsize < 5e9) found.add('disk');
   const { tell, watch } = look(state.watch, [...found], Date.now());
   if (tell) {
-    await sendTrouble(operator, `${process.env.APP_ORIGIN}/operator`, tell);
+    const told = await sendTrouble(operator, `${process.env.APP_ORIGIN}/operator`, tell);
     console.log(
-      `Told the operator. Open: ${tell.problems.join(', ') || 'nothing'}. Ended: ${tell.ended.join(', ') || 'nothing'}`,
+      `${told ? 'Told the operator' : 'No mail account, so this is only logged'}. Open: ${tell.problems.join(', ') || 'nothing'}. Ended: ${tell.ended.join(', ') || 'nothing'}`,
     );
   }
   state.watch = watch;

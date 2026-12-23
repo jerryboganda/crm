@@ -6,8 +6,8 @@ import { join } from 'node:path';
 const mailbox = await mkdtemp(join(tmpdir(), 'crm-verified-auth-'));
 try {
   const args = process.env.CRM_TEST_ADMIN_URL
-    ? ['scripts/test-postgres.mjs']
-    : ['node_modules/@playwright/test/cli.js', 'test'];
+    ? ['scripts/test-postgres.mjs', ...process.argv.slice(2)]
+    : ['node_modules/@playwright/test/cli.js', 'test', ...process.argv.slice(2)];
   const result = spawnSync(process.execPath, args, {
     stdio: 'inherit',
     env: { ...process.env, CRM_TEST_AUTH_MAIL_DIR: mailbox },

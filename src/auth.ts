@@ -1,14 +1,15 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError } from 'better-auth/api';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 import { drizzle } from 'drizzle-orm/pglite';
 import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
 import { pgTable, text, timestamp, boolean, integer } from 'drizzle-orm/pg-core';
-import { isProduction, signupOpen, verifiesAccounts } from './config.ts';
+import { isProduction, linksOnly, sendsMail, signupOpen, verifiesAccounts } from './config.ts';
 import { database, origin, scoped } from './db.ts';
 import { ClientError } from './http.ts';
 import { clientAddress, limit, take } from './limits.ts';
+import { linkFits } from './links.ts';
 import { sendMail } from './mail.ts';
 import { placeOf } from './places.ts';
 
@@ -90,9 +91,16 @@ async function fromHere(link: string, request?: Request): Promise<[url: string, 
   return [here + pathname + search, brand?.name];
 }
 
+const byInvitation = () =>
+  new APIError('FORBIDDEN', {
+    code: 'INVITATION_REQUIRED',
+    message: 'Ask a workspace owner to invite this email address.',
+  });
+
 async function makeAuth() {
   const connection = await database();
   const verified = verifiesAccounts();
+  const mail = sendsMail();
   const db =
     connection.mode === 'postgres'
       ? drizzlePg(connection.identityDb, { schema })
@@ -121,21 +129,29 @@ async function makeAuth() {
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 12,
-      requireEmailVerification: verified,
+      requireEmailVerification: mail,
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: verified
+      sendResetPassword: mail
         ? async ({ user, url }, request) => {
             await sendMail('reset-password', user.email, ...(await fromHere(url, request)));
           }
         : undefined,
     },
-    emailVerification: verified
+    emailVerification: mail
       ? {
           sendOnSignUp: true,
           sendOnSignIn: true,
           sendVerificationEmail: async ({ user, url }, request) => {
             await sendMail('verify-email', user.email, ...(await fromHere(url, request)));
           },
+        }
+      : undefined,
+    hooks: linksOnly()
+      ? {
+          // Runs before the address is looked up, so a stranger cannot learn who has an account.
+          before: createAuthMiddleware(async ({ path, body }) => {
+            if (path === '/sign-up/email' && !(await linkFits(body?.link, body?.email))) throw byInvitation();
+          }),
         }
       : undefined,
     databaseHooks: verified
@@ -155,11 +171,7 @@ async function makeAuth() {
           user: {
             create: {
               before: async ({ email }) => {
-                if (!signupOpen() && !(await invited(connection, email)))
-                  throw new APIError('FORBIDDEN', {
-                    code: 'INVITATION_REQUIRED',
-                    message: 'Ask a workspace owner to invite this email address.',
-                  });
+                if (!signupOpen() && !(await invited(connection, email))) throw byInvitation();
                 if (!isProduction() && !email.toLowerCase().endsWith('.test')) {
                   throw new APIError('BAD_REQUEST', {
                     code: 'SYNTHETIC_EMAIL_REQUIRED',
@@ -196,7 +208,7 @@ export async function handleAuth(request: Request) {
 
 export async function requireUser(request: Request) {
   const session = await (await auth()).api.getSession({ headers: request.headers });
-  if (!session || (verifiesAccounts() && !session.user.emailVerified)) throw new ClientError(401, 'signIn');
+  if (!session || (sendsMail() && !session.user.emailVerified)) throw new ClientError(401, 'signIn');
   await limit('api', session.user.id);
   const enrolled = 'twoFactorEnabled' in session.user && session.user.twoFactorEnabled === true;
   const mfaVerified = enrolled && session.session.mfaVerified === true;

@@ -16,15 +16,16 @@
         "workspaces.spec.ts",
         "setup.spec.ts",
         "auth-verified.spec.ts",
-        "support.spec.ts"
+        "support.spec.ts",
+        "links.spec.ts"
       ],
-      "build": "0.1.0-workspaces",
+      "build": "0.1.0-links",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],
       "reviewer": null,
       "blockers": [
-        "Awaiting independent review and delivery through the real mail account."
+        "Awaiting independent review. The owner chose links, so delivery through a real mail account is untested."
       ],
       "title": "Self-service signup",
       "approach": "Build",
@@ -225,9 +226,10 @@
         "auth-verified.spec.ts",
         "support.spec.ts",
         "support-screens.spec.ts",
-        "sale.spec.ts"
+        "sale.spec.ts",
+        "links.spec.ts"
       ],
-      "build": "0.1.0-workspaces",
+      "build": "0.1.0-links",
       "evidence": [
         "POSTGRES.md",
         "evidence/VERIFICATION.md"
@@ -301,9 +303,10 @@
         "inbox.spec.ts",
         "sale.spec.ts",
         "integrations.spec.ts",
-        "postgres.spec.ts"
+        "postgres.spec.ts",
+        "links.spec.ts"
       ],
-      "build": "0.1.0-core-repair",
+      "build": "0.1.0-links",
       "evidence": [
         "evidence/VERIFICATION.md"
       ],

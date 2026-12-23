@@ -66,8 +66,8 @@ export function TroublePrompts() {
 
 export function MorningEmail() {
   const t = useText();
-  const { active, snapshot, busy, run, write } = useWorkspace();
-  if (active.role === 'support') return null;
+  const { active, flags, snapshot, busy, run, write } = useWorkspace();
+  if (active.role === 'support' || flags.links) return null;
   return (
     <section className="section">
       <h2>{t.digestTitle}</h2>

@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { isProduction, signupOpen, verifiesAccounts } from '../../src/config';
+import { isProduction, linksOnly, sendsMail, signupOpen } from '../../src/config';
 import { brandHere } from '../title';
 import { SessionProvider } from '../ui/session';
 
@@ -11,7 +11,8 @@ export default async function OperatorLayout({ children }: Readonly<{ children: 
     <SessionProvider
       operator
       flags={{
-        emailRecovery: verifiesAccounts(),
+        emailRecovery: sendsMail(),
+        links: linksOnly(),
         signupOpen: signupOpen(),
         demo: !isProduction(),
         place: null,

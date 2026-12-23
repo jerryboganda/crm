@@ -4,6 +4,8 @@
 set -eu
 cd "$(dirname "$0")"
 kind=${1:?staging or production}; commit=${2:?commit}
+# Docker's Git source cannot look up a shortened commit.
+[ ${#commit} -eq 40 ] || { echo 'Give the full 40-character commit.' >&2; exit 1; }
 repository=${CRM_REPOSITORY:-https://github.com/jerryboganda/crm.git}
 [ -f env/compose.env ] || { echo 'Run make-env.sh first.' >&2; exit 1; }
 if [ "$kind" = staging ]; then
@@ -23,8 +25,9 @@ fi
 sed -i "s/^CRM_VERSION=.*/CRM_VERSION=$commit/" env/compose.env
 ./do.sh "$kind" up -d --wait --wait-timeout 600 --remove-orphans
 if grep -q '^CRM_CHATWOOT_PLATFORM_TOKEN=pending$' env/app.env; then
+  # Until its first-run page is closed, any visitor could make themselves its administrator.
   token=$(./do.sh "$kind" exec -T chat bundle exec rails runner \
-    'puts "token:" + PlatformApp.find_or_create_by!(name: "Conversation Sales").access_token.token' | sed -n 's/^token://p')
+    'Redis::Alfred.delete(Redis::Alfred::CHATWOOT_INSTALLATION_ONBOARDING); puts "token:" + PlatformApp.find_or_create_by!(name: "Conversation Sales").access_token.token' | sed -n 's/^token://p')
   [ -n "$token" ] || { echo 'The message server gave no platform token.' >&2; exit 1; }
   sed -i "s/^CRM_CHATWOOT_PLATFORM_TOKEN=pending$/CRM_CHATWOOT_PLATFORM_TOKEN=$token/" env/app.env
   ./do.sh "$kind" up -d --wait --wait-timeout 300 app worker keeper

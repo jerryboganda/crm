@@ -23,6 +23,7 @@ const names = [
   ['invitation.cancelled', 'uninvited', 'people'],
   ['staff.revoked', 'staffRemoved', 'people'],
   ['staff.authenticator_reset', 'staffReset', 'people'],
+  ['staff.password_link', 'staffPassword', 'people'],
   ['staff.away', 'staffAway', 'people'],
   ['staff.back', 'staffBack', 'people'],
   ['staff.languages', 'staffLanguages', 'people'],

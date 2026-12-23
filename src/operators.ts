@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import { audit } from './access.ts';
 import { requireUser } from './auth.ts';
-import { signupOpen, verifiesAccounts } from './config.ts';
+import { linksOnly, signupOpen, verifiesAccounts } from './config.ts';
 import { origin, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { sendMail } from './mail.ts';
-import { cancelReset, requestReset, waitingResets } from './recovery.ts';
+import { cancelReset, passwordLink, requestReset, waitingResets } from './recovery.ts';
 import { operatorGrants, requestSupport, supportRequest } from './support.ts';
+import { digestOf, newToken } from './tokens.ts';
 
 async function onlyOperators(tx: Transaction) {
   const { rows } = await tx.query<{ yes: boolean }>('select acting_operator() yes');
@@ -92,7 +93,7 @@ export async function readConsole(operator: string) {
       grants: await operatorGrants(tx, operator),
     })),
   ]);
-  return { ...totals, resets, signupOpen: signupOpen(), recovery: verifiesAccounts() };
+  return { ...totals, resets, signupOpen: signupOpen(), recovery: verifiesAccounts(), links: linksOnly() };
 }
 export type Console = Awaited<ReturnType<typeof readConsole>>;
 
@@ -113,6 +114,7 @@ export const consoleAction = z.discriminatedUnion('action', [
   z.object({ action: z.literal('withdraw-owner'), approval: uuid }),
   z.object({ action: z.literal('reset-authenticator'), email, reason: z.string().trim().min(10).max(500) }),
   z.object({ action: z.literal('cancel-reset'), reset: uuid }),
+  z.object({ action: z.literal('password-link'), email, reason: z.string().trim().min(10).max(500) }),
 ]);
 
 export async function actConsole(
@@ -127,6 +129,8 @@ export async function actConsole(
       return requestReset(operator.id, action.email, action.reason);
     case 'cancel-reset':
       return cancelReset({ id: action.reset });
+    case 'password-link':
+      return passwordLink(operator.id, action.email, action.reason);
     case 'retry-job':
       return scoped(operator.id, action.workspace, async (tx) => {
         const { rows } = await tx.query(
@@ -175,6 +179,14 @@ export async function actConsole(
       });
     case 'approve-owner':
       return scoped(operator.id, '', async (tx) => {
+        if (linksOnly()) {
+          const token = newToken();
+          const { rows } = await tx.query<{ id: string }>('select approve_owner($1,$2) id', [
+            action.email,
+            digestOf(token),
+          ]);
+          return { ...rows[0], url: `${origin}/today#owner=${token}` };
+        }
         const { rows } = await tx.query<{ id: string }>('select approve_owner($1) id', [action.email]);
         // Inside the transaction, so the list never shows someone who was not told.
         try {

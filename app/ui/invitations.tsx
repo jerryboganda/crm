@@ -3,13 +3,14 @@
 import * as m from 'motion/react-m';
 import { useEffect, useState } from 'react';
 import type { OpenInvitation } from '../../src/invitations';
+import { LinkToShare } from './copy-field';
 import { fill, useText } from './preferences';
 import { useFormats, useSession, useWorkspace } from './session';
 
 export function InviteForm() {
   const t = useText();
   const { flags, busy, submit, write } = useWorkspace();
-  const [link, setLink] = useState('');
+  const [link, setLink] = useState({ url: '', email: '' });
   return (
     <form
       className="section"
@@ -17,7 +18,7 @@ export function InviteForm() {
         const form = event.currentTarget;
         submit(event, async (fields) => {
           const sent = await write({ action: 'invite', ...Object.fromEntries(fields) });
-          setLink(sent.url);
+          setLink({ url: sent.url, email: String(fields.get('email')) });
           form.reset();
         });
       }}
@@ -46,13 +47,7 @@ export function InviteForm() {
           {t.invite}
         </button>
       </div>
-      {link && (
-        <label>
-          {t.invitation}
-          <input value={link} readOnly dir="ltr" onFocus={(event) => event.target.select()} />
-          <span className="hint">{t.invitationHelp}</span>
-        </label>
-      )}
+      {link.url && <LinkToShare value={link.url} name={link.email} hint={t.invitationHelp} />}
     </form>
   );
 }
@@ -74,7 +69,7 @@ export function PendingInvitations() {
   const state = ({ failed, sent_at }: OpenInvitation) => {
     if (failed) return t.inviteFailed;
     if (sent_at) return fill(t.inviteSent, { time: date(sent_at) });
-    return flags.emailRecovery ? t.inviteSending : t.inviteDemo;
+    return flags.emailRecovery ? t.inviteSending : flags.links ? t.inviteByHand : t.inviteDemo;
   };
   return (
     <section className="section">
@@ -120,16 +115,7 @@ export function PendingInvitations() {
                 {t.inviteCancel}
               </button>
             </span>
-            {links[item.id] && (
-              <input
-                className="line-field"
-                aria-label={`${t.invitation}: ${item.email}`}
-                value={links[item.id]}
-                readOnly
-                dir="ltr"
-                onFocus={(event) => event.target.select()}
-              />
-            )}
+            {links[item.id] && <LinkToShare value={links[item.id]} name={item.email} />}
           </m.li>
         ))}
       </ul>

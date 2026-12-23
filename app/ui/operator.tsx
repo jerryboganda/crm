@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { Console } from '../../src/operators';
 import type { en } from '../language';
+import { LinkToShare } from './copy-field';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useSession } from './session';
 import { useHours } from './support';
@@ -70,12 +71,12 @@ export function OperatorConsole() {
     return () => window.clearInterval(timer);
   }, [load]);
 
-  const act = (action: object, done?: () => void) =>
+  const act: Act = (action, done) =>
     void run(async () => {
       try {
-        await post('/api/operator', action);
+        const result = await post('/api/operator', action);
         notify('saved');
-        done?.();
+        done?.(result);
       } finally {
         await load();
       }
@@ -104,7 +105,8 @@ export function OperatorConsole() {
           <Closures closures={seen.closures} />
           <Clients seen={seen} act={act} />
           <Owners seen={seen} act={act} />
-          {seen.recovery && <Resets resets={seen.resets} act={act} />}
+          {seen.links && <Passwords act={act} />}
+          {seen.recovery && <Resets seen={seen} act={act} />}
           <section className="section">
             <h2>{t.opsPlans}</h2>
             <p className="muted">{t.opsPlansHelp}</p>
@@ -194,7 +196,7 @@ export function ConsoleFrame({
   );
 }
 
-type Act = (action: object, done?: () => void) => void;
+type Act = (action: object, done?: (result: { id: string; url?: string }) => void) => void;
 
 function Health({ health }: { health: Console['health'] }) {
   const t = useText();
@@ -521,14 +523,20 @@ function Access({
   );
 }
 
-function Owners({ seen: { owners, signupOpen }, act }: { seen: Console; act: Act }) {
+function Owners({ seen: { owners, signupOpen, links }, act }: { seen: Console; act: Act }) {
   const t = useText();
   const { busy } = useSession();
   const { date } = useFormats(zone);
+  const [made, setMade] = useState<Record<string, string>>({});
+  const approve = (email: unknown, done?: () => void) =>
+    act({ action: 'approve-owner', email }, ({ id, url }) => {
+      if (url) setMade((shown) => ({ ...shown, [id]: url }));
+      done?.();
+    });
   return (
     <section className="section">
       <h2>{t.newOwners}</h2>
-      <p className="muted">{signupOpen ? t.newOwnersOpen : t.newOwnersHelp}</p>
+      <p className="muted">{signupOpen ? t.newOwnersOpen : links ? t.newOwnersByLink : t.newOwnersHelp}</p>
       {owners.length > 0 && (
         <ul className="lines">
           {owners.map((owner) => (
@@ -538,14 +546,29 @@ function Owners({ seen: { owners, signupOpen }, act }: { seen: Console; act: Act
                 <br />
                 <span className="small muted">{fill(t.approvedUntil, { time: date(owner.expires_at) })}</span>
               </span>
-              <button
-                className="quiet"
-                disabled={busy}
-                aria-label={`${t.withdraw}: ${owner.email}`}
-                onClick={() => act({ action: 'withdraw-owner', approval: owner.id })}
-              >
-                {t.withdraw}
-              </button>
+              <span className="row">
+                {links && (
+                  <button
+                    className="quiet"
+                    disabled={busy}
+                    aria-label={`${t.newLink}: ${owner.email}`}
+                    onClick={() => approve(owner.email)}
+                  >
+                    {t.newLink}
+                  </button>
+                )}
+                <button
+                  className="quiet"
+                  disabled={busy}
+                  aria-label={`${t.withdraw}: ${owner.email}`}
+                  onClick={() => act({ action: 'withdraw-owner', approval: owner.id })}
+                >
+                  {t.withdraw}
+                </button>
+              </span>
+              {made[owner.id] && (
+                <LinkToShare value={made[owner.id]} name={owner.email} hint={t.newLinkHint} />
+              )}
             </m.li>
           ))}
         </ul>
@@ -556,7 +579,7 @@ function Owners({ seen: { owners, signupOpen }, act }: { seen: Console; act: Act
           onSubmit={(event) => {
             event.preventDefault();
             const form = event.currentTarget;
-            act({ action: 'approve-owner', email: new FormData(form).get('email') }, () => form.reset());
+            approve(new FormData(form).get('email'), () => form.reset());
           }}
         >
           <label>
@@ -564,7 +587,7 @@ function Owners({ seen: { owners, signupOpen }, act }: { seen: Console; act: Act
             <input name="email" type="email" autoComplete="off" maxLength={254} required />
           </label>
           <button className="primary" disabled={busy}>
-            {t.approveOwner}
+            {links ? t.makeLink : t.approveOwner}
           </button>
         </form>
       )}
@@ -572,14 +595,55 @@ function Owners({ seen: { owners, signupOpen }, act }: { seen: Console; act: Act
   );
 }
 
-function Resets({ resets, act }: { resets: Console['resets']; act: Act }) {
+function Passwords({ act }: { act: Act }) {
+  const t = useText();
+  const { busy } = useSession();
+  const [link, setLink] = useState({ url: '', email: '' });
+  return (
+    <section className="section">
+      <h2>{t.forgottenPasswords}</h2>
+      <p className="muted">{t.forgottenHelp}</p>
+      <form
+        className="stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const { email, reason } = Object.fromEntries(new FormData(form));
+          act({ action: 'password-link', email, reason }, ({ url = '' }) => {
+            setLink({ url, email: String(email) });
+            form.reset();
+          });
+        }}
+      >
+        <label>
+          {t.email}
+          <input name="email" type="email" autoComplete="off" maxLength={254} required />
+        </label>
+        <label>
+          {t.resetReason}
+          <textarea name="reason" rows={2} minLength={10} maxLength={500} required dir="auto" />
+          <span className="hint">{t.resetReasonHint}</span>
+        </label>
+        <div>
+          <button className="primary" disabled={busy}>
+            {t.passwordLink}
+          </button>
+        </div>
+      </form>
+      {link.url && <LinkToShare value={link.url} name={link.email} hint={t.passwordLinkHint} />}
+    </section>
+  );
+}
+
+function Resets({ seen: { resets, links }, act }: { seen: Console; act: Act }) {
   const t = useText();
   const { busy } = useSession();
   const { date } = useFormats(zone);
+  const [made, setMade] = useState<Record<string, string>>({});
   return (
     <section className="section">
       <h2>{t.lostAuthenticators}</h2>
-      <p className="muted">{t.lostHelp}</p>
+      <p className="muted">{links ? t.lostByLink : t.lostHelp}</p>
       {resets.length > 0 && (
         <ul className="lines">
           {resets.map((reset) => (
@@ -601,6 +665,9 @@ function Resets({ resets, act }: { resets: Console['resets']; act: Act }) {
               >
                 {t.stopReset}
               </button>
+              {made[reset.id] && (
+                <LinkToShare value={made[reset.id]} name={reset.email} hint={t.lostLinkHint} />
+              )}
             </m.li>
           ))}
         </ul>
@@ -610,9 +677,10 @@ function Resets({ resets, act }: { resets: Console['resets']; act: Act }) {
         onSubmit={(event) => {
           event.preventDefault();
           const form = event.currentTarget;
-          act({ action: 'reset-authenticator', ...Object.fromEntries(new FormData(form)) }, () =>
-            form.reset(),
-          );
+          act({ action: 'reset-authenticator', ...Object.fromEntries(new FormData(form)) }, ({ id, url }) => {
+            if (url) setMade((shown) => ({ ...shown, [id]: url }));
+            form.reset();
+          });
         }}
       >
         <label>

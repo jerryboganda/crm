@@ -72,7 +72,7 @@ for (const [locale, theme, t] of [
     await page.getByLabel(t.email).fill(invited);
     await button(t.invite).click();
     await settled(t.stepTeam, t.stepDone);
-    await expect(page.getByLabel(t.invitation)).toHaveValue(/#invite=/);
+    await expect(page.getByLabel(t.linkToShare)).toHaveValue(/#invite=/);
     await screen('guide-invited');
 
     await step(t.stepReply).locator('summary').click();
@@ -96,7 +96,7 @@ for (const [locale, theme, t] of [
     await expect(page.getByRole('heading', { name: t.pendingInvitations })).toBeVisible();
     await expect(page.getByText(t.inviteDemo)).toBeVisible();
     await page.getByRole('button', { name: `${t.inviteLink}: ${invited}` }).click();
-    await expect(page.getByLabel(`${t.invitation}: ${invited}`)).toHaveValue(/#invite=/);
+    await expect(page.getByLabel(`${t.linkToShare}: ${invited}`)).toHaveValue(/#invite=/);
     await screen('team-pending');
     await page.getByRole('button', { name: `${t.inviteCancel}: ${invited}` }).click();
     await page.getByRole('dialog').getByRole('button', { name: t.inviteCancel }).click();
@@ -136,7 +136,7 @@ test('S1.01 · an invitation link explains itself to someone who is signed out',
   await page.getByLabel(en.email).fill(email);
   await page.getByLabel(en.role).selectOption('manager');
   await page.getByRole('button', { name: en.invite }).click();
-  const link = await page.getByLabel(en.invitation).inputValue();
+  const link = await page.getByLabel(en.linkToShare).inputValue();
   const context = await browser.newContext({ baseURL: test.info().project.use.baseURL });
   try {
     const visitor = await context.newPage();

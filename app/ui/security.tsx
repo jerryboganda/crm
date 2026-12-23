@@ -9,7 +9,7 @@ import { useSession } from './session';
 export function AuthenticatorSettings() {
   const t = useText();
   const { flags, snapshot, busy, submit, post, setMfa } = useSession();
-  if (!flags.emailRecovery || !snapshot) return null;
+  if (!(flags.emailRecovery || flags.links) || !snapshot) return null;
   if (!snapshot.rights.enrolled)
     return (
       <section className="section">

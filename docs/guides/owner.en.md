@@ -4,7 +4,7 @@
 
 ## Open your business
 
-1. Create your account, confirm your email and set up an authenticator app. Save the recovery codes somewhere else than your phone.
+1. Open the link you were given, create your account and set up an authenticator app. Save the recovery codes somewhere else than your phone.
 2. Follow **Set up your workspace**. Each step is saved, and you can press **Finish later**.
 3. Choose what a customer gets after paying: **A product or service**, or **Access to a course or account**.
 4. Add your items under **Catalogue**, one by one or from a file.
@@ -20,6 +20,8 @@ Open **Team access** and press **Invite someone**. Give each person the smallest
 | **Manager** | See the team's work, confirm payments, review replies, read reports |
 | **Finance viewer** | See sales, confirm payments recorded by hand. Cannot open conversations |
 | **Owner** | Everything, including settings, plan and data |
+
+Press **Copy** and send the link yourself, unless the screen says an email was sent. If someone forgets a password, ask our support, or press **New password link** beside their name where you see it.
 
 When someone leaves, remove their access there. Their open screens stop at once.
 

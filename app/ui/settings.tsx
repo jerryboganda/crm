@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { en } from '../language';
 import { MorningEmail } from './care';
 import CatalogueImport from './catalogue-import';
 import Connections from './connections';
+import { LinkToShare } from './copy-field';
 import { Page } from './frame';
 import { InviteForm, PendingInvitations } from './invitations';
 import { usePreferences, useText, type Locale } from './preferences';
@@ -169,6 +170,7 @@ export function MyPreferences() {
 export function TeamAccess() {
   const t = useText();
   const { flags, snapshot, busy, run, write, ask } = useWorkspace();
+  const [links, setLinks] = useState<Record<string, string>>({});
   return (
     <Page title={t.team}>
       <ul className="lines">
@@ -179,7 +181,29 @@ export function TeamAccess() {
             </span>
             {person.role !== 'owner' && (
               <div className="row">
-                {flags.emailRecovery && (
+                {flags.links && (
+                  <button
+                    className="quiet"
+                    disabled={busy}
+                    aria-label={`${t.passwordLink}: ${person.name}`}
+                    onClick={() =>
+                      void ask({
+                        title: person.name,
+                        detail: t.passwordLinkConfirm,
+                        confirm: t.passwordLink,
+                      }).then((agreed) => {
+                        if (agreed)
+                          void run(async () => {
+                            const { url } = await write({ action: 'password-link', member: person.user_id });
+                            setLinks((shown) => ({ ...shown, [person.user_id]: url }));
+                          });
+                      })
+                    }
+                  >
+                    {t.passwordLink}
+                  </button>
+                )}
+                {(flags.emailRecovery || flags.links) && (
                   <button
                     className="quiet"
                     disabled={busy}
@@ -187,7 +211,7 @@ export function TeamAccess() {
                     onClick={() =>
                       void ask({
                         title: person.name,
-                        detail: t.authenticatorResetConfirm,
+                        detail: flags.links ? t.authenticatorResetByHand : t.authenticatorResetConfirm,
                         confirm: t.authenticatorReset,
                       }).then((agreed) => {
                         if (agreed)
@@ -213,6 +237,9 @@ export function TeamAccess() {
                   {t.revoke}
                 </button>
               </div>
+            )}
+            {links[person.user_id] && (
+              <LinkToShare value={links[person.user_id]} name={person.name} hint={t.passwordLinkHint} />
             )}
           </li>
         ))}

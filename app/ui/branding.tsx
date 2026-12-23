@@ -13,7 +13,7 @@ const logoLimit = 512 * 1024;
 
 export function BusinessDetails() {
   const t = useText();
-  const { active, busy, submit, write } = useWorkspace();
+  const { active, flags, busy, submit, write } = useWorkspace();
   return (
     <Page title={t.businessDetails} note={t.businessHelp}>
       <form
@@ -30,7 +30,7 @@ export function BusinessDetails() {
             write({
               action: 'business',
               name: fields.get('name'),
-              senderName: String(fields.get('senderName')).trim() || null,
+              senderName: flags.links ? active.sender_name : String(fields.get('senderName')).trim() || null,
               locale: fields.get('locale'),
               currency: fields.get('currency'),
               timeZone: fields.get('timeZone'),
@@ -42,11 +42,13 @@ export function BusinessDetails() {
           {t.business}
           <input name="name" required maxLength={140} dir="auto" defaultValue={active.name} />
         </label>
-        <label>
-          {t.senderName}
-          <input name="senderName" maxLength={60} dir="auto" defaultValue={active.sender_name ?? ''} />
-          <span className="hint">{t.senderHint}</span>
-        </label>
+        {!flags.links && (
+          <label>
+            {t.senderName}
+            <input name="senderName" maxLength={60} dir="auto" defaultValue={active.sender_name ?? ''} />
+            <span className="hint">{t.senderHint}</span>
+          </label>
+        )}
         <label>
           {t.businessLanguage}
           <select name="locale" defaultValue={active.locale}>

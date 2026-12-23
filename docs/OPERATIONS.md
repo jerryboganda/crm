@@ -30,7 +30,7 @@ Only `app` and `chat` join the network of the reverse proxy. No container opens 
    ```
 
 3. Copy `CRM_CREDENTIAL_KEYS`, `CRM_BACKUP_PASSWORD` and `CRM_BACKUP_SALT` into a password manager. A backup is useless without them.
-4. Fill in the mail account in `env/app.env` and the place for backups in `env/keeper.env`.
+4. Fill in the place for backups in `env/keeper.env`. The mail account in `env/app.env` is optional. [Without mail](#without-a-mail-account) people join by link.
 5. Build and start one commit. The build is held to two processor cores.
 
    ```bash
@@ -39,15 +39,32 @@ Only `app` and `chat` join the network of the reverse proxy. No container opens 
 
 6. Point the proxy at `crm-app:3000` for the app and `crm-chat:3000` for the message server. Turn off response buffering for `/api/live`.
 7. Open `/api/health` and `/api/health/work`. Both must answer 200. The second one reports `backup` until the first backup outside the server succeeds.
-8. Create your account in the app, turn on its authenticator, then make it an operator.
+8. Make a link for yourself, open it, create your account and turn on its authenticator. Then make it an operator.
 
    ```bash
+   ./do.sh production exec keeper node scripts/operator.mjs invite operator@example.com
    ./do.sh production exec keeper node scripts/operator.mjs add operator@example.com
    ```
 
 `./do.sh production` takes any `docker compose` command, such as `ps`, `logs worker` or `restart app`.
 
 `./up.sh staging <commit>` starts a private rehearsal instead. It has its own volumes, certificate and mailbox, and one port on the server's own loopback. `deployed.spec.ts` checks it end to end, and stops parts of it to see that nothing is lost. The first lines of that file name its settings.
+
+## Without a mail account
+
+Leave `CRM_SMTP_URL` and `CRM_MAIL_FROM` empty. Registration then stays closed, and every account starts from a link that someone passes on by hand:
+
+| Who needs in | Who makes the link | Works for |
+| --- | --- | --- |
+| A new business owner | You, under **New business owners** in the service console | 14 days, one business |
+| Staff | The owner, under **Settings → Team access** | 48 hours, one business |
+| Staff who forgot a password | Their owner, with **New password link** | 24 hours, once |
+| An owner, or someone in two businesses, who forgot a password | You, under **Forgotten passwords** | 24 hours, once |
+| Someone who lost an authenticator | Their owner at once, or you after a 24-hour wait | |
+
+If you are locked out yourself, `operator.mjs password <email>` in the keeper makes a password link.
+
+A link works only for the address typed when it was made, and nobody checks that address. Send it to the right person. What you lose without mail: the morning email, warnings to owners outside the app, and the keeper's letters to you. The keeper writes its warnings to `./do.sh production logs keeper` instead, so look there every day, or let an outside monitor watch `/api/health/work`.
 
 ## Upgrading and going back
 

@@ -231,7 +231,7 @@ for (const [locale, theme, t] of [
     const email = `walk-staff-${locale}-${run}@example.test`;
     await field(t.email).fill(email);
     await page.getByLabel(t.role).selectOption('manager');
-    await press(button(t.invite), () => expect(page.getByLabel(t.invitation)).toHaveValue(/#invite=/));
+    await press(button(t.invite), () => expect(page.getByLabel(t.linkToShare)).toHaveValue(/#invite=/));
     const staff = await browser.newContext({ baseURL: info.project.use.baseURL });
     try {
       const visitor = await staff.newPage();
@@ -240,7 +240,7 @@ for (const [locale, theme, t] of [
       expect(
         (await visitor.request.post('/api/auth/sign-up/email', { headers: { origin }, data })).ok(),
       ).toBeTruthy();
-      await visitor.goto(await page.getByLabel(t.invitation).inputValue());
+      await visitor.goto(await page.getByLabel(t.linkToShare).inputValue());
       await visitor.getByRole('button', { name: en.accept }).click();
       await expect(visitor.getByRole('heading', { name: en.today, exact: true })).toBeVisible();
       log.push('invitation | accept');

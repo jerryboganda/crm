@@ -29,7 +29,7 @@ import { receiveMerchant, signMerchant } from './merchant.ts';
 import { resumeOutreach, stopOutreach } from './outreach-stop.ts';
 import { allowOpen, prepareOffer, quoteAction, requireOpportunity } from './offers.ts';
 import type { PauseTarget, Trouble } from './operators.ts';
-import { resetMember } from './recovery.ts';
+import { memberPasswordLink, resetMember } from './recovery.ts';
 import { supportState } from './support.ts';
 import { askedBroadcasts } from './broadcasts.ts';
 import { actSetup, readSetup, setupActions, usualWait } from './setup.ts';
@@ -148,6 +148,7 @@ export const actions = z.discriminatedUnion('action', [
   z.object({ action: z.literal('revoke'), member: z.string().min(1).max(100) }),
   z.object({ action: z.literal('digest'), on: z.boolean() }),
   z.object({ action: z.literal('reset-authenticator'), member: z.string().min(1).max(100) }),
+  z.object({ action: z.literal('password-link'), member: z.string().min(1).max(100) }),
   z.object({
     action: z.literal('team'),
     team: uuid.optional(),
@@ -255,7 +256,7 @@ async function careFor(tx: Transaction, workspace: string, role: Membership['rol
 
 async function rightsOf(tx: Transaction, actor: string, email?: string) {
   const { rows } = await tx.query<{ operator: boolean; mayOwn: boolean }>(
-    `select is_operator($1) operator,$2::text is not null and owner_approved($2) "mayOwn"`,
+    `select is_operator($1) operator,($2::text is not null and owner_approved($2)) or owner_claimed($1) "mayOwn"`,
     [actor, email ?? null],
   );
   return rows[0];
@@ -454,9 +455,12 @@ export async function actWorkspace(
         );
         const approved =
           !owns.rows.length &&
-          user.emailVerified &&
-          (await tx.query<{ used: boolean }>('select use_owner_approval($1) used', [user.email])).rows[0]
-            .used;
+          (
+            await tx.query<{ used: boolean }>(
+              'select use_owner_claim($1) or ($2::text is not null and use_owner_approval($2)) used',
+              [actor, user.emailVerified ? user.email : null],
+            )
+          ).rows[0].used;
         if (!owns.rows.length && !approved) throw new ClientError(403, 'signupClosed');
       }
       // A browser that never saw the answer sends the same request again and gets the same workspace.
@@ -495,6 +499,10 @@ export async function actWorkspace(
   if (action.action === 'reset-authenticator') {
     await limit('recovery', actor);
     return resetMember(actor, workspace, action.member);
+  }
+  if (action.action === 'password-link') {
+    await limit('recovery', actor);
+    return memberPasswordLink(actor, workspace, action.member);
   }
   if (action.action === 'join') {
     return scoped(

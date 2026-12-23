@@ -24,8 +24,16 @@ import { type Business, Wordmark } from './wordmark';
 
 type Notice = keyof typeof en;
 export type Ready = Snapshot & { active: NonNullable<Snapshot['active']> };
-/** `place` is the business whose own web address this is. The shared address has none. */
-export type Flags = { emailRecovery: boolean; signupOpen: boolean; demo: boolean; place: Business | null };
+export type Flags = {
+  /** The service sends mail, so people confirm an address and recover a password alone. */
+  emailRecovery: boolean;
+  /** No mail leaves. Owners and the operator hand over links. */
+  links: boolean;
+  signupOpen: boolean;
+  demo: boolean;
+  /** The business whose own web address this is. The shared address has none. */
+  place: Business | null;
+};
 export type MfaStep = 'mfaRequired' | 'mfaSignIn' | 'challenge';
 
 const good: Notice[] = [

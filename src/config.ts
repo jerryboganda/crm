@@ -6,10 +6,17 @@ type Env = Record<string, string | undefined>;
 
 export const isProduction = () => process.env.NODE_ENV === 'production';
 
-/** Accounts need a verified email and an authenticator wherever the app can send mail. */
-export const verifiesAccounts = () => isProduction() || !!process.env.CRM_LOCAL_AUTH_MAIL_DIR;
+/** Without a mail account, owners and the operator hand over links themselves. */
+export const sendsMail = () =>
+  !!(isProduction() ? process.env.CRM_SMTP_URL : process.env.CRM_LOCAL_AUTH_MAIL_DIR);
 
-export const signupOpen = () => !isProduction() || process.env.CRM_SIGNUP === 'open';
+/** Real accounts use an authenticator. The local demo has none. */
+export const verifiesAccounts = () => isProduction() || sendsMail() || process.env.CRM_LOCAL_AUTH === 'links';
+export const linksOnly = () => verifiesAccounts() && !sendsMail();
+
+/** A stranger's address can be checked only by mail, so open registration needs it. */
+export const signupOpen = () =>
+  isProduction() ? process.env.CRM_SIGNUP === 'open' && sendsMail() : !linksOnly();
 
 export function mailUrl(value: string) {
   const url = new URL(value);
@@ -144,8 +151,10 @@ export function productionProblems(env: Env) {
   check('CRM_DATABASE_URL', postgresUrl);
   check('CRM_AUTH_DATABASE_URL', (value) => postgresUrl(value) && value !== env.CRM_DATABASE_URL);
   check('CRM_CREDENTIAL_KEYS', parseVaultKeys);
-  check('CRM_SMTP_URL', mailUrl);
-  check('CRM_MAIL_FROM', (value) => /^[^\r\n]*[^\s@<>]+@[^\s@<>]+>?$/.test(value));
+  if (env.CRM_SMTP_URL || env.CRM_MAIL_FROM) {
+    check('CRM_SMTP_URL', mailUrl);
+    check('CRM_MAIL_FROM', (value) => /^[^\r\n]*[^\s@<>]+@[^\s@<>]+>?$/.test(value));
+  } else if (env.CRM_SIGNUP === 'open') problems.push('CRM_SIGNUP (needs CRM_SMTP_URL)');
   check('CRM_S3_ENDPOINT', storageUrl);
   for (const name of ['CRM_S3_BUCKET', 'CRM_S3_ACCESS_KEY', 'CRM_S3_SECRET_KEY']) check(name, Boolean);
   check('CRM_TRUSTED_PROXIES', proxyList);
@@ -175,7 +184,7 @@ export function productionProblems(env: Env) {
   } catch (error) {
     problems.push((error as Error).message.split(' ')[0]);
   }
-  for (const name of ['CRM_LOCAL_AUTH_MAIL_DIR', 'STARTUP_DB'])
+  for (const name of ['CRM_LOCAL_AUTH_MAIL_DIR', 'CRM_LOCAL_AUTH', 'STARTUP_DB'])
     if (env[name]) problems.push(`${name} (remove)`);
   return problems;
 }

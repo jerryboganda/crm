@@ -51,6 +51,22 @@ const liveServer = {
   },
 };
 
+/** A third app that sends no mail, where people join by links handed to them. */
+export const byLink = { origin: 'http://127.0.0.1:3110' };
+const linkServer = {
+  command: 'npx next dev --hostname 127.0.0.1 --port 3110',
+  url: `${byLink.origin}/api/health`,
+  timeout: 90_000,
+  env: {
+    ...local,
+    APP_ORIGIN: byLink.origin,
+    CRM_DIST_DIR: '.next-fixture-links',
+    CRM_LOCAL_AUTH: 'links',
+    CRM_DATABASE_URL: process.env.CRM_TEST_DATABASE_URL ?? '',
+    CRM_AUTH_DATABASE_URL: process.env.CRM_TEST_AUTH_DATABASE_URL ?? '',
+  },
+};
+
 export default defineConfig({
   testDir: 'tests',
   testMatch: deployed
@@ -58,7 +74,7 @@ export default defineConfig({
     : production
       ? '**/production.spec.ts'
       : mail
-        ? '**/auth-verified.spec.ts'
+        ? ['**/auth-verified.spec.ts', '**/links.spec.ts']
         : billing
           ? paid
           : undefined,
@@ -69,6 +85,7 @@ export default defineConfig({
           '**/deployed.spec.ts',
           '**/production.spec.ts',
           '**/auth-verified.spec.ts',
+          '**/links.spec.ts',
           ...(postgres ? ['**/storage.spec.ts', '**/live-screens.spec.ts'] : ['**/postgres.spec.ts']),
           ...(postgres && !billing ? paid : []),
         ],
@@ -121,5 +138,7 @@ export default defineConfig({
                 },
           },
           ...(production || mail || postgres ? [] : [liveServer]),
+          // Only the operator script can make the first link, and it needs a database server.
+          ...(mail && postgres ? [linkServer] : []),
         ],
 });

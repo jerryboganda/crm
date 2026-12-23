@@ -1,4 +1,4 @@
-import { isProduction, signupOpen, verifiesAccounts } from '../../src/config';
+import { isProduction, linksOnly, sendsMail, signupOpen } from '../../src/config';
 import { brandHere } from '../title';
 import { SessionProvider } from '../ui/session';
 
@@ -9,7 +9,8 @@ export default async function WorkLayout({ children }: Readonly<{ children: Reac
   return (
     <SessionProvider
       flags={{
-        emailRecovery: verifiesAccounts(),
+        emailRecovery: sendsMail(),
+        links: linksOnly(),
         signupOpen: signupOpen(),
         demo: !isProduction(),
         place: brand ? { id: brand.id, name: brand.name, logo_id: brand.logo_id } : null,
