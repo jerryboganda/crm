@@ -250,19 +250,20 @@
           "component": "Workspace, access, setup",
           "dependencies": [],
           "owner": null,
-          "implementation": "partial",
+          "implementation": "implemented",
           "verification": "fixture",
           "tests": [
-            "auth-verified.spec.ts"
+            "auth-verified.spec.ts",
+            "deployed.spec.ts"
           ],
-          "build": "0.1.0-private-integrations",
+          "build": "0.1.0-links",
           "evidence": [
             "POSTGRES.md",
             "evidence/VERIFICATION.md"
           ],
           "reviewer": null,
           "blockers": [
-            "Privileged MFA was exercised in the verified fixture. The staging identity flow still needs verification."
+            "Owners set up an authenticator and opened a business on the public service. Signing in again with a code, and switching between businesses, ran only in the fixtures."
           ]
         },
         {

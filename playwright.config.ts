@@ -69,6 +69,8 @@ const linkServer = {
 
 export default defineConfig({
   testDir: 'tests',
+  // Work done by the worker shows after a few seconds. Screens without a stream ask every 15, so this stays below that.
+  expect: { timeout: 10_000 },
   testMatch: deployed
     ? '**/deployed.spec.ts'
     : production

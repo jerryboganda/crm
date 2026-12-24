@@ -23,14 +23,15 @@ What checks S2.10 and 5.10 ask for, what there is, and who has to act. An open l
 
 ## Launch day
 
+The service opened on 2026-12-24 without a mail account and without a backup outside the server, both by the owner's decision. These steps are for installing it again somewhere else.
+
 1. Confirm there is room: at least 6 GB of memory free after everything else, and 40 GB of disk.
-2. Install by [the handbook](OPERATIONS.md#first-installation), with sign-up closed.
-3. Point the domain at it, and let the proxy answer only your own address for now. Check `/api/health` and `/api/health/work`.
-4. Send mail to a test mailbox, as `compose.staging.yml` does, open sign-up and run `deployed.spec.ts` against the public address. Every isolation test must pass.
-5. Close sign-up, remove the test businesses and put the real mail account in.
+2. Install by [the handbook](OPERATIONS.md#first-installation). Without mail, follow [this part](OPERATIONS.md#without-a-mail-account): people join only by a link that the operator or an owner hands them.
+3. Point the domain at it. Check `/api/health` and `/api/health/work`.
+4. Run `deployed.spec.ts` against the public address. Every isolation test must pass before a real business joins.
+5. Close the test businesses under **Settings → Your data**. They are erased after 30 days.
 6. Wait for one backup outside the server, and restore it once.
-7. Let the proxy answer everyone, and set `CRM_SIGNUP=open`.
-8. Watch the first day. To stop new sign-ups, take that setting away and restart the app. Existing clients keep working.
+7. Hand the first owner a link, and watch the first day.
 
 ## Handing over the keys
 

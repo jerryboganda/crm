@@ -356,8 +356,11 @@ for (const [locale, theme, t] of [
       buffer: Buffer.from('%PDF-1.4 synthetic'),
     });
     await draft.fill('Yes. The full price list is attached.');
-    await press(send, seen(thread.locator('.message.outgoing').getByText(t.sentState, { exact: true })));
-    // The closed-hours answer can go out after this reply on a slow machine, so the newest message may not be ours.
+    // The closed-hours answer also shows as sent, before or after this reply, so only this reply counts.
+    const priced = thread
+      .locator('.message.outgoing')
+      .filter({ hasText: 'The full price list is attached.' });
+    await press(send, seen(priced.getByText(t.sentState, { exact: true })));
     const sent = server.messages.findLast(
       ({ content }) => content === 'Yes. The full price list is attached.',
     )!;
@@ -461,6 +464,8 @@ for (const [locale, theme, t] of [
     });
     await expect(thread.getByText(t.fromPhone)).toBeVisible();
     await owner.getByRole('link', { name: t.today, exact: true }).click();
+    // Nothing pops up about the chat that is still open.
+    await owner.waitForURL('**/today');
     await theirs.getByLabel(t.note, { exact: true }).check();
     await theirs.getByLabel(t.mention).selectOption({ label: 'Mona Owner' });
     await expect(theirs.locator('.attached')).toContainText('Mona Owner');
@@ -490,6 +495,8 @@ for (const [locale, theme, t] of [
     const visitor = { id: Math.floor(Math.random() * 1e9), name: 'Web Visitor' };
     await says('Can you say it?', {}, visitor as typeof nadia, site.id);
     await owner.locator('.thread-row').filter({ hasText: 'Web Visitor' }).click();
+    // A message that arrives while recording asks for a review before sending, and this answer goes out by itself.
+    await expect(thread.locator('.message.outgoing')).toContainText('We are closed.', { timeout: 15_000 });
     await press(button(thread, t.recordVoice), seen(button(thread, t.stopRecording)));
     await press(button(thread, t.discardRecording), seen(button(thread, t.recordVoice)));
     await button(thread, t.recordVoice).click();
