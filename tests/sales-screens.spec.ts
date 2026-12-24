@@ -502,6 +502,8 @@ for (const [locale, theme, t] of languages)
       await expect(theirs.getByRole('heading', { name: en.payMissing })).toBeVisible();
       if (locale === 'ar') await theirs.getByRole('button', { name: en.language, exact: true }).click();
       await expect(theirs.getByRole('heading', { name: t.payMissing })).toBeVisible();
+      // The title follows the new language a moment after the page does.
+      await expect(theirs).toHaveTitle(t.payMissing);
       await checkScreen(theirs, 'pay-missing', (file) => info.outputPath(`${file}-${locale}.png`));
 
       const money = { orderId: 'web-1', amount: 9000, currency: 'GBP' };

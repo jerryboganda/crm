@@ -1,10 +1,16 @@
 # Local verification
 
+## The authenticator is optional, 2026-12-24
+
+The public service runs commit `6af0b32`. By the owner's decision (DEC-013) nobody has to set up an authenticator. Whoever turns it on in **Settings** needs a code at each sign-in, and can turn it off with the password and a code.
+
+`npm test` had 228 passes, `npm run test:postgres` 211 and 10, `npm run test:verified-auth` 2, `npm run test:production` 2, and the three tests of `links.spec.ts` passed on PostgreSQL. On the public service a browser joined from a link, went straight to the business form, created a business, and opened and cancelled the authenticator step in the settings. That business was then closed and is erased on 2027-01-23. Turning the authenticator on and off was tested only in the fixtures.
+
 ## Sign-up order and missed alerts, 2026-12-24
 
-The public service runs commit `97afca8`. Two faults were corrected since the launch:
+On commit `97afca8`, two faults were corrected since the launch:
 
-- The business form came before the authenticator step, so a new owner filled it in and was then stopped. The authenticator now comes first. A request that gets no answer says so, instead of "Something went wrong".
+- The business form came before the authenticator step, so a new owner filled it in and was then stopped. The authenticator then came first, until it became optional. A request that gets no answer says so, instead of "Something went wrong".
 - Something that happened after a page loaded and before its live stream opened stayed unseen for up to a minute. Continuous integration found this on `21a43e8`. The page now loads again when the stream opens. The test in `live-screens.spec.ts` holds the stream back, and failed before the correction.
 
 `npm test` had 228 passes, `npm run test:postgres` 211 and 10, and `npm run test:verified-auth` 2. On the public service a browser joined from a link, met the authenticator step first and created a business. A website chat message sent while the stream was held back appeared 1.3 seconds after it opened. That business was then closed and is erased on 2027-01-23. `deployed.spec.ts` was not run again on this commit.
