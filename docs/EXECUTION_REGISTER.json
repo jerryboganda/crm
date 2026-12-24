@@ -1,10 +1,10 @@
 {
   "acceptanceCount": 80,
   "counts": {
-    "IMPLEMENTED BUT NOT VERIFIED": 65,
+    "IMPLEMENTED BUT NOT VERIFIED": 64,
+    "PENDING AUTONOMOUS EXECUTION": 7,
     "BLOCKED BY ACCESS OR PERMISSION": 6,
     "BLOCKED BY USER DECISION": 2,
-    "PENDING AUTONOMOUS EXECUTION": 6,
     "BLOCKED BY EXTERNAL DEPENDENCY": 1
   },
   "tasks": [
@@ -101,8 +101,8 @@
       "priority": "Critical",
       "component": "Workspace, access, setup",
       "description": "[ ] S1.04 · Identity and staff access (Build) — Use one login, MFA for privileged roles and explicit workspace switching. Revoke an employee and verify active sessions lose access immediately.",
-      "status": "IMPLEMENTED BUT NOT VERIFIED",
-      "implementation": "implemented",
+      "status": "PENDING AUTONOMOUS EXECUTION",
+      "implementation": "partial",
       "verification": "fixture",
       "files": [
         "POSTGRES.md",
@@ -117,8 +117,8 @@
       ],
       "dependencies": [],
       "responsible": "Engineering and workspace administrators",
-      "blocker": "Awaiting independent review and staff sign-in on the deployed service.",
-      "next": "Awaiting independent review and staff sign-in on the deployed service.",
+      "blocker": "The owner made the authenticator optional for every role (DEC-013), and this check asks for it on privileged roles. Awaiting independent review.",
+      "next": "The owner made the authenticator optional for every role (DEC-013), and this check asks for it on privileged roles. Awaiting independent review.",
       "subcases": [
         "S1.04/01",
         "S1.04/02"

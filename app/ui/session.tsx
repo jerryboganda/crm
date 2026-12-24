@@ -193,7 +193,7 @@ export function SessionProvider({
       }
       const result = await response.json();
       if (!response.ok) {
-        if (result.error === 'mfaRequired' || result.error === 'mfaSignIn') {
+        if (result.error === 'mfaSignIn') {
           setSnapshot(null);
           setMfa(result.error);
           return;
@@ -244,7 +244,7 @@ export function SessionProvider({
         return true;
       } catch (error) {
         const key = error instanceof Error ? error.message : 'unavailable';
-        if (key === 'mfaRequired' || key === 'mfaSignIn') setMfa(key);
+        if (key === 'mfaSignIn') setMfa(key);
         setNotice(
           !navigator.onLine ? 'offline' : Object.hasOwn(texts.current, key) ? (key as Notice) : 'unavailable',
         );

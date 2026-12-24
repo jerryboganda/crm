@@ -13,7 +13,7 @@ import {
 } from './access.ts';
 import { assertInvitedSeat, beginTrial, planNotice } from './billing.ts';
 import { followupInstant } from './calendar.mjs';
-import { chatwootPlatform, isProduction, signupOpen, verifiesAccounts } from './config.ts';
+import { chatwootPlatform, isProduction, signupOpen } from './config.ts';
 import { checkoutRef } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
 import { actConversation, conversationActions, noticesFor } from './conversation-actions.ts';
@@ -434,17 +434,13 @@ export async function actWorkspace(
     name: string;
     email: string;
     emailVerified?: boolean;
-    mfaVerified: boolean;
-    mfaEnrolled: boolean;
   },
   workspace: string,
   action: Action,
 ) {
   const actor = user.id;
-  const needsMfa = verifiesAccounts() && !user.mfaVerified;
   await limitAction(action.action, actor);
   if (action.action === 'create') {
-    if (needsMfa) throw new ClientError(403, user.mfaEnrolled ? 'mfaSignIn' : 'mfaRequired');
     const id = action.request ?? crypto.randomUUID();
     return scoped(actor, id, async (tx) => {
       if (!signupOpen()) {
@@ -510,8 +506,6 @@ export async function actWorkspace(
       workspace,
       async (tx) => {
         const role = await useInvitation(tx, user, action);
-        if (role === 'manager' && needsMfa)
-          throw new ClientError(403, user.mfaEnrolled ? 'mfaSignIn' : 'mfaRequired');
         await assertInvitedSeat(tx, workspace, actor);
         await tx.query(
           `insert into memberships (workspace_id,user_id,role,name)

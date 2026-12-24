@@ -14,14 +14,12 @@ async function onlyOperators(tx: Transaction) {
   if (!rows[0].yes) throw new ClientError(403, 'denied');
 }
 
-/** The console runs the whole service, so it always needs an authenticator, whatever else the person may do. */
 export async function requireOperator(request: Request) {
   const person = await requireUser(request);
   const { rows } = await scoped(person.id, '', (tx) =>
     tx.query<{ operator: boolean }>('select acting_operator() operator'),
   );
   if (!rows[0].operator) throw new ClientError(404, 'missing');
-  if (verifiesAccounts() && !person.mfaVerified) throw new ClientError(403, 'mfaRequired');
   return person;
 }
 

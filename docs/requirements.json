@@ -220,7 +220,7 @@
       "component": "Workspace, access, setup",
       "dependencies": [],
       "owner": null,
-      "implementation": "implemented",
+      "implementation": "partial",
       "verification": "fixture",
       "tests": [
         "auth-verified.spec.ts",
@@ -236,7 +236,7 @@
       ],
       "reviewer": null,
       "blockers": [
-        "Awaiting independent review and staff sign-in on the deployed service."
+        "The owner made the authenticator optional for every role (DEC-013), and this check asks for it on privileged roles. Awaiting independent review."
       ],
       "title": "Identity and staff access",
       "approach": "Build",
@@ -250,7 +250,7 @@
           "component": "Workspace, access, setup",
           "dependencies": [],
           "owner": null,
-          "implementation": "implemented",
+          "implementation": "partial",
           "verification": "fixture",
           "tests": [
             "auth-verified.spec.ts",
@@ -263,7 +263,7 @@
           ],
           "reviewer": null,
           "blockers": [
-            "Owners set up an authenticator and opened a business on the public service. Signing in again with a code, and switching between businesses, ran only in the fixtures."
+            "The owner made the authenticator optional for every role (DEC-013), so it is offered to privileged roles and not required."
           ]
         },
         {

@@ -107,19 +107,13 @@ function Status() {
   );
 }
 
-function Authenticator({ step, above }: { step: MfaStep; above?: ReactNode }) {
+function Authenticator({ step }: { step: MfaStep }) {
   const t = useText();
-  const { snapshot, submit, post, busy, refresh, setMfa, forget } = useSession();
+  const { submit, post, busy, refresh, setMfa, forget } = useSession();
   const [enrolment, setEnrolment] = useState<{ key: string; backupCodes: string[] }>();
   const enrolling = step === 'mfaRequired' && !enrolment;
-  const optional =
-    step === 'mfaRequired' &&
-    !!snapshot?.active &&
-    !snapshot.rights.operator &&
-    snapshot.workspaces.every(({ role }) => role === 'agent' || role === 'finance');
   return (
     <Entry>
-      {above}
       <form
         className="panel stack"
         onSubmit={(event) =>
@@ -179,12 +173,11 @@ function Authenticator({ step, above }: { step: MfaStep; above?: ReactNode }) {
         <button className="primary" disabled={busy}>
           {step === 'mfaSignIn' ? t.signOut : enrolling ? t.mfaRequired : t.mfaVerify}
         </button>
-        {optional && (
+        {step === 'mfaRequired' && (
           <button className="quiet" type="button" disabled={busy} onClick={() => setMfa(undefined)}>
             {t.cancel}
           </button>
         )}
-        {enrolling && !optional && <Leave />}
         <Status />
       </form>
     </Entry>
@@ -270,8 +263,6 @@ function SignIn({
       try {
         await refresh(await take(link));
       } catch (error) {
-        // The authenticator comes first for some roles, and the link is still needed after it.
-        if (error instanceof Error && error.message === 'mfaRequired') throw error;
         await refresh('');
         onLinkDone();
         throw error;
@@ -479,9 +470,6 @@ function Setup({ optional }: { optional: boolean }) {
         </div>
       </Entry>
     );
-  // The server refuses a new business without an authenticator, so that step comes before the form.
-  if ((flags.emailRecovery || flags.links) && !snapshot?.rights.enrolled)
-    return <Authenticator step="mfaRequired" above={!optional && <InvitedTo />} />;
   return (
     <Entry>
       {!optional && <InvitedTo />}

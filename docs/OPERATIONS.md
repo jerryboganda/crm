@@ -39,7 +39,7 @@ Only `app` and `chat` join the network of the reverse proxy. No container opens 
 
 6. Point the proxy at `crm-app:3000` for the app and `crm-chat:3000` for the message server. Turn off response buffering for `/api/live`.
 7. Open `/api/health` and `/api/health/work`. Both must answer 200. The second one reports `backup` until the first backup outside the server succeeds.
-8. Make a link for yourself, open it, create your account and turn on its authenticator. Then make it an operator.
+8. Make a link for yourself, open it, create your account. Then make it an operator. Turn on the authenticator under **Settings** first: this account reaches every client, and nothing forces the step.
 
    ```bash
    ./do.sh production exec keeper node scripts/operator.mjs invite operator@example.com

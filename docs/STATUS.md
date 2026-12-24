@@ -26,7 +26,7 @@
 - Milestone 1 adds contacts with several identities, teams and team-limited managers, a paged inbox with server-side search, saved views and counts, totals per currency, encrypted client connections with key rotation, a validated production mode, request limits, security headers and a log of refused access.
 - Persistent loopback dev mode with passwords handled by Better Auth, education and retail samples, and a third blank workspace.
 - The optional local identity mailbox exercises verified signup and password recovery with synthetic addresses. Reset revokes active sessions, and staff can sign out other sessions from the current browser.
-- The verified identity profile requires an authenticator or a recovery code for owner and manager sessions. Workspace creation and manager invitation redemption require a session that completed MFA. A password-only session cannot inherit privileged access.
+- The authenticator is optional for everyone, by the owner's decision (DEC-013). Once a person turns it on, a session without a code opens nothing.
 - English and Arabic Today, Inbox and Customers screens. An editable reply, private note, catalogue-backed quote, opaque checkout and internal task can be used from a single conversation. Staff can assign, schedule, reschedule and complete a follow-up from the thread, and Today opens the exact list even when there are multiple tasks on one conversation.
 - The native PostgreSQL path uses separate non-owner identity and business pools, schema migration tooling, forced row-level security and transaction-local tenant context. The tests run the same sales rehearsal on PostgreSQL 18.7 and verify denials and context reset on a reused connection.
 - The local PostgreSQL worker uses durable jobs to raise due staff alerts. It rechecks scope and task state, skips cancelled reminders and processes a reschedule once. The business time zone controls later-today, tomorrow and specific times. Existing workspaces default to UTC until the owner selects their zone.
@@ -87,3 +87,4 @@ The owner answered the 22 questions from the [checkpoint report](../output/pdf/P
 | DEC-010, 2026-12-24 | Launch on the existing server, in place of the rehearsal and within fixed limits. |
 | DEC-011, 2026-12-24 | No mail account. Everyone joins by a link that someone hands over. |
 | DEC-012, 2026-12-24 | Backups outside the server come later. Until then they share the server's fate. |
+| DEC-013, 2026-12-24 | The authenticator is optional for everyone, the service console included. The owner accepted that a stolen password is then enough to get in. This departs from S1.04, which asks for it on privileged roles. |

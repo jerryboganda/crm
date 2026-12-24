@@ -126,8 +126,7 @@ test('1.09 · production verifies email, secures the session and limits password
     timeZone: 'UTC',
     template: 'retail',
   };
-  const unprotected = await post('/api/workspace', create, signed);
-  expect([unprotected.status, (await unprotected.json()).error]).toEqual([403, 'mfaRequired']);
+  expect((await post('/api/workspace', create, signed)).status).toBe(200);
   const simulated = await post('/api/workspace', { action: 'sandbox-payment', ref: '0'.repeat(32) }, signed);
   expect(simulated.status).toBe(404);
   const foreign = await post('/api/workspace', create, { ...signed, origin: 'https://evil.example' });

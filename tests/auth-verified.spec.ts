@@ -50,13 +50,12 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Set up an authenticator' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create workspace' })).toBeVisible();
   const create = () =>
     page.request.post('/api/workspace', {
       headers: { origin },
       data: { action: 'create', name: 'Verified business', template: 'blank', currency: 'GBP', locale: 'en' },
     });
-  expect((await create()).status()).toBe(403);
   const second = await browser.newContext({ baseURL: origin });
   try {
     expect(
@@ -67,16 +66,19 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
         })
       ).ok(),
     ).toBeTruthy();
+    const created = await create();
+    expect(created.ok()).toBeTruthy();
+    const { id: workspace } = await created.json();
+    expect((await second.request.get('/api/workspace')).ok()).toBeTruthy();
+    await page.goto('/settings');
+    await page.getByRole('button', { name: 'Set up an authenticator' }).click();
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Set up an authenticator' }).click();
     const key = await page.getByLabel('Enter this setup key in your authenticator app.').textContent();
     const codes = await page.locator('form ul li').allTextContents();
     await page.getByLabel('Authenticator or recovery code').fill(await createOTP(base32.decode(key!)).totp());
     await page.getByRole('button', { name: 'Verify code' }).click();
-    await expect(page.getByRole('button', { name: 'Create workspace' })).toBeVisible();
-    const created = await create();
-    expect(created.ok()).toBeTruthy();
-    const { id: workspace } = await created.json();
+    await expect(page.getByRole('heading', { name: 'Sign-in security' })).toBeVisible();
     expect((await second.request.get('/api/workspace')).status()).toBe(403);
     const managerEmail = 'verified-manager@example.test';
     const scoped = { origin, 'x-workspace': workspace };
@@ -109,21 +111,6 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
           headers: scoped,
           data: { action: 'join', token: inviteToken },
         });
-      expect((await join()).status()).toBe(403);
-      const enrollment = await manager.request.post('/api/auth/two-factor/enable', {
-        headers: { origin },
-        data: { password },
-      });
-      expect(enrollment.ok()).toBeTruthy();
-      const setupKey = new URL((await enrollment.json()).totpURI).searchParams.get('secret');
-      expect(
-        (
-          await manager.request.post('/api/auth/two-factor/verify-totp', {
-            headers: { origin },
-            data: { code: await createOTP(base32.decode(setupKey!)).totp() },
-          })
-        ).ok(),
-      ).toBeTruthy();
       expect((await join()).ok()).toBeTruthy();
     } finally {
       await manager.close();
@@ -158,7 +145,7 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
       const refused = await staff.request.get('/api/workspace', { headers: { 'x-workspace': workspace } });
       expect(refused.status()).toBe(403);
       await staff.reload();
-      await expect(staff.getByRole('heading', { name: 'Set up an authenticator' })).toBeVisible();
+      await expect(staff.getByRole('button', { name: 'Create workspace' })).toBeVisible();
     } finally {
       await agent.close();
     }
@@ -285,7 +272,7 @@ test('S1.04 · replacing or resetting an authenticator ends sessions and asks fo
     await replace.getByRole('button', { name: 'Replace authenticator' }).click();
     await expect(page.getByRole('heading', { name: 'Set up an authenticator' })).toBeVisible();
     expect((await secondDevice.request.get('/api/workspace')).status()).toBe(401);
-    expect((await page.request.get('/api/workspace')).status()).toBe(403);
+    expect((await page.request.get('/api/workspace')).ok()).toBeTruthy();
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Set up an authenticator' }).click();
     const key = await page.getByLabel('Enter this setup key in your authenticator app.').textContent();
@@ -316,8 +303,7 @@ test('S1.04 · replacing or resetting an authenticator ends sessions and asks fo
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     expect((await colleague.request.get('/api/workspace')).status()).toBe(401);
     await send(colleague.request, '/api/auth/sign-in/email', { email: manager, password });
-    const refused = await colleague.request.get('/api/workspace');
-    expect([refused.status(), (await refused.json()).error]).toEqual([403, 'mfaRequired']);
+    expect((await colleague.request.get('/api/workspace')).ok()).toBeTruthy();
 
     if (process.env.CRM_TEST_OWNER_URL) {
       const operators = (...args: string[]) =>
@@ -332,7 +318,7 @@ test('S1.04 · replacing or resetting an authenticator ends sessions and asks fo
       expect([after.status, after.stdout.includes(owner)]).toEqual([0, false]);
       expect(operators('add', manager)).toMatchObject({ status: 0 });
       expect(operators('list').stdout).toContain(manager);
-      expect((await colleague.request.get('/api/operator')).status()).toBe(403);
+      expect((await colleague.request.get('/api/operator')).ok()).toBeTruthy();
       await enrol(colleague.request);
       const console = await colleague.newPage();
       await console.goto('/operator');

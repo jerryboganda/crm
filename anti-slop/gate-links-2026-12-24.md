@@ -58,3 +58,7 @@ Evidence comes from `links.spec.ts` on PostgreSQL. Each screen was checked in Ar
 | R-15, R-16 | PASS | Buttons name the act: "Make link", "New password link", "Set up my business" |
 
 Found by this gate and fixed: a third button beside a name, and the link box, ran off the side of a phone. On the live service a lost request read as a fault of the form, and the form came before the authenticator it needs. The authenticator now comes first and says why, and a lost answer says so.
+
+## Later the same day: the authenticator became optional
+
+The owner asked for it to leave registration and to stay in the settings. Sign-up now goes straight to the business form. **Settings** offers **Set up an authenticator**, which can be cancelled, and **Turn off authenticator**, which asks for the password and a code. `links.spec.ts` turns it on, sees another device refused, turns it off with a wrong and then a right code, and checks both new screens in both languages, themes and at every width above. R-24, R-26 and R-27 were checked again and pass.

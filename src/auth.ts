@@ -212,19 +212,7 @@ export async function requireUser(request: Request) {
   await limit('api', session.user.id);
   const enrolled = 'twoFactorEnabled' in session.user && session.user.twoFactorEnabled === true;
   const mfaVerified = enrolled && session.session.mfaVerified === true;
-  if (verifiesAccounts() && !mfaVerified) {
-    const privileged = await scoped(
-      session.user.id,
-      '',
-      async (tx) =>
-        (
-          await tx.query(
-            "select 1 where is_operator($1) or exists (select 1 from memberships where user_id=$1 and revoked_at is null and role in ('owner','manager'))",
-            [session.user.id],
-          )
-        ).rows.length,
-    );
-    if (privileged) throw new ClientError(403, enrolled ? 'mfaSignIn' : 'mfaRequired');
-  }
-  return { ...session.user, mfaVerified, mfaEnrolled: enrolled };
+  // The authenticator is each person's choice. Once it is on, a session that never gave a code opens nothing.
+  if (verifiesAccounts() && enrolled && !mfaVerified) throw new ClientError(403, 'mfaSignIn');
+  return { ...session.user, mfaEnrolled: enrolled };
 }

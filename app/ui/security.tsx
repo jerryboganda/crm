@@ -8,7 +8,7 @@ import { useSession } from './session';
 /** Hidden in the local demo, where accounts have no authenticator at all. */
 export function AuthenticatorSettings() {
   const t = useText();
-  const { flags, snapshot, busy, submit, post, setMfa } = useSession();
+  const { flags, snapshot, busy, submit, post, refresh, notify, setMfa } = useSession();
   if (!(flags.emailRecovery || flags.links) || !snapshot) return null;
   if (!snapshot.rights.enrolled)
     return (
@@ -33,6 +33,7 @@ export function AuthenticatorSettings() {
           onSubmit={(event) =>
             submit(event, async (fields) => {
               await post('/api/account/authenticator', Object.fromEntries(fields));
+              await refresh();
               setMfa('mfaRequired');
             })
           }
@@ -49,6 +50,34 @@ export function AuthenticatorSettings() {
           <div>
             <button className="primary" disabled={busy}>
               {t.authenticatorReplace}
+            </button>
+          </div>
+        </form>
+      </details>
+      <details>
+        <summary>{t.authenticatorTurnOff}</summary>
+        <form
+          className="stack"
+          onSubmit={(event) =>
+            submit(event, async (fields) => {
+              await post('/api/account/authenticator', Object.fromEntries(fields));
+              await refresh();
+              notify('saved');
+            })
+          }
+        >
+          <p className="muted">{t.authenticatorTurnOffHelp}</p>
+          <label>
+            {t.password}
+            <input name="password" type="password" autoComplete="current-password" maxLength={128} required />
+          </label>
+          <label>
+            {t.mfaCode}
+            <input name="code" autoComplete="one-time-code" dir="ltr" minLength={6} maxLength={40} required />
+          </label>
+          <div>
+            <button className="primary" disabled={busy}>
+              {t.authenticatorTurnOff}
             </button>
           </div>
         </form>
