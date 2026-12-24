@@ -737,8 +737,25 @@ for (const [locale, theme, t] of [
         { timeout: 20_000 },
       )
       .toBe(true);
+    // The answer lands after the page has loaded and before its stream opens.
+    let open = () => {};
+    const held = new Promise<void>((resolve) => (open = resolve));
+    await page.route('**/api/live?*', async (route) => {
+      await held;
+      await route.continue();
+    });
+    const asked = page.waitForRequest('**/api/live?*');
     await page.goto('/today');
+    await asked;
     await says('2');
+    await expect
+      .poll(
+        async () =>
+          (await read('/api/workspace')).notices.some(({ kind }: { kind: string }) => kind === 'rating'),
+        { timeout: 20_000 },
+      )
+      .toBe(true);
+    open();
     const alerts = page.getByRole('region', { name: t.alerts });
     await expect(alerts).toContainText(t.noticeRating, { timeout: 15_000 });
     await press(alerts.getByRole('link').first(), seen(thread.getByText(fill(t.rated, { score: '2' }))));
@@ -749,9 +766,9 @@ for (const [locale, theme, t] of [
     const entries = page.locator('.rehearsal-row');
     await expect(entries).toHaveCount(4);
     // Closing it twice did not ask twice.
-    const asked = entries.filter({ hasText: t.flowSurvey });
-    await expect(asked.filter({ hasText: fill(t.rated, { score: '2' }) })).toHaveCount(1);
-    await expect(asked.filter({ hasText: t.why_askedRecently })).toHaveCount(1);
+    const surveys = entries.filter({ hasText: t.flowSurvey });
+    await expect(surveys.filter({ hasText: fill(t.rated, { score: '2' }) })).toHaveCount(1);
+    await expect(surveys.filter({ hasText: t.why_askedRecently })).toHaveCount(1);
     await expect(entries.filter({ hasText: t.flowManual })).toContainText(t.why_cancelled);
     await screen('followup-history');
     await press(button(page, t.outreachPlanned), seen(page.getByText(t.noOutreachPlanned)));

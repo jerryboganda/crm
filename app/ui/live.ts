@@ -37,7 +37,6 @@ export function useLive({
     if (!workspace) return;
     let source: EventSource | undefined;
     let connected = false;
-    let joined = false;
     let opened = 0;
     let last = Date.now();
     let timer: number | undefined;
@@ -57,9 +56,8 @@ export function useLive({
       source?.close();
       source = new EventSource(`/api/live?workspace=${encodeURIComponent(workspace)}`);
       source.addEventListener('ready', () => {
-        // Anything that happened between two connections was announced to nobody.
-        if (joined) soon();
-        joined = true;
+        // Anything that happened since the last load, or between two connections, was announced to nobody.
+        soon();
         connected = true;
       });
       source.addEventListener('error', () => {
