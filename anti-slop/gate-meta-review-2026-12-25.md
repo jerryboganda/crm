@@ -10,7 +10,7 @@ Evidence comes from `meta-review-screens.spec.ts`, which opens each screen in En
 | R-03 | PASS | No overflow at 360, 390, 720, 768, 1280 and 1440px. Long addresses and codes break inside their line |
 | R-24, R-26, R-35 | PASS | Every link and button leads somewhere real. A page that is not filled in says so and answers 404. **Show the pages** stays off and lists what is missing. The unsubscribe page changes nothing until the button is pressed |
 | R-25 | PASS | axe-core with WCAG 2.0, 2.1 and 2.2 A and AA rules reports no violation at 390 and 1440px |
-| R-27 | PASS | Written states: not published, unknown code, nothing to delete, being deleted, deleted, link that does not work, too many tries, failed, no request from Meta yet, secret not set |
+| R-27 | PASS | Written states: not published, unknown code, nothing stored, being deleted, deleted, link that does not work, too many tries, failed, no request from Meta yet, secret not set |
 | R-32 | PASS | Native form, summary, link and button. The spec sends the code and stops the messages with the keyboard. The result is announced |
 | R-34 | PASS | Both themes and both directions. Email addresses, codes and web addresses keep their own direction inside Arabic text |
 | R-39 | PASS | Targets measure at least 44px, the links under the public pages too |
