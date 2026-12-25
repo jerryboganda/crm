@@ -51,6 +51,14 @@ export const settleIssues = (tx: Transaction, kind: IssueKind, subject: string, 
     [kind, subject.slice(0, 200), resolution],
   );
 
+/** Closes the reports about details of items from the website, except the ones that still hold. */
+export const settleDetails = (tx: Transaction, still: string[], resolution: string) =>
+  tx.query(
+    `update sales_issues set resolved_at=now(),resolution=$2 where kind='connection' and code='offerDetails'
+       and resolved_at is null and subject<>all($1::text[])`,
+    [still, resolution],
+  );
+
 export async function closeIssue(
   tx: Transaction,
   workspace: string,

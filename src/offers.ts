@@ -104,7 +104,7 @@ export async function mirrorOffers(
   offers: SiteOffer[],
   complete: boolean,
 ) {
-  const attributes = await attributesInUse(tx);
+  const attributes = await attributesInUse(tx, true);
   const { rows: before } = await tx.query<Details & { sku: string }>(
     `select sku,attributes,valid_for,link_en,link_ar from products where sku=any($1::text[]) order by sku for update`,
     [offers.map(({ id }) => id)],

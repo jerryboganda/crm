@@ -55,8 +55,8 @@ own, and is `null` where there is no such field. Read `fields` instead.
 
 An item in the catalogue says what it is like under `attributes`, by the key the owner sees in **Settings, Product
 attributes**. A choice is always a list, because one item can suit several. `validFor` says how long the item lasts once
-bought, as `P90D`, `P12W`, `P3M`, `P1Y` or `unlimited`, and `links` holds its approved page in each language. Each is
-`null` while nobody has filled it in.
+bought, as `P90D`, `P12W`, `P3M`, `P1Y` or `unlimited`, and `links` holds its approved page in each language. These
+two are `null` while nobody has filled them in, and an attribute without a value is left out.
 
 ```
 "attributes": { "made_for": ["Road bike"], "shortest_rider_in_cm": 165 },

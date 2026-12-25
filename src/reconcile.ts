@@ -1,7 +1,7 @@
 import { merchantEvent, type Site, site as ask, SiteUnavailable } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
-import { openIssue, requireReviewer, settleIssues } from './issues.ts';
+import { openIssue, requireReviewer, settleDetails, settleIssues } from './issues.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { takeEvent } from './merchant.ts';
 import { mirrorOffers } from './offers.ts';
@@ -81,12 +81,7 @@ async function reportDetails(tx: Transaction, workspace: string, read: Map<strin
     .filter(([, { wrong }]) => wrong.length)
     .slice(0, reports)
     .map(([sku, { wrong }]) => `${sku}: ${wrong.join(', ')}`.slice(0, 200));
-  const { rows } = await tx.query<{ subject: string }>(
-    `select subject from sales_issues where kind='connection' and code='offerDetails' and resolved_at is null
-       and subject<>all($1::text[])`,
-    [subjects],
-  );
-  for (const { subject } of rows) await settleIssues(tx, 'connection', subject, 'Working again');
+  await settleDetails(tx, subjects, 'Working again');
   for (const subject of subjects)
     await openIssue(tx, workspace, { kind: 'connection', subject, code: 'offerDetails' });
 }

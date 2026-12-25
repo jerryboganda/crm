@@ -190,6 +190,9 @@ test('PH-AI9 · an item carries its values, how long it lasts and a link in each
     { validFor: '3 months' },
     { links: { en: 'http://shop.example.test' } },
     { links: { en: 'https://user:pass@shop.example.test' } },
+    // Copied into a chat, these would end too early or read as another address.
+    { links: { en: 'https://shop.example.test/road bike' } },
+    { links: { en: 'https://shop.example.test/\u202egnp.exe' } },
     { links: { fr: 'https://shop.example.test' } },
   ])
     await expect(sells(at, 'ROAD', bad), JSON.stringify(bad)).rejects.toThrow();
@@ -214,13 +217,15 @@ test('PH-AI9 · an item carries its values, how long it lasts and a link in each
   await define(at, { action: 'restore', id: suits.id });
   expect((await itemOf(at, 'ROAD')).attributes).toEqual({ [suits.id]: ['Beginner', 'Experienced'] });
 
-  const agent = await person('Values agent');
-  await at.join(agent, 'agent');
+  // A manager may define what is said about items. The items and their prices are the owner's.
   const { id } = await itemOf(at, 'ROAD');
-  for (const by of [agent])
+  for (const role of ['manager', 'agent', 'finance'] as const) {
+    const by = await person(`Values ${role}`);
+    await at.join(by, role);
     await expect(
       act(by, at.id, { action: 'product-details', product: id, validFor: 'P1M' }),
     ).rejects.toMatchObject({ status: 403 });
+  }
 });
 
 test('PH-AI9 · a website says what its items are like, and a detail it gets wrong never stops a price', async () => {
@@ -291,10 +296,14 @@ test('PH-AI9 · a website says what its items are like, and a detail it gets wro
   ]);
   const live = async () => (await offersNow(at.id, at.conversation)).offers;
   expect((await live())[0]).toMatchObject({ sku: 'ROAD', amount: 95_000, valid_for: 'P1Y' });
-  // Even something that is not a list of details at all.
+  // Even something that is not a list of details at all, or not an address.
   Object.assign(road, { attributes: 'none', validFor: 3, links: [] });
   await daily();
   expect(await reports()).toEqual([['connection', 'offerDetails', 'ROAD: attributes, validFor, links']]);
+  Object.assign(road, { attributes: {}, validFor: '', links: { en: 'soon', ar: '' }, amount: 96_000 });
+  await daily();
+  expect(await reports()).toEqual([['connection', 'offerDetails', 'ROAD: validFor, links.en, links.ar']]);
+  expect((await live())[0]).toMatchObject({ amount: 96_000, link_en: 'https://shop.example.test/road' });
 
   // Put right, the report closes by itself. A null takes the detail away.
   Object.assign(road, {
@@ -316,6 +325,32 @@ test('PH-AI9 · a website says what its items are like, and a detail it gets wro
     ...{ [suits.id]: ['Beginner'], [tall.id]: 170, [teacher.id]: ['On your own'] },
   });
   expect(list.fit!.advice.ruledOut.map(({ product }) => product)).toEqual([first.id]);
+
+  // Once the website is gone, nobody is asked to put right what it said.
+  const connect = (endpoint: string | null) =>
+    integrations(
+      at.owner.id,
+      at.id,
+      integrationAction.parse({ action: 'commerce-site', endpoint, paymentLink: null }),
+    );
+  road.validFor = 'soon';
+  await daily();
+  expect(await reports()).toHaveLength(1);
+  await connect(null);
+  expect(await reports()).toEqual([]);
+  await connect(site.address);
+  await daily();
+  expect(await reports()).toHaveLength(1);
+  const { connected } = await integrations(at.owner.id, at.id);
+  await integrations(
+    at.owner.id,
+    at.id,
+    integrationAction.parse({
+      action: 'disconnect',
+      id: connected.find(({ kind }) => kind === 'commerce')!.id,
+    }),
+  );
+  expect(await reports()).toEqual([]);
 });
 
 test('PH-AI9 · the catalogue file fills in details under the names people read', async () => {
@@ -366,7 +401,7 @@ test('PH-AI9 · the catalogue file fills in details under the names people read'
     action: 'preview',
     csv:
       'sku,name,price,suits,rider_up_to_cm,valid_for,link_ar\n' +
-      'A,A,1,Martian,tall,soon,ftp://shop.example.test\nB,B,1,=1+1,-3,3 months,\n',
+      'A,A,1,Martian,tall,soon,ftp://shop.example.test\nB,B,1,=1+1,-3,3 months,road page\n',
   });
   expect(wrong.issues).toEqual([
     { record: 2, attribute: suits.id, code: 'value' },
@@ -374,6 +409,7 @@ test('PH-AI9 · the catalogue file fills in details under the names people read'
     { record: 2, field: 'valid_for', code: 'value' },
     { record: 2, field: 'link_ar', code: 'value' },
     { record: 3, attribute: suits.id, code: 'formula' },
+    { record: 3, field: 'link_ar', code: 'value' },
   ]);
   // Two columns for one attribute leave nobody sure which one counts.
   expect(
@@ -424,6 +460,7 @@ test('PH-AI9 · a program reads and writes the details under their keys', async 
   await expect(call('ROAD', { ...base, attributes: { rider_up_to_cm: 'tall' } })).rejects.toMatchObject({
     ...{ status: 422, code: 'attributeValue', detail: { about: 'rider_up_to_cm' } },
   });
+  await expect(call('ROAD', { ...base, links: { en: 'road' } })).rejects.toThrow(/links/);
   // A name that changed for people is the same to a program.
   const [now] = (await productAttributes(at.owner.id, at.id)).rows;
   await define(at, {

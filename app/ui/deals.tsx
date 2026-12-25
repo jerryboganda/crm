@@ -240,7 +240,12 @@ function DealCard({
         <details onToggle={(event) => setOffering(event.currentTarget.open)}>
           <summary>{t.prepareOffer}</summary>
           {offering && (
-            <OfferForm opportunity={deal.id} conversation={record.conversation.id} onQuote={setQuote} />
+            <OfferForm
+              opportunity={deal.id}
+              conversation={record.conversation.id}
+              known={JSON.stringify(record.contact.fields.map(({ id, value }) => [id, value]))}
+              onQuote={setQuote}
+            />
           )}
         </details>
       )}

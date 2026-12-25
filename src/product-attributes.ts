@@ -60,10 +60,8 @@ export const period = z.union([z.literal('unlimited'), z.string().regex(/^P[1-9]
 export const approvedLink = z
   .url({ protocol: /^https$/ })
   .max(500)
-  .refine((value) => {
-    const { username, password } = new URL(value);
-    return value.startsWith('https://') && !username && !password;
-  });
+  // A space ends a link in a chat. An invisible mark or a name before the address can make it read as another one.
+  .regex(/^https:\/\/[^\s\p{Cf}\\/?#@]+(?:[/?#][^\s\p{Cf}\\]*)?$/u);
 const attributeValue = z
   .union([z.string().max(500), z.number(), z.string().max(70).array().max(optionLimit)])
   .nullable();

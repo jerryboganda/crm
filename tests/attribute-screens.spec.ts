@@ -190,11 +190,11 @@ for (const [locale, theme, t] of languages)
     };
     const file = page.locator('details').filter({ has: page.locator('input[type="file"]') });
     await file.locator('summary').click();
-    const head = 'sku,name,price,made_for,frame_colour,valid_for\n';
-    await sheet(`${head}RENT-2,Weekend rental,15,Hovercraft,Red,2 days`);
+    const head = 'sku,name,price,made_for,frame_colour,valid_for,stock\n';
+    await sheet(`${head}RENT-2,Weekend rental,15,Hovercraft,Red,2 days,`);
     await expect(page.getByText(new RegExp(`${names.made[locale]} · `))).toBeVisible();
     await sheet(
-      `${head}RENT-2,Weekend rental,15,Road bike,Red,2 days\nRENT-3,City rental,20,City bike,,no end`,
+      `${head}RENT-2,Weekend rental,15,Road bike,Red,2 days,\nRENT-3,City rental,20,City bike,,no end,\nRENT-4,Old rental,9,Road bike,,no end,0`,
     );
     await expect(page.locator('td').filter({ hasText: `${names.colour[locale]}: Red` })).toBeVisible();
     await screen('attribute-import');
@@ -230,6 +230,8 @@ for (const [locale, theme, t] of languages)
     await expect(deal.getByText(fill(t.fitAsk, { names: fields.height[locale] }))).toBeVisible();
     await expect(group(t.fitUnsure).filter({ hasText: 'Road rental' })).toHaveCount(1);
     await expect(group(t.fitOut)).toHaveCount(2);
+    // Something sold out may well suit this customer, so it does not stand among what does not.
+    await expect(group(t.fitBlocked)).toHaveText([/Old rental/]);
 
     // A change of width puts the form somewhere else and closes it, so it is checked open at each width.
     const clear = async () => {
@@ -248,7 +250,12 @@ for (const [locale, theme, t] of languages)
     await clear();
     await deal.screenshot({ path: info.outputPath(`offer-out-${locale}.png`) });
 
-    await know({ [bike]: 'Road bike', [trip]: inDays(45), [height]: 180 });
+    // The answer the customer gave counts at once, in the form that asked for it.
+    const card = page.getByRole('region', { name: t.profile });
+    await button(t.editProfile, card).click();
+    await card.getByLabel(fields.height[locale]).fill('180');
+    await button(t.saveProfile, card).click();
+    await expect(group(t.fitSuits)).toHaveCount(1);
     await page.reload();
     await summary(t.prepareOffer, deal).click();
     // What suits comes first and is already chosen.
@@ -267,6 +274,23 @@ for (const [locale, theme, t] of languages)
     await clear();
     await phone.getByRole('link', { name: t.linkEn }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath(`offer-phone-${locale}.png`) });
+
+    // When nothing suits, the form says so and leaves the choice open.
+    const { products, attributes } = await whole(page.request, workspace);
+    await post('/api/workspace', {
+      ...{
+        action: 'product-details',
+        product: products.find(({ sku }: { sku: string }) => sku === 'SAMPLE-001')!.id,
+      },
+      attributes: { [attributes.find(({ key }: { key: string }) => key === 'made_for')!.id]: [city.en] },
+    });
+    await know({ [bike]: 'Road bike', [trip]: inDays(45), [height]: 150 });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.reload();
+    await summary(t.prepareOffer, deal).click();
+    await expect(deal.getByText(t.fitNone)).toBeVisible();
+    await expect(choice).toHaveValue('');
+    await deal.screenshot({ path: info.outputPath(`offer-none-${locale}.png`) });
     expect(problems).toEqual([]);
   });
 

@@ -119,7 +119,7 @@ const link = /\b(?:https?:\/\/|www\.)[^\s<>]+/giu;
 const long = /(?<![\p{L}\p{N}])\+?\d(?:[ ().-]?\d){6,}(?![\p{L}\p{N}])/gu;
 /** Day first, month first or year first, with one separator all through. What looks like part of a longer number is not a date. */
 const date =
-  /(?<![\p{L}\p{N}]|\d[().\/-]|(?<![\d:])(?:\+\d{0,3}|\(?0\d{0,4}\)?)[ -]?)(?:(\d{4})( ?([-./]) ?)(\d{1,2})\2(\d{1,2})|(\d{1,2})( ?([-./]) ?)(\d{1,2})\7(\d{4}|\d{2}))(?!\p{N}|(?!T\d\d:)\p{L}|[().\/-]\d)/gu;
+  /(?<![\p{L}\p{N}]|\d[().\/-]|\d{2,4} \d{2,4} |(?<![\d:])(?:\+\d{0,3}|\(?0\d{0,4}\)?)[ -]?)(?:(\d{4})( ?([-./]) ?)(\d{1,2})\2(\d{1,2})|(\d{1,2})( ?([-./]) ?)(\d{1,2})\7(\d{4}|\d{2}))(?!\p{N}|(?!T\d\d:)\p{L}|[().\/-]\d)/gu;
 const isDay = (year: number, month: number, day: number) =>
   month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
 /** Stands in for a date while longer numbers are taken out. No keyboard types it. */

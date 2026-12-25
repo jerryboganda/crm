@@ -18,7 +18,8 @@ const two: Record<Unit, string> = {
   M: 'شهران|شهرين',
   Y: 'سنتان|سنتين|عامان|عامين',
 };
-const endless = /^(?:unlimited|does not run out|no end|بلا انتهاء|بلا نهايه|غير محدود|لا تنتهي|لا ينتهي)$/;
+const endless =
+  /^(?:unlimited|does not run out|no end(?: date)?|بلا انتهاء|بلا تاريخ انتهاء|بلا نهايه|غير محدود|لا تنتهي|لا ينتهي)$/;
 
 export const partsOf = (period: string) => {
   const [, count, unit] = written.exec(period) ?? [];

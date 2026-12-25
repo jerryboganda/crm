@@ -95,7 +95,7 @@ export function DetailInputs({ item }: { item?: Product }) {
               name={name}
               dir="ltr"
               maxLength={500}
-              pattern="https://.+"
+              pattern="https://\S+"
               title={t.linkHelp}
               placeholder="https://"
               disabled={locked.includes(name)}

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { ar, en } from '../app/language';
 import { redact } from '../src/ai/text';
 import type { CustomField, FieldValue } from '../src/custom-fields';
 import { lastDay, periodText, readPeriod } from '../src/period';
@@ -188,6 +189,9 @@ test('PH-AI9 · a period is read as people write it and ends on a real day', () 
     ['30 يومًا', 'P30D'],
     ['Unlimited', 'unlimited'],
     ['بلا انتهاء', 'unlimited'],
+    // As the app itself puts it.
+    [en.noEndDate, 'unlimited'],
+    [ar.noEndDate, 'unlimited'],
   ])
     expect(readPeriod(typed), typed).toBe(period);
   for (const typed of ['', '3', 'P0M', '0 days', 'soon', '3 months or so', 'P12345D', '-3 days'])
@@ -237,6 +241,7 @@ test('PH-AI9 · a date a customer writes stays readable, and a phone, card or ac
     '+20 12-10-2027',
     '(02) 12-10-2027',
     '010 12-10-2027',
+    '966 55 12-10-2027',
     '1.12.10.2027',
     '31.02.2027',
     '99-99-2027',
