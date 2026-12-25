@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { audit, inScope, type Membership, nameOf, requireConversation, requireOwnChat } from './access.ts';
+import {
+  audit,
+  inScope,
+  inTurn,
+  type Membership,
+  nameOf,
+  requireConversation,
+  requireOwnChat,
+} from './access.ts';
 import type { Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
@@ -194,11 +202,9 @@ async function checkOffers(tx: Transaction, actor: string, reply: Reply) {
 
 async function reply(tx: Transaction, workspace: string, actor: string, action: Reply) {
   const { conversation, request } = action;
-  // A private note helps whoever has the chat. A message to the customer comes only from that person.
-  const chat = action.private
-    ? await requireConversation(tx, conversation)
-    : await requireOwnChat(tx, conversation, actor);
   const direction = action.private ? 'note' : 'outgoing';
+  // A repeat of what already went out is confirmed first, whoever has the chat by now.
+  await inTurn(tx, request);
   const existing = (
     await tx.query<{ id: string; conversation_id: string; actor: string; text: string; direction: string }>(
       'select id,conversation_id,actor,text,direction from messages where request_id=$1',
@@ -215,6 +221,10 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
       throw new ClientError(409, 'changed');
     return { id: existing.id };
   }
+  // A private note helps whoever has the chat. A message to the customer comes only from that person.
+  const chat = action.private
+    ? await requireConversation(tx, conversation)
+    : await requireOwnChat(tx, conversation, actor);
   // Arrival, not the written time, decides what is new. A phone reply can reach this app late with an earlier time.
   const last = (
     await tx.query<{ id: string }>(

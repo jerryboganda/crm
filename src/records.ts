@@ -1,14 +1,5 @@
 import { z } from 'zod';
-import {
-  audit,
-  auditOnce,
-  inScope,
-  membership,
-  nameOf,
-  outOfQueue,
-  readsInbox,
-  worksInbox,
-} from './access.ts';
+import { audit, auditOnce, inScope, membership, outOfReach, readsInbox, worksInbox } from './access.ts';
 import { scoped, type Transaction } from './db.ts';
 import type { ChannelKind } from './channels.ts';
 import { ClientError, uuid } from './http.ts';
@@ -306,18 +297,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
           [id, windowed],
         )
       ).rows[0];
-      if (!conversation) {
-        // A colleague took it a moment ago, which is no attempt to look where they may not.
-        const { rows } = await tx.query<{ assignee: string }>(
-          `select assignee from conversations c where id=$1 and ${outOfQueue('c')}`,
-          [id],
-        );
-        throw new ClientError(
-          404,
-          'missing',
-          rows[0] ? { owner: await nameOf(tx, rows[0].assignee) } : { subject: id },
-        );
-      }
+      if (!conversation) throw new ClientError(404, 'missing', await outOfReach(tx, id));
       const found = (
         await tx.query<Message>(
           `select id,text,direction,created_at,automated,imported,sent_from,state,failure,${senderKind('m')} sender,

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   audit,
+  inTurn,
   type Membership,
   membership,
   requireConversation,
@@ -155,12 +156,12 @@ export async function actOutreach(
   const { id: workspace } = member;
   switch (action.action) {
     case 'plan-message': {
-      await requireConversation(tx, action.conversation);
-      const earlier = await tx.query<{ conversation_id: string }>(
-        'select conversation_id from outreach where send_key=$1',
-        [`manual:${action.request}`],
+      await inTurn(tx, action.request);
+      const earlier = await tx.query<{ same: boolean }>(
+        'select conversation_id=$2 and created_by=$3 same from outreach where send_key=$1',
+        [`manual:${action.request}`, action.conversation, actor],
       );
-      if (earlier.rows[0]?.conversation_id === action.conversation) return { id: action.request };
+      if (earlier.rows[0]?.same) return { id: action.request };
       if (earlier.rows[0]) throw new ClientError(409, 'changed');
       const { plan, due, verdict } = await prepare(tx, member, actor, action);
       if (verdict.do === 'stop') throw new ClientError(409, `why_${verdict.reason}`);

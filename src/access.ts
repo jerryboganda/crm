@@ -61,31 +61,38 @@ export async function membership(tx: Transaction, workspace: string, actor: stri
   return visit;
 }
 
-/**
- * A chat this person could have taken from the shared queue, until a colleague did. One that was somebody's from the
- * start was never in that queue, so it stays hidden.
- */
-export const outOfQueue = (conversation: string) => `(current_setting('crm.scope',true) in ('own','teams')
-  and ${conversation}.assignee is not null and ${conversation}.assigned_at is not null
-  and (${conversation}.team_id is null or ${ownTeam(conversation)}))`;
-
 export const nameOf = async (tx: Transaction, member: string) =>
   (await tx.query<{ name: string }>('select name from memberships where user_id=$1', [member])).rows[0]?.name;
 
 /**
- * Locks a chat for this person and says who has it now. Whoever comes second hears who was first, and that is not a
- * refusal worth logging. Requires `membership()` earlier in the same transaction, which sets the readable scope.
+ * Why this person cannot open a chat. If it left the shared queue they work from, they hear who has it. One that was
+ * somebody's from the start was never in that queue, so nothing is said about it. A subject means the attempt is
+ * logged, except in the first minutes after the chat was taken, when a screen drawn earlier explains it.
  */
-export async function requireConversation(tx: Transaction, id: string) {
-  const { rows } = await tx.query<{ assignee: string | null; closed: boolean; open: boolean }>(
-    `select c.assignee,c.resolved_at is not null closed,${inScope('c')} open from conversations c
-     where id=$1 and (${inScope('c')} or ${outOfQueue('c')}) for update`,
+export async function outOfReach(tx: Transaction, id: string): Promise<{ owner?: string; subject?: string }> {
+  const { rows } = await tx.query<{ assignee: string; recent: boolean }>(
+    `select c.assignee,c.assigned_at>now()-interval '15 minutes' recent from conversations c
+     where id=$1 and current_setting('crm.scope',true) in ('own','teams') and c.assignee is not null
+       and c.assigned_at is not null and (c.team_id is null or ${ownTeam('c')})`,
     [id],
   );
-  if (!rows[0]) throw new ClientError(404, 'missing', { subject: id });
-  const { assignee, closed, open } = rows[0];
-  if (!open) throw new ClientError(409, 'alreadyTaken', { owner: await nameOf(tx, assignee!) });
-  return { assignee, closed };
+  if (!rows[0]) return { subject: id };
+  return { owner: await nameOf(tx, rows[0].assignee), ...(!rows[0].recent && { subject: id }) };
+}
+
+/**
+ * Locks a chat for this person and says who has it now. Whoever comes second hears who was first. Requires
+ * `membership()` earlier in the same transaction, which sets the readable scope.
+ */
+export async function requireConversation(tx: Transaction, id: string) {
+  const { rows } = await tx.query<{ assignee: string | null; closed: boolean }>(
+    `select c.assignee,c.resolved_at is not null closed from conversations c
+     where id=$1 and ${inScope('c')} for update`,
+    [id],
+  );
+  if (rows[0]) return rows[0];
+  const why = await outOfReach(tx, id);
+  throw why.owner ? new ClientError(409, 'alreadyTaken', why) : new ClientError(404, 'missing', why);
 }
 
 /** Requires a chat whose customer this person may write to. A colleague's chat has to be taken over first. */
@@ -95,6 +102,10 @@ export async function requireOwnChat(tx: Transaction, id: string, actor: string)
     throw new ClientError(409, 'ownedByOther', { owner: await nameOf(tx, chat.assignee) });
   return chat;
 }
+
+/** Makes two copies of one request go one after the other, so the second finds what the first did. */
+export const inTurn = (tx: Transaction, request: string) =>
+  tx.query('select pg_advisory_xact_lock(hashtextextended($1,0))', [request]);
 
 /** Writes at most one row an hour for the same person and subject, so a page that refreshes does not bury the log. */
 export async function auditOnce(
@@ -114,9 +125,7 @@ export async function auditOnce(
     ).rows.length;
   if (!(await fresh())) return;
   // A screen asks for several things at once, so the first request writes and the others find its row.
-  await tx.query('select pg_advisory_xact_lock(hashtextextended($1,0))', [
-    [workspace, actor, action, subject].join(' '),
-  ]);
+  await inTurn(tx, [workspace, actor, action, subject].join(' '));
   if (await fresh()) await audit(tx, workspace, actor, action, subject);
 }
 

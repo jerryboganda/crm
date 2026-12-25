@@ -151,6 +151,27 @@ test('PH-H4 · whoever comes second hears who has the chat, whatever they try, a
   expect(sentTimes('I can help')).toBe(0);
 });
 
+test('PH-H4 · someone who tries a colleague’s chat long after it was taken is still named and is logged', async () => {
+  const at = await shop('Later look shop');
+  const [one, two] = [await colleague(at, 'Rana One'), await colleague(at, 'Sami Two')];
+  await say(at, 'Hello');
+  const conversation = await chatOf(at);
+  await by(at, one, { action: 'take', conversation });
+  await asOwner("update conversations set assigned_at=assigned_at-interval '1 hour' where id=$1", [
+    conversation,
+  ]);
+  await expect(readConversation(two.id, at.workspace, conversation)).rejects.toMatchObject({
+    status: 404,
+    detail: { owner: 'Rana One' },
+  });
+  await expect(by(at, two, { action: 'resolve', conversation })).rejects.toMatchObject({
+    status: 409,
+    code: 'alreadyTaken',
+    detail: { owner: 'Rana One' },
+  });
+  expect(await refusals(at, two)).toEqual([`conversation.read:${conversation}`, `resolve:${conversation}`]);
+});
+
 test('PH-H4 · a chat of another team stays hidden, and the attempt is logged', async () => {
   const at = await shop('Two team shop');
   const [inside, outside] = [await colleague(at, 'North Person'), await colleague(at, 'South Person')];
@@ -216,6 +237,66 @@ test('PH-C13 · an owner or a manager takes a chat over before writing to its cu
     code: 'alreadyTaken',
     detail: { owner: 'Omar Manager' },
   });
+});
+
+test('PH-C13 · sending a failed reply again in a colleague’s chat also needs a take-over', async () => {
+  const at = await shop('Send again shop');
+  const seller = await colleague(at, 'Rana Seller');
+  await say(at, 'Is it open today?');
+  const conversation = await chatOf(at);
+  const { id } = await written(at, seller, conversation, 'Yes, until nine.');
+  await work();
+  await asOwner("update messages set state='failed',failure='refused' where id=$1", [id]);
+  const again = { action: 'delivery', message: id, step: 'resend' };
+  await expect(by(at, at.owner, again)).rejects.toMatchObject({
+    status: 409,
+    code: 'ownedByOther',
+    detail: { owner: 'Rana Seller' },
+  });
+  expect(await state(at, id)).toEqual({ state: 'failed', failure: 'refused' });
+  await by(at, at.owner, { action: 'take', conversation, from: seller.id });
+  await by(at, at.owner, again);
+  expect((await state(at, id)).state).toBe('sending');
+});
+
+test('PH-C13 · a reply that did go out is confirmed when it is repeated, whoever has the chat by then', async () => {
+  const at = await shop('Lost answer shop');
+  const [seller, manager] = [
+    await colleague(at, 'Rana Seller'),
+    await colleague(at, 'Omar Manager', 'manager'),
+  ];
+  await say(at, 'Is it open today?');
+  const conversation = await chatOf(at);
+  const request = crypto.randomUUID();
+  const lastMessage = await latestOf(at, conversation);
+  const same = { action: 'reply', conversation, text: 'Yes, we are here until nine.', lastMessage, request };
+  const [first, twin] = await Promise.all([by(at, seller, same), by(at, seller, same)]);
+  expect(twin).toEqual(first);
+  await by(at, manager, { action: 'take', conversation, from: seller.id });
+  expect(await by(at, seller, same)).toEqual(first);
+  await expect(by(at, seller, { ...same, text: 'Until ten.' })).rejects.toMatchObject({ code: 'changed' });
+  await work();
+  expect(sentTimes('Yes, we are here until nine.')).toBe(1);
+});
+
+test('PH-C13 · planning the same message twice makes one plan, also after the chat has moved on', async () => {
+  const at = await followed('Repeated plan shop');
+  const conversation = await chatOf(at);
+  const [seller, other] = [await colleague(at, 'Rana Seller'), await colleague(at, 'Sami Two')];
+  await by(at, at.owner, { action: 'assign', conversation, member: seller.id });
+  const plan = {
+    action: 'plan-message',
+    conversation,
+    due: later(60),
+    text: 'Shall I put one aside for you?',
+    request: crypto.randomUUID(),
+  };
+  const [first, twin] = await Promise.all([by(at, seller, plan), by(at, seller, plan)]);
+  expect(twin).toEqual(first);
+  await by(at, seller, { action: 'assign', conversation, member: other.id });
+  expect(await by(at, seller, plan)).toEqual(first);
+  await expect(by(at, other, plan)).rejects.toMatchObject({ status: 409, code: 'changed' });
+  expect((await plans(at)).filter(({ workflow }) => workflow === 'manual')).toHaveLength(1);
 });
 
 test('PH-C13 · a decision made on an old screen is refused and names the person who has the chat', async () => {
