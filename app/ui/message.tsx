@@ -144,7 +144,7 @@ function Undelivered({ message, record }: { message: Message; record: Conversati
               </button>
             </>
           )}
-          {open && message.failure !== 'heldBack' && (
+          {open && !['heldBack', 'writeAgain'].includes(message.failure ?? '') && (
             <button
               className="quiet"
               disabled={busy}

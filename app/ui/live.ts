@@ -99,6 +99,7 @@ export function useLive({
       const loaded = await act.current(heard);
       if (loading === mine) loading = 0;
       if (over) return;
+      watching(loaded);
       if (!loaded) waiting = both(waiting, heard);
       else if (waiting) soon(waiting);
       if (!streams) show(loaded ? 'ok' : navigator.onLine ? 'reconnecting' : 'offline');
@@ -114,7 +115,6 @@ export function useLive({
       source?.close();
       source = undefined;
       connected = false;
-      watching(false);
       window.clearTimeout(again);
       again = undefined;
     };
@@ -136,7 +136,7 @@ export function useLive({
         connected = true;
         tries = 0;
         beat = Date.now();
-        watching(document.visibilityState === 'visible');
+        watching(true);
         show('ok');
         // Anything that happened since the last load, or between two connections, was announced to nobody.
         soon(everything);
@@ -156,15 +156,15 @@ export function useLive({
     }
 
     const seen = () => {
-      const visible = document.visibilityState === 'visible';
-      watching(visible && connected);
-      if (!visible) return;
+      watching(navigator.onLine);
+      if (document.visibilityState !== 'visible') return;
       if (document.title.startsWith(mark)) document.title = document.title.slice(mark.length);
       waiting = everything;
       void check();
     };
     function offline() {
       drop();
+      watching(false);
       show('offline');
     }
     const online = () => {
@@ -179,9 +179,14 @@ export function useLive({
     };
 
     setLine('ok');
+    // The business on the screen was loaded a moment ago.
+    watching(true);
     if (!navigator.onLine) offline();
     else if (streams) open();
+    let awake = Date.now();
     const poll = window.setInterval(() => {
+      if (Date.now() - awake > 30_000) watching(false);
+      awake = Date.now();
       if (Date.now() - last >= (connected && !waiting ? 60_000 : 15_000)) soon(everything);
       if (source && Date.now() - beat > silence) lost();
     }, 3_000);
@@ -191,6 +196,7 @@ export function useLive({
     return () => {
       over = true;
       drop();
+      watching(false);
       resume.current = () => {};
       window.clearInterval(poll);
       for (const pending of [timer, later, doubt]) window.clearTimeout(pending);

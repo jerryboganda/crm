@@ -209,6 +209,22 @@ export async function restoreWorkspace(
     if (line.missing || line.changed || line.newer) lines.push(line);
   }
 
+  // Messages from after the backup are in neither database, but the message server still has them. It is read again
+  // from the moment of the backup on, chat by chat from the start.
+  if (lines.some(({ table, missing }) => table === 'messages' && missing)) {
+    const { rows } = await backup.query<{ id: string; at: Date }>(
+      'select id,coalesce(caught_up_at,created_at) at from integrations where workspace_id=$1',
+      [workspace],
+    );
+    for (const { id, at } of rows)
+      await live.query(
+        'update integrations set caught_up_at=least(caught_up_at,$3) where workspace_id=$1 and id=$2',
+        [workspace, id, at],
+      );
+    await live.query('update conversations set read_to=null where workspace_id=$1 and read_to is not null', [
+      workspace,
+    ]);
+  }
   for (const { id } of gone) await live.query('select forget_customer($1)', [id]);
   await live.exec('set local session_replication_role=origin');
   await verify(live, workspace);

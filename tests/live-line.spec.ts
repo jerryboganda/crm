@@ -73,6 +73,7 @@ for (const [locale, theme, t] of looks) {
     ]);
     await expect(page.locator('.toast')).toContainText(t.fileNotCarried);
     await expect(composer.locator('.attached')).toHaveCount(2);
+    await expect(composer).toContainText(fill(t.notAttached, { names: '\u2068spin.gif\u2069' }));
     await screen('refused-file');
     await composer.getByRole('textbox', { name: t.compose }).fill('Here it is');
     await button(composer, fill(t.sendOn, { channel: 'Main number' })).click();
@@ -87,6 +88,9 @@ for (const [locale, theme, t] of looks) {
     await expect(sent.nth(1)).toContainText(t.refusedPayment);
     await expect(sent.nth(1)).toContainText(fill(t.codeTag, { code: '131042' }));
     await expect(page.getByText('Business eligibility')).toHaveCount(0);
+    await expect(composer).not.toContainText('spin.gif');
+    // The reason made the message taller. Someone who was at the end still sees all of it.
+    await expect(button(sent.nth(1), t.sendAgain)).toBeInViewport({ ratio: 1 });
     await screen('reply-time');
 
     // The last seconds run out while the chat is open, and it closes by itself.
@@ -183,8 +187,14 @@ for (const [locale, theme, t] of looks) {
     await page.route('**/api/live?*', (route) => (down ? route.abort() : route.fallback()));
     await page.reload();
     await expect(line).toHaveText(t.lineReconnecting);
+    // A message that shows late because the line is down is the kind of delay the operator has to see.
+    const late = page.waitForRequest('**/api/live/seen', { timeout: 40_000 });
+    await page.waitForTimeout(2000);
     await nadia.says('Still there?');
     await expect(message('Still there?')).toHaveCount(1, { timeout: 25_000 });
+    const { messages: counted } = (await late).postDataJSON();
+    // Shorter than the wait above would mean that the screen only began to count when the message showed.
+    expect(Math.min(...counted.map(({ watched }: { watched: number }) => watched))).toBeGreaterThan(1.5);
     await screen('reconnecting');
     down = false;
     await expect(line).toHaveCount(0, { timeout: 40_000 });
@@ -266,6 +276,25 @@ for (const [locale, theme, t] of looks) {
     expect(problems()).toEqual([]);
   });
 }
+
+test('PH-C3 · a computer whose clock is three hours fast still shows the real time left and can reply', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => {
+    const real = Date.now;
+    Date.now = () => real() + 3 * 3600_000;
+  });
+  const { customer } = await app.shop(page, 'en');
+  const nadia = customer('Nadia Hassan');
+  await nadia.says('Hello', { created_at: new Date(Date.now() - 22 * hour + 60_000) });
+  await page.goto('/inbox');
+  await page.locator('.thread-row').filter({ hasText: 'Nadia Hassan' }).click();
+  const thread = page.locator('.thread');
+  await expect(thread.locator('.thread-facts')).toContainText(/2 hr 0 min left to reply/);
+  await thread.getByRole('textbox', { name: en.compose }).fill('Still open');
+  await expect(button(thread, fill(en.sendOn, { channel: 'Main number' }))).toBeEnabled();
+});
 
 test('PH-H3 · more messages than one page holds came while the line was down, and none is missing', async ({
   page,

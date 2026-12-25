@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { poolFor, pgTransaction, openPostgres, poolRunner } from '../src/postgres';
-import { asOwner } from './people';
+import { asOwner, person } from './people';
+import { follow, type LiveUpdate } from '../src/live';
 import { deliverInboxEscalations, deliverStaffReminders } from '../src/reminders';
+import { actWorkspace } from '../src/workspace';
 import { whole } from './whole';
 
 test('S1.05 and S1.06 · PostgreSQL rejects cross-workspace ownership and clears a reused connection after rollback', async ({
@@ -300,5 +302,64 @@ test('3.01 and 3.02 · a durable reminder alerts each workspace once, skips canc
     expect(await alerts()).toEqual(again);
   } finally {
     await Promise.all([runtime.end(), other.end()]);
+  }
+});
+
+test('PH-H3 · every screen is sent away when the line to the database breaks, and hears again once it is back', async () => {
+  const user = await person('Cut line owner');
+  const { id: workspace } = (await actWorkspace(user, '', {
+    action: 'create',
+    name: 'Cut line shop',
+    locale: 'en',
+    currency: 'GBP',
+    timeZone: 'UTC',
+    template: 'retail',
+  })) as { id: string };
+  const runtime = poolFor(process.env.CRM_TEST_DATABASE_URL!, 1);
+  const listening = async () =>
+    (
+      await runtime.query<{ pid: number }>(
+        "select pid from pg_stat_activity where datname=current_database() and query='listen crm_live'",
+      )
+    ).rows.map(({ pid }) => pid);
+  const heard: LiveUpdate[] = [];
+  const join = (ended: (reason: unknown) => void) =>
+    follow(user.id, workspace, (update) => heard.push(update), ended, 10);
+  let stop = () => {};
+  try {
+    const others = await listening();
+    let atOnce: Promise<string> | undefined;
+    await join(() => {
+      // A screen that asks again before the line is back must not be told that all is well.
+      atOnce ??= join(() => {}).then(
+        () => 'joined',
+        () => 'refused',
+      );
+    });
+    const [own] = (await listening()).filter((pid) => !others.includes(pid));
+    await runtime.query('select pg_terminate_backend($1)', [own]);
+    await expect.poll(() => atOnce).toBeDefined();
+    expect(await atOnce).toBe('refused');
+    await expect
+      .poll(() =>
+        join(() => {}).then(
+          (leave) => {
+            stop = leave;
+            return 'joined';
+          },
+          () => 'refused',
+        ),
+      )
+      .toBe('joined');
+    await pgTransaction(runtime, async (tx) => {
+      await tx.query("select set_config('crm.workspace',$1,true)", [workspace]);
+      await tx.query(
+        'update conversations set resolved_at=now() where id=(select id from conversations where resolved_at is null limit 1)',
+      );
+    });
+    await expect.poll(() => heard.length).toBeGreaterThan(0);
+  } finally {
+    stop();
+    await runtime.end();
   }
 });

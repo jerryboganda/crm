@@ -52,7 +52,7 @@ Only `app` and `chat` join the network of the reverse proxy. No container opens 
 
 ## Message delay
 
-The service console shows under **Message delay** how long customers' messages take from this server to an open screen. The goal is 2 seconds for 95 in 100. The time outside this service is a separate row: it runs from the message server to here. If the inside row grows, look at the processor and the database. If the outside row grows, look at `chat-jobs`. A rising number of messages found late means that notices from the message server do not reach the app, so check the address of its webhook and the proxy.
+The service console shows under **Message delay** how long customers' messages take from this server to an open screen. The goal is 2 seconds for 95 in 100. A message that shows late because a screen lost its live stream counts too. One that a screen could not show at all does not: the page was hidden, or the computer was offline or asleep. The time outside this service is a separate row: it runs from the message server to here. If the inside row grows, look at the processor and the database. If the outside row grows, look at `chat-jobs`. A rising number of messages found late means that notices from the message server do not reach the app, so check the address of its webhook and the proxy.
 
 ## Without a mail account
 
@@ -121,6 +121,8 @@ The keeper opens a backup beside the live database. Then look, and bring the rec
 ```
 
 `look` changes nothing. It lists each table where the backup and the business differ, and what `bring` would do. Records that both have but that differ stay as they are, unless `--replace=<table>` names the table. Files missing from the store are named, so they can be copied from the backup.
+
+If messages had gone missing, the worker then reads the message server again from the moment of the backup. That brings back what customers and staff wrote in between, if the message server still has it.
 
 ### The whole server
 

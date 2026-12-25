@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { serverNow } from './data';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 
@@ -12,14 +13,14 @@ export function useMinutesLeft(until: string | null) {
     let timer: number;
     const next = () => {
       tick((count) => count + 1);
-      const left = Date.parse(until) - Date.now();
+      const left = Date.parse(until) - serverNow();
       if (left > 0) timer = window.setTimeout(next, (left % 60_000) + 50);
     };
     next();
     return () => window.clearTimeout(timer);
   }, [until]);
   if (!until) return null;
-  const left = Date.parse(until) - Date.now();
+  const left = Date.parse(until) - serverNow();
   return { minutes: Math.floor(left / 60_000), ended: left <= 0 };
 }
 

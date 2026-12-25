@@ -3,10 +3,13 @@
 import { type RefObject, useEffect, useRef } from 'react';
 import { useWorkspace } from './session';
 
-/** Since when messages have been able to appear here by themselves. Null while the line is down or the page hidden. */
+/**
+ * Since when new messages have been able to show here. Null while the page is hidden, the computer offline or asleep,
+ * or the service out of reach. A broken stream alone is no excuse: the messages it held up are late.
+ */
 let since: number | null = null;
 export const watching = (able: boolean) => {
-  if (!able) since = null;
+  if (!able || document.visibilityState !== 'visible') since = null;
   else since ??= Date.now();
 };
 

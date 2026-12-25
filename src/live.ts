@@ -5,8 +5,7 @@ import { database, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 
 type Change = {
-  /** Null after a gap, when anything may have changed. */
-  w: string | null;
+  w: string;
   k?: 'message' | 'conversation' | 'presence' | 'notice' | 'access' | 'sale';
   /** Null when a sale changed, which a reader of the chat may or may not see. */
   c?: string | null;
@@ -25,28 +24,41 @@ export type LiveUpdate = {
 };
 
 const listeners = new Set<(change: Change) => void>();
-const tell = (change: Change) => {
-  for (const listener of listeners) listener(change);
-};
 const hear = (payload = '') => {
   try {
-    tell(JSON.parse(payload));
+    const change: Change = JSON.parse(payload);
+    for (const listener of listeners) listener(change);
   } catch {
     console.error('A live update could not be read');
   }
 };
+/** False while no change could be heard here. */
+let hearing = false;
+let connection: Promise<void> | undefined;
+const broken = () => new ClientError(503, 'unavailable');
 
-/** One connection listens for the whole process. After a break every screen is told to load again. */
+/**
+ * One connection listens for the whole process. When it breaks every screen is sent away, because a stream that stays
+ * open would say that all is well. The screen then shows that it is reconnecting and asks by itself.
+ */
 async function connect(attempt = 0) {
   const { mode, db } = await database();
-  if (mode === 'fixture') return void (await db.listen('crm_live', hear));
+  if (mode === 'fixture') {
+    await db.listen('crm_live', hear);
+    hearing = true;
+    return;
+  }
   const client = new Client({ connectionString: process.env.CRM_DATABASE_URL, keepAlive: true });
   let lost = false;
   const again = () => {
     if (lost) return;
     lost = true;
+    if (hearing) console.error('The line for live updates broke');
+    hearing = false;
+    for (const { followers } of rooms.values())
+      for (const follower of [...followers]) follower.ended(broken());
     client.end().catch(() => {});
-    setTimeout(() => void connect(attempt + 1), Math.min(30_000, 500 * 2 ** attempt)).unref();
+    setTimeout(() => void connect(attempt + 1), Math.min(5_000, 500 * 2 ** attempt)).unref();
   };
   client.on('error', again);
   client.on('end', again);
@@ -55,13 +67,11 @@ async function connect(attempt = 0) {
     await client.connect();
     await client.query('listen crm_live');
     attempt = 0;
-    tell({ w: null });
+    hearing = !lost;
   } catch {
     again();
   }
 }
-
-const shared = globalThis as typeof globalThis & { crmLive?: Promise<void> };
 
 type Follower = {
   actor: string;
@@ -71,6 +81,7 @@ type Follower = {
 };
 /** Everyone in one business who has a screen open. A change is checked for all of them in one transaction. */
 type Room = { followers: Set<Follower>; timer?: NodeJS.Timeout; busy: boolean };
+const rooms = new Map<string, Room>();
 
 const everything = { messages: [], presence: [], lists: true, notices: false };
 
@@ -106,9 +117,6 @@ async function flush(workspace: string, room: Room) {
   const work = [...room.followers]
     .filter(({ waiting }) => waiting.length)
     .map((follower) => ({ follower, changes: follower.waiting.splice(0) }));
-  const leave = (follower: Follower, reason: unknown) => {
-    if (room.followers.delete(follower)) follower.ended(reason);
-  };
   const told: { follower: Follower; update: LiveUpdate }[] = [];
   const denied: { follower: Follower; reason: unknown }[] = [];
   try {
@@ -117,10 +125,6 @@ async function flush(workspace: string, room: Room) {
       const ids = new Set(work.flatMap(({ changes }) => changes.map(({ c }) => c)));
       const named = [...ids].filter((id) => typeof id === 'string');
       for (const { follower, changes } of work) {
-        if (changes.some(({ w }) => w === null)) {
-          told.push({ follower, update: { ...everything, all: true } });
-          continue;
-        }
         const { actor } = follower;
         if (!known.has(actor))
           known.set(
@@ -137,10 +141,10 @@ async function flush(workspace: string, room: Room) {
     });
   } catch (error) {
     // Nobody could be told what changed. A screen that connects again loads everything.
-    for (const { follower } of work) leave(follower, error);
+    for (const { follower } of work) follower.ended(error);
     return;
   }
-  for (const { follower, reason } of denied) leave(follower, reason);
+  for (const { follower, reason } of denied) follower.ended(reason);
   for (const { follower, update } of told)
     if (room.followers.has(follower) && (update.lists || update.presence.length)) follower.send(update);
 }
@@ -156,9 +160,10 @@ function stir(workspace: string, room: Room, pause: number) {
   }, pause);
 }
 
-const rooms = new Map<string, Room>();
-
-/** Calls `send` with ids only, and only for chats this person may open at that moment. */
+/**
+ * Calls `send` with ids only, and only for chats this person may open at that moment. `ended` is called once, when
+ * nothing more will come although the caller did not leave.
+ */
 export async function follow(
   actor: string,
   workspace: string,
@@ -166,12 +171,26 @@ export async function follow(
   ended: (reason: unknown) => void,
   pause = 150,
 ) {
-  shared.crmLive ??= connect();
-  await shared.crmLive;
+  await (connection ??= connect());
+  if (!hearing) throw broken();
   let room = rooms.get(workspace);
   if (!room) rooms.set(workspace, (room = { followers: new Set(), busy: false }));
   const home = room;
-  const follower: Follower = { actor, send, ended, waiting: [] };
+  const follower: Follower = {
+    actor,
+    send(update) {
+      try {
+        send(update);
+      } catch (error) {
+        // One screen that is gone must not keep the news from the others.
+        follower.ended(error);
+      }
+    },
+    ended(reason) {
+      if (leave()) ended(reason);
+    },
+    waiting: [],
+  };
   const leave = () => {
     listeners.delete(listener);
     const was = home.followers.delete(follower);
@@ -182,19 +201,14 @@ export async function follow(
     return was;
   };
   const listener = (change: Change) => {
-    if (change.w !== null && change.w !== workspace) return;
+    if (change.w !== workspace) return;
     if ((change.k === 'notice' || change.k === 'access') && change.u !== actor) return;
     if (change.k === 'access') {
-      send(everything);
-      if (leave()) ended(new ClientError(403, 'denied'));
-      return;
+      follower.send(everything);
+      return follower.ended(new ClientError(403, 'denied'));
     }
     follower.waiting.push(change);
     stir(workspace, home, pause);
-  };
-  follower.ended = (reason) => {
-    leave();
-    ended(reason);
   };
   home.followers.add(follower);
   listeners.add(listener);
@@ -252,17 +266,18 @@ export function leave(actor: string, workspace: string, conversation: string) {
   });
 }
 
+const seconds = z
+  .number()
+  .min(0)
+  .max(7 * 86_400);
 export const seenReport = z.object({
   messages: z
     .object({
       id: uuid,
-      /** Seconds since it showed. */
-      ago: z.number().min(0).max(600),
-      /** Seconds the screen had been open and online by then. An older message says nothing about our delay. */
-      watched: z
-        .number()
-        .min(0)
-        .max(7 * 86_400),
+      /** Seconds since it showed. A computer can sleep before it reports. */
+      ago: seconds,
+      /** Seconds the screen had been looking by then. An older message says nothing about our delay. */
+      watched: seconds,
     })
     .array()
     .min(1)

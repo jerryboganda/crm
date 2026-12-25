@@ -1,4 +1,5 @@
 import { audit, membership, requireConversation, worksInbox } from './access.ts';
+import { messagesOf } from './channel-files.ts';
 import type { ChannelKind } from './channels.ts';
 import { chatwootServer } from './config.ts';
 import { Chatwoot, ChatwootError, type WireMessage } from './chatwoot.ts';
@@ -29,6 +30,7 @@ type Outgoing = {
   attempted_at: Date | null;
   chat: string | null;
   account: string | null;
+  kind: ChannelKind | null;
   live: boolean;
   failure: string | null;
   outreach_id: string | null;
@@ -39,7 +41,7 @@ const outgoing = async (tx: Transaction, id: string) =>
   (
     await tx.query<Outgoing>(
       `select m.id,m.conversation_id,m.external_id::text,m.text,m.direction,m.state,m.attempted_at,m.failure,m.outreach_id,m.template,
-         c.external_id::text chat,i.external_id account,
+         c.external_id::text chat,i.external_id account,h.kind,
          coalesce(h.archived_at is null and i.status='active',false) live
        from messages m join conversations c on (c.workspace_id,c.id)=(m.workspace_id,m.conversation_id)
        left join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
@@ -48,6 +50,18 @@ const outgoing = async (tx: Transaction, id: string) =>
       [id],
     )
   ).rows[0];
+
+type OutgoingFile = { id: string; name: string; media_type: string; byte_count: number; voice: boolean };
+const filesOf = async (tx: Transaction, id: string) =>
+  (
+    await tx.query<OutgoingFile>(
+      'select id,name,media_type,byte_count,voice from attachments where message_id=$1 order by created_at,id',
+      [id],
+    )
+  ).rows;
+/** Replies written before each file had its own message can hold more than the channel would deliver. */
+const cutShort = ({ kind, text }: Outgoing, files: OutgoingFile[]) =>
+  messagesOf(kind, text, files).length > 1;
 
 export const mark = (
   workspace: string,
@@ -131,22 +145,14 @@ async function deliver(job: Job, allowed: Allowed): Promise<'waits' | void> {
       await enqueue(tx, workspace, 'message.send', id, 2);
       return 'waits' as const;
     }
-    const files = await tx.query<{
-      id: string;
-      name: string;
-      media_type: string;
-      byte_count: number;
-      voice: boolean;
-    }>(
-      'select id,name,media_type,byte_count,voice from attachments where message_id=$1 order by created_at,id',
-      [id],
-    );
-    return { message, route: await link(tx, workspace, message), files: files.rows };
+    return { message, route: await link(tx, workspace, message), files: await filesOf(tx, id) };
   });
   if (work === 'waits') return work;
   if (!work) return;
   if (!work.route) return void (await mark(workspace, id, 'failed', 'channelOff'));
   const { message, route, files } = work;
+  if (!message.attempted_at && cutShort(message, files))
+    return void (await mark(workspace, id, 'failed', 'writeAgain'));
   if (message.outreach_id && !message.attempted_at && !(await allowed(workspace, id))) return;
   const server = new Chatwoot(chatwootServer());
   let tried = message.attempted_at;
@@ -188,7 +194,7 @@ async function deliver(job: Job, allowed: Allowed): Promise<'waits' | void> {
           [401, 403, 404].includes(error.status) ? 'channelOff' : 'refused',
         ));
     } else if (attempts >= tries)
-      return void (await mark(workspace, id, tried ? 'unsure' : 'failed', 'refused'));
+      return void (await mark(workspace, id, tried ? 'unsure' : 'failed', 'neverLeft'));
     throw error;
   }
 }
@@ -287,6 +293,7 @@ export async function resolveDelivery(
   else {
     await requireOpenChannel(tx, message.conversation_id, !!message.template);
     await requireTemplate(tx, message);
+    if (cutShort(message, await filesOf(tx, id))) throw new ClientError(409, 'writeAgain');
     const refusedByProvider = message.external_id !== null;
     await tx.query('update messages set state=$2,failure=null where id=$1', [
       id,

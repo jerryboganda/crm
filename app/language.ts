@@ -657,6 +657,9 @@ export const en = {
   refusedPlain: 'The channel refused this message.',
   refusedCode: 'The channel refused this message (code {code}).',
   codeTag: 'Code {code}',
+  neverLeft: 'This message never left, because of a fault on our side. Send it again.',
+  writeAgain:
+    'This channel would deliver only a part of this message. Write it again, and each file goes as its own message.',
   refusedAccess:
     'The channel no longer accepts its sign-in details. Ask the owner to connect it again in Channels.',
   refusedAccount:
@@ -672,7 +675,7 @@ export const en = {
     'The customer blocked this account or asked it to stop. Wait for them to write, or use another channel.',
   refusedTestList: 'This is a test number. It can write only to the numbers on its own test list.',
   refusedSelf: 'The customer’s number is the number you are sending from.',
-  refusedFile: 'The channel does not accept this type of file. Send it as JPEG, PDF or MP3.',
+  refusedFile: 'The channel does not accept this type of file. Send it as JPEG, PDF or M4A.',
   refusedContent:
     'The channel could not read this message. Write it again without unusual characters or files.',
   refusedBusy: 'The channel asked us to slow down. Wait a minute, then send again.',
@@ -684,6 +687,7 @@ export const en = {
   refusedLater: 'The channel has a fault at the moment. Wait a few minutes, then send again.',
   refusedTemplate:
     'WhatsApp did not accept the template. Ask the owner to check it in WhatsApp Manager, or choose another one.',
+  notAttached: 'Not attached: {names}',
   fileNotCarried:
     'This channel does not take this type of file. Send pictures as JPEG or PNG, sound as M4A, video as MP4 and documents as PDF.',
   pictureTooLarge:
@@ -3074,16 +3078,16 @@ export const ar: typeof en = {
   backupNever: 'لم تكتمل أي نسخة احتياطية بعد. راجع خدمة النسخ الاحتياطي على الخادم.',
   delaysTitle: 'تأخر الرسائل',
   delaysHelp:
-    'داخل الخدمة، يبدأ الحساب عندما يستلم الخادم رسالة العميل وينتهي عندما تظهر على شاشة مفتوحة. الهدف ثانيتان لكل 95 رسالة من 100.',
+    'داخل الخدمة، يبدأ الحساب عندما يستلم الخادم رسالة العميل وينتهي عندما تظهر على شاشة مفتوحة. الهدف أن تظهر 95 من كل 100 رسالة خلال ثانيتين.',
   delaysOutsideHelp:
     'خارج الخدمة هو الوقت من خادم الرسائل إلى هنا. لا يمكن قياس أي تأخر قبل ذلك، مثل التأخر لدى واتساب.',
   delaysDay: 'آخر 24 ساعة',
   delaysWeek: 'آخر 7 أيام',
-  delaysPart: 'جزء الطريق',
+  delaysPart: 'المرحلة',
   delaysInside: 'داخل الخدمة',
   delaysOutside: 'خارج الخدمة',
-  delaysHalf: 'النصف خلال (p50)',
-  delaysMost: '95 من 100 خلال (p95)',
+  delaysHalf: 'نصف الرسائل خلال (p50)',
+  delaysMost: '95 من كل 100 خلال (p95)',
   delaysMessages: 'الرسائل',
   delaysMet: 'ظهر {share} خلال ثانيتين، فتحقق الهدف.',
   delaysMissed: 'ظهر {share} خلال ثانيتين، فلم يتحقق الهدف.',
@@ -3179,6 +3183,8 @@ export const ar: typeof en = {
   refusedPlain: 'رفضت القناة هذه الرسالة.',
   refusedCode: 'رفضت القناة هذه الرسالة (الرمز {code}).',
   codeTag: 'الرمز {code}',
+  neverLeft: 'لم تخرج هذه الرسالة بسبب عطل لدينا. أرسلها مجددًا.',
+  writeAgain: 'لن توصل هذه القناة إلا جزءًا من الرسالة. اكتبها من جديد ليصل كل ملف في رسالة مستقلة.',
   refusedAccess: 'لم تعد القناة تقبل بيانات الدخول. اطلب من المالك ربطها من جديد من القنوات.',
   refusedAccount: 'أوقف واتساب حساب النشاط أو قيّده. اطلب من المالك مراجعته في مدير واتساب.',
   refusedCountry: 'لا يسمح واتساب لحساب النشاط بمراسلة العملاء في هذا البلد.',
@@ -3189,7 +3195,7 @@ export const ar: typeof en = {
   refusedBlocked: 'حظر العميل هذا الحساب أو طلب التوقف. انتظر حتى يكتب، أو استخدم قناة أخرى.',
   refusedTestList: 'هذا رقم تجريبي، ولا يراسل إلا الأرقام المسجلة في قائمة الاختبار.',
   refusedSelf: 'رقم العميل هو نفسه الرقم الذي ترسل منه.',
-  refusedFile: 'لا تقبل القناة هذا النوع من الملفات. أرسله بصيغة JPEG أو PDF أو MP3.',
+  refusedFile: 'لا تقبل القناة هذا النوع من الملفات. أرسله بصيغة JPEG أو PDF أو M4A.',
   refusedContent: 'تعذر على القناة قراءة هذه الرسالة. اكتبها من جديد دون رموز أو ملفات غير معتادة.',
   refusedBusy: 'طلبت القناة إبطاء الإرسال. انتظر دقيقة ثم أرسل مجددًا.',
   refusedQuality:
@@ -3198,6 +3204,7 @@ export const ar: typeof en = {
   refusedStopped: 'أوقف العميل الرسائل التسويقية من هذا النشاط.',
   refusedLater: 'في القناة عطل الآن. انتظر بضع دقائق ثم أرسل مجددًا.',
   refusedTemplate: 'لم يقبل واتساب هذا القالب. اطلب من المالك مراجعته في مدير واتساب، أو اختر قالبًا آخر.',
+  notAttached: 'لم تُرفق: {names}',
   fileNotCarried:
     'لا تقبل هذه القناة هذا النوع من الملفات. أرسل الصور بصيغة JPEG أو PNG، والصوت M4A، والفيديو MP4، والمستندات PDF.',
   pictureTooLarge:

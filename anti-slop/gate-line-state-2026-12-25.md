@@ -63,3 +63,10 @@ Found by this gate and fixed:
 - The send button wrapped its words when the time left stood beside it.
 - When the line appeared, the last message slid under the reply box. The thread now stays at its end.
 - A delay of 75 seconds was shown as one minute.
+
+A second review looked at the other two pairs as well, English in the dark theme and Arabic in the light one, at 360 and 1280px. It found and fixed:
+
+- The reason under a message that did not go out appeared below the edge of the thread. The thread now stays at its end when a message grows.
+- With several files added, the notice did not say which one was refused. The reply box now names it.
+- A computer with a wrong clock showed the wrong time left and could block the reply box. The time now follows the server.
+- Two Arabic headings of the delay table read like a word-for-word translation.

@@ -22,14 +22,14 @@ const refusals: [Label, Codes][] = [
   ['refusedFile', [[131051, 131053]]],
   ['refusedContent', [100, 400, 131008, 131009, 135000]],
   ['refusedLater', [1, 2, 131000, 131016, 131057, 133004, 2494100]],
-  ['refusedTemplate', [[132000, 132069], 131063]],
+  ['refusedTemplate', [[132000, 132069], 131055, 131063, [134100, 134102]]],
 ];
 const ours: Record<string, Label> = {
   channelOff: 'channelOff',
   windowClosed: 'windowClosed',
-  fileNotCarried: 'fileNotCarried',
-  pictureTooLarge: 'pictureTooLarge',
   heldBack: 'heldBack',
+  neverLeft: 'neverLeft',
+  writeAgain: 'writeAgain',
 };
 
 /** Why a message did not go out: a text to show, and the provider's code when that is all there is to report. */

@@ -38,12 +38,17 @@ export function GET(request: Request) {
           } catch {}
         };
         request.signal.addEventListener('abort', () => close());
-        unfollow = await follow(
-          actor,
-          workspace,
-          (update: LiveUpdate) => write(`data: ${JSON.stringify(update)}\n\n`),
-          () => close(),
-        );
+        try {
+          unfollow = await follow(
+            actor,
+            workspace,
+            (update: LiveUpdate) => write(`data: ${JSON.stringify(update)}\n\n`),
+            () => close(),
+          );
+        } catch {
+          // The line to the database is down. A stream that ends before `ready` makes the screen say so.
+          return close();
+        }
         if (!open) return unfollow();
         write('event: ready\ndata: {}\n\n');
         timers.push(

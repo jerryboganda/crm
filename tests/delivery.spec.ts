@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { type LiveShop, liveShops } from './live-shop';
 import { operator, takesTurns } from './people';
+import { reasonFor } from '../app/ui/reasons';
 import { listAttachments, uploadAttachment } from '../src/attachments';
 import { catchUp } from '../src/catch-up';
 import { database } from '../src/db';
 import { failureOf } from '../src/inbound';
 import { readCounts } from '../src/inbox';
-import { follow, type LiveUpdate, recordSeen } from '../src/live';
+import { follow, type LiveUpdate, recordSeen, seenReport } from '../src/live';
+import { objectStore } from '../src/object-store';
 import { readConsole } from '../src/operators';
 import { actWorkspace, readWorkspace } from '../src/workspace';
 
@@ -212,6 +214,59 @@ test('PH-C3 · a file the channel would refuse is stopped before it is queued', 
   ).rejects.toMatchObject({ code: 'unsupportedFile' });
 });
 
+test('PH-C3 · an older reply that the channel would cut short is not sent again as it is', async () => {
+  const at = await greeted('Older reply shop');
+  const files = await uploads(at, [
+    { name: 'one.png', bytes: png },
+    { name: 'two.png', bytes: png },
+  ]);
+  const { id } = await reply(at, 'Both sides', { files });
+  await work(3);
+  const sent = server.messages.length;
+  // Before each file had its own message, one reply held them all.
+  await query(at.workspace, 'update attachments set message_id=$1 where id=any($2::uuid[])', [id, files]);
+  await query(at.workspace, "update messages set state='failed',failure='refused' where id=$1", [id]);
+  await expect(
+    actWorkspace(at.owner, at.workspace, { action: 'delivery', message: id, step: 'resend' }),
+  ).rejects.toMatchObject({ status: 409, code: 'writeAgain' });
+  // One that was still waiting when the app was upgraded.
+  await query(
+    at.workspace,
+    "update messages set state='queued',failure=null,external_id=null,attempted_at=null where id=$1",
+    [id],
+  );
+  await query(
+    at.workspace,
+    "insert into jobs (workspace_id,kind,subject) values ($1::uuid,'message.send',$2) on conflict do nothing",
+    [at.workspace, id],
+  );
+  await work(2);
+  expect(await state(at, id)).toEqual({ state: 'failed', failure: 'writeAgain' });
+  expect(server.messages).toHaveLength(sent);
+});
+
+test('PH-C3 · a reply that never left says so, and does not blame the channel', async () => {
+  const at = await greeted('Lost file shop');
+  const [file] = await uploads(at, [{ name: 'one.png', bytes: png }]);
+  const { id } = await reply(at, 'The front', { files: [file] });
+  await objectStore().remove(`${at.workspace}/${file}`);
+  for (let turn = 0; turn < 6; turn++) {
+    await now(at.workspace);
+    await work(1);
+  }
+  expect(await state(at, id)).toEqual({ state: 'failed', failure: 'neverLeft' });
+  expect(reachedIn(at)).toEqual([]);
+});
+
+test('PH-C3 · every reason the app or a provider can give has words of its own', () => {
+  const own = ['channelOff', 'windowClosed', 'heldBack', 'neverLeft', 'writeAgain'];
+  for (const code of own) expect(reasonFor(code)).toEqual({ label: code });
+  for (const code of ['134100', '134101', '134102', '132001'])
+    expect(reasonFor(`refused:${code}`)).toEqual({ label: 'refusedTemplate', code });
+  expect(reasonFor('refused:999999')).toEqual({ label: 'refusedCode', code: '999999' });
+  expect(reasonFor('refused')).toEqual({ label: 'refusedPlain' });
+});
+
 test('PH-C3 · a refusal is known by its code, and the provider’s own words are never kept', () => {
   const reasons = {
     '131047: Re-engagement message': 'windowClosed',
@@ -406,6 +461,45 @@ test('PH-H3 · fifty open screens hear about one message with a single check of 
     restore();
     stops.forEach((stop) => stop());
   }
+});
+
+test('PH-H3 · a screen that cannot be written to leaves, and the others keep hearing', async () => {
+  const at = await greeted('Broken screen shop');
+  const heard: LiveUpdate[] = [];
+  const ended: unknown[] = [];
+  const stops = [
+    await follow(
+      at.owner.id,
+      at.workspace,
+      () => {
+        throw new Error('The stream is gone');
+      },
+      (reason) => ended.push(reason),
+      10,
+    ),
+    await follow(
+      at.owner.id,
+      at.workspace,
+      (update) => heard.push(update),
+      () => {},
+      10,
+    ),
+  ];
+  try {
+    await at.deliver((await at.says('First')).event);
+    await expect.poll(() => heard.length).toBe(1);
+    expect(ended).toHaveLength(1);
+    await at.deliver((await at.says('Second')).event);
+    await expect.poll(() => heard.length).toBe(2);
+  } finally {
+    stops.forEach((stop) => stop());
+  }
+});
+
+test('PH-H3 · a computer that slept while it had something to report still reports it', () => {
+  const id = crypto.randomUUID();
+  expect(seenReport.safeParse({ messages: [{ id, ago: 8 * 3600, watched: 60 }] }).success).toBe(true);
+  expect(seenReport.safeParse({ messages: [{ id, ago: -1, watched: 60 }] }).success).toBe(false);
 });
 
 function countTransactions(connection: Awaited<ReturnType<typeof database>>, note: () => void) {

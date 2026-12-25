@@ -166,7 +166,8 @@ export async function countQueues(tx: Transaction, member: Membership, actor: st
 export function readCounts(actor: string, workspace: string) {
   uuid.parse(workspace);
   return scoped(actor, workspace, async (tx) => {
-    const member = await membership(tx, workspace, actor);
+    // Every open screen asks with each message, so nothing is locked for it.
+    const member = await membership(tx, workspace, actor, false);
     if (!readsInbox(member.role)) throw new ClientError(403, 'denied');
     return countQueues(tx, member, actor);
   });

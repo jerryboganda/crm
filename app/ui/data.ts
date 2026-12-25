@@ -12,8 +12,15 @@ export class Refused extends Error {
   }
 }
 
+let ahead = 0;
+/** The time at the server. A computer's own clock can be hours off, and the time left to reply must not be. */
+export const serverNow = () => Date.now() - ahead;
+
 export async function load<T>(path: string, workspace: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, { headers: { 'x-workspace': workspace }, cache: 'no-store', signal });
+  const apart = Date.now() - Date.parse(response.headers.get('date') ?? '');
+  // The header has whole seconds and the answer takes a moment, so a small difference means nothing.
+  ahead = Math.abs(apart) > 10_000 ? apart : 0;
   if (!response.ok) throw new Refused(response.status, (await response.json().catch(() => undefined))?.error);
   return response.json();
 }

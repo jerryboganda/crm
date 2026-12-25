@@ -138,7 +138,7 @@ Triggers announce the names of changed records with `NOTIFY`. Each open screen h
 
 One change reaches many people, so the server checks all of a business's open screens in one query and holds one database connection for the whole stream. A screen that hears of a message first loads only the counts, the list and the open chat. It loads everything else a few seconds later, at most once in ten seconds, and each screen waits a different short time so they do not all ask together.
 
-The server sends a beat every 20 seconds. A screen that hears nothing for 50 seconds, or loses the stream, says that it is reconnecting and tries again with growing pauses of up to 30 seconds. Once connected again, it loads what it missed. Each message is one row with its own ID, so it can show only once.
+The server sends a beat every 20 seconds. A screen that hears nothing for 50 seconds, or loses the stream, says that it is reconnecting and tries again with growing pauses of up to 30 seconds. Once connected again, it loads what it missed. Each message is one row with its own ID, so it can show only once. If the server itself loses its line to the database, it ends every stream and takes no new one until it can hear again, so no screen says that all is well while nothing reaches it.
 
 ### Message delay
 

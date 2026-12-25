@@ -44,6 +44,7 @@ const nothing: Stored = {
   attempt: null,
 };
 
+const isolated = (name: string) => `\u2068${name}\u2069`;
 const longest = 4000;
 const mostFiles = 10;
 const without = <T extends Attached>(items: T[], id: string) => items.filter((item) => item.id !== id);
@@ -174,6 +175,7 @@ export function Composer({
   const upload = useUpload(id);
   const address = useFileAddress();
   const [adding, setAdding] = useState('');
+  const [refused, setRefused] = useState<string[]>([]);
   const [over, setOver] = useState(false);
   const suggesting = useSuggestion(id);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -190,18 +192,20 @@ export function Composer({
     if (!chosen.length) return;
     if (draft.files.length + chosen.length > mostFiles) return notify('tooManyFiles');
     draft.setNote(false);
+    setRefused([]);
     void run(async () => {
-      let refused: unknown;
+      let problem: unknown;
       for (const { file, name, voice } of chosen) {
         setAdding(name);
         try {
           draft.addFile(await upload(file, name, { voice, reply: true }));
         } catch (error) {
           // One file the channel does not carry must not keep the others back.
-          refused ??= error;
+          problem ??= error;
+          setRefused((names) => [...names, name]);
         }
       }
-      if (refused) throw refused;
+      if (problem) throw problem;
     }).finally(() => setAdding(''));
   }
   const named = (files: FileList) => [...files].map((file) => ({ file, name: file.name }));
@@ -278,6 +282,7 @@ export function Composer({
                   }),
             });
             draft.finish(sent.id);
+            setRefused([]);
           })
         }
       >
@@ -338,7 +343,14 @@ export function Composer({
             ))}
         </AnimatePresence>
         <p className="small muted" role="status">
-          {over ? t.dropFile : adding && fill(t.attaching, { name: `\u2068${adding}\u2069` })}
+          {over
+            ? t.dropFile
+            : adding
+              ? fill(t.attaching, { name: isolated(adding) })
+              : refused.length > 0 &&
+                fill(t.notAttached, {
+                  names: new Intl.ListFormat(locale).format(refused.map(isolated)),
+                })}
         </p>
         {draft.stale && (
           <div className="row">

@@ -143,7 +143,7 @@ function useReadNotices(conversation: string) {
 
 function Timeline({ record }: { record: ConversationRecord }) {
   const t = useText();
-  const { active, cache, line, run } = useWorkspace();
+  const { active, cache, run } = useWorkspace();
   const { id } = record.conversation;
   const [older, setOlder] = useState<Message[]>([]);
   const [earlier, setEarlier] = useState(record.earlier);
@@ -166,7 +166,6 @@ function Timeline({ record }: { record: ConversationRecord }) {
     if (!joins) setEarlier(true);
   }
   const messages = [...older, ...record.messages];
-  const last = messages.at(-1)?.id;
 
   useLayoutEffect(() => {
     const element = pane.current;
@@ -175,11 +174,17 @@ function Timeline({ record }: { record: ConversationRecord }) {
     element.scrollTop = kept ?? element.scrollHeight;
     atEnd.current = kept === undefined;
   }, [cache, place]);
-  useLayoutEffect(() => {
+  /** Whoever was at the end stays there when a message is added or grows, or when the thread gets less room. */
+  const stay = () => {
     const element = pane.current;
     if (element && atEnd.current) element.scrollTop = element.scrollHeight;
-    // The notice about the line takes room from the thread.
-  }, [last, line]);
+  };
+  useLayoutEffect(stay);
+  useEffect(() => {
+    const room = new ResizeObserver(stay);
+    room.observe(pane.current!);
+    return () => room.disconnect();
+  }, []);
 
   async function showEarlier() {
     setLoading(true);

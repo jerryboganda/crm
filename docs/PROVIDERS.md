@@ -61,7 +61,9 @@ Read on 2026-12-25 in the public source of the pinned build, `v4.21.0`, because 
 | Telegram | Sends the text, then the files | `app/services/telegram/send_attachments_service.rb` and the Telegram channel |
 | SMS through Twilio | Sends the text and all files together | `app/services/twilio/send_on_twilio_service.rb` |
 
-One state cannot describe several files either, so this app sends one message for each file on every channel but email. It never passes text beside sound to WhatsApp.
+One state cannot describe several files either, so this app sends one message for each file on every channel but email. It never passes text beside sound to WhatsApp. A reply that was written before this rule and still holds more than its channel would deliver is not sent. Staff are asked to write it again.
+
+This app hands messages over in the order they were written, and gives each to the message server only after it took the one before. The order on the customer's phone is not promised. The message server holds a message with files back for two seconds and passes one without files on at once, and WhatsApp [does not promise the order](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages) either.
 
 A refusal arrives as `code: title` from a WhatsApp status report, `code - message` from Instagram and Twilio, and `code, description` from Telegram. A refusal at the moment of sending on WhatsApp arrives as Meta's words alone, without the code. The app then looks for a number such as `(#131053)` and for the wording of an ended sign-in or a missing template. Anything else shows as a plain refusal.
 
