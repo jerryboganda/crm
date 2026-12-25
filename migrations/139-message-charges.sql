@@ -81,15 +81,17 @@ create function customer_country(workspace uuid,conversation uuid) returns text
   $$;
 
 -- The provider charges nothing for a chat that an advert started. The business has a day to answer, and its first
--- answer opens a week in which every message is free.
+-- answer opens a week in which every message is free. An older advert and a later answer cannot count, and saying so
+-- keeps a chat of thousands of messages from being read whole for each of them. The spare day covers a clock change.
 create function free_by_advert(workspace uuid,conversation uuid,at timestamptz) returns boolean
   language sql stable set search_path=pg_catalog,public,pg_temp as $$
     select exists (select 1 from public.touches t cross join lateral (
         select least(min(coalesce(m.attempted_at,m.created_at)),at) answered from public.messages m
         where m.workspace_id=t.workspace_id and m.conversation_id=t.conversation_id and m.direction='outgoing' and not m.imported
-          and m.state in ('sending','sent','delivered','read','unsure') and coalesce(m.attempted_at,m.created_at)>=t.occurred_at) r
+          and m.state in ('sending','sent','delivered','read','unsure') and coalesce(m.attempted_at,m.created_at)>=t.occurred_at
+          and m.created_at<=t.occurred_at+interval '24 hours') r
       where t.workspace_id=workspace and t.conversation_id=conversation and t.evidence='platform' and t.medium='ad'
-        and t.occurred_at<=at and r.answered<=t.occurred_at+interval '24 hours' and at<=r.answered+interval '7 days')
+        and t.occurred_at<=at and t.occurred_at>=at-interval '9 days' and r.answered<=t.occurred_at+interval '24 hours' and at<=r.answered+interval '7 days')
   $$;
 
 create function charge_of(workspace uuid,message uuid,delivered timestamptz) returns setof message_charges

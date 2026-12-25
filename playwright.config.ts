@@ -86,7 +86,7 @@ const ignored =
         '**/production.spec.ts',
         '**/auth-verified.spec.ts',
         '**/links.spec.ts',
-        ...(postgres ? ['**/storage.spec.ts', withLive] : ['**/postgres.spec.ts']),
+        ...(postgres ? ['**/storage.spec.ts', '**/upgrade.spec.ts', withLive] : ['**/postgres.spec.ts']),
         ...(postgres && !billing ? paid : []),
       ];
 
