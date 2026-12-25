@@ -811,16 +811,24 @@
   {
     "id": "PH-Q6",
     "title": "Track delivered WhatsApp message charges by company, phone number, destination country, category and exemption; AI usage shown separately; combine short replies; alert managers near cap; pause optional follow-ups.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "message-charges.spec.ts",
+      "message-charges-screens.spec.ts",
+      "message-invoices.spec.ts"
+    ],
+    "note": "No price is written into the program, so each business enters its provider's list. Counting beside a real WhatsApp account waits for one. The away reply is the only automatic reply today, and later ones join through the same function."
   },
   {
     "id": "PH-Q7",
     "title": "Paid follow-ups enabled separately from inbound replies; monthly reconciliation of deliveries with invoices.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "message-charges.spec.ts",
+      "message-invoices.spec.ts",
+      "message-charges-screens.spec.ts"
+    ],
+    "note": "The switch for paid follow-ups starts on, so nothing stops for a business that already sends them. The comparison has been tried with made-up invoices. A real invoice waits for a real account."
   },
   {
     "id": "PH-B01",

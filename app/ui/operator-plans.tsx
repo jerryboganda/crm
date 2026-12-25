@@ -64,6 +64,7 @@ export function OperatorPlans() {
           <Money view={seen} />
           <Offers view={seen} act={act} />
           <Accounts view={seen} />
+          <Delivered view={seen} />
           <Costs view={seen} act={act} />
           <Income view={seen} />
         </>
@@ -442,6 +443,49 @@ function useMonth() {
     new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
       new Date(`${month}-01T00:00:00Z`),
     );
+}
+
+/** Counts only. What each message cost is between a business and its own provider. */
+function Delivered({ view: { messages } }: { view: PlansView }) {
+  const t = useText();
+  const { count } = useFormats(zone);
+  const monthName = useMonth();
+  return (
+    <section className="section">
+      <h2>{t.opsMessages}</h2>
+      <p className="muted">{t.opsMessagesHelp}</p>
+      {!messages.length ? (
+        <p className="muted">{t.opsMessagesNone}</p>
+      ) : (
+        <div className="scroll-x" role="region" aria-label={t.opsMessages} tabIndex={0}>
+          <table className="numbers">
+            <thead>
+              <tr>
+                {[t.opsBusiness, t.costsDelivered, t.costsFollowups, t.opsExempt].map((heading) => (
+                  <th scope="col" key={heading}>
+                    {heading}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {messages.map((row) => (
+                <tr key={`${row.workspace_id} ${row.month}`}>
+                  <th scope="row">
+                    <bdi>{row.name}</bdi>
+                    <span className="hint">{monthName(row.month)}</span>
+                  </th>
+                  <td>{count(row.messages)}</td>
+                  <td>{count(row.followups)}</td>
+                  <td>{count(row.exempt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
 }
 
 function Income({ view: { income, clients } }: { view: PlansView }) {

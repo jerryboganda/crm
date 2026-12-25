@@ -396,6 +396,15 @@ function Results({ row, read }: { row: BroadcastView; read: boolean }) {
           </div>
         ))}
       </dl>
+      {row.held.length > 0 && (
+        <ul className="stack tight small" aria-label={t.broadcastWaiting}>
+          {row.held.map((one) => (
+            <li key={one.reason}>
+              {t.broadcastWaiting}: {count(one.count)} · {reason(one.reason)}
+            </li>
+          ))}
+        </ul>
+      )}
       {missed > 0 && (
         <details>
           <summary>{fill(t.broadcastMissed, { count: count(missed) })}</summary>

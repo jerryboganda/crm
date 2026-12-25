@@ -1,6 +1,7 @@
 import { audit, membership, requireConversation, requireOwnChat, worksInbox } from './access.ts';
 import { messagesOf } from './channel-files.ts';
 import type { ChannelKind } from './channels.ts';
+import { spendingStops } from './charges/tally.ts';
 import { chatwootServer } from './config.ts';
 import { Chatwoot, ChatwootError, type WireMessage } from './chatwoot.ts';
 import { scoped, type Transaction } from './db.ts';
@@ -19,6 +20,10 @@ const tries = 5;
 /** WhatsApp, Instagram and Messenger refuse free text this long after the customer last wrote. */
 export const replyWindowHours = 24;
 export const windowed = ['whatsapp', 'instagram', 'messenger'];
+
+/** How long an automatic reply waits for the next one, so that both can go as one message and cost once. */
+const joinSeconds = 4;
+const longest = 4000;
 
 type Outgoing = {
   id: string;
@@ -171,13 +176,17 @@ async function deliver(job: Job, allowed: Allowed): Promise<'waits' | void> {
         bytes: await objectStore().get(`${workspace}/${file}`, byte_count),
       })),
     );
-    await scoped('', workspace, (tx) =>
-      tx.query("update messages set state='sending',attempted_at=now() where id=$1", [id]),
+    const leaving = await scoped('', workspace, (tx) =>
+      tx.query<{ text: string }>(
+        "update messages set state='sending',attempted_at=now() where id=$1 returning text",
+        [id],
+      ),
     );
     tried = new Date();
     const { account, token, chat } = route;
     const sent = await server.sendMessage(account, token, chat, id, {
-      content: message.text,
+      // Another automatic reply may have joined this one since it was read.
+      content: leaving.rows[0].text,
       files: bodies,
       template: message.template,
     });
@@ -197,6 +206,36 @@ async function deliver(job: Job, allowed: Allowed): Promise<'waits' | void> {
       return void (await mark(workspace, id, tried ? 'unsure' : 'failed', 'neverLeft'));
     throw error;
   }
+}
+
+/**
+ * Sends the customer a reply that no person wrote. One that follows another within a few seconds joins it while it is
+ * still waiting, unless anything was written in between.
+ */
+export async function queueReply(
+  tx: Transaction,
+  workspace: string,
+  conversation: string,
+  text: string,
+  { byAi = false }: { byAi?: boolean } = {},
+) {
+  const { rows } = await tx.query<{ id: string }>(
+    `update messages m set text=m.text||E'\n\n'||$2::text
+     where m.id=(select id from messages where conversation_id=$1 order by arrival desc limit 1)
+       and m.direction='outgoing' and m.automated and m.by_ai=$3 and m.actor is null and m.outreach_id is null
+       and m.state='queued' and m.attempted_at is null and m.created_at>now()-make_interval(secs=>$4)
+       and length(m.text)+length($2::text)+2<=$5 returning m.id`,
+    [conversation, text, byAi, joinSeconds, longest],
+  );
+  if (rows[0]) return rows[0].id;
+  const id = crypto.randomUUID();
+  await tx.query(
+    `insert into messages (workspace_id,id,conversation_id,direction,text,automated,by_ai,state)
+     values ($1,$2,$3,'outgoing',$4,true,$5,'queued')`,
+    [workspace, id, conversation, text, byAi],
+  );
+  await enqueue(tx, workspace, 'message.send', id, joinSeconds);
+  return id;
 }
 
 /** Looks again for a message whose delivery is in doubt, and never sends. */
@@ -270,6 +309,30 @@ async function requireTemplate(tx: Transaction, { outreach_id, template }: Outgo
   if (!suits(rows[0].workflow, now)) throw new ClientError(409, 'why_wrongTemplate');
 }
 
+/** A follow-up that is sent again is paid for again, so the switch and the limit hold for it too. */
+async function requireMoney(tx: Transaction, workspace: string, message: Outgoing) {
+  if (!message.outreach_id) return;
+  const { rows } = await tx.query<{ channel: string }>(
+    `select h.id channel from conversations c join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
+     where c.id=$1 and h.kind='whatsapp'`,
+    [message.conversation_id],
+  );
+  const reason =
+    rows[0] &&
+    (await spendingStops(
+      tx,
+      {
+        workspace,
+        conversation: message.conversation_id,
+        channel: rows[0].channel,
+        category: message.template?.category ?? null,
+        outreach: message.outreach_id,
+      },
+      new Date(),
+    ));
+  if (reason) throw new ClientError(409, `why_${reason}`);
+}
+
 export type DeliveryStep = 'check' | 'arrived' | 'resend';
 
 /** A person settles a reply that failed or whose fate is unknown. Only `resend` can reach the customer again. */
@@ -295,6 +358,7 @@ export async function resolveDelivery(
     await requireOpenChannel(tx, message.conversation_id, !!message.template);
     await requireTemplate(tx, message);
     if (cutShort(message, await filesOf(tx, id))) throw new ClientError(409, 'writeAgain');
+    await requireMoney(tx, workspace, message);
     const refusedByProvider = message.external_id !== null;
     await tx.query('update messages set state=$2,failure=null where id=$1', [
       id,

@@ -313,7 +313,7 @@ test('PH-C11 · a note is saved once, whatever arrives or gets lost while it is 
   await expect(toast).toHaveText(new RegExp(en.saved));
   expect(await notes()).toEqual(['Ask Sara about the lock.', 'She prefers the red one.']);
 
-  // The answer is lost after the note was saved, so the person presses again.
+  // The answer is lost after the note was saved. The thread shows it, so the box does not ask for it again.
   await saves(async (route) => {
     await route.fetch();
     await route.abort();
@@ -322,8 +322,6 @@ test('PH-C11 · a note is saved once, whatever arrives or gets lost while it is 
   await button(composer(page), en.saveNote).click();
   await expect(toast).toContainText(en.noAnswer);
   await expect(page.locator('.message.note').last()).toContainText('Call after five.');
-  await expect(note(page)).toHaveValue('Call after five.');
-  await button(composer(page), en.saveNote).click();
   await expect(note(page)).toHaveValue('');
   expect((await notes()).slice(2)).toEqual(['Call after five.']);
   // The same words on purpose are a second note.

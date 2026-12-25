@@ -119,6 +119,17 @@ export function liveShops(test: typeof Test) {
     )[0];
   const sentTimes = (text: string) => server.messages.filter(({ content }) => content === text).length;
 
+  /** WhatsApp reports that everything this business sent has reached a phone, or was even read. */
+  const arrive = async (at: Shop, status = 'delivered') => {
+    for (const message of server.messages) {
+      if (message.account_id !== at.account || message.message_type !== 'outgoing') continue;
+      if (message.status === 'failed') continue;
+      message.status = status;
+      const chat = server.conversations.find(({ id }) => id === message.conversation_id)!;
+      await at.deliver(server.event('message_updated', chat, message));
+    }
+  };
+
   /** Somebody who joined, with the rights that an accepted invitation gives. */
   async function colleague(at: Shop, name: string, role = 'agent') {
     const user = await person(name);
@@ -141,6 +152,7 @@ export function liveShops(test: typeof Test) {
     reply,
     state,
     sentTimes,
+    arrive,
     colleague,
   };
 }

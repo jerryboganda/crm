@@ -172,7 +172,7 @@ export type AiService = {
   /** Null until it has been used. */
   last_failure: { code: string; at: string } | null;
 };
-type Spending = {
+export type AiSpending = {
   operation: string;
   calls: number;
   failed: number;
@@ -180,6 +180,26 @@ type Spending = {
   seconds: number;
   cost: number | null;
 };
+
+/** What the AI services did in one month of the business's own calendar, and what that cost at the prices its owner entered. */
+export const aiSpending = async (tx: Transaction, workspace: string, month: string | null = null) =>
+  (
+    await tx.query<AiSpending>(
+      `select u.operation,count(*)::int calls,count(*) filter (where u.state='failed')::int failed,
+         sum(u.input_tokens+u.output_tokens)::float8 tokens,sum(u.audio_seconds)::float8 seconds,
+         case when bool_and((u.input_tokens=0 or s.input_price is not null) and (u.output_tokens=0 or s.output_price is not null)
+             and (u.audio_seconds=0 or s.minute_price is not null)) then
+           sum(u.input_tokens*coalesce(s.input_price,0)/1e6+u.output_tokens*coalesce(s.output_price,0)/1e6
+             +u.audio_seconds*coalesce(s.minute_price,0)/60)::float8 end cost
+       from ai_usage u join ai_services s on (s.workspace_id,s.id)=(u.workspace_id,u.service_id)
+         join workspaces w on w.id=u.workspace_id
+         cross join lateral (select coalesce($2::date,date_trunc('month',now() at time zone w.time_zone)::date) first) f
+       where u.workspace_id=$1 and u.finished_at is not null and u.started_at>=f.first::timestamp at time zone w.time_zone
+         and u.started_at<(f.first+interval '1 month') at time zone w.time_zone
+       group by u.operation order by u.operation`,
+      [workspace, month],
+    )
+  ).rows;
 
 async function read(tx: Transaction, workspace: string) {
   const settings = await settingsOf(tx);
@@ -191,22 +211,7 @@ async function read(tx: Transaction, workspace: string) {
        from ai_services s where removed_at is null order by purpose`,
     )
   ).rows;
-  const spending = (
-    await tx.query<Spending>(
-      `select u.operation,count(*)::int calls,count(*) filter (where u.state='failed')::int failed,
-         sum(u.input_tokens+u.output_tokens)::float8 tokens,sum(u.audio_seconds)::float8 seconds,
-         case when bool_and((u.input_tokens=0 or s.input_price is not null) and (u.output_tokens=0 or s.output_price is not null)
-             and (u.audio_seconds=0 or s.minute_price is not null)) then
-           sum(u.input_tokens*coalesce(s.input_price,0)/1e6+u.output_tokens*coalesce(s.output_price,0)/1e6
-             +u.audio_seconds*coalesce(s.minute_price,0)/60)::float8 end cost
-       from ai_usage u join ai_services s on (s.workspace_id,s.id)=(u.workspace_id,u.service_id)
-         join workspaces w on w.id=u.workspace_id
-       where u.workspace_id=$1 and u.finished_at is not null
-         and u.started_at>=date_trunc('month',now() at time zone w.time_zone) at time zone w.time_zone
-       group by u.operation order by u.operation`,
-      [workspace],
-    )
-  ).rows;
+  const spending = await aiSpending(tx, workspace);
   return {
     settings: {
       drafts: settings?.drafts ?? false,

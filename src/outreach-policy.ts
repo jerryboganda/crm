@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { quietUntil } from './calendar.mjs';
 import type { ChannelKind } from './channels.ts';
+import { spendingStops } from './charges/tally.ts';
 import type { Transaction } from './db.ts';
 import { canSend, replyWindowHours, windowed } from './outbox.ts';
 import {
@@ -205,10 +206,37 @@ export async function decide(
   tx: Transaction,
   plan: Plan,
   clock: Date,
-  { finance = true, settings }: { finance?: boolean; settings?: Workflow } = {},
+  options: { finance?: boolean; settings?: Workflow } = {},
 ): Promise<Verdict> {
   const facts = await factsOf(tx, plan, clock);
   if (!facts) return stop('closed');
+  const verdict = await judge(tx, plan, clock, facts, options);
+  if (verdict.do !== 'send' || !verdict.live || facts.kind !== 'whatsapp') return verdict;
+  const reason = await spendingStops(
+    tx,
+    {
+      workspace: facts.workspace_id,
+      conversation: plan.conversation_id,
+      channel: facts.channel_id!,
+      category: verdict.template?.category ?? null,
+      outreach: plan.id,
+    },
+    clock,
+  );
+  if (!reason) return verdict;
+  // One switched off belongs to whoever has the chat. A broadcast waits for the switch, and nobody misses a survey.
+  if (reason === 'paidOff' && plan.workflow !== 'broadcast')
+    return plan.workflow === 'survey' ? stop(reason) : { do: 'task', reason };
+  return { do: 'wait', reason, until: minutes(clock, 60) };
+}
+
+async function judge(
+  tx: Transaction,
+  plan: Plan,
+  clock: Date,
+  facts: Facts,
+  { finance = true, settings }: { finance?: boolean; settings?: Workflow },
+): Promise<Verdict> {
   const rules = settings ?? facts.settings;
   const automatic = plan.workflow !== 'manual';
   const survey = plan.workflow === 'survey';

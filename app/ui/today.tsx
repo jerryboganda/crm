@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { InboxRow, Queue } from '../../src/inbox';
 import { BroadcastPrompt } from './broadcasts';
 import { TroublePrompts } from './care';
+import { CostPrompts } from './charges';
 import { Page, Person } from './frame';
 import { InvitedTo } from './invitations';
 import { Availability, ForYou } from './notices';
@@ -36,6 +37,7 @@ export function Today() {
       <BroadcastPrompt />
       <TroublePrompts />
       <PlanPrompt />
+      <CostPrompts />
       <SetupPrompt />
       {finance ? <Sales /> : <Work />}
     </Page>

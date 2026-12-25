@@ -106,6 +106,7 @@ export const taskNotes: Record<Language, Record<string, string>> = {
       'Follow up by hand. WhatsApp needs an approved template 24 hours after the customer last wrote, and none is ready for this message.',
     wrongTemplate:
       'Follow up by hand. The template for this message is not a marketing template in WhatsApp, so it cannot carry a sales message.',
+    paidOff: 'Follow up by hand. Follow-ups that cost money are switched off in this business.',
   },
   ar: {
     byHand: 'تابع مع العميل.',
@@ -115,5 +116,6 @@ export const taskNotes: Record<Language, Record<string, string>> = {
       'تابع مع العميل بنفسك. واتساب يطلب قالبًا معتمدًا بعد 24 ساعة من آخر رسالة من العميل، ولا يوجد قالب جاهز لهذه الرسالة.',
     wrongTemplate:
       'تابع مع العميل بنفسك. قالب هذه الرسالة ليس قالبًا تسويقيًا في واتساب، لذلك لا يصلح لرسالة بيع.',
+    paidOff: 'تابع مع العميل بنفسك. المتابعات المدفوعة متوقفة في هذا النشاط.',
   },
 };

@@ -2,6 +2,7 @@ import { auditAll, opensFor, teamOf } from './access.ts';
 import { closedSince } from './calendar.mjs';
 import { scoped, type Transaction } from './db.ts';
 import { enqueue, type Job } from './jobs.ts';
+import { queueReply } from './outbox.ts';
 import { stopOutreach } from './outreach-stop.ts';
 import type { EscalationPolicy } from './workspace.ts';
 import { planStops } from './platform/usage.ts';
@@ -245,16 +246,10 @@ export async function acknowledge(
     const closed = closedSince(clock.toISOString(), chat.time_zone, hours, holidays);
     if (!closed || (chat.away_replied_at && chat.away_replied_at.getTime() >= Date.parse(closed))) return;
     if (await planStops(tx, workspace, 'messages')) return;
-    const id = crypto.randomUUID();
     await tx.query('update conversations set away_replied_at=$2 where id=$1', [
       conversation,
       clock.toISOString(),
     ]);
-    await tx.query(
-      `insert into messages (workspace_id,id,conversation_id,direction,text,automated,state)
-       values ($1,$2,$3,'outgoing',$4,true,'queued')`,
-      [workspace, id, conversation, chat.away_reply[chat.language ?? chat.locale]],
-    );
-    await enqueue(tx, workspace, 'message.send', id);
+    await queueReply(tx, workspace, conversation, chat.away_reply[chat.language ?? chat.locale]);
   });
 }

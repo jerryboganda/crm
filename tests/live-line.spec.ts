@@ -60,10 +60,11 @@ for (const [locale, theme, t] of looks) {
     await expect(facts).toContainText(left(2, 10));
     await expect(composer).toContainText(left(2, 10));
     await composer.getByRole('checkbox', { name: t.note }).check();
-    await expect(composer).toContainText(/\d/);
+    // A note has no deadline, so only the head of the thread keeps counting.
+    await expect(composer).not.toContainText(/\d/);
     await expect(facts).toContainText(left(2, 9), { timeout: 40_000 });
-    await expect(composer).toContainText(left(2, 9));
     await composer.getByRole('checkbox', { name: t.note }).uncheck();
+    await expect(composer).toContainText(left(2, 9));
 
     // One of the chosen files cannot go to WhatsApp. The others are kept.
     await composer.locator('.attach input').setInputFiles([

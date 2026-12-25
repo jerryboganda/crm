@@ -1164,6 +1164,7 @@ details > .guide-head {
 .stage-line > :first-child:nth-last-child(3) {
   flex-basis: 18rem;
 }
+.line-wraps > fieldset,
 .line-wraps > .line-field:not(:first-child),
 .line-wraps > details[open]:last-child:not(:first-child) {
   flex: 1 0 100%;
@@ -1188,6 +1189,9 @@ details > .guide-head {
   grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   align-items: center;
   gap: var(--s2);
+}
+.line-wraps > fieldset > legend {
+  padding-block-end: var(--s2);
 }
 .workday {
   display: grid;

@@ -49,6 +49,12 @@ export const exported = [
   'broadcasts',
   'outreach',
   'survey_answers',
+  'message_charges',
+  'message_prices',
+  'message_allowances',
+  'message_spending',
+  'message_invoices',
+  'message_invoice_lines',
   'offer_readings',
   'ai_settings',
   'ai_usage',
@@ -92,12 +98,14 @@ export const withheld = [
   'workspace_closures',
   'service_pauses',
   'health_alerts',
+  'message_months',
 ] as const;
 
 const readMe = `This file holds the records of one business.
 
 Each .jsonl file is one kind of record, with one record on each line in JSON. Times are in UTC. Amounts are whole
-numbers in the smallest unit of their currency. Records point at each other by "id".
+numbers in the smallest unit of their currency. One message can cost less than that, so message_prices and
+message_invoice_lines count in millionths of one whole unit. Records point at each other by "id".
 
 Pictures, sound and documents come in separate files. attachments.jsonl lists them, and each one is stored under
 files/<conversation id>/<attachment id>.
