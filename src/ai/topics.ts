@@ -17,6 +17,7 @@ const named = {
   nameEn: word(60),
   nameAr: word(60),
   about: word(300),
+  sells: z.boolean().default(true),
 };
 /** The assistant or team that answers instead, under the name that customers know it by. */
 const helper = { helperEn: word(60), helperAr: word(60) };
@@ -183,13 +184,14 @@ async function saveTopic(
     given.route === 'link' ? given.link : null,
     helped?.helperEn ?? null,
     helped?.helperAr ?? null,
+    given.sells,
   ];
   await tx.query(
     old
-      ? `update agent_topics set name_en=$2,name_ar=$3,about=$4,route=$5,team_id=$6,link=$7,helper_en=$8,helper_ar=$9
+      ? `update agent_topics set name_en=$2,name_ar=$3,about=$4,route=$5,team_id=$6,link=$7,helper_en=$8,helper_ar=$9,sells=$10
          where id=$1`
-      : `insert into agent_topics (workspace_id,id,name_en,name_ar,about,route,team_id,link,helper_en,helper_ar)
-         values ($10,$1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      : `insert into agent_topics (workspace_id,id,name_en,name_ar,about,route,team_id,link,helper_en,helper_ar,sells)
+         values ($11,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
     [id, ...values, ...(old ? [] : [workspace])],
   );
   if (old?.approvedAt) await stopWithoutTopics(tx);

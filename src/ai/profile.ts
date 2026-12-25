@@ -6,10 +6,10 @@ import { ClientError, uuid } from '../http.ts';
 import { limit } from '../limits.ts';
 import { publicOffers } from '../offers.ts';
 import { topicsInUse, wordColumns, wordFields } from './agent.ts';
-import { answersAt } from './answers.ts';
 import { compose, type DraftSource, type Facts } from './drafts.ts';
 import { settingsOf } from './gateway.ts';
 import { type AgentWords, dialects, faultIn, finished, greet, identify, voiceIn } from './greeting.ts';
+import { lookUp } from './lookup.ts';
 
 const line = (most: number) =>
   z
@@ -271,7 +271,7 @@ async function tryOut(
         customer: '',
         staff: [],
         lines: [{ from: 'customer', text: question ?? '' }],
-        answers: question ? await answersAt(tx, new Date().toISOString()) : [],
+        ...(question ? await lookUp(tx, language) : { answers: [] }),
         quotes: [],
         arabic: values.dialect,
         language,

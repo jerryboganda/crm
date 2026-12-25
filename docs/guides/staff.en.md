@@ -27,11 +27,17 @@ A failed message stays in the conversation with its reason. **Send again** warns
 
 If **Reconnecting. New messages may show late.** appears at the top, keep working. What you missed shows by itself when the connection is back.
 
+## Send an approved picture or link
+
+Open **Pictures and links** above the reply box. **Use in reply** adds the picture and its caption, and **Put in reply** adds the link. You only see what your business approved and what still counts.
+
+A suggested reply lists what it is based on, with the version of each source, and how long it took. When it leaves the answer to you, it says why: your sources contradict each other, something has ended, or nothing approved covers the question.
+
 ## Leave a note for a colleague
 
 Choose **Private note**. The box changes colour and its button says **Save private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over** and say what they should know.
 
-A note and a reply are two separate drafts. Switch between them whenever you like. Files, voice notes, saved replies and suggestions belong to the reply.
+A note and a reply are two separate drafts. Switch between them whenever you like. Files, voice notes, saved replies, approved pictures and links, and suggestions belong to the reply.
 
 ## Keep opportunities clear
 

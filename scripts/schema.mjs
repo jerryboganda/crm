@@ -31,7 +31,8 @@ const areas = {
     'message_invoice_lines',
   ],
   'AI and reviews': [
-    'ai_settings ai_services ai_sign_ins ai_usage agent_profiles agent_topics approved_answers ai_drafts transcripts',
+    'ai_settings ai_services ai_sign_ins ai_usage agent_profiles agent_topics approved_answers approved_links',
+    'media_assets media_asset_products ai_drafts transcripts',
     'message_checks reviews review_decisions ai_calibrations ai_labels',
   ],
   'Reports and advertising': ['touches campaigns campaign_keys ad_spend fx_rates exports'],

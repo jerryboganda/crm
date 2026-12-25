@@ -152,6 +152,24 @@ Automatic needs a topic that passed its test and that a manager approved after m
 
 `answersByItself` is asked again when a queued reply is about to leave, also after an attempt that the line refused, and when somebody presses send again. `holdBack` runs in the transaction that changes the mode or a topic, and it fails what is queued with `agentOff`. Messages from people are not touched.
 
+A topic with `sells` off is about something other than buying. Handing such a chat over, or using such a suggestion, holds its automatic messages through `holdOutreach`, and staff can release them.
+
+### Approved facts, links and pictures
+
+`approved_answers`, `approved_links` and `media_assets` keep one row for each version, with its source, language, dates and who approved it. A change writes a new row and ends the old one at the moment the new one starts, which can be in the future. `inForce` in `src/knowledge.ts` is the one rule for what counts at a moment. `product_versions` gets a row from a trigger whenever the name, price, contents or website link of an item changes. A picture belongs to one item, or to several that it compares. Its file is stored once under `library-<file id>` and never overwritten, and a chat gets a copy of its own.
+
+`lookUp` in `src/ai/lookup.ts` reads what counts now inside the transaction of the business that asks, so row security decides what it can find. It runs before every suggestion, the trial in the agent profile and any draft that code makes through `compose`. `choose` picks the picture and the links from the customer's words. The model never picks or writes an address. `faultIn` compares the sources and hands over to a person with one of these reasons:
+
+| Reason | When |
+| --- | --- |
+| `conflict` | Two answers give different figures, or an answer or a caption gives another price than the catalogue |
+| `expired` | What covered the question has ended, and nothing current covers it |
+| `noPicture`, `noLink` | The customer asked for one, and none is approved in that language |
+
+A sold-out item or an account that may not buy is something the catalogue states, so the reply says it and nobody has to take over for it.
+
+`ai_drafts` keeps the versions used, the time the lookup took and the time of the whole reply. `message_checks.compared` keeps the versions that a reply typed by a person was compared with, when checks are on. A reply with an ended picture or link is refused when it is sent, and stopped if it ends while the message waits.
+
 ### Broadcasts
 
 A broadcast is one message to many customers. It goes through the same policy check and the same sender as every follow-up.

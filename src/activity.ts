@@ -99,6 +99,8 @@ const names = [
   ['ai.drafted', 'aiDraft', 'automatic'],
   ['ai.', 'aiChanged', 'automatic'],
   ['answer.', 'answer', 'automatic'],
+  ['link.', 'link', 'automatic'],
+  ['image.', 'image', 'automatic'],
   ['review.', 'review', 'automatic'],
   ['workspace.create', 'created', 'settings'],
   ['workspace.restored', 'restored', 'settings'],

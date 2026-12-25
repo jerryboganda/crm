@@ -156,6 +156,7 @@ function Line({
                   link: topic.link ?? '',
                 })}
         </span>
+        {!topic.sells && <span className="small muted">{t.topicNoSales}</span>}
         {topic.approvedAt && (
           <span className="small">
             {fill(t.topicApproved, { by: topic.approvedBy ?? '', time: date(topic.approvedAt) })}
@@ -210,6 +211,7 @@ function Line({
             topic.link,
             topic.helperEn,
             topic.helperAr,
+            topic.sells,
           ])}
         >
           <summary aria-label={`${t.topicEdit}: ${name}`}>{t.topicEdit}</summary>
@@ -251,6 +253,7 @@ function TopicForm({
             nameEn: said('nameEn'),
             nameAr: said('nameAr'),
             about: said('about'),
+            sells: fields.has('sells'),
             route,
             ...(route !== 'agent' && { helperEn: said('helperEn'), helperAr: said('helperAr') }),
             ...(route === 'team' && { team: said('team') }),
@@ -274,6 +277,20 @@ function TopicForm({
         <textarea name="about" rows={2} dir="auto" required maxLength={300} defaultValue={topic?.about} />
         <span className="hint">{t.topicAboutHelp}</span>
       </label>
+      <div>
+        <label className="toggle">
+          <input
+            type="checkbox"
+            name="sells"
+            defaultChecked={topic?.sells ?? true}
+            aria-describedby={`sells-${topic?.id ?? 'new'}`}
+          />
+          {t.topicSells}
+        </label>
+        <p id={`sells-${topic?.id ?? 'new'}`} className="hint">
+          {t.topicSellsHelp}
+        </p>
+      </div>
       <label>
         {t.topicRoute}
         <select value={route} onChange={(event) => setRoute(event.target.value as AgentTopic['route'])}>

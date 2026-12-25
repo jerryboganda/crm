@@ -22,7 +22,7 @@ Open **Team access** and press **Invite someone**. Give each person the smallest
 | **Admin** | Everything the owner does, except closing the business and handing it over |
 | **Owner** | Everything, including settings, plan and data |
 
-You invite people as an agent, a manager or a finance viewer. To change that later, open **Change** under their name. There you choose their role and their teams, and whether a manager sees **The whole business** or **Only their own teams**. A manager of single teams sees the conversations, people and results of those teams. They cannot change approved answers, stock counts or ad spend.
+You invite people as an agent, a manager or a finance viewer. To change that later, open **Change** under their name. There you choose their role and their teams, and whether a manager sees **The whole business** or **Only their own teams**. A manager of single teams sees the conversations, people and results of those teams. They cannot change approved answers, links, pictures, stock counts or ad spend.
 
 Two rights belong to the person and not to the role: **Verify payments** and **Download files**. Neither changes who answers customers.
 
@@ -91,7 +91,15 @@ When a month is over, open **Compare with the invoice** and press **Enter the in
 
 Open **AI help** and connect your own provider with its key. You pay that provider directly, and your limit here stops its use for the month. A ChatGPT or Claude subscription cannot be used, because those plans do not allow it.
 
-AI suggests replies, writes down voice notes and checks what was sent. A person sends every reply. It only knows your catalogue and your **Approved answers**, so keep those current.
+AI suggests replies, writes down voice notes and checks what was sent. A person sends every reply. It only knows your catalogue and what you approve on these three pages, so keep them current:
+
+- **Approved answers** are facts and rules in your own words. Under **Other words customers use (optional)**, add the words people type, in both languages. If an answer names a price, choose its item under **About one item (optional)**.
+- **Approved links** are the only addresses a suggestion can carry, such as a level test or the page that opens an account. Write what the customer needs for it.
+- **Picture library** holds pictures of one item, or a comparison of several, each with a caption.
+
+Every change makes a new version with your name on it. Set **Use from (optional)** to let it start later. The present version stays in use until then. When your sources contradict each other, have ended or say nothing, the suggestion names that reason and leaves the reply to a person.
+
+Before you connect a provider, read what it says about training its models on what you send. The line stands under its name on **AI help**, with a link to its terms. This app trains no model on customer chats.
 
 ### Give the agent a name and a voice
 
@@ -105,6 +113,8 @@ Open **Agent profile** under **WhatsApp**. Nothing is filled in for you except y
 If you have several WhatsApp numbers, choose one under **Profile for** and press **Give it its own profile**.
 
 Under **Topics**, name what customers ask about and who answers it: the agent, a team in this app, or an assistant that customers reach through a link. When a suggestion belongs to a team, your staff can hand the conversation over from there. Managers of the whole business can read the suggestions of each topic without names, numbers and links. A name that the app does not know can still be in the text.
+
+Take the tick from **This is about buying** when a topic is about something else, such as homework or repairs. Sales reminders are then held in those chats.
 
 **Turn the agent off** and **Suggest replies** work at once, and the inbox carries on as before.
 

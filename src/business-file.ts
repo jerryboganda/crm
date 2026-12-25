@@ -2,6 +2,7 @@ import { inScope } from './access.ts';
 import type { Transaction } from './db.ts';
 import { PermanentFailure } from './jobs.ts';
 import { objectStore } from './object-store.ts';
+import { pictureKey } from './knowledge.ts';
 import { zipWriter } from './zip.ts';
 
 /** Every table of a business is on one of these two lists. A test fails when a new one is on neither. */
@@ -43,6 +44,9 @@ export const exported = [
   'saved_replies',
   'saved_views',
   'approved_answers',
+  'approved_links',
+  'media_assets',
+  'media_asset_products',
   'message_templates',
   'outreach_workflows',
   'outreach_pauses',
@@ -110,7 +114,7 @@ numbers in the smallest unit of their currency. One message can cost less than t
 message_invoice_lines count in millionths of one whole unit. Records point at each other by "id".
 
 Pictures, sound and documents come in separate files. attachments.jsonl lists them, and each one is stored under
-files/<conversation id>/<attachment id>.
+files/<conversation id>/<attachment id>. media_assets.jsonl lists the approved pictures, stored under library/<file id>.
 `;
 const pageSize = 2000;
 const fileLimit = 500_000_000;
@@ -137,12 +141,14 @@ export async function writeRecords(tx: Transaction) {
   return { bytes: zip.finish(), rows };
 }
 
-type StoredFile = { id: string; conversation_id: string; name: string; byte_count: number };
+/** A file of a chat, or a picture of the library when it belongs to none. */
+type StoredFile = { id: string; conversation_id: string | null; name: string; byte_count: number };
 export const filesAfter = async (tx: Transaction, after: string | null) => {
   const { rows } = await tx.query<StoredFile>(
-    `select a.id,a.conversation_id,a.name,a.byte_count::float8 byte_count from attachments a
-     join conversations c on c.id=a.conversation_id where a.ready_at is not null and ${inScope('c')}
-       and ($1::uuid is null or a.id>$1::uuid) order by a.id limit 1001`,
+    `select * from (select a.id,a.conversation_id,a.name,a.byte_count::float8 byte_count from attachments a
+         join conversations c on c.id=a.conversation_id where a.ready_at is not null and ${inScope('c')}
+       union all select file_id,null,min(caption),min(byte_count)::float8 from media_assets group by file_id) stored
+     where $1::uuid is null or id>$1::uuid order by id limit 1001`,
     [after],
   );
   let bytes = 0;
@@ -161,8 +167,11 @@ export async function writeFiles(workspace: string, files: StoredFile[]) {
     const plain = name.replace(/[^\p{L}\p{N}._ -]+/gu, '_').slice(-80);
     try {
       zip.add(
-        `files/${conversation_id}/${id}-${plain}`,
-        await objectStore().get(`${workspace}/${id}`, byte_count),
+        `${conversation_id ? `files/${conversation_id}` : 'library'}/${id}-${plain}`,
+        await objectStore().get(
+          conversation_id ? `${workspace}/${id}` : pictureKey(workspace, id),
+          byte_count,
+        ),
         true,
       );
     } catch {

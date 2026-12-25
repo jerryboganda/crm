@@ -3,13 +3,16 @@ import { ClientError } from '../http.ts';
 import { languageOf } from '../inbound.ts';
 import type { Job } from '../jobs.ts';
 import { namesIn, recentLines } from './drafts.ts';
-import { evidenceAt } from './evidence.ts';
+import { closest } from './answers.ts';
+import { type Evidence, evidenceAt } from './evidence.ts';
 import { ask, settingsOf } from './gateway.ts';
 import { checkClaims, checkFigures, type Finding, merge, type Reply } from './judge.ts';
 import { figuresIn } from './text.ts';
 
 const passing = ['aiTimeout', 'aiUnavailable', 'aiBusy'];
 const tries = 4;
+/** How many of the facts that a reply was compared with are written down beside it. */
+const mostKept = 20;
 
 type Piece = { text: string; heard: boolean };
 
@@ -62,8 +65,11 @@ export async function checkReply({ workspace_id: workspace, subject: id, attempt
     : null;
   const findings: (Finding & { needs_listening: boolean })[] = [];
   let service: string | null = null;
+  let compared: Evidence[] = [];
   if (pieces.length) {
     const { facts, pricesKnown } = await evidenceAt(workspace, conversation, at);
+    const said = pieces.map(({ text }) => text).join('\n');
+    compared = closest(facts, said, ({ title, body }) => `${title}\n${body}`, 12_000).slice(0, mostKept);
     for (const { text, heard } of pieces) {
       const reply: Reply = {
         text,
@@ -128,10 +134,10 @@ export async function checkReply({ workspace_id: workspace, subject: id, attempt
         id,
       ]);
     await tx.query(
-      `insert into message_checks (workspace_id,message_id,conversation_id,staff_id,medium,language,sent_at,state,reason,silent,service_id)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+      `insert into message_checks (workspace_id,message_id,conversation_id,staff_id,medium,language,sent_at,state,reason,silent,service_id,compared)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
        on conflict (workspace_id,message_id) do update set state=excluded.state,reason=excluded.reason,language=excluded.language,
-         silent=message_checks.silent and excluded.silent,service_id=excluded.service_id,checked_at=now()`,
+         silent=message_checks.silent and excluded.silent,service_id=excluded.service_id,compared=excluded.compared,checked_at=now()`,
       [
         workspace,
         id,
@@ -144,6 +150,7 @@ export async function checkReply({ workspace_id: workspace, subject: id, attempt
         reason,
         work.silent,
         service,
+        JSON.stringify(compared.map(({ kind, title, at, source }) => ({ kind, title, at, ...source }))),
       ],
     );
   });

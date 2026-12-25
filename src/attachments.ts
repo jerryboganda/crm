@@ -13,6 +13,8 @@ import { maximumFile, mediaType, variantOf } from './media.ts';
 import { objectStore } from './object-store.ts';
 import { download, TooLarge } from './outbound.ts';
 import { uploadBytes } from './uploads.ts';
+import { pictureKey } from './knowledge.ts';
+import { pictureNow } from './library.ts';
 import { assertRoom } from './platform/usage.ts';
 
 const lifetime = 90;
@@ -125,6 +127,53 @@ export async function uploadAttachment(
     );
     await audit(tx, workspace, actor, 'attachment.uploaded', id);
     return { ...rows[0], sendable: !refused };
+  });
+}
+
+/** Puts a copy of an approved picture with a chat, ready for this person's next reply. */
+export async function attachImage(actor: string, workspace: string, conversation: string, image: string) {
+  uuid.parse(workspace);
+  uuid.parse(conversation);
+  uuid.parse(image);
+  await limit('upload', actor);
+  const id = crypto.randomUUID();
+  const picture = await scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      await access(tx, actor, workspace, conversation);
+      const found = await pictureNow(tx, image);
+      if (!found) throw new ClientError(409, 'imageOver');
+      const refused = refusalOf(await channelOf(tx, conversation), {
+        media_type: found.type,
+        byte_count: found.bytes,
+      });
+      if (refused) throw new ClientError(415, refused);
+      await assertRoom(tx, workspace, 'file');
+      const shown = found.products.map(({ name }) => name).join(' + ');
+      const name = `${shown
+        .replace(/[/\\:\p{C}]+/gu, ' ')
+        .trim()
+        .slice(0, 100)}.${found.type === 'image/png' ? 'png' : 'jpg'}`;
+      await tx.query(
+        `insert into attachments (workspace_id,id,conversation_id,uploaded_by,name,media_type,byte_count,image_id)
+         values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [workspace, id, conversation, actor, name, found.type, found.bytes, image],
+      );
+      return found;
+    },
+    'attachment.upload',
+  );
+  const bytes = await objectStore().get(pictureKey(workspace, picture.file), picture.bytes);
+  await objectStore().put(`${workspace}/${id}`, bytes, picture.type);
+  return scoped(actor, workspace, async (tx) => {
+    await access(tx, actor, workspace, conversation);
+    const { rows } = await tx.query<Attachment>(
+      `update attachments set ready_at=now() where workspace_id=$1 and id=$2 returning ${fields}`,
+      [workspace, id],
+    );
+    await audit(tx, workspace, actor, 'attachment.uploaded', id);
+    return { ...rows[0], sendable: true, caption: picture.caption };
   });
 }
 

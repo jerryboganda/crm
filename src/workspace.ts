@@ -164,6 +164,10 @@ type Product = {
   inclusions: string[];
   /** The business's own website sets this item's name, price and stock. */
   managed: boolean;
+  /** The version now for sale, when it was approved, and by whom when a person here did that. */
+  version: number;
+  version_at: string;
+  approved_by: string | null;
 };
 type Order = {
   ref: string;
@@ -297,8 +301,12 @@ async function snapshotOf(
         : null;
     const products = (
       await directory.query<Product>(
-        `select id,name,sku,amount,currency,stock,needs_dispatch,price_until,inclusions,source_id is not null managed
-         from products where active order by amount,id`,
+        `select p.id,p.name,p.sku,p.amount,p.currency,p.stock,p.needs_dispatch,p.price_until,p.inclusions,
+           p.source_id is not null managed,v.version,v.seen_at version_at,m.name approved_by
+         from products p join lateral (select version,seen_at,approved_by from product_versions
+             where (workspace_id,product_id)=(p.workspace_id,p.id) order by version desc limit 1) v on true
+           left join memberships m on (m.workspace_id,m.user_id)=(p.workspace_id,v.approved_by)
+         where p.active order by p.amount,p.id`,
       )
     ).rows;
     const orderJoin = `from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)

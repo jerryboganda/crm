@@ -129,6 +129,25 @@ Meta charges for each delivered message by its category and the market of the cu
 - the headings of a real invoice or export, for the upload,
 - the week that is free after an advert, on a number that really had one.
 
+## Training on customer chats
+
+This app trains no model. What a connected AI provider may do with what it receives depends on its own terms and on the client's account there. The page **AI help** shows the statement for each provider with a link to its source, from `training` and `terms` in `src/ai/providers.ts`. Read on 25 December 2026. Read them again before a release and correct both places.
+
+| Provider | What its terms say about API use | Shown as | Source |
+| --- | --- | --- | --- |
+| OpenAI | Not used for training unless the account agrees. Abuse logs are kept up to 30 days | Does not train | [Your data](https://developers.openai.com/api/docs/guides/your-data) |
+| Anthropic | The commercial terms rule out training on customer content | Does not train | [Commercial terms](https://www.anthropic.com/legal/commercial-terms) |
+| Google Gemini | Paid use is not used to improve products. Free use is, and people may read it | Only a paid account | [Gemini API terms](https://ai.google.dev/gemini-api/terms) |
+| OpenRouter | Passes requests to other providers. Every request from here carries `data_collection: deny`, which leaves out those that store or train | Routed with that rule | [Provider selection](https://openrouter.ai/docs/guides/routing/provider-selection) |
+| Groq | The services agreement does not permit training on customer data | Does not train | [Services agreement](https://console.groq.com/docs/legal/services-agreement) |
+| Mistral | Depends on the plan, and on a privacy setting in the account | Check the setting | [Opting out](https://help.mistral.ai/en/articles/455207-can-i-opt-out-of-my-input-or-output-data-being-used-for-training) |
+| Microsoft Azure | Not used to train models without permission | Does not train | [Data privacy](https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/openai/data-privacy) |
+| DeepSeek | The platform terms do not settle it | Not confirmed, ask first | [Platform terms](https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html) |
+| xAI | The page could not be opened by a program, so its text is not confirmed | Not confirmed, ask first | [Enterprise FAQ](https://x.ai/legal/enterprise/faq) |
+| NVIDIA and any other address | Whoever runs the service decides | Not confirmed, ask first | None |
+
+`store: false` limits what a provider keeps. It is no promise about training. The settings inside a client's own account can only be checked by somebody who can sign in there.
+
 ## Approvals and missing contracts
 
 | Provider | Exact action and minimum access | Affected acceptance | Interim flow and evidence required |

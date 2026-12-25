@@ -178,7 +178,8 @@ export async function eraseWorkspace({ workspace_id: workspace }: Job) {
     return {
       files: await list<{ key: string }>(
         `select workspace_id||'/'||id key from attachments union all select 'exports/'||workspace_id||'/'||id from exports
-         union all select id||'/logo-'||logo_id from workspaces where logo_id is not null`,
+         union all select id||'/logo-'||logo_id from workspaces where logo_id is not null
+         union all select distinct workspace_id||'/library-'||file_id from media_assets`,
       ),
       accounts: await list<{ id: string }>(
         `select distinct account_id::text id from chatwoot_provisioning where account_id is not null`,

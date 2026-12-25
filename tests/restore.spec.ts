@@ -7,8 +7,10 @@ import { expect, test } from '@playwright/test';
 import { act, shop, type Shop } from './commerce';
 import { asOwner, person } from './people';
 import { agentProfile, profileAction } from '../src/ai/profile';
+import { approvedLinks, linkAction } from '../src/approved-links';
 import { customFieldAction, customFields } from '../src/custom-fields';
 import { database, type Transaction } from '../src/db';
+import { imageLibrary, uploadImage } from '../src/library';
 import { pgTransaction, poolFor, tenantTables } from '../src/postgres';
 import { changeContact, contactChange, readContact } from '../src/records';
 import { deliberate, restoreWorkspace, type RestoreOptions } from '../src/restore';
@@ -306,6 +308,41 @@ test('PH-W6 · an agent profile draft that was thrown away does not come back fr
   await saved.close();
   expect(lines).toContainEqual(expect.objectContaining({ table: 'agent_profiles', action: 'skipped' }));
   expect(await one.query('select 1 from agent_profiles')).toEqual([]);
+});
+
+test('PH-Q4 · approved pictures and links that were lost come back, with the list of files to fetch', async () => {
+  const one = await shop(await person('Library Owner'), 'Library back', 'retail');
+  const { products } = await readWorkspace(one.owner.id, one.id);
+  await uploadImage(
+    new Request('http://ignored.test/', {
+      method: 'POST',
+      headers: {
+        'x-details': encodeURIComponent(JSON.stringify({ caption: 'A tote', products: [products![0].id] })),
+      },
+      body: new Uint8Array(Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.alloc(60, 1)])),
+    }),
+    one.owner.id,
+    one.id,
+  );
+  await approvedLinks(
+    one.owner.id,
+    one.id,
+    linkAction.parse({
+      ...{ action: 'save', purpose: 'account', title: 'Join', url: 'https://totes.example/join' },
+      ...{ needs: null, product: null },
+    }),
+  );
+  const [{ file_id: file }] = await one.query<{ file_id: string }>('select file_id from media_assets');
+  const saved = await backup();
+  for (const table of ['media_asset_products', 'media_assets', 'approved_links'])
+    await damage(`delete from ${table} where workspace_id=$1`, [one.id]);
+  const { files } = await restore(saved, { workspace: one.id });
+  await saved.close();
+  expect(files).toContain(`library-${file}`);
+  expect(await imageLibrary(one.owner.id, one.id)).toMatchObject({
+    images: [{ caption: 'A tote', version: 1, products: [{ name: products![0].name }] }],
+  });
+  expect(await approvedLinks(one.owner.id, one.id)).toMatchObject({ links: [{ title: 'Join' }] });
 });
 
 test('S2.09 · every table is either restored, or named with the reason that it is not', () => {

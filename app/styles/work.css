@@ -354,6 +354,48 @@ a.line:hover {
   border-radius: var(--r-control);
   object-fit: cover;
 }
+.library-picture {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3) var(--s4);
+  margin: 0;
+}
+.library-picture > img {
+  width: auto;
+  max-width: min(280px, 100%);
+  height: auto;
+  max-height: 140px;
+  border-radius: var(--r-control);
+  object-fit: contain;
+}
+.library-picture > figcaption {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.library-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+  gap: 0 var(--s4);
+  max-height: 16rem;
+  overflow-y: auto;
+}
+.library-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+.library-choice img {
+  flex: none;
+  border-radius: var(--r-control);
+  object-fit: cover;
+}
+.line-title {
+  font-size: 1rem;
+}
+.address {
+  overflow-wrap: anywhere;
+}
 .sound {
   display: grid;
   gap: var(--s1);

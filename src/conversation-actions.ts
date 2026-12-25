@@ -17,6 +17,8 @@ import { messagesOf, refusalOf, type Variant } from './channel-files.ts';
 import type { Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
+import { carriesOldPicture } from './library.ts';
+import { carriesOldLink } from './approved-links.ts';
 import type { NoticeKind } from './notice-kinds.ts';
 import { requireOpenChannel, resolveDelivery } from './outbox.ts';
 import { actOutreach, outreachActions } from './outreach-manual.ts';
@@ -263,6 +265,7 @@ async function chosenFiles(tx: Transaction, actor: string, { conversation, files
     [wanted, conversation, actor],
   );
   if (rows.length !== wanted.length) throw new ClientError(409, 'fileUnavailable');
+  if (await carriesOldPicture(tx, wanted)) throw new ClientError(409, 'imageOver');
   return wanted.map((id) => rows.find((file) => file.id === id)!);
 }
 
@@ -298,6 +301,7 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
   const refused = files.map((file) => refusalOf(channel, file)).find(Boolean);
   if (refused) throw new ClientError(409, refused);
   await checkOffers(tx, actor, action);
+  if (await carriesOldLink(tx, action.text)) throw new ClientError(409, 'linkOver');
   await stopOutreach(tx, { conversation }, 'staffWrote', { automaticOnly: true });
   const ids: string[] = [];
   for (const [part, message] of messagesOf(channel, action.text, files).entries()) {
@@ -314,7 +318,7 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
     ]);
     if (channel) await enqueue(tx, workspace, 'message.send', id);
   }
-  if (action.draft) await useDraft(tx, action.draft, conversation, ids[0], action.text);
+  if (action.draft) await useDraft(tx, action.draft, conversation, ids[0], action.text, { workspace, actor });
   // The message itself opened the chat again.
   if (chat.closed) await audit(tx, workspace, actor, 'conversation.reopened', conversation);
   await changeHands(tx, workspace, {

@@ -145,6 +145,7 @@ export const storedBytes = async (tx: Transaction, workspace: string) =>
   (
     await tx.query<{ bytes: number }>(
       `select ((select coalesce(sum(byte_count),0) from attachments where workspace_id=$1 and ready_at is not null)
+         +(select coalesce(sum(byte_count),0) from (select distinct file_id,byte_count from media_assets where workspace_id=$1) pictures)
          +(select coalesce(sum(byte_count),0) from exports where workspace_id=$1 and state='ready'))::float8 bytes`,
       [workspace],
     )

@@ -4,6 +4,8 @@ An owner, manager or assigned agent can add pictures, sound, video, PDF, Office 
 
 The authenticated application issues a 90-second download grant for the signed-in user, workspace and file. The browser sends it in a POST body, and the server checks membership and assignment again before fetching the object. The response forces a download and disables caching and MIME sniffing. Direct access to a storage path from the browser is unavailable. A grant issued before revocation fails if access has been revoked when it is used. Per-workspace upload quotas, managed encryption, malware scanning, archival and the full release security review are separate staging controls.
 
+Owners and managers of the whole business can approve JPEG and PNG pictures up to 5 MB for the **Picture library**. Everybody who reads the inbox can look at them. Adding one to a reply copies it into that conversation, where the rules above apply to the copy.
+
 Pictures, sound and video can also be shown in the conversation. Each request checks access again, serves one byte range at a time and carries a policy under which nothing in the file can run. Files a customer sends are copied by the worker from the message server's own address. If a copy fails, the message says why and offers another try when one can help.
 
 ## Local storage modes

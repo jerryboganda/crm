@@ -123,7 +123,7 @@ test('S2.05 · preview and atomically import a mapped catalogue with scoped, rep
     const imported = (await snapshot(first)).products;
     expect(imported).toEqual(
       expect.arrayContaining([
-        { ...existing, name: 'Plan "Pro", annual', amount: 2399 },
+        { ...existing, name: 'Plan "Pro", annual', amount: 2399, version: 2, version_at: expect.any(String) },
         expect.objectContaining({ sku: 'NEW-001', name: 'Starter kit', amount: 825, currency: 'GBP' }),
       ]),
     );

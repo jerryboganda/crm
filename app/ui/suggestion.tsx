@@ -5,6 +5,7 @@ import * as m from 'motion/react-m';
 import { useEffect, useRef, useState } from 'react';
 import type { Draft, DraftSource } from '../../src/ai/drafts';
 import type { en } from '../language';
+import { usePictureAddress } from './approval';
 import { useFault } from './fault';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
@@ -20,7 +21,17 @@ export const helps: Record<string, Label> = {
   draftRefused: 'helpRefused',
   chooseAccount: 'helpAccount',
   pricesUnavailable: 'helpNoPrices',
+  conflict: 'helpConflict',
+  expired: 'helpExpired',
+  noPicture: 'helpNoPicture',
+  noLink: 'helpNoLink',
 };
+const kinds = {
+  answer: 'sourceAnswer',
+  quote: 'sourceQuote',
+  link: 'sourceLink',
+  image: 'sourceImage',
+} as const;
 const path = '/api/ai/drafts';
 
 /** Asks for a draft beside the reply box. It never holds up typing or sending while it waits. */
@@ -84,11 +95,17 @@ export function Suggestion({
   const t = useText();
   const fault = useFault();
   const { busy } = useWorkspace();
+  const picture = usePictureAddress();
   const [long, setLong] = useState(false);
   const { working, draft, open } = suggesting;
   const { locale } = usePreferences();
   const topic = draft?.topic;
   const helper = locale === 'ar' ? topic?.helperAr : topic?.helperEn;
+  const seconds = (ms: number) =>
+    new Intl.NumberFormat(locale === 'ar' ? 'ar-u-nu-latn' : 'en', {
+      ...{ style: 'unit', unit: 'second', unitDisplay: 'long' },
+      maximumFractionDigits: ms < 100 ? 2 : 1,
+    } as Intl.NumberFormatOptions).format(ms / 1000);
   const other: Language = draft?.language === 'ar' ? 'en' : 'ar';
   return (
     <AnimatePresence>
@@ -121,10 +138,21 @@ export function Suggestion({
               </p>
             )}
           </div>
+          {draft?.image && (
+            <figure className="library-picture">
+              <img src={picture(draft.image.id)} alt={draft.image.caption} width={280} height={200} />
+              <figcaption className="small">{t.suggestPicture}</figcaption>
+            </figure>
+          )}
           {topic && helper && (
             <p>{fill(t.suggestTopic, { topic: locale === 'ar' ? topic.nameAr : topic.nameEn, helper })}</p>
           )}
           {draft?.text && <Sources sources={draft.sources} />}
+          {draft && (
+            <p className="small muted">
+              {fill(t.suggestTimes, { lookup: seconds(draft.lookupMs), total: seconds(draft.totalMs) })}
+            </p>
+          )}
           {long && (
             <p className="notice warning" role="alert">
               {t.suggestTooLong}
@@ -168,13 +196,13 @@ export function Sources({ sources }: { sources: DraftSource[] }) {
   if (!sources.length) return <p className="small">{t.suggestNoSources}</p>;
   const about = (source: DraftSource) =>
     fill(
-      source.kind === 'answer'
-        ? t.sourceAnswer
-        : source.kind === 'quote'
-          ? t.sourceQuote
-          : source.from === 'site'
-            ? t.sourceSite
-            : t.sourceCatalogue,
+      source.kind === 'offer'
+        ? source.from === 'site'
+          ? t.sourceSite
+          : source.version
+            ? t.sourcePriceVersion
+            : t.sourceCatalogue
+        : t[kinds[source.kind]],
       { time: date(source.at), version: count(source.version ?? 1) },
     );
   return (

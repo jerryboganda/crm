@@ -29,6 +29,7 @@ import {
   providers,
   type Purpose,
   type Service,
+  type Training,
 } from './providers.ts';
 
 const purposes = ['text', 'backup', 'speech'] as const;
@@ -227,8 +228,10 @@ async function read(tx: Transaction, workspace: string) {
     services,
     /** What an owner can connect, so a screen never lists a provider this app cannot reach. */
     providers: providerIds.map((id) => {
-      const about: { name: string; speech: boolean; address?: true } = providers[id];
-      return { id, name: about.name, speech: about.speech, address: !!about.address };
+      const about: { name: string; speech: boolean; address?: true; training: Training; terms?: string } =
+        providers[id];
+      const { name, speech, training, terms = null } = about;
+      return { id, name, speech, address: !!about.address, training, terms };
     }),
     used: await usedThisMonth(tx, workspace),
     spending,

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Presence } from '../../src/live';
 import type { ConversationRecord } from '../../src/records';
+import { ApprovedMaterial } from './approved-material';
 import Attachments from './attachments';
 import { load } from './data';
 import { type FileSummary, useFileAddress, useUpload } from './files';
@@ -179,6 +180,11 @@ export function useDraft(conversation: string, shown: string, messages: Conversa
       change((held) => ({ text: next, suggestion: suggestion ?? held.suggestion }));
       return true;
     },
+    caption: (line: string) =>
+      change(({ text }) => {
+        const next = text.trim() ? `${text}\n\n${line}` : line;
+        return text.includes(line) || next.length > longest ? {} : { text: next };
+      }),
     drop: (id: string) => change(({ offers }) => ({ offers: without(offers, id) })),
     addFile: ({ id, name, media_type }: FileSummary) =>
       change(({ files }) => ({ files: [...without(files, id), { id, name, type: media_type }] })),
@@ -257,6 +263,12 @@ export function Composer({
       if (problem) throw problem;
     }).finally(() => setAdding(''));
   }
+  /** The server copies the approved picture into this chat, and its caption goes into the words once. */
+  async function addPicture({ id: image, caption }: { id: string; caption: string }) {
+    if (draft.files.length >= mostFiles) throw new Error('tooManyFiles');
+    draft.addFile(await post('/api/library/attach', { conversation: id, image }));
+    draft.caption(caption);
+  }
   const named = (files: FileList) => [...files].map((file) => ({ file, name: file.name }));
   async function saveNote() {
     const request = draft.attemptOf();
@@ -328,6 +340,12 @@ export function Composer({
           </button>
         )}
         {!draft.note && <SavedReplies onInsert={(reply) => draft.insert(reply)} />}
+        {!draft.note && (
+          <ApprovedMaterial
+            onLink={(line) => draft.text.includes(line) || draft.insert(line) || notify('suggestTooLong')}
+            onPicture={(image) => void run(() => addPicture(image))}
+          />
+        )}
         <Attachments
           conversation={id}
           onUse={
@@ -343,8 +361,9 @@ export function Composer({
       {!draft.note && (
         <Suggestion
           suggesting={suggesting}
-          onUse={({ id: suggestion, text }) => {
+          onUse={({ id: suggestion, text, image }) => {
             if (!draft.insert(text, suggestion)) return false;
+            if (image) void run(() => addPicture(image));
             suggesting.close(true);
             field.current?.focus();
             return true;

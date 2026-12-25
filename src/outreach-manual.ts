@@ -13,7 +13,7 @@ import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
 import { decide, type Plan } from './outreach-policy.ts';
-import { resumeOutreach, stopOutreach } from './outreach-stop.ts';
+import { holdOutreach, resumeOutreach, stopOutreach } from './outreach-stop.ts';
 import { fieldsFor, fieldsIn } from './outreach-text.ts';
 import { fillTemplate, readyTemplates, suits } from './templates.ts';
 
@@ -243,16 +243,13 @@ export async function actOutreach(
     case 'hold': {
       const { conversation, on } = action;
       await requireConversation(tx, conversation);
-      await tx.query(
-        `update conversations set outreach_held_at=case when $2::boolean then coalesce(outreach_held_at,now()) end,
-           outreach_held_by=case when $2::boolean then $3 end where id=$1`,
-        [conversation, on, actor],
-      );
-      if (on)
-        await tx.query("update outreach set reason='held' where conversation_id=$1 and state='scheduled'", [
+      if (on) await holdOutreach(tx, conversation, actor);
+      else {
+        await tx.query('update conversations set outreach_held_at=null,outreach_held_by=null where id=$1', [
           conversation,
         ]);
-      else await resumeOutreach(tx, workspace, { conversation }, 'held');
+        await resumeOutreach(tx, workspace, { conversation }, 'held');
+      }
       await audit(tx, workspace, actor, on ? 'outreach.held' : 'outreach.released', conversation);
       return { id: conversation };
     }

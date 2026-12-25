@@ -17,7 +17,8 @@ Each client business decides what it does with its customers' data. The operator
 | Offers, orders, payments, refunds, delivery address | Customers | With the customer. Sales figures stay without a name |
 | Opportunities: the stage, what the customer wants, and why one is left out of conversion | Customers | With the customer. After the customer is removed, figures without the reason stay |
 | Agreement to marketing and follow-ups | Customers | With the customer |
-| Replies the AI agent suggested, their topic, and whether a manager marked them right or wrong | Customers and staff | With the customer |
+| Replies the AI agent suggested, their topic, the versions of the facts they used, how long that took, and whether a manager marked them right or wrong | Customers and staff | With the customer |
+| Approved answers, links and pictures, and every version of an item for sale, with their source, dates and who approved them | The client and staff | While the business exists |
 | The AI agent's name, words, topics and every published version, with who published them | The client and staff | While the business exists |
 | Which WhatsApp messages were delivered, when, to which country, of which kind and whether free | Customers | The count stays after a customer is removed, without a name, a number or words |
 | WhatsApp prices, monthly limits and the provider's invoices with their reasons | The client | While the business exists |
@@ -39,11 +40,11 @@ Card numbers never reach this product. Clients' keys are encrypted with a key th
 | The push service of the browser's maker, such as Google, Apple or Mozilla | A notification that only the device can open, and the time it was sent. It names the business and what happened. The customer's name and first words are in it only when the owner allows that | Only for a device where the person turned notifications on |
 | Meta, Telegram or the client's mail server | Messages and files of that channel | Only for channels the client connects |
 | Facebook sign-in | Meta's script sees the visit of the owner who opens the WhatsApp sign-in page | Only on that page, which shows no customer data |
-| The client's AI provider | Recent messages with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded | Only after the client connects one |
+| The client's AI provider | Recent messages with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded | Only after the client connects one. [What each provider says about training](PROVIDERS.md#training-on-customer-chats) is on the page where the client connects it |
 | Stripe | The client's billing name and email | Only when the client chooses a paid plan |
 | The client's own website | The offer and an opaque reference | Only when connected |
 
-There are no advertising or analytics trackers.
+There are no advertising or analytics trackers. This product trains no model on customers' chats. Whether an AI provider may do so depends on its terms and on the client's account there.
 
 ## Rights in practice
 

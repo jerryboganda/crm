@@ -169,6 +169,7 @@ export async function restoreWorkspace(
 
   const lines: RestoreLine[] = [];
   const files: string[] = [];
+  const pictures: string[] = [];
   for (const table of tenantTables) {
     if (passing.includes(table)) continue;
     const { columns, keys } = await shape(live, table);
@@ -213,6 +214,8 @@ export async function restoreWorkspace(
       );
       line.blocked += rows.length - written.length;
       if (table === 'attachments') files.push(...rows.map((row) => JSON.parse(row.line).id as string));
+      if (table === 'media_assets')
+        pictures.push(...rows.map((row) => `library-${JSON.parse(row.line).file_id}`));
     }
     if (line.missing || line.changed || line.newer) lines.push(line);
   }
@@ -240,5 +243,5 @@ export async function restoreWorkspace(
     'select id from attachments where workspace_id=$1 and id=any($2::uuid[])',
     [workspace, files],
   );
-  return { lines, files: kept.map(({ id }) => id), removedAgain: gone.length };
+  return { lines, files: [...kept.map(({ id }) => id), ...new Set(pictures)], removedAgain: gone.length };
 }

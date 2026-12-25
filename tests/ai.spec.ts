@@ -248,7 +248,7 @@ test('4.01 · a draft carries prices the app put in, names its sources, and chan
     'Hi Mona, Speaking Plus is £125 and includes Two mock tests. Refunds are open for 14 days.',
   );
   expect(made.sources.map(({ kind, title, version }) => [kind, title, version])).toEqual([
-    ['offer', 'Speaking Plus', undefined],
+    ['offer', 'Speaking Plus', 1],
     ['answer', 'Refunds', 1],
   ]);
   expect(made.sources.every(({ at }) => Date.now() - Date.parse(at) < 60_000)).toBe(true);

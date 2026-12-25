@@ -17,6 +17,8 @@ import { developerAction, developers } from '../src/developers';
 import { digestFor, scheduleDigests } from '../src/digest';
 import { actExports, openExport, readExports } from '../src/exports';
 import { enqueue, jobPool, runJobs } from '../src/jobs';
+import { pictureKey } from '../src/knowledge';
+import { uploadImage } from '../src/library';
 import { objectStore } from '../src/object-store';
 import { actConsole, consoleAction, readConsole } from '../src/operators';
 import { tenantTables } from '../src/postgres';
@@ -69,6 +71,22 @@ function unzip(file: Uint8Array) {
     at += 46 + name + extra;
   }
   return found;
+}
+
+const png = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.alloc(60, 1)]);
+/** An approved picture of the first item for sale. */
+async function keepPicture(user: string, workspace: string, caption: string) {
+  const [{ id }] = await query<{ id: string }>(workspace, 'select id from products limit 1');
+  await uploadImage(
+    new Request('http://ignored.test/', {
+      method: 'POST',
+      headers: { 'x-details': encodeURIComponent(JSON.stringify({ caption, products: [id] })) },
+      body: new Uint8Array(png),
+    }),
+    user,
+    workspace,
+  );
+  return (await query<{ file_id: string }>(workspace, 'select file_id from media_assets'))[0].file_id;
 }
 
 test.beforeAll(async () => {
@@ -278,6 +296,8 @@ test('S2.08 · an owner takes the whole business away in files that open, withou
   await sold(at);
   const kept = await keepFile(at, 'A photo, in words');
   await keepFile(other, 'Somebody else’s photo');
+  const picture = await keepPicture(owner.id, at.id, 'Course plan');
+  await keepPicture(stranger.id, other.id, 'Somebody else’s bag');
   for (const [shop, value] of [
     [at, 'Harbour'],
     [other, 'Old Town'],
@@ -337,9 +357,12 @@ test('S2.08 · an owner takes the whole business away in files that open, withou
   expect(Object.keys(files).some((name) => withheld.some((table) => name === `${table}.jsonl`))).toBe(false);
   const media = await openExport(owner.id, at.id, parts[1].id);
   expect(media.name).toBe('business-files-1.zip');
-  expect(unzip(media.bytes)[`files/${at.conversation}/${kept}-notes.pdf`].toString()).toBe(
-    'A photo, in words',
-  );
+  const stored = unzip(media.bytes);
+  expect(stored[`files/${at.conversation}/${kept}-notes.pdf`].toString()).toBe('A photo, in words');
+  const pictures = Object.keys(stored).filter((name) => name.startsWith('library/'));
+  expect(pictures).toHaveLength(1);
+  expect(pictures[0]).toContain(picture);
+  expect(stored[pictures[0]].equals(png)).toBe(true);
 });
 
 test('B.044 · one customer can be removed everywhere, while the sale and the other customer stay', async () => {
@@ -434,6 +457,10 @@ test('S2.08 · closing stops everything at once, can be undone, and then erases 
     "select conversation_id id from messages where text='Is this open?'",
   );
   const file = await keepFile({ id: at.workspace, conversation: chat }, 'to erase');
+  const [picture, spared] = [
+    await keepPicture(at.owner.id, at.workspace, 'To erase'),
+    await keepPicture(beside.owner.id, beside.workspace, 'To keep'),
+  ];
   const { secret: key } = await developers(
     at.owner.id,
     at.workspace,
@@ -493,6 +520,8 @@ test('S2.08 · closing stops everything at once, can be undone, and then erases 
   for (const [table, count] of Object.entries(await counts(at.workspace))) expect(count, table).toBe(0);
   expect(await counts(beside.workspace)).toEqual(before);
   await expect(objectStore().get(`${at.workspace}/${file}`, 8)).rejects.toThrow();
+  await expect(objectStore().get(pictureKey(at.workspace, picture), png.length)).rejects.toThrow();
+  expect(await objectStore().get(pictureKey(beside.workspace, spared), png.length)).toHaveLength(png.length);
   expect(live.server.accounts.some(({ id }) => id === at.account)).toBe(false);
   expect(live.server.accounts.some(({ id }) => id === beside.account)).toBe(true);
   await expect(readWorkspace(at.owner.id, at.workspace)).rejects.toMatchObject({ status: 403 });
