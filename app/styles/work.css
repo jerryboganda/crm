@@ -1361,6 +1361,27 @@ details > .guide-head {
 .choice .hint {
   display: block;
 }
+/* Two people side by side stay so on a phone, with the name of each fact above its two values. */
+.two-sides table {
+  table-layout: fixed;
+}
+.two-sides :is(th, td) {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.two-sides thead strong {
+  color: var(--ink);
+  font-size: 1rem;
+}
+.two-sides tbody th {
+  padding-block-end: 0;
+  border-bottom: 0;
+  color: var(--muted);
+  font-size: var(--meta);
+}
+.two-sides ul {
+  margin-block: var(--s2);
+}
 .line-wraps {
   flex-wrap: wrap;
 }

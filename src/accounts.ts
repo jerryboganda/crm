@@ -73,11 +73,19 @@ async function link(
     await audit(tx, workspace, row.by, 'account.linked', row.contact, { reason: row.method });
     return true;
   }
-  const held = await tx.query<{ contact_id: string }>(
-    'select contact_id from customer_accounts where integration_id=$1 and external_id=$2 and unlinked_at is null',
+  const { rows: held } = await tx.query<{ id: string; contact_id: string }>(
+    'select id,contact_id from customer_accounts where integration_id=$1 and external_id=$2 and unlinked_at is null',
     [row.integration, row.external],
   );
-  return held.rows[0]?.contact_id === row.contact;
+  if (!held[0] || held[0].contact_id === row.contact) return !!held[0];
+  // One account and two profiles, so staff are asked whether both are the same person.
+  await tx.query(
+    `insert into contact_pairs (workspace_id,one_id,two_id,account_id,claimed_at)
+     values ($1,least($2::uuid,$3::uuid),greatest($2::uuid,$3::uuid),$4,now())
+     on conflict (workspace_id,one_id,two_id) do update set account_id=excluded.account_id,claimed_at=excluded.claimed_at`,
+    [workspace, row.contact, held[0].contact_id, held[0].id],
+  );
+  return false;
 }
 
 type Found = { linked: boolean; choices: { id: string; hint: string }[] };

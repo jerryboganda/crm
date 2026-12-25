@@ -61,7 +61,7 @@ Attendance holds no location, no screenshots, no biometric data and no record of
 ## Rights in practice
 
 - **A copy.** Owners take a full copy under **Settings → Your data**.
-- **Removal of one customer.** An owner removes them there. It also reaches the files and the message server.
+- **Removal of one customer.** An owner removes them there. It also reaches the files, the message server and every profile that was merged into this one.
 - **A request that comes through Meta.** Someone who connected an account can ask Meta to have their data deleted. The channel is disconnected at once. Then the key and the person's number are deleted. They get a code and a page that says how far it is. The conversations stay with the business, and that page says why.
 - **No more messages.** A customer answers with a stop word, or presses the link in an email. Staff stop the morning email from the email itself.
 - **Closing.** 30 days to change your mind, then the business, its files and its message account are erased.

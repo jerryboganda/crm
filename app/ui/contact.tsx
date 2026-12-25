@@ -13,7 +13,7 @@ const languages =
 /** Codes that name a group, an outlying test area or nothing at all. */
 const notCountries = new Set(['EU', 'EZ', 'QO', 'UN', 'XA', 'XB', 'ZZ']);
 
-function useNames() {
+export function useNames() {
   const { locale } = usePreferences();
   return useMemo(() => {
     const regions = new Intl.DisplayNames(locale, { type: 'region', fallback: 'none' });

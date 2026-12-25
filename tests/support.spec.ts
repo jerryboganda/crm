@@ -26,6 +26,7 @@ import { imageLibrary, uploadImage, viewImage } from '../src/library';
 import { listInbox } from '../src/inbox';
 import { runJobs } from '../src/jobs';
 import { actConsole, readConsole } from '../src/operators';
+import { actMatch } from '../src/merges';
 import { changeContact, listContacts, readContact, readConversation } from '../src/records';
 import { cancelReset, finishResets, resetMember, waitingResets } from '../src/recovery';
 import { broadcasts } from '../src/broadcasts';
@@ -256,6 +257,7 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     consent: () => conversationConsent(staff.id, id, conversation),
     files: () => listAttachments(staff.id, id, conversation),
     contact: () => changeContact(staff.id, id, contact.id, { action: 'add-phone', value: '+201005550100' }),
+    'same person': () => actMatch(staff.id, id, contact.id, { action: 'apart', other: uuid }),
     look: () => branding(staff.id, id),
     replies: () => savedReplies(staff.id, id),
     views: () => savedViews(staff.id, id),

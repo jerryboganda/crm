@@ -67,6 +67,18 @@ If the country or phone number shows where the customer lives, press **Use this 
 
 Under **Labels**, tap a label to put it on the customer, and tap it again to take it off. It is saved at once. A long list shows a few first. The rest are under **More labels**, where you can search them. Your owner or manager decides which labels there are.
 
+## When two customers are one person
+
+**Possibly the same person** appears above the list of customers and on both profiles when they share a phone or an email that is verified on at least one of them, or when your website reports one account for both. A matching name is never a reason.
+
+1. Press **Compare**. The two profiles stand side by side.
+2. Where they differ, choose which value to keep.
+3. Press **Merge**, or **Not the same person**.
+
+After a merge there is one customer with every conversation, offer, order and task. Old links lead to it. To take it back, open the customer and press **Undo merge**. New messages go back with the person who wrote them. If you merged several, undo the latest first.
+
+The consent list on the customer's page shows the latest answer in each chat. Record a new answer in the chat where the customer gave it. A refusal in any chat stops automatic messages in all of them.
+
 ## Send an offer
 
 1. Open **Customer and offers**, then **Prepare an offer**.

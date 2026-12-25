@@ -200,7 +200,7 @@ A business defines its own customer fields in `custom_fields`: text, number, dat
 
 ### Labels
 
-`labels` holds the name and the colour, `contact_labels` who has one. `src/labels.ts` is the only code that writes either. Owners, and managers who see the whole business, decide which labels there are. Whoever may work on a customer can put one on or take it off.
+`labels` holds the name and the colour, `contact_labels` who has one. `src/labels.ts` writes both, and `src/merges.ts` copies labels when two profiles become one. Owners, and managers who see the whole business, decide which labels there are. Whoever may work on a customer can put one on or take it off.
 
 - One name is one label, whatever its capitals and spaces, archived ones included. A lock for each business keeps two people from taking the same name at once. The database has no rule for it, so that an old backup can always be restored.
 - A label that was taken off keeps its row with the time. A restore of one business then does not put it back.
@@ -209,6 +209,19 @@ A business defines its own customer fields in `custom_fields`: text, number, dat
 - A file may add a label only if the person who imports it may add labels. The preview names it first.
 - Nothing about money, stages or reports reads a label.
 - The colour goes through `accentTokens` in `src/accent.ts`, which finds a readable shade for each theme. The name is always beside it.
+
+### One person, one profile
+
+`src/merges.ts` finds, compares, merges and separates profiles. A suggestion needs a phone or an email that both hold and at least one has verified, or an account the website reported for one that another holds. `same_number` compares digits and knows the country code. A name is never read for it, and nothing merges by itself.
+
+- The older profile stays. The other keeps its row, with `contacts.merged_into` naming the survivor, and every read of its id answers with that one.
+- A merge is one transaction. It locks conversations, then `contact_sources`, then contacts, in the order in which an arriving message takes them.
+- `contact_merges.moved` holds the ids that moved and every changed row before and after. Undo puts a value back only if nobody changed it since. Merges of one person come apart latest first.
+- `conversations.source_person` says who wrote on the channel, so chats that began after a merge go back with the right person.
+- `follow_merge` is a trigger. A write that still names the merged profile lands on the survivor.
+- Consent stays with its conversation. A refusal in any of them stops automatic messages in all. A yes counts only for the number or address that gave it.
+- `contact_pairs` remembers what the website claimed and what a person called two people.
+- Erasing the person erases every profile that was merged into it.
 
 ### What items are like, and which suit a customer
 

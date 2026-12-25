@@ -13,7 +13,7 @@ import { decide, type Plan, type Workflow } from './outreach-policy.ts';
 import type { Sample } from './outreach-settings.ts';
 import { fieldNames, fieldsFor, fieldsIn, type Language } from './outreach-text.ts';
 import { findTemplate, listTemplates, suits, type Template } from './templates.ts';
-import { byMachine } from './trail.ts';
+import { byMachine, oneAddress } from './trail.ts';
 
 const words = z.string().trim().min(1).max(140).array().max(20);
 const days = z.number().int().min(1).max(3650).nullable();
@@ -95,11 +95,11 @@ const people = `asked as (select $2::jsonb a),
       array(select jsonb_array_elements_text(a->'interests')) interests,
       array(select jsonb_array_elements_text(a->'countries')) countries,
       array(select jsonb_array_elements_text(a->'stages')) stages from asked),
-  choice as (select distinct on (e.conversation_id) e.status,c.contact_id,c.channel_id
+  choice as (select distinct on (e.conversation_id) e.status,c.contact_id,c.channel_id,c.person_key,c.source_person
     from conversation_consent_events e join conversations c on (c.workspace_id,c.id)=(e.workspace_id,e.conversation_id)
     where e.purpose='marketing'
     order by e.conversation_id,e.verified_at desc,(e.status='opt-out') desc,e.recorded_at desc,e.id desc),
-  latest as (select distinct on (c.contact_id) c.id,c.contact_id,p.name,coalesce(c.person_key,c.contact_id::text) person,
+  latest as (select distinct on (c.contact_id) c.id,c.contact_id,c.person_key,c.source_person,p.name,coalesce(c.person_key,c.contact_id::text) person,
       coalesce(c.last_message_at,c.created_at) at,
       coalesce(c.language,case when p.language in ('en','ar') then p.language end,w.locale) language
     from words f cross join conversations c join contacts p on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id)
@@ -113,7 +113,7 @@ const people = `asked as (select $2::jsonb a),
   matched as (select l.*,
       exists (select 1 from choice where choice.contact_id=l.contact_id and choice.status='opt-out') stopped,
       exists (select 1 from choice where choice.contact_id=l.contact_id and choice.status='opt-in'
-        and choice.channel_id is not distinct from $1::uuid) agreed
+        and choice.channel_id is not distinct from $1::uuid and ${oneAddress('choice', 'l')}) agreed
     from latest l cross join words f
       cross join lateral (select max(m.created_at) at from messages m join conversations c on c.id=m.conversation_id
         where c.contact_id=l.contact_id and m.direction='incoming' and not ${byMachine('m')}) wrote
@@ -518,8 +518,8 @@ async function list(
     `select exists (select 1 from conversations where channel_id is null) practice,
        coalesce((select json_agg(json_build_object('id',l.id,'name',l.name,'archived',l.archived_at is not null)
          order by lower(l.name),l.id) from labels l),'[]'::json) labels,
-       array(select x from (select unnest(interests) x,count(*) n from contacts where ${whole} group by 1 order by n desc,x limit ${optionLimit}) l order by x) interests,
-       array(select distinct country from contacts where country is not null and ${whole} order by country) countries,
+       array(select x from (select unnest(interests) x,count(*) n from contacts where merged_into is null and ${whole} group by 1 order by n desc,x limit ${optionLimit}) l order by x) interests,
+       array(select distinct country from contacts where country is not null and merged_into is null and ${whole} order by country) countries,
        coalesce((select json_agg(json_build_object('id',p.id,'name',p.name) order by p.name,p.id) from (
          select id,name from products where active order by name,id limit 200) p),'[]'::json) products`,
   );

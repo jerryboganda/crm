@@ -122,3 +122,13 @@ export async function eventsIn(
   }
   return found;
 }
+
+/**
+ * Whether two chats are with one address, so that a yes to offers in one also holds in the other. A merged customer may
+ * have two numbers on one channel, and a yes from one of them says nothing about the other.
+ */
+export const oneAddress = (
+  one: string,
+  other: string,
+) => `case when ${one}.person_key is not null and ${other}.person_key is not null
+    then ${one}.person_key=${other}.person_key else coalesce(${one}.source_person=${other}.source_person,true) end`;

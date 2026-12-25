@@ -36,6 +36,10 @@ export const records = {
       description: 'Deprecated. The same value as `fields.profession`. Read it there.',
     }),
     marketing: z.enum(['opt-in', 'opt-out']).nullable(),
+    mergedInto: z.uuid().nullable().meta({
+      description:
+        'The contact this one was merged into, because both are one person. Conversations and orders are there. Null again when the merge is undone.',
+    }),
     erased: z.boolean().meta({ description: 'Removed at the request of the owner. Delete your copy.' }),
     createdAt: moment,
     updatedAt: moment,

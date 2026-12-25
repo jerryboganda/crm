@@ -43,6 +43,7 @@ const settled = [
   'meta_grants',
   'ai_services',
   'conversation_consent_events',
+  'contact_merges',
   'conversation_transfers',
   'tenant_audit',
   'subscriptions',
@@ -134,6 +135,30 @@ async function verify(tx: Transaction, workspace: string) {
     );
     if (loose.length) throw new Error(`A record in ${child} points at a missing one in ${parent}`);
   }
+}
+
+/** Merges stand as the live database knows them. What came back for a merged profile belongs to the one it became. */
+async function settleMerges(tx: Transaction, workspace: string) {
+  await tx.query(
+    `update contacts p set merged_into=null where workspace_id=$1 and merged_into is not null and erased_at is null
+       and not exists (select 1 from contact_merges g where (g.workspace_id,g.merged_id)=(p.workspace_id,p.id) and g.undone_at is null)`,
+    [workspace],
+  );
+  const { rows } = await tx.query<{ kept: string; merged: string }>(
+    `select kept_id kept,merged_id merged from contact_merges where workspace_id=$1 and undone_at is null order by merged_at,id`,
+    [workspace],
+  );
+  for (const { kept, merged } of rows)
+    await tx.query(
+      'update contacts set merged_into=$2 where workspace_id=$1 and (id=$3 or merged_into=$3) and merged_into is distinct from $2',
+      [workspace, kept, merged],
+    );
+  for (const table of ['conversations', 'contact_sources', 'customer_accounts', 'tasks'])
+    await tx.query(
+      `update ${table} x set contact_id=p.merged_into from contacts p
+       where x.workspace_id=$1 and (p.workspace_id,p.id)=(x.workspace_id,x.contact_id) and p.merged_into is not null`,
+      [workspace],
+    );
 }
 
 /**
@@ -243,6 +268,7 @@ export async function restoreWorkspace(
       workspace,
     ]);
   }
+  await settleMerges(live, workspace);
   for (const { id } of gone) await live.query('select forget_customer($1)', [id]);
   await live.exec('set local session_replication_role=origin');
   await verify(live, workspace);

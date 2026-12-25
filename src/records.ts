@@ -16,6 +16,7 @@ import { type MailFields, mailIn, ownAddresses, type ShownMail, shownMail } from
 import { ClientError, uuid } from './http.ts';
 import { canSend, replyWindowHours, windowed } from './outbox.ts';
 import { type Account, accountsOf } from './accounts.ts';
+import { consentOf } from './consent.ts';
 import { type DealSource, ownerOf, sourceOf } from './deal-facts.ts';
 import { type Exclusion, type Intent, twin, type Twin } from './deals.ts';
 import type { SaleKind } from './orders.ts';
@@ -188,6 +189,8 @@ export type Contact = {
   identities: { id: string; kind: 'phone' | 'email'; value: string; verified: boolean }[];
   conversations: {
     id: string;
+    /** The latest confirmed choice for each kind of message. Each belongs to this chat and says nothing about another. */
+    consent: Record<'marketing' | 'sales-followup', 'opt-in' | 'opt-out' | null>;
     channel: string;
     assignee: string | null;
     at: string;
@@ -211,19 +214,20 @@ async function readable(tx: Transaction, workspace: string, actor: string) {
 export const requireInbox = (actor: string, workspace: string) =>
   scoped(actor, workspace, (tx) => readable(tx, workspace, actor), 'inbox.follow');
 
-async function contactIn(tx: Transaction, id: string): Promise<Contact> {
+/** A profile that was merged answers with the one it became, so old links still lead there. */
+export async function contactIn(tx: Transaction, id: string): Promise<Contact> {
   const { rows } = await tx.query<Omit<Contact, 'likely_zone'>>(
     `select p.id,p.name,p.country,p.language,p.time_zone,p.interests,${labelsOf('p')} labels,p.erased_at is not null erased,${fieldsOf('p')} fields,
       to_char(p.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') updated_at,
       coalesce((select json_agg(json_build_object('id',i.id,'kind',i.kind,'value',i.value,'verified',i.verified_at is not null)
         order by i.created_at,i.id) from contact_identities i where i.contact_id=p.id),'[]'::json) identities,
-      coalesce((select json_agg(json_build_object('id',c.id,'channel',c.channel,'assignee',c.assignee,'subject',c.subject,
+      coalesce((select json_agg(json_build_object('id',c.id,'channel',c.channel,'assignee',c.assignee,'subject',c.subject,'consent',${consentOf('c')},
         'at',coalesce(c.last_message_at,c.created_at),
         'preview',(select left(m.text,160) from messages m where m.conversation_id=c.id and m.direction<>'note'
           order by m.created_at desc,m.arrival desc limit 1))
         order by coalesce(c.last_message_at,c.created_at) desc,c.id)
         from conversations c where c.contact_id=p.id and ${inScope('c')}),'[]'::json) conversations
-     from contacts p where p.id=$1 and ${reach}`,
+     from contacts p where p.id=(select coalesce(merged_into,id) from contacts where id=$1) and ${reach}`,
     [id],
   );
   const contact = rows[0];
@@ -557,14 +561,14 @@ export function readContact(actor: string, workspace: string, id: string) {
           [conversations],
         )
       ).rows;
-      await auditOnce(tx, workspace, actor, 'contact.viewed', id);
+      await auditOnce(tx, workspace, actor, 'contact.viewed', contact.id);
       return {
         contact,
         history,
-        accounts: await linkedTo(tx, id),
+        accounts: await linkedTo(tx, contact.id),
         site: await sellsOnline(tx),
         heard: await touchesIn(tx, conversations),
-        ...(await dealsIn(tx, conversations, id, member.role === 'agent' ? actor : null)),
+        ...(await dealsIn(tx, conversations, contact.id, member.role === 'agent' ? actor : null)),
       };
     },
     'contact.read',
@@ -630,6 +634,8 @@ export function changeContact(
         `select id from contacts p where id=$1 and p.erased_at is null and ${reach} for update`,
         [id],
       );
+      if (!held.rows.length && (await contactIn(tx, id)).id !== id)
+        throw new ClientError(409, 'contactChanged');
       if (!held.rows.length) throw new ClientError(404, 'missing', { subject: id });
       if (change.action === 'profile') {
         const saved = await tx.query(

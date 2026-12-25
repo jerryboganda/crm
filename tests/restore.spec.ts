@@ -14,6 +14,7 @@ import { labelAction, labels } from '../src/labels';
 import { imageLibrary, uploadImage } from '../src/library';
 import { pgTransaction, poolFor, tenantTables } from '../src/postgres';
 import { changeContact, contactChange, readContact } from '../src/records';
+import { actMatch, compareContacts } from '../src/merges';
 import { deliberate, restoreWorkspace, type RestoreOptions } from '../src/restore';
 import { readWorkspace } from '../src/workspace';
 
@@ -84,6 +85,43 @@ const print = async (workspace: string) => {
 };
 const count = async (one: Shop, table: string) =>
   (await one.query<{ n: number }>(`select count(*)::int n from ${table}`))[0].n;
+
+test('PH-D6 · what a restore brings back for a merged profile lies with the person it became', async () => {
+  const one = await shop(await person('Rejoined Owner'), 'Rejoined');
+  const [second, chat] = [crypto.randomUUID(), crypto.randomUUID()];
+  await one.query('insert into contacts (workspace_id,id,name) values ($1,$2,$3)', [
+    one.id,
+    second,
+    'Sam again',
+  ]);
+  await one.query(
+    "insert into conversations (workspace_id,id,contact_id,channel) values ($1,$2,$3,'Demo inbox')",
+    [one.id, chat, second],
+  );
+  for (const contact of [one.contact, second])
+    await one.query(
+      `insert into contact_identities (workspace_id,id,contact_id,kind,value,verified_at)
+       values ($1,gen_random_uuid(),$2,'email','sam@example.test',now())`,
+      [one.id, contact],
+    );
+  const saved = await backup();
+  const { kept, merged } = await compareContacts(one.owner.id, one.id, one.contact, second);
+  await actMatch(one.owner.id, one.id, kept.id, {
+    action: 'merge',
+    other: merged.id,
+    revisions: { [kept.id]: kept.updated_at, [merged.id]: merged.updated_at },
+    choices: { name: kept.id },
+  });
+  await damage('delete from conversations where workspace_id=$1 and id=$2', [one.id, chat]);
+  await restore(saved, { workspace: one.id, replace: ['contacts'] });
+  await saved.close();
+  expect(await one.query('select contact_id from conversations where id=$1', [chat])).toEqual([
+    { contact_id: kept.id },
+  ]);
+  expect(await one.query('select merged_into from contacts where id=$1', [merged.id])).toEqual([
+    { merged_into: kept.id },
+  ]);
+});
 
 test('S2.09 · one business gets back what it lost, keeps what came later, and no other business changes', async () => {
   const [owner, leaver, other] = [

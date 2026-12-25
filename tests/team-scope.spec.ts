@@ -27,6 +27,7 @@ import {
   outreachSettings,
   type OutreachSettings,
 } from '../src/outreach-settings';
+import { listMatches, readMatches } from '../src/merges';
 import { listContacts, readContact, readConversation } from '../src/records';
 import { readRepairs } from '../src/repair';
 import { campaignNames, campaignReport } from '../src/reports/campaigns';
@@ -487,6 +488,8 @@ test('PH-W3 · no page or action opens another team, its people or its customers
     search: () => listInbox(north.id, id, inboxFilters(new URLSearchParams({ q: 'South' }))),
     contacts: () => listContacts(north.id, id, {}),
     contact: () => readContact(north.id, id, northTeam.contact),
+    matches: () => listMatches(north.id, id),
+    'matches of one': () => readMatches(north.id, id, northTeam.contact),
     conversation: () => readConversation(north.id, id, northTeam.conversation),
     sales: () => sales(north, id),
     repairs: () => readRepairs(north.id, id),

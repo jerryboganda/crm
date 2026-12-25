@@ -18,6 +18,8 @@ export const exported = [
   'contact_field_values',
   'labels',
   'contact_labels',
+  'contact_merges',
+  'contact_pairs',
   'conversations',
   'messages',
   'message_mentions',

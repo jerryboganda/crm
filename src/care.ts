@@ -89,7 +89,7 @@ export async function applyRetention({ workspace_id: workspace }: Job) {
     const { files_months: files, people_months: people } = rules[0];
     // Somebody whose access still runs is a customer, however quiet.
     const { rows: gone } = await tx.query<{ id: string }>(
-      `select p.id from contacts p where $1::int is not null and p.erased_at is null
+      `select p.id from contacts p where $1::int is not null and p.erased_at is null and p.merged_into is null
          and p.created_at<now()-make_interval(months=>$1::int)
          and not exists (select 1 from conversations c where c.contact_id=p.id
            and coalesce(c.last_message_at,c.created_at)>=now()-make_interval(months=>$1::int))
@@ -129,22 +129,28 @@ export async function applyRetention({ workspace_id: workspace }: Job) {
 /** Removes one customer everywhere this service put them: the message server, the file store, then our own records. */
 export async function forgetCustomer({ workspace_id: workspace, subject: id }: Job) {
   const found = await scoped('', workspace, async (tx) => {
-    const { rows } = await tx.query('select 1 from contacts where id=$1 and erased_at is null', [id]);
-    if (!rows.length) return;
-    const { rows: files } = await tx.query<{ id: string }>(
-      'select a.id from attachments a join conversations c on c.id=a.conversation_id where c.contact_id=$1',
+    // Merged profiles are one person, and a request about any of them is about all.
+    const { rows: people } = await tx.query<{ id: string }>(
+      `select p.id from contacts p join contacts asked on asked.id=$1
+       where coalesce(p.merged_into,p.id)=coalesce(asked.merged_into,asked.id) and p.erased_at is null`,
       [id],
+    );
+    if (!people.length) return;
+    const everyone = people.map((person) => person.id);
+    const { rows: files } = await tx.query<{ id: string }>(
+      'select a.id from attachments a join conversations c on c.id=a.conversation_id where c.contact_id=any($1::uuid[])',
+      [everyone],
     );
     const { rows: sources } = await tx.query<{ external_id: string }>(
       `select s.external_id::text external_id from contact_sources s join integrations i on i.id=s.integration_id
-       where s.contact_id=$1 and i.kind='chatwoot' and i.status='active'`,
-      [id],
+       where s.contact_id=any($1::uuid[]) and i.kind='chatwoot' and i.status='active'`,
+      [everyone],
     );
     const api = sources.length ? await credentialsFor(tx, workspace, 'chatwoot', 'api') : null;
-    return { files, sources, api };
+    return { files, sources, api, everyone };
   });
   if (!found) return;
-  await noteErasure(workspace, id);
+  for (const person of found.everyone) await noteErasure(workspace, person);
   const [token] = found.api?.secrets ?? [];
   if (token)
     for (const { external_id } of found.sources)
@@ -158,7 +164,7 @@ export async function forgetCustomer({ workspace_id: workspace, subject: id }: J
   for (const file of found.files) await objectStore().remove(`${workspace}/${file.id}`);
   await scoped('', workspace, async (tx) => {
     await tx.query('select forget_customer($1)', [id]);
-    await audit(tx, workspace, 'system', 'contact.erased', id);
+    for (const person of found.everyone) await audit(tx, workspace, 'system', 'contact.erased', person);
   });
 }
 

@@ -17,7 +17,7 @@ const shapes = {
       (select e.status from conversation_consent_events e join conversations c on c.id=e.conversation_id
         where c.contact_id=x.id and e.purpose='marketing'
         order by e.verified_at desc,(e.status='opt-out') desc,e.recorded_at desc limit 1) marketing,
-      x.erased_at is not null erased,x.created_at "createdAt",
+      x.erased_at is not null erased,x.merged_into "mergedInto",x.created_at "createdAt",
       greatest(x.updated_at,(select max(greatest(h.applied_at,h.removed_at)) from contact_labels h
         where h.contact_id=x.id)) "updatedAt"`,
   },
