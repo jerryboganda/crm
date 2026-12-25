@@ -193,6 +193,8 @@ export const tenantTables = [
   'sales_targets',
   'owner_changes',
   'order_sources',
+  'conversion_settings',
+  'conversion_events',
   'commission_rules',
   'commission_closings',
   'commission_lines',

@@ -371,6 +371,7 @@ erDiagram
   commission_closings ||--o{ commission_lines : has
   conversations ||--o{ touches : has
   orders ||--o{ commission_lines : has
+  orders ||--o{ conversion_events : has
   orders ||--o{ order_sources : has
   shifts ||--o{ report_snapshots : has
   teams ||--o{ commission_rules : has
@@ -386,6 +387,8 @@ erDiagram
 | `ad_spend` | One business. In its copy | `workspace_id` uuid, `campaign_id` uuid, `day` date, `currency` character(3), `amount` bigint, `updated_at` timestamptz, `updated_by` text?, `conversations` integer?, `purchases` numeric(14,2)?, `purchase_value` bigint? |
 | `fx_rates` | One business. In its copy | `workspace_id` uuid, `currency` character(3), `day` date, `rate` numeric(20,10), `home` character(3), `set_by` text, `set_at` timestamptz |
 | `exports` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `kind` text, `filters` jsonb, `full_contacts` boolean, `requested_by` text, `state` text, `rows` integer?, `byte_count` bigint?, `created_at` timestamptz, `ready_at` timestamptz?, `expires_at` timestamptz?, `part` integer, `after_file` uuid? |
+| `conversion_settings` | One business. Left out of its copy | `workspace_id` uuid, `dataset` text, `secret` text, `on_at` timestamptz?, `website` text, `chat` boolean, `needs_consent` boolean, `contact_details` boolean, `test_code` text?, `failure` text?, `changed_by` text, `changed_at` timestamptz |
+| `conversion_events` | One business. In its copy | `workspace_id` uuid, `id` uuid, `ref` text, `name` text, `event_id` text, `place` text, `channel` text?, `state` text, `reason` text?, `occurred_at` timestamptz, `amount` bigint, `currency` text, `dataset` text?, `test` boolean, `matched` text[], `attempted_at` timestamptz?, `settled_at` timestamptz?, `answer_code` integer?, `trace` text?, `settled_by` text?, `created_at` timestamptz |
 | `order_sources` | One business. In its copy | `workspace_id` uuid, `id` uuid, `ref` text, `choice` text, `campaign_id` uuid?, `reason` text, `decided_by` text, `decided_at` timestamptz |
 | `sales_targets` | One business. In its copy | `workspace_id` uuid, `id` uuid, `user_id` text?, `team_id` uuid?, `period` text, `starts_on` date, `deals` integer?, `value` bigint?, `currency` text, `set_by` text, `set_at` timestamptz |
 | `commission_rules` | One business. In its copy | `workspace_id` uuid, `id` uuid, `user_id` text?, `team_id` uuid?, `starts_on` date, `rate_bps` integer?, `set_by` text, `set_at` timestamptz |

@@ -9,6 +9,7 @@ import { removeChannel } from './channel-settings.ts';
 import { answerComment } from './comment-answers.ts';
 import { lookAtPost } from './comment-events.ts';
 import { actOnComment } from './comment-sending.ts';
+import { forgetPayer, sendConversion } from './conversion-sending.ts';
 import { scoped } from './db.ts';
 import { forgetUnseen } from './devices.ts';
 import { buildExport, expireExport } from './exports.ts';
@@ -55,6 +56,8 @@ export const handlers: Record<string, Handler> = {
   'comment.look': lookAtPost,
   'comment.answer': answerComment,
   'comment.act': actOnComment,
+  'conversion.send': sendConversion,
+  'conversion.forget': forgetPayer,
   'history.request': askForHistory,
   'history.finish': finishHistory,
   'order.check': checkOrder,

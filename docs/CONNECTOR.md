@@ -28,7 +28,7 @@ The answer is `200` with a `status`: `applied`, `ignored` (already known), `dupl
 |---|---|---|
 | `registration` | A customer signed in and agreed to be linked | `account.id`, `account.hint`, `link`; optional `visit` |
 | `checkout` | The customer opened the checkout | `ref`, optional `orderId`, `amount`, `currency`, `visit` |
-| `payment` | Money has settled | `orderId`, `amount`, `currency`, and `ref` or `parentOrderId`; optional `kind`, `items`, `accessUntil`, `visit` |
+| `payment` | Money has settled | `orderId`, `amount`, `currency`, and `ref` or `parentOrderId`; optional `kind`, `items`, `accessUntil`, `visit`, `browser` |
 | `activation` | Access is on. For goods, `fulfilment` means the same: delivered | `orderId`, optional `accessUntil` |
 | `refund` | Money went back, in part or in full | `orderId`, `refundId`, `amount`, `currency` |
 | `dispatch` | Goods have left | `orderId`, optional `carrier`, `tracking` |
@@ -53,6 +53,17 @@ Rules that keep the figures right:
   reports use it to follow an order back to its ad. A visit that cannot be read is left out and stops nothing.
   Send `occurredAt` whenever you know it. Without it the same address counts once for a customer, on the day it was
   first reported, so a second click on the same link months later is not seen.
+- `browser` describes the browser that paid. Send it only when the business chose under **Settings → Sales reported to
+  Meta** that this app reports its website's sales. Otherwise it is thrown away on arrival. `address` is the page of
+  the purchase, of which the query is dropped, and `userAgent` is the browser's own description. Both are required.
+  Optional are `ip`, the cookies `fbc` and `fbp` of the Meta Pixel, and `adsConsent`, `true` or `false`, what the
+  visitor answered about advertising. It is deleted once Meta has answered, and after two days at the latest. A
+  `browser` that cannot be read is left out and stops nothing.
+- Only one side may report a purchase to Meta. When this app does, take `Purchase` out of the website's own
+  Conversions API. A Pixel in the browser may stay if it sends
+  `fbq('track', 'Purchase', { value, currency }, { eventID: orderId })`, because Meta counts the same event name and ID
+  within 48 hours once. When a payment confirmed in a chat reaches the website, for example with `order.changed`, the
+  website must not report that sale. Meta does not recognise the two as one.
 - When a customer comes from an offer page of this app, its link tags are passed on in the address of the checkout.
 
 Valid examples of every event are in [connector-events.json](connector-events.json). A test checks them.

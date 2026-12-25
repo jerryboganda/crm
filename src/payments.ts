@@ -6,6 +6,7 @@ import type { Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { closeLateCase } from './case-hold.ts';
 import { requireReviewer } from './issues.ts';
+import { noteRefund } from './conversion-events.ts';
 import { dispatchOrder, fulfilOrder, lockOrder, type Order, settleOrder } from './orders.ts';
 import { resumeOutreach } from './outreach-stop.ts';
 import { notify } from './routing.ts';
@@ -339,6 +340,7 @@ export async function actPayment(tx: Transaction, workspace: string, actor: stri
       if (!made.rows.length) throw new ClientError(409, 'referenceUsed');
       await tx.query('update orders set refunded=refunded+$2 where ref=$1', [action.ref, action.amount]);
       if (order.refunded + action.amount === order.amount) await closeLateCase(tx, workspace, action.ref);
+      await noteRefund(tx, workspace, action.ref);
       await audit(tx, workspace, actor, 'refund', action.ref, {
         before: { refunded: order.refunded },
         after: { refunded: order.refunded + action.amount },

@@ -219,7 +219,7 @@ export type Contact = {
     /** The customer's number in this chat. One person may write from several. */
     number: string | null;
     /** The latest confirmed choice for each kind of message. Each belongs to this chat and says nothing about another. */
-    consent: Record<'marketing' | 'sales-followup', 'opt-in' | 'opt-out' | null>;
+    consent: Record<'marketing' | 'sales-followup' | 'ads', 'opt-in' | 'opt-out' | null>;
     channel: string;
     assignee: string | null;
     at: string;

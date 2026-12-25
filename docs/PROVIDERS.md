@@ -264,6 +264,18 @@ Meta charges for each delivered message by its category and the market of the cu
 - the headings of a real invoice or export, for the upload,
 - the week that is free after an advert, on a number that really had one.
 
+### Sales reported to Meta
+
+Built from Meta's own pages on the [Conversions API](https://developers.facebook.com/documentation/ads-commerce/conversions-api/), read on 26 December 2026: using the API, server events, customer information parameters, and business messaging. The pages carry no date. Their examples use Graph API v27.0, and this app calls the version in `graphVersion` in `src/config.ts`. Read them again before a release. What the build relies on:
+
+- A website event needs `event_source_url` and `client_user_agent`, and something else that identifies the visitor. Meta drops a second event with the same name and ID within 48 hours.
+- A chat event needs the click ID and the business account for WhatsApp, or the Page or account with the customer's number there for Messenger and Instagram. Meta does not drop repeated chat events. The purchase must have happened in the chat.
+- Emails and phone numbers are hashed with SHA-256 after cleaning. Click IDs, cookies, internet addresses and browsers are not hashed.
+- Meta refuses events older than seven days. `test_event_code` shows an event under Test events, and the event still counts.
+- `OrderReturned` is documented for chats only, and nothing is documented for a partial refund.
+
+This stays unproven until one real dataset has shown it. The steps are in [OPERATIONS.md](OPERATIONS.md#sales-reported-to-meta). The token needs `whatsapp_business_manage_events` for WhatsApp, `page_events` for Messenger and `instagram_manage_events` for Instagram.
+
 ## Training on customer chats
 
 This app trains no model. What a connected AI provider may do with what it receives depends on its own terms and on the client's account there. The page **AI help** shows the statement for each provider with a link to its source, from `training` and `terms` in `src/ai/providers.ts`. Read on 25 December 2026. Read them again before a release and correct both places.

@@ -47,7 +47,7 @@ export const toldSources = [
 const part = (value: string | null | undefined, longest: number) =>
   value?.trim().slice(0, longest) || undefined;
 /** An address without its query, which can name a person. Undefined when it is no web address. */
-const bare = (address: string | null | undefined) => {
+export const bare = (address: string | null | undefined) => {
   const url = address ? URL.parse(address) : null;
   return url && ['http:', 'https:'].includes(url.protocol) ? part(url.origin + url.pathname, 500) : undefined;
 };

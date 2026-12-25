@@ -5,7 +5,7 @@ import { ClientError } from './http.ts';
 import { stopOutreach } from './outreach-stop.ts';
 
 export const consentRecord = z.object({
-  purpose: z.enum(['marketing', 'sales-followup']),
+  purpose: z.enum(['marketing', 'sales-followup', 'ads']),
   status: z.enum(['opt-in', 'opt-out']),
   source: z.string().trim().min(1).max(200),
   verifiedAt: z.iso.datetime().optional(),
@@ -30,7 +30,7 @@ export const consentOf = (
 ) => `(select json_object_agg(u.purpose,(select e.status from conversation_consent_events e
     where (e.workspace_id,e.conversation_id)=(${conversation}.workspace_id,${conversation}.id) and e.purpose=u.purpose
     order by e.verified_at desc,(e.status='opt-out') desc,e.recorded_at desc,e.id desc limit 1))
-  from unnest(array['marketing','sales-followup']) u(purpose))`;
+  from unnest(array['marketing','sales-followup','ads']) u(purpose))`;
 
 /**
  * One word about marketing for a file or a program, which has one place for it. A refusal in any chat counts before
@@ -40,6 +40,25 @@ export const marketingIn = (chats: string) => `(select case when bool_or(l.statu
     when count(*)>0 then 'opt-in' end from (select distinct on (e.conversation_id) e.status from conversation_consent_events e
       where e.purpose='marketing' and e.conversation_id in (${chats})
       order by e.conversation_id,e.verified_at desc,(e.status='opt-out') desc,e.recorded_at desc,e.id desc) l)`;
+
+/**
+ * Whether purchases of this person may be reported to an advertising platform. A no in any chat counts before every
+ * yes. Who asked to be left alone altogether and said nothing about this later means it here too.
+ */
+export async function adsChoice(tx: Transaction, contact: string) {
+  const { rows } = await tx.query<{ choice: 'opt-in' | 'opt-out' | null }>(
+    `select case when bool_or(purpose='ads' and status='opt-out') then 'opt-out'
+         when max(verified_at) filter (where purpose='marketing' and status='opt-out')
+           >=coalesce(max(verified_at) filter (where purpose='ads'),'-infinity') then 'opt-out'
+         when bool_or(purpose='ads') then 'opt-in' end choice
+     from (select distinct on (e.conversation_id,e.purpose) e.purpose,e.status,e.verified_at
+       from conversation_consent_events e join conversations c on (c.workspace_id,c.id)=(e.workspace_id,e.conversation_id)
+       where c.contact_id=$1 and e.purpose in ('ads','marketing')
+       order by e.conversation_id,e.purpose,e.verified_at desc,(e.status='opt-out') desc,e.recorded_at desc,e.id desc) latest`,
+    [contact],
+  );
+  return rows[0].choice;
+}
 
 const fields = `e.id,e.purpose,e.status,e.source,e.verified_at as "verifiedAt",e.recorded_at as "recordedAt",m.name as "recordedBy",e.by_link as "byLink"`;
 const records = `from conversation_consent_events e left join memberships m
@@ -52,7 +71,7 @@ async function readConsent(tx: Transaction, workspace: string, conversation: str
       order by e.purpose,e.verified_at desc,(e.status='opt-out') desc,e.recorded_at desc,e.id desc`,
     [workspace, conversation],
   );
-  const current: ConsentView['current'] = { marketing: null, 'sales-followup': null };
+  const current: ConsentView['current'] = { marketing: null, 'sales-followup': null, ads: null };
   for (const event of latest) current[event.purpose] = event;
   const { rows: history } = await tx.query<ConsentEvent>(
     `select ${fieldsAndRecords} order by e.recorded_at desc,e.id desc limit 30`,
@@ -84,7 +103,7 @@ export async function recordStop(tx: Transaction, workspace: string, conversatio
 
 export async function hasLeft(tx: Transaction, workspace: string, conversation: string) {
   const { current } = await readConsent(tx, workspace, conversation);
-  return Object.values(current).every((choice) => choice?.status === 'opt-out');
+  return [current.marketing, current['sales-followup']].every((choice) => choice?.status === 'opt-out');
 }
 
 /** The customer used the link in an email. It counts like their own words in the chat. */
@@ -129,7 +148,8 @@ export function conversationConsent(
           ],
         );
         if (!result.rows.length) throw new ClientError(400, 'invalid');
-        if (update.status === 'opt-out')
+        // The choice about advertising platforms concerns no message.
+        if (update.status === 'opt-out' && update.purpose !== 'ads')
           await stopContact(tx, conversation, update.purpose === 'marketing' ? 'only' : false);
         await audit(tx, workspace, actor, `consent.${update.purpose}.${update.status}`, conversation);
       }

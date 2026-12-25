@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { audit, auditOnce, inScope, leadsAll } from '../access.ts';
 import { checkoutRef } from '../connector.ts';
+import { conversionsOf } from '../conversions.ts';
 import { scoped, type Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
 import { lockOrder } from '../orders.ts';
@@ -217,6 +218,8 @@ export function orderEvidence(actor: string, workspace: string, ref: string) {
           refunded: sale.refunded,
           currency: sale.currency,
         },
+        /** What Meta was told about this sale. Empty while the business reports nothing. */
+        reported: await conversionsOf(tx, ref),
         decisions: await decisionsOf(tx, ref),
         /** A campaign that is new here concerns the whole business. */
         mayName: leadsAll(member),

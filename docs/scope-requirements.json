@@ -581,16 +581,16 @@
   {
     "id": "PH-T4",
     "title": "Meta CONVERSIONS API: send eligible events respecting permissions/channel/place of purchase; Purchase only after payment verified; event time, value, currency, permitted identifiers.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["conversions.spec.ts", "live-conversions.spec.ts"],
+    "note": "Needs a real dataset and token. Meta documents no refund event for website sales, so the log says so."
   },
   {
     "id": "PH-T5",
     "title": "Dedup: one owner per purchase event; same event name and event ID as Pixel; no second purchase event from another route.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["conversions.spec.ts", "live-conversions.spec.ts"],
+    "note": "Same name and order number as the Pixel, or the app stays silent. The Pixel itself is on the client's website."
   },
   {
     "id": "PH-T6",
@@ -616,9 +616,9 @@
   {
     "id": "PH-T9",
     "title": "Test trace: ad -> payment; replayed payment notification gives one CRM sale and one Meta purchase event (test event code support); message text and receipts excluded from events.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["conversions.spec.ts"],
+    "note": "One test follows a sale from the ad to the payment and replays the notice. Needs a real dataset for a live trace."
   },
   {
     "id": "PH-A01",

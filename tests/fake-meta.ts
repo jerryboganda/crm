@@ -32,6 +32,9 @@ export async function fakeMeta(port = 0) {
   const calls: { method: string; path: string; body: Record<string, any>; token: string }[] = [];
   const byInstagram = (page: string) =>
     [...people.values()].flatMap(({ pages }) => pages).find(({ id }) => id === page)?.instagram?.id;
+  /** What was told to a dataset, with the answer it got. `lost` arrived without an answer. */
+  const events: { dataset: string; token: string; body: any; answer: 'taken' | 'refused' | 'lost' }[] = [];
+  const eventFaults: ('lost' | 'closed' | { code: number })[] = [];
   let next = 9_000_000_000_000 + Math.floor(Math.random() * 1e9);
   const plain = () => ({ hidden: false, gone: false, privately: [] as string[] });
   const server = createServer(async (request, response) => {
@@ -52,6 +55,21 @@ export async function fakeMeta(port = 0) {
       return right && people.has(code) ? say(200, { access_token: `person-${code}` }) : no();
     }
     const token = (request.headers.authorization ?? '').replace('Bearer ', '');
+    const dataset = /^\/(\d+)\/events$/.exec(url.pathname)?.[1];
+    if (dataset && request.method === 'POST') {
+      const fault = eventFaults.shift();
+      const keep = (answer: 'taken' | 'refused' | 'lost') =>
+        void events.push({ dataset, token, body: JSON.parse(body), answer });
+      if (typeof fault === 'object') {
+        keep('refused');
+        return say(400, { error: { code: fault.code, fbtrace_id: 'trace-no' } });
+      }
+      if (fault === 'closed') return say(400, { error: { code: 4 } });
+      keep(fault ?? 'taken');
+      return fault
+        ? response.destroy()
+        : say(200, { events_received: 1, messages: [], fbtrace_id: 'trace-yes' });
+    }
     const person = people.get(token.replace(/^(lasting-)?person-/, ''));
     if (url.pathname === '/me') return person ? say(200, { id: person.id }) : no();
     if (url.pathname === '/me/permissions')
@@ -134,6 +152,8 @@ export async function fakeMeta(port = 0) {
     comments,
     posts,
     calls,
+    events,
+    failEvents: (...faults: typeof eventFaults) => void eventFaults.push(...faults),
     /** Puts a comment on Meta's side, as if somebody wrote it there. */
     write: (id: string, under: string, from: string, text: string, at = Date.now()) =>
       void comments.set(id, { ...{ id, under, from, text, at }, ...plain() }),

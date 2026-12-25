@@ -179,3 +179,14 @@ On a new server, copy the saved `env` folder or its keys into place and run `up.
 | **nothing stored under this person** | No connected account is known under that person's number at Meta. Every connected key is then checked, and one that was removed at Meta is disconnected. The status page says so too |
 
 A person who writes to you with a code can read its state at `/data-deletion`. Whoever wrote to a business as a customer has to ask that business, which removes them under **Settings → Your data**.
+
+## Sales reported to Meta
+
+Each client connects its own dataset under **Settings → Sales reported to Meta**. Nothing has to be set on the server. Before the first client relies on it, try it with a real dataset:
+
+1. Copy a code from **Test events** in Events Manager, save it with the dataset ID and the token, and press **Send a test event**. `TestEvent` has to appear there within a minute.
+2. Write to the number from a real advert, confirm a small payment in the chat, and compare the event in Events Manager with **Event details**: one `Purchase`, the same event ID, the right amount.
+3. If the app reports website sales, pay once on the website with the Pixel open. Events Manager has to show the server's and the browser's event as deduplicated.
+4. Clear the code. Events sent with it still count at Meta.
+
+An event stands as **Not certain** when Meta gave no answer. Only the client can settle it, by looking for the event ID in Events Manager. A refused token opens a case under **Sales → To review**, and a new token sends what was refused if it is still recent enough.

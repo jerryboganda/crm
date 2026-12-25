@@ -27,7 +27,14 @@
     "orderId": "ord_7001",
     "amount": 10000,
     "currency": "GBP",
-    "items": [{ "id": "PACK-3M", "name": "Three month pack", "quantity": 1 }]
+    "items": [{ "id": "PACK-3M", "name": "Three month pack", "quantity": 1 }],
+    "browser": {
+      "address": "https://shop.example.com/thanks",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
+      "ip": "192.0.2.7",
+      "fbp": "fb.1.1766700000000.1098115397",
+      "adsConsent": true
+    }
   },
   {
     "id": "evt_1004",

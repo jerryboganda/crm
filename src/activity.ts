@@ -155,6 +155,7 @@ const names = [
   ['label.', 'label', 'settings'],
   ['subject.', 'subject', 'settings'],
   ['channel.', 'channel', 'settings'],
+  ['conversions.', 'conversions', 'settings'],
   ['integration.', 'connection', 'settings'],
   ['developer.', 'developer', 'settings'],
   ['branding.', 'look', 'settings'],

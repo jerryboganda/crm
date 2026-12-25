@@ -85,6 +85,7 @@ const good: Notice[] = [
 const outdated = [
   'changed',
   'sourceChanged',
+  'conversionSettled',
   'broadcastChanged',
   'contactChanged',
   // The refusal itself is a reason to suggest that the two customers are one.

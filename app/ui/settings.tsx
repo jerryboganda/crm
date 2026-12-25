@@ -80,6 +80,7 @@ const groups: { label: keyof typeof en; sections: Section[] }[] = [
     label: 'groupSystems',
     sections: [
       { slug: 'connections', label: 'connections', for: ['owner'] },
+      { slug: 'conversions', label: 'salesToMeta', for: ['owner'] },
       { slug: 'ai', label: 'aiTitle', for: ['owner', 'manager'] },
       { slug: 'accuracy', label: 'accuracyTitle', for: ['owner', 'manager'] },
       { slug: 'developers', label: 'devTitle', for: ['owner'] },

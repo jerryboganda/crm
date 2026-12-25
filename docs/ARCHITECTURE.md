@@ -102,6 +102,12 @@ Every arrival is a row in `touches`: the chat, the time, the platform, the campa
 
 An owner or manager may choose the source of an order by hand, with a reason (`src/reports/evidence.ts`). Each choice is a new row in `order_sources`. The newest one counts, and `automatic` gives the order back to the rules. Results that an ad platform claims for itself come in with the cost file, stand beside the counts here and never change them.
 
+### Sales reported to Meta
+
+An owner may let the app tell Meta's Conversions API about paid orders. `settleOrder` is the one place where an order becomes paid, and it writes a row in `conversion_events` in the same transaction (`src/conversion-events.ts`). The row is unique for the order and the event name, so a payment notice that comes again adds nothing. `src/conversion-sending.ts` decides when the job runs, with the settings, consent, refunds and visits of that moment, and either sends or writes down one reason. `src/meta-conversions.ts` lists every field that can leave.
+
+Meta drops a repeated website event by its name and ID for 48 hours. It does not do so for events from a chat. So a website sale without an answer is sent again under the same ID, for 47 hours at most, and a chat sale without an answer is never sent again by the app. It waits as **Not certain** until an owner has looked in Events Manager. A row is marked `sending` before Meta is asked, so a worker that stops in the middle leads to the same two answers.
+
 ### Targets and commission
 
 `src/targets.ts` counts paid orders by the day their money was confirmed, in the time zone of the business, for the order's owner and for the chat's team. A refund lowers that day. Targets are rows that are only added: the newest one that has begun by a period stands for it, and a row without figures ends one. Each keeps its own currency, and other money joins only at a rate on record.

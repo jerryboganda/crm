@@ -18,7 +18,7 @@ export class MetaCommentError extends Error {
 const refusal = z.object({
   error: z.looseObject({ code: z.number(), error_subcode: z.number().optional() }),
 });
-function reasonOf(status: number, body: unknown) {
+export function reasonOf(status: number, body: unknown) {
   const said = refusal.safeParse(body);
   if (!said.success) return new MetaCommentError(status >= 500 ? 'unknown' : 'refused', status);
   const { code, error_subcode: detail } = said.data.error;

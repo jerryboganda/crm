@@ -166,5 +166,6 @@ Migrations run forward only. Take a dump before upgrading.
 | `136-image-library` | Additive. The earlier app does not show the library. Pictures already sent stay in their chats |
 | `138-topics-outside-sales` | Additive. The earlier app starts sales reminders again in chats that were handed over for something other than buying. Pause **Settings → Automatic follow-ups** if that matters |
 | `139-message-charges`, `140-message-spending`, `141-message-invoices` | Additive. Their triggers keep counting under the earlier app, and prices, limits and invoices stay stored. The earlier app shows none of them, holds no follow-up back at the limit and ignores the switch for paid follow-ups. Pause broadcasts and automatic follow-ups first in a business that relies on either |
+| `142-conversions` | Additive, and it lets consent hold a third purpose. Switch off **Settings → Sales reported to Meta** first, or choose there that the website reports its own sales, because the earlier app reports nothing. It leaves the new jobs waiting, and shows no answer about advertising platforms. After going forward again, sales that became too old are listed as not sent |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

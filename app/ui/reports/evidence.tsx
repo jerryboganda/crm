@@ -6,6 +6,7 @@ import { Fragment, useId, useState, type ReactNode } from 'react';
 import type { CampaignNames } from '../../../src/reports/campaigns';
 import type { EvidenceVisit, OrderEvidence, SourceDecision } from '../../../src/reports/evidence';
 import type { en } from '../../language';
+import { conversionNames, conversionStates, conversionWhy } from '../conversion-words';
 import { useRecord } from '../data';
 import { Page } from '../frame';
 import { useSourceName, wayKnown } from '../heard';
@@ -250,6 +251,12 @@ function Steps({ evidence }: { evidence: OrderEvidence }) {
               : t.attPaidByHand,
           payment.reference && `${t.eviReference}: \u2068${payment.reference}\u2069`,
         ])}
+        {evidence.reported.map((event) =>
+          step(event.name, t.eviMeta, t[conversionNames[event.name]], [
+            t[conversionStates[event.state]] + (event.test ? ` · ${t.cvTest}` : ''),
+            event.reason && t[conversionWhy[event.reason]],
+          ]),
+        )}
       </ol>
     </section>
   );

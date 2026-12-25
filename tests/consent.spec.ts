@@ -50,7 +50,10 @@ test('3.06 · scoped consent preserves withdrawals and allows independent manual
     return response.json();
   };
 
-  expect(await read()).toEqual({ current: { marketing: null, 'sales-followup': null }, history: [] });
+  expect(await read()).toEqual({
+    current: { marketing: null, 'sales-followup': null, ads: null },
+    history: [],
+  });
   expect((await other.client.get(path, { headers })).status()).toBe(403);
   expect((await other.client.get(path, { headers: { 'x-workspace': second } })).status()).toBe(404);
   expect(
@@ -98,6 +101,7 @@ test('3.06 · scoped consent preserves withdrawals and allows independent manual
   expect(stillWithdrawn.current).toMatchObject({
     marketing: { status: 'opt-out', recordedBy: 'Consent agent' },
     'sales-followup': null,
+    ads: null,
   });
   expect(stillWithdrawn.history).toHaveLength(3);
   expect(stillWithdrawn.history[0].status).toBe('opt-in');
