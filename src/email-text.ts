@@ -1,5 +1,7 @@
 /** Reads and writes the words of an email. Screens use it too, so it depends on nothing. */
 
+/** So many people can get a copy of one reply. */
+export const mostCopies = 10;
 const longest = 20_000;
 /** What was quoted is mostly in the thread already, so less of it is kept. */
 const longestQuote = 10_000;

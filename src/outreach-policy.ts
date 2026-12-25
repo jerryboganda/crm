@@ -16,6 +16,7 @@ import {
 import { homeOf } from './places.ts';
 import { fillTemplate, findTemplate, plannedTemplate, suits, type TemplateUse } from './templates.ts';
 import { planStops } from './platform/usage.ts';
+import { byMachine } from './trail.ts';
 
 const time = z.iso.time({ precision: -1 });
 export const policySchema = z
@@ -131,8 +132,9 @@ async function factsOf(tx: Transaction, plan: Plan, clock: Date) {
        c.outreach_held_at is not null held,
        coalesce(c.language,case when p.language in ('en','ar') then p.language end,w.locale) language,
        w.name business,p.name customer,w.time_zone,w.outreach_policy policy,d.stage,
-       (select max(m.created_at) from messages m where m.conversation_id=c.id and m.direction='incoming') last_in,
-       exists (select 1 from messages m where m.conversation_id=c.id and m.direction='incoming' and m.arrival>$4::bigint) answered,
+       (select max(m.created_at) from messages m where m.conversation_id=c.id and m.direction='incoming' and not ${byMachine('m')}) last_in,
+       exists (select 1 from messages m where m.conversation_id=c.id and m.direction='incoming' and m.arrival>$4::bigint
+         and not ${byMachine('m')}) answered,
        exists (select 1 from messages m where m.conversation_id=c.id and m.direction='outgoing' and not m.automated
          and m.state is distinct from 'failed' and m.arrival>$4::bigint) staff_wrote,
        exists (select 1 from outreach o where o.id=$6::uuid and c.assigned_at>o.created_at) handed,

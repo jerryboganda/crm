@@ -1,7 +1,7 @@
 'use client';
 
 import { type ReactNode, useState } from 'react';
-import { linkParts } from '../../src/email-text';
+import { linkParts, mostCopies } from '../../src/email-text';
 import type { ConversationRecord } from '../../src/records';
 import type { en } from '../language';
 import type { Draft } from './composer';
@@ -23,7 +23,6 @@ export const mailReasons = {
   mailReturned: 'mailReturned',
 } satisfies Record<string, keyof typeof en>;
 
-export const mostCopies = 10;
 const complete = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
 
 /** The addresses in what somebody typed or pasted, or null when one of them is not complete. */
@@ -99,6 +98,19 @@ export function MailFacts({ mail }: { mail: Mail }) {
   );
 }
 
+/** What helps after an email came back, after who has its copy all the same. */
+export function MailCameBack({ mail }: { mail: Mail }) {
+  const t = useText();
+  const names = useNames();
+  const arrived = mail.others.filter((address) => !mail.missed.includes(address));
+  return (
+    <>
+      {arrived.length > 0 && `${fill(t.mailCopiesWent, { names: names(arrived) })} `}
+      {t.mailCameBackHelp}
+    </>
+  );
+}
+
 /** Who gets a copy of the reply, said in one line that opens to change it, with what stands under the reply. */
 export function MailCopies({
   mail,
@@ -128,71 +140,74 @@ export function MailCopies({
     onTyped('');
   }
   return (
-    <details className="mail-copies">
-      <summary>
-        <span>{copies.length ? fill(t.mailCopyTo, { names: names(copies) }) : t.mailNoCopies}</span>
-      </summary>
-      <div className="stack tight">
-        {copies.length > 0 && (
-          <ul className="row">
-            {copies.map((address) => (
-              <li className="attached" key={address}>
-                <bdi dir="ltr">{address}</bdi>
-                <button
-                  className="text"
-                  type="button"
-                  aria-label={fill(t.removeCopy, { address })}
-                  onClick={() => draft.copyTo(copies.filter((other) => other !== address))}
-                >
-                  {t.remove}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="mail-add">
-          <label>
-            {t.addCopyTo}
-            <input
-              inputMode="email"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              dir="ltr"
-              maxLength={2000}
-              value={typed}
-              aria-invalid={wrong || undefined}
-              aria-describedby={wrong ? 'copy-wrong' : undefined}
-              onChange={(event) => {
-                onTyped(event.target.value);
-                setWrong(false);
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== 'Enter') return;
-                // Enter adds the address here. It must not send the reply.
-                event.preventDefault();
-                add();
-              }}
-            />
-          </label>
-          <button type="button" className="quiet" disabled={busy || !typed.trim()} onClick={add}>
-            {t.addCopy}
-          </button>
-        </div>
-        {wrong && (
-          <p className="notice warning" id="copy-wrong" role="status">
-            {t.copyInvalid}
-          </p>
-        )}
-        <div className="small">
-          <p className="muted">{t.mailEnds}</p>
-          {[you?.name ?? '', ...mail.signature.split('\n')].map((line, index) => (
-            <p key={index}>
-              <bdi>{line}</bdi>
+    <>
+      {mail.more && !draft.cc && <p className="notice warning">{t.mailMore}</p>}
+      <details className="mail-copies">
+        <summary>
+          <span>{copies.length ? fill(t.mailCopyTo, { names: names(copies) }) : t.mailNoCopies}</span>
+        </summary>
+        <div className="stack tight">
+          {copies.length > 0 && (
+            <ul className="row">
+              {copies.map((address) => (
+                <li className="attached" key={address}>
+                  <bdi dir="ltr">{address}</bdi>
+                  <button
+                    className="text"
+                    type="button"
+                    aria-label={fill(t.removeCopy, { address })}
+                    onClick={() => draft.copyTo(copies.filter((other) => other !== address))}
+                  >
+                    {t.remove}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mail-add">
+            <label>
+              {t.addCopyTo}
+              <input
+                inputMode="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                dir="ltr"
+                maxLength={2000}
+                value={typed}
+                aria-invalid={wrong || undefined}
+                aria-describedby={wrong ? 'copy-wrong' : undefined}
+                onChange={(event) => {
+                  onTyped(event.target.value);
+                  setWrong(false);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter') return;
+                  // Enter adds the address here. It must not send the reply.
+                  event.preventDefault();
+                  add();
+                }}
+              />
+            </label>
+            <button type="button" className="quiet" disabled={busy || !typed.trim()} onClick={add}>
+              {t.addCopy}
+            </button>
+          </div>
+          {wrong && (
+            <p className="notice warning" id="copy-wrong" role="status">
+              {t.copyInvalid}
             </p>
-          ))}
+          )}
+          <div className="small">
+            <p className="muted">{t.mailEnds}</p>
+            {[you?.name ?? '', ...mail.signature.split('\n')].map((line, index) => (
+              <p key={index}>
+                <bdi>{line}</bdi>
+              </p>
+            ))}
+          </div>
         </div>
-      </div>
-    </details>
+      </details>
+    </>
   );
 }

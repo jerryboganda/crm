@@ -3,12 +3,13 @@
 import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import { type ReactNode, useRef, useState } from 'react';
+import { mostCopies } from '../../src/email-text';
 import type { Presence } from '../../src/live';
 import type { ConversationRecord } from '../../src/records';
 import Attachments from './attachments';
 import { load } from './data';
 import { type FileSummary, useFileAddress, useUpload } from './files';
-import { addressesIn, MailCopies, mostCopies } from './mail';
+import { addressesIn, MailCopies } from './mail';
 import { TakeOver, useHolder } from './ownership';
 import { fill, useChannelName, usePreferences, useText } from './preferences';
 import { WhoIsWriting } from './presence';

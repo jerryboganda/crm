@@ -10,6 +10,7 @@ import { decide, type Plan, type Workflow } from './outreach-policy.ts';
 import type { Sample } from './outreach-settings.ts';
 import { fieldNames, fieldsFor, fieldsIn, type Language } from './outreach-text.ts';
 import { findTemplate, listTemplates, suits, type Template } from './templates.ts';
+import { byMachine } from './trail.ts';
 
 const words = z.string().trim().min(1).max(140).array().max(20);
 const days = z.number().int().min(1).max(3650).nullable();
@@ -111,7 +112,7 @@ const people = `asked as (select $2::jsonb a),
         and choice.channel_id is not distinct from $1::uuid) agreed
     from latest l cross join words f
       cross join lateral (select max(m.created_at) at from messages m join conversations c on c.id=m.conversation_id
-        where c.contact_id=l.contact_id and m.direction='incoming') wrote
+        where c.contact_id=l.contact_id and m.direction='incoming' and not ${byMachine('m')}) wrote
     where (f.language='any' or l.language=f.language)
       and (cardinality(f.stages)=0 or exists (select 1 from opportunities d join conversations c on c.id=d.conversation_id
         where c.contact_id=l.contact_id and d.stage=any(f.stages)))
@@ -461,7 +462,7 @@ async function list(
          count(*) filter (where m.state='read')::int read,
          count(*) filter (where o.state='sent' and m.state='failed')::int failed,
          count(*) filter (where o.state='sent' and exists (select 1 from messages i where i.conversation_id=o.conversation_id
-           and i.direction='incoming' and i.arrival>m.arrival and i.created_at<o.settled_at+interval '7 days'))::int replied,
+           and i.direction='incoming' and not ${byMachine('i')} and i.arrival>m.arrival and i.created_at<o.settled_at+interval '7 days'))::int replied,
          count(*) filter (where o.state='sent' and exists (select 1 from conversation_consent_events e
            where e.conversation_id=o.conversation_id and e.purpose='marketing' and e.status='opt-out'
              and e.recorded_at between o.settled_at and o.settled_at+interval '7 days'))::int "left"

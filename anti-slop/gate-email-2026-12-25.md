@@ -25,4 +25,6 @@ Found by this gate and fixed:
 - The list of copies stayed open after sending and covered the thread. It now closes when the reply leaves.
 - An Arabic signature under a Latin name was set from the left. Each line now follows the direction of the page.
 - The help under the signature was as heavy as its label. It is now quiet text.
+- A letter that came back did not say that its copies had arrived. It now names them, and a second look at 360px in both languages found no overflow.
+- A customer's letter to more than ten other people lost some of them without a word. A notice above the reply now says so.
 - The subject stood closer to the edge of a phone than the line above it. Both now start at the same place.

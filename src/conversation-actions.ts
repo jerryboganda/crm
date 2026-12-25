@@ -10,6 +10,7 @@ import {
 } from './access.ts';
 import type { Transaction } from './db.ts';
 import { copiesOf } from './email.ts';
+import { mostCopies } from './email-text.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
 import type { NoticeKind } from './notice-kinds.ts';
@@ -37,7 +38,7 @@ export const conversationActions = [
       files: uuid.array().max(10).optional(),
       mentions: person.array().max(10).optional(),
       /** Who gets a copy, in a chat by email. Left out, nobody does. */
-      cc: z.string().trim().toLowerCase().pipe(z.email().max(254)).array().max(10).optional(),
+      cc: z.string().trim().toLowerCase().pipe(z.email().max(254)).array().max(mostCopies).optional(),
       /** The suggestion this reply started from. */
       draft: uuid.optional(),
     })

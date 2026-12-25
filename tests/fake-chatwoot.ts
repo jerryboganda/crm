@@ -101,10 +101,14 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
       .map((one) => one.trim())
       .filter(Boolean);
     if (!cc.every((one) => addressForm.test(one))) return null;
+    // `should_process_email_content?` looks at no code of a letter that has no words beside it.
+    const written = input.content?.trim() ? html : undefined;
     const attributes = {
       ...input.content_attributes,
       ...(cc.length && { cc_emails: cc }),
-      ...(html && { email: { subject, html_content: { full: html, reply: html } } }),
+      ...((written || subject) && {
+        email: { subject, ...(written && { html_content: { full: written, reply: written } }) },
+      }),
     };
     const message = addMessage(chat, { ...input, content_attributes: attributes });
     if (message.private) return message;
@@ -118,7 +122,7 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
       subject:
         subject ??
         (chat.mail_subject ? `Re: ${chat.mail_subject}` : `[#${chat.id}] New messages on this conversation`),
-      html: html ?? `<p>${message.content}</p>`,
+      html: written ?? (message.content ? `<p>${message.content}</p>` : ''),
       files: (message.attachments ?? []).map(({ name }: Row) => name),
       answers: messages.findLast((one) => one.conversation_id === chat.id && one.message_type === 'incoming')
         ?.source_id,

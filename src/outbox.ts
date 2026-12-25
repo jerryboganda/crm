@@ -162,7 +162,7 @@ export async function sendMessage(
     tried = new Date();
     const { account, token, chat } = route;
     const sent = await server.sendMessage(account, token, chat, id, {
-      content: message.text,
+      content: mail?.content ?? message.text,
       files: bodies,
       template: message.template,
       ...(mail && { mail }),

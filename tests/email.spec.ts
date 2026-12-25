@@ -11,7 +11,10 @@ import { businessData, dataAction } from '../src/closure';
 import { linkParts, readHtml, readPlain, splitQuoted, withoutRe } from '../src/email-text';
 import { mailFailure } from '../src/email';
 import { inboxFilters, listInbox } from '../src/inbox';
+import { candidatesFor, sendOutreach } from '../src/outreach';
 import { outreachSettings, outreachSettingsAction } from '../src/outreach-settings';
+import { reportFilters } from '../src/reports/filters';
+import { overview } from '../src/reports/overview';
 import { actWorkspace } from '../src/workspace';
 
 takesTurns(test);
@@ -76,6 +79,15 @@ async function mailShop(name: string) {
 type MailShop = Awaited<ReturnType<typeof mailShop>>;
 const settings = (at: MailShop, action?: object, by = at.owner) =>
   channelSettings(by.id, at.workspace, action && channelAction.parse(action));
+/** Follow-ups may leave at any hour, and a customer who wrote first has agreed to them. */
+const open = {
+  quietFrom: '00:00',
+  quietTo: '00:00',
+  perDay: 5,
+  perWeek: 14,
+  perDeal: 1,
+  consent: 'wroteFirst',
+};
 const waiting = async (at: MailShop) =>
   (
     await listInbox(at.owner.id, at.workspace, inboxFilters(new URLSearchParams({ queue: 'unanswered' })))
@@ -281,6 +293,13 @@ test('PH-B05a · files and pictures come out of an email and go into one', async
     files: ['offer.png', 'map.png'],
   });
   expect(live.server.letters.at(-1)!.html).toContain('Both are here.');
+
+  // The message server drops the code of a letter without words, and the name and signature would go with it.
+  const bare = await at.answers('', { files: [(await send('last.png')).id] });
+  expect(live.server.letters.at(-1)).toMatchObject({ files: ['last.png'] });
+  for (const line of ['Papers shop owner', 'Papers shop</div>'])
+    expect(live.server.letters.at(-1)!.html).toContain(line);
+  expect((await at.only()).messages.find(({ id }) => id === bare)!.text).toBe('');
 });
 
 test('PH-B05a · a reply stays in its thread and carries the name of the person and of the business', async () => {
@@ -370,6 +389,12 @@ test('PH-B05a · copies go only where somebody asked, only by email, and a repea
   await expect(send({ request: crypto.randomUUID(), cc: ['nobody'] })).rejects.toThrow();
   await live.work();
   expect(live.server.letters.filter(({ html }) => html.includes('For both'))).toHaveLength(1);
+
+  // Nobody is left out of a long list without a word.
+  expect((await at.only()).mail).toMatchObject({ copies: ['partner@example.test'], more: false });
+  const crowd = Array.from({ length: 12 }, (_, index) => `guest-${index}@example.test`);
+  await at.writes({ subject: 'Re: Order', cc: crowd, text: 'Everybody is here now' });
+  expect((await at.only()).mail).toMatchObject({ copies: crowd.slice(0, 10), more: true });
 
   await at.deliver((await at.says('Hello from my phone')).event);
   const phone = (await readAll(at.owner.id, at.workspace)).find(
@@ -501,6 +526,57 @@ test('PH-B05a · a letter that comes back marks the one it was, and no customer 
   );
   expect(await live.state(at, next)).toEqual({ state: 'failed', failure: 'mailFull' });
   expect(conversation.id).toBe((await at.only()).conversation.id);
+
+  // One letter can fail for the customer and for somebody in copy.
+  await at.writes({ subject: 'Order', text: 'And now?' });
+  const both = await at.answers('For both', { cc: ['partner@example.test', 'boss@example.test'] });
+  await at.writes(
+    {
+      ...bounce,
+      answers: [],
+      text: `<${at.writer.email}> and <partner@example.test>: 550 5.1.1 User unknown`,
+    },
+    'both',
+    daemon,
+  );
+  expect(await live.state(at, both)).toEqual({ state: 'failed', failure: 'mailNobody' });
+  expect((await at.only()).messages.find(({ id }) => id === both)!.mail).toMatchObject({
+    returned: true,
+    missed: ['partner@example.test'],
+  });
+});
+
+test('PH-B05a · a letter from a courier about a parcel that was not delivered is read like any other', async () => {
+  const at = await mailShop('Parcel shop');
+  await at.writes({ subject: 'Order', text: 'Hello' });
+  const sent = await at.answers('It left today');
+  const courier = { id: 77004, name: 'Quick Courier', email: 'no-reply@courier.example.test' };
+  const parcel = {
+    subject: 'Delivery failed: parcel 5512',
+    auto: true,
+    text: `Nobody opened the door. We wrote to ${at.writer.email} too.`,
+  };
+  await at.writes(parcel, 'parcel', courier);
+  expect(await live.state(at, sent)).toEqual({ state: 'sent', failure: null });
+  expect((await at.records()).map(({ contact }) => contact.name).sort()).toEqual([
+    'Mona Adel',
+    'Quick Courier',
+  ]);
+  // Neither does a note of absence under a subject with the same words.
+  await at.writes({
+    subject: 'Automatic reply: Delivery failed',
+    auto: true,
+    text: 'I am away.',
+    answers: ['x'],
+  });
+  expect(await live.state(at, sent)).toEqual({ state: 'sent', failure: null });
+  // A mail server under a name of its own still counts, because it gives the code of the refusal.
+  await at.writes(
+    { ...parcel, subject: 'Delivery failed', text: `${at.writer.email}: 550 5.1.1 no such user` },
+    'refused',
+    { id: 77005, name: 'Relay', email: 'relay@example.test' },
+  );
+  expect(await live.state(at, sent)).toEqual({ state: 'failed', failure: 'mailNobody' });
 });
 
 test('PH-B05a · automatic mail asks nobody for an answer, and a real letter beside it still does', async () => {
@@ -513,14 +589,7 @@ test('PH-B05a · automatic mail asks nobody for an answer, and a real letter bes
     at.workspace,
     outreachSettingsAction.parse({
       action: 'save-policy',
-      policy: {
-        quietFrom: '00:00',
-        quietTo: '00:00',
-        perDay: 5,
-        perWeek: 14,
-        perDeal: 1,
-        consent: 'wroteFirst',
-      },
+      policy: open,
     }),
   );
   await act(at.owner, at.workspace, {
@@ -533,7 +602,7 @@ test('PH-B05a · automatic mail asks nobody for an answer, and a real letter bes
   await at.writes({
     subject: 'Automatic reply: Order',
     auto: true,
-    text: 'I am away. Please stop by later.',
+    text: 'I am away. Please stop by later. What is the price?',
   });
   await at.writes({
     subject: 'Delivery delayed: Order',
@@ -545,6 +614,7 @@ test('PH-B05a · automatic mail asks nobody for an answer, and a real letter bes
   expect(record.messages.at(-2)!.mail!.subject).toBe('Automatic reply: Order');
   expect(await waiting(at)).toBe(0);
   expect(record.outreach).toMatchObject([{ state: 'scheduled' }]);
+  expect(record.conversation.lead!.reasons).not.toContain('askedPrice');
 
   await at.writes({ subject: 'Re: Order', text: 'I am back. Yes.' });
   expect(await waiting(at)).toBe(1);
@@ -554,6 +624,44 @@ test('PH-B05a · automatic mail asks nobody for an answer, and a real letter bes
   const form = { id: 77003, name: 'Website', email: 'no-reply@forms.example.test' };
   await at.writes({ subject: 'New enquiry', auto: true, text: 'Sam asks for a call.' }, 'form', form);
   expect(await waiting(at)).toBe(2);
+});
+
+test('PH-B05a · an absence note is no answer, so a follow-up still leaves, and a mail server is no enquiry', async () => {
+  const at = await mailShop('Patient shop');
+  await outreachSettings(
+    at.owner.id,
+    at.workspace,
+    outreachSettingsAction.parse({ action: 'save-policy', policy: open }),
+  );
+  await at.writes({ subject: 'Order', text: 'Hello' });
+  await at.answers('Shall I keep it?');
+  const { conversation } = await at.only();
+  const due = new Date(Date.now() + 86_400_000);
+  await act(at.owner, at.workspace, {
+    action: 'plan-message',
+    conversation: conversation.id,
+    due: due.toISOString(),
+    text: 'Any thoughts?',
+    request: crypto.randomUUID(),
+  });
+  await at.writes({ subject: 'Automatic reply: Order', auto: true, text: 'I am away until Monday.' });
+  const silent = await live.query<{ conversation_id: string }>(at.workspace, candidatesFor('unanswered'));
+  expect(silent.map(({ conversation_id }) => conversation_id)).toContain(conversation.id);
+  const [{ id }] = (await at.only()).outreach;
+  await sendOutreach({ workspace_id: at.workspace, subject: id } as never, due);
+  await live.work();
+  expect((await at.only()).outreach).toMatchObject([{ state: 'sent' }]);
+  expect(live.server.letters.at(-1)!.html).toContain('Any thoughts?');
+
+  const daemon = { id: 77006, name: 'Mail server', email: 'mailer-daemon@example.test' };
+  await at.writes({ subject: 'Welcome to your mailbox', text: 'It is ready.' }, 'hello', daemon);
+  const day = (from: number) => new Date(Date.now() + from * 86_400_000).toISOString().slice(0, 10);
+  const report = await overview(
+    at.owner.id,
+    at.workspace,
+    reportFilters(new URLSearchParams({ from: day(-2), through: day(0), channel: 'Shop mail' })),
+  );
+  expect(report.enquiries).toBe(1);
 });
 
 test('PH-B05a · an address can be connected and signed by its owner alone, and carries the name of the business', async () => {

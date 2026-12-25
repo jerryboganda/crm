@@ -11,6 +11,7 @@ import { taskNotes, type WorkflowKind } from './outreach-text.ts';
 import { readChanges } from './reconcile.ts';
 import { notify, supervisors } from './routing.ts';
 import { commerceOf } from './site.ts';
+import { byMachine } from './trail.ts';
 
 export type Candidate = {
   conversation_id: string;
@@ -48,7 +49,8 @@ export const candidatesFor = (kind: WorkflowKind, where = 'true') => {
     left join lateral (select o.ref,o.status,o.sent_at,o.opened_at,q.expires_at>now() open from quotes q join orders o
         on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id) where q.opportunity_id=d.id order by q.created_at desc,q.id limit 1) s on true
     where c.resolved_at is null and not c.imported and ${fits} and ${where}
-      and not exists (select 1 from messages m where m.conversation_id=c.id and m.direction='incoming' and m.arrival>last.arrival)
+      and not exists (select 1 from messages m where m.conversation_id=c.id and m.direction='incoming' and m.arrival>last.arrival
+        and not ${byMachine('m')})
     order by coalesce(d.id,c.id),d.created_at`;
 };
 

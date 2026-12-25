@@ -4,7 +4,15 @@ import type { WireMessage } from './chatwoot.ts';
 import { chatwootPublic, chatwootServer } from './config.ts';
 import type { Transaction } from './db.ts';
 import { ClientError } from './http.ts';
-import { letterHtml, readHtml, readPlain, splitQuoted, takePictures, withoutRe } from './email-text.ts';
+import {
+  letterHtml,
+  mostCopies,
+  readHtml,
+  readPlain,
+  splitQuoted,
+  takePictures,
+  withoutRe,
+} from './email-text.ts';
 
 /** What a message keeps besides its words when it is an email. Everything is left out that says nothing. */
 export type MailFields = {
@@ -133,11 +141,15 @@ const stillTrying = {
 /** A person can also write from the postmaster's address, so that one counts only when the letter says it is automatic. */
 export const fromRobot = ({ from, auto }: Letter) =>
   robot.test(from ?? '') && (auto || !from!.startsWith('postmaster@'));
-const comesBack = ({ from, subject, text, auto }: Letter) => {
+/** A code of refusal, which only a mail server gives. */
+const refusal = /(?<![.\d])[45]\.\d{1,3}\.\d{1,3}(?![.\d])|(?:smtp|error|said|code)[^\n]{0,40}\b5[05]\d\b/i;
+const comesBack = ({ from, subject, text, earlier, auto }: Letter) => {
   const about = subject ?? '';
   const opening = text.slice(0, 600);
   if (stillTrying.subject.test(about) || stillTrying.text.test(opening)) return false;
-  return robot.test(from ?? '') ? undelivered.test(`${about}\n${opening}`) : auto && undelivered.test(about);
+  if (robot.test(from ?? '')) return undelivered.test(`${about}\n${opening}`);
+  // A courier writes about parcels in the same words, and a note of absence repeats them. Neither gives a code.
+  return auto && undelivered.test(about) && refusal.test(`${text}\n${earlier ?? ''}`);
 };
 
 const nobody =
@@ -221,12 +233,12 @@ export async function recordReturn(
   const sent = rows[0];
   if (!sent) return false;
   const copies = (sent.email?.cc ?? []).filter((address) => named.includes(address));
-  if (copies.length && !sent.known.some((address) => named.includes(address)))
+  if (copies.length)
     await tx.query(`update messages set email=email||jsonb_build_object('missed',$2::text[]) where id=$1`, [
       sent.id,
       [...new Set([...(sent.email?.missed ?? []), ...copies])],
     ]);
-  else
+  if (!copies.length || sent.known.some((address) => named.includes(address)))
     await tx.query(
       `update messages set state='failed',failure=$2,email=coalesce(email,'{}')||'{"returned":true}'
        where id=$1 and state is distinct from 'failed'`,
@@ -301,6 +313,8 @@ export async function letterFor(tx: Transaction, message: string) {
   if (!rows[0]) return null;
   const { text, email, subject, known, business, author, signature: below } = rows[0];
   return {
+    /** The message server leaves the code out when no words stand beside it, so a file alone brings the name along. */
+    content: text || [author, below].filter(Boolean).join('\n'),
     cc: email?.cc ?? [],
     // The message server remembers the subject of a chat that began before this app kept it.
     subject: subject || known ? `Re: ${subject ?? business}` : null,
@@ -336,10 +350,13 @@ export async function mailIn(tx: Transaction, conversation: string, known: strin
   if (!rows[0]) return null;
   const { address, signature: below, last } = rows[0];
   const people = [last?.from, ...(last?.to ?? []), ...(last?.cc ?? [])].filter((one) => one !== undefined);
+  const others = [...new Set(people)].filter((one) => !known.includes(one) && !home.includes(one));
   return {
     address,
     signature: below,
     /** Everybody the customer wrote to besides us. A reply goes to them too unless somebody takes them out. */
-    copies: [...new Set(people)].filter((one) => !known.includes(one) && !home.includes(one)).slice(0, 10),
+    copies: others.slice(0, mostCopies),
+    /** The last letter went to more people than one reply can. */
+    more: others.length > mostCopies,
   };
 }

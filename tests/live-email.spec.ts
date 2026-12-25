@@ -247,19 +247,25 @@ for (const [locale, theme, t] of [
     await expect(auto).toContainText(t.mailAuto);
     await expect(auto.locator('.mail-subject')).toHaveText(`Automatic reply: ${said.subject}`);
     const daemon = { id: customer.id + 1, name: 'Mail server', email: 'mailer-daemon@example.test' };
-    await writes(
-      {
-        subject: 'Undelivered Mail Returned to Sender',
-        from: daemon.email,
-        auto: true,
-        answers: [server.messages.findLast(({ content }) => content === said.answer)!.source_id],
-        text: `<${mona}>: host mx.example.test said: 550 5.1.1 User unknown`,
-      },
-      server.chat(inbox.account_id, inbox.id, daemon, 'bounce'),
-    );
+    const comesBack = (address: string) =>
+      writes(
+        {
+          subject: 'Undelivered Mail Returned to Sender',
+          from: daemon.email,
+          auto: true,
+          answers: [server.messages.findLast(({ content }) => content === said.answer)!.source_id],
+          text: `<${address}>: host mx.example.test said: 550 5.1.1 User unknown`,
+        },
+        server.chat(inbox.account_id, inbox.id, daemon, 'bounce'),
+      );
+    await comesBack(mona);
     await expect(reply).toContainText(t.mailCameBack);
     await expect(reply).toContainText(t.mailNobody);
+    await expect(reply).toContainText(t.mailCopiesWent.split('}')[1]);
     await expect(reply).toContainText(t.mailCameBackHelp);
+    for (const copy of ['accounts@example.test', 'partner@example.test']) await comesBack(copy);
+    await expect(reply).toContainText(t.mailMissed.split('{')[0]);
+    await expect(reply).not.toContainText(t.mailCopiesWent.split('}')[1]);
     await expect(button(reply, t.sendAgain)).toHaveCount(0);
     await screen('email-thread');
     await reply.scrollIntoViewIfNeeded();
@@ -267,6 +273,17 @@ for (const [locale, theme, t] of [
     await page.setViewportSize({ width: 360, height: 740 });
     await reply.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath(`email-returned-360-${locale}.png`) });
+
+    // A letter to more people than one reply can copy says so before anybody is left out.
+    await expect(composer.getByText(t.mailMore)).toHaveCount(0);
+    await writes({
+      subject: `Re: ${said.subject}`,
+      cc: Array.from({ length: 12 }, (_, index) => `guest-${index}@example.test`),
+      text: said.asks,
+    });
+    await expect(composer.getByText(t.mailMore)).toBeVisible();
+    expect(await wide()).toBe(0);
+    await page.screenshot({ path: info.outputPath(`email-crowd-360-${locale}.png`) });
     await page.goto('/inbox');
     await expect(row.filter({ hasText: said.subject })).toHaveCount(1);
     await screen('email-list');

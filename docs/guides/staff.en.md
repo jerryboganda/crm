@@ -30,7 +30,7 @@ An email looks like any other chat, with its subject at the top. You see only th
 
 Above your reply, one line says who gets a copy. It starts with the people the customer had in copy. Open it to remove somebody or to use **Add address**. The same place shows the name and signature that go under your email, so you do not type them.
 
-An email marked **Came back** never reached the customer, and its reason stands below. Reply again with an address that works in copy, or call. **Automatic email** means a machine wrote it, so nobody waits for your answer.
+An email marked **Came back** never reached the customer, and its reason stands below. Reply again with an address that works in copy, or call. **Automatic email** means a machine wrote it, so nobody waits for your answer. Messages you planned for later still go out after one.
 
 ## Leave a note for a colleague
 

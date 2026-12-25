@@ -5,7 +5,7 @@ import type { ConversationRecord, Delivery } from '../../src/records';
 import type { en } from '../language';
 import { categoryLabels } from './categories';
 import { SentFile } from './files';
-import { MailFacts, MailMessage, MailText, mailReasons } from './mail';
+import { MailCameBack, MailFacts, MailMessage, MailText, mailReasons } from './mail';
 import { useHolder } from './ownership';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
@@ -150,7 +150,7 @@ function Undelivered({ message, record }: { message: Message; record: Conversati
   const unsure = message.state === 'unsure';
   const { live, window_until: until } = record.conversation;
   const open = live && (!until || Date.parse(until) > Date.now());
-  const returned = !!message.mail?.returned;
+  const returned = message.mail?.returned ? message.mail : null;
   const code = /^refused:(\d+)$/.exec(message.failure ?? '')?.[1];
   const known = reasons[message.failure ?? ''];
   const step = (name: 'check' | 'arrived' | 'resend') =>
@@ -167,7 +167,7 @@ function Undelivered({ message, record }: { message: Message; record: Conversati
             : code
               ? fill(t.refusedCode, { code })
               : t.refusedPlain}{' '}
-        {returned && t.mailCameBackHelp}
+        {returned && <MailCameBack mail={returned} />}
       </p>
       {!readOnly && !message.imported && (
         <div className="row">
