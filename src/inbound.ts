@@ -219,6 +219,11 @@ export async function applyMessage(
   const reported = incoming || message.private ? null : (message.status ?? 'sent');
   const failure = reported === 'failed' ? failureOf(message, channel.kind) : null;
 
+  // Before any message of the chat, the way every other change takes them.
+  await tx.query('select 1 from conversations where channel_id=$1 and external_id=$2 for no key update', [
+    channel.id,
+    chat.id,
+  ]);
   const marker = uuid.safeParse(message.content_attributes?.crm_message);
   if (marker.success && !incoming) {
     const own = await tx.query(

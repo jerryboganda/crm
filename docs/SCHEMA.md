@@ -98,6 +98,7 @@ erDiagram
 | `conversation_presence` | One business. Left out of its copy | `workspace_id` uuid, `conversation_id` uuid, `user_id` text, `replying_until` timestamptz?, `here_until` timestamptz |
 | `notifications` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `user_id` text, `kind` text, `conversation_id` uuid, `message_id` uuid?, `created_at` timestamptz, `read_at` timestamptz? |
 | `inbox_escalations` | One business. Left out of its copy | `workspace_id` uuid, `conversation_id` uuid, `waiting_since` timestamptz, `due_at` timestamptz?, `warned_at` timestamptz?, `escalated_at` timestamptz? |
+| `reply_policies` | One business. In its copy | `workspace_id` uuid, `id` uuid, `until` timestamptz, `time_zone` text, `policy` jsonb |
 | `saved_replies` | One business. In its copy | `workspace_id` uuid, `id` uuid, `title` text, `body` text, `language` text, `archived_at` timestamptz? |
 | `saved_views` | One business. In its copy | `workspace_id` uuid, `id` uuid, `owner_id` text, `name` text, `filters` jsonb, `shared` boolean, `created_at` timestamptz |
 

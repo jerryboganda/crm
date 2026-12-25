@@ -323,8 +323,8 @@ test('PH-M6 · every kind of notice reaches a phone from one table, with words i
       true,
     );
     expect(Object.keys(noticeGroups)).toContain(group);
-    // These two stand for a state of the chat, and have tests of their own.
-    if (kind === 'message' || kind === 'task') continue;
+    // These stand for a state of the chat, and have tests of their own.
+    if (['message', 'task', 'reply-due', 'reply-overdue'].includes(kind)) continue;
     await act(agent, at.workspace, { action: 'read-notices' });
     await scoped('', at.workspace, (tx) => notify(tx, at.workspace, [agent.id], kind, conversation));
     await send(at);

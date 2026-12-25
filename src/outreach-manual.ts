@@ -231,8 +231,8 @@ export async function actOutreach(
       if (!rows.length) return { id: conversation };
       await tx.query(
         `insert into inbox_escalations (workspace_id,conversation_id,waiting_since,due_at)
-         select workspace_id,id,waiting_since,now() from conversations where id=$1 and waiting_since is not null
-         on conflict do nothing`,
+         select workspace_id,id,since,now() from conversations c cross join unanswered_from(c.workspace_id,c.id,null) since
+         where id=$1 and since is not null on conflict do nothing`,
         [conversation],
       );
       await stopOutreach(tx, { conversation }, 'reopened', { by: actor });

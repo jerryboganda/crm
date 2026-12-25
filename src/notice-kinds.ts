@@ -6,6 +6,7 @@ type Text = keyof typeof en;
 export const noticeGroups = {
   messages: 'pushMessages',
   chats: 'pushChats',
+  replies: 'pushReplies',
   due: 'pushDue',
   mentions: 'pushMentions',
   sales: 'pushSales',
@@ -23,6 +24,8 @@ export const noticeKinds = {
   message: { words: 'noticeMessage', group: 'messages' },
   assigned: { words: 'noticeAssigned', named: 'noticeAssignedBy', group: 'chats' },
   unassigned: { words: 'noticeUnassigned', group: 'chats' },
+  'reply-due': { words: 'noticeReplyDue', group: 'replies' },
+  'reply-overdue': { words: 'noticeReplyOverdue', group: 'replies' },
   task: { words: 'noticeTask', group: 'due' },
   followup: { words: 'noticeFollowup', group: 'due' },
   mention: { words: 'noticeMentionPlain', named: 'noticeMention', group: 'mentions' },

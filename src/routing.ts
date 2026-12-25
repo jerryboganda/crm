@@ -60,7 +60,7 @@ export type HandChange = {
   /** The private note that says why. A person who moves a chat that somebody has must leave one. */
   note?: string | null;
   /** Only when the change itself does not show it. */
-  cause?: 'replied' | 'staff_left';
+  cause?: 'replied' | 'staff_left' | 'overdue';
 };
 /** What a change of owner amounts to, seen from who had the chat, who has it now and who decided. */
 function causeOf(had: string | null, { to, by, action }: HandChange): Cause {
@@ -124,6 +124,7 @@ export async function changeHands(tx: Transaction, workspace: string, change: Ha
       await stopOutreach(tx, { conversations: given }, 'staffTook', { automaticOnly: true });
       if (to !== by) for (const id of given) await notify(tx, workspace, [to], 'assigned', id, note);
     }
+    await passOnWarnings(tx, workspace, given, change);
   }
   await tx.query(
     `insert into conversation_transfers
@@ -166,6 +167,31 @@ export async function changeHands(tx: Transaction, workspace: string, change: Ha
   return true;
 }
 
+/** A warning about a late reply follows the chat to whoever has to write it now. */
+async function passOnWarnings(tx: Transaction, workspace: string, chats: string[], { to, by }: HandChange) {
+  await tx.query(
+    `update notifications n set read_at=now() where conversation_id=any($1::uuid[]) and read_at is null
+       and (kind='reply-due' or kind='reply-overdue' and not exists (select 1 from memberships m
+         where (m.workspace_id,m.user_id)=(n.workspace_id,n.user_id) and m.role in ('owner','manager')))`,
+    [chats],
+  );
+  const { rows } = await tx.query<{ id: string; overdue: boolean }>(
+    `select conversation_id id,escalated_at is not null overdue from inbox_escalations
+     where conversation_id=any($1::uuid[]) and warned_at is not null`,
+    [chats],
+  );
+  for (const { id, overdue } of rows) {
+    const people = to ? [to] : await supervisors(tx, id);
+    await notify(
+      tx,
+      workspace,
+      people.filter((person) => person !== by),
+      overdue ? 'reply-overdue' : 'reply-due',
+      id,
+    );
+  }
+}
+
 /** The owner and every supervisor who can open this chat. */
 export const supervisors = async (tx: Transaction, conversation: string) =>
   (
@@ -200,14 +226,20 @@ export async function inCharge(tx: Transaction, conversation: string, people: (s
 }
 
 /** Team first, then a shared language, then whoever has the least waiting, then whoever was given a chat longest ago. */
-async function nextPerson(tx: Transaction, workspace: string, team: string | null, language: string | null) {
+async function nextPerson(
+  tx: Transaction,
+  workspace: string,
+  team: string | null,
+  language: string | null,
+  except: string | null = null,
+) {
   await holdSharing(tx, workspace);
   const { rows } = await tx.query<{ user_id: string }>(
     `select m.user_id from memberships m
      cross join lateral (select count(*) filter (where c.waiting_since is not null) waiting,
          count(*) filter (where c.last_message_at>now()-interval '1 day') active,max(c.assigned_at) latest
        from conversations c where (c.workspace_id,c.assignee)=(m.workspace_id,m.user_id)) work
-     where m.workspace_id=$1 and m.revoked_at is null and m.away_since is null and ${onDuty('m')}
+     where m.workspace_id=$1 and m.user_id is distinct from $4 and m.revoked_at is null and m.away_since is null and ${onDuty('m')}
        and m.seen_at>now()-make_interval(mins=>${presentMinutes}) and work.waiting<${waitingLimit}
        and case when $2::uuid is not null
          then m.role in ('agent','manager','owner') and exists (select 1 from team_members t
@@ -216,7 +248,7 @@ async function nextPerson(tx: Transaction, workspace: string, team: string | nul
            where a.workspace_id=m.workspace_id and a.role='agent' and a.revoked_at is null)) end
      order by case when $3::text=any(m.languages) then 0 when m.languages='{}' then 1 else 2 end,
        work.waiting,work.active,work.latest nulls first,m.user_id limit 1`,
-    [workspace, team, language],
+    [workspace, team, language, except],
   );
   return rows[0]?.user_id ?? null;
 }
@@ -251,6 +283,31 @@ export async function routeConversation(
     to: person,
     by: 'system',
     action: 'conversation.routed',
+  });
+}
+
+/** Gives a chat whose reply is late to the next free person. With nobody free it stays with whoever has it. */
+export async function passOnLate(tx: Transaction, workspace: string, conversation: string) {
+  const { rows } = await tx.query<{
+    assignee: string | null;
+    team_id: string | null;
+    language: string | null;
+  }>(
+    `select assignee,${teamOf('c')} team_id,language from conversations c
+     where id=$1 and waiting_since is not null for no key update`,
+    [conversation],
+  );
+  const chat = rows[0];
+  // An answer that is still on its way was written, so the chat stays with whoever wrote it.
+  if (!chat) return;
+  const person = await nextPerson(tx, workspace, chat.team_id, chat.language, chat.assignee);
+  if (!person) return;
+  await changeHands(tx, workspace, {
+    chats: [conversation],
+    to: person,
+    by: 'system',
+    action: 'conversation.routed',
+    cause: 'overdue',
   });
 }
 

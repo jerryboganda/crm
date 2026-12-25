@@ -38,6 +38,14 @@ Only the person who has a conversation writes to its customer. Owners and manage
 
 In **Settings**, under **Saved replies**, you keep the texts your team sends often. Your team inserts them beside the reply box. **Edit** changes one in its place. Messages that were already sent stay as they were.
 
+## Say how fast you want to answer
+
+In **Settings**, open **Working hours and escalations**. Set your opening hours and holidays, then **Reply target (working minutes)**. Only opening time counts. A new business starts with five minutes.
+
+**Warn after (working minutes)** tells whoever has the chat that time is running out, or the supervisors of its team when nobody has it. When the target has passed, you and your managers are told. If you tick **When the target has passed, give the chat to the next free person**, a late chat also moves by itself. With nobody free it stays where it is.
+
+A new target or new hours count from the day you save them. Replies from before are still judged by the old ones.
+
 ## Keep hours, if you use shifts
 
 Open **Shifts and attendance** and tick **Use shifts**. From then on, new conversations go only to people on a shift who are not on a break, so tell your team first. While it is off, nobody sees shifts and nothing is recorded.

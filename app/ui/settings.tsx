@@ -215,6 +215,7 @@ export function WorkingHours() {
                 holidays: String(fields.get('holidays')).split(/\s+/).filter(Boolean),
                 warningMinutes: Number(fields.get('warningMinutes')),
                 escalationMinutes: Number(fields.get('escalationMinutes')),
+                ...(fields.has('reassign') && { reassign: true }),
               },
             }),
           )
@@ -271,6 +272,11 @@ export function WorkingHours() {
             />
           </label>
         </div>
+        <p className="small muted">{t.replyTargetHelp}</p>
+        <label className="toggle">
+          <input name="reassign" type="checkbox" defaultChecked={!!policy.reassign} />
+          {t.replyReassign}
+        </label>
         <label>
           {t.holidayDates}
           <textarea name="holidays" dir="ltr" rows={3} defaultValue={policy.holidays.join('\n')} />

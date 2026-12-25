@@ -95,6 +95,7 @@ export const tenantTables = [
   'conversations',
   'messages',
   'conversation_transfers',
+  'reply_policies',
   'sales_stages',
   'opportunities',
   'products',
