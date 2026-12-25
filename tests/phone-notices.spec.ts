@@ -437,6 +437,59 @@ test('PH-M6 · a due follow-up task rings once for its owner, and not after it i
   expect(await noticed(at, agent)).toEqual([]);
 });
 
+test('PH-M6 and PH-D8 · a due follow-up about a chat or a customer rings too, and one that nobody has rings for a supervisor', async () => {
+  const { at, agent, conversation } = await held('Chat task shop');
+  const run = (workspace: string, fn: Parameters<typeof scoped>[2]) => scoped('', workspace, fn) as never;
+  const [{ contact_id: contact }] = await query<{ contact_id: string }>(
+    at.workspace,
+    'select contact_id from conversations where id=$1',
+    [conversation],
+  );
+  const about = async (subject: object) => {
+    const { id } = await act(agent, at.workspace, {
+      action: 'followup',
+      ...subject,
+      note: 'Ask about the helmet',
+      due: new Date(Date.now() + 3_600_000).toISOString(),
+    });
+    await asOwner("update tasks set due_at=now()-interval '1 minute' where id=$1", [id]);
+    await deliverStaffReminders(run);
+    return id;
+  };
+  for (const subject of [{ conversation }, { contact }]) {
+    const id = await about(subject);
+    expect(await noticed(at, agent)).toMatchObject([{ kind: 'task', conversation }]);
+    await act(agent, at.workspace, { action: 'complete', task: id, outcome: 'reached' });
+    expect(await noticed(at, agent)).toEqual([]);
+  }
+  // Nobody has it: whoever holds the chat hears of it, and in the shared queue a supervisor does.
+  const nobodys = async () => {
+    const id = await about({ conversation });
+    await asOwner('delete from notifications where workspace_id=$1', [at.workspace]);
+    await asOwner(
+      "update tasks set owner_id=null,notified_at=null,due_at=now()-interval '1 second' where id=$1",
+      [id],
+    );
+    await deliverStaffReminders(run);
+    return id;
+  };
+  const alone = await nobodys();
+  expect(await noticed(at, agent)).toMatchObject([{ kind: 'task', conversation }]);
+  expect((await noticed(at, at.owner)).filter(({ kind }) => kind === 'task')).toEqual([]);
+  await act(agent, at.workspace, { action: 'complete', task: alone, outcome: 'reached' });
+  await act(at.owner, at.workspace, {
+    action: 'assign',
+    conversation,
+    member: null,
+    note: 'Anyone can take it',
+  });
+  await nobodys();
+  expect((await noticed(at, agent)).filter(({ kind }) => kind === 'task')).toEqual([]);
+  expect((await noticed(at, at.owner)).filter(({ kind }) => kind === 'task')).toMatchObject([
+    { conversation },
+  ]);
+});
+
 test('PH-M6 · trouble rings for the service operator, and for an owner who can fix it', async () => {
   const staff = await operator('Phone operator');
   const at = await shop('Broken shop');

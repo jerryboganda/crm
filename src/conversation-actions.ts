@@ -26,6 +26,7 @@ import { stopOutreach } from './outreach-stop.ts';
 import { changeHands, freeUp, notify } from './routing.ts';
 import { noteState } from './attendance.ts';
 import { refetchFile } from './attachments.ts';
+import { correctSource } from './deal-facts.ts';
 import { recordTouch, toldSources } from './touches.ts';
 import { useDraft } from './ai/drafts.ts';
 import { priorities } from './leads.ts';
@@ -81,6 +82,8 @@ export const conversationActions = [
     conversation: uuid,
     source: z.enum(toldSources),
     campaign: text.min(1).max(200).optional(),
+    /** The one deal this is about. Without it every open deal of the chat gets this source. */
+    opportunity: uuid.optional(),
   }),
   z.object({
     action: z.literal('priority'),
@@ -124,7 +127,7 @@ async function requireReaders(tx: Transaction, conversation: string, people: str
   if (readers.length !== people.length) throw new ClientError(409, 'cannotOpen');
 }
 
-async function addNote(
+export async function addNote(
   tx: Transaction,
   workspace: string,
   conversation: string,
@@ -463,14 +466,17 @@ export async function actConversation(
       return { id: action.file };
     case 'heard-from':
       await requireConversation(tx, action.conversation);
-      await recordTouch(
-        tx,
-        workspace,
-        action.conversation,
-        { source: action.source, campaign: action.campaign, evidence: 'told' },
-        new Date().toISOString(),
-        actor,
-      );
+      await correctSource(tx, workspace, actor, {
+        ...action,
+        touch: await recordTouch(
+          tx,
+          workspace,
+          action.conversation,
+          { source: action.source, campaign: action.campaign, evidence: 'told' },
+          new Date().toISOString(),
+          actor,
+        ),
+      });
       await audit(tx, workspace, actor, 'conversation.heard-from', action.conversation);
       return { id: action.conversation };
     case 'priority':
@@ -559,8 +565,9 @@ export const noticesFor = async (tx: Transaction, actor: string, conversation: s
          and case n.kind
            when 'message' then c.assignee=$1 and c.waiting_since is not null
            when 'task' then exists (select 1 from tasks t
-             join opportunities o on (o.workspace_id,o.id)=(t.workspace_id,t.opportunity_id)
-             where o.conversation_id=c.id and t.owner_id=$1 and t.status='scheduled' and t.notified_at is not null)
+             left join opportunities o on (o.workspace_id,o.id)=(t.workspace_id,t.opportunity_id)
+             where (c.id=coalesce(o.conversation_id,t.conversation_id) or t.contact_id=c.contact_id)
+               and (t.owner_id=$1 or t.owner_id is null) and t.status='scheduled' and t.notified_at is not null)
            when 'assigned' then n.message_id is not null or not exists (select 1 from notifications later
              where later.user_id=$1 and later.conversation_id=c.id and later.kind='message' and later.read_at is null
                and c.waiting_since is not null)

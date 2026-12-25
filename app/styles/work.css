@@ -124,6 +124,16 @@
 .line > :last-child:not(:first-child) {
   flex: none;
 }
+/* The box has a target of its own beside the link, and is not part of it. */
+.lines > .pickable {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+}
+.pickable > label {
+  align-content: center;
+  min-height: 44px;
+}
 a.line {
   color: inherit;
   text-decoration: none;
@@ -1476,6 +1486,7 @@ details > .guide-head {
   background: var(--surface);
 }
 .switch.is-fitted {
+  flex-wrap: wrap;
   justify-self: start;
 }
 .switch > button {
@@ -2055,6 +2066,9 @@ a.figure:hover {
 }
 .numbers thead th {
   vertical-align: bottom;
+}
+.numbers.is-spaced thead th {
+  min-width: 5.5rem;
 }
 .numbers td {
   white-space: nowrap;

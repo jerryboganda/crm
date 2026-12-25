@@ -115,6 +115,9 @@ AI suggests replies, writes down voice notes and checks what was sent. It never 
 
 - **Payments to review**: payments recorded by hand, and website reports that match no order.
 - **Overview**: sales, waiting times and lost opportunities. Most counts open the records behind them. Currencies are not added together unless you enter **Exchange rates**. Conversion looks only at **Qualified opportunities**, the ones that moved on from a new enquiry. **Duplicates and support left out** opens those your team marked.
+- **Open deals**, a tab of the overview: how long deals have stood in each stage, and which are **Without a follow-up**. Press a number to see those deals.
+- **Lost deals**, beside it: the reasons by item, campaign, source, person, or the stage a deal was lost from.
+- **All planned follow-ups**: what your team still has to do, and who is away. Choose as many as you like and press **Give them to somebody**. When you remove somebody from the team, their follow-ups wait under **Follow-ups without an owner**.
 - **Replies to review**: replies that may hold a wrong price or fact. You decide. Nobody is told by a machine.
 - **Activity**: who changed what, and when. For a conversation it also says who had it before.
 

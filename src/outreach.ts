@@ -9,7 +9,7 @@ import { decide, type Plan, type Verdict, type Workflow } from './outreach-polic
 import { stopOutreach } from './outreach-stop.ts';
 import { taskNotes, type WorkflowKind } from './outreach-text.ts';
 import { readChanges } from './reconcile.ts';
-import { notify, supervisors } from './routing.ts';
+import { inCharge, notify } from './routing.ts';
 import { commerceOf } from './site.ts';
 import { byMachine } from './trail.ts';
 
@@ -191,14 +191,17 @@ async function wait(
 
 /** Hands a follow-up to a person, with the reason written where they will read it. */
 async function handOver(tx: Transaction, workspace: string, plan: Held, reason: string) {
-  const { rows } = await tx.query<{ owner: string | null; locale: 'en' | 'ar' }>(
-    `select (select m.user_id from memberships m where m.user_id in (d.sales_owner,c.assignee) and m.revoked_at is null
-         and ${opensFor('m', 'c')} order by m.user_id=d.sales_owner desc nulls last limit 1) owner,w.locale
+  const { rows } = await tx.query<{
+    sales_owner: string | null;
+    assignee: string | null;
+    locale: 'en' | 'ar';
+  }>(
+    `select d.sales_owner,c.assignee,w.locale
      from conversations c join workspaces w on w.id=c.workspace_id left join opportunities d on d.id=$2 where c.id=$1`,
     [plan.conversation_id, plan.opportunity_id],
   );
-  const [{ owner, locale }] = rows;
-  const people = owner ? [owner] : await supervisors(tx, plan.conversation_id);
+  const [{ sales_owner, assignee, locale }] = rows;
+  const people = await inCharge(tx, plan.conversation_id, [sales_owner, assignee]);
   let task: string | null = null;
   if (plan.opportunity_id && people[0]) {
     task = crypto.randomUUID();

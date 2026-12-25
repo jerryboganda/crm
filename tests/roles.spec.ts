@@ -152,7 +152,8 @@ test('PH-W2 · somebody who moves to finance hands their customers over first', 
   await change(owner, business.id, sam, { role: 'finance' });
   const { conversation, tasks } = await business.chat();
   expect(conversation.assignee).toBe(owner.id);
-  expect(tasks).toMatchObject([{ owner_id: owner.id }]);
+  // A task waits for anyone who can take it, as PH-D8 asks.
+  expect(tasks).toMatchObject([{ owner_id: null, changes: [{ owner: ['Sam Books', null] }] }]);
   expect((await readWorkspace(owner.id, business.id)).teams).toMatchObject([{ members: [] }]);
   await expect(business.chat(sam)).rejects.toMatchObject(denied);
   await expect(

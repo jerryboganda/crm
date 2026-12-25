@@ -24,14 +24,13 @@ import {
   type SignIn,
 } from './attendance.ts';
 import { assertInvitedSeat, beginTrial, planNotice } from './billing.ts';
-import { followupInstant } from './calendar.mjs';
 import { chatwootPlatform, isProduction, signupOpen } from './config.ts';
 import { checkoutRef } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
 import { actConversation, conversationActions, noticesFor } from './conversation-actions.ts';
 import { type AwayReply, checkIn, onDuty, presentMinutes } from './routing.ts';
 import { closeFiles } from './exports.ts';
-import { actDeal, dealActions, intent } from './deals.ts';
+import { actDeal, dealActions } from './deals.ts';
 import { seedExample } from './fixtures.ts';
 import { ClientError, timeZone, uuid } from './http.ts';
 import { countQueues } from './inbox.ts';
@@ -52,9 +51,10 @@ import { spendingNotice } from './charges/watch.ts';
 import { actSetup, readSetup, setupActions, usualWait } from './setup.ts';
 import { actStaff, isStaffAction, staffActions } from './staff.ts';
 import { listStages, stageByHand, stageInUse } from './stages.ts';
+import { actTask, forAgent, isTaskAction, taskActions, tasksWith } from './tasks.ts';
+import { isZone } from './zones.ts';
 
 const name = z.string().trim().min(1).max(140);
-const text = z.string().trim().min(1).max(4000);
 const currency = z.enum(Intl.supportedValuesOf('currency'));
 const workingTime = z.iso.time({ precision: -1 });
 const escalationPolicySchema = z
@@ -87,7 +87,6 @@ export const actions = z.discriminatedUnion('action', [
     request: uuid.optional(),
   }),
   ...setupActions,
-  z.object({ action: z.literal('opportunity'), conversation: uuid, name, intent: intent.optional() }),
   ...dealActions,
   z.object({
     action: z.literal('business'),
@@ -117,22 +116,12 @@ export const actions = z.discriminatedUnion('action', [
     /** One stage of the business by its id, or the first one of a kind. */
     stage: z.union([z.enum(['New', 'Interested', 'Lost']), uuid]),
     reason: name.optional(),
+    /** What a lost deal was about, when no offer says so. */
+    product: uuid.optional(),
   }),
   z.object({ action: z.literal('undo-stage'), opportunity: uuid }),
   quoteAction,
-  z.object({
-    action: z.literal('followup'),
-    opportunity: uuid,
-    due: z.union([
-      z.iso.datetime(),
-      z.iso.datetime({ local: true, precision: -1 }),
-      z.enum(['later-today', 'tomorrow']),
-    ]),
-    note: text,
-    task: uuid.optional(),
-    assignedTo: z.string().min(1).max(100).optional(),
-  }),
-  z.object({ action: z.literal('complete'), task: uuid }),
+  ...taskActions,
   ...conversationActions,
   z.object({ action: z.literal('sandbox-payment'), ref: checkoutRef }),
   z.object({
@@ -212,7 +201,8 @@ type ReminderAlert = {
   id: string;
   note: string;
   due_at: string;
-  opportunity_id: string;
+  /** Null for a follow-up about the chat or the customer. */
+  opportunity_id: string | null;
   conversation_id: string;
 };
 type EscalationAlert = {
@@ -373,11 +363,9 @@ async function snapshotOf(
     const reminderAlerts = canReadInbox
       ? (
           await directory.query<ReminderAlert>(
-            `select t.id,t.note,t.due_at,p.id opportunity_id,c.id conversation_id
-      from tasks t join opportunities p on (p.workspace_id,p.id)=(t.workspace_id,t.opportunity_id)
-      join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
+            `select t.id,t.note,t.due_at,p.id opportunity_id,c.id conversation_id from ${tasksWith()}
       where t.status='scheduled' and t.notified_at is not null and t.due_at<=now()
-      and ($1::text is null or t.owner_id=$1) and ${inScope('c')} order by t.due_at,t.id limit 50`,
+      and ${forAgent('$1')} and ${inScope('c')} order by t.due_at,t.id limit 50`,
             [assignment],
           )
         ).rows
@@ -680,16 +668,11 @@ export async function actWorkspace(
         case 'finish-setup':
           return actSetup(tx, member, actor, action);
         case 'opportunity':
-          await requireConversation(tx, action.conversation);
-          await tx.query(
-            'insert into opportunities (workspace_id,id,conversation_id,name,intent) values ($1,$2,$3,$4,$5)',
-            [workspace, id, action.conversation, action.name, action.intent ?? null],
-          );
-          break;
+        case 'deal-owner':
         case 'intent':
         case 'exclude':
         case 'include':
-          return actDeal(tx, workspace, actor, action);
+          return actDeal(tx, member, actor, action);
         case 'product':
           if (member.role !== 'owner') throw new ClientError(403, 'denied');
           {
@@ -744,13 +727,25 @@ export async function actWorkspace(
             action.opportunity,
           ]);
           if (lost) {
+            if (action.product) {
+              const { rows } = await tx.query('select 1 from products where id=$1', [action.product]);
+              if (!rows.length) throw new ClientError(404, 'missing');
+            }
             await tx.query(
-              `insert into opportunity_losses (workspace_id,id,opportunity_id,actor_id,reason)
-            values ($1,$2,$3,$4,$5)`,
-              [workspace, id, action.opportunity, actor, action.reason],
+              `insert into opportunity_losses (workspace_id,id,opportunity_id,actor_id,reason,stage_id,product_id)
+            values ($1,$2,$3,$4,$5,$6,$7)`,
+              [
+                workspace,
+                id,
+                action.opportunity,
+                actor,
+                action.reason,
+                opportunity.stage_id,
+                action.product ?? null,
+              ],
             );
             const { rows } = await tx.query<{ id: string }>(
-              `update tasks set status='cancelled',reason='Opportunity closed'
+              `update tasks set status='cancelled',reason='Opportunity closed',closed_at=now()
                where opportunity_id=$1 and status='scheduled' returning id`,
               [action.opportunity],
             );
@@ -770,6 +765,7 @@ export async function actWorkspace(
             before: {
               stage: opportunity.stage,
               stageId: opportunity.stage_id,
+              since: opportunity.since,
               ...(closed && { tasks: closed }),
             },
             after: { stage: to.kind, stageId: to.id },
@@ -781,7 +777,7 @@ export async function actWorkspace(
           const opportunity = await requireOpportunity(tx, action.opportunity);
           const { rows } = await tx.query<{
             id: string;
-            detail: { before: { stage: string; stageId?: string; tasks?: string } };
+            detail: { before: { stage: string; stageId?: string; since?: string; tasks?: string } };
           }>(
             `select id,detail from (select id,actor,action,detail,occurred_at from tenant_audit
                where subject=$1 and action like 'opportunity.%' and detail->'after' ? 'stage'
@@ -795,13 +791,15 @@ export async function actWorkspace(
           if (!move) throw new ClientError(409, 'cannotUndo');
           const { before } = move.detail;
           const back = await stageInUse(tx, before.stage, before.stageId);
-          // A slip does not qualify a deal, so the mark that this very move set goes with it.
+          // A slip does not qualify a deal, so the mark that this very move set goes with it. The deal has stood where it
+          // was all along.
           await tx.query(
             `update opportunities set stage=$2,stage_id=$3,lost_reason=case when $2='Lost' then (select reason
                  from opportunity_losses where opportunity_id=$1 order by lost_at desc,id desc limit 1) end,
-               qualified_at=nullif(qualified_at,(select occurred_at from tenant_audit where workspace_id=$4 and id=$5))
+               qualified_at=nullif(qualified_at,(select occurred_at from tenant_audit where workspace_id=$4 and id=$5)),
+               stage_changed_at=coalesce($6::timestamptz,stage_changed_at)
              where id=$1`,
-            [action.opportunity, back.kind, back.id, workspace, move.id],
+            [action.opportunity, back.kind, back.id, workspace, move.id, before.since ?? null],
           );
           if (opportunity.stage === 'Lost') {
             // A slip of the hand is not a lost sale, so it leaves the loss report too.
@@ -811,7 +809,7 @@ export async function actWorkspace(
               [action.opportunity],
             );
             await tx.query(
-              "update tasks set status='scheduled',reason=null where id=any($1::uuid[]) and status='cancelled'",
+              "update tasks set status='scheduled',reason=null,closed_at=null where id=any($1::uuid[]) and status='cancelled'",
               [before.tasks?.split(' ') ?? []],
             );
             await resumeOutreach(tx, workspace, { opportunity: action.opportunity }, 'closed', actor);
@@ -827,74 +825,11 @@ export async function actWorkspace(
           });
           return { id: action.opportunity };
         }
-        case 'followup': {
-          const opportunity = await requireOpportunity(tx, action.opportunity);
-          allowOpen(opportunity.stage);
-          if (action.assignedTo && action.assignedTo !== actor) {
-            if (member.role === 'agent') throw new ClientError(403, 'denied');
-            const { rows: candidates } = await tx.query<{ opens: boolean }>(
-              `select ${opensFor('m', 'c')} opens from memberships m
-                 join conversations c on c.workspace_id=m.workspace_id and c.id=$4
-               where m.workspace_id=$1 and m.user_id=$2 and ${isColleague('m')} and m.revoked_at is null
-                 and (m.role in ('manager','owner') or (m.role='agent' and m.user_id=$3)) for share of m`,
-              [workspace, action.assignedTo, opportunity.assignee, opportunity.conversation_id],
-            );
-            if (!candidates.length) throw new ClientError(404, 'missing');
-            if (!candidates[0].opens) throw new ClientError(409, 'cannotOpen');
-          }
-          let due: string;
-          try {
-            due = followupInstant(action.due, member.time_zone);
-          } catch (error) {
-            if (!(error instanceof RangeError)) throw error;
-            throw new ClientError(400, 'invalidTime');
-          }
-          if (Date.parse(due) <= Date.now()) throw new ClientError(400, 'past');
-          if (action.task) {
-            const updated = await tx.query(
-              `update tasks set due_at=$1,note=$2,owner_id=coalesce($3,owner_id) where id=$4 and opportunity_id=$5
-            and status='scheduled' and ($6::text is null or owner_id=$6) returning id`,
-              [
-                due,
-                action.note,
-                action.assignedTo ?? null,
-                action.task,
-                action.opportunity,
-                member.role === 'agent' ? actor : null,
-              ],
-            );
-            if (!updated.rows.length) throw new ClientError(404, 'missing');
-            await audit(tx, workspace, actor, 'task.rescheduled', action.task);
-            return { id: action.task };
-          }
-          await tx.query(
-            `insert into tasks (workspace_id,id,opportunity_id,owner_id,due_at,note) values ($1,$2,$3,$4,$5,$6)`,
-            [workspace, id, action.opportunity, action.assignedTo ?? actor, due, action.note],
-          );
-          break;
-        }
-        case 'complete': {
-          const task = (
-            await tx.query<{ opportunity_id: string }>(
-              'select opportunity_id from tasks where id=$1 and ($2::text is null or owner_id=$2)',
-              [action.task, member.role === 'agent' ? actor : null],
-            )
-          ).rows[0];
-          if (!task) throw new ClientError(404, 'missing');
-          await requireOpportunity(tx, task.opportunity_id);
-          const updated = await tx.query(
-            "update tasks set status='done' where id=$1 and status='scheduled' and ($2::text is null or owner_id=$2) returning id",
-            [action.task, member.role === 'agent' ? actor : null],
-          );
-          if (!updated.rows.length) throw new ClientError(409, 'closed');
-          await audit(tx, workspace, actor, 'task.completed', action.task);
-          return { id: action.task };
-        }
         default:
-          return actConversation(tx, member, actor, action);
+          return isTaskAction(action)
+            ? actTask(tx, member, actor, action)
+            : actConversation(tx, member, actor, action);
       }
-      await audit(tx, workspace, actor, action.action, id);
-      return { id };
     },
     action.action,
   );

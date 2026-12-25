@@ -277,6 +277,7 @@ for (const [locale, theme, t] of languages)
       await page.emulateMedia({ reducedMotion, colorScheme: theme });
       await page.reload();
       const name = reducedMotion === 'reduce' ? 'Second order' : 'Third order';
+      await card(name).scrollIntoViewIfNeeded();
       await card(name).locator('.small').first().hover();
       const from = (await card(name).boundingBox())!;
       await page.mouse.move(from.x + from.width / 2, from.y + from.height - 90);

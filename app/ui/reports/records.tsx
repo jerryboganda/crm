@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { useState } from 'react';
+import type { Age } from '../../../src/reports/facts';
 import type { Measure, RecordPage, ReportRecord } from '../../../src/reports/records';
 import type { en } from '../../language';
 import { useList } from '../data';
@@ -10,8 +12,12 @@ import { lossReasons } from '../moves';
 import { fill, useText } from '../preferences';
 import { conversationLink } from '../queue';
 import { useFormats, useWorkspace } from '../session';
+import { useReadOnly } from '../support';
+import { usePersonName } from '../tasks';
 import { ThreadLoader } from '../thread-line';
+import { useStages } from '../use-stages';
 import { useDays, useFilterLists } from './frame';
+import { ageLabels } from './stalled';
 
 const labels: Record<Measure, keyof typeof en> = {
   enquiries: 'newEnquiries',
@@ -31,6 +37,10 @@ const labels: Record<Measure, keyof typeof en> = {
   advertised: 'recAdvertised',
   followups: 'repFollowups',
   overdue: 'repOverdue',
+  planned: 'repPlanned',
+  unowned: 'repNoOwner',
+  standing: 'repStalled',
+  idle: 'recIdle',
   lost: 'repLostTotal',
   reopened: 'recReopened',
   recovered: 'recRecovered',
@@ -48,9 +58,14 @@ const reasons: Record<string, keyof typeof en> = {
   duplicate: 'aDuplicate',
   support: 'aSupportMatter',
 };
+const absences = { left: 'personLeft', away: 'personAway' } as const;
 /** These count what is open now, whatever period the report covers. */
-const now: Measure[] = ['waiting', 'overdue'];
-const reports = ['team', 'campaigns', 'losses'];
+const now: Measure[] = ['waiting', 'overdue', 'planned', 'unowned', 'standing', 'idle'];
+const reports = ['team', 'campaigns', 'stalled', 'losses'];
+/** Follow-ups that can be given to somebody else from here. */
+const tasks: Measure[] = ['followups', 'overdue', 'planned', 'unowned'];
+/** The server gives this many away at once. */
+const most = 100;
 
 export function RecordList() {
   const t = useText();
@@ -86,6 +101,13 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
   asked.delete('back');
   const list = useList<ReportRecord, RecordPage>(`/api/reports/records?${asked}`);
   const { page, rows } = list;
+  const { nameOf, all } = useStages();
+  const readOnly = useReadOnly();
+  const [chosen, setChosen] = useState<string[]>([]);
+  const movable = tasks.includes(measure) && !readOnly;
+  // A follow-up that somebody finished meanwhile leaves the choice as well as the list.
+  const ready = rows?.filter(({ reason }) => movable && reason === 'scheduled').map(({ id }) => id) ?? [];
+  const picked = chosen.filter((id) => ready.includes(id));
 
   const back = params.get('back') ?? '';
   const [from, through] = [params.get('from'), params.get('through')];
@@ -93,6 +115,8 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
   if (from && through)
     for (const [name, value] of Object.entries({ days: 'own', from, through })) kept.set(name, value);
   const reason = params.get('reason');
+  const [item, came, stage, age] = ['item', 'came', 'stage', 'age'].map((name) => params.get(name));
+  const atStage = all.find(({ id }) => id === stage);
   const applied = [
     ...lists.flatMap(({ name, label, options }) => {
       const value = params.get(name);
@@ -100,9 +124,20 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
       // A channel is stored by its name. Anything else is an id, which says nothing to a reader.
       return value ? [[t[label], known ?? (name === 'channel' ? value : t.repGone)]] : [];
     }),
+    ...(item ? [[t.repByItem, item === 'none' ? t.repNoItem : (page?.about.item ?? '')]] : []),
+    ...(came ? [[t.repCampaign, came === 'none' ? t.repNoCampaign : (page?.about.came ?? '')]] : []),
+    ...(stage
+      ? [
+          [
+            measure === 'lost' ? t.repLostFrom : t.repByStage,
+            stage === 'none' ? t.repNoStage : atStage ? nameOf(stage, atStage.kind) : '',
+          ],
+        ]
+      : []),
+    ...(age && Object.hasOwn(ageLabels, age) ? [[t.repAge, t[ageLabels[age as Age]]]] : []),
     ...(reason ? [[t.lossReason, lossReasons[reason] ? t[lossReasons[reason]] : reason]] : []),
     ...(params.get('currency') ? [[t.repCurrency, params.get('currency')!]] : []),
-  ];
+  ].filter(([, value]) => value);
 
   return (
     <Page
@@ -145,9 +180,26 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
           {rows.length ? (
             <>
               <p className="muted">{fill(t.recTotal, { count: count(page.total) })}</p>
+              {ready.length > 0 && (
+                <GiveAway
+                  picked={picked}
+                  all={picked.length === Math.min(ready.length, most)}
+                  onAll={(every) => setChosen(every ? ready.slice(0, most) : [])}
+                  onDone={() => setChosen([])}
+                />
+              )}
               <ul className="lines">
                 {rows.map((row) => (
-                  <Row key={row.id} row={row} measure={measure} />
+                  <Row
+                    key={row.id}
+                    row={row}
+                    measure={measure}
+                    chosen={ready.includes(row.id) ? picked.includes(row.id) : undefined}
+                    full={picked.length >= most}
+                    onChoose={(on) =>
+                      setChosen(on ? [...picked, row.id] : picked.filter((id) => id !== row.id))
+                    }
+                  />
                 ))}
               </ul>
             </>
@@ -167,13 +219,109 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
   );
 }
 
-function Row({ row, measure }: { row: ReportRecord; measure: Measure }) {
+/** Gives the chosen follow-ups to one person, all of them or none. */
+function GiveAway({
+  picked,
+  all,
+  onAll,
+  onDone,
+}: {
+  picked: string[];
+  all: boolean;
+  onAll: (every: boolean) => void;
+  onDone: () => void;
+}) {
+  const t = useText();
+  const { active, snapshot, busy, submit, post, refresh, notify } = useWorkspace();
+  const { count } = useFormats(active.time_zone);
+  const nameOf = usePersonName();
+  return (
+    <form
+      className="stack tight"
+      onSubmit={(event) =>
+        submit(event, async (fields) => {
+          await post('/api/workspace', {
+            action: 'reassign-tasks',
+            tasks: picked,
+            to: fields.get('to'),
+            reason: fields.get('reason'),
+          });
+          onDone();
+          await refresh();
+          notify('recGiven');
+        })
+      }
+    >
+      <label className="toggle">
+        <input type="checkbox" checked={all} onChange={(event) => onAll(event.target.checked)} />
+        {t.recChooseAll}
+      </label>
+      {picked.length > 0 && (
+        <>
+          <p className="small muted" aria-live="polite">
+            {fill(t.recChosen, { count: count(picked.length) })}
+          </p>
+          <div className="fields">
+            <label>
+              {t.dealGiveTo}
+              <select name="to" required defaultValue="">
+                <option value="">{t.chooseColleague}</option>
+                {snapshot.colleagues.map((person) => (
+                  <option key={person.user_id} value={person.user_id}>
+                    {nameOf(person)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t.taskWhyMove}
+              <input name="reason" required maxLength={400} dir="auto" />
+            </label>
+          </div>
+          <div>
+            <button className="primary" disabled={busy}>
+              {t.recGive}
+            </button>
+          </div>
+        </>
+      )}
+    </form>
+  );
+}
+
+function Row({
+  row,
+  measure,
+  chosen,
+  full,
+  onChoose,
+}: {
+  row: ReportRecord;
+  measure: Measure;
+  /** Undefined on a row that cannot be given to anybody. */
+  chosen?: boolean;
+  full: boolean;
+  onChoose: (on: boolean) => void;
+}) {
   const t = useText();
   const { active } = useWorkspace();
   const { date, money, wait } = useFormats(active.time_zone);
   const why = row.reason && Object.hasOwn(reasons, row.reason) ? t[reasons[row.reason]] : undefined;
   return (
-    <li>
+    <li className={chosen === undefined ? undefined : 'pickable'}>
+      {chosen !== undefined && (
+        <label>
+          <span className="sr-only">
+            {fill(t.recChoose, { task: row.label ?? '', customer: row.customer })}
+          </span>
+          <input
+            type="checkbox"
+            checked={chosen}
+            disabled={full && !chosen}
+            onChange={(event) => onChoose(event.target.checked)}
+          />
+        </label>
+      )}
       <Link
         className="line"
         href={conversationLink(row.conversation_id, 'all', row.deal_id)}
@@ -190,11 +338,18 @@ function Row({ row, measure }: { row: ReportRecord; measure: Measure }) {
           )}
           <span className="small muted">
             {date(row.at)}
-            {row.staff && (
+            {row.staff ? (
               <>
                 {' · '}
-                <bdi>{row.staff}</bdi>
+                <bdi>{row.absent ? fill(t[absences[row.absent]], { name: row.staff }) : row.staff}</bdi>
               </>
+            ) : (
+              tasks.includes(measure) && (
+                <>
+                  {' · '}
+                  <span className="unowned">{t.nobody}</span>
+                </>
+              )
             )}
           </span>
         </span>
@@ -211,7 +366,7 @@ function Row({ row, measure }: { row: ReportRecord; measure: Measure }) {
           )}
           {row.seconds !== null && (
             <span className={measure === 'waiting' ? 'is-late' : undefined}>
-              {fill(t.recWaited, { time: wait(row.seconds) })}
+              {fill(row.deal_id ? t.recStood : t.recWaited, { time: wait(row.seconds) })}
             </span>
           )}
           {row.score !== null && <span>{fill(t.recScore, { score: String(row.score) })}</span>}

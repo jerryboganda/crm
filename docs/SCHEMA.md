@@ -138,8 +138,10 @@ erDiagram
 
 ```mermaid
 erDiagram
+  contacts ||--o{ tasks : has
   conversations ||--o{ offer_readings : has
   conversations ||--o{ opportunities : has
+  conversations ||--o{ tasks : has
   integrations ||--o{ products : has
   integrations ||--o{ quotes : has
   merchant_events ||--o{ sales_issues : has
@@ -151,20 +153,24 @@ erDiagram
   orders ||--o{ refunds : has
   orders ||--o{ sales_issues : has
   orders ||--o{ stock_moves : has
+  products ||--o{ opportunity_losses : has
   products ||--o{ product_versions : has
   products ||--o{ quote_lines : has
   products ||--o{ stock_moves : has
   quotes ||--o{ orders : has
   quotes ||--o{ quote_lines : has
   sales_stages ||--o{ opportunities : has
+  sales_stages ||--o{ opportunity_losses : has
   tasks ||--o{ reminder_jobs : has
+  tasks ||--o{ task_changes : has
+  touches ||--o{ opportunities : has
   touches ||--o{ orders : has
 ```
 
 | Table | Kept for | Columns |
 | --- | --- | --- |
 | `sales_stages` | One business. In its copy | `workspace_id` uuid, `id` uuid, `kind` text, `name_en` text, `name_ar` text, `position` integer, `next_action_en` text?, `next_action_ar` text?, `hidden_at` timestamptz? |
-| `opportunities` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `name` text, `stage` text, `lost_reason` text?, `sales_owner` text?, `created_at` timestamptz, `stage_id` uuid, `qualified_at` timestamptz?, `intent` text?, `excluded_as` text?, `excluded_reason` text?, `excluded_by` text?, `excluded_at` timestamptz? |
+| `opportunities` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `name` text, `stage` text, `lost_reason` text?, `sales_owner` text?, `created_at` timestamptz, `stage_id` uuid, `qualified_at` timestamptz?, `intent` text?, `excluded_as` text?, `excluded_reason` text?, `excluded_by` text?, `excluded_at` timestamptz?, `source_touch_id` uuid?, `stage_changed_at` timestamptz |
 | `products` | One business. In its copy | `workspace_id` uuid, `id` uuid, `sku` text, `name` text, `amount` integer, `currency` character(3), `active` boolean, `updated_at` timestamptz, `stock` integer?, `needs_dispatch` boolean, `price_until` timestamptz?, `inclusions` text[], `source_id` uuid? |
 | `product_versions` | One business. In its copy | `workspace_id` uuid, `product_id` uuid, `seen_at` timestamptz, `name` text, `amount` integer, `currency` character(3), `active` boolean, `price_until` timestamptz?, `inclusions` text[] |
 | `quotes` | One business. In its copy | `workspace_id` uuid, `id` uuid, `opportunity_id` uuid, `name` text, `amount` integer, `currency` character(3), `created_at` timestamptz, `expires_at` timestamptz, `kind` text, `delivery_amount` integer, `deliver_to` text?, `regular_amount` integer?, `region` text?, `inclusions` text[], `checked_at` timestamptz, `source_id` uuid?, `checkout_url` text? |
@@ -176,9 +182,10 @@ erDiagram
 | `manual_payments` | One business. In its copy | `workspace_id` uuid, `id` uuid, `ref` text, `method` text, `reference` text, `paid_at` timestamptz, `note` text?, `recorded_by` text, `recorded_at` timestamptz, `state` text, `reviewed_by` text?, `reviewed_at` timestamptz?, `reason` text? |
 | `sales_issues` | One business. In its copy | `workspace_id` uuid, `id` uuid, `kind` text, `subject` text, `code` text, `ref` text?, `event_id` text?, `owner_id` text?, `opened_at` timestamptz, `resolved_at` timestamptz?, `resolved_by` text?, `resolution` text? |
 | `stock_moves` | One business. In its copy | `workspace_id` uuid, `id` uuid, `product_id` uuid, `change` integer, `reason` text, `ref` text?, `actor` text?, `moved_at` timestamptz |
-| `tasks` | One business. In its copy | `workspace_id` uuid, `id` uuid, `opportunity_id` uuid, `owner_id` text, `due_at` timestamptz, `note` text, `status` text, `reason` text?, `notified_at` timestamptz? |
+| `tasks` | One business. In its copy | `workspace_id` uuid, `id` uuid, `opportunity_id` uuid?, `owner_id` text?, `due_at` timestamptz, `note` text, `status` text, `reason` text?, `notified_at` timestamptz?, `conversation_id` uuid?, `contact_id` uuid?, `outcome` text?, `outcome_note` text?, `closed_at` timestamptz?, `closed_by` text? |
+| `task_changes` | One business. In its copy | `workspace_id` uuid, `id` uuid, `task_id` uuid, `actor` text?, `changed_at` timestamptz, `old_due_at` timestamptz, `new_due_at` timestamptz, `old_owner` text?, `new_owner` text?, `reason` text? |
 | `reminder_jobs` | One business. Left out of its copy | `workspace_id` uuid, `task_id` uuid, `due_at` timestamptz |
-| `opportunity_losses` | One business. In its copy | `workspace_id` uuid, `id` uuid, `opportunity_id` uuid, `actor_id` text, `reason` text, `lost_at` timestamptz, `reopened_at` timestamptz?, `recovered_order_ref` text? |
+| `opportunity_losses` | One business. In its copy | `workspace_id` uuid, `id` uuid, `opportunity_id` uuid, `actor_id` text, `reason` text, `lost_at` timestamptz, `reopened_at` timestamptz?, `recovered_order_ref` text?, `stage_id` uuid?, `product_id` uuid? |
 
 ## Follow-ups and broadcasts
 

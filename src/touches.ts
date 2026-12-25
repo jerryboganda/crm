@@ -82,6 +82,7 @@ export function touchFromAddress(address: string | null | undefined): Touch | nu
   };
 }
 
+/** Notes a visit and answers with its id, or with that of the same visit when it was noted before. */
 export async function recordTouch(
   tx: Transaction,
   workspace: string,
@@ -91,12 +92,16 @@ export async function recordTouch(
   by: string | null = null,
 ) {
   // The same advert or link reported with every message is one visit, not many.
-  await tx.query(
-    `insert into touches (workspace_id,conversation_id,source,medium,campaign,campaign_ref,click_id,landing,evidence,
-       occurred_at,recorded_by)
-     select $1,$2::uuid,$3::text,$4,$5::text,$6::text,$7::text,$8,$9,$10,$11 where not exists (select 1 from touches
-       where conversation_id=$2 and source=$3 and campaign is not distinct from $5
-         and campaign_ref is not distinct from $6 and click_id is not distinct from $7)`,
+  const { rows } = await tx.query<{ id: string }>(
+    `with same as (
+       select id from touches where conversation_id=$2 and source=$3 and campaign is not distinct from $5
+         and campaign_ref is not distinct from $6 and click_id is not distinct from $7 order by occurred_at desc,id limit 1
+     ), noted as (
+       insert into touches (workspace_id,conversation_id,source,medium,campaign,campaign_ref,click_id,landing,evidence,
+         occurred_at,recorded_by)
+       select $1,$2::uuid,$3::text,$4,$5::text,$6::text,$7::text,$8,$9,$10,$11 where not exists (select 1 from same)
+       returning id
+     ) select id from same union all select id from noted`,
     [
       workspace,
       conversation,
@@ -111,4 +116,5 @@ export async function recordTouch(
       by,
     ],
   );
+  return rows[0].id;
 }

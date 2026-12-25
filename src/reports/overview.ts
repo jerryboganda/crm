@@ -89,7 +89,13 @@ export type Overview = {
     /** Set when the period holds more replies than one report measures against the opening hours. */
     openMeasured: number;
   };
-  pending: { unanswered: number; oldestUnansweredAt: string | null; overdueTasks: number };
+  pending: {
+    unanswered: number;
+    oldestUnansweredAt: string | null;
+    overdueTasks: number;
+    /** Follow-ups that nobody has, such as those of somebody who left. */
+    unownedTasks: number;
+  };
   receipts: Receipts[];
   combined: Combined;
   kinds: { initial: number; renewal: number; top_up: number; repeat: number };
@@ -174,7 +180,8 @@ async function read(tx: Transaction, workspace: string, timeZone: string, home: 
          json_build_object('replies',count(held),'medianSeconds',percentile_cont(0.5) within group (order by held)) handover
          from timed) x),
        'pending',(select json_build_object('unanswered',count(*),'oldestUnansweredAt',min(at),
-         'overdueTasks',(select count(*) from task where status='scheduled' and at<now())) from waiting),
+         'overdueTasks',(select count(*) from task where status='scheduled' and at<now()),
+         'unownedTasks',(select count(*) from task where status='scheduled' and staff is null)) from waiting),
        'receipts',${list(`(select currency,${money} from sale group by currency)`, 'x.currency')},
        'kinds',(select json_build_object('initial',count(*) filter (where kind='initial'),'renewal',count(*) filter (where kind='renewal'),
          'top_up',count(*) filter (where kind='top_up'),'repeat',count(*) filter (where repeat)) from sale),

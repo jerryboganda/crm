@@ -8,6 +8,7 @@ import { lossReasons } from '../moves';
 import { fill, useText } from '../preferences';
 import { Rolling } from '../rolling';
 import { useFormats, useWorkspace } from '../session';
+import { useStages } from '../use-stages';
 import {
   journeyLabels,
   ReportPage,
@@ -84,9 +85,15 @@ function Reasons({ report, narrow }: { report: Report; narrow: ReportQuery }) {
       <div className="figures">
         <div>
           <span className="muted small">{t.repLostTotal}</span>
-          <span className="figure">
-            <Rolling value={sum(rows, 'lost')} />
-          </span>
+          {rows.length ? (
+            <Link className="figure" href={records('lost')} prefetch={false}>
+              <Rolling value={sum(rows, 'lost')} />
+            </Link>
+          ) : (
+            <span className="figure">
+              <Rolling value={0} />
+            </span>
+          )}
         </div>
       </div>
       {reopened + recovered > 0 && (
@@ -132,8 +139,10 @@ function Reasons({ report, narrow }: { report: Report; narrow: ReportQuery }) {
 
 const splits = {
   item: 'repByItem',
+  campaign: 'repCampaign',
   source: 'repBySource',
   person: 'repByPerson',
+  stage: 'repLostFrom',
 } as const;
 type By = keyof typeof splits;
 
@@ -144,24 +153,29 @@ function Split({ rows, narrow }: { rows: LossRow[]; narrow: ReportQuery }) {
   const records = useRecordsLink(narrow);
   const reasonName = useReason();
   const [by, setBy] = useState<By>('item');
-  const groupOf = (row: LossRow) =>
-    by === 'item'
-      ? { key: row.product ?? '', name: row.product ?? t.repNoItem }
-      : by === 'source'
-        ? { key: row.journey ?? 'unknown', name: t[journeyLabels[(row.journey ?? 'unknown') as Journey]] }
-        : { key: row.staffId ?? '', name: row.staff ?? t.repNobody };
-  const groups = [...new Map(rows.map((row) => [groupOf(row).key, groupOf(row).name]))]
-    .map(([key, name]) => ({ key, name, rows: rows.filter((row) => groupOf(row).key === key) }))
+  const { nameOf } = useStages();
+  /** `more` is what the list behind a number is asked for, so it holds exactly the deals that were counted. */
+  const groupOf = (row: LossRow): { name: string; more: Record<string, string> } =>
+    ({
+      item: { name: row.product ?? t.repNoItem, more: { item: row.item ?? 'none' } },
+      campaign: { name: row.campaign ?? t.repNoCampaign, more: { came: row.campaignKey ?? 'none' } },
+      source: {
+        name: t[journeyLabels[(row.journey ?? 'unknown') as Journey]],
+        more: { source: row.journey ?? 'unknown' },
+      },
+      person: { name: row.staff ?? t.repNobody, more: { staff: row.staffId ?? 'none' } },
+      stage: {
+        name: row.stageId ? nameOf(row.stageId, row.stage ?? '') : t.repNoStage,
+        more: { stage: row.stageId ?? 'none' },
+      },
+    })[by];
+  const keyOf = (row: LossRow) => Object.values(groupOf(row).more)[0];
+  const groups = [...new Map(rows.map((row) => [keyOf(row), groupOf(row)]))]
+    .map(([key, group]) => ({ key, ...group, rows: rows.filter((row) => keyOf(row) === key) }))
     .sort((a, b) => sum(b.rows, 'lost') - sum(a.rows, 'lost'));
   const reasons = [...new Set(rows.map(({ reason }) => reason))].sort(
     (a, b) => known.indexOf(a) - known.indexOf(b),
   );
-  // The item filter also finds deals that were offered the item earlier, so its list could hold more than this count.
-  const filter: Record<By, (key: string) => Record<string, string> | undefined> = {
-    item: () => undefined,
-    source: (key) => ({ source: key }),
-    person: (key) => ({ staff: key || 'none' }),
-  };
   return (
     <section className="section">
       <div className="switch is-fitted" role="group" aria-label={t.repSplitBy}>
@@ -186,10 +200,9 @@ function Split({ rows, narrow }: { rows: LossRow[]; narrow: ReportQuery }) {
           </thead>
           <tbody>
             {groups.map((group) => {
-              const more = filter[by](group.key);
               const cell = (lost: number, reason?: string) =>
-                more && lost ? (
-                  <Link href={records('lost', { ...more, ...(reason && { reason }) })} prefetch={false}>
+                lost ? (
+                  <Link href={records('lost', { ...group.more, ...(reason && { reason }) })} prefetch={false}>
                     {count(lost)}
                   </Link>
                 ) : (

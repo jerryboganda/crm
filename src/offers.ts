@@ -39,11 +39,15 @@ export async function requireOpportunity(tx: Transaction, id: string) {
     stage_id: string;
     intent: string | null;
     excluded_as: string | null;
+    sales_owner: string | null;
     assignee: string | null;
     conversation_id: string;
     contact_id: string;
+    /** When it came to this stage, with every digit the database keeps. */
+    since: string;
   }>(
-    `select p.stage,p.stage_id,p.intent,p.excluded_as,c.assignee,p.conversation_id,c.contact_id
+    `select p.stage,p.stage_id,p.intent,p.excluded_as,p.sales_owner,c.assignee,p.conversation_id,c.contact_id,
+       p.stage_changed_at::text since
      from opportunities p join conversations c
        on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
      where p.id=$1 and ${inScope('c')} for update of p`,

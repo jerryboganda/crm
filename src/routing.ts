@@ -7,6 +7,7 @@ import { enqueue, type Job } from './jobs.ts';
 import type { NoticeKind } from './notice-kinds.ts';
 import { queueReply } from './outbox.ts';
 import { stopOutreach } from './outreach-stop.ts';
+import { passOnTasks } from './tasks.ts';
 import type { EscalationPolicy } from './workspace.ts';
 import { planStops } from './platform/usage.ts';
 
@@ -46,26 +47,6 @@ export async function notifyStanding(
   ]);
   await notify(tx, workspace, [person], kind, conversation, message);
 }
-
-/**
- * A task that its owner cannot open would never be done. It goes to whoever has the chat, else to the person who
- * decided the change, else to a supervisor. Call it whenever chats move or somebody sees less. Without `chats` it
- * looks at the whole business.
- */
-export const passOnTasks = (tx: Transaction, by: string, chats: string[] | null = null) =>
-  tx.query(
-    `update tasks t set owner_id=n.next from (
-       select t.id,(select m.user_id from memberships m where m.workspace_id=c.workspace_id and m.revoked_at is null
-           and (m.user_id in (c.assignee,$1) or m.role in ('owner','manager')) and ${opensFor('m', 'c')}
-         order by m.user_id is not distinct from c.assignee desc,m.user_id=$1 desc,m.role,m.user_id limit 1) next
-       from tasks t join opportunities p on (p.workspace_id,p.id)=(t.workspace_id,t.opportunity_id)
-         join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
-         join memberships o on (o.workspace_id,o.user_id)=(t.workspace_id,t.owner_id)
-       where t.status='scheduled' and ($2::uuid[] is null or c.id=any($2::uuid[]))
-         and (o.revoked_at is null and ${opensFor('o', 'c')}) is not true) n
-     where t.id=n.id and t.status='scheduled' and n.next is not null`,
-    [by, chats],
-  );
 
 export type HandChange = {
   chats: string[];
@@ -167,11 +148,14 @@ export async function changeHands(tx: Transaction, workspace: string, change: Ha
       ),
     ],
   );
-  await passOnTasks(
-    tx,
-    by,
-    changes.map(({ subject }) => subject),
-  );
+  // Somebody who leaves gives up all their tasks at once, after their deals.
+  if (change.cause !== 'staff_left')
+    await passOnTasks(
+      tx,
+      workspace,
+      by,
+      changes.map(({ subject }) => subject),
+    );
   await auditAll(
     tx,
     workspace,
@@ -203,6 +187,17 @@ export const onDuty = (
     where w.id=${member}.workspace_id) or exists (select 1 from shifts s
     where (s.workspace_id,s.user_id)=(${member}.workspace_id,${member}.user_id)
       and s.ended_at is null and s.flagged_at is null and s.on_break_since is null))`;
+
+/** The first of these people who still works here and can open the chat, or else everyone who supervises it. */
+export async function inCharge(tx: Transaction, conversation: string, people: (string | null)[]) {
+  const { rows } = await tx.query<{ user_id: string }>(
+    `select m.user_id from memberships m join conversations c on c.workspace_id=m.workspace_id and c.id=$1
+     where m.user_id=any($2::text[]) and m.revoked_at is null and ${opensFor('m', 'c')}
+     order by array_position($2::text[],m.user_id) limit 1`,
+    [conversation, people.filter(Boolean)],
+  );
+  return rows[0] ? [rows[0].user_id] : supervisors(tx, conversation);
+}
 
 /** Team first, then a shared language, then whoever has the least waiting, then whoever was given a chat longest ago. */
 async function nextPerson(tx: Transaction, workspace: string, team: string | null, language: string | null) {

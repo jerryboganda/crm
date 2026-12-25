@@ -324,7 +324,8 @@ for (const [locale, theme, t] of [
     await sees(t.aSupportMatter);
     await screen('records-left-out');
     await page.goto('/overview/team');
-    await expect(page.getByRole('row', { name: /Nour Owner/ })).toContainText('1/1');
+    // The deal stays with whoever had the chat when it was opened, also after the chat moved on.
+    await expect(page.getByRole('row', { name: /Rana One/ })).toContainText('1/1');
     await screen('team-qualified');
 
     // A manager of one team may read the stages but not change them.

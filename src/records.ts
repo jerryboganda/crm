@@ -1,11 +1,22 @@
 import { z } from 'zod';
-import { audit, auditOnce, inScope, membership, outOfReach, readsInbox, worksInbox } from './access.ts';
+import {
+  audit,
+  auditOnce,
+  inScope,
+  isColleague,
+  membership,
+  opensFor,
+  outOfReach,
+  readsInbox,
+  worksInbox,
+} from './access.ts';
 import { scoped, type Transaction } from './db.ts';
 import type { ChannelKind } from './channels.ts';
 import { type MailFields, mailIn, ownAddresses, type ShownMail, shownMail } from './email.ts';
 import { ClientError, uuid } from './http.ts';
 import { canSend, replyWindowHours, windowed } from './outbox.ts';
 import { type Account, accountsOf } from './accounts.ts';
+import { type DealSource, ownerOf, sourceOf } from './deal-facts.ts';
 import { type Exclusion, type Intent, twin, type Twin } from './deals.ts';
 import type { SaleKind } from './orders.ts';
 import { cursor, encodeCursor, searchPatterns } from './inbox.ts';
@@ -27,6 +38,7 @@ import type { Category } from './ai/judge.ts';
 import type { Transcript } from './ai/transcripts.ts';
 import { isLead, type Lead, leadJson, leadOf } from './leads.ts';
 import { handlingIn } from './handling.ts';
+import { forAgent, type NextStep, nextStep, type Outcome } from './tasks.ts';
 import { eventsIn, type SenderKind, senderKind, type ThreadEvent } from './trail.ts';
 
 export type Delivery = 'queued' | 'sending' | 'sent' | 'delivered' | 'read' | 'failed' | 'unsure';
@@ -86,17 +98,44 @@ type Opportunity = {
   excluded_as: Exclusion | null;
   excluded_reason: string | null;
   excluded_by: string | null;
+  /** Whoever was given the deal, or else whoever holds the chat. */
+  owner: { id: string; name: string } | null;
+  source: DealSource | null;
+  next: NextStep | null;
+  /** Something was offered, so a lost deal says what it was about. */
+  offered: boolean;
   /** The older open deal this one looks like a copy of. */
   twin: Twin | null;
 };
-type Task = {
+export type Task = {
   id: string;
-  opportunity_id: string;
-  owner_id: string;
+  /** A task is about one of these three. */
+  opportunity_id: string | null;
+  conversation_id: string | null;
+  contact_id: string | null;
+  owner_id: string | null;
+  /** Null when nobody has it. */
+  owner: string | null;
   due_at: string;
   notified_at: string | null;
   note: string;
   status: 'scheduled' | 'done' | 'cancelled';
+  outcome: Outcome | null;
+  outcome_note: string | null;
+  /** Why staff cancelled it. Null when a payment or a lost deal ended it. */
+  reason: string | null;
+  closed_at: string | null;
+  closed_by: string | null;
+  /** Earlier dates and owners, newest first. */
+  changes: {
+    id: string;
+    at: string;
+    /** Null when the app decided it by itself. */
+    by: string | null;
+    due: [before: string, after: string];
+    owner: [before: string | null, after: string | null];
+    reason: string | null;
+  }[];
 };
 export type Order = {
   ref: string;
@@ -196,12 +235,20 @@ async function contactIn(tx: Transaction, id: string): Promise<Contact> {
   };
 }
 
-async function dealsIn(tx: Transaction, conversations: string[], assignment: string | null) {
+const named = (person: string) =>
+  `(select m.name from memberships m where (m.workspace_id,m.user_id)=(t.workspace_id,${person}))`;
+const ownerOfDeal = ownerOf('p', 'c');
+
+/** The deals of these chats, and the tasks about them, about the chats and about their customer. */
+async function dealsIn(tx: Transaction, conversations: string[], contact: string, assignment: string | null) {
   const opportunities = (
     await tx.query<Opportunity>(
       `select p.id,p.conversation_id,p.name,p.stage,p.stage_id,p.sales_owner,p.lost_reason,p.intent,p.qualified_at,p.excluded_as,
          p.excluded_reason,(select m.name from memberships m where (m.workspace_id,m.user_id)=(p.workspace_id,p.excluded_by)) excluded_by,
-         ${twin} twin
+         (select json_build_object('id',m.user_id,'name',m.name) from memberships m
+           where (m.workspace_id,m.user_id)=(p.workspace_id,${ownerOfDeal})) "owner",
+         ${sourceOf('p')} source,${nextStep('p')} next,
+         exists (select 1 from quotes q where (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id)) offered,${twin} twin
        from opportunities p join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
        where p.conversation_id=any($1::uuid[]) order by p.created_at,p.id`,
       [conversations],
@@ -210,9 +257,16 @@ async function dealsIn(tx: Transaction, conversations: string[], assignment: str
   const ids = opportunities.map(({ id }) => id);
   const tasks = (
     await tx.query<Task>(
-      `select id,opportunity_id,owner_id,due_at,notified_at,note,status from tasks
-       where opportunity_id=any($1::uuid[]) and ($2::text is null or owner_id=$2) order by due_at,id`,
-      [ids, assignment],
+      `select t.id,t.opportunity_id,t.conversation_id,t.contact_id,t.owner_id,${named('t.owner_id')} "owner",t.due_at,
+         t.notified_at,t.note,t.status,t.outcome,t.outcome_note,case when t.closed_by is not null then t.reason end reason,
+         t.closed_at,${named('t.closed_by')} closed_by,
+         coalesce((select json_agg(json_build_object('id',h.id,'at',h.changed_at,'by',${named('h.actor')},
+             'due',json_build_array(h.old_due_at,h.new_due_at),
+             'owner',json_build_array(${named('h.old_owner')},${named('h.new_owner')}),'reason',h.reason)
+             order by h.changed_at desc,h.id) from task_changes h where (h.workspace_id,h.task_id)=(t.workspace_id,t.id)),'[]'::json) changes
+       from tasks t where (t.opportunity_id=any($1::uuid[]) or t.conversation_id=any($3::uuid[]) or t.contact_id=$4)
+         and ${forAgent('$2')} order by t.due_at,t.id`,
+      [ids, assignment, conversations, contact],
     )
   ).rows;
   const orders = (
@@ -233,7 +287,21 @@ async function dealsIn(tx: Transaction, conversations: string[], assignment: str
       [ids],
     )
   ).rows;
-  return { opportunities, tasks, orders };
+  // An agent plans only their own follow-ups, so nobody else is offered to them.
+  const { rows: people } = assignment
+    ? { rows: [] }
+    : await tx.query<{ user_id: string }>(
+        `select m.user_id from memberships m where m.revoked_at is null and ${isColleague('m')} and exists (
+           select 1 from conversations a where a.workspace_id=m.workspace_id and a.id=any($1::uuid[]) and ${opensFor('m', 'a')})`,
+        [conversations],
+      );
+  return {
+    opportunities,
+    tasks,
+    orders,
+    /** Who can open one of these chats, and so can be given a follow-up about them. */
+    helpers: people.map(({ user_id }) => user_id),
+  };
 }
 
 /** The account number stays on the server. Staff see the masked hint the website gave. */
@@ -414,7 +482,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
         /** What happened to the chat since its newest message. */
         events: events.get(null) ?? [],
         earlier: found.length > messagePage,
-        ...(await dealsIn(tx, [id], member.role === 'agent' ? actor : null)),
+        ...(await dealsIn(tx, [id], conversation.contact_id, member.role === 'agent' ? actor : null)),
       };
     },
     'conversation.read',
@@ -496,7 +564,7 @@ export function readContact(actor: string, workspace: string, id: string) {
         accounts: await linkedTo(tx, id),
         site: await sellsOnline(tx),
         heard: await touchesIn(tx, conversations),
-        ...(await dealsIn(tx, conversations, member.role === 'agent' ? actor : null)),
+        ...(await dealsIn(tx, conversations, id, member.role === 'agent' ? actor : null)),
       };
     },
     'contact.read',

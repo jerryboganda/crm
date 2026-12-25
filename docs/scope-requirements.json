@@ -268,9 +268,16 @@
   {
     "id": "PH-D2",
     "title": "Each opportunity has owner, stage, source, next action date, or a recorded close reason.",
-    "status": "partial",
-    "tests": ["losses.spec.ts", "stages.spec.ts", "qualified.spec.ts"],
-    "note": "Built: the stage, the reason a deal was lost, and what the customer wants. Open: an owner from the start who can be changed, the source on the deal, and a next action date with a list of deals that have none."
+    "status": "implemented",
+    "tests": [
+      "deals.spec.ts",
+      "deal-upgrade.spec.ts",
+      "deal-screens.spec.ts",
+      "losses.spec.ts",
+      "stages.spec.ts",
+      "postgres.spec.ts"
+    ],
+    "note": "An open deal shows its owner, where the customer came from and the next follow-up with its date, in the chat, on the customer's page, in the sales list and on the board. Owners and managers change the owner with a reason, staff correct the source, and Sales finds deals without a follow-up. A closed deal shows why it was lost."
   },
   {
     "id": "PH-D3",
@@ -323,9 +330,9 @@
   {
     "id": "PH-D8",
     "title": "Follow-up tasks record owner, reminder, local due time and OUTCOME; managers reassign overdue/unowned tasks at shift end; log old date and reason for every change.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["tasks.spec.ts", "deal-upgrade.spec.ts", "deal-screens.spec.ts", "outreach.spec.ts", "postgres.spec.ts"],
+    "note": "A follow-up ends with what came of it or is cancelled with a reason. Each change of date or person needs a reason and keeps the old and new values. A manager gives up to 100 at once to one person. Shifts do not exist here yet, so nothing prompts the manager when one ends."
   },
   {
     "id": "PH-D9",
@@ -365,9 +372,9 @@
   {
     "id": "PH-B05c",
     "title": "Show where deals stalled (stage) and group loss reasons by product, ad source and rep, with drill-down to the deals.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["pace.spec.ts", "deal-upgrade.spec.ts", "deal-screens.spec.ts", "reports.spec.ts"],
+    "note": "Open deals are counted by stage and by how long they have stood in it. Losses are split by item, campaign, source, person and the stage they were lost from. Every number opens exactly its deals."
   },
   {
     "id": "PH-S1",

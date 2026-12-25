@@ -29,6 +29,7 @@ import { campaignNames, campaignReport } from '../src/reports/campaigns';
 import { reportFilters } from '../src/reports/filters';
 import { lossReport } from '../src/reports/losses';
 import { overview } from '../src/reports/overview';
+import { stalledReport } from '../src/reports/stalled';
 import { measureNames, recordFilters, reportRecords } from '../src/reports/records';
 import { actSpend, readRates, spendAction, type SpendPreview } from '../src/reports/spend';
 import { savedViews } from '../src/saved-views';
@@ -466,6 +467,7 @@ test('PH-W3 · no page or action opens another team, its people or its customers
   const task = { action: 'followup', due: '2040-01-01T10:00:00Z', note: 'Call about South' };
   const deal = await act(sara, id, { action: 'opportunity', conversation: both, name: 'South city bike' });
   await act(sara, id, { ...task, opportunity: deal.id });
+  await act(sara, id, { ...task, conversation: both });
 
   await act(owner, id, {
     action: 'attendance-policy',
@@ -489,6 +491,7 @@ test('PH-W3 · no page or action opens another team, its people or its customers
     campaigns: () => campaignReport(north.id, id, filters()),
     names: () => campaignNames(north.id, id),
     losses: () => lossReport(north.id, id, filters()),
+    stalled: () => stalledReport(north.id, id, filters()),
     reviews: () => readReviews(north.id, id, reviewFilters.parse({})),
     followups: () => outreachHistory(north.id, id, historyFilters.parse({ view: 'history' })),
     files: () => listAttachments(north.id, id, northTeam.conversation),
@@ -510,8 +513,14 @@ test('PH-W3 · no page or action opens another team, its people or its customers
     { action: 'stage', opportunity: theirDeal, stage: 'Lost', reason: 'Price' },
     { action: 'undo-stage', opportunity: lost.id },
     { action: 'quote', opportunity: theirDeal, product: item.id },
+    { action: 'deal-owner', opportunity: deal.id, to: nick.id, reason: 'North took it over' },
     { ...task, opportunity: theirDeal },
-    { action: 'complete', task: tasked },
+    { ...task, conversation: both },
+    { ...task, contact: chats.southTeam.contact },
+    { ...task, task: tasked, reason: 'Later' },
+    { action: 'complete', task: tasked, outcome: 'reached' },
+    { action: 'cancel-task', task: tasked, reason: 'Not needed' },
+    { action: 'reassign-tasks', tasks: [tasked], to: nick.id, reason: 'North took it over' },
     { action: 'resolve', conversation: both },
     { action: 'heard-from', conversation: both, source: 'facebook' },
   ])

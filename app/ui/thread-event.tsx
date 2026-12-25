@@ -15,6 +15,7 @@ const lines: Record<ThreadEvent['kind'], keyof typeof en> = {
   changed: 'threadChanged',
   closed: 'threadClosed',
   reopened: 'threadReopened',
+  dealGiven: 'threadDealGiven',
 };
 const openings: Record<NonNullable<ThreadEvent['because']>, keyof typeof en> = {
   customerWrote: 'threadCustomerWrote',
@@ -28,7 +29,7 @@ export function EventLine({ event }: { event: ThreadEvent }) {
   const { date } = useFormats(active.time_zone);
   const line = event.because ? openings[event.because] : lines[event.kind];
   const team = event.team && (event.team.to ?? t.noTeam);
-  const names = { by: event.by, from: event.from, to: event.to, team };
+  const names = { by: event.by, from: event.from, to: event.to, team, deal: event.deal };
   const values = Object.fromEntries(Object.entries(names).map(([gap, name]) => [gap, name ?? '']));
   return (
     <li className="event">

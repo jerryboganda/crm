@@ -27,6 +27,7 @@ export const exported = [
   'opportunities',
   'opportunity_losses',
   'tasks',
+  'task_changes',
   'products',
   'product_versions',
   'stock_moves',

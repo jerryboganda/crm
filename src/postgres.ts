@@ -100,6 +100,7 @@ export const tenantTables = [
   'products',
   'quotes',
   'tasks',
+  'task_changes',
   'merchant_events',
   'orders',
   'refunds',

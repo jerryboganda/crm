@@ -1,16 +1,27 @@
 import { inScope, teamOf } from '../access.ts';
+import { isAbout, openDeals, ownerOf } from '../deal-facts.ts';
+import { tasksWith } from '../tasks.ts';
 import { byMachine } from '../trail.ts';
 
 /** A paid visit counts towards a sale for this many days, and a deal is judged after the same number. */
 export const windowDays = 30;
 
+/** How long an open deal has stood in its stage, by the first day of each band. */
+export const ages = ['0', '3', '7', '14', '30'] as const;
+export type Age = (typeof ages)[number];
+const ageOf = (since: string) =>
+  `case ${ages
+    .slice(1)
+    .reverse()
+    .map((days) => `when ${since}<=now()-interval '${days} days' then '${days}'`)
+    .join(' ')} else '0' end`;
+const owner = ownerOf('p', 'c');
+
 /** Is this person the one the reader asked about? `none` finds work nobody is credited with. */
 const by = (person: string) => `($7::text is null or ${person}=$7 or ($7='none' and ${person} is null))`;
 const about = (journey: string, campaign: string) =>
   `($9::text is null or coalesce(${journey},'unknown')=$9) and ($10::uuid is null or ${campaign}=$10)`;
-const sells = (deal: string) => `($8::uuid is null or exists (select 1 from quotes wq join quote_lines wl
-  on (wl.workspace_id,wl.quote_id)=(wq.workspace_id,wq.id)
-  where (wq.workspace_id,wq.opportunity_id)=(${deal}.workspace_id,${deal}.id) and wl.product_id=$8))`;
+const sells = (deal: string) => `($8::uuid is null or ${isAbout(deal, '$8')})`;
 
 /** A visit with the campaign it belongs to. An id settles it, and a matching name is only a likely link. */
 const visit = (where: string, order: string) => `select touch_kind(v.source,v.medium,v.evidence) journey,
@@ -37,7 +48,7 @@ export const facts = `bounds as (
     and (current_setting('crm.scope',true)<>'teams' or c.assignee is not null or ${teamOf('c')} is not null)
     and ($6::text is null or c.team_id::text=$6 or ($6='none' and ${teamOf('c')} is null))
 ), chats as (
-  select s.*,f.journey,f.campaign_id from scope s left join lateral (
+  select s.*,f.journey,f.campaign_id,coalesce(f.campaign_name,f.campaign_ref) campaign_name from scope s left join lateral (
     ${visit('v.workspace_id=s.workspace_id and v.conversation_id=s.id', 'v.occurred_at,v.id')}) f on true
   where ${about('f.journey', 'f.campaign_id')}
     and ($8::uuid is null or exists (select 1 from opportunities d where (d.workspace_id,d.conversation_id)=(s.workspace_id,s.id) and ${sells('d')}))
@@ -63,8 +74,8 @@ export const facts = `bounds as (
       and ${human.replaceAll('m.', 'h.')}),'-infinity'::timestamptz)
   group by m.conversation_id,c.assignee
 ), deal as (
-  -- A deal nobody has sent an offer for yet belongs to whoever holds the chat, or nobody would answer for losing it.
-  select p.id::text id,p.conversation_id,p.id deal_id,p.name label,p.created_at at,coalesce(p.sales_owner,c.assignee) staff,
+  -- A deal that was given to nobody belongs to whoever holds the chat, or nobody would answer for losing it.
+  select p.id::text id,p.conversation_id,p.id deal_id,p.name label,p.created_at at,${owner} staff,
     c.journey,c.campaign_id,p.excluded_as,p.qualified_at is not null and p.excluded_as is null qualified,
     p.excluded_as is null and p.created_at+interval '${windowDays * 24} hours'>b.as_at provisional,
     p.qualified_at is not null and p.excluded_as is null and exists (select 1 from quotes q join orders o on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
@@ -72,9 +83,16 @@ export const facts = `bounds as (
         and o.settled_at<=p.created_at+interval '${windowDays * 24} hours' and o.settled_at<=b.as_at) converted
   from opportunities p join chats c on (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) cross join bounds b
   where p.created_at>=b.start_at and p.created_at<b.end_at and p.created_at<=b.as_at and not c.imported
-    and ${by('coalesce(p.sales_owner,c.assignee)')} and ${sells('p')}
+    and ${by(owner)} and ${sells('p')}
+), standing as (
+  -- Open deals as they stand now, whatever days were asked for: a deal stalls over weeks that nobody picks.
+  select p.id::text id,p.conversation_id,p.id deal_id,p.name label,p.stage_changed_at at,${owner} staff,p.stage,p.stage_id,
+    ${ageOf('p.stage_changed_at')} age,not exists (select 1 from tasks t
+      where (t.workspace_id,t.opportunity_id)=(p.workspace_id,p.id) and t.status='scheduled') idle
+  from opportunities p join chats c on (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id)
+  where p.stage in ${openDeals} and p.excluded_as is null and ${by(owner)} and ${sells('p')}
 ), sale as (
-  select o.ref id,p.conversation_id,p.id deal_id,q.name label,o.settled_at at,p.sales_owner staff,q.amount,o.refunded,q.currency,
+  select o.ref id,p.conversation_id,p.id deal_id,q.name label,o.settled_at at,${owner} staff,q.amount,o.refunded,q.currency,
     q.kind,o.origin,coalesce(paid.journey,came.journey) journey,paid.journey is not null advertised,
     coalesce(paid.family,came.family) family,
     case when paid.journey is null then came.campaign_id else paid.campaign_id end campaign_id,
@@ -97,23 +115,28 @@ export const facts = `bounds as (
     left join lateral (${visit('v.workspace_id=o.workspace_id and v.conversation_id=c.id', 'v.occurred_at,v.id')}) came on true
     left join lateral (select case when q.currency=w.currency then 1 else (select x.rate from fx_rates x where x.workspace_id=$1
       and x.home=w.currency and x.currency=q.currency and x.day<=(o.settled_at at time zone $2)::date order by x.day desc limit 1) end rate) r on true
-  where o.settled_at>=b.start_at and o.settled_at<b.end_at and o.settled_at<=b.as_at and ${by('p.sales_owner')}
+  where o.settled_at>=b.start_at and o.settled_at<b.end_at and o.settled_at<=b.as_at and ${by(owner)}
     and ${about('coalesce(paid.journey,came.journey)', 'case when paid.journey is null then came.campaign_id else paid.campaign_id end')}
     and ($8::uuid is null or exists (select 1 from quote_lines l where (l.workspace_id,l.quote_id)=(q.workspace_id,q.id) and l.product_id=$8))
 ), task as (
-  select t.id::text id,p.conversation_id,p.id deal_id,p.name label,t.due_at at,t.owner_id staff,t.status
-  from tasks t join opportunities p on (t.workspace_id,t.opportunity_id)=(p.workspace_id,p.id)
-    join chats c on (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id)
+  select t.id::text id,c.id conversation_id,p.id deal_id,left(t.note,300)||coalesce(' · '||p.name,'') label,t.due_at at,t.owner_id staff,t.status
+  from ${tasksWith('p', 'c', 'chats')}
   where t.status<>'cancelled' and ${by('t.owner_id')} and ${sells('p')}
 ), lost as (
-  select l.id::text id,p.conversation_id,p.id deal_id,p.name label,l.lost_at at,coalesce(p.sales_owner,l.actor_id) staff,l.reason,
-    l.reopened_at is not null reopened,l.recovered_order_ref recovered,c.journey,i.product
+  select l.id::text id,p.conversation_id,p.id deal_id,p.name label,l.lost_at at,${owner} staff,l.reason,
+    l.reopened_at is not null reopened,l.recovered_order_ref recovered,c.journey,l.stage_id,f.kind stage,
+    -- What the last offer was for, or what staff chose. An item only the website knows has a name and no id.
+    coalesce(i.item,y.id::text) item,coalesce(i.product,y.name) product,
+    coalesce(c.campaign_id::text,'name:'||lower(c.campaign_name)) campaign_key,coalesce(g.name,c.campaign_name) campaign
   from opportunity_losses l join opportunities p on (l.workspace_id,l.opportunity_id)=(p.workspace_id,p.id)
     join chats c on (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) cross join bounds b
-    left join lateral (select coalesce(pr.name,ln.name) product from quotes q join quote_lines ln on (ln.workspace_id,ln.quote_id)=(q.workspace_id,q.id)
+    left join sales_stages f on (f.workspace_id,f.id)=(l.workspace_id,l.stage_id)
+    left join products y on (y.workspace_id,y.id)=(l.workspace_id,l.product_id)
+    left join campaigns g on (g.workspace_id,g.id)=(c.workspace_id,c.campaign_id)
+    left join lateral (select coalesce(ln.product_id::text,'name:'||ln.name) item,coalesce(pr.name,ln.name) product from quotes q join quote_lines ln on (ln.workspace_id,ln.quote_id)=(q.workspace_id,q.id)
       left join products pr on (pr.workspace_id,pr.id)=(ln.workspace_id,ln.product_id)
       where (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id) order by q.created_at desc,ln.position limit 1) i on true
-  where l.lost_at>=b.start_at and l.lost_at<b.end_at and ${by('coalesce(p.sales_owner,l.actor_id)')} and ${sells('p')}
+  where l.lost_at>=b.start_at and l.lost_at<b.end_at and ${by(owner)} and ${sells('p')}
 ), reply as (
   select m.id::text id,m.conversation_id,m.created_at at,m.actor staff,m.text label,not k.silent and k.state='done' checked,
     not k.silent and k.state='partial' partial,not k.silent and v.open waiting,

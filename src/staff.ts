@@ -6,7 +6,9 @@ import { closeFiles } from './exports.ts';
 import { ClientError, uuid } from './http.ts';
 import { syncChatwootTeams } from './integrations.ts';
 import { type Permission, permissions, usualPermissions } from './permissions.ts';
-import { changeHands, freeUp, holdSharing, passOnTasks } from './routing.ts';
+import { releaseDeals } from './deal-facts.ts';
+import { changeHands, freeUp, holdSharing } from './routing.ts';
+import { passOnTasks, releaseTasks } from './tasks.ts';
 
 const person = z.string().min(1).max(100);
 const scope = z.enum(['workspace', 'teams']);
@@ -51,7 +53,10 @@ const announce = (tx: Transaction, workspace: string, people: string[]) =>
     [workspace, [...new Set(people)]],
   );
 
-/** Customers who still wait go back to everyone. The rest, and the tasks, stay with whoever decided this. */
+/**
+ * Customers who still wait go back to everyone, and so do the tasks. The other chats stay with whoever decided this. A
+ * deal without an offer follows its chat again, and one with an offer keeps the person who earned it.
+ */
 async function handOff(tx: Transaction, workspace: string, actor: string, member: string) {
   // A new chat that is just being given to this person is in the list below, or finds them gone.
   await holdSharing(tx, workspace);
@@ -67,7 +72,9 @@ async function handOff(tx: Transaction, workspace: string, actor: string, member
       action: 'conversation.assigned',
       cause: 'staff_left',
     });
-  await tx.query("update tasks set owner_id=$1 where owner_id=$2 and status='scheduled'", [actor, member]);
+  // Deals before tasks, in the order that losing or paying for a deal locks them.
+  await releaseDeals(tx, workspace, actor, member);
+  await releaseTasks(tx, workspace, actor, member);
   // Nothing goes to a customer in the name of somebody who may no longer write to one.
   await tx.query(
     `update outreach set state='stopped',reason='cancelled',settled_at=now(),settled_by=$1
@@ -191,7 +198,7 @@ async function changeMember(tx: Transaction, workspace: string, actor: string, {
   }
   if (was.role === 'admin' && role !== 'admin') await endAdmin(tx, workspace, actor, member);
   if (moved || wanted) {
-    await passOnTasks(tx, actor);
+    await passOnTasks(tx, workspace, actor);
     await freeUp(tx, workspace);
   }
   return { id: member };
@@ -269,7 +276,7 @@ async function saveTeam(
     workspace,
     before.filter((person) => !members.includes(person)),
   );
-  await passOnTasks(tx, actor);
+  await passOnTasks(tx, workspace, actor);
   return { id: team };
 }
 
@@ -285,7 +292,7 @@ async function shelveTeam(tx: Transaction, workspace: string, actor: string, tea
     team,
     archive,
   ]);
-  await passOnTasks(tx, actor);
+  await passOnTasks(tx, workspace, actor);
   await freeUp(tx, workspace);
   await syncChatwootTeams(tx, workspace);
   await audit(tx, workspace, actor, archive ? 'team.archived' : 'team.restored', team);

@@ -18,7 +18,8 @@ Each client business decides what it does with its customers' data. The operator
 | Inbox searches and reading places | Customers and staff | Only in that browser tab, until it closes or the person signs out |
 | Emails: the subject, the addresses in copy and the earlier letters quoted below them | Customers, and people they put in copy | With the messages. Removing a customer removes them too |
 | Offers, orders, payments, refunds, delivery address | Customers | With the customer. Sales figures stay without a name |
-| Opportunities: the stage, what the customer wants, and why one is left out of conversion | Customers | With the customer. After the customer is removed, figures without the reason stay |
+| Opportunities: the stage, the owner, where the customer came from, what the customer wants, and why one is left out of conversion | Customers | With the customer. After the customer is removed, figures without the reason stay |
+| Follow-ups for the team: what to do, when, who does it, what came of it, and why a date or a person changed | Customers and staff | With the customer. After the customer is removed, the dates and the people stay without the words |
 | Agreement to marketing and follow-ups | Customers | With the customer |
 | The advert or link that brought someone, with its click ID | Customers | With the customer |
 | The number of a connected account at Meta, and the number Meta uses for the person who connected it | Staff and the client | The person's number until the channel is disconnected, the account's number while the business exists |

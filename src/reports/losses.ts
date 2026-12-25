@@ -5,7 +5,14 @@ import { factValues, periodOf, previousOf, requireReader, type ReportFilters } f
 
 export type LossRow = {
   reason: string;
+  /** What a list of these deals is asked for by. The name beside it is for people. */
+  item: string | null;
   product: string | null;
+  campaignKey: string | null;
+  campaign: string | null;
+  /** The stage the deal was lost from. Null when the log did not keep it. */
+  stageId: string | null;
+  stage: string | null;
   journey: string | null;
   staff: string | null;
   staffId: string | null;
@@ -22,10 +29,12 @@ export type LossReport = {
   previous?: { from: string; through: string; reasons: Record<string, number> };
 };
 
-/** Every combination that occurred, so the reader can compare by item, by source or by person without asking again. */
-const counted = `with ${facts} select l.reason,l.product,l.journey,s.name staff,l.staff "staffId",count(*)::int lost,
+/** Every combination that occurred, so the reader can compare in every way without asking again. */
+const counted = `with ${facts} select l.reason,l.item,l.product,l.campaign_key "campaignKey",l.campaign,l.stage_id "stageId",l.stage,
+    l.journey,s.name staff,l.staff "staffId",count(*)::int lost,
     (count(*) filter (where l.reopened))::int reopened,(count(*) filter (where l.recovered is not null))::int recovered
-  from lost l left join memberships s on s.workspace_id=$1 and s.user_id=l.staff group by 1,2,3,4,5 order by lost desc,1,2,3,4,5`;
+  from lost l left join memberships s on s.workspace_id=$1 and s.user_id=l.staff group by 1,2,3,4,5,6,7,8,9,10
+  order by lost desc,1,3,5,8,9,2,4,6,10`;
 
 export function lossReport(actor: string, workspace: string, { compare, ...filters }: ReportFilters) {
   uuid.parse(workspace);

@@ -86,8 +86,9 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
     due: '2040-01-02T10:00:00Z',
     note: 'Call on the second day',
     assignedTo: agentMember.user_id,
+    reason: 'The agent takes this over',
   };
-  await act(reschedule, 404);
+  await act(reschedule, 409);
   await act({ action: 'assign', conversation, member: agentMember.user_id, note: 'Better placed to help' });
   await act(reschedule);
   const assigned = await read(agent, eduId);

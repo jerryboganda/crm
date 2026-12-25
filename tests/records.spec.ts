@@ -126,6 +126,7 @@ test('0.07 · two package enquiries for one customer keep their own stage, deadl
     task: task.id,
     due: '2040-03-01T10:00:00Z',
     note: 'Call later',
+    reason: 'Asked us to wait',
   });
   const after = await readConversation(owner.id, workspace, conversation);
   const rest = (record: typeof before) => ({

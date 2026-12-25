@@ -1,6 +1,7 @@
 import { workingMinuteDeadline } from './calendar.mjs';
 import type { Runner } from './postgres.ts';
-import { notifyStanding } from './routing.ts';
+import { notifyStanding, supervisors } from './routing.ts';
+import { markDue } from './tasks.ts';
 import type { EscalationPolicy } from './workspace.ts';
 
 export async function deliverStaffReminders(run: Runner) {
@@ -20,20 +21,18 @@ export async function deliverStaffReminders(run: Runner) {
         [workspace_id, task_id],
       );
       if (!scheduled.rows.length) return 0;
-      const alert = await tx.query<{ owner_id: string; conversation: string }>(
-        `update tasks t set notified_at=now() from opportunities p
-        where (t.workspace_id,t.id)=($1,$2) and t.notified_at is null
-          and (p.workspace_id,p.id)=(t.workspace_id,t.opportunity_id)
-        returning t.owner_id,p.conversation_id conversation`,
-        [workspace_id, task_id],
-      );
-      for (const { owner_id, conversation } of alert.rows)
-        await notifyStanding(tx, workspace_id, owner_id, 'task', conversation);
+      const due = await markDue(tx, workspace_id, task_id);
+      if (due?.conversation) {
+        // One that nobody has is for whoever holds the chat, else for the people who can hand it out.
+        const person = due.owner ?? due.holder;
+        const people = person ? [person] : await supervisors(tx, due.conversation);
+        for (const person of people) await notifyStanding(tx, workspace_id, person, 'task', due.conversation);
+      }
       await tx.query('delete from reminder_jobs where (workspace_id,task_id)=($1,$2)', [
         workspace_id,
         task_id,
       ]);
-      return alert.rows.length;
+      return due ? 1 : 0;
     });
   }
   return delivered;

@@ -5,6 +5,7 @@ import { enqueue, type Job } from './jobs.ts';
 import { sendDigest, type DigestLine } from './mail.ts';
 import { currencyDigits } from './money.ts';
 import { homeOf } from './places.ts';
+import { tasksWith } from './tasks.ts';
 import { leaveLinks } from './unsubscribe.ts';
 
 /** Once a morning in each business's own time zone, for the people who asked for it. */
@@ -33,11 +34,12 @@ export async function digestFor(person: string, workspace: string) {
     const { rows } = await tx.query<Counts>(
       `select
         (select count(*)::int from conversations c where $2 and c.waiting_since is not null and ${inScope('c')}) waiting,
-        (select count(*)::int from tasks t join opportunities p on p.id=t.opportunity_id join conversations c on c.id=p.conversation_id
-          where $2 and t.status='scheduled' and t.due_at<now() and ($3 or t.owner_id=$1) and ${inScope('c')}) overdue,
-        (select count(*)::int from tasks t join opportunities p on p.id=t.opportunity_id join conversations c on c.id=p.conversation_id
+        (select count(*)::int from ${tasksWith()}
+          where $2 and t.status='scheduled' and t.due_at<now() and ($3 or t.owner_id is null or t.owner_id=$1)
+            and ${inScope('c')}) overdue,
+        (select count(*)::int from ${tasksWith()}
           where $2 and t.status='scheduled' and t.due_at>=now() and t.due_at<now()+interval '16 hours'
-            and ($3 or t.owner_id=$1) and ${inScope('c')}) today,
+            and ($3 or t.owner_id is null or t.owner_id=$1) and ${inScope('c')}) today,
         (select count(*)::int from reviews r join conversations c on c.id=r.conversation_id
           where $3 and r.state='open' and ${inScope('c')}) reviews,
         (select count(*)::int from manual_payments m join orders o on o.ref=m.ref join quotes q on q.id=o.quote_id

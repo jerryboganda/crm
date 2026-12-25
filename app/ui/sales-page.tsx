@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { can } from '../../src/permissions';
 import type { Repairs } from '../../src/repair';
 import type { DealRow, SalesOverview } from '../../src/sales';
-import { Board, DealMoney, Late, LeftOut } from './board';
+import { Board, DealMoney, DealTrail, Late, LeftOut } from './board';
 import { useChoices } from './choices';
 import { useList, useRecord } from './data';
 import { Stage } from './deals';
@@ -13,11 +13,12 @@ import { Page } from './frame';
 import { MoneyThread } from './money-thread';
 import { fill, useText } from './preferences';
 import { conversationLink } from './queue';
+import { journeyLabels } from './reports/frame';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
 import { useStages } from './use-stages';
 
-const narrowing = ['owner', 'stage', 'product', 'from', 'through'] as const;
+const narrowing = ['owner', 'stage', 'product', 'source', 'followup', 'from', 'through'] as const;
 const known = [...narrowing, 'q', 'view'] as const;
 
 type Choices = ReturnType<typeof useChoices<(typeof known)[number]>>;
@@ -156,7 +157,7 @@ function Narrow({
         <div className="fields">
           {people.length > 0 && (
             <label>
-              {t.handledBy}
+              {t.dealOwner}
               <select value={chosen.owner} onChange={(event) => choose({ owner: event.target.value })}>
                 <option value="">{t.anyone}</option>
                 <option value="none">{t.nobody}</option>
@@ -181,7 +182,7 @@ function Narrow({
           </label>
           {snapshot.products.length > 0 && (
             <label>
-              {t.offeredItem}
+              {t.repByItem}
               <select value={chosen.product} onChange={(event) => choose({ product: event.target.value })}>
                 <option value="">{t.anyItem}</option>
                 {snapshot.products.map(({ id, name }) => (
@@ -192,6 +193,24 @@ function Narrow({
               </select>
             </label>
           )}
+          <label>
+            {t.repSource}
+            <select value={chosen.source} onChange={(event) => choose({ source: event.target.value })}>
+              <option value="">{t.repAnySource}</option>
+              {Object.entries(journeyLabels).map(([id, label]) => (
+                <option key={id} value={id}>
+                  {t[label]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t.dealNext}
+            <select value={chosen.followup} onChange={(event) => choose({ followup: event.target.value })}>
+              <option value="">{t.dealsAnyPlan}</option>
+              <option value="none">{t.repIdle}</option>
+            </select>
+          </label>
           <label>
             {t.openedFrom}
             <input
@@ -218,7 +237,7 @@ function Narrow({
             className="text"
             onClick={() => {
               setTyped('');
-              choose({ owner: '', stage: '', product: '', from: '', through: '', q: '' });
+              choose({ q: '', ...Object.fromEntries(narrowing.map((name) => [name, ''])) });
             }}
           >
             {t.clearChoices}
@@ -239,7 +258,9 @@ function DealList({ rows }: { rows: DealRow[] }) {
         const about = (
           <>
             <span className="stack tight">
-              <strong dir="auto">{deal.name}</strong>
+              <strong>
+                <bdi>{deal.name}</bdi>
+              </strong>
               <span className="small muted">
                 {deal.customer && (
                   <>
@@ -251,6 +272,7 @@ function DealList({ rows }: { rows: DealRow[] }) {
                 </span>{' '}
                 · {date(deal.at)}
               </span>
+              <DealTrail deal={deal} />
               {deal.excluded && <LeftOut as={deal.excluded} />}
               {deal.late && <Late />}
             </span>

@@ -4,6 +4,7 @@ import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { hasLabel } from './labels.ts';
 import { isLead, type Lead, leadJson, leadOf, rankOf } from './leads.ts';
+import { forAgent, tasksWith } from './tasks.ts';
 
 const queues = ['new', 'unanswered', 'overdue', 'due', 'scheduled', 'awaiting'] as const;
 export type Queue = (typeof queues)[number] | 'leads' | 'all';
@@ -136,11 +137,9 @@ function source(queue: Queue) {
       due: `t.due_at>now() and t.due_at<${today}`,
       scheduled: 't.due_at>now()',
     }[queue];
-    return `select t.id key,t.due_at at,deal.id opportunity,t.note detail,${shown} ${people}
-      join opportunities deal on (deal.workspace_id,deal.conversation_id)=(c.workspace_id,c.id)
-      join tasks t on (t.workspace_id,t.opportunity_id)=(deal.workspace_id,deal.id) cross join f
-      where t.status='scheduled' and ${window} and (f.task_owner is null or t.owner_id=f.task_owner)
-      and ${common} and ${own}`;
+    return `select t.id key,t.due_at at,deal.id opportunity,t.note detail,${shown} from ${tasksWith('deal')}
+      join contacts person on (person.workspace_id,person.id)=(c.workspace_id,c.contact_id) cross join f
+      where t.status='scheduled' and ${window} and ${forAgent('f.task_owner')} and ${common} and ${own}`;
   }
   if (queue === 'awaiting')
     return `select deal.id key,coalesce((select min(o.sent_at) from orders o join quotes q

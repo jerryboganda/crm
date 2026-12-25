@@ -87,6 +87,7 @@ test('0.07 · two enquiries from one customer keep separate deadlines, stages an
   const tote = deal(page, 'Tote order');
   await tote.locator('summary').getByText('Reschedule', { exact: true }).click();
   await tote.getByLabel('New follow-up time').fill('2040-05-05T09:30');
+  await tote.getByLabel('Why does it change?').fill('Asked for another day');
   await tote.getByRole('button', { name: 'Reschedule' }).click();
   await expect(tote.getByText(/May 5, 2040/).first()).toBeVisible();
   await tote.getByRole('button', { name: 'Mark interested' }).click();

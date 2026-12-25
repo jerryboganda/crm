@@ -8,6 +8,7 @@ import type { ConversationRecord } from '../../src/records';
 import type { en } from '../language';
 import { settledStages } from '../stages';
 import type { Quote } from './composer';
+import { DealCorrections, DealFacts } from './deal-facts';
 import { LossReasons, lossReasons, useMove } from './moves';
 import { OfferForm } from './offer-form';
 import { OrderCard } from './order-card';
@@ -15,16 +16,11 @@ import { fill, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
+import { AddTask, FollowupFields, followupIn, TaskLine } from './tasks';
 import { ThreadLine } from './thread-line';
 import { useStages } from './use-stages';
 
 type Deal = ConversationRecord['opportunities'][number];
-
-const taskStates: Record<string, keyof typeof en> = {
-  scheduled: 'scheduled',
-  cancelled: 'cancelled',
-  done: 'completed',
-};
 
 const intentLabels: Record<Intent, keyof typeof en> = {
   buy: 'intentBuy',
@@ -91,6 +87,7 @@ export function Deals({
                 conversation: record.conversation.id,
                 name: fields.get('name'),
                 intent: fields.get('intent') || undefined,
+                followup: followupIn(fields),
               });
             })
           }
@@ -105,6 +102,7 @@ export function Deals({
               <IntentOptions />
             </select>
           </label>
+          <FollowupFields label={t.firstTask} none={t.noneForNow} />
           <button className="primary" disabled={busy}>
             {t.addDeal}
           </button>
@@ -127,7 +125,7 @@ function DealCard({
 }) {
   const t = useText();
   const { active, busy, run, write } = useWorkspace();
-  const { money, date } = useFormats(active.time_zone);
+  const { money } = useFormats(active.time_zone);
   const { all, shown, nameOf, targets } = useStages();
   const card = useRef<HTMLElement>(null);
   const [quote, setQuote] = useState<Quote>();
@@ -135,7 +133,6 @@ function DealCard({
   const move = useMove();
   const tasks = record.tasks.filter((task) => task.opportunity_id === deal.id);
   const orders = record.orders.filter((order) => order.opportunity_id === deal.id);
-  const next = tasks.find((task) => task.status === 'scheduled');
   const readOnly = useReadOnly();
   const closed = ['Lost', ...settledStages].includes(deal.stage);
   const working = !closed && !readOnly;
@@ -163,6 +160,7 @@ function DealCard({
         <Stage stage={deal.stage} id={deal.stage_id} />
       </div>
       <ThreadLine stage={deal.stage} completion={active.completion_stage} />
+      <DealFacts deal={deal} open={!closed} listed />
       {unopened && <p>{t.checkActivation}</p>}
       {step && <p>{fill(t.nextStep, { step })}</p>}
       {working ? (
@@ -184,11 +182,6 @@ function DealCard({
         deal.intent && (
           <p className="small muted">{fill(t.intentSaid, { intent: t[intentLabels[deal.intent]] })}</p>
         )
-      )}
-      {!closed && (
-        <p className="small muted">
-          {next ? fill(t.nextFollowup, { time: date(next.due_at) }) : t.noFollowup}
-        </p>
       )}
       {deal.lost_reason && (
         <p className="small muted">
@@ -248,20 +241,16 @@ function DealCard({
         <OrderCard key={order.ref} order={order} />
       ))}
       {tasks.map((task) => (
-        <TaskLine key={task.id} task={task} record={record} />
+        <TaskLine key={task.id} task={task} helpers={record.helpers} />
       ))}
-      {working && (
-        <details key={`task:${tasks.length}`}>
-          <summary>{t.staffTask}</summary>
-          <TaskForm deal={deal} record={record} />
-        </details>
-      )}
+      {working && <AddTask label={t.staffTask} about={{ opportunity: deal.id }} helpers={record.helpers} />}
       {working && (
         <details>
           <summary>{t.markLost}</summary>
-          <LossReasons onChoose={(reason) => void move(deal.id, 'Lost', reason)} />
+          <LossReasons offered={deal.offered} onChoose={(loss) => void move(deal.id, 'Lost', loss)} />
         </details>
       )}
+      {working && <DealCorrections deal={deal} />}
       {!deal.excluded_as && !readOnly && (
         <details>
           <summary>{t.leaveOut}</summary>
@@ -353,139 +342,5 @@ export function LeaveOutForm({ opportunity, onDone }: { opportunity: string; onD
         {t.leaveOutSave}
       </button>
     </form>
-  );
-}
-
-function Assignees({ record, empty }: { record: ConversationRecord; empty: string }) {
-  const t = useText();
-  const { snapshot } = useWorkspace();
-  const people = snapshot.staff.filter(
-    ({ role, user_id }) =>
-      role === 'owner' ||
-      role === 'manager' ||
-      (role === 'agent' && user_id === record.conversation.assignee),
-  );
-  if (people.length < 2) return null;
-  return (
-    <label>
-      {t.reminderOwner}
-      <select name="assignedTo">
-        <option value="">{empty}</option>
-        {people.map((person) => (
-          <option value={person.user_id} key={person.user_id}>
-            {person.name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-function TaskForm({ deal, record }: { deal: Deal; record: ConversationRecord }) {
-  const t = useText();
-  const { active, busy, submit, write } = useWorkspace();
-  const [when, setWhen] = useState('tomorrow');
-  return (
-    <form
-      className="stack"
-      onSubmit={(event) =>
-        submit(event, (fields) =>
-          write({
-            action: 'followup',
-            opportunity: deal.id,
-            due: when === 'specific' ? fields.get('due') : when,
-            note: fields.get('note'),
-            assignedTo: fields.get('assignedTo') || undefined,
-          }),
-        )
-      }
-    >
-      <label>
-        {t.chooseTime}
-        <select value={when} onChange={(event) => setWhen(event.target.value)}>
-          <option value="later-today">{t.laterToday}</option>
-          <option value="tomorrow">{t.tomorrow}</option>
-          <option value="specific">{t.specificTime}</option>
-        </select>
-      </label>
-      {when === 'specific' && (
-        <label>
-          {t.time}
-          <input name="due" type="datetime-local" required />
-        </label>
-      )}
-      <p className="small muted">
-        <bdi>{active.time_zone}</bdi>
-      </p>
-      <label>
-        {t.taskNote}
-        <input name="note" required maxLength={4000} />
-      </label>
-      <Assignees record={record} empty={t.me} />
-      <button disabled={busy} className="primary">
-        {t.task}
-      </button>
-    </form>
-  );
-}
-
-function TaskLine({
-  task,
-  record,
-}: {
-  task: ConversationRecord['tasks'][number];
-  record: ConversationRecord;
-}) {
-  const t = useText();
-  const { active, snapshot, busy, run, submit, write } = useWorkspace();
-  const { date } = useFormats(active.time_zone);
-  const readOnly = useReadOnly();
-  const owner = snapshot.staff.find(({ user_id }) => user_id === task.owner_id);
-  return (
-    <div className="task">
-      <strong dir="auto">{task.note}</strong>
-      <p className="small muted">
-        {date(task.due_at)} · {t[taskStates[task.status]]}
-        {owner && ` · ${owner.name}`}
-      </p>
-      {task.status === 'scheduled' && !readOnly && (
-        <>
-          <button
-            className="quiet"
-            disabled={busy}
-            onClick={() => void run(() => write({ action: 'complete', task: task.id }))}
-          >
-            {t.done}
-          </button>
-          <details key={task.due_at}>
-            <summary>{t.reschedule}</summary>
-            <form
-              className="stack"
-              onSubmit={(event) =>
-                submit(event, (fields) =>
-                  write({
-                    action: 'followup',
-                    opportunity: task.opportunity_id,
-                    task: task.id,
-                    due: fields.get('due'),
-                    note: task.note,
-                    assignedTo: fields.get('assignedTo') || undefined,
-                  }),
-                )
-              }
-            >
-              <label>
-                {t.newTime}
-                <input name="due" type="datetime-local" required />
-              </label>
-              <Assignees record={record} empty={t.keepAssignee} />
-              <button className="quiet" disabled={busy}>
-                {t.reschedule}
-              </button>
-            </form>
-          </details>
-        </>
-      )}
-    </div>
   );
 }
