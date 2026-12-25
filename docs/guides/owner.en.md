@@ -36,7 +36,7 @@ When someone leaves, remove their access there. They are signed out on every dev
 
 Only the person who has a conversation writes to its customer. Owners and managers can read it and leave a private note. To answer it yourself, say why and press **Take over** first. Your team sees the reason.
 
-Under **Saved replies** in a conversation you keep the texts your team sends often. **Edit** changes one in its place. Messages that were already sent stay as they were.
+In **Settings**, under **Saved replies**, you keep the texts your team sends often. Your team inserts them beside the reply box. **Edit** changes one in its place. Messages that were already sent stay as they were.
 
 ## Connect your channels
 

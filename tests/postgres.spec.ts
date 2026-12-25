@@ -3,6 +3,9 @@ import { poolFor, pgTransaction, openPostgres, poolRunner } from '../src/postgre
 import { Client } from 'pg';
 import { act, shop } from './commerce';
 import { asOwner, person, type User } from './people';
+import { membership } from '../src/access';
+import { scoped } from '../src/db';
+import { stretchesOf } from '../src/handling';
 import { follow, type LiveUpdate } from '../src/live';
 import { deliverInboxEscalations, deliverStaffReminders } from '../src/reminders';
 import { actWorkspace } from '../src/workspace';
@@ -451,6 +454,31 @@ test('PH-S7 · the app adds to the log of transfers and can never change it, and
     ),
   ).rejects.toThrow(/check constraint/);
   expect(await at.transfers()).toEqual(written);
+});
+
+test('PH-S7 · the waits of a whole business are split in seconds, whatever number of chats the planner expects', async () => {
+  test.setTimeout(120_000);
+  const owner = await person('Busy Owner');
+  const at = await shop(owner, 'Busy shop');
+  await asOwner(
+    `insert into conversations (workspace_id,id,contact_id,channel,created_at)
+     select $1,gen_random_uuid(),$2,'Inbox '||n,now()-interval '40 days' from generate_series(1,2000) n`,
+    [at.id, at.contact],
+  );
+  for (let day = 6; day > 0; day--)
+    await asOwner(
+      `insert into messages (workspace_id,id,conversation_id,direction,text,created_at)
+       select $1,gen_random_uuid(),id,$2,'Words',now()-make_interval(days=>$3::int)
+       from conversations where workspace_id=$1 and channel<>'Inbox' and channel like 'Inbox %'`,
+      [at.id, day % 2 ? 'outgoing' : 'incoming', day],
+    );
+  const found = await scoped(owner.id, at.id, async (tx) => {
+    await membership(tx, at.id, owner.id);
+    await tx.query("set local statement_timeout='4s'");
+    return stretchesOf(tx, at.id, { from: new Date(Date.now() - 30 * 86_400_000) });
+  });
+  const days = found.filter(({ open, elapsed }) => !open && Math.abs(elapsed - 86_400) < 60);
+  expect(days).toHaveLength(6000);
 });
 
 test('PH-C13 · two supervisors hand on one chat at the same moment, only the first choice stands', async () => {

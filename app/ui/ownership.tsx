@@ -68,7 +68,7 @@ export function TakeOver({
           from: conversation.assignee,
           note: why.current?.value,
         });
-        onNoted(note, after);
+        if (note) onNoted(note, after);
       });
   };
   return (

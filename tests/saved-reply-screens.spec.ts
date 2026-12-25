@@ -82,6 +82,10 @@ for (const [locale, theme] of [
     await expect(line.getByLabel(t.title)).toHaveValue('Opening hours');
     await checkScreen(page, `saved-reply-edit-${locale}`, (file) => info.outputPath(`${file}.png`));
 
+    // Another form would close this one and lose what was typed in it.
+    const parking = page.getByRole('listitem').filter({ hasText: 'Behind the shop.' });
+    await expect(parking.getByRole('button').first()).toBeDisabled();
+
     // A name that is taken keeps the words on the screen.
     await line.getByLabel(t.title).fill('Parking');
     await line.getByLabel(t.message).fill('We open at nine.');

@@ -314,7 +314,8 @@ export function ManageReplies() {
               type="button"
               aria-label={fill(t.editNamed, { name: reply.title })}
               autoFocus={reply.id === left}
-              disabled={busy}
+              // One form at a time, or opening the next would drop what was typed in this one.
+              disabled={busy || !!editing}
               onClick={() => {
                 setStatus('');
                 setEditing(reply.id);

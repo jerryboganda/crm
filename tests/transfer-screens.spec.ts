@@ -175,8 +175,21 @@ for (const [locale, theme, t] of looks)
       }
       const at = new Date().toISOString();
       const people = (time: object) => [{ id: ranaId, name: 'Rana One', ...time }];
+      const first = record.handling.transfers.at(-1);
       record.handling = {
         ...record.handling,
+        transfers: [
+          ...record.handling.transfers,
+          {
+            ...first,
+            id: 'first',
+            cause: 'carried_over',
+            from: null,
+            to: 'Nour Owner',
+            by: null,
+            reason: null,
+          },
+        ],
         waits: 4,
         now: {
           queue: hours(3, 1),
@@ -210,7 +223,10 @@ for (const [locale, theme, t] of looks)
     await expect(cells(t.sharedQueue).nth(0)).toContainText(fill(t.handlingOpen, { time: long(1) }));
     await expect(cells('Rana One').nth(1)).toContainText(long(12));
     await expect(cells(t.handlingUnknown).nth(1)).toContainText(long(5));
+    // The line that the log began with says who had the chat then. It is no transfer, so it is not counted as one.
     await sheet.getByText(fill(t.transfers, { count: new Intl.NumberFormat(locale).format(3) })).click();
+    await expect(sheet.locator('.transfer')).toHaveCount(4);
+    await expect(sheet.locator('.transfer').last()).toContainText(fill(t.transferHeld, { to: 'Nour Owner' }));
     await open(phone);
     expect(await phone.locator('body').evaluate((body) => body.scrollWidth)).toBeLessThanOrEqual(360);
     await phone.unrouteAll({ behavior: 'wait' });

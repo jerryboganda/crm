@@ -428,15 +428,16 @@ export async function actConversation(
       const { assignee } = await requireConversation(tx, action.conversation);
       if (assignee && assignee !== actor && assignee !== action.from)
         throw new ClientError(409, 'alreadyTaken', { owner: await nameOf(tx, assignee) });
+      // The same request again, after its answer was lost. A second note would say nothing new.
+      if (assignee === actor) return { id: action.conversation };
       const reason = await leaveReason(tx, workspace, actor, action.conversation, action.note);
-      const moved = await changeHands(tx, workspace, {
+      await changeHands(tx, workspace, {
         chats: [action.conversation],
         to: actor,
         by: actor,
         action: 'conversation.taken',
         note: reason?.note,
       });
-      if (reason && !moved) await audit(tx, workspace, actor, 'note', reason.note);
       // A reply that was started has seen everything before this note, so it can still go out.
       return { id: action.conversation, ...reason };
     }

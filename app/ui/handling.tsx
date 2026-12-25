@@ -72,6 +72,8 @@ export function TimeWithEach({ handling: { transfers, earlier, waits, all, now }
       ? [{ key: 'unknown', name: t.handlingUnknown, times: columns.map(({ shares }) => shares.unknown) }]
       : []),
   ];
+  // The line that the log began with is no transfer.
+  const moves = transfers.filter(({ cause }) => cause !== 'carried_over').length;
   // A business that never closed during these waits would only read every number twice.
   const closed = rows.some(({ times }) => times.some(({ elapsed, working }) => elapsed - working >= 1));
   return (
@@ -118,7 +120,7 @@ export function TimeWithEach({ handling: { transfers, earlier, waits, all, now }
         <p className="muted">{t.transfersNone}</p>
       ) : (
         <details>
-          <summary>{fill(t.transfers, { count: `${count(transfers.length)}${earlier ? '+' : ''}` })}</summary>
+          <summary>{fill(t.transfers, { count: `${count(moves)}${earlier ? '+' : ''}` })}</summary>
           <ol className="lines">
             {transfers.map((transfer) => (
               <TransferLine key={transfer.id} transfer={transfer} />

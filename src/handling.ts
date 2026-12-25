@@ -47,45 +47,46 @@ const answers = (message: string) => `${message}.direction='outgoing' and not ${
 /**
  * Every wait, split by who had the chat while the customer waited. A wait begins with the first message that needs an
  * answer. A person's reply ends it, and so does closing the chat, unless a colleague opened it again without a reply in
- * between. That is the rule of `waiting_from()` in the database, which keeps the waits that are still open.
+ * between. That is the rule of `waiting_from()` in the database, which keeps the waits that are still open. A reply to
+ * a closed chat also opens it, at the same moment, and brings no earlier wait back even when it fails to arrive.
  */
-const stretches = (reach: string) => `with chats as (
-    select c.id,c.assignee,c.team_id,c.waiting_since from conversations c where c.workspace_id=$1 and ${reach}
+const stretches = (reach: string) => `with chats as materialized (
+    select c.id,c.id::text subject,c.assignee,c.team_id,c.waiting_since from conversations c
+      where c.workspace_id=$1 and ${reach}
       and ($3::timestamptz is null or c.waiting_since is not null or greatest(c.last_message_at,c.resolved_at)>=$3)
-  ), marks as (
-    select m.conversation_id id,m.created_at at,m.direction='outgoing' ends from chats c
-      join messages m on m.workspace_id=$1 and m.conversation_id=c.id
-      where (${answers('m')}) or (m.direction='incoming' and not m.imported and m.needs_answer)
-    union all select c.id,a.occurred_at,true from chats c
-      join tenant_audit a on a.workspace_id=$1 and a.subject=c.id::text and a.action='conversation.resolved'
-      where not exists (select 1 from tenant_audit r where r.workspace_id=$1 and r.subject=a.subject
-        and r.action='conversation.reopened' and r.detail->>'reason' is null and r.occurred_at>a.occurred_at
-        and not exists (select 1 from messages m where m.workspace_id=$1 and m.conversation_id=c.id
-          and ${answers('m')} and m.created_at>a.occurred_at and m.created_at<=r.occurred_at))
-  ), rounds as (
-    select *,count(*) filter (where ends) over (partition by id order by at,ends rows unbounded preceding)-ends::int round
-    from marks
-  ), waits as (
-    select id,began,least(ended,waiting_since) ended,false open from (
-      select id,min(at) filter (where not ends) began,max(at) filter (where ends) ended from rounds group by id,round
-    ) finished join chats using (id) where ended is not null
-    union all select id,waiting_since,now(),true from chats where waiting_since is not null
-  ), log as (
-    select l.* from conversation_transfers l join chats c on c.id=l.conversation_id where l.workspace_id=$1
-  ), hands as (
-    select conversation_id id,to_user holder,to_team team,true known,at since,
-      lead(at,1,'infinity'::timestamptz) over (partition by conversation_id order by at) upto from log
-    union all (select distinct on (conversation_id) conversation_id,from_user,from_team,cause<>'carried_over','-infinity',at
-      from log order by conversation_id,at)
-    union all select id,assignee,team_id,true,'-infinity','infinity' from chats c
-      where not exists (select 1 from log where log.conversation_id=c.id)
   )
-  select w.id conversation,w.began wait,w.open,h.known,h.holder,
-    (select s.name from memberships s where s.workspace_id=$1 and s.user_id=h.holder) "name",h.team,
-    greatest(w.began,h.since,$3) "from",least(w.ended,h.upto,$4) "until"
-  from waits w join hands h on h.id=w.id and h.since<w.ended and h.upto>w.began
-  where greatest(w.began,h.since,$3)<least(w.ended,h.upto,$4)
-  order by w.id,w.began,"from"`;
+  select c.id conversation,part.* from chats c cross join lateral (
+    -- Worked out chat by chat. Joined for all of them at once, the planner takes the few rows it expects for a reason
+    -- to compare every wait with every chat.
+    with marks as (
+      select m.created_at at,m.direction='outgoing' ends from messages m where m.workspace_id=$1 and m.conversation_id=c.id
+        and ((${answers('m')}) or (m.direction='incoming' and not m.imported and m.needs_answer))
+      union all select a.occurred_at,true from tenant_audit a
+        where a.workspace_id=$1 and a.subject=c.subject and a.action='conversation.resolved'
+        and not exists (select 1 from tenant_audit r where r.workspace_id=$1 and r.subject=c.subject
+          and r.action='conversation.reopened' and r.detail->>'reason' is null and r.occurred_at>a.occurred_at
+          and not exists (select 1 from messages m where m.workspace_id=$1 and m.conversation_id=c.id
+            and (${answers('m')} and m.created_at>a.occurred_at and m.created_at<=r.occurred_at
+              or m.direction='outgoing' and m.created_at=r.occurred_at)))
+    ), rounds as (
+      select *,count(*) filter (where ends) over (order by at,ends rows unbounded preceding)-ends::int round from marks
+    ), waits as (
+      select min(at) filter (where not ends) began,least(max(at) filter (where ends),c.waiting_since) ended,false open
+        from rounds group by round having bool_or(ends)
+      union all select c.waiting_since,now(),true where c.waiting_since is not null
+    ), log as (
+      select l.* from conversation_transfers l where l.workspace_id=$1 and l.conversation_id=c.id
+    ), hands as (
+      select to_user holder,to_team team,true known,at since,lead(at,1,'infinity'::timestamptz) over (order by at) upto from log
+      union all (select from_user,from_team,cause<>'carried_over','-infinity',at from log order by at limit 1)
+      union all select c.assignee,c.team_id,true,'-infinity','infinity' where not exists (select 1 from log)
+    )
+    select w.began wait,w.open,h.known,h.holder,
+      (select s.name from memberships s where s.workspace_id=$1 and s.user_id=h.holder) "name",h.team,
+      greatest(w.began,h.since,$3) "from",least(w.ended,h.upto,$4) "until"
+    from waits w join hands h on h.since<w.ended and h.upto>w.began
+    where greatest(w.began,h.since,$3)<least(w.ended,h.upto,$4)
+  ) part order by c.id,part.wait,part."from"`;
 
 /** The caller has checked that this reader may see these chats. */
 export async function stretchesOf(

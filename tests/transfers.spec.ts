@@ -228,6 +228,10 @@ test('PH-S7 · a reason left while taking over says which message it follows, so
   const { latest } = await readConversation(at.owner.id, at.workspace, conversation);
   const taken = await by(at, at.owner, { action: 'take', conversation, from: one.id, note: 'She is out' });
   expect(taken).toEqual({ id: conversation, note: expect.any(String), after: latest });
+  // The same request again, after its answer was lost, moves nothing and leaves no second note.
+  const again = await by(at, at.owner, { action: 'take', conversation, from: one.id, note: 'She is out' });
+  expect(again).toEqual({ id: conversation });
+  expect(await query(at.workspace, "select text from messages where text='She is out'")).toHaveLength(1);
   await by(at, at.owner, {
     action: 'reply',
     conversation,
@@ -319,6 +323,24 @@ test('PH-S7 · a chat closed by mistake goes on waiting, and time before the log
   });
 });
 
+test('PH-S7 · a reply that never arrived after the chat was closed does not bring the finished wait back', async () => {
+  const { chat, message, log, hours } = await story('Bounced');
+  await message('2026-01-05T10:00:00Z', 'incoming');
+  await log('2026-01-05T11:00:00Z', 'conversation.resolved');
+  await asOwner(
+    `update conversations set resolved_at='2026-01-05T11:00:00Z',waiting_since=null,
+       resolved_arrival=(select max(arrival) from messages where conversation_id=$1) where id=$1`,
+    [chat],
+  );
+  // Writing to a closed chat opens it again in the same moment, whatever becomes of the message.
+  await message('2026-01-05T12:00:00Z', 'outgoing', { state: 'failed' });
+  await log('2026-01-05T12:00:00Z', 'conversation.reopened');
+  expect((await hours()).queue).toEqual([1, 1]);
+  await message('2026-01-05T13:00:00Z', 'incoming');
+  await message('2026-01-05T14:00:00Z', 'outgoing');
+  expect((await hours()).queue).toEqual([2, 2]);
+});
+
 test('PH-S7 · a chat that never moved counts for whoever has had it since it began', async () => {
   const { one, two, chat, message, move, hours } = await story('Quiet');
   await message('2026-01-05T10:00:00Z', 'incoming');
@@ -371,6 +393,35 @@ test('PH-S7 · the conversation brings its transfers and the time each person ha
   const after = (await read(two)).handling;
   expect(after).toMatchObject({ now: null, waits: 1 });
   expect(near(after.all.people[0].elapsed, 2)).toBe(true);
+});
+
+test('PH-S7 · a removed customer takes the reasons along, and a closed business its whole log', async () => {
+  const at = await live.shop('Forgetting shop');
+  const [one, two] = [await colleague(at, 'Rana One'), await colleague(at, 'Sami Two')];
+  await say(at, 'Hello');
+  const conversation = await chatOf(at);
+  await by(at, one, { action: 'take', conversation });
+  await by(at, one, { action: 'assign', conversation, member: two.id, note: 'The customer moves house' });
+  await query(at.workspace, 'select forget_customer((select contact_id from conversations where id=$1))', [
+    conversation,
+  ]);
+  expect((await lines(at, conversation)).map(({ cause, reason }) => [cause, reason])).toEqual([
+    ['taken', null],
+    ['handed_over', ''],
+  ]);
+  const { handling } = await readConversation(at.owner.id, at.workspace, conversation);
+  expect(handling.transfers.map(({ to, reason }) => [to, reason])).toEqual([
+    ['Sami Two', null],
+    ['Rana One', null],
+  ]);
+  await asOwner(
+    "insert into workspace_closures (workspace_id,requested_by,requested_at,erase_at) values ($1,$2,now()-interval '1 day',now())",
+    [at.workspace, at.owner.id],
+  );
+  await query(at.workspace, 'select erase_workspace($1)', [at.workspace]);
+  expect(
+    await asOwner('select 1 from conversation_transfers where workspace_id=$1', [at.workspace]),
+  ).toMatchObject({ rows: [] });
 });
 
 test('PH-S7 · opening time runs on until the shop closes, also over midnight, and not on a day off', () => {
