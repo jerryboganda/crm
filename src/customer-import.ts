@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { auditAll, membership } from './access.ts';
-import { controls, readTable, unsafeCell } from './csv.ts';
+import { controls, readTable, separators, unsafeCell } from './csv.ts';
 import {
   type ContactField,
   type CustomField,
@@ -16,6 +16,15 @@ import {
 } from './custom-fields.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
+import {
+  insertLabels,
+  type Label,
+  labelsEach,
+  labelsNamed,
+  labelsOf,
+  managesLabels,
+  writeLabels,
+} from './labels.ts';
 import { terms } from './records.ts';
 import { isZone } from './zones.ts';
 
@@ -29,7 +38,7 @@ export const customerImportAction = z.discriminatedUnion('action', [
 
 /** The first column that is filled in on a row decides which customer it is about. */
 const keys = ['customer_id', 'phone', 'email'] as const;
-const details = ['name', 'country', 'language', 'time_zone', 'interests', 'labels'] as const;
+const details = ['name', 'country', 'language', 'time_zone', 'interests'] as const;
 type Detail = (typeof details)[number];
 const spellings: Record<string, string> = { phones: 'phone', emails: 'email' };
 
@@ -48,7 +57,8 @@ export type ImportIssue = {
     | 'several'
     | 'duplicate'
     | 'formula'
-    | 'value';
+    | 'value'
+    | 'label';
 };
 export type ImportedRow = {
   record: number;
@@ -58,13 +68,21 @@ export type ImportedRow = {
 };
 export type CustomerPreview =
   | { status: 'invalid'; ignored: string[]; issues: ImportIssue[] }
-  | { status: 'ready'; ignored: string[]; rows: ImportedRow[]; revision: string };
+  | {
+      status: 'ready';
+      ignored: string[];
+      rows: ImportedRow[];
+      /** Names of the labels that saving this file would add to the business. */
+      labels: string[];
+      revision: string;
+    };
 type Committed = { status: 'committed'; changed: number };
 
 type Held = Record<Detail, string | string[] | null> & {
   id: string;
   updated_at: string;
   fields: ContactField[];
+  labels: Label[];
 };
 const digits = (value: string) => value.replace(/\D/g, '').replace(/^00/, '');
 /** The file this app writes puts a quote before text that a spreadsheet would run. */
@@ -73,7 +91,7 @@ const unquoted = (value: string) => (/^'(?=\s*[=+@\-＝＋＠－])/.test(value) 
 const joined = (value: string | string[] | null) => [value ?? []].flat().join(' / ');
 const parts = (value: string) =>
   value
-    .split(/\s+\/\s+|\s*[,،]\s*/)
+    .split(separators)
     .map((part) => unquoted(part.trim()))
     .filter(Boolean);
 
@@ -88,7 +106,9 @@ function columnsOf(headings: string[], fields: CustomField[]) {
       ({ key, en, ar }) =>
         key === plain || [en, ar].some((name) => name.toLowerCase() === heading.toLowerCase()),
     );
-    const target = [...keys, ...details].some((name) => name === own) ? own : field && `field:${field.id}`;
+    const target = [...keys, ...details, 'labels'].some((name) => name === own)
+      ? own
+      : field && `field:${field.id}`;
     if (!target) ignored.push(heading);
     else if (mapping[target]) twice.push(heading);
     else mapping[target] = heading;
@@ -161,7 +181,8 @@ export function importCustomers(
     actor,
     workspace,
     async (tx) => {
-      if ((await membership(tx, workspace, actor)).role !== 'owner') throw new ClientError(403, 'denied');
+      const { role } = await membership(tx, workspace, actor);
+      if (role !== 'owner') throw new ClientError(403, 'denied');
       if (Buffer.byteLength(request.csv, 'utf8') > importBytes) throw new ClientError(413, 'tooLarge');
       // Held, so that a choice cannot be taken away between this check and the write.
       await tx.query('select 1 from custom_fields for share');
@@ -193,10 +214,20 @@ export function importCustomers(
       const customersAt = await findCustomers(tx, table);
       const chosen = table.map(({ cells }) => customersAt(cells));
       const { rows: held } = await tx.query<Held>(
-        `select p.id,p.name,p.country,p.language,p.time_zone,p.interests,p.labels,p.updated_at::text updated_at,
-           ${fieldsOf('p')} fields from contacts p where p.id=any($1::uuid[]) order by p.id for update of p`,
+        `select p.id,p.name,p.country,p.language,p.time_zone,p.interests,p.updated_at::text updated_at,
+           ${labelsOf('p')} labels,${fieldsOf('p')} fields from contacts p where p.id=any($1::uuid[]) order by p.id for update of p`,
         [[...new Set(chosen.flat())]],
       );
+      /** What each row asks for, where that is not what the customer has already. */
+      const wanted = table.map(({ cells }, index) => {
+        const has = held.find(({ id }) => id === chosen[index][0])?.labels ?? [];
+        const text = unquoted(cells.labels ?? '');
+        return text === joined(has.map(({ name }) => name)) ? [] : parts(text);
+      });
+      const names = [...new Set(wanted.flat())];
+      const { found, fresh } = await labelsNamed(tx, workspace, names, await managesLabels(tx, role));
+      const labelAt = new Map(names.map((name, index) => [name, found[index]]));
+      const labelled: Parameters<typeof writeLabels>[2] = [];
       const seen = new Set<string>();
       const values: FieldChange[] = [];
       const updates: Record<string, unknown>[] = [];
@@ -223,6 +254,18 @@ export function importCustomers(
             changes.push({ column: mapping[column], to: Array.isArray(to) ? to.join(' · ') : to });
           }
         }
+        const named = [...new Set(wanted[index].map((name) => labelAt.get(name) ?? null))];
+        const known = named.filter((label) => label !== null);
+        if (known.length < named.length) refuse('label', mapping.labels);
+        else if (known.length > labelsEach) refuse('value', mapping.labels);
+        else if (
+          known.length &&
+          (known.length !== contact.labels.length ||
+            known.some(({ id }) => !contact.labels.some((label) => label.id === id)))
+        ) {
+          labelled.push({ contact: contact.id, labels: known.map(({ id }) => id) });
+          changes.push({ column: mapping.labels, to: known.map(({ name }) => name).join(' · ') });
+        }
         for (const field of contact.fields) {
           const heading = mapping[`field:${field.id}`];
           const text = cells[`field:${field.id}`];
@@ -245,20 +288,23 @@ export function importCustomers(
       }
       if (issues.length) return { status: 'invalid', ignored, issues: issues.slice(0, 50) };
 
+      const added = fresh.map(({ name }) => name);
       const revision = createHash('sha256')
-        .update(JSON.stringify([workspace, actor, request.csv, fields, held]))
+        .update(JSON.stringify([workspace, actor, request.csv, fields, held, added]))
         .digest('hex');
-      if (request.action === 'preview') return { status: 'ready', ignored, rows, revision };
+      if (request.action === 'preview') return { status: 'ready', ignored, rows, labels: added, revision };
       if (rows.length && request.revision !== revision) throw new ClientError(409, 'importChanged');
       await tx.query(
         `update contacts p set name=coalesce(x.name,p.name),country=coalesce(x.country,p.country),language=coalesce(x.language,p.language),
-           time_zone=coalesce(x.time_zone,p.time_zone),interests=coalesce(x.interests,p.interests),labels=coalesce(x.labels,p.labels),
+           time_zone=coalesce(x.time_zone,p.time_zone),interests=coalesce(x.interests,p.interests),
            updated_at=clock_timestamp()
-         from jsonb_to_recordset($1::jsonb) x(id uuid,name text,country text,language text,time_zone text,interests text[],labels text[])
+         from jsonb_to_recordset($1::jsonb) x(id uuid,name text,country text,language text,time_zone text,interests text[])
          where p.id=x.id`,
         [JSON.stringify(updates)],
       );
       await writeValues(tx, workspace, values);
+      await insertLabels(tx, workspace, actor, fresh);
+      await writeLabels(tx, workspace, labelled);
       await auditAll(
         tx,
         workspace,

@@ -53,6 +53,8 @@ Under **Customer details**, beside the conversation or on the customer's page, p
 
 If the country or phone number shows where the customer lives, press **Use this time zone**. Their time then stands above the conversation, and automatic messages keep the quiet hours of your business by the customer's own clock.
 
+Under **Labels**, tap a label to put it on the customer, and tap it again to take it off. It is saved at once. A long list shows a few first. The rest are under **More labels**, where you can search them. Your owner or manager decides which labels there are.
+
 ## Send an offer
 
 1. Open **Customer and offers**, then **Prepare an offer**.

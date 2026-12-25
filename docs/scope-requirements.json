@@ -310,8 +310,8 @@
   {
     "id": "PH-D7",
     "title": "Labels: admins set label names AND colours; labels cannot change payment status or create revenue.",
-    "status": "partial",
-    "tests": [],
+    "status": "implemented",
+    "tests": ["labels.spec.ts", "label-screens.spec.ts"],
     "note": ""
   },
   {
@@ -604,14 +604,16 @@
     "id": "PH-W2",
     "title": "Company admin manages branding, language, hours, teams, SALES STAGES, LABELS, TARGETS, approved answers, export rights; connects only that company's channels.",
     "status": "partial",
-    "tests": [
-      "roles.spec.ts",
-      "staff-screens.spec.ts",
-      "stages.spec.ts",
-      "stage-screens.spec.ts",
-      "hand-over.spec.ts"
-    ],
-    "note": "Built: the owner changes roles and teams in place, names a second admin, hands ownership over, archives teams and edits the sales stages, beside the branding, language, hours, approved answers and channels that were there. Open: labels and targets."
+      "tests": [
+        "roles.spec.ts",
+        "staff-screens.spec.ts",
+        "stages.spec.ts",
+        "stage-screens.spec.ts",
+        "hand-over.spec.ts",
+        "labels.spec.ts",
+        "label-screens.spec.ts"
+      ],
+      "note": "Built: the owner changes roles and teams in place, names a second admin, hands ownership over, archives teams and edits the sales stages and labels, beside the branding, language, hours, approved answers and channels that were there. Open: targets."
   },
   {
     "id": "PH-W3",

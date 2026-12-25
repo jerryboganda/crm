@@ -116,11 +116,8 @@ export function ContactCard({ contact }: { contact: Contact }) {
       value: field.value === null ? null : words.show(field, field.value),
     })),
   ].filter(({ value }) => value !== null);
-  const lists = [
-    [t.interests, contact.interests],
-    [t.labels, contact.labels],
-  ] as const;
-  const bare = !facts.length && lists.every(([, values]) => !values.length);
+  const { interests } = contact;
+  const bare = !facts.length && !interests.length;
   if (contact.erased)
     return (
       <section aria-label={t.profile}>
@@ -146,20 +143,17 @@ export function ContactCard({ contact }: { contact: Contact }) {
           ))}
         </dl>
       )}
-      {lists.map(
-        ([label, values]) =>
-          values.length > 0 && (
-            <div key={label}>
-              <p className="small muted">{label}</p>
-              <ul className="tags" aria-label={label}>
-                {values.map((value) => (
-                  <li key={value} dir="auto">
-                    {value}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ),
+      {interests.length > 0 && (
+        <div>
+          <p className="small muted">{t.interests}</p>
+          <ul className="tags" aria-label={t.interests}>
+            {interests.map((value) => (
+              <li key={value} dir="auto">
+                {value}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {!zone && contact.likely_zone && revision === undefined && (
         <LikelyZone contact={contact.id} zone={contact.likely_zone} />
@@ -216,7 +210,6 @@ function ProfileForm({
             language: fields.get('language'),
             timeZone: fields.get('timeZone'),
             interests: split(fields.get('interests')),
-            labels: split(fields.get('labels')),
             fields: fieldValues(fields, contact.fields),
           }).catch((error) => {
             if (error.message === 'contactChanged') onConflict();
@@ -268,14 +261,10 @@ function ProfileForm({
           ))}
         </select>
       </label>
-      <p className="small muted">{t.separateCommas}</p>
       <label>
         {t.interests}
         <input name="interests" defaultValue={contact.interests.join(', ')} dir="auto" />
-      </label>
-      <label>
-        {t.labels}
-        <input name="labels" defaultValue={contact.labels.join(', ')} dir="auto" />
+        <span className="hint">{t.separateCommas}</span>
       </label>
       <div className="row">
         <button className="primary" disabled={busy}>

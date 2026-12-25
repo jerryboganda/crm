@@ -676,6 +676,88 @@ aside.context {
   border-radius: var(--r-control);
   font-size: var(--meta);
 }
+.label-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+}
+.label-chip,
+.label-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.label-chip {
+  justify-self: start;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--r-control);
+  background: var(--leaf-wash);
+  color: var(--ink);
+  font-size: var(--meta);
+}
+.label-chip::before,
+.label-pick::before {
+  content: '';
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 2px;
+  background: var(--leaf);
+}
+.label-row:has(> .label-pick) {
+  gap: var(--s2);
+}
+.label-pick {
+  position: relative;
+  padding-inline: 0.65rem;
+  border-color: var(--edge);
+  background: var(--surface);
+  text-align: start;
+}
+.label-pick::before {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--leaf);
+  background: none;
+}
+.label-pick:hover {
+  border-color: var(--leaf);
+}
+.label-pick[aria-pressed='true'] {
+  border-color: var(--leaf);
+  background: var(--leaf-wash);
+}
+.label-pick[aria-pressed='true']::before {
+  background: var(--leaf);
+}
+.label-pick[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset-block-start: calc(50% - 0.35rem);
+  inset-inline-start: calc(0.65rem + 0.35rem);
+  width: 0.3rem;
+  height: 0.55rem;
+  border: solid var(--on-leaf);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.label-find {
+  max-width: 26rem;
+}
+.label-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s4);
+}
+.label-form > .colour > input {
+  height: 44px;
+}
+.label-form > label:first-child {
+  flex: 1 1 13rem;
+}
 .sheet-open {
   display: none;
 }

@@ -6,6 +6,7 @@ import { aiSettings } from '../src/ai/settings';
 import { readReviews, reviewFilters } from '../src/ai/reviews';
 import { listAttachments } from '../src/attachments';
 import { type Broadcasts, broadcasts } from '../src/broadcasts';
+import { labelAction, labels } from '../src/labels';
 import { readCosts } from '../src/charges/costs';
 import { conversationConsent } from '../src/consent';
 import { digestFor } from '../src/digest';
@@ -550,15 +551,15 @@ test('PH-W3 · answers, stock and ad spend for the whole company need the whole 
   expect(await readCosts(north.id, id)).toMatchObject({ mayEdit: false, ai: null });
   expect((await readCosts(owner.id, id)).ai).toMatchObject([{ operation: 'draft', calls: 1, cost: 30 }]);
 
-  // So are the words written on everyone's customers.
-  await asOwner(
-    "update contacts set labels='{Secret refund}',interests='{Secret bike}',country='QA' where id=$1",
-    [chats.southRep.contact],
-  );
+  // So are the words written on everyone's customers. Every team shares the labels, so those they may see.
+  await asOwner("update contacts set interests='{Secret bike}',country='QA' where id=$1", [
+    chats.southRep.contact,
+  ]);
+  await labels(owner.id, id, labelAction.parse({ action: 'create', name: 'Trade', colour: '#1f6f8b' }));
   const { options } = (await broadcasts(north.id, id)) as Broadcasts;
-  expect(options).toMatchObject({ labels: [], interests: [], countries: [] });
+  expect(options).toMatchObject({ labels: [{ name: 'Trade' }], interests: [], countries: [] });
   expect(((await broadcasts(owner.id, id)) as Broadcasts).options).toMatchObject({
-    labels: ['Secret refund'],
+    labels: [{ name: 'Trade' }],
     interests: ['Secret bike'],
     countries: ['QA'],
   });
