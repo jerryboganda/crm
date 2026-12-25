@@ -248,6 +248,12 @@ for (const [locale, theme, t] of [
     await screen('settings-rates');
     await page.goto('/overview/campaigns');
     await expect(page.getByRole('row', { name: /Autumn sale/ })).toContainText('0.0×');
+    // The whole cost beside a part of the sales would say too little came back.
+    await page.goto('/overview/campaigns?source=facebook');
+    await sees(t.repSpendFiltered);
+    await expect(page.getByRole('row', { name: /Autumn sale/ })).toHaveCount(0);
+    await expect(page.getByText(t.spendTitle)).toBeVisible();
+    await screen('report-campaigns-filtered');
     await page.goto('/settings/rates');
     await button(new RegExp(`^${t.remove}: `)).click();
     await press(button(t.remove, page.getByRole('dialog')), () =>
@@ -298,6 +304,19 @@ for (const [locale, theme, t] of [
     await clerk.goto('/overview/team');
     await expect(clerk.getByText(t.denied)).toBeVisible();
     await desk.close();
+
+    // Whoever left keeps a name in the filters and above a list, and an unknown id is never shown.
+    const clerkId = (await get('/api/reports/names')).people.find(
+      ({ name }: { name: string }) => name === 'Fin Clerk',
+    ).id;
+    await act({ action: 'revoke', member: clerkId });
+    await page.goto(`/overview/records?measure=opportunities&staff=${clerkId}&team=${crypto.randomUUID()}`);
+    const facts = page.locator('.facts');
+    await expect(facts).toContainText('Fin Clerk');
+    await expect(facts).toContainText(t.repPersonLeft.split(/[ \u2069](?=\()/)[1]);
+    await expect(facts).toContainText(t.repGone);
+    await expect(facts).not.toContainText(clerkId);
+    await screen('records-past');
 
     writeFileSync(info.outputPath(`clicks-${locale}.txt`), log.join('\n'));
     expect(problems).toEqual([]);

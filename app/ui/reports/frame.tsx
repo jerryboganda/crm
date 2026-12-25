@@ -188,6 +188,10 @@ export function useFilterLists(): FilterList[] {
   const { snapshot } = useWorkspace();
   const channelName = useChannelName();
   const { value } = useRecord<CampaignNames>('/api/reports/names');
+  // Until the whole lists arrive, the people and teams of today are there.
+  const people =
+    value?.people ?? snapshot.colleagues.map(({ user_id: id, name }) => ({ id, name, left: false }));
+  const teams = value?.teams ?? snapshot.teams.map(({ id, name }) => ({ id, name, archived: false }));
   return [
     {
       name: 'channel',
@@ -199,8 +203,14 @@ export function useFilterLists(): FilterList[] {
       name: 'team',
       label: 'assignedTeam',
       all: 'repAllTeams',
-      options: snapshot.teams.length
-        ? [...snapshot.teams.map(({ id, name }): [string, string] => [id, name]), ['none', t.noTeam]]
+      options: teams.length
+        ? [
+            ...teams.map(({ id, name, archived }): [string, string] => [
+              id,
+              archived ? fill(t.repTeamArchived, { name }) : name,
+            ]),
+            ['none', t.noTeam],
+          ]
         : [],
     },
     {
@@ -208,7 +218,10 @@ export function useFilterLists(): FilterList[] {
       label: 'repPerson',
       all: 'anyone',
       options: [
-        ...snapshot.colleagues.map(({ user_id, name }): [string, string] => [user_id, name]),
+        ...people.map(({ id, name, left }): [string, string] => [
+          id,
+          left ? fill(t.repPersonLeft, { name }) : name,
+        ]),
         ['none', t.repNobody],
       ],
     },

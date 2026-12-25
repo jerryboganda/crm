@@ -2149,6 +2149,11 @@ export const en = {
   repLikely: 'Matched by name',
   repUnnamed: 'Campaign without a name',
   repNoCampaigns: 'No campaign brought activity in this period.',
+  repSpendFiltered:
+    'The cost of an ad is known for the whole campaign, not for one team, person, channel, item or source. Clear those filters to see the return.',
+  repPersonLeft: '{name} (left)',
+  repTeamArchived: '{name} (archived)',
+  repGone: 'No longer in the list',
   repSpendWhole:
     'One ad can bring customers to several teams, so its cost and return show only to people who see the whole business.',
   repWindow:
@@ -5129,6 +5134,11 @@ export const ar: typeof en = {
   repLikely: 'مطابقة بالاسم',
   repUnnamed: 'حملة بلا اسم',
   repNoCampaigns: 'لم تجلب أي حملة نشاطًا في هذه الفترة.',
+  repSpendFiltered:
+    'تُعرف تكلفة الإعلان للحملة كلها، لا لفريق أو شخص أو قناة أو صنف أو مصدر واحد. امسح هذه الاختيارات لترى العائد.',
+  repPersonLeft: '\u2068{name}\u2069 (غادر الفريق)',
+  repTeamArchived: '\u2068{name}\u2069 (مؤرشف)',
+  repGone: 'لم يعد في القائمة',
   repSpendWhole:
     'قد يجلب الإعلان الواحد عملاء لأكثر من فريق، لذلك تظهر تكلفته وعائده لمن يرى النشاط بالكامل فقط.',
   repWindow:

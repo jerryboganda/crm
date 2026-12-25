@@ -96,7 +96,9 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
   const applied = [
     ...lists.flatMap(({ name, label, options }) => {
       const value = params.get(name);
-      return value ? [[t[label], options.find(([id]) => id === value)?.[1] ?? value]] : [];
+      const known = options.find(([id]) => id === value)?.[1];
+      // A channel is stored by its name. Anything else is an id, which says nothing to a reader.
+      return value ? [[t[label], known ?? (name === 'channel' ? value : t.repGone)]] : [];
     }),
     ...(reason ? [[t.lossReason, lossReasons[reason] ? t[lossReasons[reason]] : reason]] : []),
     ...(params.get('currency') ? [[t.repCurrency, params.get('currency')!]] : []),
