@@ -83,3 +83,15 @@ x-event-signature: 5f2c…
 
 An answer of 410 stops the address at once. Ten changes given up in a row stop it too, and the owners get an email.
 After a new signing secret, both secrets sign for one day.
+
+## Addresses outside this API
+
+These need no key, and a client's program has no use for them. They are listed so that nobody mistakes them for part of
+the API.
+
+| Address | Who calls it | Proof |
+|---|---|---|
+| `POST /api/meta/data-deletion` | Meta, when someone asks it to have their data deleted. Answers `url` and `confirmation_code` | `signed_request`, HMAC-SHA256 with the app secret |
+| `POST /api/meta/deauthorize` | Meta, when someone removes the app | The same |
+| `GET` and `POST /api/webhooks/meta` | Meta, for events about WhatsApp accounts | A verify token, then `x-hub-signature-256` |
+| `POST /api/unsubscribe/{token}` | A mail program's own unsubscribe button. No cookie, no question, no redirect | The token in the address |

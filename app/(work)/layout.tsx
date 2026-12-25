@@ -1,4 +1,5 @@
 import { isProduction, linksOnly, sendsMail, signupOpen } from '../../src/config';
+import { publicPages } from '../../src/service-pages';
 import { brandHere } from '../title';
 import { SessionProvider } from '../ui/session';
 
@@ -13,6 +14,7 @@ export default async function WorkLayout({ children }: Readonly<{ children: Reac
         links: linksOnly(),
         signupOpen: signupOpen(),
         demo: !isProduction(),
+        pages: !!(await publicPages().catch(() => null)),
         place: brand ? { id: brand.id, name: brand.name, logo_id: brand.logo_id } : null,
       }}
     >

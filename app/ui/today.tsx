@@ -16,6 +16,7 @@ import { Rolling } from './rolling';
 import { Sales } from './sales';
 import { useFormats, useWorkspace } from './session';
 import { SetupPrompt } from './setup-guide';
+import { Removals } from './removals';
 import { LinkNotices, SupportPrompt, useReadOnly } from './support';
 import { ThreadLoader } from './thread-line';
 
@@ -33,6 +34,7 @@ export function Today() {
     >
       <InvitedTo />
       <LinkNotices />
+      <Removals />
       <SupportPrompt />
       <BroadcastPrompt />
       <TroublePrompts />

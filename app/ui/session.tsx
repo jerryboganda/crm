@@ -32,6 +32,8 @@ export type Flags = {
   links: boolean;
   signupOpen: boolean;
   demo: boolean;
+  /** The privacy notice, the terms and the deletion page are published. */
+  pages: boolean;
   /** The business whose own web address this is. The shared address has none. */
   place: Business | null;
 };

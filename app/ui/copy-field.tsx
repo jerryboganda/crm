@@ -4,7 +4,7 @@ import * as m from 'motion/react-m';
 import { useState } from 'react';
 import { useText } from './preferences';
 
-export function CopyButton({ value, name }: { value: string; name?: string }) {
+export function CopyButton({ value, name, quiet }: { value: string; name?: string; quiet?: boolean }) {
   const t = useText();
   const [copied, setCopied] = useState('');
   const done = copied === value;
@@ -12,7 +12,7 @@ export function CopyButton({ value, name }: { value: string; name?: string }) {
     <>
       <button
         type="button"
-        className="primary"
+        className={quiet ? 'quiet' : 'primary'}
         aria-label={name && `${t.devCopy}: ${name}`}
         onClick={() =>
           void navigator.clipboard.writeText(value).then(

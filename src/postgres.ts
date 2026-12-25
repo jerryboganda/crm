@@ -113,6 +113,7 @@ export const tenantTables = [
   'conversation_presence',
   'history_imports',
   'channel_access',
+  'meta_grants',
   'quote_lines',
   'touches',
   'stock_moves',

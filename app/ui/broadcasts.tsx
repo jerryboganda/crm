@@ -5,7 +5,15 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Audience, BroadcastPreview, Broadcasts, BroadcastView } from '../../src/broadcasts';
 import type { ContactRow } from '../../src/records';
-import { fieldsFor, type Language, render, stopLine, type Values } from '../../src/outreach-text';
+import type { ChannelKind } from '../../src/channels';
+import {
+  fieldsFor,
+  type Language,
+  render,
+  sampleLeaveLine,
+  stopLine,
+  type Values,
+} from '../../src/outreach-text';
 import { fillTemplate, pick } from '../../src/templates';
 import { ar, en } from '../language';
 import { stageLabels } from '../stages';
@@ -198,6 +206,9 @@ function useSample() {
   });
 }
 
+const withEnding = (words: string, sample: Values, language: Language, kind?: ChannelKind) =>
+  `${render(words, sample)}\n\n${kind === 'email' ? sampleLeaveLine(language) : stopLine[language]}`;
+
 /** The message in one language as a customer would read it, so an owner sees what they agree to. */
 function says(
   { en, ar, templates, channel }: BroadcastView,
@@ -206,7 +217,7 @@ function says(
   sample: Values,
 ) {
   const words = { en, ar }[language];
-  if (words) return `${render(words, sample)}\n\n${stopLine[language]}`;
+  if (words) return withEnding(words, sample, language, page.channels.find(({ id }) => id === channel)?.kind);
   const choice = templates[language];
   const here = page.templates.filter(({ channel_id }) => channel_id === channel);
   const template = choice && pick('broadcast', here, choice.name, language);
@@ -817,7 +828,7 @@ function BroadcastForm({ page, row, onDone }: { page: Shared; row?: BroadcastVie
                 <Bubble
                   label={t.looksLike}
                   language={language}
-                  text={`${render(draft[language], sample(language))}\n\n${stopLine[language]}`}
+                  text={withEnding(draft[language], sample(language), language, kind)}
                 />
               )}
             </div>

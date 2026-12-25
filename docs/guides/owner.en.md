@@ -35,6 +35,8 @@ If **Connect a number with Facebook** is there, press it and follow Facebook's w
 
 Before you connect a WhatsApp number, read **What stays on the phone**. Groups and calls do not come here.
 
+A connection can also end at Meta, for example when someone removes the app there or asks Meta to delete their data. You then get an email and a notice on **Today** that names the channel and the reason. New messages stop arriving, and everything earlier stays. Press **Connect it again** to start over, or **I have read this** to close the notice.
+
 ## Connect your website
 
 Open **Connections** and press **Create a signing key**. Give the key and the address on that page to the person who runs your website. Payments, access and refunds then arrive by themselves. Without a website, staff record payments by hand and a second person confirms them.
@@ -47,7 +49,7 @@ Nothing is sent automatically until you turn it on. Open **Automatic follow-ups*
 
 ## Write to many customers at once
 
-Open **Broadcasts** and press **Write a broadcast**. Choose who gets it and what it says. It goes only to people who agreed to marketing messages, and every message says how to stop them.
+Open **Broadcasts** and press **Write a broadcast**. Choose who gets it and what it says. It goes only to people who agreed to marketing messages, and every message says how to stop them. Customers who write by email also get a link that stops automatic messages with one press.
 
 Use **Send a test first** to see it in one chat. Then press **Check and approve**, which shows how many people would get it. Managers can prepare a broadcast, and only an owner can let it go.
 

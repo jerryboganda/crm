@@ -4,6 +4,7 @@ import * as m from 'motion/react-m';
 import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { LegalLinks } from './legal';
 import { usePreferences, useText } from './preferences';
 import { Rolling, useCountUp } from './rolling';
 import { ThemeChoice } from './theme-choice';
@@ -15,7 +16,7 @@ const stages = ['Interested', 'Awaiting payment', 'Paid', 'Fulfilled'] as const;
 /** How far the wide line under the opening runs at each of those stages. */
 const reached = [0.16, 0.5, 0.67, 1];
 
-export function Landing({ open, contact }: { open: boolean; contact: string | null }) {
+export function Landing({ open, contact, pages }: { open: boolean; contact: string | null; pages: boolean }) {
   const t = useText();
   const { locale, setLocale } = usePreferences();
   const [step, setStep] = useState(0);
@@ -91,6 +92,7 @@ export function Landing({ open, contact }: { open: boolean; contact: string | nu
       </main>
       <footer className="landing-foot">
         <ThemeChoice />
+        {pages && <LegalLinks />}
         {contact && (
           <p>
             <a href={`mailto:${contact}`}>{contact}</a>

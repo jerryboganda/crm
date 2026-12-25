@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { isProduction, linksOnly, sendsMail, signupOpen } from '../../src/config';
+import { publicPages } from '../../src/service-pages';
 import { brandHere } from '../title';
 import { SessionProvider } from '../ui/session';
 
@@ -15,6 +16,7 @@ export default async function OperatorLayout({ children }: Readonly<{ children: 
         links: linksOnly(),
         signupOpen: signupOpen(),
         demo: !isProduction(),
+        pages: !!(await publicPages().catch(() => null)),
         place: null,
       }}
     >

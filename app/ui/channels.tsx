@@ -12,6 +12,7 @@ import type { en } from '../language';
 import { useRecord } from './data';
 import { Page } from './frame';
 import { fill, usePreferences, useText } from './preferences';
+import { Removals } from './removals';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
 
@@ -82,6 +83,7 @@ export function Channels() {
         </div>
       )}
       {!value && !error && <ThreadLoader label={t.loading} />}
+      <Removals settings />
       {value && !value.ready && <p>{t.channelsAbsent}</p>}
       {value?.channels
         .filter(({ kind }) => !value.access.some((access) => access.kind === kind))

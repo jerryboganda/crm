@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { audit } from './access.ts';
 import { Chatwoot } from './chatwoot.ts';
@@ -8,6 +8,7 @@ import { ClientError } from './http.ts';
 import { channelFields, type Channel } from './inbound.ts';
 import { credentialsFor } from './integrations.ts';
 import { enqueue, type Job, PermanentFailure } from './jobs.ts';
+import { sameText } from './tokens.ts';
 import { open, seal } from './vault.ts';
 
 /** Meta accepts one request, within a day of the number joining. After that the number has to join again. */
@@ -179,11 +180,6 @@ async function secretsOf(workspace: string, id: string) {
   };
 }
 
-const same = (left: string, right: string) => {
-  const [a, b] = [Buffer.from(left), Buffer.from(right)];
-  return a.length === b.length && timingSafeEqual(a, b);
-};
-
 /** Meta asks for this once, to see that the new address answers for the same app. */
 export async function confirmHook(workspace: string, id: string, search: URLSearchParams) {
   const held = await secretsOf(workspace, id);
@@ -191,7 +187,7 @@ export async function confirmHook(workspace: string, id: string, search: URLSear
   if (
     !held ||
     search.get('hub.mode') !== 'subscribe' ||
-    !same(search.get('hub.verify_token') ?? '', held.verify) ||
+    !sameText(search.get('hub.verify_token') ?? '', held.verify) ||
     !/^[\w-]{1,200}$/.test(challenge)
   )
     throw new ClientError(403, 'denied');
@@ -348,7 +344,7 @@ export async function receiveWhatsapp(workspace: string, id: string, request: Re
   const held = await secretsOf(workspace, id);
   const signature = request.headers.get('x-hub-signature-256') ?? '';
   const expected = held && `sha256=${createHmac('sha256', held.secret).update(raw).digest('hex')}`;
-  if (!held || !expected || !same(signature, expected)) throw new ClientError(401, 'unverified');
+  if (!held || !expected || !sameText(signature, expected)) throw new ClientError(401, 'unverified');
   const body = envelope.parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw)));
   const changes = body.entry.flatMap((entry) => entry.changes);
   for (const change of changes)

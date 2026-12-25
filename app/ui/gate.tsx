@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { readLink } from '../../src/links';
 import { InvitedTo } from './invitations';
+import { LegalLinks } from './legal';
 import { fill, usePreferences, useText } from './preferences';
 import { useSession, type MfaStep } from './session';
 import { ThreadLine, ThreadLoader } from './thread-line';
@@ -83,7 +84,7 @@ export function Gate({
 function Entry({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   const t = useText();
   const { locale, setLocale } = usePreferences();
-  const { place } = useSession().flags;
+  const { place, pages } = useSession().flags;
   return (
     <div className="entry">
       <header>
@@ -93,6 +94,11 @@ function Entry({ children, wide = false }: { children: ReactNode; wide?: boolean
         </button>
       </header>
       <main className={wide ? 'entry-grid' : 'entry-single'}>{children}</main>
+      {pages && (
+        <footer>
+          <LegalLinks />
+        </footer>
+      )}
     </div>
   );
 }

@@ -18,6 +18,8 @@ const budgets = {
   lookup: [60, 600],
   draft: [60, 600],
   pay: [300, 60],
+  /** Public pages that look something up for a person without an account. */
+  visitor: [300, 60],
   /** One business's programs together, however many keys they use. */
   client: [600, 60],
   authenticator: [10, 600],

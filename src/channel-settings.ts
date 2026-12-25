@@ -9,6 +9,7 @@ import { historyFor, requestHistory, type HistoryImport } from './history.ts';
 import { ClientError, uuid } from './http.ts';
 import { credentialsFor } from './integrations.ts';
 import { enqueue, type Job } from './jobs.ts';
+import { clearGrants, recordGrant } from './meta-access.ts';
 import { assertRoom } from './platform/usage.ts';
 
 export const managedKinds = ['whatsapp', 'instagram', 'messenger', 'web', 'email', 'telegram'] as const;
@@ -234,6 +235,7 @@ async function signIn(actor: string, workspace: string, action: SignIn) {
     if (!inbox) throw new ClientError(503, 'signInUnknown');
     await scoped(actor, workspace, async (tx) => {
       await recordChannel(tx, workspace, integration, inbox);
+      await recordGrant(tx, workspace, integration, inbox, true);
       await audit(tx, workspace, actor, 'channel.connected', String(id));
     });
   } catch (error) {
@@ -309,6 +311,7 @@ export async function removeChannel({ workspace_id: workspace, subject: id }: Jo
   } catch (error) {
     if (!(error instanceof ChatwootError && error.status === 404)) throw error;
   }
+  await scoped('', workspace, (tx) => clearGrants(tx, id));
 }
 
 export async function channelSettings(actor: string, workspace: string, action?: ChannelAction) {
