@@ -382,7 +382,9 @@ function Context({
       <Planned record={record} onNoted={draft.passNote} />
       <ContactCard contact={record.contact} />
       <SamePerson contact={record.contact} />
-      {record.site && <LinkedAccounts contact={record.contact} accounts={record.accounts} />}
+      {record.site && (
+        <LinkedAccounts contact={record.contact} accounts={record.accounts} deals={record.opportunities} />
+      )}
       <HowTheyFoundUs heard={record.heard} conversation={record.conversation.id} />
       {others.length > 0 && (
         <section>

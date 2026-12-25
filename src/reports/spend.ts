@@ -9,7 +9,9 @@ import { currencyDigits, minorUnits } from '../money.ts';
 import { requireReader } from './filters.ts';
 
 const required = ['source', 'campaign', 'date', 'amount'] as const;
-const optional = ['currency', 'id'] as const;
+/** What the platform says it achieved. A file with costs alone leaves out all three. */
+const results = ['conversations', 'purchases', 'purchase_value'] as const;
+const optional = ['currency', 'id', ...results] as const;
 export type SpendField = (typeof required)[number] | (typeof optional)[number];
 export const spendRows = 2000;
 const maximumBytes = 393_216;
@@ -25,6 +27,9 @@ const input = {
       amount: column,
       currency: column.optional(),
       id: column.optional(),
+      conversations: column.optional(),
+      purchases: column.optional(),
+      purchase_value: column.optional(),
     })
     .strict()
     .optional(),
@@ -48,6 +53,10 @@ export type SpendRow = {
   date: string;
   currency: string;
   amount: number;
+  /** Null where the file says nothing, and then what is stored already stays. */
+  conversations: number | null;
+  purchases: number | null;
+  purchase_value: number | null;
   change: 'add' | 'update' | 'unchanged';
 };
 export type SpendPreview = {
@@ -79,7 +88,10 @@ const known: Record<string, string> = {
   'tiktok ads': 'tiktok',
 };
 
+export const familyOf = (source: string) => known[source.toLowerCase()] ?? source.toLowerCase();
+
 type Parsed = Omit<SpendRow, 'change'>;
+type Achieved = Pick<Parsed, (typeof results)[number]>;
 
 function spendTable(csv: string, mapping: Partial<Record<SpendField, string>> | undefined, home: string) {
   const table = readTable<SpendField>(csv, { required, optional, limit: spendRows, mapping });
@@ -112,11 +124,26 @@ function spendTable(csv: string, mapping: Partial<Record<SpendField, string>> | 
       wrong('amount');
       continue;
     }
-    const family = known[source.toLowerCase()] ?? source.toLowerCase();
+    const achieved = { conversations: null, purchases: null, purchase_value: null } as Achieved;
+    for (const field of results) {
+      const text = cells[field];
+      if (!text) continue;
+      const value =
+        field === 'purchase_value'
+          ? /^0+(\.0*)?$/.test(text)
+            ? 0
+            : minorUnits(text, currencyDigits(currency))
+          : (field === 'purchases' ? /^\d{1,9}(\.\d{1,2})?$/ : /^\d{1,9}$/).test(text)
+            ? Number(text)
+            : undefined;
+      if (value === undefined) wrong(field);
+      else achieved[field] = value;
+    }
+    const family = familyOf(source);
     const same = JSON.stringify([family, campaign.toLowerCase(), date, currency]);
     if (seen.has(same)) wrong('campaign', 'duplicate');
     seen.add(same);
-    rows.push({ source: family, campaign, id, date, currency, amount });
+    rows.push({ source: family, campaign, id, date, currency, amount, ...achieved });
   }
   return { ...table, issues: issues.slice(0, 100), rows };
 }
@@ -128,7 +155,11 @@ async function requireBudget(tx: Transaction, workspace: string, actor: string) 
 }
 
 /** The campaign a row belongs to: the one that owns its id, else the one that owns its name, else a new one. */
-async function campaignFor(tx: Transaction, workspace: string, { source, campaign, id }: Parsed) {
+export async function campaignFor(
+  tx: Transaction,
+  workspace: string,
+  { source, campaign, id }: Pick<Parsed, 'source' | 'campaign' | 'id'>,
+) {
   const { rows } = await tx.query<{ campaign_id: string }>(
     `select campaign_id from campaign_keys where family=$1 and key in (lower($2::text),lower($3::text))
      order by key=lower($2::text) desc nulls last limit 1`,
@@ -200,13 +231,14 @@ export async function actSpend(actor: string, workspace: string, action: z.infer
         day: string;
         currency: string;
         amount: string;
+        conversations: string | null;
+        purchases: string | null;
+        purchase_value: string | null;
       }>(
-        `select campaign_id,day::text,currency,amount::text from ad_spend where day=any($1::date[]) order by campaign_id,day,currency`,
+        `select campaign_id,day::text,currency,amount::text,conversations::text,purchases::text,purchase_value::text from ad_spend where day=any($1::date[]) order by campaign_id,day,currency`,
         [[...new Set(table.rows.filter(() => !table.issues.length).map(({ date }) => date))]],
       );
-      const before = new Map(
-        spent.map((row) => [`${row.campaign_id} ${row.day} ${row.currency}`, Number(row.amount)]),
-      );
+      const before = new Map(spent.map((row) => [`${row.campaign_id} ${row.day} ${row.currency}`, row]));
       const rows = table.rows.map((row): SpendRow => {
         const owner =
           (row.id && keys.get(`${row.source}\n${row.id.toLowerCase()}`)) ||
@@ -214,7 +246,15 @@ export async function actSpend(actor: string, workspace: string, action: z.infer
         const old = owner && before.get(`${owner} ${row.date} ${row.currency}`);
         return {
           ...row,
-          change: typeof old !== 'number' ? 'add' : old === row.amount ? 'unchanged' : 'update',
+          change: !old
+            ? 'add'
+            : Number(old.amount) === row.amount &&
+                results.every(
+                  (field) =>
+                    row[field] === null || (old[field] !== null && Number(old[field]) === row[field]),
+                )
+              ? 'unchanged'
+              : 'update',
         };
       });
       const counts = { add: 0, update: 0, unchanged: 0 };
@@ -223,8 +263,10 @@ export async function actSpend(actor: string, workspace: string, action: z.infer
         counts[row.change] += 1;
         totals.set(row.currency, (totals.get(row.currency) ?? 0) + row.amount);
       }
+      // The first look finds the columns in the order of the file, and the screen sends them back in another.
+      const mapped = Object.entries(table.mapping ?? {}).sort();
       const revision = createHash('sha256')
-        .update(JSON.stringify([workspace, actor, currency, action.csv, table.mapping, stored, spent]))
+        .update(JSON.stringify([workspace, actor, currency, action.csv, mapped, stored, spent]))
         .digest('hex');
       const preview: SpendPreview = {
         status: table.issues.length ? 'invalid' : 'ready',
@@ -248,10 +290,19 @@ export async function actSpend(actor: string, workspace: string, action: z.infer
         const campaign = owners.get(key) ?? (await campaignFor(tx, workspace, row));
         owners.set(key, campaign);
         await tx.query(
-          `insert into ad_spend (workspace_id,campaign_id,day,currency,amount,updated_by) values ($1,$2,$3,$4,$5,$6)
-           on conflict (workspace_id,campaign_id,day,currency) do update
-             set amount=excluded.amount,updated_at=now(),updated_by=excluded.updated_by`,
-          [workspace, campaign, row.date, row.currency, row.amount, actor],
+          `insert into ad_spend (workspace_id,campaign_id,day,currency,amount,updated_by,${results.join(',')})
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (workspace_id,campaign_id,day,currency) do update
+             set amount=excluded.amount,updated_at=now(),updated_by=excluded.updated_by,
+               ${results.map((field) => `${field}=coalesce(excluded.${field},ad_spend.${field})`).join(',')}`,
+          [
+            workspace,
+            campaign,
+            row.date,
+            row.currency,
+            row.amount,
+            actor,
+            ...results.map((field) => row[field]),
+          ],
         );
       }
       if (changes.length)

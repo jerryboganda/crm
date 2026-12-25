@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { isProduction } from './config.ts';
 import { ClientError } from './http.ts';
 import { call } from './outbound.ts';
+import { taggedAddress } from './touches.ts';
 
 /**
  * How this app and a business's own website talk to each other. docs/CONNECTOR.md explains it to the people who
@@ -21,6 +22,16 @@ const items = z
   .min(1)
   .max(20);
 
+/**
+ * How the customer came to the website. Only campaign tags are kept of the address, so nothing else is ever stored. A
+ * visit that cannot be read is left out, because a payment counts with or without it.
+ */
+const visited = z
+  .object({ address: z.string().max(4000).transform(taggedAddress), occurredAt: instant.optional() })
+  .transform(({ address, ...rest }) => (address ? { address, ...rest } : undefined))
+  .optional()
+  .catch(undefined);
+
 const about = { id: identifier, occurredAt: instant, ref: checkoutRef.optional() };
 const order = { ...about, orderId: identifier };
 const priced = { amount: minor, currency: money };
@@ -30,19 +41,27 @@ export const merchantEvent = z.discriminatedUnion('event', [
     ...about,
     event: z.literal('registration'),
     account: z.object({ id: identifier, hint: label.max(120).optional() }),
+    visit: visited,
     /** The single-use code from the link this app asked for. Without it nobody can say which customer this is. */
     link: z
       .string()
       .regex(/^[a-f0-9]{64}$/)
       .optional(),
   }),
-  z.object({ ...about, event: z.literal('checkout'), orderId: identifier.optional(), ...optionalPrice }),
+  z.object({
+    ...about,
+    event: z.literal('checkout'),
+    orderId: identifier.optional(),
+    ...optionalPrice,
+    visit: visited,
+  }),
   z.object({
     ...order,
     event: z.literal('payment'),
     ...priced,
     kind: saleKind.optional(),
     parentOrderId: identifier.optional(),
+    visit: visited,
     items: items.optional(),
     accessUntil: instant.optional(),
   }),

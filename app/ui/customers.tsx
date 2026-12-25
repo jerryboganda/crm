@@ -304,7 +304,9 @@ export function Customer({ id }: { id: string }) {
             />
             <ContactCard contact={value.contact} />
             <SamePerson contact={value.contact} />
-            {value.site && <LinkedAccounts contact={value.contact} accounts={value.accounts} />}
+            {value.site && (
+              <LinkedAccounts contact={value.contact} accounts={value.accounts} deals={value.opportunities} />
+            )}
             {!value.contact.erased && (
               <HowTheyFoundUs heard={value.heard} conversation={value.contact.conversations[0]?.id} />
             )}

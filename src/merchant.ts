@@ -16,6 +16,7 @@ import {
   orderRefOf,
   settleOrder,
 } from './orders.ts';
+import { noteVisit } from './touches.ts';
 
 export const signMerchant = (key: string, timestamp: string, raw: string) =>
   createHmac('sha256', key).update(`${timestamp}.${raw}`).digest('hex');
@@ -120,6 +121,7 @@ async function apply(tx: Transaction, workspace: string, event: MerchantEvent): 
   if (event.event === 'checkout') {
     const order = event.ref ? await lockOrder(tx, event.ref) : undefined;
     if (!order || order.status !== 'awaiting') return ignored;
+    await noteVisit(tx, workspace, order.conversation_id, event);
     await tx.query('update orders set opened_at=coalesce(opened_at,$2) where ref=$1', [
       order.ref,
       event.occurredAt,
@@ -188,6 +190,7 @@ async function applyPayment(
       : review('unknownOrder');
   if (order.status !== 'awaiting') {
     if (event.kind === 'renewal' || event.kind === 'top_up') {
+      await noteVisit(tx, workspace, order.conversation_id, event);
       const sale = await addSale(tx, workspace, {
         opportunity: order.opportunity_id,
         parent: order,
@@ -213,6 +216,7 @@ async function applyPayment(
   if (at < order.created_at) return review('tooEarly', order);
   if (!order.sent_at || at < order.sent_at) return review('neverSent', order);
   if (at > order.expires_at) return review('afterExpiry', order);
+  await noteVisit(tx, workspace, order.conversation_id, event);
   await settleOrder(tx, workspace, order, {
     provider: event.orderId,
     at,

@@ -24,7 +24,8 @@ Each client business decides what it does with its customers' data. The operator
 | Opportunities: the stage, the owner, where the customer came from, what the customer wants, and why one is left out of conversion | Customers | With the customer. After the customer is removed, figures without the reason stay |
 | Follow-ups for the team: what to do, when, who does it, what came of it, and why a date or a person changed | Customers and staff | With the customer. After the customer is removed, the dates and the people stay without the words |
 | Agreement to marketing and follow-ups | Customers | With the customer |
-| The advert or link that brought someone, with its click ID | Customers | With the customer |
+| The advert or link that brought someone: the platform, campaign, ad set and ad, the link tags, the page they opened without the rest of its address, and the click ID | Customers | With the customer |
+| The source that a person chose for an order, who chose it and why | Customers and staff | With the customer. After the customer is removed, the choice and the date stay without the reason |
 | The story, advert or link that a message answers, with its address | Customers | With the message. Removing the customer removes it too |
 | What Meta reports about an advert, a link or a story before the message is here, with Meta's number for the person | Customers | Emptied when the message arrives, or deleted after 7 days |
 | Comments on connected Facebook and Instagram posts and adverts: the text, the writer's name and Meta's number for them, the post, the answers and who wrote them | People who comment, and staff | Until an owner or manager erases the person, the comment is deleted at Meta and Meta says so, or by the client's own rule for quiet customers |

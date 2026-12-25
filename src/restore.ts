@@ -65,6 +65,7 @@ const settled = [
   'manual_payments',
   'payment_claims',
   'owner_changes',
+  'order_sources',
   'sales_targets',
   'commission_rules',
   'commission_closings',

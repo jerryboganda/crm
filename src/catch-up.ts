@@ -52,7 +52,15 @@ type Reader = {
   /** When this round has to stop. */
   until: number;
 };
-type Chat = { id: number; contact: WireContact | null; type?: unknown; channel: Channel; from: number };
+type Chat = {
+  id: number;
+  contact: WireContact | null;
+  type?: unknown;
+  /** The page a website chat was opened on. */
+  opened?: unknown;
+  channel: Channel;
+  from: number;
+};
 
 /** Leaves the same trace as a webhook, so the service can count what only this read brought. */
 const recordRecovery = (
@@ -79,7 +87,7 @@ const recordRecovery = (
 /** Reads one chat forwards from its mark until nothing is left. False when time ran out first. */
 async function readChat(reader: Reader, chat: Chat) {
   const { workspace, server, account, token, settled, until } = reader;
-  const { id, contact, channel, type } = chat;
+  const { id, contact, channel, type, opened } = chat;
   for (let after = chat.from; ;) {
     if (Date.now() > until) return false;
     let page;
@@ -94,7 +102,7 @@ async function readChat(reader: Reader, chat: Chat) {
       await scoped('', workspace, async (tx) => {
         // A delivery found here happened earlier, maybe in another month.
         await tx.query("select set_config('crm.found_late','1',true)");
-        if (await applyMessage(tx, workspace, channel, { id, contact, type }, message))
+        if (await applyMessage(tx, workspace, channel, { id, contact, type, page: opened }, message))
           await recordRecovery(tx, reader, chat, message);
       });
     const whole = page.length < forwardPage;
@@ -204,7 +212,14 @@ export async function catchUp({ workspace_id: workspace }: Job) {
   for (const { id, inbox_id, meta, additional_attributes: more } of changed) {
     const channel = channels.find(({ external_id }) => external_id === String(inbox_id));
     if (channel)
-      chats.push({ id, contact: meta.sender, type: more?.type, channel, from: markOf(id, channel.id) });
+      chats.push({
+        id,
+        contact: meta.sender,
+        type: more?.type,
+        opened: more?.referer,
+        channel,
+        from: markOf(id, channel.id),
+      });
   }
   for (const { chat, channel_id, oldest } of watched) {
     const id = Number(chat);

@@ -32,7 +32,7 @@ erDiagram
 
 | Table | Kept for | Columns |
 | --- | --- | --- |
-| `workspaces` | One business. In its copy | `id` uuid, `name` text, `locale` text, `currency` character(3), `created_at` timestamptz, `time_zone` text, `escalation_policy` jsonb, `completion_stage` text, `pipeline` text?, `setup_skipped` text[], `setup_finished_at` timestamptz?, `accent` text?, `sender_name` text?, `logo_id` uuid?, `logo_type` text?, `logo_bytes` integer?, `auto_assign` boolean, `away_reply` jsonb?, `fulfil_minutes` integer, `outreach_policy` jsonb, `digested_on` date?, `attendance_policy` jsonb, `names_in_notices` boolean, `share_by` text, `chat_limit` integer, `away_minutes` integer? |
+| `workspaces` | One business. In its copy | `id` uuid, `name` text, `locale` text, `currency` character(3), `created_at` timestamptz, `time_zone` text, `escalation_policy` jsonb, `completion_stage` text, `pipeline` text?, `setup_skipped` text[], `setup_finished_at` timestamptz?, `accent` text?, `sender_name` text?, `logo_id` uuid?, `logo_type` text?, `logo_bytes` integer?, `auto_assign` boolean, `away_reply` jsonb?, `fulfil_minutes` integer, `outreach_policy` jsonb, `digested_on` date?, `attendance_policy` jsonb, `names_in_notices` boolean, `share_by` text, `chat_limit` integer, `away_minutes` integer?, `attribution_days` integer |
 | `memberships` | One business. In its copy | `workspace_id` uuid, `user_id` text, `role` text, `name` text, `revoked_at` timestamptz?, `scope` text, `away_since` timestamptz?, `seen_at` timestamptz?, `languages` text[], `digest` boolean, `permissions` text[], `deputy` boolean, `chat_limit` integer?, `screen_at` timestamptz? |
 | `invitations` | One business. Left out of its copy | `workspace_id` uuid, `digest` text, `email` text, `role` text, `issuer` text, `expires_at` timestamptz, `used_at` timestamptz?, `id` uuid, `revoked_at` timestamptz?, `sent_at` timestamptz? |
 | `teams` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `archived_at` timestamptz?, `chatwoot_id` bigint? |
@@ -133,6 +133,7 @@ erDiagram
   integrations ||--o{ integration_credentials : has
   messages ||--o{ channel_checks : has
   meta_requests ||--o{ meta_grants : has
+  opportunities ||--o{ account_requests : has
   teams ||--o{ channels : has
   webhook_endpoints ||--o{ webhook_deliveries : has
 ```
@@ -151,7 +152,7 @@ erDiagram
 | `chatwoot_provisioning` | One business. Left out of its copy | `workspace_id` uuid, `account_id` bigint?, `created_at` timestamptz |
 | `history_imports` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `channel_id` uuid, `requested_by` text, `consented_at` timestamptz, `state` text, `progress` integer, `messages` integer, `failure` text?, `sealed` text?, `finished_at` timestamptz? |
 | `customer_accounts` | One business. In its copy | `workspace_id` uuid, `id` uuid, `integration_id` uuid, `contact_id` uuid, `external_id` text, `hint` text?, `method` text, `linked_by` text?, `linked_at` timestamptz, `unlinked_at` timestamptz? |
-| `account_requests` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `integration_id` uuid, `contact_id` uuid, `digest` text, `expected_id` text?, `requested_by` text, `created_at` timestamptz, `expires_at` timestamptz, `used_at` timestamptz? |
+| `account_requests` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `integration_id` uuid, `contact_id` uuid, `digest` text, `expected_id` text?, `requested_by` text, `created_at` timestamptz, `expires_at` timestamptz, `used_at` timestamptz?, `opportunity_id` uuid? |
 | `api_keys` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `name` text, `digest` text, `hint` text, `scopes` text[], `created_by` text, `created_at` timestamptz, `expires_at` timestamptz?, `used_at` timestamptz?, `revoked_at` timestamptz? |
 | `webhook_endpoints` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `url` text, `events` text[], `sealed` text, `old_sealed` text?, `old_until` timestamptz?, `created_by` text, `created_at` timestamptz, `failures` integer, `stopped_at` timestamptz?, `removed_at` timestamptz? |
 | `webhook_deliveries` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `endpoint_id` uuid, `event` text, `subject` uuid?, `ref` text?, `state` text, `attempts` integer, `status` integer?, `failure` text?, `created_at` timestamptz, `tried_at` timestamptz? |
@@ -366,9 +367,11 @@ erDiagram
   attendance_corrections ||--o{ report_snapshots : has
   campaigns ||--o{ ad_spend : has
   campaigns ||--o{ campaign_keys : has
+  campaigns ||--o{ order_sources : has
   commission_closings ||--o{ commission_lines : has
   conversations ||--o{ touches : has
   orders ||--o{ commission_lines : has
+  orders ||--o{ order_sources : has
   shifts ||--o{ report_snapshots : has
   teams ||--o{ commission_rules : has
   teams ||--o{ sales_targets : has
@@ -377,12 +380,13 @@ erDiagram
 | Table | Kept for | Columns |
 | --- | --- | --- |
 | `report_snapshots` | One business. In its copy | `workspace_id` uuid, `id` uuid, `kind` text, `user_id` text?, `shift_id` uuid?, `correction_id` uuid?, `local_day` date, `time_zone` text, `starts_at` timestamptz, `ends_at` timestamptz, `config` jsonb, `rows` jsonb, `totals` jsonb, `created_at` timestamptz |
-| `touches` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `source` text, `medium` text?, `campaign` text?, `campaign_ref` text?, `click_id` text?, `landing` text?, `evidence` text, `recorded_by` text?, `occurred_at` timestamptz |
+| `touches` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `source` text, `medium` text?, `campaign` text?, `campaign_ref` text?, `click_id` text?, `landing` text?, `evidence` text, `recorded_by` text?, `occurred_at` timestamptz, `ad_id` text?, `adset_id` text?, `ad_campaign_id` text?, `utm_term` text?, `utm_content` text?, `headline` text?, `source_url` text?, `click_kind` text? |
 | `campaigns` | One business. In its copy | `workspace_id` uuid, `id` uuid, `family` text, `name` text, `created_at` timestamptz |
 | `campaign_keys` | One business. In its copy | `workspace_id` uuid, `family` text, `key` text, `campaign_id` uuid, `proof` text, `added_by` text? |
-| `ad_spend` | One business. In its copy | `workspace_id` uuid, `campaign_id` uuid, `day` date, `currency` character(3), `amount` bigint, `updated_at` timestamptz, `updated_by` text? |
+| `ad_spend` | One business. In its copy | `workspace_id` uuid, `campaign_id` uuid, `day` date, `currency` character(3), `amount` bigint, `updated_at` timestamptz, `updated_by` text?, `conversations` integer?, `purchases` numeric(14,2)?, `purchase_value` bigint? |
 | `fx_rates` | One business. In its copy | `workspace_id` uuid, `currency` character(3), `day` date, `rate` numeric(20,10), `home` character(3), `set_by` text, `set_at` timestamptz |
 | `exports` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `kind` text, `filters` jsonb, `full_contacts` boolean, `requested_by` text, `state` text, `rows` integer?, `byte_count` bigint?, `created_at` timestamptz, `ready_at` timestamptz?, `expires_at` timestamptz?, `part` integer, `after_file` uuid? |
+| `order_sources` | One business. In its copy | `workspace_id` uuid, `id` uuid, `ref` text, `choice` text, `campaign_id` uuid?, `reason` text, `decided_by` text, `decided_at` timestamptz |
 | `sales_targets` | One business. In its copy | `workspace_id` uuid, `id` uuid, `user_id` text?, `team_id` uuid?, `period` text, `starts_on` date, `deals` integer?, `value` bigint?, `currency` text, `set_by` text, `set_at` timestamptz |
 | `commission_rules` | One business. In its copy | `workspace_id` uuid, `id` uuid, `user_id` text?, `team_id` uuid?, `starts_on` date, `rate_bps` integer?, `set_by` text, `set_at` timestamptz |
 | `commission_closings` | One business. In its copy | `workspace_id` uuid, `id` uuid, `month` date, `closed_by` text, `closed_at` timestamptz |

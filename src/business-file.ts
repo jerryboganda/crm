@@ -46,6 +46,7 @@ export const exported = [
   'manual_payments',
   'payment_claims',
   'owner_changes',
+  'order_sources',
   'merchant_events',
   'customer_accounts',
   'sales_issues',

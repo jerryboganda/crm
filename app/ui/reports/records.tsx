@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import type { Age } from '../../../src/reports/facts';
+import type { Journey } from '../../../src/reports/filters';
 import type { Measure, RecordPage, ReportRecord } from '../../../src/reports/records';
 import type { en } from '../../language';
 import { useList } from '../data';
@@ -16,16 +17,18 @@ import { useReadOnly } from '../support';
 import { usePersonName } from '../tasks';
 import { ThreadLoader } from '../thread-line';
 import { useStages } from '../use-stages';
-import { useDays, useFilterLists } from './frame';
+import { journeyLabels, useDays, useFilterLists } from './frame';
 import { ageLabels } from './stalled';
 
 const labels: Record<Measure, keyof typeof en> = {
   enquiries: 'newEnquiries',
+  started: 'attStarted',
   replies: 'repAnswered',
   handovers: 'recHandovers',
   waiting: 'repWaiting',
   opportunities: 'repOpportunities',
   qualified: 'repQualified',
+  qualifiedByAd: 'attQualified',
   excluded: 'repLeftOut',
   converted: 'recConverted',
   provisional: 'recProvisional',
@@ -35,6 +38,12 @@ const labels: Record<Measure, keyof typeof en> = {
   repeats: 'repRepeat',
   refunds: 'recRefunds',
   advertised: 'recAdvertised',
+  late: 'attLate',
+  organic: 'attOrganic',
+  otherSource: 'attOther',
+  unknownSource: 'jUnknown',
+  matched: 'attMatched',
+  paidByHand: 'attPaidByHand',
   followups: 'repFollowups',
   overdue: 'repOverdue',
   planned: 'repPlanned',
@@ -135,6 +144,12 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
         ]
       : []),
     ...(age && Object.hasOwn(ageLabels, age) ? [[t.repAge, t[ageLabels[age as Age]]]] : []),
+    ...(['first', 'last'] as const).flatMap((end) => {
+      const journey = params.get(end);
+      return journey && Object.hasOwn(journeyLabels, journey)
+        ? [[t[end === 'first' ? 'attFirst' : 'attLast'], t[journeyLabels[journey as Journey]]]]
+        : [];
+    }),
     ...(reason ? [[t.lossReason, lossReasons[reason] ? t[lossReasons[reason]] : reason]] : []),
     ...(params.get('currency') ? [[t.repCurrency, params.get('currency')!]] : []),
   ].filter(([, value]) => value);
@@ -373,6 +388,16 @@ function Row({
           {why && <span>{why}</span>}
         </span>
       </Link>
+      {row.paid && (
+        <Link
+          className="line-link small"
+          href={`/overview/evidence?order=${row.id}`}
+          prefetch={false}
+          aria-label={fill(t.eviOpenOf, { customer: row.customer, item: row.label ?? '' })}
+        >
+          {t.eviOpen}
+        </Link>
+      )}
     </li>
   );
 }

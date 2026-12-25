@@ -4,7 +4,11 @@
     "event": "registration",
     "occurredAt": "2026-12-01T09:00:00Z",
     "account": { "id": "acct_4821", "hint": "Sam E, joined 2026" },
-    "link": "0000000000000000000000000000000000000000000000000000000000000000"
+    "link": "0000000000000000000000000000000000000000000000000000000000000000",
+    "visit": {
+      "address": "https://shop.example.com/packs?utm_source=facebook&utm_medium=cpc&utm_campaign=Spring&campaign_id=1201&adset_id=1202&ad_id=1203",
+      "occurredAt": "2026-12-01T08:55:00Z"
+    }
   },
   {
     "id": "evt_1002",

@@ -3,6 +3,7 @@ import { checkoutRef } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
 import { currencyDigits } from './money.ts';
 import { commerceOf } from './site.ts';
+import { campaignTags } from './touches.ts';
 
 export type PayPage = {
   business: { id: string; name: string; locale: 'en' | 'ar'; accent: string | null; logo_id: string | null };
@@ -99,7 +100,7 @@ export const readPayPage = (ref: string) =>
   });
 
 /** Notes that the customer went to pay, and where. Link previews never get this far, so they are not counted. */
-export const startPayment = (ref: string) =>
+export const startPayment = (ref: string, query = '') =>
   find(ref, async (tx, workspace, row) => {
     if (stateOf(row) !== 'open') return null;
     const link = (await commerceOf(tx, workspace))?.paymentLink;
@@ -109,5 +110,11 @@ export const startPayment = (ref: string) =>
       link?.replace('{ref}', ref).replaceAll('{amount}', (row.amount / 10 ** digits).toFixed(digits));
     if (!address) return null;
     await tx.query('update orders set opened_at=coalesce(opened_at,now()) where ref=$1', [ref]);
-    return address;
+    const given = campaignTags(query);
+    if (!given.size) return address;
+    // The tags the customer arrived with go on to the website, except where its own link already says otherwise.
+    const onward = new URL(address);
+    for (const [name, value] of given)
+      if (!onward.searchParams.has(name)) onward.searchParams.set(name, value);
+    return onward.href;
   });

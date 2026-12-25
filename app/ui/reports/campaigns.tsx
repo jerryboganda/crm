@@ -8,6 +8,7 @@ import type { en } from '../../language';
 import { useRecord } from '../data';
 import { fill, usePreferences, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
+import { Ends, FromAds, Platforms } from './attribution';
 import {
   journeyLabels,
   ReportPage,
@@ -45,9 +46,12 @@ function Campaigns({ narrow }: { narrow: ReportQuery }) {
       {value && (
         <div className="stack report" aria-busy={!current}>
           {value.companySpend && <Return report={value} />}
+          <FromAds report={value} narrow={narrow} onChange={look} />
           <Table report={value} narrow={narrow} />
           {value.companySpend && <Joins report={value} onChange={look} />}
           <Journeys report={value} narrow={narrow} />
+          <Ends report={value} narrow={narrow} />
+          {value.companySpend && <Platforms report={value} />}
           {value.companySpend && <SpendImport onImported={look} />}
         </div>
       )}
@@ -94,7 +98,6 @@ function Return({ report }: { report: Report }) {
           </p>
         </>
       )}
-      <p className="small muted">{t.repWindow}</p>
       {report.receipts.missing.length > 0 && (
         <p className="small">
           {fill(t.repNoRate, { currencies: report.receipts.missing.join(', ') })}{' '}

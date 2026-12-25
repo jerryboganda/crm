@@ -128,6 +128,7 @@ export const actions = z.discriminatedUnion('action', [
   }),
   detailsAction,
   z.object({ action: z.literal('fulfil-limit'), minutes: z.number().int().min(5).max(43_200) }),
+  z.object({ action: z.literal('attribution-window'), days: z.number().int().min(1).max(90) }),
   z.object({
     action: z.literal('stage'),
     opportunity: uuid,
@@ -771,6 +772,22 @@ export async function actWorkspace(
             after: { minutes: action.minutes },
           });
           return { id: workspace };
+        case 'attribution-window': {
+          if (member.role !== 'owner') throw new ClientError(403, 'denied');
+          const { rows: before } = await tx.query<{ days: number }>(
+            'select attribution_days days from workspaces where id=$1 for update',
+            [workspace],
+          );
+          // Every report counts by it, so the log says what it was.
+          if (before[0].days !== action.days) {
+            await tx.query('update workspaces set attribution_days=$2 where id=$1', [workspace, action.days]);
+            await audit(tx, workspace, actor, 'workspace.attribution-window', workspace, {
+              before: { days: before[0].days },
+              after: { days: action.days },
+            });
+          }
+          return { id: workspace };
+        }
         case 'stage': {
           const opportunity = await requireOpportunity(tx, action.opportunity);
           const to = await stageByHand(tx, action.stage, opportunity);

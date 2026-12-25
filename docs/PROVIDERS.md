@@ -162,6 +162,8 @@ To turn it on, after the steps above:
 
 **Why this app receives first.** The pinned message server drops the advert, link or story behind most messages. So Meta sends to this app. It checks the signature, holds what belongs to the message, and passes the delivery on as it came: to `/bot` for Pages, to `/webhooks/instagram` for Instagram and to `/webhooks/whatsapp/<number>` for a number without an address of its own. A delivery that was passed on is not passed on again. While the message server does not answer, this app answers 503 and Meta sends again later. Do not enter the message server's own addresses in the Meta app as well.
 
+**What names the campaign.** Meta sends the number of the advert and, on WhatsApp, a click id. It does not send the ad set or the campaign. Those come from the link tags of a website visit or from a cost file that holds the advert's number. Asking Meta for them needs a connected ad account.
+
 If Meta refuses to report adverts and links for a Page, messages still work and the card says so.
 
 Not tried yet, because it needs the real app: which events carry the advert on Instagram, how long a link to a story works, and whether the answers of Meta look like the stand-ins in `tests/fake-meta.ts`. An Instagram account without a Page cannot be connected. The message server reads only the first 25 Pages when a sign-in is renewed, so somebody with more Pages may have to allow only that Page in Meta's window.

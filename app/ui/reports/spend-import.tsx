@@ -15,8 +15,11 @@ const fields: [SpendField, Label][] = [
   ['amount', 'spendAmount'],
   ['currency', 'spendCurrency'],
   ['id', 'spendId'],
+  ['conversations', 'spendConversations'],
+  ['purchases', 'spendPurchases'],
+  ['purchase_value', 'spendValue'],
 ];
-const optional = ['currency', 'id'];
+const optional = ['currency', 'id', 'conversations', 'purchases', 'purchase_value'];
 const issueLabels: Record<SpendIssue['code'], Label> = {
   malformed: 'csvMalformed',
   headers: 'csvHeaders',
@@ -42,6 +45,9 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
   const [preview, setPreview] = useState<SpendPreview>();
   const [status, setStatus] = useState('');
   const complete = fields.every(([field]) => optional.includes(field) || mapping[field]);
+
+  const { conversations, purchases, purchase_value: worth } = preview?.mapping ?? {};
+  const claims = !!(conversations || purchases || worth);
 
   async function read(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -177,7 +183,13 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
                 <caption>{t.spendRows}</caption>
                 <thead>
                   <tr>
-                    {[t.spendSource, t.spendCampaign, t.spendDate, t.spendAmount].map((heading) => (
+                    {[
+                      t.spendSource,
+                      t.spendCampaign,
+                      t.spendDate,
+                      t.spendAmount,
+                      ...(claims ? [t.spendConversations, t.spendPurchases, t.spendValue] : []),
+                    ].map((heading) => (
                       <th scope="col" key={heading}>
                         {heading}
                       </th>
@@ -197,6 +209,17 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
                       <td>
                         <bdi>{money(row.amount, row.currency)}</bdi>
                       </td>
+                      {claims && (
+                        <>
+                          <td>{row.conversations !== null && count(row.conversations)}</td>
+                          <td>{row.purchases !== null && count(row.purchases)}</td>
+                          <td>
+                            {row.purchase_value !== null && (
+                              <bdi>{money(row.purchase_value, row.currency)}</bdi>
+                            )}
+                          </td>
+                        </>
+                      )}
                     </tr>
                   ))}
                 </tbody>

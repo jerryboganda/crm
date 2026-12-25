@@ -180,6 +180,7 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     },
     product: { name: 'Item', sku: 'X', amount: 100 },
     'fulfil-limit': { minutes: 60 },
+    'attribution-window': { days: 30 },
     stage: { opportunity: uuid, stage: 'Interested' },
     'undo-stage': { opportunity: uuid },
     intent: { opportunity: uuid, intent: 'buy' },

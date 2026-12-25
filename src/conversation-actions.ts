@@ -491,7 +491,7 @@ export async function actConversation(
           action.conversation,
           { source: action.source, campaign: action.campaign, evidence: 'told' },
           new Date().toISOString(),
-          actor,
+          { by: actor },
         ),
       });
       await audit(tx, workspace, actor, 'conversation.heard-from', action.conversation);

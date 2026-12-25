@@ -92,6 +92,7 @@ const names = [
   ['order.owner_asked', 'ownerAsked', 'sales'],
   ['order.owner_changed', 'ownerChanged', 'sales'],
   ['order.owner_refused', 'ownerRefused', 'sales'],
+  ['order.source_matched', 'sourceMatched', 'sales'],
   ['target.', 'target', 'sales'],
   ['commission.closed', 'commissionClosed', 'sales'],
   ['commission.', 'commission', 'sales'],

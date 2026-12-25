@@ -26,9 +26,9 @@ The answer is `200` with a `status`: `applied`, `ignored` (already known), `dupl
 
 | Event | Meaning | Fields besides `id`, `event`, `occurredAt` |
 |---|---|---|
-| `registration` | A customer signed in and agreed to be linked | `account.id`, `account.hint`, `link` |
-| `checkout` | The customer opened the checkout | `ref`, optional `orderId`, `amount`, `currency` |
-| `payment` | Money has settled | `orderId`, `amount`, `currency`, and `ref` or `parentOrderId`; optional `kind`, `items`, `accessUntil` |
+| `registration` | A customer signed in and agreed to be linked | `account.id`, `account.hint`, `link`; optional `visit` |
+| `checkout` | The customer opened the checkout | `ref`, optional `orderId`, `amount`, `currency`, `visit` |
+| `payment` | Money has settled | `orderId`, `amount`, `currency`, and `ref` or `parentOrderId`; optional `kind`, `items`, `accessUntil`, `visit` |
 | `activation` | Access is on. For goods, `fulfilment` means the same: delivered | `orderId`, optional `accessUntil` |
 | `refund` | Money went back, in part or in full | `orderId`, `refundId`, `amount`, `currency` |
 | `dispatch` | Goods have left | `orderId`, optional `carrier`, `tracking` |
@@ -45,6 +45,13 @@ Rules that keep the figures right:
   `parentOrderId` set to the first order.
 - Send `payment` only when the payment provider has confirmed it to the website's server, never because the customer's
   browser came back.
+
+- `visit` says how the customer came to the website: `address`, the full address of the page they landed on, and
+  optional `occurredAt`, when that was. Keep the address of the first page of a visit with its link tags (`utm_source`,
+  `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`), click ids (`gclid`, `fbclid`, `ttclid`) and ad ids
+  (`campaign_id`, `adset_id`, `ad_id`), and send it unchanged. Only these are stored, never the rest of the query. The
+  reports use it to follow an order back to its ad. A visit that cannot be read is left out and stops nothing.
+- When a customer comes from an offer page of this app, its link tags are passed on in the address of the checkout.
 
 Valid examples of every event are in [connector-events.json](connector-events.json). A test checks them.
 

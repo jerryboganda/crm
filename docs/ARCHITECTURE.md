@@ -94,6 +94,14 @@ Paid and active are separate states. An order still without access after the own
 
 A sale belongs to whoever owned the opportunity when the money was confirmed. `settleOrder` writes that to `orders.owner_id`, and the order card, the sales list, the reports and the export read it from there. A chat or an opportunity that changes hands later leaves the sale where it was. Only an approved row in `owner_changes` moves it: a trigger refuses any other change. An owner or a manager who can open the chat decides, and the one who asked decides only where nobody else can (`src/order-owner.ts`).
 
+### Where a sale came from
+
+Every arrival is a row in `touches`: the chat, the time, the platform, the campaign, ad set and ad, the link tags and the click id. A message with an advert, a visit of the website chat, and the `visit` of a signed event from the client's website all go through `recordTouch` in `src/touches.ts`. Rows are never overwritten, so the first and the last source can both be read at any time. `touch_kind()` says whether a visit was a paid click, an unpaid one, or cannot be told. A Facebook click id alone does not prove a paid click, because Facebook adds it to unpaid links too.
+
+`src/reports/facts.ts` gives each paid order one verdict from the visits of its customer before the payment: `ad`, `late`, `organic`, `other` or `unknown`. The last paid click within `workspaces.attribution_days` gets the credit. The counts, the lists behind them and the evidence of one order read the same query, so they cannot disagree.
+
+An owner or manager may choose the source of an order by hand, with a reason (`src/reports/evidence.ts`). Each choice is a new row in `order_sources`. The newest one counts, and `automatic` gives the order back to the rules. Results that an ad platform claims for itself come in with the cost file, stand beside the counts here and never change them.
+
 ### Targets and commission
 
 `src/targets.ts` counts paid orders by the day their money was confirmed, in the time zone of the business, for the order's owner and for the chat's team. A refund lowers that day. Targets are rows that are only added: the newest one that has begun by a period stands for it, and a row without figures ends one. Each keeps its own currency, and other money joins only at a rate on record.

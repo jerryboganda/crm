@@ -3,16 +3,24 @@ import { z } from 'zod';
 import { audit, inScope, membership, worksInbox } from './access.ts';
 import { type MerchantEvent, site as ask } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
+import { openDeals } from './deal-facts.ts';
 import { ClientError, uuid } from './http.ts';
 import { limit } from './limits.ts';
 import { requireSite } from './site.ts';
+import { noteVisit } from './touches.ts';
 
 const digestOf = (token: string) => createHash('sha256').update(token).digest('hex');
 
 export const accountAction = z.discriminatedUnion('action', [
   z.object({ action: z.literal('find'), contact: uuid, identity: uuid }).strict(),
   z
-    .object({ action: z.literal('ask'), contact: uuid, account: z.string().min(1).max(120).optional() })
+    .object({
+      action: z.literal('ask'),
+      contact: uuid,
+      account: z.string().min(1).max(120).optional(),
+      /** The deal the customer registers for. Left out, it is their only open one, if there is just one. */
+      opportunity: uuid.optional(),
+    })
     .strict(),
   z.object({ action: z.literal('unlink'), account: uuid }).strict(),
 ]);
@@ -130,7 +138,11 @@ async function find(actor: string, workspace: string, contact: string, identity:
 }
 
 /** Makes the page where the customer signs in on the business's own website and agrees to be linked. */
-async function askCustomer(actor: string, workspace: string, contact: string, account?: string) {
+async function askCustomer(
+  actor: string,
+  workspace: string,
+  { contact, account, opportunity }: Extract<z.infer<typeof accountAction>, { action: 'ask' }>,
+) {
   const token = randomBytes(32).toString('hex');
   const at = await scoped(
     actor,
@@ -138,10 +150,24 @@ async function askCustomer(actor: string, workspace: string, contact: string, ac
     async (tx) => {
       await requireContact(tx, workspace, actor, contact);
       const { id, site } = await requireSite(tx, workspace);
+      const { rows: deals } = await tx.query<{ id: string }>(
+        `select p.id from opportunities p join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
+         where c.contact_id=$1 and ${inScope('c')} and p.stage in ${openDeals} and ($2::uuid is null or p.id=$2) limit 2`,
+        [contact, opportunity ?? null],
+      );
+      if (opportunity && !deals.length) throw new ClientError(404, 'missing');
       await tx.query(
-        `insert into account_requests (workspace_id,integration_id,contact_id,digest,expected_id,requested_by)
-         values ($1,$2,$3,$4,$5,$6)`,
-        [workspace, id, contact, digestOf(token), account ?? null, actor],
+        `insert into account_requests (workspace_id,integration_id,contact_id,digest,expected_id,requested_by,opportunity_id)
+         values ($1,$2,$3,$4,$5,$6,$7)`,
+        [
+          workspace,
+          id,
+          contact,
+          digestOf(token),
+          account ?? null,
+          actor,
+          deals.length === 1 ? deals[0].id : null,
+        ],
       );
       await audit(tx, workspace, actor, 'account.requested', contact);
       return site;
@@ -159,7 +185,7 @@ export async function actAccount(
   uuid.parse(workspace);
   await limit('lookup', actor);
   if (action.action === 'find') return find(actor, workspace, action.contact, action.identity);
-  if (action.action === 'ask') return askCustomer(actor, workspace, action.contact, action.account);
+  if (action.action === 'ask') return askCustomer(actor, workspace, action);
   return scoped(
     actor,
     workspace,
@@ -182,8 +208,9 @@ export async function actAccount(
 export async function claimAccount(
   tx: Transaction,
   workspace: string,
-  { account, link: token }: Extract<MerchantEvent, { event: 'registration' }>,
+  event: Extract<MerchantEvent, { event: 'registration' }>,
 ) {
+  const { account, link: token } = event;
   if (!token) return 'unclaimed';
   const { rows } = await tx.query<{
     id: string;
@@ -191,14 +218,21 @@ export async function claimAccount(
     contact_id: string;
     expected_id: string | null;
     requested_by: string;
+    opportunity_id: string | null;
   }>(
     `update account_requests set used_at=now() where digest=$1 and used_at is null and expires_at>now()
-     returning id,integration_id,contact_id,expected_id,requested_by`,
+     returning id,integration_id,contact_id,expected_id,requested_by,opportunity_id`,
     [digestOf(token)],
   );
   const request = rows[0];
   if (!request) return 'linkExpired';
   if (request.expected_id && request.expected_id !== account.id) return 'accountDiffers';
+  const { rows: chats } = await tx.query<{ id: string }>(
+    `select c.id from conversations c left join opportunities p on (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) and p.id=$2
+     where c.contact_id=$1 order by p.id is null,coalesce(c.last_message_at,c.created_at) desc,c.id limit 1`,
+    [request.contact_id, request.opportunity_id],
+  );
+  if (chats[0]) await noteVisit(tx, workspace, chats[0].id, event);
   const linked = await link(tx, workspace, {
     integration: request.integration_id,
     contact: request.contact_id,

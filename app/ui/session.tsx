@@ -54,6 +54,7 @@ const good: Notice[] = [
   'otherSessionsRevoked',
   'handedOver',
   'recGiven',
+  'sourceSaved',
   'agentPublished',
   'moved',
   'undone',
@@ -83,6 +84,7 @@ const good: Notice[] = [
 /** Refusals that mean this screen shows something old. */
 const outdated = [
   'changed',
+  'sourceChanged',
   'broadcastChanged',
   'contactChanged',
   // The refusal itself is a reason to suggest that the two customers are one.
