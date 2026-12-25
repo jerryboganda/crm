@@ -470,6 +470,8 @@ for (const [locale, theme, t] of [
     await theirs.getByLabel(t.mention).selectOption({ label: 'Mona Owner' });
     await expect(theirs.locator('.attached')).toContainText('Mona Owner');
     await theirs.getByRole('textbox', { name: t.note }).fill('Can you approve a discount?');
+    await staff.reload();
+    await expect(theirs.locator('.attached')).toContainText('Mona Owner');
     await press(button(theirs, t.saveNote), seen(theirs.getByText('Can you approve a discount?')));
     await expect(owner.locator('.new-notice')).toContainText(fill(t.noticeMention, { by: 'Salma Staff' }), {
       timeout: 6000,
@@ -484,9 +486,18 @@ for (const [locale, theme, t] of [
     await expect(thread.getByText(t.windowClosed)).toBeVisible();
     await draft.fill('Hello Omar');
     await expect(send).toBeDisabled();
+    // The reply cannot go out and does not become a note. A note of its own can still be saved.
     await thread.getByLabel(t.note, { exact: true }).check();
-    await expect(button(thread, t.saveNote)).toBeEnabled();
-    await thread.getByRole('textbox', { name: t.note }).fill('');
+    await expect(thread.getByRole('textbox', { name: t.note })).toHaveValue('');
+    await expect(button(thread, t.saveNote)).toBeDisabled();
+    await thread.getByRole('textbox', { name: t.note }).fill('Omar wrote yesterday');
+    await press(
+      button(thread, t.saveNote),
+      seen(thread.locator('.message.note').getByText('Omar wrote yesterday')),
+    );
+    await thread.getByRole('checkbox', { name: t.note }).uncheck();
+    await expect(draft).toHaveValue('Hello Omar');
+    await draft.fill('');
 
     // A voice note on the website channel
     const site = server.items.inboxes.find(

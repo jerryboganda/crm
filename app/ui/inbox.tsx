@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
 import type { Queue } from '../../src/inbox';
-import { useScrollMemory } from './data';
 import { usePreferences, useText } from './preferences';
 import { InboxQueue, isQueue, queueLabels } from './queue';
 import { inboxPlace, useWorkspace } from './session';
@@ -17,13 +16,12 @@ export function useQueue(): Queue {
 export function InboxFrame({ children }: { children: ReactNode }) {
   const t = useText();
   const { locale } = usePreferences();
-  const { active, snapshot, cache } = useWorkspace();
+  const { active, snapshot } = useWorkspace();
   const { id } = useParams<{ id?: string }>();
   const params = useSearchParams();
   const path = usePathname();
   const router = useRouter();
   const queue = useQueue();
-  const pane = useScrollMemory(`scroll:inbox:${queue}`, cache.has('inbox:search'));
   const counts = snapshot.counts;
   const number = new Intl.NumberFormat(locale);
 
@@ -53,9 +51,7 @@ export function InboxFrame({ children }: { children: ReactNode }) {
             ))}
           </select>
         </label>
-        <div className="inbox-scroll stack" ref={pane}>
-          <InboxQueue queue={queue} open={id} deal={params.get('deal')} />
-        </div>
+        <InboxQueue queue={queue} open={id} deal={params.get('deal')} />
       </section>
       <div className="inbox-main">{children}</div>
     </div>

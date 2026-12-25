@@ -423,6 +423,17 @@ audio {
 .composer.is-over {
   background: var(--leaf-wash);
 }
+.composer.is-note {
+  border-top: 1px dashed var(--signal-text);
+  background: var(--signal-wash);
+}
+.save-note {
+  background: var(--signal-text);
+  color: var(--surface);
+}
+.save-note:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--signal-text) 85%, var(--ink));
+}
 .composer p:empty {
   display: none;
 }

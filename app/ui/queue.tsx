@@ -7,7 +7,7 @@ import type { InboxRow, Queue as QueueName, ViewFilters } from '../../src/inbox'
 import type { SavedView } from '../../src/saved-views';
 import type { en } from '../language';
 import { stageLabels } from '../stages';
-import { useList } from './data';
+import { useList, useScrollMemory } from './data';
 import { Person } from './frame';
 import { priorityLabels, useLeadReasons } from './lead';
 import { useChannelName, usePreferences, useText } from './preferences';
@@ -55,6 +55,7 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
   const { rows, more, busy, failed, retry, showMore } = useInboxRows(queue, { ...(q && { q }), ...filters });
   const narrowed = !!q || Object.keys(filters).length > 0;
   const reasons = useLeadReasons();
+  const pane = useScrollMemory(`inbox:${queue}${narrowed ? ':narrowed' : ''}`, !!rows, open);
 
   useEffect(() => {
     cache.set('inbox:search', { typed, filters });
@@ -63,7 +64,7 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
   }, [typed, filters, cache]);
 
   return (
-    <>
+    <div className="inbox-scroll stack" ref={pane}>
       <label>
         {t.search}
         <input
@@ -153,7 +154,7 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
           {t.showMore}
         </button>
       )}
-    </>
+    </div>
   );
 }
 

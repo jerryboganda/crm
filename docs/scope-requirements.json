@@ -58,8 +58,8 @@
   {
     "id": "PH-M9",
     "title": "Preserve drafts and reading (scroll) position when switching conversations.",
-    "status": "partial",
-    "tests": [],
+    "status": "implemented",
+    "tests": ["drafts-and-place.spec.ts", "interface.spec.ts"],
     "note": ""
   },
   {
@@ -142,8 +142,12 @@
   {
     "id": "PH-C11",
     "title": "Internal notes have a distinct colour and a separate save action.",
-    "status": "partial",
-    "tests": [],
+    "status": "implemented",
+    "tests": [
+      "drafts-and-place.spec.ts",
+      "live-screens.spec.ts",
+      "ai-screens.spec.ts"
+    ],
     "note": ""
   },
   {
