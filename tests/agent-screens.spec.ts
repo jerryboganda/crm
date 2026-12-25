@@ -219,7 +219,13 @@ for (const [locale, theme] of languages) {
       seen: (await crm.read('/api/ai/profile')).scopes[0].changedAt,
       words: { ...words, tone: 'Their words' },
     });
-    await press(button(t.agentSaveDraft), () => sees(t.agentElsewhere));
+    // Pressing save is refused. The page can also have loaded the change by itself, which switches the button off.
+    await button(t.agentSaveDraft)
+      .click({ timeout: 2000 })
+      .catch(() => expect(button(t.agentSaveDraft)).toBeDisabled());
+    await sees(t.agentElsewhere);
+    await expect(button(t.agentSaveDraft)).toBeDisabled();
+    await expect(button(t.agentPublish)).toBeDisabled();
     await expect(field(t.agentTone)).toHaveValue('My own words');
     await press(button(t.agentTheirs), () => expect(field(t.agentTone)).toHaveValue('Their words'));
     await press(button(t.agentDiscard), () => sees(t.agentDiscardHelp));
