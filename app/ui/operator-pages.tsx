@@ -246,7 +246,7 @@ function Addresses({ addresses }: { addresses: View['addresses'] }) {
                   <strong>{t[label]}</strong>
                   <code dir="ltr">{value}</code>
                 </span>
-                <CopyButton value={value} name={t[label]} quiet />
+                <CopyButton value={value} name={t[label]} look="quiet" />
               </li>
             ),
         )}

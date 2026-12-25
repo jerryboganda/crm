@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { currencyDigits, minorUnits } from '../../src/money';
-import type { OfferList } from '../../src/offers';
+import type { Offer, OfferList } from '../../src/offers';
 import type { en } from '../language';
 import type { Quote } from './composer';
 import { load } from './data';
+import { decides, FitAdvice, fits, OfferFit } from './offer-fit';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 
@@ -15,14 +16,39 @@ const blocks: Record<string, keyof typeof en> = {
   notEligible: 'blockedCustomer',
 };
 
-/** Prices are read when the form opens and again for each account, so an old price is never on offer. */
+const groups = { suits: 'fitSuits', unsure: 'fitUnsure', ruledOut: 'fitOut' } as const;
+/** The items under what is known about this customer, the best match first. One group when nothing decides. */
+function grouped({ offers, fit }: OfferList): { label?: keyof typeof en; offers: Offer[] }[] {
+  if (!fit || !decides(fit)) return [{ offers }];
+  const open = offers.filter(({ blocked }) => !blocked);
+  return [
+    ...fits.map((group) => ({
+      label: groups[group],
+      offers: fit.advice[group].flatMap((one) => open.filter(({ product }) => product === one.product)),
+    })),
+    { label: 'fitBlocked' as const, offers: offers.filter(({ blocked }) => blocked) },
+  ].filter((group) => group.offers.length);
+}
+/** What can be sold to this customer without a word against it, the best match first. */
+const suitable = (list: OfferList) =>
+  grouped(list)
+    .filter(({ label }) => label !== groups.ruledOut)
+    .flatMap(({ offers }) => offers.filter(({ blocked }) => !blocked));
+
+/**
+ * Prices are read when the form opens, for each account and when the customer's details change, so an old price is
+ * never on offer.
+ */
 export function OfferForm({
   opportunity,
   conversation,
+  known,
   onQuote,
 }: {
   opportunity: string;
   conversation: string;
+  /** What the customer's fields hold, as one text that changes with them. */
+  known: string;
   onQuote: (quote: Quote) => void;
 }) {
   const t = useText();
@@ -34,11 +60,15 @@ export function OfferForm({
   const [failure, setFailure] = useState<string>();
   const [lines, setLines] = useState([{ product: '', quantity: '1' }]);
   const [wrong, setWrong] = useState(false);
+  const read = useRef<string>(undefined);
 
   useEffect(() => {
     const controller = new AbortController();
     setFailure(undefined);
-    setList(undefined);
+    // A new detail of the same customer does not take away what is being typed.
+    const asked = [conversation, account, attempt].join();
+    if (read.current !== asked) setList(undefined);
+    read.current = asked;
     load<OfferList>(
       `/api/offers?${new URLSearchParams({ conversation, ...(account && { account }) })}`,
       active.id,
@@ -46,13 +76,12 @@ export function OfferForm({
     )
       .then((found) => {
         if (controller.signal.aborted) return;
-        const open = found.offers.filter(({ blocked }) => !blocked);
         setList(found);
         setLines((held) =>
           held.map((line, index) =>
-            open.some(({ product }) => product === line.product)
+            found.offers.some(({ product, blocked }) => !blocked && product === line.product)
               ? line
-              : { ...line, product: index ? '' : (open[0]?.product ?? '') },
+              : { ...line, product: index ? '' : (suitable(found)[0]?.product ?? '') },
           ),
         );
       })
@@ -60,7 +89,7 @@ export function OfferForm({
         if (!controller.signal.aborted) setFailure(error.message);
       });
     return () => controller.abort();
-  }, [conversation, account, attempt, active.id]);
+  }, [conversation, account, attempt, known, active.id]);
 
   if (failure)
     return (
@@ -88,6 +117,16 @@ export function OfferForm({
   const digits = currencyDigits(currency);
   const change = (index: number, part: Partial<(typeof lines)[number]>) =>
     setLines(lines.map((line, at) => (at === index ? { ...line, ...part } : line)));
+
+  const taken = (item: Offer, index: number) =>
+    lines.some(({ product }, at) => at !== index && product === item.product);
+  const choices = (offers: Offer[], index: number) =>
+    offers.map((item) => (
+      <option key={item.product} value={item.product} disabled={!!item.blocked || taken(item, index)}>
+        {item.name} · {money(item.amount, item.currency)}
+        {item.blocked && ` · ${t[blocks[item.blocked]]}`}
+      </option>
+    ));
 
   return (
     <form
@@ -132,9 +171,10 @@ export function OfferForm({
           </select>
         </label>
       )}
+      {list.fit && <FitAdvice fit={list.fit} />}
+      {blocked.length < list.offers.length && !suitable(list).length && <p>{t.fitNone}</p>}
       {lines.map((line, index) => {
         const offer = chosen[index];
-        const taken = lines.filter((_, at) => at !== index).map(({ product }) => product);
         return (
           <div className="offer-line" key={index}>
             <label>
@@ -149,16 +189,15 @@ export function OfferForm({
                     {t.chooseItem}
                   </option>
                 )}
-                {list.offers.map((item) => (
-                  <option
-                    key={item.product}
-                    value={item.product}
-                    disabled={!!item.blocked || taken.includes(item.product)}
-                  >
-                    {item.name} · {money(item.amount, item.currency)}
-                    {item.blocked && ` · ${t[blocks[item.blocked]]}`}
-                  </option>
-                ))}
+                {grouped(list).map(({ label, offers }) =>
+                  label ? (
+                    <optgroup key={label} label={t[label]}>
+                      {choices(offers, index)}
+                    </optgroup>
+                  ) : (
+                    choices(offers, index)
+                  ),
+                )}
               </select>
             </label>
             <label>
@@ -174,6 +213,7 @@ export function OfferForm({
             </label>
             {offer && (
               <div className="offer-facts small muted">
+                <OfferFit offer={offer} fit={list.fit} />
                 {offer.stock !== null && <p>{fill(t.inStock, { count: count(offer.stock) })}</p>}
                 {offer.regular_amount !== null && offer.regular_amount > offer.amount && (
                   <p>{fill(t.regularPrice, { price: money(offer.regular_amount, offer.currency) })}</p>

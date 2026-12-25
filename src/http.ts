@@ -8,9 +8,9 @@ export class ClientError extends Error {
   code: string;
   /**
    * `subject` names a record the caller may not reach, which puts the refusal in the audit log. `owner` is the name of
-   * the colleague who has the chat, for the person who came second.
+   * the colleague who has the chat, for the person who came second. `about` is the part of a program's request to look at.
    */
-  detail: { subject?: string; retryAfter?: number; owner?: string };
+  detail: { subject?: string; retryAfter?: number; owner?: string; about?: string };
 
   constructor(status: number, code: string, detail: ClientError['detail'] = {}) {
     super(code);
@@ -28,7 +28,7 @@ export async function jsonRoute(fn: () => Promise<unknown>) {
   } catch (error) {
     if (error instanceof ClientError)
       return Response.json(
-        { error: error.code, owner: error.detail.owner },
+        { error: error.code, owner: error.detail.owner, about: error.detail.about },
         {
           status: error.status,
           headers: {

@@ -743,8 +743,12 @@
     "id": "PH-AI9",
     "title": "Package choice checks the customer's recorded needs against product attributes (format, skill, duration, add-ons, self-practice or tutor feedback, virtual or live).",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": [
+      "recommend.spec.ts",
+      "product-attributes.spec.ts",
+      "attribute-screens.spec.ts"
+    ],
+    "note": "A business defines the attributes, how each is matched and what decides. Items carry values, how long they last and approved links. The offer form shows what suits, what is missing and why. The agent does not ask or recommend by itself yet."
   },
   {
     "id": "PH-AI10",

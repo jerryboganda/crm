@@ -4,9 +4,20 @@ import { audit, inScope, membership, worksInbox } from './access.ts';
 import { site as ask, type SiteOffer, type SiteQuote } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
+import { type ContactField, fieldsOf } from './custom-fields.ts';
 import { limit } from './limits.ts';
 import { newRef } from './orders.ts';
 import { homeOf } from './places.ts';
+import {
+  attributesInUse,
+  coveredField,
+  type Details,
+  inUse,
+  noDetails,
+  type ProductAttribute,
+  siteDetails,
+} from './product-attributes.ts';
+import { type Advice, recommend } from './recommend.ts';
 import { commerceOf } from './site.ts';
 
 const highest = 1_000_000_000;
@@ -57,7 +68,7 @@ export async function requireOpportunity(tx: Transaction, id: string) {
   return rows[0];
 }
 
-export type Offer = {
+export type Offer = Details & {
   product: string;
   sku: string;
   name: string;
@@ -80,6 +91,13 @@ export type OfferList = {
   accounts: { id: string; hint: string | null }[];
   account: string | null;
   offers: Offer[];
+  /** What suits this customer, for a business that says something about its items. */
+  fit?: {
+    attributes: ProductAttribute[];
+    /** The customer fields that decide, with what this customer has in them. */
+    fields: ContactField[];
+    advice: Advice;
+  };
 };
 
 /** Keeps a copy of the website's items, so offers can be counted and filtered here. The website keeps the prices. */
@@ -90,7 +108,18 @@ export async function mirrorOffers(
   offers: SiteOffer[],
   complete: boolean,
 ) {
+  const attributes = await attributesInUse(tx, true);
+  const { rows: before } = await tx.query<Details & { sku: string }>(
+    `select sku,attributes,valid_for,link_en,link_ar from products where sku=any($1::text[]) order by sku for update`,
+    [offers.map(({ id }) => id)],
+  );
+  const held = new Map(before.map(({ sku, ...details }) => [sku, details]));
+  const read = new Map(
+    offers.map((item) => [item.id, siteDetails(attributes, held.get(item.id) ?? noDetails, item)]),
+  );
   const rows = offers.map((item) => ({
+    ...read.get(item.id)!.details,
+    site_sets: read.get(item.id)!.sets,
     sku: item.id,
     name: item.name,
     amount: item.amount,
@@ -100,13 +129,16 @@ export async function mirrorOffers(
     price_until: item.validUntil ?? null,
   }));
   await tx.query(
-    `insert into products (workspace_id,id,sku,name,amount,currency,needs_dispatch,inclusions,price_until,source_id)
-     select $1,gen_random_uuid(),r.sku,r.name,r.amount,r.currency,r.needs_dispatch,r.inclusions,r.price_until,$2
+    `insert into products (workspace_id,id,sku,name,amount,currency,needs_dispatch,inclusions,price_until,source_id,
+       attributes,valid_for,link_en,link_ar,site_sets)
+     select $1,gen_random_uuid(),r.sku,r.name,r.amount,r.currency,r.needs_dispatch,r.inclusions,r.price_until,$2,
+       r.attributes,r.valid_for,r.link_en,r.link_ar,r.site_sets
      from jsonb_to_recordset($3::jsonb) r(sku text,name text,amount int,currency text,needs_dispatch boolean,
-       inclusions text[],price_until timestamptz)
+       inclusions text[],price_until timestamptz,attributes jsonb,valid_for text,link_en text,link_ar text,site_sets text[])
      on conflict (workspace_id,sku) do update set name=excluded.name,amount=excluded.amount,currency=excluded.currency,
        needs_dispatch=excluded.needs_dispatch,inclusions=excluded.inclusions,price_until=excluded.price_until,
-       source_id=excluded.source_id,stock=null,active=true,updated_at=now()
+       attributes=excluded.attributes,valid_for=excluded.valid_for,link_en=excluded.link_en,link_ar=excluded.link_ar,
+       site_sets=excluded.site_sets,source_id=excluded.source_id,stock=null,active=true,updated_at=now()
      where $4::boolean or products.source_id is distinct from excluded.source_id`,
     [workspace, integration, JSON.stringify(rows), complete],
   );
@@ -116,6 +148,7 @@ export async function mirrorOffers(
       `update products set active=false,updated_at=now() where active and source_id=$1 and sku<>all($2::text[])`,
       [integration, rows.map(({ sku }) => sku)],
     );
+  return read;
 }
 
 export function listOffers(
@@ -145,15 +178,28 @@ async function readOffers(
       if (!actor) await tx.query("select set_config('crm.scope','all',true)");
       else if (!worksInbox((await membership(tx, workspace, actor)).role))
         throw new ClientError(403, 'denied');
-      const { rows } = await tx.query<{ contact_id: string; country: string | null }>(
-        `select c.contact_id,p.country from conversations c join contacts p
-           on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id) where c.id=$1 and ${inScope('c')}`,
+      const { rows } = await tx.query<{
+        contact_id: string;
+        country: string | null;
+        fields: ContactField[];
+        today: string;
+      }>(
+        `select c.contact_id,p.country,${fieldsOf('p')} fields,to_char(now() at time zone w.time_zone,'YYYY-MM-DD') today
+         from conversations c join workspaces w on w.id=c.workspace_id
+           join contacts p on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id) where c.id=$1 and ${inScope('c')}`,
         [about.conversation],
       );
       if (!rows[0]) throw new ClientError(404, 'missing', { subject: about.conversation });
+      const suits = {
+        attributes: await attributesInUse(tx),
+        until: await coveredField(tx),
+        fields: rows[0].fields,
+        today: rows[0].today,
+      };
       const commerce = await commerceOf(tx, workspace);
       if (commerce?.site)
         return {
+          suits,
           commerce: { id: commerce.id, site: commerce.site },
           country: rows[0].country,
           accounts: await accountsOf(tx, rows[0].contact_id),
@@ -161,15 +207,18 @@ async function readOffers(
       const { rows: products } = await tx.query<Offer>(
         `select id product,sku,name,amount,currency,null::int regular_amount,null::text region,inclusions,stock,
            needs_dispatch,case when price_until<=now() then 'priceExpired' when stock=0 then 'outOfStock' end blocked,
-           null::text reason,price_until until from products where active and source_id is null order by amount,id`,
+           null::text reason,price_until until,attributes,valid_for,link_en,link_ar from products where active and source_id is null order by amount,id`,
       );
-      return { products };
+      return { suits, products };
     },
     'offers.view',
   );
   if (known.products)
-    return { from: 'catalogue', checked_at: at, accounts: [], account: null, offers: known.products };
-  const { commerce, country, accounts } = known;
+    return {
+      ...{ from: 'catalogue', checked_at: at, accounts: [], account: null },
+      ...fitting(known.products, known.suits),
+    };
+  const { commerce, country, accounts, suits } = known;
   const chosen = about.account
     ? accounts.find(({ id }) => id === about.account)
     : accounts.length === 1
@@ -178,41 +227,60 @@ async function readOffers(
   if (about.account && !chosen) throw new ClientError(404, 'missing');
   if (actor) await limit('lookup', actor);
   const offers = await ask.offers(commerce.site, { account: chosen?.external_id, country });
-  const ids = await scoped('', workspace, async (tx) => {
-    await mirrorOffers(tx, workspace, commerce.id, offers, false);
+  const { ids, read } = await scoped('', workspace, async (tx) => {
+    const read = await mirrorOffers(tx, workspace, commerce.id, offers, false);
     const { rows } = await tx.query<{ id: string; sku: string }>(
       'select id,sku from products where source_id=$1 and sku=any($2::text[])',
       [commerce.id, offers.map(({ id }) => id)],
     );
     await keepReading(tx, workspace, about.conversation, chosen?.id ?? null, offers);
-    return new Map(rows.map(({ id, sku }) => [sku, id]));
+    return { read, ids: new Map(rows.map(({ id, sku }) => [sku, id])) };
   });
   return {
     from: 'site',
     checked_at: at,
     accounts: accounts.map(({ id, hint }) => ({ id, hint })),
     account: chosen?.id ?? null,
-    offers: offers.map((item) => ({
-      product: ids.get(item.id)!,
-      sku: item.id,
-      name: item.name,
-      amount: item.amount,
-      currency: item.currency,
-      regular_amount: item.regularAmount ?? null,
-      region: item.region ?? null,
-      inclusions: item.inclusions,
-      stock: item.stock ?? null,
-      needs_dispatch: item.needsDispatch,
-      blocked: !item.eligible
-        ? 'notEligible'
-        : item.validUntil && Date.parse(item.validUntil) <= Date.now()
-          ? 'priceExpired'
-          : item.stock === 0
-            ? 'outOfStock'
-            : null,
-      reason: item.reason ?? null,
-      until: item.validUntil ?? null,
-    })),
+    ...fitting(
+      offers.map((item) => ({
+        ...read.get(item.id)!.details,
+        product: ids.get(item.id)!,
+        sku: item.id,
+        name: item.name,
+        amount: item.amount,
+        currency: item.currency,
+        regular_amount: item.regularAmount ?? null,
+        region: item.region ?? null,
+        inclusions: item.inclusions,
+        stock: item.stock ?? null,
+        needs_dispatch: item.needsDispatch,
+        blocked: !item.eligible
+          ? 'notEligible'
+          : item.validUntil && Date.parse(item.validUntil) <= Date.now()
+            ? 'priceExpired'
+            : item.stock === 0
+              ? 'outOfStock'
+              : null,
+        reason: item.reason ?? null,
+        until: item.validUntil ?? null,
+      })),
+      suits,
+    ),
+  };
+}
+
+type Suits = { attributes: ProductAttribute[]; fields: ContactField[]; until: string | null; today: string };
+/** Adds what suits this customer. A business that says nothing about its items sees its offers as they are. */
+function fitting(offers: Offer[], { attributes, fields, until, today }: Suits) {
+  if (!attributes.length && !until) return { offers };
+  const known = Object.fromEntries(fields.map(({ id, value }) => [id, value]));
+  return {
+    offers: offers.map((offer) => inUse(attributes, offer)),
+    fit: {
+      attributes,
+      fields: fields.filter(({ id }) => id === until || attributes.some(({ field }) => field === id)),
+      advice: recommend(offers, { attributes, fields, known, until, today }),
+    },
   };
 }
 

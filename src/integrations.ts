@@ -7,7 +7,7 @@ import type { Inbox } from './chatwoot.ts';
 import { chatwootPlatform } from './config.ts';
 import { paymentLink, siteAddress } from './connector.ts';
 import { ClientError, uuid } from './http.ts';
-import { settleIssues } from './issues.ts';
+import { settleDetails, settleIssues } from './issues.ts';
 import { enqueue, PermanentFailure } from './jobs.ts';
 import { open, seal } from './vault.ts';
 
@@ -164,6 +164,7 @@ export async function disconnect(tx: Transaction, id: string) {
     await tx.query('update products set active=false,updated_at=now() where source_id=$1', [id]);
     await tx.query("delete from jobs where kind='sales.reconcile'");
     await settleIssues(tx, 'connection', id, 'Disconnected');
+    await settleDetails(tx, [], 'Disconnected');
   } else {
     await tx.query("delete from jobs where kind in ('chatwoot.provision','inbox.catch-up')");
     // Letting go of the numbers and pages lets their rightful owner connect them elsewhere.
@@ -282,6 +283,7 @@ export function integrations(actor: string, workspace: string, action?: z.infer<
             current.id,
           ]);
         await settleIssues(tx, 'connection', current.id, 'Address changed');
+        await settleDetails(tx, [], 'Address changed');
         await audit(tx, workspace, actor, 'integration.site_saved', current.id, {
           after: { website: endpoint, paymentPage: link !== null },
         });

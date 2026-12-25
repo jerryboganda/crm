@@ -110,6 +110,7 @@ const names = [
   ['stage.', 'stages', 'settings'],
   ['saved_reply.', 'savedReply', 'settings'],
   ['saved_view.', 'savedView', 'settings'],
+  ['attribute.', 'attribute', 'settings'],
   ['field.', 'field', 'settings'],
   ['channel.access-removed', 'channelEnded', 'settings'],
   ['label.', 'label', 'settings'],

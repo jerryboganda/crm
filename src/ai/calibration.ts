@@ -5,6 +5,7 @@ import { ClientError, uuid } from '../http.ts';
 import { enqueue, type Job } from '../jobs.ts';
 import { limit } from '../limits.ts';
 import type { OfferList } from '../offers.ts';
+import { noDetails } from '../product-attributes.ts';
 import { brief, complete, draftPrompt } from './drafts.ts';
 import { type Example, examples, exampleSet, type FactSet, factsOf } from './examples.ts';
 import { ask, settingsOf } from './gateway.ts';
@@ -40,6 +41,7 @@ const offersOf = (set: FactSet): OfferList => ({
   offers: factsOf(set)
     .filter(({ kind, over }) => kind === 'offer' && over !== 'replaced')
     .map((fact) => ({
+      ...noDetails,
       product: fact.id,
       sku: fact.id,
       name: fact.title,

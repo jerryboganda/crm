@@ -42,6 +42,16 @@ import { receiveMerchant, signMerchant } from './merchant.ts';
 import { resumeOutreach, stopOutreach } from './outreach-stop.ts';
 import { allowOpen, prepareOffer, quoteAction, requireOpportunity } from './offers.ts';
 import type { PauseTarget, Trouble } from './operators.ts';
+import {
+  attributesInUse,
+  type Details,
+  detailsAction,
+  detailsFromForm,
+  detailsInput,
+  inUse,
+  noDetails,
+  saveDetails,
+} from './product-attributes.ts';
 import { usualPermissions } from './permissions.ts';
 import { memberPasswordLink, resetMember } from './recovery.ts';
 import { readRemoval, removalNotices } from './meta-access.ts';
@@ -108,7 +118,9 @@ export const actions = z.discriminatedUnion('action', [
     needsDispatch: z.boolean().optional(),
     priceUntil: z.iso.datetime({ offset: true }).nullable().optional(),
     inclusions: name.array().max(20).optional(),
+    ...detailsInput,
   }),
+  detailsAction,
   z.object({ action: z.literal('fulfil-limit'), minutes: z.number().int().min(5).max(43_200) }),
   z.object({
     action: z.literal('stage'),
@@ -154,7 +166,7 @@ export const actions = z.discriminatedUnion('action', [
   z.object({ action: z.literal('read-removal'), channel: uuid }),
 ]);
 type Action = z.infer<typeof actions>;
-type Product = {
+type Product = Details & {
   id: string;
   name: string;
   amount: number;
@@ -166,6 +178,8 @@ type Product = {
   inclusions: string[];
   /** The business's own website sets this item's name, price and stock. */
   managed: boolean;
+  /** Which details the website sets as well: ids of attributes, `valid_for`, `link_en` or `link_ar`. */
+  locked: string[];
 };
 type Order = {
   ref: string;
@@ -309,12 +323,14 @@ async function snapshotOf(
           ).rows[0]
         : null;
     const attendance = await attendanceFor(directory, checked, actor);
+    const attributes = await attributesInUse(directory);
     const products = (
       await directory.query<Product>(
-        `select id,name,sku,amount,currency,stock,needs_dispatch,price_until,inclusions,source_id is not null managed
+        `select id,name,sku,amount,currency,stock,needs_dispatch,price_until,inclusions,source_id is not null managed,
+           attributes,valid_for,link_en,link_ar,case when source_id is null then '{}' else site_sets end locked
          from products where active order by amount,id`,
       )
-    ).rows;
+    ).rows.map((item) => inUse(attributes, item));
     const orderJoin = `from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
       join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
       join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)`;
@@ -430,6 +446,7 @@ async function snapshotOf(
       channels,
       reminderAlerts,
       products,
+      attributes,
       orders,
       staff,
       escalationAlerts,
@@ -676,14 +693,24 @@ export async function actWorkspace(
         case 'product':
           if (member.role !== 'owner') throw new ClientError(403, 'denied');
           {
+            await tx.query('select pg_advisory_xact_lock(hashtextextended($1,0))', [
+              `product ${workspace} ${action.sku}`,
+            ]);
+            const { rows: held } = await tx.query<Details>(
+              'select attributes,valid_for,link_en,link_ar from products where sku=$1 for update',
+              [action.sku],
+            );
+            const details = await detailsFromForm(tx, held[0] ?? noDetails, action);
             // A live item from the business's website changes there. One left over from a removed connection is free.
             const saved = await tx.query<{ id: string }>(
-              `insert into products (workspace_id,id,sku,name,amount,currency,needs_dispatch,price_until,inclusions)
-               values ($1,$2,$3,$4,$5,$6,coalesce($7::boolean,false),$8,coalesce($9::text[],'{}'))
+              `insert into products (workspace_id,id,sku,name,amount,currency,needs_dispatch,price_until,inclusions,
+                 attributes,valid_for,link_en,link_ar)
+               values ($1,$2,$3,$4,$5,$6,coalesce($7::boolean,false),$8,coalesce($9::text[],'{}'),$11::jsonb,$12,$13,$14)
                on conflict (workspace_id,sku) do update set name=excluded.name,amount=excluded.amount,active=true,
                  currency=excluded.currency,updated_at=now(),source_id=null,
                  needs_dispatch=coalesce($7::boolean,products.needs_dispatch),
-                 inclusions=coalesce($9::text[],products.inclusions),
+                 inclusions=coalesce($9::text[],products.inclusions),attributes=excluded.attributes,
+                 valid_for=excluded.valid_for,link_en=excluded.link_en,link_ar=excluded.link_ar,
                  price_until=case when $10::boolean then excluded.price_until else products.price_until end
                where products.source_id is null or not products.active returning id`,
               [
@@ -697,6 +724,10 @@ export async function actWorkspace(
                 action.priceUntil ?? null,
                 action.inclusions ?? null,
                 action.priceUntil !== undefined,
+                JSON.stringify(details.attributes),
+                details.valid_for,
+                details.link_en,
+                details.link_ar,
               ],
             );
             const [item] = saved.rows;
@@ -704,6 +735,10 @@ export async function actWorkspace(
             await audit(tx, workspace, actor, 'product', item.id);
             return { id: item.id };
           }
+        case 'product-details':
+          if (member.role !== 'owner') throw new ClientError(403, 'denied');
+          await saveDetails(tx, workspace, actor, action);
+          return { id: action.product };
         case 'fulfil-limit':
           if (member.role !== 'owner') throw new ClientError(403, 'denied');
           await tx.query('update workspaces set fulfil_minutes=$2 where id=$1', [workspace, action.minutes]);

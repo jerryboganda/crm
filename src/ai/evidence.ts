@@ -1,6 +1,14 @@
 import { scoped, type Transaction } from '../db.ts';
 import type { SiteOffer } from '../connector.ts';
 import { offersNow } from '../offers.ts';
+import {
+  attributesInUse,
+  type Details,
+  noDetails,
+  type ProductAttribute,
+  siteDetails,
+} from '../product-attributes.ts';
+import { factsOf, lastsText } from '../recommend.ts';
 import { commerceOf } from '../site.ts';
 import { answersAt } from './answers.ts';
 
@@ -24,7 +32,7 @@ export type Evidence = {
 /** A website's answer counts for a reply sent this close to it. */
 const nearMinutes = 15;
 
-type Priced = {
+type Priced = Details & {
   product: string;
   name: string;
   amount: number;
@@ -37,6 +45,20 @@ type Priced = {
 };
 
 const terms = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join('. ');
+
+const saidOf = (attributes: ProductAttribute[], item: Details) => [
+  ...factsOf(attributes, item.attributes, 'en').map(({ name, text }) => `${name}: ${text}`),
+  item.valid_for && `Lasts: ${lastsText(item.valid_for, 'en')}`,
+  ...[...new Set([item.link_en, item.link_ar])].map((link) => link && `Approved link: ${link}`),
+];
+/** Leaves out an older price that is the same as one already listed, since only a detail beside it changed. */
+function withoutRepeats() {
+  const seen = new Set<string>();
+  return ({ title, amounts, currency, over }: Omit<Evidence, 'id'>) => {
+    const key = `${title}|${amounts[0]}|${currency}`;
+    return over === 'replaced' && seen.has(key) ? false : !!seen.add(key);
+  };
+}
 
 /** Every price and approved answer in force at `at`, and recent prices that no longer were. */
 export async function evidenceAt(workspace: string, conversation: string, at: string) {
@@ -71,6 +93,7 @@ export async function evidenceAt(workspace: string, conversation: string, at: st
 async function catalogue(tx: Transaction, at: string) {
   const { rows } = await tx.query<Priced>(
     `select v.product_id product,v.name,v.amount,v.currency,v.price_until,v.inclusions,v.seen_at,v.active,
+       v.attributes,v.valid_for,v.link_en,v.link_ar,
        v.seen_at=max(v.seen_at) over (partition by v.product_id) "current"
      from product_versions v join products p on (p.workspace_id,p.id)=(v.workspace_id,v.product_id)
      where p.source_id is null and v.seen_at<=$1 and (v.seen_at>$1::timestamptz-interval '180 days' or not exists (
@@ -78,7 +101,8 @@ async function catalogue(tx: Transaction, at: string) {
      order by "current" desc,v.seen_at desc limit 600`,
     [at],
   );
-  return rows.flatMap((row): Omit<Evidence, 'id'>[] => {
+  const attributes = await attributesInUse(tx);
+  const facts = rows.flatMap((row): Omit<Evidence, 'id'>[] => {
     const ended = !!row.price_until && Date.parse(row.price_until) <= Date.parse(at);
     if (row.current && !row.active) return [];
     return [
@@ -91,10 +115,14 @@ async function catalogue(tx: Transaction, at: string) {
         usual: null,
         until: row.price_until && new Date(row.price_until).toISOString(),
         over: !row.current ? 'replaced' : ended ? 'ended' : null,
-        body: terms([row.inclusions.length > 0 && `Includes: ${row.inclusions.join(', ')}`]),
+        body: terms([
+          row.inclusions.length > 0 && `Includes: ${row.inclusions.join(', ')}`,
+          ...saidOf(attributes, row),
+        ]),
       },
     ];
   });
+  return facts.filter(withoutRepeats());
 }
 
 async function readings(tx: Transaction, conversation: string, at: string) {
@@ -106,6 +134,15 @@ async function readings(tx: Transaction, conversation: string, at: string) {
     [conversation, at],
   );
   if (!rows[0]?.near) return null;
+  const attributes = await attributesInUse(tx);
+  // What staff filled in where the website says nothing, as it stood then.
+  const { rows: here } = await tx.query<Details & { sku: string }>(
+    `select distinct on (p.sku) p.sku,v.attributes,v.valid_for,v.link_en,v.link_ar
+     from products p join product_versions v on (v.workspace_id,v.product_id)=(p.workspace_id,p.id)
+     where p.source_id is not null and v.seen_at<=$1 order by p.sku,v.seen_at desc`,
+    [at],
+  );
+  const held = new Map(here.map(({ sku, ...details }) => [sku, details]));
   const said = (row: (typeof rows)[number], current: boolean) =>
     row.offers.map((item): Omit<Evidence, 'id'> => ({
       kind: 'offer',
@@ -125,17 +162,12 @@ async function readings(tx: Transaction, conversation: string, at: string) {
       body: terms([
         item.inclusions.length > 0 && `Includes: ${item.inclusions.join(', ')}`,
         item.region && `For customers in: ${item.region}`,
+        ...saidOf(attributes, siteDetails(attributes, held.get(item.id) ?? noDetails, item).details),
         !item.eligible && `This customer cannot buy it: ${item.reason ?? 'the website refuses it'}`,
       ]),
     }));
   // One customer can have two accounts with a price each, so every answer from around that moment counts.
-  const seen = new Set<string>();
-  const fresh = (row: (typeof rows)[number]) =>
-    said(row, row.near).filter(({ title, amounts, currency, over }) => {
-      const key = `${title}|${amounts[0]}|${currency}`;
-      return over === 'replaced' && seen.has(key) ? false : !!seen.add(key);
-    });
-  return rows.flatMap(fresh);
+  return rows.flatMap((row) => said(row, row.near)).filter(withoutRepeats());
 }
 
 async function quotesAt(tx: Transaction, conversation: string, at: string) {

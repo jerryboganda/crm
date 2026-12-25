@@ -47,7 +47,7 @@ Card numbers never reach this product. Clients' keys are encrypted with a key th
 | Meta | The access key of a connected account, to ask whose it is and whether it still works | Once a day for accounts connected with Facebook sign-in, and when Meta reports a removal |
 | Meta, Telegram or the client's mail server | Messages and files of that channel. By email also the name of the colleague who answers, and a copy to the addresses that colleague chose | Only for channels the client connects |
 | Facebook sign-in | Meta's script sees the visit of the owner who opens the WhatsApp sign-in page | Only on that page, which shows no customer data |
-| The client's AI provider | Recent messages with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded | Only after the client connects one |
+| The client's AI provider | Recent messages with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded. Calendar dates stay readable | Only after the client connects one |
 | Stripe | The client's billing name and email | Only when the client chooses a paid plan |
 | The client's own website | The offer and an opaque reference | Only when connected |
 

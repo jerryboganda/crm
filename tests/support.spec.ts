@@ -224,6 +224,7 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     'attendance-policy': { policy: { shifts: true, idleMinutes: 5, silenceMinutes: 3, longestHours: 14 } },
     languages: { member: owner.id, languages: ['en'] },
     'read-notices': {},
+    'product-details': { product: uuid, validFor: 'P3M' },
     routing: { autoAssign: false, awayReply: { on: false, en: '', ar: '' } },
     'plan-message': { conversation, due: 'tomorrow', text: 'Hello', request: uuid },
     'cancel-message': { id: uuid },

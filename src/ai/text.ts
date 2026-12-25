@@ -117,13 +117,34 @@ const address = /[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>().,،]+/gu;
 const link = /\b(?:https?:\/\/|www\.)[^\s<>]+/giu;
 /** Phone, card and account numbers. A price with thousands separators is shorter or has a currency beside it. */
 const long = /(?<![\p{L}\p{N}])\+?\d(?:[ ().-]?\d){6,}(?![\p{L}\p{N}])/gu;
+/** Day first, month first or year first, with one separator all through. What looks like part of a longer number is not a date. */
+const date =
+  /(?<![\p{L}\p{N}]|\d[().\/-]|\d{2,4} \d{2,4} |(?<![\d:])(?:\+\d{0,3}|\(?0\d{0,4}\)?)[ -]?)(?:(\d{4})( ?([-./]) ?)(\d{1,2})\2(\d{1,2})|(\d{1,2})( ?([-./]) ?)(\d{1,2})\7(\d{4}|\d{2}))(?!\p{N}|(?!T\d\d:)\p{L}|[().\/-]\d)/gu;
+const isDay = (year: number, month: number, day: number) =>
+  month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
+/** Stands in for a date while longer numbers are taken out. No keyboard types it. */
+const kept = '\uE000';
+
+/** Takes out phone, card and account numbers, and leaves days on a calendar for whoever has to plan with them. */
+function hideNumbers(text: string) {
+  const dates: string[] = [];
+  const marked = text.replaceAll(kept, '').replace(date, (found, ...part) => {
+    const [year, , , month, day, first, , , second, end] = part.map(Number);
+    const full = year || (end < 100 ? 2000 + end : end);
+    const real = year ? isDay(year, month, day) : isDay(full, second, first) || isDay(full, first, second);
+    if (!real || full < 1900 || full > 2099) return found;
+    dates.push(found);
+    return kept;
+  });
+  return marked.replace(long, '[number]').replaceAll(kept, () => dates.shift()!);
+}
 
 /**
  * Takes out what could identify a person before the text goes to an outside service. Names are swapped only where
  * this business already knows them.
  */
 export function redact(text: string, names: { customer: string; staff: string[] }) {
-  let safe = plainDigits(text).replace(address, '[email]').replace(link, '[link]').replace(long, '[number]');
+  let safe = hideNumbers(plainDigits(text).replace(address, '[email]').replace(link, '[link]'));
   const swap = (name: string, mark: string) => {
     const parts = [name, ...name.split(/\s+/)].filter((part) => part.length > 2 && /\p{L}/u.test(part));
     for (const part of [...new Set(parts)])

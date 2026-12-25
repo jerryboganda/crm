@@ -8,11 +8,13 @@ export function Several({
   label,
   options,
   chosen,
+  disabled,
   onChange,
 }: {
   label: string;
   options: { value: string; name: string }[];
   chosen: string[];
+  disabled?: boolean;
   onChange: (chosen: string[]) => void;
 }) {
   const t = useText();
@@ -34,7 +36,7 @@ export function Several({
           <span className="small muted">&nbsp;· {fill(t.chosenCount, { count: count(chosen.length) })}</span>
         )}
       </summary>
-      <fieldset>
+      <fieldset disabled={disabled}>
         <legend className="sr-only">{label}</legend>
         <div className="row">
           {all.map(({ value, name }) => (

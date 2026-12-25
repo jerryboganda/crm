@@ -25,15 +25,15 @@ flowchart LR
 
 The browser sends a requested workspace ID. The server checks and locks active membership using the authenticated user before reading protected data. PostgreSQL row-level security and composite foreign keys constrain tenant tables. The embedded fixture uses one migration and authentication connection and `SET LOCAL ROLE crm_runtime` for product transactions. The [standard PostgreSQL mode](POSTGRES.md) uses two separately authenticated non-owner pools and verifies their privileges at startup. A separate process applies schema migrations with an administrative connection. Both modes set and clear tenant context at transaction boundaries.
 
-| Role | Current scope |
-| --- | --- |
-| Owner | Workspace membership, assignment, catalogue, messages, opportunities, follow-ups and sandbox checkout |
-| Admin | Stored as `role='owner'` with `deputy`. Does what the owner does, except closing the business and handing it over |
-| Manager | Workspace conversations, assignment, offers, tasks and sandbox checkout. A manager can be limited to their own teams |
-| Agent | Assigned conversations, attached opportunities, messages and tasks |
-| Finance | Read-only sales and catalogue. Conversation text, customer details and mutations are restricted. Confirms payments and downloads the sales file, unless the owner takes that away |
-| Support | An operator during approved access. Reads conversations and customers, and cannot change, download or export |
-| Platform operator | Health, stopped jobs and totals for each business. No messages or customer details |
+| Role              | Current scope                                                                                                                                                                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Owner             | Workspace membership, assignment, catalogue, messages, opportunities, follow-ups and sandbox checkout                                                                             |
+| Admin             | Stored as `role='owner'` with `deputy`. Does what the owner does, except closing the business and handing it over                                                                 |
+| Manager           | Workspace conversations, assignment, offers, tasks and sandbox checkout. A manager can be limited to their own teams                                                              |
+| Agent             | Assigned conversations, attached opportunities, messages and tasks                                                                                                                |
+| Finance           | Read-only sales and catalogue. Conversation text, customer details and mutations are restricted. Confirms payments and downloads the sales file, unless the owner takes that away |
+| Support           | An operator during approved access. Reads conversations and customers, and cannot change, download or export                                                                      |
+| Platform operator | Health, stopped jobs and totals for each business. No messages or customer details                                                                                                |
 
 ### Permissions and scope
 
@@ -78,14 +78,14 @@ sequenceDiagram
   end
 ```
 
-| Data | Who decides it | When two sources differ |
-| --- | --- | --- |
-| Message text and delivery | Message server | The app follows it. States only move forward |
-| Customers, deals, tasks, consent, reviews | This app | The last checked change wins. A stale form is refused and shows the newer record |
-| Price, eligibility, stock from a website | Client's website | Read again for each offer. No answer means no offer |
-| Payment, access, refund | Client's website or payment provider | A signed event counts. A mismatch waits in **Payments to review** |
-| Payment made offline | Two people in the business | Counts after the second confirms |
-| What a client pays for this service | Stripe | Read again from Stripe after each event |
+| Data                                      | Who decides it                       | When two sources differ                                                          |
+| ----------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------- |
+| Message text and delivery                 | Message server                       | The app follows it. States only move forward                                     |
+| Customers, deals, tasks, consent, reviews | This app                             | The last checked change wins. A stale form is refused and shows the newer record |
+| Price, eligibility, stock from a website  | Client's website                     | Read again for each offer. No answer means no offer                              |
+| Payment, access, refund                   | Client's website or payment provider | A signed event counts. A mismatch waits in **Payments to review**                |
+| Payment made offline                      | Two people in the business           | Counts after the second confirms                                                 |
+| What a client pays for this service       | Stripe                               | Read again from Stripe after each event                                          |
 
 Calls to a client's website run outside database transactions. An offer reads the price at that moment and stores its lines. When the website does not answer, no offer is made. A phone number alone never links an account: the customer signs in on the website and agrees, or a confirmed email matches exactly one account.
 
@@ -178,6 +178,27 @@ A business defines its own customer fields in `custom_fields`: text, number, dat
 - A file may add a label only if the person who imports it may add labels. The preview names it first.
 - Nothing about money, stages or reports reads a label.
 - The colour goes through `accentTokens` in `src/accent.ts`, which finds a readable shade for each theme. The name is always beside it.
+
+### What items are like, and which suit a customer
+
+A business describes its items with its own attributes in `product_attributes`. They are made, renamed, ordered and archived by the same code as customer fields (`define` in `src/custom-fields.ts`), so keys and choice values never change here either. The values are on the item in `products.attributes`, by the id of the attribute, beside how long the item lasts (`valid_for`) and its approved links. A choice is a list, because one item can suit several.
+
+The product form, the catalogue file, the website and the client API all write through `src/product-attributes.ts`. `site_sets` names what the website filled in, and nobody can change that here. A detail of the website that does not fit keeps the earlier value and opens a report, so it never takes a price away. Each change makes a new product version, which AI evidence cites.
+
+An attribute can be matched with a customer field, and the business says what follows:
+
+| Matched with a field | It matters | What it does                                                                                         |
+| -------------------- | ---------- | ---------------------------------------------------------------------------------------------------- |
+| Yes                  | Yes        | An item that does not match is ruled out. If the customer's value is missing, it is worth asking for |
+| Yes                  | No         | A match only puts the item higher                                                                    |
+| No                   | Yes        | It is pointed out when the items that are left differ in it                                          |
+| No                   | No         | It describes the item                                                                                |
+
+One customer date can be the day a purchase has to last until (`custom_fields.must_cover`). An item that would end before it if bought today is ruled out. A date that has passed is asked for again.
+
+`recommend` in `src/recommend.ts` is a pure function that does the comparing. It answers which items suit, which are not certain, which are ruled out, what to ask the customer and the reason for each. It never guesses: a missing value makes an item uncertain, not suitable. The offer form shows its answer, and staff may still choose any item that is on sale.
+
+Before text goes to an AI provider, `src/ai/text.ts` hides phone and card numbers but leaves real calendar dates, so a customer's date can still be matched.
 
 ### What WhatsApp messages cost
 

@@ -84,7 +84,7 @@ erDiagram
 | --- | --- | --- |
 | `contacts` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `created_at` timestamptz, `country` text?, `language` text?, `interests` text[], `updated_at` timestamptz, `erased_at` timestamptz?, `time_zone` text? |
 | `contact_identities` | One business. In its copy | `workspace_id` uuid, `id` uuid, `contact_id` uuid, `kind` text, `value` text, `verified_at` timestamptz?, `created_at` timestamptz |
-| `custom_fields` | One business. In its copy | `workspace_id` uuid, `id` uuid, `key` text, `label_en` text, `label_ar` text, `type` text, `options` jsonb, `required` boolean, `position` integer, `created_at` timestamptz, `updated_at` timestamptz, `archived_at` timestamptz? |
+| `custom_fields` | One business. In its copy | `workspace_id` uuid, `id` uuid, `key` text, `label_en` text, `label_ar` text, `type` text, `options` jsonb, `required` boolean, `position` integer, `created_at` timestamptz, `updated_at` timestamptz, `archived_at` timestamptz?, `must_cover` boolean |
 | `contact_field_values` | One business. In its copy | `workspace_id` uuid, `contact_id` uuid, `field_id` uuid, `text_value` text?, `number_value` numeric(15,4)?, `date_value` date?, `updated_at` timestamptz |
 | `labels` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `colour` text, `created_at` timestamptz, `updated_at` timestamptz, `archived_at` timestamptz? |
 | `contact_labels` | One business. In its copy | `workspace_id` uuid, `contact_id` uuid, `label_id` uuid, `applied_at` timestamptz, `removed_at` timestamptz? |
@@ -142,6 +142,7 @@ erDiagram
   conversations ||--o{ offer_readings : has
   conversations ||--o{ opportunities : has
   conversations ||--o{ tasks : has
+  custom_fields ||--o{ product_attributes : has
   integrations ||--o{ products : has
   integrations ||--o{ quotes : has
   merchant_events ||--o{ sales_issues : has
@@ -171,8 +172,9 @@ erDiagram
 | --- | --- | --- |
 | `sales_stages` | One business. In its copy | `workspace_id` uuid, `id` uuid, `kind` text, `name_en` text, `name_ar` text, `position` integer, `next_action_en` text?, `next_action_ar` text?, `hidden_at` timestamptz? |
 | `opportunities` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `name` text, `stage` text, `lost_reason` text?, `sales_owner` text?, `created_at` timestamptz, `stage_id` uuid, `qualified_at` timestamptz?, `intent` text?, `excluded_as` text?, `excluded_reason` text?, `excluded_by` text?, `excluded_at` timestamptz?, `source_touch_id` uuid?, `stage_changed_at` timestamptz |
-| `products` | One business. In its copy | `workspace_id` uuid, `id` uuid, `sku` text, `name` text, `amount` integer, `currency` character(3), `active` boolean, `updated_at` timestamptz, `stock` integer?, `needs_dispatch` boolean, `price_until` timestamptz?, `inclusions` text[], `source_id` uuid? |
-| `product_versions` | One business. In its copy | `workspace_id` uuid, `product_id` uuid, `seen_at` timestamptz, `name` text, `amount` integer, `currency` character(3), `active` boolean, `price_until` timestamptz?, `inclusions` text[] |
+| `product_attributes` | One business. In its copy | `workspace_id` uuid, `id` uuid, `key` text, `label_en` text, `label_ar` text, `type` text, `options` jsonb, `matters` boolean, `field_id` uuid?, `rule` text, `position` integer, `created_at` timestamptz, `updated_at` timestamptz, `archived_at` timestamptz? |
+| `products` | One business. In its copy | `workspace_id` uuid, `id` uuid, `sku` text, `name` text, `amount` integer, `currency` character(3), `active` boolean, `updated_at` timestamptz, `stock` integer?, `needs_dispatch` boolean, `price_until` timestamptz?, `inclusions` text[], `source_id` uuid?, `attributes` jsonb, `valid_for` text?, `link_en` text?, `link_ar` text?, `site_sets` text[] |
+| `product_versions` | One business. In its copy | `workspace_id` uuid, `product_id` uuid, `seen_at` timestamptz, `name` text, `amount` integer, `currency` character(3), `active` boolean, `price_until` timestamptz?, `inclusions` text[], `attributes` jsonb, `valid_for` text?, `link_en` text?, `link_ar` text? |
 | `quotes` | One business. In its copy | `workspace_id` uuid, `id` uuid, `opportunity_id` uuid, `name` text, `amount` integer, `currency` character(3), `created_at` timestamptz, `expires_at` timestamptz, `kind` text, `delivery_amount` integer, `deliver_to` text?, `regular_amount` integer?, `region` text?, `inclusions` text[], `checked_at` timestamptz, `source_id` uuid?, `checkout_url` text? |
 | `quote_lines` | One business. In its copy | `workspace_id` uuid, `quote_id` uuid, `position` smallint, `product_id` uuid?, `sku` text?, `name` text, `unit_amount` integer?, `quantity` integer, `needs_dispatch` boolean |
 | `offer_readings` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `account_id` uuid?, `offers` jsonb, `read_at` timestamptz, `same_until` timestamptz |

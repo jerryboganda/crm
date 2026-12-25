@@ -67,6 +67,8 @@ Under **Labels**, tap a label to put it on the customer, and tap it again to tak
 2. Choose the item. You cannot type a price. It comes from the catalogue or from your website.
 3. Press **Check offer**, then **Use offer in reply**, and send.
 
+If your business says what its items are like, the list starts with **Suits this customer**. Items under **Not certain yet** need an answer first, and the form names what to ask. Write the answer under **Customer details** and the list changes at once. Under each item you see why it suits or not. When nothing suits, the form says so and leaves the choice to you. Press **Copy** beside an approved link to send the customer that page.
+
 Prices end at the time shown. After that, the app checks the offer again before it can go out.
 
 ## Remember to follow up

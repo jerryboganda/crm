@@ -53,6 +53,17 @@ left out, so expect any key to be missing.
 `profession` is deprecated. It repeats `fields.profession` for programs written before businesses had fields of their
 own, and is `null` where there is no such field. Read `fields` instead.
 
+An item in the catalogue says what it is like under `attributes`, by the key the owner sees in **Settings, Product
+attributes**. A choice is always a list, because one item can suit several. `validFor` says how long the item lasts once
+bought, as `P90D`, `P12W`, `P3M`, `P1Y` or `unlimited`, and `links` holds its approved page in each language. These
+two are `null` while nobody has filled them in, and an attribute without a value is left out.
+
+```
+"attributes": { "made_for": ["Road bike"], "shortest_rider_in_cm": 165 },
+"validFor": "P3M",
+"links": { "en": "https://shop.example/road", "ar": null }
+```
+
 ## Writing the catalogue
 
 ```
@@ -64,9 +75,12 @@ The body says what the item should be, so sending it twice changes nothing the s
 keep the present count, or send `null` to stop counting. An item that comes from the connected website is changed
 there, and answers 409 here.
 
+`attributes`, `validFor` and `links` are optional here too. Each value you leave out stays as it is, and `null` empties
+it. One value that does not fit refuses the whole call, and `about` in the answer names its key.
+
 ## Errors
 
-The body is `{ "error": "<code>" }`.
+The body is `{ "error": "<code>" }`. Where one value is to blame, `about` names it.
 
 | Status | Code | Meaning |
 |---|---|---|
@@ -76,6 +90,8 @@ The body is `{ "error": "<code>" }`.
 | 404 | `missing` | No such record in this business |
 | 409 | `managedOnSite` | The connected website owns this item |
 | 422 | `currencyOther` | The price is not in the currency of the business |
+| 422 | `attributeUnknown` | The business has no attribute with the key in `about` |
+| 422 | `attributeValue` | The value for the key in `about` does not fit that attribute |
 | 429 | `tooMany` | More than 600 requests in a minute for the business. Wait, then try again |
 
 ## Updates to your address

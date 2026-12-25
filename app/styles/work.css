@@ -1402,6 +1402,18 @@ details > .guide-head {
   display: grid;
   gap: var(--s2);
 }
+/* Facts stand one after another and wrap between them, never inside a short one. */
+.item-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s3);
+}
+.item-facts:empty {
+  display: none;
+}
+.offer-facts > span {
+  display: block;
+}
 .offer-line {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 5.5rem;

@@ -64,7 +64,8 @@ calls older than five minutes. Answer in JSON within ten seconds. Redirects are 
 
 - **Offers** have `id`, `name`, `amount`, `currency`, and optionally `regularAmount`, `region`, `inclusions`, `kind`,
   `stock`, `needsDispatch`, `eligible`, `reason` and `validUntil`. Decide eligibility on the website, for the given
-  account. Without an account, list what anyone may buy.
+  account. Without an account, list what anyone may buy. `attributes`, `validFor` and `links` say what the item is
+  like, as [described below](#what-an-item-is-like).
 - **Quotes** answer with `amount`, `currency`, `items[{id, name, unitAmount, quantity}]`, `expiresAt` and
   `checkoutUrl`, and optionally `deliveryAmount`, `regularAmount`, `region`, `inclusions` and `kind`. Refuse with `409`
   and `{"error"}` set to `ineligible`, `stale`, `out_of_stock` or `unknown_item`.
@@ -75,6 +76,35 @@ calls older than five minutes. Answer in JSON within ten seconds. Redirects are 
   never arrived is found. Sending an event twice changes nothing.
 
 If the website does not answer, no price is shown and no offer can be made. An old price is never used instead.
+
+### What an item is like
+
+An offer may carry three more fields. All are optional, and a website that sends none of them works as before.
+
+```json
+{
+  "id": "RENT-1",
+  "name": "Road bike rental",
+  "amount": 4000,
+  "currency": "GBP",
+  "attributes": { "made_for": ["Road bike", "Touring bike"], "shortest_rider_in_cm": 165 },
+  "validFor": "P3M",
+  "links": { "en": "https://shop.example/road", "ar": "https://shop.example/ar/road" }
+}
+```
+
+- **`attributes`** holds values by the key of each attribute. The business makes the attributes and sees each key in
+  Settings, Product attributes. A text is a string, a number is a number and a date is `YYYY-MM-DD`. A choice is one
+  value or a list of values, because one item can suit several. Name a choice by the value it was first given, or by its
+  present name in either language. A key the business does not have is ignored.
+- **`validFor`** says how long the item lasts once it is bought: a whole number of days, weeks, months or years, as in
+  `P90D`, `P12W`, `P3M` and `P1Y`, or `unlimited`. `validUntil` is another thing, the time the price ends.
+- **`links`** holds the page your team may send to a customer, for English and for Arabic. Each starts with `https://`.
+
+A variant with an `id` of its own is an offer of its own, with its own details. What you send cannot be changed in the
+app. What you leave out stays as it is there, and the owner can fill it in. Send `null` for one value to empty it. A
+value that does not fit leaves the earlier one in place and never hides the item or its price. The next daily
+comparison reports it under Sales, Payments to review, with the item and the key.
 
 ## Checking a connection
 

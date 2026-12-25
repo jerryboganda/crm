@@ -77,6 +77,10 @@ const offer = z.object({
   /** Written for staff by the website, in its own words. */
   reason: label.max(200).optional(),
   validUntil: instant.optional(),
+  /** Read later and part by part, because a detail that is wrong must not take the price away. */
+  attributes: z.unknown().optional(),
+  validFor: z.unknown().optional(),
+  links: z.unknown().optional(),
 });
 export type SiteOffer = z.infer<typeof offer>;
 

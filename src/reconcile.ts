@@ -1,7 +1,7 @@
 import { merchantEvent, type Site, site as ask, SiteUnavailable } from './connector.ts';
-import { scoped } from './db.ts';
+import { scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
-import { openIssue, requireReviewer, settleIssues } from './issues.ts';
+import { openIssue, requireReviewer, settleDetails, settleIssues } from './issues.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { takeEvent } from './merchant.ts';
 import { mirrorOffers } from './offers.ts';
@@ -73,6 +73,19 @@ export async function readChanges(workspace: string, id: string, site: Site) {
   }
 }
 
+/** This many are enough to see what the website gets wrong. */
+const reports = 20;
+/** Reports details of items that do not fit what the business defined, and closes the reports that were put right. */
+async function reportDetails(tx: Transaction, workspace: string, read: Map<string, { wrong: string[] }>) {
+  const subjects = [...read]
+    .filter(([, { wrong }]) => wrong.length)
+    .slice(0, reports)
+    .map(([sku, { wrong }]) => `${sku}: ${wrong.join(', ')}`.slice(0, 200));
+  await settleDetails(tx, subjects, 'Working again');
+  for (const subject of subjects)
+    await openIssue(tx, workspace, { kind: 'connection', subject, code: 'offerDetails' });
+}
+
 /**
  * Reads what changed at the website since the last complete read, through the same door as its live events. An event
  * that already arrived is dropped there, so running this again or late changes nothing.
@@ -85,7 +98,10 @@ export async function reconcile({ workspace_id: workspace, attempts }: Job) {
   try {
     if (site) {
       const offers = await ask.offers(site, {});
-      await scoped('', workspace, (tx) => mirrorOffers(tx, workspace, id, offers, true));
+      await scoped('', workspace, async (tx) => {
+        const read = await mirrorOffers(tx, workspace, id, offers, true);
+        await reportDetails(tx, workspace, read);
+      });
       await readChanges(workspace, id, site);
     }
   } catch (error) {
