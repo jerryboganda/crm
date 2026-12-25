@@ -655,7 +655,13 @@ test('PH-B05a · an absence note is no answer, so a follow-up still leaves, and 
 
   const daemon = { id: 77006, name: 'Mail server', email: 'mailer-daemon@example.test' };
   await at.writes({ subject: 'Welcome to your mailbox', text: 'It is ready.' }, 'hello', daemon);
-  const day = (from: number) => new Date(Date.now() + from * 86_400_000).toISOString().slice(0, 10);
+  // A report counts the days of the business, which begin before those of UTC.
+  const [{ zone }] = await live.query<{ zone: string }>(
+    at.workspace,
+    'select time_zone zone from workspaces',
+  );
+  const day = (from: number) =>
+    new Date(Date.now() + from * 86_400_000).toLocaleDateString('en-CA', { timeZone: zone });
   const report = await overview(
     at.owner.id,
     at.workspace,

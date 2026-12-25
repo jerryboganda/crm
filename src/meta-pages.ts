@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { audit } from './access.ts';
-import { accountOf, channelIdOf, requireOwner, type Account } from './channel-account.ts';
-import { channelAtMeta, recordChannel } from './channels.ts';
+import { accountOf, channelIdOf, recordNew, requireOwner, type Account } from './channel-account.ts';
+import { channelAtMeta } from './channels.ts';
 import { Chatwoot, ChatwootError, type Inbox } from './chatwoot.ts';
 import { keepAccess, lastingKey } from './comment-access.ts';
 import { chatwootServer, metaGraph, pagesSignIn } from './config.ts';
@@ -190,8 +190,9 @@ async function keep(
   const { referrals, comments } = await subscribe(page);
   const access = await lastingKey(graph, key, page);
   const linked = page.instagram_business_account;
-  await scoped(actor, workspace, async (tx) => {
-    await recordChannel(tx, workspace, integration, inbox);
+  const refused = await scoped(actor, workspace, async (tx) => {
+    const over = await recordNew(tx, workspace, integration, inbox, !renewed && 'channel');
+    if (over) return over;
     const channel = await channelIdOf(tx, integration, inbox.id);
     // The Page was removed here a moment ago, and the message server has not let go of it yet.
     if (!channel) throw new ClientError(409, 'channelLeaving');
@@ -209,7 +210,9 @@ async function keep(
       person,
     ]);
     await audit(tx, workspace, actor, renewed ? 'channel.renewed' : 'channel.connected', channel);
+    return null;
   });
+  if (refused) throw new ClientError(409, refused);
 }
 
 async function whoSigned(token: string) {

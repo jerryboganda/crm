@@ -18,6 +18,8 @@ Prices change, so this page names who charges, for what, and where to read the f
 
 The worker was stopped for a drill at the moment of reading, so its share is an estimate. Building a new version needs up to 4 GB more memory for about ten minutes.
 
+[SUPPLY.md](SUPPLY.md) puts every fee in one table, once, each month or by use, and says who pays it.
+
 ## What you pay as the operator
 
 | Cost | Grows with | Where to read the price |
@@ -28,7 +30,7 @@ The worker was stopped for a drill at the moment of reading, so its share is an 
 | Card fees on subscriptions | What clients pay you | Your Stripe account, Pricing |
 | Domain and certificates | Nothing | Cloudflare and Let's Encrypt |
 
-Enter these amounts in the service console. It then sets them beside what clients pay.
+Enter these amounts in the service console. It then sets them beside what clients pay, by card or by an agreed plan.
 
 ## What each client pays directly
 

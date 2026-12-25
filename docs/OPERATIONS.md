@@ -99,6 +99,10 @@ Take a backup first, then start the new commit:
 
 Migrations run before the new app starts. If the new version misbehaves, read the row of each new migration in [the rollback table](PRODUCTION.md#rollback). Where the row says additive, start the earlier commit with `up.sh`. Where it says restore, follow **The whole server** below with the dump you just took, then start the earlier commit.
 
+## Clients who stop paying, or must stop
+
+Reminders and the seven days after the end run by themselves. Automatic work then stops, and the team can go on replying. To stop everything, open **Service console → Businesses and limits**, press **Suspend** and write a reason that every member of staff may read. **Restore** opens the business again. Automatic follow-ups go on by their usual rules, and replies that waited are marked as not sent, so staff can send again what still fits. A broadcast whose time passed goes back to the owner for approval. Tell customers of the business yourselves if they need an answer in the meantime, because nothing tells them.
+
 ## Backups
 
 The keeper works every night at `CRM_BACKUP_HOUR`, in UTC. It writes both databases and both file stores to `CRM_BACKUP_REMOTE`, encrypted before they leave, and reads each dump back to compare it. Once a week it puts both dumps into spare databases and counts the messages that came back. Copies older than `CRM_BACKUP_DAYS` go, and the newest always stays.

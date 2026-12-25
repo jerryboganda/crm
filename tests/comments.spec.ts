@@ -5,7 +5,7 @@ import { draftOf, fakeAi } from './fake-ai';
 import { fakeMeta, type MetaPage } from './fake-meta';
 import { commentNews, digits, signedBy, type Words } from './meta-comments';
 import { liveShops } from './live-shop';
-import { asOwner, takesTurns, type User } from './people';
+import { asOwner, operator, takesTurns, type User } from './people';
 import { aiAction, aiSettings } from '../src/ai/settings';
 import { applyRetention } from '../src/care';
 import { channelAction, channelSettings } from '../src/channel-settings';
@@ -14,6 +14,7 @@ import { commentSettings, topicAction } from '../src/comment-answers';
 import { actComments, commentAction, commentFilters, listComments, readComments } from '../src/comments';
 import { commentSteps, commentSupport, permissionsFor } from '../src/comment-support';
 import { receiveMeta } from '../src/meta-events';
+import { actBusinesses, businessAction } from '../src/platform/businesses';
 import { readWorkspace, actWorkspace } from '../src/workspace';
 
 takesTurns(test);
@@ -870,4 +871,42 @@ test('PH-B04 · the documented table is the one the product uses', async () => {
         `| ${site[platform]} | ${words[step]} | ${permissionsFor[platform][step].map((one) => `\`${one}\``).join(', ')} |`,
       );
   expect(rows.filter((row) => !doc.includes(row))).toEqual([]);
+});
+
+test('PH-B04, PH-W1 · a suspended business answers no comment, and what waited is not sent late', async () => {
+  const at = await commented('Stopped comments');
+  const boss = await operator('Comment operator');
+  const run = (action: string, reason?: string) =>
+    actBusinesses(
+      boss.id,
+      businessAction.parse({ action, workspace: at.workspace, ...(reason && { reason }) }),
+    );
+  const asked = onFacebook(at, 'Do you mend tyres?');
+  await send(asked.body);
+  await live.work();
+  const { id: comment } = asked;
+  const { rows } = await list(at);
+  const [{ id }] = await live.query<{ id: string }>(at.workspace, 'select id from comments where own=false');
+  expect(rows).toHaveLength(1);
+  await says(at, 'reply', id, 'Yes, while you wait.');
+  await run('suspend', 'The invoice is still open');
+  await settle(at);
+  expect(answers(comment, at.page.id)).toHaveLength(0);
+  await expect(
+    live.query(
+      at.workspace,
+      `insert into comment_actions (workspace_id,id,comment_id,kind,text,actor)
+       values ('${at.workspace}',gen_random_uuid(),'${id}','reply','Late','${at.owner.id}')`,
+    ),
+  ).rejects.toMatchObject({ code: 'CRM02' });
+
+  await run('restore');
+  await settle(at);
+  expect(answers(comment, at.page.id)).toHaveLength(0);
+  expect(await live.query(at.workspace, 'select state,failure from comment_actions')).toEqual([
+    { state: 'failed', failure: 'suspended' },
+  ]);
+  await says(at, 'reply', id, 'Sorry for the wait. Yes.');
+  await settle(at);
+  expect(answers(comment, at.page.id)).toHaveLength(1);
 });

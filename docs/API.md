@@ -89,6 +89,7 @@ The body is `{ "error": "<code>" }`. Where one value is to blame, `about` names 
 |---|---|---|
 | 400 | `invalid` | A field is missing or has the wrong form |
 | 401 | `keyInvalid` | The key is unknown, revoked or past its date |
+| 403 | `suspended` | The business is suspended. Nothing is lost, and the same key works again once it is restored |
 | 403 | `scopeMissing` | The key may not do this |
 | 404 | `missing` | No such record in this business |
 | 409 | `managedOnSite` | The connected website owns this item |

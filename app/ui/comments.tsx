@@ -62,6 +62,7 @@ const whys: Record<string, Label> = {
   changed: 'commentWhyChanged',
   answered: 'commentWhyAnswered',
   takenOver: 'commentWhyTakenOver',
+  suspended: 'commentWhySuspended',
   alreadyPrivate: 'alreadyPrivate',
   neverLeft: 'commentWhyNeverLeft',
 };

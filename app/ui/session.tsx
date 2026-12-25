@@ -79,9 +79,11 @@ const good: Notice[] = [
   'commentWaitsAgain',
   'commentQueued',
   'commentForgotten',
+  'holdStill',
 ];
 /** Refusals that mean this screen shows something old. */
 const outdated = [
+  'suspended',
   'changed',
   'broadcastChanged',
   'contactChanged',

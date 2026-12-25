@@ -8,6 +8,7 @@ import type { BillingView, ChangePreview } from '../../src/billing';
 import type { en } from '../language';
 import { useRecord } from './data';
 import { Page } from './frame';
+import { TermLine } from './by-hand';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
@@ -92,6 +93,7 @@ export function PlanPage() {
           <Use view={value} />
           <Choose view={value} change={change} leave={leave} />
           <Extra view={value} change={change} />
+          <Terms view={value} />
           <Invoices view={value} leave={leave} />
           <Leaving view={value} change={change} />
         </>
@@ -100,8 +102,11 @@ export function PlanPage() {
   );
 }
 
+/** Agreed with the service and still running. Nothing about it can be changed from here. */
+const byHand = ({ subscription, standing }: BillingView) =>
+  !!subscription?.byHand && (standing === 'active' || standing === 'grace');
 const live = ({ subscription }: BillingView) =>
-  ['trialing', 'active', 'past_due'].includes(subscription?.status ?? '');
+  !subscription?.byHand && ['trialing', 'active', 'past_due'].includes(subscription?.status ?? '');
 const chosen = ({ plans, subscription }: BillingView) => plans.find(({ id }) => id === subscription?.plan);
 
 function Standing({ view, leave, change }: { view: BillingView } & Actions) {
@@ -112,16 +117,21 @@ function Standing({ view, leave, change }: { view: BillingView } & Actions) {
   const { standing, subscription, trial, seatsUsed, seatLimit } = view;
   const plan = chosen(view);
   const until = subscription?.cancelAt;
+  const agreed = byHand(view);
   const sold = view.plans.some(({ offered }) => offered);
   const [title, detail] =
     standing === 'restricted'
-      ? [t.planEndedTitle, t.planEndedHelp]
+      ? view.terms.length > 0 && !sold
+        ? [t.handEndedTitle, t.handEndedHelp]
+        : [t.planEndedTitle, t.planEndedHelp]
       : standing === 'grace'
-        ? [t.planLate, fill(t.planLateHelp, { date: day(subscription!.graceUntil!) })]
+        ? agreed
+          ? [t.handLate, fill(t.handLateHelp, { date: day(subscription!.graceUntil!) })]
+          : [t.planLate, fill(t.planLateHelp, { date: day(subscription!.graceUntil!) })]
         : until
-          ? [fill(t.planEndsOn, { date: day(until) }), t.planEndsHelp]
+          ? [fill(t.planEndsOn, { date: day(until) }), agreed ? t.handEndsHelp : t.planEndsHelp]
           : standing === 'active'
-            ? [plan?.name ?? t.plan, null]
+            ? [plan?.name ?? t.plan, agreed ? t.handHelp : null]
             : standing === 'trial'
               ? [
                   fill(t.planTrialUntil, { date: day(trial!.endsAt) }),
@@ -150,6 +160,12 @@ function Standing({ view, leave, change }: { view: BillingView } & Actions) {
             <dd className="figure">{money(plan.seat_minor * (subscription?.seats ?? 0), plan.currency)}</dd>
           </div>
         )}
+        {agreed && !until && subscription?.periodEnd && (
+          <div>
+            <dt className="small muted">{t.handPaidUntil}</dt>
+            <dd className="figure">{day(subscription.periodEnd)}</dd>
+          </div>
+        )}
         {live(view) && !urgent && !until && subscription?.periodEnd && (
           <div>
             <dt className="small muted">
@@ -159,7 +175,10 @@ function Standing({ view, leave, change }: { view: BillingView } & Actions) {
           </div>
         )}
       </dl>
-      {subscription && (
+      {view.caps?.seats != null && !agreed && (
+        <p className="small muted">{fill(t.planSetSeats, { count: count(view.caps.seats) })}</p>
+      )}
+      {subscription && !subscription.byHand && (
         <div className="row">
           {until && live(view) && (
             <button className="primary" disabled={busy} onClick={() => void change({ action: 'resume' })}>
@@ -216,6 +235,19 @@ function Use({ view }: { view: BillingView }) {
       notes: [],
       late: false,
     },
+    ...(view.numbers.allowance === null
+      ? []
+      : [
+          {
+            name: t.bizNumbers,
+            used: view.numbers.used,
+            allowance: view.numbers.allowance,
+            text: count(view.numbers.used),
+            all: count(view.numbers.allowance),
+            notes: [],
+            late: false,
+          },
+        ]),
     {
       name: t.planStorage,
       used: view.storage.used,
@@ -274,19 +306,24 @@ function Choose({ view, change, leave }: { view: BillingView } & Actions) {
   const { active, busy, run, post } = useWorkspace();
   const { count, money } = useFormats(active.time_zone);
   const current = chosen(view);
-  const offers = view.plans.filter(({ offered, id }) => offered || id === current?.id);
-  const [plan, setPlan] = useState(current?.id ?? offers[0]?.id);
+  // An agreed plan that is over cannot be bought again here.
+  const offers = view.plans.filter(
+    ({ offered, id }) => offered || (id === current?.id && !view.subscription?.byHand),
+  );
+  const [plan, setPlan] = useState((offers.find(({ id }) => id === current?.id) ?? offers[0])?.id);
   const [seats, setSeats] = useState(
     String(view.subscription?.seats ?? Math.max(view.seatsUsed, view.seatLimit ?? 1)),
   );
   const [preview, setPreview] = useState<ChangePreview>();
   const offer = offers.find(({ id }) => id === plan);
   const number = Number(seats);
-  const valid = Number.isInteger(number) && number >= view.seatsUsed && number <= 100;
+  const most = Math.min(100, view.caps?.seats ?? 100);
+  const valid = Number.isInteger(number) && number >= view.seatsUsed && number <= most;
   const running = live(view);
   const same = running && plan === current?.id && number === view.subscription?.seats;
   const every = (one: Offer) => (one.every === 'year' ? t.planPerYear : t.planPerMonth);
 
+  if (byHand(view)) return null;
   if (!offers.length || view.payments === 'off') return <TrialSeats view={view} change={change} />;
   if (running && view.subscription?.cancelAt) return null;
   return (
@@ -344,7 +381,7 @@ function Choose({ view, change, leave }: { view: BillingView } & Actions) {
               name="seats"
               inputMode="numeric"
               min={view.seatsUsed}
-              max={100}
+              max={most}
               step={1}
               required
               value={seats}
@@ -441,7 +478,7 @@ function TrialSeats({ view, change }: { view: BillingView; change: Actions['chan
   const t = useText();
   const { busy, submit } = useWorkspace();
   const { trial, seatsUsed } = view;
-  if (live(view) || view.standing === 'restricted') return null;
+  if (live(view) || view.standing === 'restricted' || view.caps?.seats != null) return null;
   return (
     <form
       className="stack"
@@ -564,6 +601,25 @@ function Extra({ view, change }: { view: BillingView; change: Actions['change'] 
   );
 }
 
+/** Every period that was agreed with the service, and how each was paid. */
+function Terms({ view: { terms } }: { view: BillingView }) {
+  const t = useText();
+  const { active } = useWorkspace();
+  if (!terms.length) return null;
+  return (
+    <section className="section">
+      <h2>{t.handHistory}</h2>
+      <ul className="lines">
+        {terms.map((term) => (
+          <li className="line" key={term.id}>
+            <TermLine term={term} zone={active.time_zone} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 const states: Record<string, keyof typeof en> = {
   paid: 'invoicePaid',
   open: 'invoiceOpen',
@@ -657,11 +713,17 @@ export function PlanPrompt() {
   if (!plan) return null;
   const date = plan.until ? day(plan.until) : '';
   const [title, detail] =
-    plan.standing === 'grace'
-      ? [t.planLate, fill(t.planLateHelp, { date })]
-      : plan.standing === 'trial'
-        ? [fill(t.planTrialUntil, { date }), t.planTrialHelp]
-        : [t.planEndedTitle, t.planEndedHelp];
+    plan.standing === 'ending'
+      ? [fill(t.planEndsOn, { date }), t.handEndingHelp]
+      : plan.standing === 'grace'
+        ? plan.byHand
+          ? [t.handLate, fill(t.handLateHelp, { date })]
+          : [t.planLate, fill(t.planLateHelp, { date })]
+        : plan.standing === 'trial'
+          ? [fill(t.planTrialUntil, { date }), t.planTrialHelp]
+          : plan.byHand
+            ? [t.handEndedTitle, t.handEndedHelp]
+            : [t.planEndedTitle, t.planEndedHelp];
   return (
     <Link className="setup-prompt" href="/settings/plan">
       <strong>{title}</strong>

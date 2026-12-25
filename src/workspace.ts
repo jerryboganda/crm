@@ -57,7 +57,9 @@ import {
 import { usualPermissions } from './permissions.ts';
 import { memberPasswordLink, resetMember } from './recovery.ts';
 import { readRemoval, removalNotices } from './meta-access.ts';
+import { publicPages } from './service-pages.ts';
 import { linkNotices, readLinkNotice, supportState } from './support.ts';
+import { type Suspended, suspensionsOf } from './suspension.ts';
 import { askedBroadcasts } from './broadcasts.ts';
 import { paidUnder } from './deal-facts.ts';
 import { listCategories, waitingCases } from './cases.ts';
@@ -315,11 +317,28 @@ async function snapshotOf(
     ).rows
       .concat((await directory.query<Membership>(supportedWorkspaces, [actor])).rows)
       .filter(({ id }) => !only || id === only);
-    const active = workspace ? workspaces.find(({ id }) => id === workspace) : workspaces[0];
+    const stops = await suspensionsOf(directory);
+    const stopOf = (id: string) => stops.find(({ workspace_id }) => workspace_id === id);
+    // Whoever also works elsewhere goes on there, unless they ask for the stopped business by name.
+    const active = workspace
+      ? workspaces.find(({ id }) => id === workspace)
+      : (workspaces.find(({ id }) => !stopOf(id)) ?? workspaces[0]);
     // At a client's own address a stranger gets an empty account, not an error page.
     if (workspace && !active && !only) throw new ClientError(403, 'denied');
     const rights = { enrolled, ...(await rightsOf(directory, actor, verifiedEmail)) };
-    if (!active) return { workspaces, active: null, viewer: actor, invited, rights };
+    const nothing = { workspaces, active: null, viewer: actor, invited, rights };
+    if (!active) return { ...nothing, suspended: null };
+    const stop = stopOf(active.id);
+    if (stop) {
+      const suspended: Suspended = {
+        id: active.id,
+        name: active.name,
+        reason: stop.reason,
+        since: stop.suspended_at.toISOString(),
+        contact: null,
+      };
+      return { ...nothing, suspended };
+    }
     await directory.query("select set_config('crm.workspace', $1, true)", [active.id]);
     const checked = await membership(directory, active.id, actor);
     const assignment = checked.role === 'agent' ? actor : null;
@@ -448,6 +467,7 @@ async function snapshotOf(
       invited,
       rights,
       viewer: actor,
+      suspended: null,
       workspaces,
       support: await supportState(directory, actor, checked.role),
       /** Broadcasts that wait for this owner's word. */
@@ -486,7 +506,11 @@ export type Snapshot = Awaited<ReturnType<typeof snapshotOf>>;
 
 export async function readWorkspace(...asked: Parameters<typeof snapshotOf>): Promise<Snapshot> {
   const snapshot = await snapshotOf(...asked);
-  if (snapshot.active && worksInbox(snapshot.active.role)) await checkIn(snapshot.active.id, asked[0]);
+  if (snapshot.suspended) {
+    const pages = await publicPages();
+    return { ...snapshot, suspended: { ...snapshot.suspended, contact: pages?.details.email || null } };
+  }
+  if (snapshot.active && snapshot.active.role !== 'support') await checkIn(snapshot.active.id, asked[0]);
   const signIn = asked[2]?.signIn;
   if (snapshot.active && snapshot.attendance && signIn)
     await noteSignIn(asked[0], snapshot.active.id, signIn);
@@ -571,7 +595,7 @@ export async function actWorkspace(
       workspace,
       async (tx) => {
         const role = await useInvitation(tx, user, action);
-        await assertInvitedSeat(tx, workspace, actor);
+        await assertInvitedSeat(tx, workspace, actor, role === 'owner');
         const { rows: joined } = await tx.query(
           `insert into memberships (workspace_id,user_id,role,name,permissions)
         select $1::uuid,$2::text,$3::text,$4::text,$5::text[] where not exists (
@@ -587,6 +611,8 @@ export async function actWorkspace(
           // Somebody who worked here before finds their teams again, except in finance, which has none.
           if (role === 'finance') await tx.query('delete from team_members where user_id=$1', [actor]);
           await closeFiles(tx, workspace, [actor]);
+          // The operator prepared this business. Its trial starts now, with the first person who can use it.
+          if (role === 'owner') await beginTrial(tx, workspace);
         }
         await audit(tx, workspace, actor, 'invitation.accepted', actor);
         return { id: workspace };

@@ -1,9 +1,13 @@
 import { audit, membership } from './access.ts';
-import { Chatwoot, ChatwootError } from './chatwoot.ts';
+import { lockCapacity } from './billing.ts';
+import { recordChannel } from './channels.ts';
+import { Chatwoot, ChatwootError, type Inbox } from './chatwoot.ts';
 import { chatwootPlatform, chatwootServer } from './config.ts';
 import type { Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 import { credentialsFor } from './integrations.ts';
+import { enqueue } from './jobs.ts';
+import { overRoom } from './platform/usage.ts';
 
 export const requireOwner = async (tx: Transaction, workspace: string, actor: string) => {
   if ((await membership(tx, workspace, actor)).role !== 'owner') throw new ClientError(403, 'denied');
@@ -78,3 +82,26 @@ export const channelIdOf = async (tx: Transaction, integration: string, inbox: n
       [integration, String(inbox)],
     )
   ).rows[0]?.id;
+
+/**
+ * Two connections at once both find the last place free, because the message server is asked in between. The one that
+ * is recorded second is let go again, and this says which limit it met.
+ */
+export async function recordNew(
+  tx: Transaction,
+  workspace: string,
+  integration: string,
+  inbox: Inbox,
+  added: 'channel' | 'number' | false,
+) {
+  if (added) await lockCapacity(tx, workspace);
+  await recordChannel(tx, workspace, integration, inbox);
+  const over = added && (await overRoom(tx, workspace, added));
+  if (!over) return null;
+  const { rows } = await tx.query<{ id: string }>(
+    'update channels set archived_at=now(),asset=null where integration_id=$1 and external_id=$2 returning id',
+    [integration, String(inbox.id)],
+  );
+  await enqueue(tx, workspace, 'channel.remove', rows[0].id);
+  return over;
+}

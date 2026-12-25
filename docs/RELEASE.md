@@ -10,6 +10,7 @@ What checks S2.10 and 5.10 ask for, what there is, and who has to act. An open l
 | Privacy and processing terms | The public pages are built and stay closed until the owner fills them in. A lawyer's reading and the processing terms are open. The facts are in [DATA.md](DATA.md) | Owner and lawyer |
 | Provider approvals | Open. [What each one must grant](PROVIDERS.md#channels-and-what-each-provider-must-grant) and [what a review by Meta needs](PROVIDERS.md#what-a-review-by-meta-needs) | Owner, at Meta |
 | Cost report | [Measured without real clients](COSTS.md). Real use is open | Owner, after the pilots |
+| Seats, fees and who holds each account | [The page is ready](SUPPLY.md), with empty cells for amounts and names | Owner |
 | Support route | Built: approved, read-only, logged. The support address and hours are open | Owner |
 | Monitoring | Built and rehearsed: [what the keeper tells you](OPERATIONS.md#what-the-keeper-tells-you) | Operator |
 | Backup outside the server | Open. Needs a storage account | Owner |

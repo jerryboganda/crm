@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PlansView } from '../../src/platform/plans';
 import type { en } from '../language';
+import { AgreeForm, HandAccount, HandPlans } from './by-hand';
 import { ConsoleFrame } from './operator';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useSession } from './session';
@@ -63,7 +64,8 @@ export function OperatorPlans() {
           <Totals totals={seen.totals} />
           <Money view={seen} />
           <Offers view={seen} act={act} />
-          <Accounts view={seen} />
+          <HandPlans plans={seen.plans.filter(isHand)} act={act} />
+          <Accounts view={seen} act={act} />
           <Delivered view={seen} />
           <Costs view={seen} act={act} />
           <Income view={seen} />
@@ -137,9 +139,12 @@ function Money({ view: { money: rows } }: { view: PlansView }) {
   );
 }
 
-function Offers({ view: { plans, payments }, act }: { view: PlansView; act: Act }) {
+const isHand = ({ price_id }: PlansView['plans'][number]) => price_id.startsWith('manual:');
+
+function Offers({ view: { plans: all, payments }, act }: { view: PlansView; act: Act }) {
   const t = useText();
   const { count, money } = useFormats(zone);
+  const plans = all.filter((plan) => !isHand(plan));
   return (
     <section className="section">
       <h2>{t.opsOffers}</h2>
@@ -283,20 +288,25 @@ function PlanForm({ plan, act }: { plan?: PlansView['plans'][number]; act: Act }
   );
 }
 
-function Accounts({ view: { clients, plans } }: { view: PlansView }) {
+function Accounts({ view, act }: { view: PlansView; act: Act }) {
+  const { clients, plans } = view;
   const t = useText();
   const { busy, run, post } = useSession();
   const { locale } = usePreferences();
   const { count } = useFormats(zone);
-  const day = (at: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: zone }).format(new Date(at));
   return (
     <section className="section">
       <h2>{t.opsAccounts}</h2>
       {!clients.length && <p className="muted">{t.opsNoAccounts}</p>}
+      <AgreeForm view={view} act={act} />
       <ul className="lines">
         {clients.map((client) => {
           const plan = plans.find(({ price_id }) => price_id === client.price_id);
+          // Agreed periods are days of the business, so they read the same here as on its own page.
+          const timeZone =
+            view.terms.find(({ workspace_id }) => workspace_id === client.workspace_id)?.time_zone ?? zone;
+          const day = (at: string) =>
+            new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone }).format(new Date(at));
           const pays = client.standing === 'active' || client.standing === 'grace';
           return (
             <li className="line line-wraps" key={client.workspace_id}>
@@ -306,7 +316,13 @@ function Accounts({ view: { clients, plans } }: { view: PlansView }) {
                 </strong>
                 <span className="small">
                   <span className={client.late_since ? 'is-late' : undefined}>
-                    {t[standings[client.standing]]}
+                    {
+                      t[
+                        pays && client.source === 'manual' && !client.late_since
+                          ? 'handAccount'
+                          : standings[client.standing]
+                      ]
+                    }
                   </span>
                   {pays && plan && (
                     <>
@@ -320,13 +336,20 @@ function Accounts({ view: { clients, plans } }: { view: PlansView }) {
                   {client.standing === 'trial' && client.trial_ends_at
                     ? fill(t.opsUntil, { date: day(client.trial_ends_at) })
                     : client.late_since
-                      ? fill(t.opsLateSince, { date: day(client.late_since) })
+                      ? fill(client.source === 'manual' ? t.handEndedOn : t.opsLateSince, {
+                          date: day(client.late_since),
+                        })
                       : client.cancel_at
                         ? fill(t.opsEnds, { date: day(client.cancel_at) })
-                        : pays && client.period_end && fill(t.opsRenews, { date: day(client.period_end) })}
+                        : pays &&
+                          client.period_end &&
+                          fill(client.source === 'manual' ? t.handUntil : t.opsRenews, {
+                            date: day(client.period_end),
+                          })}
                 </span>
               </div>
-              {client.status && (
+              <HandAccount key={client.period_end} view={view} client={client} act={act} />
+              {client.status && client.source === 'stripe' && (
                 <button
                   className="quiet"
                   disabled={busy}
@@ -511,9 +534,10 @@ function Income({ view: { income, clients } }: { view: PlansView }) {
             </thead>
             <tbody>
               {income.map((row) => (
-                <tr key={`${row.month} ${row.workspace_id} ${row.currency}`}>
+                <tr key={`${row.month} ${row.workspace_id} ${row.currency} ${row.manual}`}>
                   <th scope="row">
                     <bdi>{clients.find(({ workspace_id }) => workspace_id === row.workspace_id)?.name}</bdi>
+                    {row.manual && <span className="hint">{t.handAccount}</span>}
                   </th>
                   <td>{monthName(row.month)}</td>
                   <td>{money(row.paid, row.currency)}</td>

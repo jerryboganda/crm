@@ -4,6 +4,7 @@ import { audit, membership, teamOf } from './access.ts';
 import {
   accountOf,
   channelIdOf,
+  recordNew,
   recordPlan,
   requireOwner,
   settlePlan,
@@ -18,7 +19,7 @@ import {
   type Checked,
   type Checklist,
 } from './channel-checks.ts';
-import { recordChannel, type ChannelKind } from './channels.ts';
+import type { ChannelKind } from './channels.ts';
 import { Chatwoot, ChatwootError } from './chatwoot.ts';
 import { chatwootServer, metaSignIn, pagesSignIn } from './config.ts';
 import { origin, scoped, type Transaction } from './db.ts';
@@ -271,7 +272,7 @@ async function connect(actor: string, workspace: string, action: Connect) {
     async (tx) => {
       await requireOwner(tx, workspace, actor);
       const live = await liveInbox(tx, action);
-      if (!live) await assertRoom(tx, workspace, 'channel');
+      if (!live) await assertRoom(tx, workspace, number ? 'number' : 'channel');
       const { sender_name, name } = await membership(tx, workspace, actor);
       return {
         ...(await accountOf(tx, workspace)),
@@ -310,12 +311,21 @@ async function connect(actor: string, workspace: string, action: Connect) {
         provider(action),
         action.action === 'connect-email' ? senderIdentity(business) : {},
       ));
-    await scoped(actor, workspace, async (tx) => {
-      await recordChannel(tx, workspace, integration, inbox);
+    const refused = await scoped(actor, workspace, async (tx) => {
+      const over = await recordNew(
+        tx,
+        workspace,
+        integration,
+        inbox,
+        !live && (number ? 'number' : 'channel'),
+      );
+      if (over) return over;
       const channel = await channelIdOf(tx, integration, inbox.id);
       if (number && channel) await settlePlan(tx, channel, number.number.use, target.move);
       await audit(tx, workspace, actor, live ? 'channel.renewed' : 'channel.connected', String(inbox.id));
+      return null;
     });
+    if (refused) throw new ClientError(409, refused);
   } catch (error) {
     if (error instanceof ChatwootError)
       throw new ClientError(error.refused ? 409 : 503, error.refused ? 'channelRefused' : 'channelUnknown');
@@ -360,7 +370,7 @@ async function signIn(actor: string, workspace: string, action: SignIn) {
     async (tx) => {
       await requireOwner(tx, workspace, actor);
       if (!metaSignIn()) throw new ClientError(409, 'signInOff');
-      if (!action.channel) await assertRoom(tx, workspace, 'channel');
+      if (!action.channel) await assertRoom(tx, workspace, 'number');
       const { rows } = await tx.query<{ external_id: string; phone_use: NumberPlan['use'] | null }>(
         "select external_id,phone_use from channels where id=$1 and kind='whatsapp' and archived_at is null",
         [action.channel],
@@ -397,18 +407,20 @@ async function signIn(actor: string, workspace: string, action: SignIn) {
     );
     const inbox = (await server.inboxes(account, token)).find((one) => one.id === id);
     if (!inbox) throw new ClientError(503, 'signInUnknown');
-    await scoped(actor, workspace, async (tx) => {
+    const refused = await scoped(actor, workspace, async (tx) => {
       await tx.query('update channels set phone_off=false where integration_id=$1 and external_id=$2', [
         integration,
         String(inbox.id),
       ]);
-      await recordChannel(tx, workspace, integration, inbox);
+      const over = await recordNew(tx, workspace, integration, inbox, !target.inbox && 'number');
+      if (over) return over;
       await recordGrant(tx, workspace, integration, inbox, true);
       const channel = await channelIdOf(tx, integration, id);
       const use = action.phoneApp ? 'stays' : action.number?.use;
       if (channel && use) await settlePlan(tx, channel, use, move || null);
       await audit(tx, workspace, actor, target.inbox ? 'channel.renewed' : 'channel.connected', String(id));
     });
+    if (refused) throw new ClientError(409, refused);
   } catch (error) {
     if (error instanceof ClientError) throw error;
     // A lost answer may hide a number that joined. The next catch-up adds it.

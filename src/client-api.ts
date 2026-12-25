@@ -5,6 +5,7 @@ import { scoped } from './db.ts';
 import { ClientError } from './http.ts';
 import { clientAddress, limit } from './limits.ts';
 import { placeOf } from './places.ts';
+import { isSuspended } from './suspension.ts';
 import {
   attributesInUse,
   changedDetails,
@@ -52,6 +53,7 @@ async function callerOf(request: Request, scope: Scope): Promise<Caller> {
       `select id,scopes from api_keys where digest=$1 and revoked_at is null and (expires_at is null or expires_at>now())`,
       [digestOf(key)],
     );
+    if (rows[0] && (await isSuspended(tx, workspace))) throw new ClientError(403, 'suspended');
     // A minute is close enough to tell a live key from a forgotten one.
     if (rows[0])
       await tx.query(

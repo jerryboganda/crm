@@ -14,6 +14,7 @@ import {
   type Measure,
   measures,
   openChannels,
+  openNumbers,
   type Plan,
   planFields,
   recordUse,
@@ -55,6 +56,8 @@ export const billingAction = z.discriminatedUnion('action', [
 export type BillingAction = z.infer<typeof billingAction>;
 
 type Subscription = {
+  /** `manual` is a plan that the operator agreed with the business. The card service knows nothing of it. */
+  source: 'stripe' | 'manual';
   customer_id: string;
   subscription_id: string | null;
   status: string;
@@ -79,11 +82,14 @@ export type Invoice = {
   created_at: string;
 };
 
+/** Plans agreed by hand have no price at the card service, so nobody can buy one there. */
+export const handPrice = 'manual:';
+
 /** A change of seats and a person joining must take the same lock, or both could use the last seat. */
-const lockCapacity = (tx: Transaction, workspace: string) =>
+export const lockCapacity = (tx: Transaction, workspace: string) =>
   tx.query('select pg_advisory_xact_lock(hashtextextended($1, 43712))', [workspace]);
 
-const seatsTaken = async (tx: Transaction, workspace: string, except = '') =>
+export const seatsTaken = async (tx: Transaction, workspace: string, except = '') =>
   (
     await tx.query<{ count: number }>(
       'select count(*)::int count from memberships where workspace_id=$1 and revoked_at is null and user_id<>$2',
@@ -91,10 +97,11 @@ const seatsTaken = async (tx: Transaction, workspace: string, except = '') =>
     )
   ).rows[0].count;
 
-export async function assertInvitedSeat(tx: Transaction, workspace: string, actor: string) {
+/** `first` is the admin of a business that the operator prepared, who gets in even while its plan has ended. */
+export async function assertInvitedSeat(tx: Transaction, workspace: string, actor: string, first = false) {
   await lockCapacity(tx, workspace);
   const { standing, seat_limit } = await accountOf(tx, workspace);
-  if (standing === 'restricted') throw new ClientError(409, 'planEnded');
+  if (standing === 'restricted' && !first) throw new ClientError(409, 'planEnded');
   if (seat_limit !== null && (await seatsTaken(tx, workspace, actor)) >= seat_limit)
     throw new ClientError(409, 'seatLimit');
 }
@@ -110,12 +117,42 @@ export const beginTrial = (tx: Transaction, workspace: string) =>
 const subscriptionOf = async (tx: Transaction) =>
   (
     await tx.query<Subscription>(
-      `select customer_id,subscription_id,status,seats,price_id,period_end,cancel_at,late_since,live,extras,extra_cap,
+      `select source,customer_id,subscription_id,status,seats,price_id,period_end,cancel_at,late_since,live,extras,extra_cap,
          synced_at from subscriptions`,
     )
   ).rows[0];
 
-const running = (own?: Subscription) => ['trialing', 'active', 'past_due'].includes(own?.status ?? '');
+/** A subscription at the card service that still runs. */
+const running = (own?: Subscription) =>
+  own?.source === 'stripe' && ['trialing', 'active', 'past_due'].includes(own.status);
+
+/** While an agreed plan runs or is in its last days, only the operator changes it. */
+async function refuseByHand(tx: Transaction, workspace: string, own?: Subscription) {
+  if (own?.source === 'manual' && ['active', 'grace'].includes((await accountOf(tx, workspace)).standing))
+    throw new ClientError(409, 'planByHand');
+}
+
+export type Term = {
+  id: string;
+  plan_name: string;
+  seats: number;
+  months: number;
+  amount: number;
+  currency: string;
+  starts_at: string;
+  ends_at: string;
+  ended_at: string | null;
+  paid_on: string | null;
+  method: 'bank' | 'cash' | 'card' | 'online' | 'other' | null;
+  reference: string | null;
+  refunded: number;
+};
+export const termFields = `id,plan_name,seats,months,amount,currency::text currency,starts_at,ends_at,ended_at,
+  paid_on::text paid_on,method,reference,refunded`;
+
+/** From when the days of grace count. */
+const lateFrom = (own: Subscription) =>
+  own.source === 'manual' && !own.cancel_at && own.status === 'active' ? own.period_end : own.late_since;
 
 async function viewOf(tx: Transaction, workspace: string) {
   const own = await subscriptionOf(tx);
@@ -130,8 +167,16 @@ async function viewOf(tx: Transaction, workspace: string) {
   );
   const { rows: invoices } = await tx.query<Invoice>(
     `select id,number,status,currency,total,paid,refunded,created_at from platform_invoices
-     order by created_at desc,id limit 24`,
+     where source='stripe' order by created_at desc,id limit 24`,
   );
+  const { rows: terms } = await tx.query<Term>(
+    `select ${termFields} from subscription_terms order by starts_at desc,recorded_at desc limit 24`,
+  );
+  const { rows: caps } = await tx.query<{
+    seats: number | null;
+    channels: number | null;
+    numbers: number | null;
+  }>('select seats,channels,numbers from workspace_limits');
   const { rows: detail } = await tx.query<{ tokens: number; audio_seconds: number }>(
     `select coalesce(sum(input_tokens+output_tokens),0)::float8 tokens,coalesce(sum(audio_seconds),0)::float8 audio_seconds
      from ai_usage where started_at>=$1::timestamptz and started_at<$2::timestamptz and state<>'failed'`,
@@ -143,6 +188,7 @@ async function viewOf(tx: Transaction, workspace: string) {
   // Two days of use say too little about a month to turn into a number an owner might act on.
   const known = passed >= Math.min(3 * 86_400_000, whole / 4);
   const settings = stripeSettings();
+  const byHand = own?.source === 'manual';
   const shown = ({ price_id: _price, extras, ...rest }: Plan & { offered?: boolean }) => ({
     ...rest,
     extras: Object.fromEntries(
@@ -164,12 +210,14 @@ async function viewOf(tx: Transaction, workspace: string) {
     subscription:
       own && own.status !== 'none'
         ? {
+            /** Agreed with the operator, so there is no card and nothing to change here. */
+            byHand,
             status: own.status,
             plan: plans.find(({ price_id }) => price_id === own.price_id)?.id ?? null,
             seats: own.seats,
             periodEnd: own.period_end,
             cancelAt: own.cancel_at,
-            graceUntil: own.late_since && new Date(own.late_since.getTime() + graceDays * 86_400_000),
+            graceUntil: lateFrom(own) && new Date(lateFrom(own)!.getTime() + graceDays * 86_400_000),
             extras: own.extras,
             extraCap: own.extra_cap,
           }
@@ -184,7 +232,11 @@ async function viewOf(tx: Transaction, workspace: string) {
       spent,
       forecast: known ? Math.max(used, Math.round((used / passed) * whole)) : null,
     })),
-    channels: { used: await openChannels(tx, workspace), allowance: plan?.channels ?? null },
+    channels: { used: await openChannels(tx, workspace), allowance: account.channel_limit },
+    numbers: { used: await openNumbers(tx, workspace), allowance: account.number_limit },
+    /** What the operator set for this business. Nobody in it can go beyond these. */
+    caps: caps[0] ?? null,
+    terms,
     storage: {
       used: await storedBytes(tx, workspace),
       allowance: plan?.storage_mb ? plan.storage_mb * 1_048_576 : null,
@@ -210,21 +262,34 @@ export const readBilling = (actor: string, workspace: string) =>
     'billing.view',
   );
 
+/** How long before its end a plan by hand is spoken of: a month if the last agreed period is long, or else a week. */
+export const noticeOf = (own: string) =>
+  `case when (select t.months from subscription_terms t where t.workspace_id=${own}.workspace_id and t.ended_at is null
+    order by t.ends_at desc limit 1)>3 then interval '30 days' else interval '7 days' end`;
+
 /** What an owner opens the app to find out: only what needs their attention, and nothing when all is well. */
 export async function planNotice(tx: Transaction, workspace: string) {
-  const { rows } = await tx.query<{ standing: Standing; until: Date | null; cancel_at: Date | null }>(
-    `select workspace_standing(w.id) standing,s.cancel_at,
-       case workspace_standing(w.id) when 'grace' then s.late_since+interval '${graceDays} days'
+  const { rows } = await tx.query<{
+    standing: Standing;
+    until: Date | null;
+    by_hand: boolean;
+    ends: Date | null;
+  }>(
+    `select workspace_standing(w.id) standing,coalesce(s.source='manual',false) by_hand,
+       case when s.source='manual' and s.status='active' and s.period_end<now()+${noticeOf('s')} then s.period_end end ends,
+       case workspace_standing(w.id) when 'grace' then
+           case when s.source='manual' then s.period_end else s.late_since end+interval '${graceDays} days'
          when 'trial' then b.trial_ends_at end until
      from workspaces w left join workspace_billing b on b.workspace_id=w.id
        left join subscriptions s on s.workspace_id=w.id where w.id=$1`,
     [workspace],
   );
-  const { standing, until } = rows[0];
+  const { standing, until, by_hand: byHand, ends } = rows[0];
   const priced = (await tx.query('select 1 from platform_plans where offered limit 1')).rows.length > 0;
-  if (standing === 'restricted' || standing === 'grace') return { standing, until };
+  if (standing === 'restricted' || standing === 'grace') return { standing, until, byHand };
+  if (standing === 'active' && ends) return { standing: 'ending' as const, until: ends, byHand };
   if (standing === 'trial' && priced && until!.getTime() - Date.now() < 3 * 86_400_000)
-    return { standing, until };
+    return { standing, until, byHand };
   return null;
 }
 
@@ -238,7 +303,7 @@ const seatItem = (subscription: Stripe.Subscription) =>
  */
 export async function syncBilling(workspace: string) {
   const own = await scoped('', workspace, subscriptionOf);
-  if (!own) return;
+  if (!own || own.source === 'manual') return;
   const started = new Date().toISOString();
   const stripe = stripeClient();
   const customer = own.customer_id;
@@ -325,9 +390,24 @@ export async function receiveBilling(raw: string, signature: string) {
   return { received: true };
 }
 
+/** An agreed plan that is over gives way to the card service. The database refuses this while the plan still runs. */
+const toCards = (workspace: string, customer: string, live: boolean) =>
+  scoped('', workspace, (tx) =>
+    tx.query(
+      `update subscriptions set source='stripe',customer_id=$2,live=$3,subscription_id=null,status='none',price_id=null,
+         seats=null,period_start=null,period_end=null,cancel_at=null,synced_at=null,reminded=0
+       where workspace_id=$1 and source='manual'`,
+      [workspace, customer, live],
+    ),
+  );
+
 async function customerFor(workspace: string, owner: { id: string; email: string }) {
   const known = await scoped('', workspace, subscriptionOf);
-  if (known) return known.customer_id;
+  // A business that had a plan by hand may have been a customer of the card service before.
+  if (known && !known.customer_id.startsWith(handPrice)) {
+    if (known.source === 'manual') await toCards(workspace, known.customer_id, known.live);
+    return known.customer_id;
+  }
   const { rows } = await scoped('', workspace, (tx) =>
     tx.query<{ name: string }>('select name from workspaces where id=$1', [workspace]),
   );
@@ -337,6 +417,10 @@ async function customerFor(workspace: string, owner: { id: string; email: string
       { idempotencyKey: `customer:${workspace}:${owner.id}` },
     ),
   );
+  if (known) {
+    await toCards(workspace, customer.id, customer.livemode);
+    return customer.id;
+  }
   return scoped('', workspace, async (tx) => {
     await tx.query(
       `insert into subscriptions (workspace_id,customer_id,live) values ($1,$2,$3) on conflict do nothing`,
@@ -346,9 +430,9 @@ async function customerFor(workspace: string, owner: { id: string; email: string
   });
 }
 
-type Ready = { own: Subscription; plan: Plan; used: number; home: string };
+type Ready = { own: Subscription; cap: number | null; plan: Plan; used: number; home: string };
 
-async function prepare(actor: string, workspace: string, plan?: string) {
+async function prepare(actor: string, workspace: string, action: BillingAction['action'], plan?: string) {
   return scoped(
     actor,
     workspace,
@@ -356,12 +440,16 @@ async function prepare(actor: string, workspace: string, plan?: string) {
       await requireOwner(tx, workspace, actor);
       const { rows } = await tx.query<Plan>(
         `select ${planFields} from platform_plans p left join subscriptions s on s.price_id=p.price_id
-         where p.id=$1 and (p.offered or s.price_id is not null)`,
-        [plan ?? null],
+         where p.id=$1 and (p.offered or s.price_id is not null) and not starts_with(p.price_id,$2)`,
+        [plan ?? null, handPrice],
       );
       if (plan && !rows[0]) throw new ClientError(409, 'planGone');
+      const own = await subscriptionOf(tx);
+      if (action !== 'refresh' && action !== 'invoice') await refuseByHand(tx, workspace, own);
+      const { rows: caps } = await tx.query<{ seats: number | null }>('select seats from workspace_limits');
       return {
-        own: await subscriptionOf(tx),
+        own,
+        cap: caps[0]?.seats ?? null,
         plan: rows[0],
         used: await seatsTaken(tx, workspace),
         home: await homeOf(tx),
@@ -456,12 +544,14 @@ export async function actBilling(
       'billing.change',
     );
   await limit('lookup', actor);
-  const { own, plan, used, home } = await prepare(
+  const { own, cap, plan, used, home } = await prepare(
     actor,
     workspace,
+    action.action,
     'plan' in action ? action.plan : undefined,
   );
   if ('seats' in action && action.seats < used) throw new ClientError(409, 'seatLimit');
+  if ('seats' in action && cap !== null && action.seats > cap) throw new ClientError(409, 'seatCap');
   switch (action.action) {
     case 'checkout': {
       const customer = await customerFor(workspace, owner);
@@ -553,7 +643,7 @@ export async function actBilling(
       return settled(actor, workspace, 'resumed');
     }
     case 'portal': {
-      if (!own) throw new ClientError(409, 'noSubscription');
+      if (!own || own.customer_id.startsWith(handPrice)) throw new ClientError(409, 'noSubscription');
       const session = await asking(() =>
         stripeClient().billingPortal.sessions.create({
           customer: own.customer_id,
@@ -586,10 +676,15 @@ async function changeTrial(
   action: Extract<BillingAction, { seatLimit: number }>,
 ) {
   await lockCapacity(tx, workspace);
+  const own = await subscriptionOf(tx);
+  await refuseByHand(tx, workspace, own);
   const { rows } = await tx.query<{ seat_limit: number }>('select seat_limit from workspace_billing');
   if (action.action === 'start' && rows[0]) return;
   if (action.action === 'seat-limit' && !rows[0]) throw new ClientError(409, 'trialRequired');
-  if (running(await subscriptionOf(tx))) throw new ClientError(409, 'alreadySubscribed');
+  if (running(own)) throw new ClientError(409, 'alreadySubscribed');
+  // The operator's figure stands in place of this one, so a change here would do nothing.
+  if ((await tx.query('select 1 from workspace_limits where seats is not null')).rows.length)
+    throw new ClientError(409, 'seatCap');
   if (action.seatLimit < (await seatsTaken(tx, workspace))) throw new ClientError(409, 'seatLimit');
   if (action.seatLimit === rows[0]?.seat_limit) return;
   await tx.query(

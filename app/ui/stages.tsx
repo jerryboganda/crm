@@ -206,13 +206,15 @@ function Order({ open, index }: { open: Stage[]; index: number }) {
   const up = useRef<HTMLButtonElement>(null);
   const down = useRef<HTMLButtonElement>(null);
   const moved = useRef<1 | -1>(undefined);
-  // Saving switches the buttons off for a moment, which would lose the keyboard's place in the list.
+  // Saving switches the buttons off for a moment, which would lose the keyboard's place in the list. An answer that was
+  // on its way before can still show the old order for a moment, so the place is kept until the person goes elsewhere.
   useEffect(() => {
     if (busy || !moved.current) return;
     const [pressed, other] = moved.current < 0 ? [up, down] : [down, up];
-    (pressed.current?.disabled ? other : pressed).current?.focus();
-    moved.current = undefined;
-  }, [busy]);
+    const at = document.activeElement;
+    if (at && at !== document.body && at !== up.current && at !== down.current) moved.current = undefined;
+    else (pressed.current?.disabled ? other : pressed).current?.focus();
+  }, [busy, index]);
   const swap = (by: 1 | -1) => {
     const stages = open.map(({ id }) => id);
     [stages[index], stages[index + by]] = [stages[index + by], stages[index]];

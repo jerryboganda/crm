@@ -8,7 +8,7 @@ const file = new URL('../docs/SCHEMA.md', import.meta.url);
 const areas = {
   'Businesses and people': [
     'workspaces memberships invitations teams team_members workspace_addresses support_grants operators',
-    'owner_approvals authenticator_resets password_links workspace_closures retention_rules erased_workspaces tenant_audit',
+    'owner_approvals authenticator_resets password_links workspace_closures workspace_suspensions retention_rules erased_workspaces tenant_audit',
     'push_devices push_choices',
   ],
   'Customers and conversations': [
@@ -46,7 +46,7 @@ const areas = {
     'sales_targets commission_rules commission_closings commission_lines',
   ],
   'Plans and operation': [
-    'workspace_billing platform_plans subscriptions platform_invoices usage_periods platform_costs erased_income',
+    'workspace_billing platform_plans subscriptions subscription_terms workspace_limits platform_invoices usage_periods use_days platform_costs erased_income',
     'service_pauses health_alerts jobs worker_beats request_limits service_pages meta_requests meta_deliveries schema_migrations',
   ],
 };

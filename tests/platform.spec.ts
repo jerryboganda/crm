@@ -501,3 +501,48 @@ test('S2.04 · the operator sees recurring revenue, income, costs and margins pe
   await cost(0);
   expect((await readPlans(boss.id)).costs).toEqual([]);
 });
+
+test('PH-W9 · beside the card service, an agreed plan and a card plan never run together', async () => {
+  const card = await plan();
+  const agreed = (data: object) => actPlans(boss, planAction.parse(data)) as Promise<{ id: string }>;
+  const hand = await agreed({
+    ...{ action: 'save-hand-plan', plan: null, name: 'Team by agreement', currency: 'GBP', seat: 1500 },
+    ...{ every: 'month', channels: 2, messages: 1000, aiCalls: null, storageMb: null },
+  });
+  const owner = await person('Two ways owner');
+  const { id } = await shop(owner, 'Two ways to pay');
+  const account = async () =>
+    (await readPlans(boss.id)).clients.find(({ workspace_id }) => workspace_id === id)!;
+  const buyCard = () => bill(owner, id, { action: 'checkout', plan: card.id, seats: 1 });
+  const agree = () =>
+    agreed({
+      ...{ action: 'agree-plan', request: crypto.randomUUID(), workspace: id, plan: hand.id, seats: 4 },
+      ...{ start: new Date().toISOString().slice(0, 10), months: 6, amount: 24_000, paid: null },
+    });
+  // A payment page that is still open must not start a second plan later.
+  const open = (await buyCard()).url.split('/').at(-1);
+  await agree();
+  expect(() => stripe.pay(open)).toThrow();
+  await expect(buyCard()).rejects.toMatchObject({ code: 'planByHand' });
+  // A look at the card service leaves the agreement as it is.
+  await bill(owner, id, { action: 'refresh' });
+  expect(await account()).toMatchObject({ source: 'manual', standing: 'active', seats: 4 });
+
+  await agreed({ action: 'end-plan', workspace: id, when: 'now' });
+  // It stops at once, although days of the trial are left.
+  expect((await account()).standing).toBe('restricted');
+  // Nobody can buy a plan that was only ever agreed.
+  await expect(bill(owner, id, { action: 'checkout', plan: hand.id, seats: 1 })).rejects.toMatchObject({
+    code: 'planGone',
+  });
+  // Opening the payment page opens nothing yet.
+  const { url } = await buyCard();
+  expect((await account()).standing).not.toBe('active');
+  stripe.pay(url.split('/').at(-1));
+  await bill(owner, id, { action: 'refresh' });
+  expect(await account()).toMatchObject({ source: 'stripe', standing: 'active', seats: 1 });
+  await expect(agree()).rejects.toMatchObject({ code: 'cardPlanRuns' });
+  const after = await view(owner, id);
+  expect(after.terms).toMatchObject([{ plan_name: 'Team by agreement', months: 6 }]);
+  expect(after.subscription).toMatchObject({ byHand: false });
+});

@@ -4,7 +4,7 @@ import { isAbout, openDeals } from './deal-facts.ts';
 import type { Transaction } from './db.ts';
 
 /** A screen checks in every few seconds, so silence for this long means the person has left. */
-const presentMinutes = 15;
+export const presentMinutes = 15;
 /** For this long after somebody last looked, a screen that is open behind another window keeps them here. */
 const besideHours = 2;
 /** Whether this person has a screen open that they looked at lately. */

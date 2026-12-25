@@ -30,6 +30,7 @@ const ours: Record<string, Label> = {
   channelOff: 'channelOff',
   windowClosed: 'windowClosed',
   heldBack: 'heldBack',
+  suspended: 'heldSuspended',
   neverLeft: 'neverLeft',
   writeAgain: 'writeAgain',
   mailLimit: 'mailLimit',

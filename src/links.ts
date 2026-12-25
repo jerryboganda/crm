@@ -11,7 +11,11 @@ export const linkAction = z.discriminatedUnion('action', [
   z.object({ action: z.literal('claim'), token: linkToken }),
 ]);
 
-type OpenLink = { email: string; business: string | null; role: 'agent' | 'manager' | 'finance' | null };
+type OpenLink = {
+  email: string;
+  business: string | null;
+  role: 'owner' | 'agent' | 'manager' | 'finance' | null;
+};
 /** Whom a link was made for. Whoever holds it was given it by an owner or the operator. */
 async function openLink(token: string): Promise<(OpenLink & { known: boolean }) | undefined> {
   return identity(async (tx) => {

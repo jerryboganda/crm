@@ -2,11 +2,12 @@ import { createHash, createHmac } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { fakeMeta, type MetaPage } from './fake-meta';
 import { liveShops } from './live-shop';
-import { asOwner, takesTurns } from './people';
+import { asOwner, operator, takesTurns } from './people';
 import { uploadAttachment } from '../src/attachments';
 import { catchUp } from '../src/catch-up';
 import { channelAction, channelSettings, type ChannelSettings } from '../src/channel-settings';
 import { receiveMeta } from '../src/meta-events';
+import { actBusinesses, businessAction } from '../src/platform/businesses';
 import { readConversation } from '../src/records';
 import { seal } from '../src/vault';
 import { actWorkspace } from '../src/workspace';
@@ -489,4 +490,28 @@ test('PH-C5 · a WhatsApp delivery goes to the address of its number, and its ad
   });
   expect(messages[0].context).toEqual({ kind: 'ad', title: 'Bags', url: 'https://fb.me/x' });
   expect(await touches(at, conversation.id)).toHaveLength(1);
+});
+
+test('PH-W1, PH-C4 · two Pages connected at the same moment do not go over the limit', async () => {
+  const at = await live.shop('Limited pages');
+  const boss = await operator('Page operator');
+  const { channels } = await view(at);
+  await actBusinesses(
+    boss.id,
+    businessAction.parse({
+      ...{ action: 'limits', workspace: at.workspace, seats: null, numbers: null },
+      channels: channels.filter(({ kind }) => String(kind) !== 'test').length + 1,
+    }),
+  );
+  const [one, two] = [page('First Page'), page('Second Page')];
+  const { code } = person(one, two);
+  const { offered } = await act(at, { action: 'list-pages', code });
+  const results = await Promise.allSettled(
+    [one, two].map(({ id }) => act(at, { action: 'sign-in-page', ticket: offered!.ticket, page: id })),
+  );
+  expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+  expect(results.find(({ status }) => status === 'rejected')).toMatchObject({
+    reason: { code: 'planChannels' },
+  });
+  expect(messengers(await view(at))).toHaveLength(1);
 });

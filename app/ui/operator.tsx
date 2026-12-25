@@ -116,6 +116,15 @@ export function OperatorConsole() {
           {seen.links && <Passwords act={act} />}
           {seen.recovery && <Resets seen={seen} act={act} />}
           <section className="section">
+            <h2>{t.bizTitle}</h2>
+            <p className="muted">{t.bizHelp}</p>
+            <p>
+              <Link href="/operator/businesses" className="line-link">
+                {t.bizTitle}
+              </Link>
+            </p>
+          </section>
+          <section className="section">
             <h2>{t.opsPlans}</h2>
             <p className="muted">{t.opsPlansHelp}</p>
             <p>
