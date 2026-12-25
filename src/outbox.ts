@@ -22,8 +22,17 @@ const settleSeconds = 30;
 /** After this many tries with no clear answer a person decides, since sending again could reach the customer twice. */
 const tries = 5;
 /** WhatsApp, Instagram and Messenger refuse free text this long after the customer last wrote. */
-export const replyWindowHours = 24;
-export const windowed = ['whatsapp', 'instagram', 'messenger'];
+export const replyHours: Partial<Record<ChannelKind, number>> = {
+  whatsapp: 24,
+  instagram: 24,
+  messenger: 24,
+  tiktok: 48,
+};
+export const windowed = Object.keys(replyHours);
+/** The hours of channel `h` in SQL. */
+export const replyWindow = `make_interval(hours=>case h.kind ${Object.entries(replyHours)
+  .map(([kind, hours]) => `when '${kind}' then ${hours}`)
+  .join(' ')} end)`;
 
 /** How long an automatic reply waits for the next one, so that both can go as one message and cost once. */
 const joinSeconds = 4;
@@ -325,12 +334,13 @@ export const canSend = `(h.id is not null and h.archived_at is null and exists (
   where (i.workspace_id,i.id)=(h.workspace_id,h.integration_id) and i.status='active' and k.purpose='api'
     and (k.expires_at is null or k.expires_at>now())))`;
 
-/** Refuses before anything is stored when the channel cannot carry this reply. Null for a chat without a channel. */
+/** Refuses before anything is stored when the channel cannot carry this reply. Answers with the app the customer uses, or
+ * null for a chat without a channel. */
 export async function requireOpenChannel(tx: Transaction, conversation: string, template = false) {
   const { rows } = await tx.query<{ live: boolean; kind: ChannelKind; open: boolean }>(
-    `select ${canSend} live,h.kind,
+    `select ${canSend} live,coalesce(c.surface,h.kind) kind,
        exists (select 1 from messages m where m.conversation_id=c.id and m.direction='incoming'
-         and m.created_at>now()-make_interval(hours=>${replyWindowHours})) open
+         and m.created_at>now()-${replyWindow}) open
      from conversations c join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id) where c.id=$1`,
     [conversation],
   );

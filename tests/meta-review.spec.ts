@@ -123,6 +123,7 @@ async function shop(name: string) {
       phoneNumberId: digits(9),
       phoneApp: false,
       channel: renews,
+      number: { use: 'unused' },
     });
     if (!renews) await work();
     const channel = (await live()).find(({ address }) => address === phone)!;
@@ -495,6 +496,7 @@ test('PH-W8 · only what this service opened at Meta counts, and removing it her
     businessAccountId: digits(),
     token: 'synthetic-provider-token',
     appSecret: 'a1b2c3d4'.repeat(4),
+    number: { use: 'unused' },
   });
   await at.catchUpNow();
   expect(await query(at.workspace, 'select 1 from meta_grants')).toEqual([]);
@@ -597,6 +599,34 @@ test('PH-W8 · WhatsApp says itself when a business lets go of the app or closes
     'permission',
     'permission',
   ]);
+});
+
+test('PH-C14 · a number that is set up again on a phone needs attention until Meta says it is back', async () => {
+  const at = await shop('New phone shop');
+  const { channel, waba, phone } = await at.signIn(digits());
+  const other = await at.signIn(digits());
+  const seen = async (id = channel) => {
+    const { state, phone_off } = (await at.live()).find((one) => one.id === id)!;
+    return [state, phone_off];
+  };
+  const now = Math.floor(Date.now() / 1000);
+  const news = (name: string, time: number) => delivered(event({ event: name }, waba, time));
+  // News from before this connection is about an earlier one.
+  await news('ACCOUNT_OFFBOARDED', now - 7200);
+  expect(await seen()).toEqual(['connected', false]);
+  await news('ACCOUNT_OFFBOARDED', now + 1);
+  expect(await seen()).toEqual(['attention', true]);
+  // The message server knows nothing of this, and its list must not hide it.
+  await at.catchUpNow();
+  expect(await seen()).toEqual(['attention', true]);
+  expect(await seen(other.channel)).toEqual(['connected', false]);
+  await news('ACCOUNT_RECONNECTED', now + 3);
+  await news('ACCOUNT_OFFBOARDED', now + 2);
+  expect(await seen()).toEqual(['connected', false]);
+  // Signing in again ends it as well.
+  await news('ACCOUNT_OFFBOARDED', now + 4);
+  await at.signIn(digits(), waba, phone, channel);
+  expect(await seen()).toEqual(['connected', false]);
 });
 
 test('PH-W8 · Meta confirms the webhook address with a token that this app can show again', async () => {

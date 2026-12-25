@@ -257,6 +257,7 @@ for (const [locale, theme, t] of [
     await phone.getByLabel(t.whatsappAccountId).fill('987654321');
     await phone.getByLabel(t.whatsappToken).fill('synthetic-provider-token');
     await phone.getByLabel(t.whatsappSecret).fill('a1b2c3d4'.repeat(4));
+    await phone.getByLabel(t.numberUnused).check();
     await press(
       button(phone, connect(t.kindWhatsapp)),
       seen(phone.getByText(t.channelConnected, { exact: true })),
@@ -279,8 +280,8 @@ for (const [locale, theme, t] of [
     );
 
     const page = kind(t.kindInstagram);
-    await expect(page.getByText(t.metaHelp)).toBeVisible();
-    await press(summary(page, t.accessTitle), seen(page.getByText('instagram_business_manage_messages')));
+    await expect(page.getByText(t.instagramHelp)).toBeVisible();
+    await press(summary(page, t.accessTitle), seen(page.getByText('instagram_manage_messages')));
     await page.getByLabel(t.accessOwner).selectOption({ label: 'Mona Owner' });
     await page.getByLabel(t.accessState).selectOption('submitted');
     await page.getByLabel(t.accessTest).fill('@synthetic_shop');
@@ -641,6 +642,7 @@ for (const [locale, theme, t] of [
         businessAccountId: '987654321',
         token: 'synthetic-provider-token',
         appSecret: 'a1b2c3d4'.repeat(4),
+        number: { use: 'unused' },
       },
       workspace,
     );
@@ -956,6 +958,7 @@ for (const [locale, theme, t] of [
         businessAccountId: '987654321',
         token: 'synthetic-provider-token',
         appSecret: 'a1b2c3d4'.repeat(4),
+        number: { use: 'unused' },
       },
       workspace,
     );
@@ -1240,6 +1243,10 @@ for (const [locale, theme] of [
 
     // Closing Meta's window early, stopping inside it, and leaving without Finish each say what happened.
     inWindow = answered();
+    // Meta's window stays closed until the use of the number is known.
+    await button(page, t.waStart).click();
+    expect(await page.evaluate(() => (window as any).asked)).toBeUndefined();
+    await page.getByLabel(t.numberUnused).check();
     await press(button(page, t.waStart), seen(page.getByText(t.waCancelled)));
     expect(await page.evaluate(() => (window as any).asked)).toMatchObject({
       config_id: '9876543210',
@@ -1287,7 +1294,9 @@ for (const [locale, theme] of [
       ),
     );
     inWindow = `${told('FINISH', { waba_id: '987654321', phone_number_id: '123456789' })};${answered('unknown-code')}`;
+    await page.getByLabel(t.numberUnused).check();
     await press(button(page, t.waStart), seen(page.getByText(t.signInRefused)));
+    await expect(page.getByLabel(t.numberUnused)).toBeChecked();
     await expect(page.getByText('forged')).toHaveCount(0);
 
     script = null;

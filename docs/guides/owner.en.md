@@ -74,7 +74,13 @@ Open **Channels**. The website chat works right away. WhatsApp, Instagram and Me
 
 If **Connect a number with Facebook** is there, press it and follow Facebook's window. Otherwise use **Connect a number with keys from Meta** or ask our support.
 
-Before you connect a WhatsApp number, read **What stays on the phone**. Groups and calls do not come here.
+Before you connect a WhatsApp number, read **What stays on the phone**. Groups and calls do not come here. You are asked how the number is used on a phone today. Choose **In the WhatsApp Business app, and it stays there** if people answer from that phone. Moving the number stops WhatsApp on the phone, so it needs the name of the person who agreed.
+
+You can connect several numbers. Each reply leaves from the number the customer wrote to.
+
+For Messenger and Instagram press **Connect a Page with Facebook** and choose your Page. Instagram comes along when a professional account is linked to that Page.
+
+A new channel says **Pending** until you have seen it work. Open its live check, do each step with a real phone, and write down what you saw. You can use the channel meanwhile. Press **Start the check again** after you changed something.
 
 A connection can also end at Meta, for example when someone removes the app there or asks Meta to delete their data. You then get an email and a notice on **Today** that names the channel and the reason. New messages stop arriving, and everything earlier stays. Press **Connect it again** to start over, or **I have read this** to close the notice.
 

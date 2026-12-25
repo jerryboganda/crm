@@ -14,7 +14,8 @@ import { scoped, type Transaction } from './db.ts';
 import type { ChannelKind } from './channels.ts';
 import { type MailFields, mailIn, ownAddresses, type ShownMail, shownMail } from './email.ts';
 import { ClientError, uuid } from './http.ts';
-import { canSend, replyWindowHours, windowed } from './outbox.ts';
+import type { MessageContext } from './meta-messages.ts';
+import { canSend, replyWindow, windowed } from './outbox.ts';
 import { type Account, accountsOf } from './accounts.ts';
 import { inCase } from './case-hold.ts';
 import { casesOf } from './cases.ts';
@@ -90,6 +91,8 @@ type Message = {
   events: ThreadEvent[];
   /** On the reply that ended a wait: how long the customer had waited, in seconds. */
   waited: Pick<Wait, 'first' | 'asked' | 'elapsed' | 'working' | 'late'> | null;
+  /** The story, advert or link that this message answers. */
+  context: MessageContext | null;
   /** What a letter says besides its words. Null on any other message. */
   mail: ShownMail | null;
 };
@@ -438,13 +441,17 @@ export function readConversation(actor: string, workspace: string, id: string, b
           held_by: string | null;
           lead: Lead | null;
           subject: string | null;
+          /** The number, Page or account the customer writes to, as they see it. */
+          account: string | null;
+          surface: 'instagram' | null;
         }>(
           `select c.id,c.contact_id,c.channel,c.channel_id,c.assignee,m.name assignee_name,t.id team_id,t.name team_name,h.kind,
              ${canSend} live,c.subject,c.resolved_at,c.outreach_held_at held_at,case when ${isLead} then ${leadJson} end lead,
              (select s.name from memberships s where (s.workspace_id,s.user_id)=(c.workspace_id,c.resolved_by)) resolved_by,
              (select s.name from memberships s where (s.workspace_id,s.user_id)=(c.workspace_id,c.outreach_held_by)) held_by,
              case when h.kind=any($2::text[]) then coalesce((select max(i.created_at) from messages i
-               where i.conversation_id=c.id and i.direction='incoming'),to_timestamp(0))+make_interval(hours=>${replyWindowHours}) end window_until
+               where i.conversation_id=c.id and i.direction='incoming'),to_timestamp(0))+${replyWindow} end window_until,
+             case when c.surface='instagram' then '@'||h.linked_name else h.address end account,c.surface
            from conversations c ${leadOf}
            left join memberships m on (m.workspace_id,m.user_id)=(c.workspace_id,c.assignee)
            left join teams t on (t.workspace_id,t.id)=(c.workspace_id,c.team_id) and t.archived_at is null
@@ -456,7 +463,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
       if (!conversation) throw new ClientError(404, 'missing', await outOfReach(tx, id));
       const found = (
         await tx.query<Omit<Message, 'mail'> & { email: MailFields | null }>(
-          `select id,text,email,direction,created_at,automated,imported,sent_from,state,failure,${senderKind('m')} sender,
+          `select id,text,email,context,direction,created_at,automated,imported,sent_from,state,failure,${senderKind('m')} sender,
              case when m.actor=$3 then m.request_id end request,
              coalesce((select s.name from memberships s where (s.workspace_id,s.user_id)=(m.workspace_id,m.actor)),m.sender_name) author,
              m.actor is not null and m.outreach_id is not null scheduled,

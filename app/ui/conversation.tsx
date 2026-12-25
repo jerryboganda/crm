@@ -120,7 +120,16 @@ function OpenConversation({
             <Person id={conversation.id} name={contact.name} travels />
           </h2>
           <div className="thread-facts">
-            <span className="muted small">{channelName(conversation.channel)}</span>
+            <span className="muted small">
+              {channelName(conversation.channel)}
+              {conversation.surface && ` · ${t.kindInstagram}`}
+              {conversation.account && conversation.account !== conversation.channel && (
+                <>
+                  {' · '}
+                  <bdi>{conversation.account}</bdi>
+                </>
+              )}
+            </span>
             {conversation.live && <TimeLeft until={conversation.window_until} />}
             {record.waiting && <ReplyDue {...record.waiting} />}
             <CustomerTime zone={contact.time_zone} />

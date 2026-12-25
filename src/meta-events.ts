@@ -1,7 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
 import { ClientError, rawBody } from './http.ts';
-import { endGrants, metaSecret } from './meta-access.ts';
+import { endGrants, metaSecret, notePhone } from './meta-access.ts';
+import { takeMessages } from './meta-messages.ts';
 import { sameText } from './tokens.ts';
 
 /** Meta can put a thousand changes in one delivery. */
@@ -35,6 +36,8 @@ const delivery = z.looseObject({
       id,
       time: z.number().positive().optional(),
       changes: z.array(z.looseObject({ field: z.string(), value: z.unknown() })).optional(),
+      messaging: z.array(z.unknown()).optional(),
+      standby: z.array(z.unknown()).optional(),
     }),
   ),
 });
@@ -43,7 +46,10 @@ const accountUpdate = z.looseObject({
   waba_info: z.looseObject({ waba_id: id.optional(), partner_app_id: id.optional() }).optional(),
 });
 
-/** Events that Meta sends to the app itself. Messages of each number go straight to the message server. */
+/**
+ * Everything Meta sends to the app: messages of Pages and Instagram accounts, and news about WhatsApp accounts. Numbers
+ * usually have an address of their own at the message server, and one without it is served here as well.
+ */
 export async function receiveMeta(request: Request) {
   const raw = await rawBody(request, most);
   const expected = `sha256=${createHmac('sha256', metaSecret()).update(raw).digest('hex')}`;
@@ -63,6 +69,8 @@ export async function receiveMeta(request: Request) {
         if (event === 'PARTNER_REMOVED' || event === 'PARTNER_APP_UNINSTALLED')
           await endGrants({ account }, 'permission', madeBefore);
         else if (event === 'ACCOUNT_DELETED') await endGrants({ account }, 'account', madeBefore);
+        else if (event === 'ACCOUNT_OFFBOARDED' || event === 'ACCOUNT_RECONNECTED')
+          await notePhone(account, event === 'ACCOUNT_OFFBOARDED', time ? new Date(time * 1000) : new Date());
       }
-  return { status: 'received' };
+  return { status: (await takeMessages(object, entry, raw)) ? 'received' : 'duplicate' };
 }

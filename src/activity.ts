@@ -144,6 +144,7 @@ const names = [
   ['attribute.', 'attribute', 'settings'],
   ['field.', 'field', 'settings'],
   ['channel.access-removed', 'channelEnded', 'settings'],
+  ['channel.move-approved', 'channelMove', 'settings'],
   ['label.', 'label', 'settings'],
   ['subject.', 'subject', 'settings'],
   ['channel.', 'channel', 'settings'],

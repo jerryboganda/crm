@@ -1,62 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ChannelSettings } from '../../src/channel-settings';
 import type { en } from '../language';
+import { channelsOf, channelsPage, loadFacebook, placeAsked } from './meta-window';
+import { NumberQuestion, planIn } from './number-plan';
 import { fill, useText } from './preferences';
 import { ThreadLoader } from './thread-line';
 
 type Label = keyof typeof en;
-type Facebook = {
-  init(options: object): void;
-  login(done: (answer: { authResponse?: { code?: string } | null }) => void, options: object): void;
-};
-declare global {
-  interface Window {
-    FB?: Facebook;
-    fbAsyncInit?: () => void;
-  }
-}
-
-const channels = '/settings/channels';
-const uuid = /^[0-9a-f-]{36}$/;
 const finished: Record<string, { phoneApp: boolean }> = {
   FINISH: { phoneApp: false },
   FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING: { phoneApp: true },
 };
 
-let facebook: Promise<void> | undefined;
-/** The script loads a second one by itself, so only its own call says that it is ready. */
-function loadFacebook(app: string, version: string) {
-  return (facebook ??= new Promise<void>((resolve, reject) => {
-    const timer = window.setTimeout(reject, 20_000);
-    window.fbAsyncInit = () => {
-      window.clearTimeout(timer);
-      window.FB!.init({ appId: app, version, cookie: false, xfbml: false, autoLogAppEvents: false });
-      resolve();
-    };
-    const script = document.createElement('script');
-    script.src = 'https://connect.facebook.net/en_US/sdk.js';
-    script.async = true;
-    script.crossOrigin = 'anonymous';
-    script.onerror = reject;
-    document.head.append(script);
-  }));
-}
-
-async function channelsOf(workspace: string, action?: object): Promise<ChannelSettings> {
-  const response = await fetch('/api/channels', {
-    method: action ? 'POST' : 'GET',
-    headers: { 'content-type': 'application/json', 'x-workspace': workspace },
-    body: action && JSON.stringify(action),
-    cache: 'no-store',
-  });
-  const answer = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(response.status === 429 ? 'tooMany' : answer.error);
-  return answer;
-}
-
-/** Leaves by a full page load each time, so Meta's script never stays beside customer data. */
+/** Connects a number with Meta's own window, or signs in again for one that is already here. */
 export function WhatsappSignIn({ app, config, version }: { app: string; config: string; version: string }) {
   const t = useText();
   const [step, setStep] = useState<'loading' | 'ready' | 'waiting' | 'connecting' | 'closed' | 'blocked'>(
@@ -64,6 +21,8 @@ export function WhatsappSignIn({ app, config, version }: { app: string; config: 
   );
   const [problem, setProblem] = useState('');
   const place = useRef({ workspace: '', channel: null as string | null });
+  const [asks, setAsks] = useState(true);
+  const plan = useRef<object>(undefined);
   const found = useRef<{ code?: string; account?: string; number?: string | null; phoneApp?: boolean }>({});
   const timer = useRef(0);
   const texts = useRef(t);
@@ -90,8 +49,9 @@ export function WhatsappSignIn({ app, config, version }: { app: string; config: 
       phoneNumberId: number ?? null,
       phoneApp,
       channel: place.current.channel,
+      number: plan.current,
     }).then(
-      () => window.location.assign(channels),
+      () => window.location.assign(channelsPage),
       (error: Error) => {
         const words = texts.current;
         stop(Object.hasOwn(words, error.message) ? words[error.message as Label] : words.signInUnknown);
@@ -100,18 +60,19 @@ export function WhatsappSignIn({ app, config, version }: { app: string; config: 
   }, [stop]);
 
   useEffect(() => {
-    const query = new URLSearchParams(window.location.search);
-    const [workspace, channel] = [query.get('workspace') ?? '', query.get('channel')];
-    if (!uuid.test(workspace) || (channel && !uuid.test(channel))) return setStep('closed');
-    place.current = { workspace, channel };
-    channelsOf(workspace).then(
-      ({ ready }) =>
-        ready
-          ? loadFacebook(app, version).then(
-              () => setStep('ready'),
-              () => setStep('blocked'),
-            )
-          : setStep('closed'),
+    const asked = placeAsked();
+    if (!asked) return setStep('closed');
+    place.current = asked;
+    channelsOf(asked.workspace).then(
+      ({ ready, channels }) => {
+        if (!ready) return setStep('closed');
+        // A number that is here and was described already is not asked about again.
+        setAsks(!channels.find(({ id }) => id === asked.channel)?.phone_use);
+        return loadFacebook(app, version).then(
+          () => setStep('ready'),
+          () => setStep('blocked'),
+        );
+      },
       () => setStep('closed'),
     );
   }, [app, version]);
@@ -188,19 +149,31 @@ export function WhatsappSignIn({ app, config, version }: { app: string; config: 
       <p role="status" className={step === 'waiting' ? undefined : 'sr-only'}>
         {step === 'waiting' && t.waWaiting}
       </p>
+      {(step === 'ready' || step === 'waiting' || step === 'connecting') && (
+        // Stays in the page while the number is joining, so a refusal does not lose the answer.
+        <form
+          className="stack"
+          hidden={step === 'connecting'}
+          onSubmit={(event) => {
+            event.preventDefault();
+            plan.current = asks ? planIn(new FormData(event.currentTarget)) : undefined;
+            start();
+          }}
+        >
+          {asks && <NumberQuestion />}
+          <div>
+            <button className="primary">{step === 'waiting' ? t.waAgain : t.waStart}</button>
+          </div>
+        </form>
+      )}
       <div className="row">
-        {(step === 'ready' || step === 'waiting') && (
-          <button className="primary" onClick={start}>
-            {step === 'waiting' ? t.waAgain : t.waStart}
-          </button>
-        )}
         {step === 'blocked' && (
           <button className="primary" onClick={() => window.location.reload()}>
             {t.retry}
           </button>
         )}
         {step !== 'connecting' && (
-          <a className="button quiet" href={channels}>
+          <a className="button quiet" href={channelsPage}>
             {t.waBack}
           </a>
         )}

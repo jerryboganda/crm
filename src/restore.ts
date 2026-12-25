@@ -14,6 +14,7 @@ const passing = [
   'account_requests',
   'inbox_escalations',
   'message_months',
+  'meta_events',
 ];
 /** The app deletes these on purpose, so a missing row usually means that someone took it away. */
 export const deliberate = [
@@ -44,6 +45,8 @@ const settled = [
   'integrations',
   'integration_credentials',
   'channels',
+  'channel_checks',
+  'number_moves',
   'meta_grants',
   'ai_services',
   'conversation_consent_events',

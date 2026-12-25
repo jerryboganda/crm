@@ -14,8 +14,8 @@
     "id": "PH-M2",
     "title": "In a conversation on mobile keep customer, channel, AI status, assigned rep and customer waiting time visible.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["live-channels.spec.ts"],
+    "note": "The chat shows the number, Page or account the customer writes to. AI status and customer waiting time are not shown yet."
   },
   {
     "id": "PH-M3",
@@ -28,19 +28,14 @@
     "id": "PH-M4",
     "title": "Installable PWA (manifest, icons, service worker) in English and Arabic with correct reading direction.",
     "status": "implemented",
-    "tests": [
-      "phone-app.spec.ts"
-    ],
+    "tests": ["phone-app.spec.ts"],
     "note": "Checked in Chromium. Installing on a real iPhone and Android phone is still to be tried."
   },
   {
     "id": "PH-M5",
     "title": "In-app explanation of how to add to the iPhone Home Screen and enable notifications.",
     "status": "implemented",
-    "tests": [
-      "phone-app.spec.ts",
-      "guides.spec.ts"
-    ],
+    "tests": ["phone-app.spec.ts", "guides.spec.ts"],
     "note": "The steps are still to be compared with a real iPhone and Android phone."
   },
   {
@@ -213,29 +208,33 @@
     "id": "PH-C4",
     "title": "Facebook Messenger: Page messages, Page name, referral details, reply eligibility, reply in same thread.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": [
+      "meta-pages.spec.ts",
+      "channel-checks.spec.ts",
+      "live-channels.spec.ts"
+    ],
+    "note": "Built against stand-ins. Needs Meta's review, a real Page and an outside customer."
   },
   {
     "id": "PH-C5",
     "title": "Instagram DM to professional account incl. story or referral context.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["meta-pages.spec.ts", "live-channels.spec.ts"],
+    "note": "Built for accounts linked to a Page, against stand-ins. Needs Meta's review and a real professional account."
   },
   {
     "id": "PH-C6",
     "title": "TikTok conditional: official API or approved partner; if unavailable record the reason and keep channel disabled (visible in product).",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["channel-checks.spec.ts", "live-channels.spec.ts"],
+    "note": "Off with a reason and a date. Connecting needs TikTok's approval first."
   },
   {
     "id": "PH-C14",
     "title": "Protect existing WhatsApp number: coexistence test incl. message sync and ad referrals; migration and rollback plan (docs and in-product handling).",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["channel-checks.spec.ts", "live-channels.spec.ts"],
+    "note": "The question, the recorded approval and docs/WHATSAPP_NUMBER.md are there. The test on a real number and a real advert is still to do. A change of phone that pauses the number shows on its card."
   },
   {
     "id": "PH-B04",
@@ -248,10 +247,7 @@
     "id": "PH-B05a",
     "title": "Two-way EMAIL in the shared inbox with thread history, attachments and a named rep, answerable from a phone.",
     "status": "implemented",
-    "tests": [
-      "email.spec.ts",
-      "live-email.spec.ts"
-    ],
+    "tests": ["email.spec.ts", "live-email.spec.ts"],
     "note": "Tried against a stand-in for the message server. A real mailbox is still to be connected. The name of the colleague stands under the email, because the message server cannot put it in the From line for each colleague."
   },
   {
@@ -687,8 +683,13 @@
     "id": "PH-W8",
     "title": "Meta Embedded Signup with the product owner's developer app; businesses keep their assets and can revoke access.",
     "status": "partial",
-    "tests": ["meta-review.spec.ts", "meta-review-screens.spec.ts"],
-    "note": "Sign-in for WhatsApp, public pages, deletion and removal requests and unsubscribing are built. Meta's review, business verification and a try with a real app stay with the owner. Instagram and Messenger cannot sign in yet."
+    "tests": [
+      "meta-review.spec.ts",
+      "meta-review-screens.spec.ts",
+      "meta-pages.spec.ts",
+      "live-channels.spec.ts"
+    ],
+    "note": "Sign-in for WhatsApp, Pages and Instagram, public pages, deletion and removal requests and unsubscribing are built. Meta's review, business verification and a try with a real app stay with the owner."
   },
   {
     "id": "PH-W9",
@@ -919,8 +920,8 @@
     "id": "PH-H1",
     "title": "Logged test results, evidence, retests; external approvals tracked separately; each channel marked PENDING until it passes a live two-way test (visible in product).",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["channel-checks.spec.ts", "live-channels.spec.ts"],
+    "note": "Every channel stays Pending until a person has confirmed each step, with date, evidence and history. No real channel has been tested yet."
   },
   {
     "id": "PH-H2",
@@ -975,8 +976,8 @@
     "id": "PH-B06",
     "title": "Documented registered seats, concurrent staff, WhatsApp numbers per business (multiple numbers supported in code?), recurring fees, who controls hosting, backups, developer accounts, credentials.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["channel-checks.spec.ts"],
+    "note": "Several numbers work side by side. The document about seats, fees and who controls what is still to write."
   },
   {
     "id": "PH-B07",

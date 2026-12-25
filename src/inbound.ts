@@ -9,6 +9,7 @@ import { uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
 import { maximumFile } from './media.ts';
 import { recordStop } from './consent.ts';
+import { contextOf, takeNotes } from './meta-messages.ts';
 import { stopOutreach } from './outreach-stop.ts';
 import { routeConversation } from './routing.ts';
 import { asksToStop } from './stop-words.ts';
@@ -144,16 +145,23 @@ async function conversationFor(
   external: number,
   contact: WireContact | null,
   imported: boolean,
+  surface: 'instagram' | null,
 ) {
   // Two deliveries about one new customer must not open two conversations.
   await tx.query('select pg_advisory_xact_lock(hashtextextended($1,230023))', [
     `${channel.integration_id}:${contact ? `person:${contact.id}` : `chat:${external}`}`,
   ]);
-  const known = await tx.query<{ id: string }>(
-    'select id from conversations where channel_id=$1 and external_id=$2',
+  const known = await tx.query<{ id: string; surface: string | null }>(
+    'select id,surface from conversations where channel_id=$1 and external_id=$2',
     [channel.id, external],
   );
-  if (known.rows[0]) return known.rows[0].id;
+  if (known.rows[0]) {
+    const { id } = known.rows[0];
+    // Chats from before this app told Instagram apart from the Page.
+    if (surface && !known.rows[0].surface)
+      await tx.query('update conversations set surface=$2 where id=$1', [id, surface]);
+    return id;
+  }
   const key = personKey(contact);
   if (key) {
     const earlier = await tx.query<{ id: string; contact_id: string }>(
@@ -173,8 +181,8 @@ async function conversationFor(
   }
   const id = crypto.randomUUID();
   await tx.query(
-    `insert into conversations (workspace_id,id,contact_id,channel,channel_id,external_id,person_key,team_id,imported,source_person)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    `insert into conversations (workspace_id,id,contact_id,channel,channel_id,external_id,person_key,team_id,imported,source_person,surface)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
     [
       workspace,
       id,
@@ -186,6 +194,7 @@ async function conversationFor(
       channel.team_id,
       imported,
       contact?.id ?? null,
+      surface,
     ],
   );
   return id;
@@ -217,7 +226,7 @@ export async function applyMessage(
   tx: Transaction,
   workspace: string,
   channel: Channel,
-  chat: { id: number; contact: WireContact | null; page?: unknown },
+  chat: { id: number; contact: WireContact | null; page?: unknown; type?: unknown },
   message: WireMessage,
 ) {
   if (message.message_type === 'activity') return false;
@@ -249,7 +258,17 @@ export async function applyMessage(
   const imported = sentAt.getTime() < channel.connected_at.getTime() - historyMargin;
   const letter = channel.kind === 'email' ? readLetter(message) : null;
   if (letter && (await recordReturn(tx, channel, chat.id, letter, sentAt))) return;
-  const conversation = await conversationFor(tx, workspace, channel, chat.id, chat.contact, imported);
+  const surface =
+    channel.kind === 'messenger' && chat.type === 'instagram_direct_message' ? 'instagram' : null;
+  const conversation = await conversationFor(
+    tx,
+    workspace,
+    channel,
+    chat.id,
+    chat.contact,
+    imported,
+    surface,
+  );
   const source = message.source_id?.slice(0, 500) || null;
   const known = await tx.query<{ id: string }>(
     `update messages set external_id=$2,source_id=coalesce(source_id,$3),
@@ -261,12 +280,17 @@ export async function applyMessage(
   );
   if (known.rows.length) return false;
 
-  const touch =
-    incoming && !imported
-      ? (touchFromReferral(message.content_attributes?.referral) ??
-        touchFromAddress(typeof chat.page === 'string' ? chat.page : null))
-      : null;
-  if (touch) await recordTouch(tx, workspace, conversation, touch, sentAt.toISOString());
+  const notes = incoming && source ? await takeNotes(tx, channel.id, source) : null;
+  const context = incoming ? (contextOf(message) ?? notes?.context ?? null) : null;
+  if (incoming && !imported) {
+    const app = surface ?? (channel.kind === 'instagram' ? 'instagram' : 'facebook');
+    const touches = [message.content_attributes?.referral, ...(notes?.referrals ?? [])].flatMap(
+      (referral) => touchFromReferral(referral, app) ?? [],
+    );
+    const page = touchFromAddress(typeof chat.page === 'string' ? chat.page : null);
+    for (const touch of touches.length ? touches : page ? [page] : [])
+      await recordTouch(tx, workspace, conversation, touch, sentAt.toISOString());
+  }
 
   const id = crypto.randomUUID();
   const text = letter?.text ?? wording(message);
@@ -287,8 +311,8 @@ export async function applyMessage(
   );
   await tx.query(
     `insert into messages (workspace_id,id,conversation_id,direction,text,created_at,external_id,source_id,
-       automated,imported,sent_from,state,failure,needs_answer,sender_name,charge_category,email)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+       automated,imported,sent_from,state,failure,needs_answer,sender_name,charge_category,email,context)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
     [
       workspace,
       id,
@@ -311,6 +335,7 @@ export async function applyMessage(
         : channel.kind === 'email' && !incoming
           ? copiedOutside(message)
           : null,
+      context,
     ],
   );
   const { rows: opened } = closed.length

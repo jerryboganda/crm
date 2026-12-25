@@ -172,6 +172,25 @@ export async function endGrants(
   return rows.length;
 }
 
+/** A number whose app is set up again on a phone gets no messages here until Meta joins it again, or the owner does. */
+export async function notePhone(account: string, off: boolean, at: Date) {
+  const { rows } = await scoped('', '', (tx) =>
+    tx.query<Grant>('select workspace_id,channel_id from meta_grants_of(null,$1,$2)', [
+      account,
+      at.toISOString(),
+    ]),
+  );
+  for (const { workspace_id, channel_id } of rows)
+    await scoped('', workspace_id, (tx) =>
+      tx.query(
+        `update channels set phone_off=$2,phone_news_at=$3,
+           state=case when $2 then 'attention' when phone_off then 'connected' else state end
+         where id=$1 and kind='whatsapp' and archived_at is null and coalesce(phone_news_at<=$3,true)`,
+        [channel_id, off, at.toISOString()],
+      ),
+    );
+}
+
 const payload = z.looseObject({
   algorithm: z.string().regex(/^hmac-sha256$/i),
   user_id: z.string().regex(/^\d{3,40}$/),

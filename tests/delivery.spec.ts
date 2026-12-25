@@ -263,6 +263,15 @@ test('PH-C3 · every reason the app or a provider can give has words of its own'
   for (const code of own) expect(reasonFor(code)).toEqual({ label: code });
   for (const code of ['134100', '134101', '134102', '132001'])
     expect(reasonFor(`refused:${code}`)).toEqual({ label: 'refusedTemplate', code });
+  // The other codes that Messenger and Instagram use.
+  for (const [code, label] of [
+    ['1545041', 'refusedAway'],
+    ['2018108', 'refusedAway'],
+    ['2018278', 'windowClosed'],
+    ['2534022', 'windowClosed'],
+    ['2018028', 'refusedReview'],
+  ])
+    expect(reasonFor(`refused:${code}`)).toEqual({ label, code });
   expect(reasonFor('refused:999999')).toEqual({ label: 'refusedCode', code: '999999' });
   expect(reasonFor('refused')).toEqual({ label: 'refusedPlain' });
 });

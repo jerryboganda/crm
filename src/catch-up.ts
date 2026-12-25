@@ -9,6 +9,7 @@ import { applyMessage, channelFields, type Channel } from './inbound.ts';
 import { credentialsFor } from './integrations.ts';
 import type { Job } from './jobs.ts';
 import { recordGrant } from './meta-access.ts';
+import { forgetHeld } from './meta-messages.ts';
 import { recordTemplates } from './templates.ts';
 
 const everySeconds = 60;
@@ -51,7 +52,7 @@ type Reader = {
   /** When this round has to stop. */
   until: number;
 };
-type Chat = { id: number; contact: WireContact | null; channel: Channel; from: number };
+type Chat = { id: number; contact: WireContact | null; type?: unknown; channel: Channel; from: number };
 
 /** Leaves the same trace as a webhook, so the service can count what only this read brought. */
 const recordRecovery = (
@@ -78,7 +79,7 @@ const recordRecovery = (
 /** Reads one chat forwards from its mark until nothing is left. False when time ran out first. */
 async function readChat(reader: Reader, chat: Chat) {
   const { workspace, server, account, token, settled, until } = reader;
-  const { id, contact, channel } = chat;
+  const { id, contact, channel, type } = chat;
   for (let after = chat.from; ;) {
     if (Date.now() > until) return false;
     let page;
@@ -93,7 +94,7 @@ async function readChat(reader: Reader, chat: Chat) {
       await scoped('', workspace, async (tx) => {
         // A delivery found here happened earlier, maybe in another month.
         await tx.query("select set_config('crm.found_late','1',true)");
-        if (await applyMessage(tx, workspace, channel, { id, contact }, message))
+        if (await applyMessage(tx, workspace, channel, { id, contact, type }, message))
           await recordRecovery(tx, reader, chat, message);
       });
     const whole = page.length < forwardPage;
@@ -145,6 +146,7 @@ export async function catchUp({ workspace_id: workspace }: Job) {
     }
   }
   const { channels, watched, business } = await scoped('', workspace, async (tx) => {
+    await forgetHeld(tx);
     await tx.query(
       `update channels set state='attention' where integration_id=$1 and archived_at is null
          and state<>'attention' and external_id<>all($2::text[])`,
@@ -168,7 +170,7 @@ export async function catchUp({ workspace_id: workspace }: Job) {
          join conversations c on (c.workspace_id,c.id)=(m.workspace_id,m.conversation_id)
          join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
        where m.state='sent' and m.external_id is not null and h.archived_at is null
-         and h.kind in ('whatsapp','instagram','messenger','email') and c.external_id is not null
+         and h.kind in ('whatsapp','instagram','messenger','tiktok','email') and c.external_id is not null
          and floor(extract(epoch from now()-m.attempted_at)/60) in (2,5,15,60,240)
        group by c.external_id,c.channel_id limit 50`,
     );
@@ -199,9 +201,10 @@ export async function catchUp({ workspace_id: workspace }: Job) {
   const marks = new Map(held.rows.map((one) => [`${one.channel_id}:${one.chat}`, Number(one.read_to)]));
   const markOf = (chat: number, channel: string) => marks.get(`${channel}:${chat}`) ?? 0;
   const chats: Chat[] = [];
-  for (const { id, inbox_id, meta } of changed) {
+  for (const { id, inbox_id, meta, additional_attributes: more } of changed) {
     const channel = channels.find(({ external_id }) => external_id === String(inbox_id));
-    if (channel) chats.push({ id, contact: meta.sender, channel, from: markOf(id, channel.id) });
+    if (channel)
+      chats.push({ id, contact: meta.sender, type: more?.type, channel, from: markOf(id, channel.id) });
   }
   for (const { chat, channel_id, oldest } of watched) {
     const id = Number(chat);

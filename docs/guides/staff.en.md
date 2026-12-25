@@ -18,7 +18,7 @@ When you cannot take new conversations, press **Set me as busy** on **Today** or
 
 1. Read the latest messages, then write under **Write a reply**.
 2. Check the button. It names where the reply goes, for example **Send on {channel}**.
-3. If the button is off, the reason is written beside it. On WhatsApp, a normal reply is possible for 24 hours after the customer's last message. The time that is left counts down beside the button.
+3. If the button is off, the reason is written beside it. On WhatsApp, Messenger and Instagram, a normal reply is possible for 24 hours after the customer's last message. The time that is left counts down beside the button.
 4. To send several files, add them all at once. Each one goes as its own message and has its own state. A file that the channel does not take is refused at once, with the types that work.
 
 Above your draft you see when a colleague is writing in the same conversation. On the website chat you also see when the customer is typing. Other channels do not report it.

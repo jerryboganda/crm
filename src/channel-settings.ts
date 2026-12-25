@@ -1,9 +1,26 @@
 import { isIP } from 'node:net';
 import { z } from 'zod';
 import { audit, membership, teamOf } from './access.ts';
+import {
+  accountOf,
+  channelIdOf,
+  recordPlan,
+  requireOwner,
+  settlePlan,
+  updateLive,
+  type NumberPlan,
+} from './channel-account.ts';
+import {
+  checklistsFor,
+  checkSteps,
+  recordCheck,
+  restartChecks,
+  type Checked,
+  type Checklist,
+} from './channel-checks.ts';
 import { recordChannel, type ChannelKind } from './channels.ts';
 import { Chatwoot, ChatwootError } from './chatwoot.ts';
-import { chatwootPlatform, chatwootServer, metaSignIn } from './config.ts';
+import { chatwootServer, metaSignIn, pagesSignIn } from './config.ts';
 import { origin, scoped, type Transaction } from './db.ts';
 import { senderIdentity } from './email.ts';
 import { historyFor, requestHistory, type HistoryImport } from './history.ts';
@@ -11,11 +28,22 @@ import { ClientError, uuid } from './http.ts';
 import { credentialsFor } from './integrations.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { clearGrants, recordGrant } from './meta-access.ts';
+import { connectPage, offerPages, renewPage, type OfferedPages } from './meta-pages.ts';
 import { assertRoom } from './platform/usage.ts';
 import { noteErasure } from './recover.ts';
 
-export const managedKinds = ['whatsapp', 'instagram', 'messenger', 'web', 'email', 'telegram'] as const;
+export const managedKinds = [
+  'whatsapp',
+  'instagram',
+  'messenger',
+  'web',
+  'email',
+  'telegram',
+  'tiktok',
+] as const;
 export type ManagedKind = (typeof managedKinds)[number];
+/** The day somebody last read what TikTok and the message server ask for. The screen says what they found. */
+const tiktokChecked = '2026-12-25';
 const approvals = ['none', 'submitted', 'approved', 'refused'] as const;
 
 const name = z.string().trim().min(1).max(100);
@@ -31,6 +59,16 @@ const host = z
   .regex(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$/)
   .refine((value) => !isIP(value) && !/\.(local|internal|localhost|lan|home|arpa)$/.test(value));
 const port = z.number().int().min(1).max(65535);
+const code = z.string().min(1).max(4000);
+const numberPlan: z.ZodType<NumberPlan> = z.discriminatedUnion('use', [
+  z.object({ use: z.literal('stays') }),
+  z.object({ use: z.literal('unused') }),
+  z.object({
+    use: z.literal('moves'),
+    approvedBy: z.string().trim().min(1).max(100),
+    agreed: z.literal(true),
+  }),
+]);
 const mailServer = z.object({ host, port, user: z.string().trim().min(1).max(320), password: secret });
 
 export const channelAction = z.discriminatedUnion('action', [
@@ -47,6 +85,8 @@ export const channelAction = z.discriminatedUnion('action', [
       .string()
       .trim()
       .regex(/^\d{5,20}:[A-Za-z0-9_-]{30,60}$/),
+    /** Renews the key of a bot that is already here. */
+    channel: uuid.optional(),
   }),
   z.object({
     action: z.literal('connect-email'),
@@ -69,14 +109,35 @@ export const channelAction = z.discriminatedUnion('action', [
       .string()
       .trim()
       .regex(/^[a-f0-9]{32}$/),
+    number: numberPlan,
   }),
   z.object({
     action: z.literal('sign-in-whatsapp'),
-    code: z.string().min(1).max(4000),
+    code,
     businessAccountId: digits,
     phoneNumberId: digits.nullable(),
     phoneApp: z.boolean(),
     channel: uuid.nullable(),
+    /** Asked for every number whose use on a phone nobody has told yet. */
+    number: numberPlan.optional(),
+  }),
+  z.object({ action: z.literal('list-pages'), code }),
+  z.object({ action: z.literal('sign-in-page'), ticket: z.string().min(1).max(8000), page: digits }),
+  z.object({ action: z.literal('renew-page'), code, channel: uuid }),
+  z.object({ action: z.literal('channel-greeting'), id: uuid, greeting: z.string().trim().max(200) }),
+  z.object({ action: z.literal('channel-number'), id: uuid, number: numberPlan }),
+  z.object({
+    action: z.literal('check-channel'),
+    id: uuid,
+    step: z.enum(checkSteps),
+    surface: z.literal('instagram').nullable(),
+    worked: z.boolean(),
+    note: z.string().trim().max(500),
+  }),
+  z.object({
+    action: z.literal('restart-checks'),
+    id: uuid,
+    surface: z.literal('instagram').nullable().default(null),
   }),
   z.object({
     action: z.literal('channel'),
@@ -93,13 +154,17 @@ export const channelAction = z.discriminatedUnion('action', [
     owner: z.string().min(1).max(100).nullable(),
     approval: z.enum(approvals),
     testAccount: z.string().trim().max(200),
+    /** Why the provider has not agreed. It is dated the day it is written. */
+    reason: z.string().trim().max(500).optional(),
   }),
   z.object({ action: z.literal('import-history'), id: uuid, agreed: z.literal(true) }),
 ]);
 type ChannelAction = z.infer<typeof channelAction>;
 type Connect = Extract<ChannelAction, { action: `connect-${string}` }>;
 type SignIn = Extract<ChannelAction, { action: 'sign-in-whatsapp' }>;
-type Change = Exclude<ChannelAction, Connect | SignIn>;
+type Greeting = Extract<ChannelAction, { action: 'channel-greeting' }>;
+type PageAction = Extract<ChannelAction, { action: 'list-pages' | 'sign-in-page' | 'renew-page' }>;
+type Change = Exclude<ChannelAction, Connect | SignIn | Greeting | PageAction>;
 
 export type ConnectedChannel = {
   id: string;
@@ -112,12 +177,26 @@ export type ConnectedChannel = {
   snippet: string | null;
   signature: string | null;
   history: HistoryImport | null;
+  greeting: string | null;
+  phone_use: NumberPlan['use'] | null;
+  /** Who agreed that the number leaves its phone, while it counts as moved. */
+  move: { approver: string; at: string } | null;
+  /** The app is being set up again on a phone, and Meta sends nothing here meanwhile. */
+  phone_off: boolean;
+  /** The Instagram account that writes through this Page. */
+  linked_name: string | null;
+  linked: boolean;
+  /** Only a Page: whether Meta reports the advert or link that a customer came from. */
+  referrals: boolean;
+  checks: Checklist[];
 };
 export type ChannelAccess = {
   kind: ManagedKind;
   owner: string | null;
   approval: (typeof approvals)[number];
   testAccount: string | null;
+  reason?: string;
+  checkedOn?: string;
 };
 
 /** What the message server needs to open each kind of channel. Client secrets go there and are not kept here. */
@@ -168,51 +247,60 @@ function provider(action: Connect): { type: string } & Record<string, unknown> {
   }
 }
 
-const requireOwner = async (tx: Transaction, workspace: string, actor: string) => {
-  if ((await membership(tx, workspace, actor)).role !== 'owner') throw new ClientError(403, 'denied');
-};
-
-async function accountOf(tx: Transaction, workspace: string) {
-  const api = await credentialsFor(tx, workspace, 'chatwoot', 'api');
-  if (!api?.secrets[0] || !chatwootPlatform()) throw new ClientError(409, 'messagingUnavailable');
-  return { integration: api.id, account: Number(api.external_id), token: api.secrets[0] };
+/** The channel that these details already belong to. Connecting it again changes its key and keeps its chats. */
+async function liveInbox(tx: Transaction, action: Connect) {
+  const [kind, address, id] =
+    action.action === 'connect-email'
+      ? ['email', action.address, null]
+      : action.action === 'connect-whatsapp'
+        ? ['whatsapp', action.phone, null]
+        : ['telegram', null, action.action === 'connect-telegram' ? (action.channel ?? null) : null];
+  const { rows } = await tx.query<{ external_id: string }>(
+    'select external_id from channels where kind=$1 and (address=$2 or id=$3) and archived_at is null',
+    [kind, address, id],
+  );
+  if (id && !rows[0]) throw new ClientError(404, 'missing');
+  return rows[0] && Number(rows[0].external_id);
 }
 
 async function connect(actor: string, workspace: string, action: Connect) {
+  const number = action.action === 'connect-whatsapp' ? action : null;
   const target = await scoped(
     actor,
     workspace,
     async (tx) => {
       await requireOwner(tx, workspace, actor);
-      // Connecting a mailbox again changes its password and keeps its chats.
-      const { rows } = await tx.query<{ external_id: string }>(
-        "select external_id from channels where kind='email' and address=$1 and archived_at is null",
-        [action.action === 'connect-email' ? action.address : null],
-      );
-      if (!rows[0]) await assertRoom(tx, workspace, 'channel');
+      const live = await liveInbox(tx, action);
+      if (!live) await assertRoom(tx, workspace, 'channel');
       const { sender_name, name } = await membership(tx, workspace, actor);
       return {
         ...(await accountOf(tx, workspace)),
         business: sender_name ?? name,
-        mailbox: rows[0] && Number(rows[0].external_id),
+        live,
+        move: number && (await recordPlan(tx, workspace, actor, number.number, number.phone, null)),
       };
     },
     `channel.${action.action}`,
   );
-  const { account, token, integration, business, mailbox } = target;
+  const { account, token, integration, business, live } = target;
   const server = new Chatwoot(chatwootServer());
   try {
-    if (mailbox) {
-      const { type: _, ...settings } = provider(action);
-      await server.updateInbox(account, token, mailbox, { channel: settings });
-    }
     // A second click after a lost answer finds the website that the first one added.
-    const earlier =
-      mailbox || action.action === 'connect-web'
+    let earlier =
+      live || action.action === 'connect-web'
         ? (await server.inboxes(account, token)).find(({ id, website_url }) =>
-            action.action === 'connect-web' ? website_url === action.site : id === mailbox,
+            action.action === 'connect-web' ? website_url === action.site : id === live,
           )
         : undefined;
+    if (live) {
+      const { type: _, phone_number: __, provider: ___, ...settings } = provider(action);
+      const verify = earlier?.provider_config?.webhook_verify_token;
+      // Meta knows the number by this word, and new keys must not make the message server forget it.
+      if (settings.provider_config && verify)
+        settings.provider_config = { ...settings.provider_config, webhook_verify_token: verify };
+      await updateLive(target, live, { channel: settings });
+      earlier = (await server.inboxes(account, token)).find(({ id }) => id === live);
+    }
     const inbox =
       earlier ??
       (await server.createInbox(
@@ -224,13 +312,44 @@ async function connect(actor: string, workspace: string, action: Connect) {
       ));
     await scoped(actor, workspace, async (tx) => {
       await recordChannel(tx, workspace, integration, inbox);
-      await audit(tx, workspace, actor, 'channel.connected', String(inbox.id));
+      const channel = await channelIdOf(tx, integration, inbox.id);
+      if (number && channel) await settlePlan(tx, channel, number.number.use, target.move);
+      await audit(tx, workspace, actor, live ? 'channel.renewed' : 'channel.connected', String(inbox.id));
     });
   } catch (error) {
     if (error instanceof ChatwootError)
       throw new ClientError(error.refused ? 409 : 503, error.refused ? 'channelRefused' : 'channelUnknown');
     throw error;
   }
+}
+
+/** Changes the words above the website chat, there first, so this app never shows words that visitors do not see. */
+async function greet(actor: string, workspace: string, { id, greeting }: Greeting) {
+  const target = await scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      await requireOwner(tx, workspace, actor);
+      const { rows } = await tx.query<{ external_id: string }>(
+        "select external_id from channels where id=$1 and kind='web' and archived_at is null",
+        [id],
+      );
+      if (!rows[0]) throw new ClientError(404, 'missing');
+      return { ...(await accountOf(tx, workspace)), inbox: Number(rows[0].external_id) };
+    },
+    'channel.greeting',
+  );
+  try {
+    await updateLive(target, target.inbox, { channel: { welcome_tagline: greeting } });
+  } catch (error) {
+    if (error instanceof ClientError) throw error;
+    const refused = error instanceof ChatwootError && error.refused;
+    throw new ClientError(refused ? 409 : 503, refused ? 'channelRefused' : 'channelUnknown');
+  }
+  await scoped(actor, workspace, async (tx) => {
+    await tx.query("update channels set greeting=nullif($2,'') where id=$1", [id, greeting]);
+    await audit(tx, workspace, actor, 'channel.greeting', id);
+  });
 }
 
 /** Connects a number, or renews the key of one already here. Meta's code works once and only for some minutes. */
@@ -242,15 +361,26 @@ async function signIn(actor: string, workspace: string, action: SignIn) {
       await requireOwner(tx, workspace, actor);
       if (!metaSignIn()) throw new ClientError(409, 'signInOff');
       if (!action.channel) await assertRoom(tx, workspace, 'channel');
-      const { rows } = await tx.query<{ external_id: string }>(
-        "select external_id from channels where id=$1 and kind='whatsapp' and archived_at is null",
+      const { rows } = await tx.query<{ external_id: string; phone_use: NumberPlan['use'] | null }>(
+        "select external_id,phone_use from channels where id=$1 and kind='whatsapp' and archived_at is null",
         [action.channel],
       );
       if (action.channel && !rows[0]) throw new ClientError(404, 'missing');
-      return { ...(await accountOf(tx, workspace)), inbox: rows[0] && Number(rows[0].external_id) };
+      const use = action.number?.use ?? rows[0]?.phone_use;
+      if (!use) throw new ClientError(409, 'numberAsk');
+      return { ...(await accountOf(tx, workspace)), use, inbox: rows[0] && Number(rows[0].external_id) };
     },
     'channel.sign-in-whatsapp',
   );
+  // In Meta's window the number was taken off its phone, although the owner said that it stays there. Nothing is
+  // registered before this app passes the code on, so the phone goes on working.
+  if (target.use === 'stays' && !action.phoneApp) throw new ClientError(409, 'numberWouldMove');
+  const move =
+    action.number &&
+    !action.phoneApp &&
+    (await scoped(actor, workspace, (tx) =>
+      recordPlan(tx, workspace, actor, action.number!, null, action.channel),
+    ));
   const { account, token, integration } = target;
   const server = new Chatwoot(chatwootServer());
   try {
@@ -268,9 +398,16 @@ async function signIn(actor: string, workspace: string, action: SignIn) {
     const inbox = (await server.inboxes(account, token)).find((one) => one.id === id);
     if (!inbox) throw new ClientError(503, 'signInUnknown');
     await scoped(actor, workspace, async (tx) => {
+      await tx.query('update channels set phone_off=false where integration_id=$1 and external_id=$2', [
+        integration,
+        String(inbox.id),
+      ]);
       await recordChannel(tx, workspace, integration, inbox);
       await recordGrant(tx, workspace, integration, inbox, true);
-      await audit(tx, workspace, actor, 'channel.connected', String(id));
+      const channel = await channelIdOf(tx, integration, id);
+      const use = action.phoneApp ? 'stays' : action.number?.use;
+      if (channel && use) await settlePlan(tx, channel, use, move || null);
+      await audit(tx, workspace, actor, target.inbox ? 'channel.renewed' : 'channel.connected', String(id));
     });
   } catch (error) {
     if (error instanceof ClientError) throw error;
@@ -280,7 +417,7 @@ async function signIn(actor: string, workspace: string, action: SignIn) {
   }
 }
 
-async function change(tx: Transaction, workspace: string, actor: string, action: Change) {
+async function apply(tx: Transaction, workspace: string, actor: string, action: Change) {
   if (action.action === 'channel-access') {
     if (action.owner) {
       const { rows } = await tx.query(
@@ -290,20 +427,36 @@ async function change(tx: Transaction, workspace: string, actor: string, action:
       if (!rows.length) throw new ClientError(404, 'missing');
     }
     await tx.query(
-      `insert into channel_access (workspace_id,kind,owner_id,approval,test_account) values ($1,$2,$3,$4,$5)
+      `insert into channel_access as a (workspace_id,kind,owner_id,approval,test_account,reason,checked_on)
+       select $1,$2,$3,$4,$5,nullif($6::text,''),case when $6::text<>'' then (now() at time zone time_zone)::date end
+         from workspaces where id=$1
        on conflict (workspace_id,kind) do update set owner_id=excluded.owner_id,approval=excluded.approval,
-         test_account=excluded.test_account,updated_at=now()`,
-      [workspace, action.kind, action.owner, action.approval, action.testAccount || null],
+         test_account=excluded.test_account,updated_at=now(),reason=case when $6::text is null then a.reason else excluded.reason end,
+         checked_on=case when $6::text is null then a.checked_on else excluded.checked_on end`,
+      [
+        workspace,
+        action.kind,
+        action.owner,
+        action.approval,
+        action.testAccount || null,
+        action.reason ?? null,
+      ],
     );
     return audit(tx, workspace, actor, 'channel.access', action.kind);
   }
-  const { rows } = await tx.query<{ id: string; kind: ChannelKind }>(
-    'select id,kind from channels where id=$1 and archived_at is null for update',
+  const { rows } = await tx.query<Checked>(
+    'select id,kind,address,linked_id,linked_name,checks_from,linked_checks_from from channels where id=$1 and archived_at is null for update',
     [action.id],
   );
   const channel = rows[0];
   if (!channel) throw new ClientError(404, 'missing', { subject: action.id });
-  if (action.action === 'import-history') {
+  if (action.action === 'check-channel') return recordCheck(tx, workspace, actor, channel, action);
+  if (action.action === 'restart-checks') await restartChecks(tx, channel.id, action.surface);
+  else if (action.action === 'channel-number') {
+    if (channel.kind !== 'whatsapp') throw new ClientError(409, 'closed');
+    const move = await recordPlan(tx, workspace, actor, action.number, channel.address, channel.id);
+    await settlePlan(tx, channel.id, action.number.use, move);
+  } else if (action.action === 'import-history') {
     if (channel.kind !== 'whatsapp') throw new ClientError(409, 'closed');
     await requestHistory(tx, workspace, actor, channel.id);
   } else if (action.action === 'channel') {
@@ -366,42 +519,85 @@ export async function removeChannel({ workspace_id: workspace, subject: id }: Jo
 
 export async function channelSettings(actor: string, workspace: string, action?: ChannelAction) {
   uuid.parse(workspace);
-  if (action?.action === 'sign-in-whatsapp') await signIn(actor, workspace, action);
-  else if (action?.action.startsWith('connect-')) await connect(actor, workspace, action as Connect);
+  let offered: OfferedPages | undefined;
+  let change: Change | undefined;
+  switch (action?.action) {
+    case undefined:
+      break;
+    case 'sign-in-whatsapp':
+      await signIn(actor, workspace, action);
+      break;
+    case 'list-pages':
+      offered = await offerPages(actor, workspace, action.code);
+      break;
+    case 'sign-in-page':
+      await connectPage(actor, workspace, action.ticket, action.page);
+      break;
+    case 'renew-page':
+      await renewPage(actor, workspace, action.code, action.channel);
+      break;
+    case 'channel-greeting':
+      await greet(actor, workspace, action);
+      break;
+    case 'connect-web':
+    case 'connect-telegram':
+    case 'connect-email':
+    case 'connect-whatsapp':
+      await connect(actor, workspace, action);
+      break;
+    default:
+      change = action;
+  }
   return scoped(
     actor,
     workspace,
     async (tx) => {
       await requireOwner(tx, workspace, actor);
-      if (action && action.action !== 'sign-in-whatsapp' && !action.action.startsWith('connect-'))
-        await change(tx, workspace, actor, action as Change);
-      const channels = await tx.query<Omit<ConnectedChannel, 'history'>>(
-        `select h.id,h.kind,h.name,h.address,h.state,${teamOf('h')} team_id,h.connected_at,h.snippet,h.signature
+      if (change) await apply(tx, workspace, actor, change);
+      const channels = await tx.query<
+        Omit<ConnectedChannel, 'history' | 'checks' | 'linked' | 'referrals'> &
+          Checked & { referrals: boolean }
+      >(
+        `select h.id,h.kind,h.name,h.address,h.state,${teamOf('h')} team_id,h.connected_at,h.snippet,h.signature,
+             h.greeting,h.phone_use,h.phone_off,
+             case when h.phone_use='moves' then (select json_build_object('approver',m.approver,'at',m.recorded_at) from number_moves m
+               where m.channel_id=h.id order by m.recorded_at desc limit 1) end move,h.linked_id,h.linked_name,h.referrals_at is not null referrals,h.checks_from,h.linked_checks_from
            from channels h
            join integrations i on (i.workspace_id,i.id)=(h.workspace_id,h.integration_id)
          where h.archived_at is null and i.status='active' order by h.kind,h.connected_at,h.id`,
       );
       const access = await tx.query<ChannelAccess>(
-        'select kind,owner_id "owner",approval,test_account "testAccount" from channel_access',
+        `select kind,owner_id "owner",approval,test_account "testAccount",reason,checked_on::text "checkedOn" from channel_access`,
       );
       const history = await historyFor(tx);
+      const listed: ConnectedChannel[] = [];
+      for (const { linked_id, checks_from, linked_checks_from, ...row } of channels.rows)
+        listed.push({
+          ...row,
+          linked: !!linked_id,
+          history: history.find(({ channel_id }) => channel_id === row.id) ?? null,
+          checks: await checklistsFor(tx, { ...row, linked_id, checks_from, linked_checks_from }),
+        });
       return {
         ready: !!(await credentialsFor(tx, workspace, 'chatwoot', 'api'))?.secrets[0],
         /** The one address where Meta lets people sign in. */
         signIn: metaSignIn() ? origin : null,
-        channels: channels.rows.map((row): ConnectedChannel => ({
-          ...row,
-          history: history.find(({ channel_id }) => channel_id === row.id) ?? null,
-        })),
-        access: managedKinds.map(
-          (kind): ChannelAccess =>
-            access.rows.find((row) => row.kind === kind) ?? {
-              kind,
-              owner: null,
-              approval: 'none',
-              testAccount: null,
-            },
-        ),
+        pageSignIn: pagesSignIn() ? origin : null,
+        channels: listed,
+        access: managedKinds.map((kind): ChannelAccess => {
+          const row = access.rows.find((one) => one.kind === kind);
+          const checkedOn = row?.checkedOn ?? (kind === 'tiktok' ? tiktokChecked : undefined);
+          return {
+            kind,
+            owner: row?.owner ?? null,
+            approval: row?.approval ?? 'none',
+            testAccount: row?.testAccount ?? null,
+            ...(row?.reason && { reason: row.reason }),
+            ...(checkedOn && { checkedOn }),
+          };
+        }),
+        /** Only right after a sign-in with Meta: the Pages to choose from. */
+        ...(offered && { offered }),
       };
     },
     action ? `channel.${action.action}` : 'channel.view',
