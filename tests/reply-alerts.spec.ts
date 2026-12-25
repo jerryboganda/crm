@@ -131,7 +131,7 @@ test('PH-S9 · a chat that nobody holds warns the supervisors of its team, and n
     await colleague(at, 'Huda South', 'manager'),
   ];
   const team = await act(at.owner, at.workspace, { action: 'team', name: 'North', members: [north.id] });
-  await act(at.owner, at.workspace, { action: 'team', name: 'South', members: [south.id] });
+  const other = await act(at.owner, at.workspace, { action: 'team', name: 'South', members: [south.id] });
   await query(at.workspace, "update memberships set scope='teams' where user_id=any($1::text[])", [
     [north.id, south.id],
   ]);
@@ -146,6 +146,16 @@ test('PH-S9 · a chat that nobody holds warns the supervisors of its team, and n
   await act(at.owner, at.workspace, { action: 'assign', conversation: chat, member: null, note: 'Not hers' });
   expect(await kinds(at, agent)).toEqual([]);
   expect(await kinds(at, north)).toEqual([['reply-due', chat]]);
+  // Another team has to answer it now.
+  await act(at.owner, at.workspace, {
+    action: 'assign',
+    conversation: chat,
+    member: null,
+    team: other.id,
+    note: 'Lives in the south',
+  });
+  expect(await kinds(at, north)).toEqual([]);
+  expect(await kinds(at, south)).toEqual([['reply-due', chat]]);
 });
 
 test('PH-S9 · a business can pass a late chat to the next free person, once, and the manager still hears', async () => {

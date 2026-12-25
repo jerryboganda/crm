@@ -60,7 +60,7 @@ export async function deliverInboxEscalations(run: Runner, clock = new Date()) {
       if (await run(workspace_id, (tx) => escalate(tx, workspace_id, conversation_id, clock))) delivered++;
     } catch (error) {
       // One chat that cannot be handled leaves the others their warnings.
-      console.error('A late reply could not be reported', error);
+      console.error('A late reply was not reported', (error as { code?: string }).code ?? 'unknown');
     }
   return delivered;
 }

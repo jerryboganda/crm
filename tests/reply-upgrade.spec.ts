@@ -31,6 +31,27 @@ test('PH-S9 · a business that was at work before keeps its own times, and its o
     await db.exec(
       "update inbox_escalations set warned_at='2026-01-05T10:05:00Z',escalated_at='2026-01-05T10:10:00Z',due_at=null",
     );
+    // Two replies are written and have not left. The earlier app had stopped the clock of both.
+    const [leaving, forgotten] = [crypto.randomUUID(), crypto.randomUUID()];
+    for (const [id, days] of [
+      [leaving, 0],
+      [forgotten, 9],
+    ] as const) {
+      await db.query(
+        "insert into conversations (workspace_id,id,contact_id,channel) values ($1,$2,$3,'Inbox')",
+        [home, id, contact],
+      );
+      for (const [direction, state, minutes] of [
+        ['incoming', null, 2],
+        ['outgoing', 'unsure', 1],
+      ] as const)
+        await db.query(
+          `insert into messages (workspace_id,id,conversation_id,direction,text,state,created_at) values
+           ($1,gen_random_uuid(),$2,$3,'Hello',$4,now()-make_interval(days=>$5,mins=>$6))`,
+          [home, id, direction, state, days, minutes],
+        );
+    }
+    expect((await db.query('select 1 from inbox_escalations')).rows).toHaveLength(1);
     await db.transaction(migrate);
 
     const later = crypto.randomUUID();
@@ -43,8 +64,9 @@ test('PH-S9 · a business that was at work before keeps its own times, and its o
       [home]: [5, 10],
       [later]: [3, 5],
     });
-    const { rows: due } = await db.query("select * from due_inbox_escalations('2027-01-01')");
-    expect(due).toEqual([]);
+    const { rows: due } = await db.query("select * from due_inbox_escalations('infinity')");
+    // The reply of today may still fail, and the customer would wait unnoticed.
+    expect(due).toEqual([{ workspace_id: home, conversation_id: leaving }]);
     // The settings it changes from now on are kept, and only when they bear on a wait.
     const change = (part: object) =>
       db.query('update workspaces set escalation_policy=escalation_policy||$2::jsonb where id=$1', [

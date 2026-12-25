@@ -84,7 +84,7 @@ type Message = {
   /** What happened to the chat between the message before this one and this one. */
   events: ThreadEvent[];
   /** On the reply that ended a wait: how long the customer had waited, in seconds. */
-  waited: Pick<Wait, 'first' | 'elapsed' | 'working' | 'late'> | null;
+  waited: Pick<Wait, 'first' | 'asked' | 'elapsed' | 'working' | 'late'> | null;
   /** What a letter says besides its words. Null on any other message. */
   mail: ShownMail | null;
 };
@@ -451,7 +451,13 @@ export function readConversation(actor: string, workspace: string, id: string, b
         message.events = events.get(message.id) ?? [];
         const wait = waits.get(message.id);
         message.waited = wait
-          ? { first: wait.first, elapsed: wait.elapsed, working: wait.working, late: wait.late }
+          ? {
+              first: wait.first,
+              asked: wait.asked,
+              elapsed: wait.elapsed,
+              working: wait.working,
+              late: wait.late,
+            }
           : null;
       }
       const handling = await handlingIn(tx, workspace, id);

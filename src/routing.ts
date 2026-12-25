@@ -124,8 +124,9 @@ export async function changeHands(tx: Transaction, workspace: string, change: Ha
       await stopOutreach(tx, { conversations: given }, 'staffTook', { automaticOnly: true });
       if (to !== by) for (const id of given) await notify(tx, workspace, [to], 'assigned', id, note);
     }
-    await passOnWarnings(tx, workspace, given, change);
   }
+  // With nobody holding the chat its supervisors answer for it, and another team has others.
+  await passOnWarnings(tx, workspace, to ? given : changes.map(({ subject }) => subject), change);
   await tx.query(
     `insert into conversation_transfers
        (workspace_id,conversation_id,from_user,to_user,from_team,to_team,by_user,cause,note_id,at)

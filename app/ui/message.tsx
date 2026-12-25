@@ -103,7 +103,7 @@ export function MessageContent({ message, record }: { message: Message; record: 
 }
 
 /** How long the customer had waited when this reply left. */
-function Waited({ first, elapsed, working, late }: NonNullable<Message['waited']>) {
+function Waited({ first, asked, elapsed, working, late }: NonNullable<Message['waited']>) {
   const t = useText();
   const { active } = useWorkspace();
   const { wait } = useFormats(active.time_zone);
@@ -111,9 +111,9 @@ function Waited({ first, elapsed, working, late }: NonNullable<Message['waited']
   return (
     <span className="meta waited">
       {fill(first ? t.firstReplyAfter : t.replyAfter, { time: wait(elapsed) })}
-      {working < 1
-        ? ` · ${t.waitedClosed}`
-        : open !== wait(elapsed) && ` · ${fill(t.waitedOpen, { time: open })}`}
+      {asked
+        ? ` · ${fill(t.waitedAsked, { time: open })}`
+        : open !== wait(elapsed) && ` · ${working < 1 ? t.waitedClosed : fill(t.waitedOpen, { time: open })}`}
       {late && (
         <>
           {' · '}

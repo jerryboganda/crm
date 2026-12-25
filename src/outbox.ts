@@ -270,9 +270,9 @@ export async function checkMessage({ workspace_id: workspace, subject: id }: Job
 export async function retryMessage({ workspace_id: workspace, subject: id, attempts }: Job) {
   const work = await scoped('', workspace, async (tx) => {
     const message = await outgoing(tx, id);
-    return message?.state === 'sending' && message.external_id
-      ? { message, route: await link(tx, workspace, message) }
-      : null;
+    if (message?.state !== 'sending' || !message.external_id) return null;
+    await tx.query('update messages set resent_at=now() where id=$1', [id]);
+    return { message, route: await link(tx, workspace, message) };
   });
   if (!work) return;
   if (!work.route) return void (await mark(workspace, id, 'failed', 'channelOff'));

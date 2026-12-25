@@ -101,11 +101,11 @@ for (const [locale, theme, t] of looks)
     await expect(left).toHaveCount(0);
 
     // A late one says so, in words and not by colour alone.
+    let waited = { first: false, asked: false, elapsed: 93_600, working: 7_320, late: true };
     await page.route(`**/api/conversations/${chat}*`, async (route) => {
       const response = await route.fetch();
       const record = await response.json();
-      for (const message of record.messages)
-        message.waited &&= { first: false, elapsed: 93_600, working: 7_320, late: true };
+      for (const message of record.messages) message.waited &&= waited;
       await route.fulfill({ response, json: record });
     });
     await page.reload();
@@ -114,6 +114,15 @@ for (const [locale, theme, t] of looks)
     const { violations } = await new AxeBuilder({ page }).include('.timeline').analyze();
     expect(violations.map(({ id: rule }) => rule)).toEqual([]);
     await checkScreen(page, 'late-reply', shot);
+    // Time before a person was needed is not called time that a person took.
+    waited = { first: true, asked: true, elapsed: 2_040, working: 240, late: false };
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.emulateMedia({ colorScheme: theme === 'light' ? 'dark' : 'light' });
+    await page.reload();
+    await expect(line).toContainText(t.waitedAsked.replace('{time}', '').trim());
+    await page.screenshot({ path: shot('asked-360') });
+    await page.emulateMedia({ colorScheme: theme });
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     // Today lists what waits, and the note at the top of any screen names it and opens the chat.
     let told = false;

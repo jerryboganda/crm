@@ -37,6 +37,11 @@ create function has_left(state text) returns boolean language sql immutable set 
   select coalesce(state,'sent') in ('sent','delivered','read')
 $$;
 
+-- A reply the provider refused can be sent again. `attempted_at` stays, because the message server is searched back to it.
+alter table messages add column resent_at timestamptz;
+-- An agent asks for a person by saying that the customer's message needs an answer after all.
+grant update (resent_at,needs_answer) on messages to crm_runtime;
+
 -- What AI wrote is not a person's answer, whoever or whatever sent it.
 create or replace function waiting_from(workspace uuid,conversation uuid,settled bigint) returns timestamptz
   language sql stable set search_path=pg_catalog,public,pg_temp as $$
@@ -72,9 +77,9 @@ begin
   update public.conversations c set
     last_message_at=greatest(c.last_message_at,new.created_at),
     first_reply_at=answered,
-    -- Either side writing again opens the matter again.
-    resolved_at=case when tg_op='INSERT' and not new.imported and not new.automated and new.needs_answer
-      then null else c.resolved_at end,
+    -- Either side writing again opens the matter again, and so does asking for a person since it was closed.
+    resolved_at=case when not new.imported and not new.automated and new.needs_answer and (tg_op='INSERT'
+      or not old.needs_answer and new.arrival>coalesce(c.resolved_arrival,0)) then null else c.resolved_at end,
     waiting_since=public.waiting_from(c.workspace_id,c.id,c.resolved_arrival)
     where (c.workspace_id,c.id)=(new.workspace_id,new.conversation_id);
   return null;
@@ -110,6 +115,19 @@ drop trigger inbox_escalation_corrected on messages;
 create trigger inbox_escalation_corrected after update of state,imported,needs_answer on messages
   for each row when (new.direction in ('incoming','outgoing') and (has_left(old.state)<>has_left(new.state)
     or old.imported<>new.imported or old.needs_answer<>new.needs_answer)) execute function sync_inbox_escalation();
+
+-- The clock used to stop as soon as a reply was written. One that is still leaving may fail, and its customer waits on.
+alter table conversations no force row level security;
+alter table messages no force row level security;
+alter table inbox_escalations no force row level security;
+insert into inbox_escalations (workspace_id,conversation_id,waiting_since,due_at)
+  select c.workspace_id,c.id,since,since from conversations c
+    cross join unanswered_from(c.workspace_id,c.id,c.resolved_arrival) since
+    where c.last_message_at>now()-interval '1 day' and since is not null
+  on conflict do nothing;
+alter table conversations force row level security;
+alter table messages force row level security;
+alter table inbox_escalations force row level security;
 
 -- A warning is about one wait. It goes when that wait ends, however it ended.
 create function settle_reply_notices() returns trigger language plpgsql set search_path=pg_catalog,public,pg_temp as $$

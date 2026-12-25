@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { act, shop } from './commerce';
-import { liveShops, type LiveShop } from './live-shop';
+import { cairoToday, liveShops, type LiveShop } from './live-shop';
 import { asOwner, person, takesTurns, type User } from './people';
 import { scoped } from '../src/db';
 import { readConversation } from '../src/records';
+import { reportFilters } from '../src/reports/filters';
+import { overview } from '../src/reports/overview';
 import { waitsOf } from '../src/waits';
 
 takesTurns(test);
@@ -107,20 +109,21 @@ test('PH-S5 · the first reply is timed from the first message until a person’
       working: 20 * 60,
       target: 5,
       late: true,
+      asked: false,
     },
   ]);
   expect((await row()).rows).toEqual([]);
 });
 
 test('PH-S5 · a message that needs nobody starts no wait until a person is asked for', async () => {
-  const { one, chat, message, waits, row } = await story('Asked');
+  const { at, owner, one, chat, message, waits, row } = await story('Asked');
   await message('2026-06-01T10:00:00Z', 'incoming', { needsAnswer: false });
   await message('2026-06-01T10:01:00Z', 'outgoing', { by: null, automated: true, byAi: true, state: 'sent' });
   const asks = await message('2026-06-01T10:30:00Z', 'incoming', { needsAnswer: false });
   expect(await waits()).toEqual([]);
   expect((await row()).rows).toEqual([]);
 
-  await asOwner('update messages set needs_answer=true where id=$1', [asks]);
+  await scoped('', at.id, (tx) => tx.query('update messages set needs_answer=true where id=$1', [asks]));
   expect((await row()).rows).toMatchObject([{ waiting_since: new Date('2026-06-01T10:30:00Z') }]);
   expect(await asOwner('select waiting_since from conversations where id=$1', [chat])).toMatchObject({
     rows: [{ waiting_since: new Date('2026-06-01T10:30:00Z') }],
@@ -128,6 +131,30 @@ test('PH-S5 · a message that needs nobody starts no wait until a person is aske
   await message('2026-06-01T10:34:00Z', 'outgoing', { by: one });
   // Working time runs from the request. The whole time runs from the first thing the customer wrote.
   expect(await waits()).toMatchObject([{ first: true, working: 4 * 60, elapsed: 34 * 60, late: false }]);
+  // The opening hours before the request were not a wait for a person, and the thread must not say so.
+  const { messages } = await readConversation(owner.id, at.id, chat);
+  expect(messages.at(-1)!.waited).toMatchObject({ asked: true });
+});
+
+test('PH-S5 · asking for a person in a closed chat opens it, unless the question is older than the closing', async () => {
+  const { at, chat, message } = await story('Closed and asked');
+  const early = await message('2026-06-01T10:00:00Z', 'incoming', { needsAnswer: false });
+  await asOwner(
+    `update conversations set resolved_at='2026-06-01T10:01:00Z',
+       resolved_arrival=(select max(arrival) from messages where conversation_id=$1) where id=$1`,
+    [chat],
+  );
+  const late = await message('2026-06-01T11:00:00Z', 'incoming', { needsAnswer: false });
+  const ask = async (id: string) => {
+    await scoped('', at.id, (tx) => tx.query('update messages set needs_answer=true where id=$1', [id]));
+    const { rows } = await asOwner(
+      'select resolved_at is null open,waiting_since from conversations where id=$1',
+      [chat],
+    );
+    return rows[0];
+  };
+  expect(await ask(early)).toEqual({ open: false, waiting_since: null });
+  expect(await ask(late)).toEqual({ open: true, waiting_since: new Date('2026-06-01T11:00:00Z') });
 });
 
 test('PH-S6 · every later reply has a wait of its own, and handing the chat over keeps the clock running', async () => {
@@ -214,6 +241,7 @@ test('PH-S6 · the thread says for every reply how long the customer waited, and
     elapsed: 33 * 60,
     working: 3 * 60,
     late: false,
+    asked: false,
     author: 'Thread One',
   });
   expect(said[second]).toEqual({
@@ -221,6 +249,7 @@ test('PH-S6 · the thread says for every reply how long the customer waited, and
     elapsed: 600,
     working: 600,
     late: true,
+    asked: false,
     author: 'Thread Two',
   });
   // Nobody was waiting for this one.
@@ -261,4 +290,47 @@ test('PH-S5 · a reply counts from the moment it left, and one that failed never
   ]);
   expect(await waits()).toMatchObject([{ open: true }]);
   expect(await clock()).toHaveLength(1);
+});
+
+test('PH-S5 · a reply that the provider refused counts from the moment it was sent again', async () => {
+  const at = await live.shop('Refused shop');
+  await query(at.workspace, 'update workspaces set auto_assign=false');
+  await say(at, 'Is it ready?');
+  const { id } = await live.reply(at, 'Ready since noon');
+  await live.work();
+  const sent = live.server.messages.find(({ content }) => content === 'Ready since noon')!;
+  sent.status = 'failed';
+  const chat = live.server.chat(at.account, at.inbox.id, at.customer);
+  await at.deliver(live.server.event('message_updated', chat, sent));
+  expect(await live.state(at, id)).toMatchObject({ state: 'failed' });
+  // An hour goes by before somebody sees it.
+  await asOwner(
+    `update messages set created_at=created_at-interval '1 hour',attempted_at=attempted_at-interval '1 hour'
+     where workspace_id=$1`,
+    [at.workspace],
+  );
+  await act(at.owner, at.workspace, { action: 'delivery', message: id, step: 'resend' });
+  await live.work();
+  expect(await live.state(at, id)).toMatchObject({ state: 'sent' });
+  const { conversation } = await live.only(at);
+  const [wait] = await scoped(at.owner.id, at.workspace, (tx) =>
+    waitsOf(tx, at.workspace, { chats: [conversation.id] }),
+  );
+  expect(wait).toMatchObject({ reply: id, open: false });
+  expect(wait.elapsed).toBeGreaterThanOrEqual(3600);
+});
+
+test('PH-S5 · the report takes a reply for the first one only when it has left', async () => {
+  const at = await live.shop('Report shop');
+  await query(at.workspace, 'update workspaces set auto_assign=false');
+  await say(at, 'Is it ready?');
+  await live.reply(at, 'It is.');
+  const replies = async () => {
+    const today = new URLSearchParams({ from: cairoToday(), through: cairoToday() });
+    const report = await overview(at.owner.id, at.workspace, reportFilters(today));
+    return report.staff.reduce((sum, row) => sum + row.replies, 0);
+  };
+  expect(await replies()).toBe(0);
+  await live.work();
+  expect(await replies()).toBe(1);
 });

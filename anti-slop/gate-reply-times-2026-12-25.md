@@ -22,4 +22,6 @@ Evidence comes from `reply-screens.spec.ts`. It works through the screens in Eng
 Found by this gate and fixed:
 
 - A late chat would have stood in Today twice, under **For you** and under **Unanswered conversations**. It stays in the second list only, which lasts until the reply has left.
+- A reply after an agent asked for a person would have called the time before that request closed hours. It now says how much opening time passed since a person was needed.
+- The Arabic countdown read like an appointment. It now says that the reply has to come within that time.
 - A business that never closes would have read the same time twice under each reply. The part in opening hours is shown only when it differs.

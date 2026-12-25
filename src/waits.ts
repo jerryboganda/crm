@@ -20,6 +20,8 @@ export type Wait = {
   name: string | null;
   /** No person had answered a wait of this chat before. */
   first: boolean;
+  /** The customer had written before anything needed a person. Only `elapsed` holds that time. */
+  asked: boolean;
   /**
    * Seconds. The first wait counts from the first thing the customer wrote, also when that needed no person yet.
    * Working seconds always count from `since`.
@@ -47,7 +49,7 @@ const waits = (reach: string) => `with chats as materialized (
     -- Worked out chat by chat, as in src/handling.ts.
     with marks as (
       select m.created_at at,m.direction='outgoing' ends,m.direction='incoming' and m.needs_answer asks,
-          m.id,m.actor,greatest(m.created_at,m.attempted_at) gone
+          m.id,m.actor,greatest(m.created_at,m.attempted_at,m.resent_at) gone
         from messages m where m.workspace_id=$1 and m.conversation_id=c.id
         and ((${answers('m')} and has_left(m.state)) or (m.direction='incoming' and not m.imported and not ${byMachine('m')}))
       union all select at,true,false,null,null,at from (${closings}) closed
@@ -135,6 +137,7 @@ export async function waitsOf(
     by: row.by,
     name: row.name,
     first: row.first,
+    asked: row.first && began < since,
     elapsed: (ended.getTime() - (row.first ? began : since).getTime()) / 1000,
     working: working[place],
     target: target[place],
