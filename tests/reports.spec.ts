@@ -258,6 +258,11 @@ test('5.04, 5.05 · a ratio needs a paid visit within 30 days, a known cost and 
   expect(of('dollars')).toMatchObject({ proof: 'confirmed', ratio: null, gap: 'noRate', orders: 1 });
   expect(of('nothing')).toMatchObject({ ratio: null, gap: 'zeroSpend' });
   expect(report).toMatchObject({ ratio: 5, creditedMinor: 5000 });
+  // Each figure of a campaign opens as many rows as it says.
+  for (const measure of ['enquiries', 'qualified', 'converted'] as const) {
+    const { total } = await records(owner, business.id, measure, { campaign: of('autumn').id! });
+    expect([measure, of('autumn')[measure], total]).toEqual([measure, 1, 1]);
+  }
 
   await expect(
     rates(agent, business.id, { action: 'set', currency: 'USD', day: date(20), rate: '0.5' }),
