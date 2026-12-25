@@ -4748,6 +4748,7 @@
       "verification": "fixture",
       "tests": [
         "reports.spec.ts",
+        "qualified.spec.ts",
         "report-screens.spec.ts",
         "reporting.spec.ts"
       ],
@@ -10488,7 +10489,8 @@
       "implementation": "implemented",
       "verification": "fixture",
       "tests": [
-        "reports.spec.ts"
+        "reports.spec.ts",
+        "qualified.spec.ts"
       ],
       "build": "0.1.0-handover",
       "evidence": [

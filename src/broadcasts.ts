@@ -4,7 +4,7 @@ import { followupInstant } from './calendar.mjs';
 import type { ChannelKind } from './channels.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
-import { cursor, encodeCursor, stages } from './inbox.ts';
+import { cursor, encodeCursor, stageFilter } from './inbox.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { decide, type Plan, type Workflow } from './outreach-policy.ts';
 import type { Sample } from './outreach-settings.ts';
@@ -24,7 +24,7 @@ const audience = z
       .regex(/^[A-Z]{2}$/)
       .array()
       .max(50),
-    stages: z.enum(stages).array().max(stages.length),
+    stages: stageFilter.array().max(32),
     /** About one product when it is named, and about any purchase when it is not. */
     bought: z.enum(['any', 'yes', 'no']),
     product: uuid.nullable(),
@@ -114,7 +114,7 @@ const people = `asked as (select $2::jsonb a),
         where c.contact_id=l.contact_id and m.direction='incoming') wrote
     where (f.language='any' or l.language=f.language)
       and (cardinality(f.stages)=0 or exists (select 1 from opportunities d join conversations c on c.id=d.conversation_id
-        where c.contact_id=l.contact_id and d.stage=any(f.stages)))
+        where c.contact_id=l.contact_id and (d.stage=any(f.stages) or d.stage_id::text=any(f.stages))))
       and (f.bought='any' or (f.bought='yes')=exists (select 1 from orders o join quotes q on q.id=o.quote_id
         join opportunities d on d.id=q.opportunity_id join conversations c on c.id=d.conversation_id
         where c.contact_id=l.contact_id and o.settled_at is not null and (f.product is null

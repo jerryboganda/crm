@@ -5,7 +5,6 @@ import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { DealRow, SalesOverview } from '../../src/sales';
-import { settledStages, stageLabels } from '../stages';
 import { Dialog } from './dialog';
 import { LossReasons, useMove } from './moves';
 import { fill, useText } from './preferences';
@@ -13,11 +12,7 @@ import { conversationLink } from './queue';
 import { useFormats, useWorkspace } from './session';
 import { useMedia } from './sheet';
 import { useReadOnly } from './support';
-
-/** Later stages follow offers and payments, so a person can only place a deal in one of these. */
-const byHand = ['New', 'Interested', 'Lost'];
-const targets = (stage: string) =>
-  settledStages.includes(stage) ? [] : byHand.filter((name) => name !== stage);
+import { type StageChoice, useStages } from './use-stages';
 
 const dropUnder = ({ clientX, clientY }: PointerEvent) =>
   document
@@ -32,46 +27,43 @@ export function Board({ overview, stage }: { overview: SalesOverview; stage: str
   const readOnly = useReadOnly();
   const mouse = useMedia('(pointer: fine) and (min-width: 720px)');
   const move = useMove();
+  const { all, shown, targets } = useStages();
   const [held, setHeld] = useState<DealRow>();
   const [over, setOver] = useState<string>();
-  const [losing, setLosing] = useState<DealRow>();
+  const [losing, setLosing] = useState<{ deal: DealRow; to: StageChoice }>();
   const [placed, setPlaced] = useState<{ id: string; stage: string }>();
   useEffect(() => setPlaced(undefined), [overview]);
 
   const canMove = !readOnly && active.role !== 'finance';
-  const place = async (deal: DealRow, to: string, reason?: string) => {
-    if (to === 'Lost' && !reason) return setLosing(deal);
-    setPlaced({ id: deal.id, stage: to });
-    if (!(await move(deal.id, to, reason))) setPlaced(undefined);
+  const place = async (deal: DealRow, to: StageChoice, reason?: string) => {
+    if (to.kind === 'Lost' && !reason) return setLosing({ deal, to });
+    setPlaced({ id: deal.id, stage: to.id });
+    if (!(await move(deal.id, to.key, reason))) setPlaced(undefined);
   };
-  const stageOf = (deal: DealRow) => (placed?.id === deal.id ? placed.stage : deal.stage);
-  const others = ['Active', 'Fulfilled'].filter(
-    (name) => name === active.completion_stage || overview.stages[name as keyof typeof overview.stages],
+  const stageOf = (deal: DealRow) => (placed?.id === deal.id ? placed.stage : deal.stageId);
+  const columns = all.filter(
+    (one) =>
+      (shown.includes(one) || overview.placed[one.id]) && (!stage || one.id === stage || one.kind === stage),
   );
-  const columns = ['New', 'Interested', 'Offer sent', 'Awaiting payment', 'Paid', ...others, 'Lost'].filter(
-    (name) => !stage || name === stage,
-  );
-  const allowed = held ? targets(held.stage) : [];
+  const allowed = held ? targets(held) : [];
 
   return (
     <>
       {canMove && <p className="small muted">{mouse ? t.boardHelp : t.boardHelpTouch}</p>}
       <div className="board" role="group" aria-label={t.asBoard} tabIndex={mouse ? undefined : 0}>
-        {columns.map((name) => {
-          const deals = overview.rows.filter((deal) => stageOf(deal) === name);
-          const older = overview.rows.find((deal) => deal.stage === name)?.more ?? 0;
+        {columns.map((column) => {
+          const { id, key, name } = column;
+          const deals = overview.rows.filter((deal) => stageOf(deal) === id);
+          const older = overview.rows.find((deal) => deal.stageId === id)?.more ?? 0;
           return (
             <section
-              key={name}
-              className={`board-column ${over === name ? 'is-over' : ''}`}
-              data-drop={allowed.includes(name) ? name : undefined}
-              aria-label={t[stageLabels[name]]}
+              key={id}
+              className={`board-column ${over === key ? 'is-over' : ''}`}
+              data-drop={allowed.includes(column) ? key : undefined}
+              aria-label={name}
             >
               <h2>
-                {t[stageLabels[name]]}{' '}
-                <span className="muted">
-                  {count(overview.stages[name as keyof typeof overview.stages] ?? 0)}
-                </span>
+                <bdi>{name}</bdi> <span className="muted">{count(overview.placed[id] ?? 0)}</span>
               </h2>
               <ul>
                 {deals.map((deal) => (
@@ -100,9 +92,9 @@ export function Board({ overview, stage }: { overview: SalesOverview; stage: str
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 40 }}
           >
-            {allowed.map((name) => (
-              <div key={name} data-drop={name} className={over === name ? 'is-over' : undefined}>
-                {fill(t.dropHere, { stage: t[stageLabels[name]] })}
+            {allowed.map(({ key, name }) => (
+              <div key={key} data-drop={key} className={over === key ? 'is-over' : undefined}>
+                {fill(t.dropHere, { stage: name })}
               </div>
             ))}
           </m.div>
@@ -110,11 +102,11 @@ export function Board({ overview, stage }: { overview: SalesOverview; stage: str
       </AnimatePresence>
       {losing && (
         <Dialog title={t.markLost} onClose={() => setLosing(undefined)}>
-          <p dir="auto">{losing.name}</p>
+          <p dir="auto">{losing.deal.name}</p>
           <LossReasons
             onChoose={(reason) => {
               setLosing(undefined);
-              void place(losing, 'Lost', reason);
+              void place(losing.deal, losing.to, reason);
             }}
           />
           <button className="quiet" onClick={() => setLosing(undefined)}>
@@ -137,7 +129,7 @@ function Card({
   deal: DealRow;
   movable: boolean;
   draggable: boolean;
-  onPlace: (stage: string) => void;
+  onPlace: (stage: StageChoice) => void;
   onHold: (deal?: DealRow) => void;
   onOver: (stage?: string) => void;
 }) {
@@ -145,8 +137,13 @@ function Card({
   const { active, busy } = useWorkspace();
   const { money } = useFormats(active.time_zone);
   const dragged = useRef(false);
-  const choices = movable ? targets(deal.stage) : [];
+  const { targets, nameOf } = useStages();
+  const choices = movable ? targets(deal) : [];
   const canDrag = draggable && choices.length > 0;
+  const under = (event: Event) => {
+    const to = dropUnder(event as PointerEvent);
+    return choices.find(({ key }) => key === to);
+  };
   const seesChat = active.role !== 'finance';
   return (
     <m.li
@@ -160,15 +157,12 @@ function Card({
         dragged.current = true;
         onHold(deal);
       }}
-      onDrag={(event) => {
-        const to = dropUnder(event as PointerEvent);
-        onOver(to && choices.includes(to) ? to : undefined);
-      }}
+      onDrag={(event) => onOver(under(event)?.key)}
       onDragEnd={(event) => {
-        const to = dropUnder(event as PointerEvent);
+        const to = under(event);
         onHold(undefined);
         onOver(undefined);
-        if (to && choices.includes(to)) onPlace(to);
+        if (to) onPlace(to);
         // The click that ends a drag comes after this event and must not open the conversation.
         window.setTimeout(() => (dragged.current = false));
       }}
@@ -194,6 +188,7 @@ function Card({
         </span>
       )}
       <DealMoney deal={deal} />
+      {deal.excluded && <LeftOut as={deal.excluded} />}
       {deal.late && <Late />}
       <span className={`small ${deal.owner ? 'muted' : 'unowned'}`} dir="auto">
         {deal.owner ?? t.nobody}
@@ -201,11 +196,15 @@ function Card({
       {choices.length > 0 && (
         <label onPointerDownCapture={(event) => event.stopPropagation()}>
           <span className="sr-only">{fill(t.moveTo, { name: deal.name })}</span>
-          <select value={deal.stage} disabled={busy} onChange={(event) => onPlace(event.target.value)}>
-            <option value={deal.stage}>{t[stageLabels[deal.stage]]}</option>
-            {choices.map((name) => (
-              <option key={name} value={name}>
-                {t[stageLabels[name]]}
+          <select
+            value=""
+            disabled={busy}
+            onChange={(event) => onPlace(choices.find(({ key }) => key === event.target.value)!)}
+          >
+            <option value="">{nameOf(deal.stageId, deal.stage)}</option>
+            {choices.map(({ key, name }) => (
+              <option key={key} value={key}>
+                {name}
               </option>
             ))}
           </select>
@@ -227,6 +226,11 @@ export function DealMoney({ deal }: { deal: DealRow }) {
   return sums.length ? (
     <bdi>{sums.map(({ amount, currency }) => money(amount, currency)).join(' · ')}</bdi>
   ) : null;
+}
+
+export function LeftOut({ as }: { as: NonNullable<DealRow['excluded']> }) {
+  const t = useText();
+  return <span className="small muted">{as === 'duplicate' ? t.leftOutDuplicate : t.leftOutSupport}</span>;
 }
 
 export function Late() {

@@ -30,6 +30,7 @@ import { overview } from '../src/reports/overview';
 import { actExports, readExports } from '../src/exports';
 import { savedReplies } from '../src/saved-replies';
 import { savedViews } from '../src/saved-views';
+import { salesStages } from '../src/stages';
 import { notifyOwners, supportAccess } from '../src/support';
 import { actions, actWorkspace, readWorkspace } from '../src/workspace';
 
@@ -173,6 +174,9 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     'fulfil-limit': { minutes: 60 },
     stage: { opportunity: uuid, stage: 'Interested' },
     'undo-stage': { opportunity: uuid },
+    intent: { opportunity: uuid, intent: 'buy' },
+    exclude: { opportunity: uuid, as: 'duplicate', reason: 'Asked twice' },
+    include: { opportunity: uuid },
     quote: { opportunity: uuid, product: uuid },
     followup: { opportunity: uuid, due: 'tomorrow', note: 'Call' },
     complete: { task: uuid },
@@ -227,6 +231,7 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     look: () => branding(staff.id, id),
     replies: () => savedReplies(staff.id, id),
     views: () => savedViews(staff.id, id),
+    stages: () => salesStages(staff.id, id),
     'follow-ups': () => outreachSettings(staff.id, id),
     broadcasts: () => broadcasts(staff.id, id),
     'follow-up history': () => outreachHistory(staff.id, id, historyFilters.parse({ view: 'history' })),

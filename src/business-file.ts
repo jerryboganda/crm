@@ -18,6 +18,7 @@ export const exported = [
   'attachments',
   'transcripts',
   'conversation_consent_events',
+  'sales_stages',
   'opportunities',
   'opportunity_losses',
   'tasks',

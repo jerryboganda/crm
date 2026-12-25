@@ -5,6 +5,7 @@ import type { ChannelKind } from './channels.ts';
 import { ClientError, uuid } from './http.ts';
 import { canSend, replyWindowHours, windowed } from './outbox.ts';
 import { type Account, accountsOf } from './accounts.ts';
+import { type Exclusion, type Intent, twin, type Twin } from './deals.ts';
 import type { SaleKind } from './orders.ts';
 import { cursor, encodeCursor, searchPatterns } from './inbox.ts';
 import type { OutreachKind } from './outreach-text.ts';
@@ -60,8 +61,16 @@ type Opportunity = {
   conversation_id: string;
   name: string;
   stage: string;
+  stage_id: string;
   sales_owner: string | null;
   lost_reason: string | null;
+  intent: Intent | null;
+  qualified_at: string | null;
+  excluded_as: Exclusion | null;
+  excluded_reason: string | null;
+  excluded_by: string | null;
+  /** The older open deal this one looks like a copy of. */
+  twin: Twin | null;
 };
 type Task = {
   id: string;
@@ -161,8 +170,11 @@ async function contactIn(tx: Transaction, id: string): Promise<Contact> {
 async function dealsIn(tx: Transaction, conversations: string[], assignment: string | null) {
   const opportunities = (
     await tx.query<Opportunity>(
-      `select id,conversation_id,name,stage,sales_owner,lost_reason from opportunities
-       where conversation_id=any($1::uuid[]) order by created_at,id`,
+      `select p.id,p.conversation_id,p.name,p.stage,p.stage_id,p.sales_owner,p.lost_reason,p.intent,p.qualified_at,p.excluded_as,
+         p.excluded_reason,(select m.name from memberships m where (m.workspace_id,m.user_id)=(p.workspace_id,p.excluded_by)) excluded_by,
+         ${twin} twin
+       from opportunities p join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
+       where p.conversation_id=any($1::uuid[]) order by p.created_at,p.id`,
       [conversations],
     )
   ).rows;

@@ -199,7 +199,7 @@ for (const [locale, theme, t] of languages)
     await order.getByLabel(t.paymentReference).fill('TRANSFER-77');
     await order.getByLabel(t.paymentNote).fill('Seen on the statement');
     await press(button(t.recordPayment, order), () => sees(/TRANSFER-77/, order));
-    await expect(deal.getByText(t.awaiting, { exact: true }).first()).toBeVisible();
+    await expect(deal.getByText(t.paymentDue, { exact: true }).first()).toBeVisible();
 
     await press(page.getByRole('link', { name: t.sales, exact: true }), () =>
       expect(page.getByRole('heading', { name: t.sales, exact: true })).toBeVisible(),

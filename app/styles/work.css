@@ -1150,6 +1150,12 @@ details > .guide-head {
 .line-wraps > .row:last-child:not(:first-child) {
   flex: 0 1 auto;
 }
+.stage-line > :first-child {
+  flex: 1 1 13rem;
+}
+.stage-line > :first-child:nth-last-child(3) {
+  flex-basis: 18rem;
+}
 .line-wraps > .line-field:not(:first-child),
 .line-wraps > details[open]:last-child:not(:first-child) {
   flex: 1 0 100%;

@@ -1993,6 +1993,7 @@
       ],
       "evidence": [
         "reports.spec.ts",
+        "qualified.spec.ts",
         "report-screens.spec.ts",
         "reporting.spec.ts"
       ],
@@ -3333,7 +3334,8 @@
         "evidence/VERIFICATION.md"
       ],
       "evidence": [
-        "reports.spec.ts"
+        "reports.spec.ts",
+        "qualified.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and responsible provider owners",

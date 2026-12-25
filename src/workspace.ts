@@ -18,6 +18,7 @@ import { checkoutRef } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
 import { actConversation, conversationActions, noticesFor } from './conversation-actions.ts';
 import { type AwayReply, changeHands, checkIn, freeUp, presentMinutes } from './routing.ts';
+import { actDeal, dealActions, intent } from './deals.ts';
 import { seedExample } from './fixtures.ts';
 import { ClientError, uuid } from './http.ts';
 import { countQueues } from './inbox.ts';
@@ -33,6 +34,7 @@ import { memberPasswordLink, resetMember } from './recovery.ts';
 import { linkNotices, readLinkNotice, supportState } from './support.ts';
 import { askedBroadcasts } from './broadcasts.ts';
 import { actSetup, readSetup, setupActions, usualWait } from './setup.ts';
+import { listStages, stageByHand } from './stages.ts';
 
 const name = z.string().trim().min(1).max(140);
 const text = z.string().trim().min(1).max(4000);
@@ -79,7 +81,8 @@ export const actions = z.discriminatedUnion('action', [
     request: uuid.optional(),
   }),
   ...setupActions,
-  z.object({ action: z.literal('opportunity'), conversation: uuid, name }),
+  z.object({ action: z.literal('opportunity'), conversation: uuid, name, intent: intent.optional() }),
+  ...dealActions,
   z.object({
     action: z.literal('business'),
     name,
@@ -105,7 +108,8 @@ export const actions = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('stage'),
     opportunity: uuid,
-    stage: z.enum(['New', 'Interested', 'Lost']),
+    /** One stage of the business by its id, or the first one of a kind. */
+    stage: z.union([z.enum(['New', 'Interested', 'Lost']), uuid]),
     reason: name.optional(),
   }),
   z.object({ action: z.literal('undo-stage'), opportunity: uuid }),
@@ -391,6 +395,7 @@ async function snapshotOf(
         ).rows[0]
       : null;
     return {
+      stages: await listStages(directory),
       colleagues,
       routing,
       notices: works ? await noticesFor(directory, actor) : [],
@@ -687,10 +692,14 @@ export async function actWorkspace(
         case 'opportunity':
           await requireConversation(tx, action.conversation);
           await tx.query(
-            'insert into opportunities (workspace_id,id,conversation_id,name) values ($1,$2,$3,$4)',
-            [workspace, id, action.conversation, action.name],
+            'insert into opportunities (workspace_id,id,conversation_id,name,intent) values ($1,$2,$3,$4,$5)',
+            [workspace, id, action.conversation, action.name, action.intent ?? null],
           );
           break;
+        case 'intent':
+        case 'exclude':
+        case 'include':
+          return actDeal(tx, workspace, actor, action);
         case 'product':
           if (member.role !== 'owner') throw new ClientError(403, 'denied');
           {
@@ -731,15 +740,18 @@ export async function actWorkspace(
           return { id: workspace };
         case 'stage': {
           const opportunity = await requireOpportunity(tx, action.opportunity);
-          allowOpen(opportunity.stage, action.stage !== 'Lost');
-          if (action.stage === 'Lost' && !action.reason) throw new ClientError(400, 'invalid');
+          const to = await stageByHand(tx, action.stage, opportunity);
+          const lost = to.kind === 'Lost';
+          allowOpen(opportunity.stage, !lost);
+          if (lost && !action.reason) throw new ClientError(400, 'invalid');
           let closed = '';
-          await tx.query('update opportunities set stage=$1,lost_reason=$2 where id=$3', [
-            action.stage,
-            action.stage === 'Lost' ? action.reason : null,
+          await tx.query('update opportunities set stage=$1,stage_id=$2,lost_reason=$3 where id=$4', [
+            to.kind,
+            to.id,
+            lost ? action.reason : null,
             action.opportunity,
           ]);
-          if (action.stage === 'Lost') {
+          if (lost) {
             await tx.query(
               `insert into opportunity_losses (workspace_id,id,opportunity_id,actor_id,reason)
             values ($1,$2,$3,$4,$5)`,
@@ -760,29 +772,43 @@ export async function actWorkspace(
               [workspace, action.opportunity],
             );
           }
-          await stopOutreach(tx, { opportunity: action.opportunity }, 'movedOn', { automaticOnly: true });
-          await audit(tx, workspace, actor, `opportunity.${action.stage}`, action.opportunity, {
-            before: { stage: opportunity.stage, ...(closed && { tasks: closed }) },
-            after: { stage: action.stage },
+          if (to.kind !== opportunity.stage)
+            await stopOutreach(tx, { opportunity: action.opportunity }, 'movedOn', { automaticOnly: true });
+          await audit(tx, workspace, actor, `opportunity.${to.kind}`, action.opportunity, {
+            before: {
+              stage: opportunity.stage,
+              stageId: opportunity.stage_id,
+              ...(closed && { tasks: closed }),
+            },
+            after: { stage: to.kind, stageId: to.id },
             reason: action.reason,
           });
           return { id: action.opportunity };
         }
         case 'undo-stage': {
           const opportunity = await requireOpportunity(tx, action.opportunity);
-          const { rows } = await tx.query<{ detail: { before: { stage: string; tasks?: string } } }>(
-            `select detail from (select actor,action,detail,occurred_at from tenant_audit
-               where subject=$1 and action like 'opportunity.%' order by occurred_at desc,id limit 1) last
+          const { rows } = await tx.query<{
+            id: string;
+            detail: { before: { stage: string; stageId?: string; tasks?: string } };
+          }>(
+            `select id,detail from (select id,actor,action,detail,occurred_at from tenant_audit
+               where subject=$1 and action like 'opportunity.%' and detail->'after' ? 'stage'
+               order by occurred_at desc,id limit 1) last
              where actor=$2 and occurred_at>now()-interval '10 minutes' and detail->'after'->>'stage'=$3
-               and action<>'opportunity.undone'`,
-            [action.opportunity, actor, opportunity.stage],
+               and coalesce(detail->'after'->>'stageId',$4)=$4
+               and action not in ('opportunity.undone','opportunity.moved')`,
+            [action.opportunity, actor, opportunity.stage, opportunity.stage_id],
           );
-          const before = rows[0]?.detail.before;
-          if (!before) throw new ClientError(409, 'cannotUndo');
+          const [move] = rows;
+          if (!move) throw new ClientError(409, 'cannotUndo');
+          const { before } = move.detail;
+          // A slip does not qualify a deal, so the mark that this very move set goes with it.
           await tx.query(
-            `update opportunities set stage=$2,lost_reason=case when $2='Lost' then (select reason from opportunity_losses
-               where opportunity_id=$1 order by lost_at desc,id desc limit 1) end where id=$1`,
-            [action.opportunity, before.stage],
+            `update opportunities set stage=$2,stage_id=$3,lost_reason=case when $2='Lost' then (select reason
+                 from opportunity_losses where opportunity_id=$1 order by lost_at desc,id desc limit 1) end,
+               qualified_at=nullif(qualified_at,(select occurred_at from tenant_audit where workspace_id=$4 and id=$5))
+             where id=$1`,
+            [action.opportunity, before.stage, before.stageId ?? null, workspace, move.id],
           );
           if (opportunity.stage === 'Lost') {
             // A slip of the hand is not a lost sale, so it leaves the loss report too.

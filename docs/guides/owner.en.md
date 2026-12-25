@@ -39,6 +39,12 @@ Before you connect a WhatsApp number, read **What stays on the phone**. Groups a
 
 Open **Connections** and press **Create a signing key**. Give the key and the address on that page to the person who runs your website. Payments, access and refunds then arrive by themselves. Without a website, staff record payments by hand and a second person confirms them.
 
+## Name your sales stages
+
+Open **Sales stages** to use your own words in both languages and to give a stage a next step. You can add open stages, change their order and hide the ones you do not use. If a stage still holds opportunities, you choose where they go before it is hidden.
+
+Only a verified payment or delivery brings an opportunity to **Sale confirmed** and the stages after it. Offers, payments and reports work the same whatever you call a stage.
+
 ## Decide what goes out automatically
 
 Nothing is sent automatically until you turn it on. Open **Automatic follow-ups**, choose one, read **How it reads**, then press **See who would get it**. That check sends nothing. On WhatsApp, 24 hours after the customer last wrote, a sales message needs an approved template of the kind WhatsApp calls Marketing.
@@ -62,7 +68,7 @@ AI suggests replies, writes down voice notes and checks what was sent. It never 
 ## Watch the business
 
 - **Payments to review**: payments recorded by hand, and website reports that match no order.
-- **Overview**: sales, waiting times and lost opportunities. Every figure opens the records behind it. Currencies are not added together unless you enter **Exchange rates**.
+- **Overview**: sales, waiting times and lost opportunities. Every figure opens the records behind it. Currencies are not added together unless you enter **Exchange rates**. Conversion looks only at **Qualified opportunities**, the ones that moved on from a new enquiry. **Duplicates and support left out** opens those your team marked.
 - **Replies to review**: replies that may hold a wrong price or fact. You decide. Nobody is told by a machine.
 - **Activity**: who changed what, and when. For a conversation it also says who had it before.
 

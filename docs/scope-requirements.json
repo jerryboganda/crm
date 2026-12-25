@@ -241,15 +241,24 @@
     "id": "PH-D2",
     "title": "Each opportunity has owner, stage, source, next action date, or a recorded close reason.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": [
+      "losses.spec.ts",
+      "stages.spec.ts",
+      "qualified.spec.ts"
+    ],
+    "note": "Built: the stage, the reason a deal was lost, and what the customer wants. Open: an owner from the start who can be changed, the source on the deal, and a next action date with a list of deals that have none."
   },
   {
     "id": "PH-D3",
     "title": "Pipeline stages New enquiry, Offer sent, Payment due, Sale confirmed (check activation); admins can manage sales stages (W2 says admins manage sales stages).",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "stages.spec.ts",
+      "stage-upgrade.spec.ts",
+      "stage-screens.spec.ts",
+      "isolation.spec.ts"
+    ],
+    "note": "One stage each for new enquiries, sent offers and payments due always stays, because offers and payments move deals there."
   },
   {
     "id": "PH-D4",
@@ -443,9 +452,14 @@
   {
     "id": "PH-R7",
     "title": "Conversion = paid / qualified opportunities in same group, excluding support tickets and duplicates.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "qualified.spec.ts",
+      "stage-upgrade.spec.ts",
+      "reports.spec.ts",
+      "stage-screens.spec.ts"
+    ],
+    "note": "A deal counts as qualified once it leaves the new stage for anything but lost. The product owner still has to confirm that rule."
   },
   {
     "id": "PH-R8",
@@ -566,8 +580,11 @@
     "id": "PH-W2",
     "title": "Company admin manages branding, language, hours, teams, SALES STAGES, LABELS, TARGETS, approved answers, export rights; connects only that company's channels.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": [
+      "stages.spec.ts",
+      "stage-screens.spec.ts"
+    ],
+    "note": "Built: sales stages, beside the branding, language, hours, teams, approved answers and channels that were there. Open: labels, targets and export rights."
   },
   {
     "id": "PH-W3",

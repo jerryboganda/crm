@@ -13,7 +13,14 @@ import {
 } from './filters.ts';
 import { combine, type Combined, type Pile } from './money.ts';
 
-type Conversion = { opportunities: number; converted: number; provisional: number };
+/** `converted` over `qualified` is the conversion. Both leave out the `excluded` deals, which `opportunities` still counts. */
+type Conversion = {
+  opportunities: number;
+  qualified: number;
+  converted: number;
+  provisional: number;
+  excluded: number;
+};
 type Latency = { replies: number; meanSeconds: number | null; medianSeconds: number | null };
 type Receipts = {
   currency: string;
@@ -118,8 +125,9 @@ const named = (rows: string) =>
   `(select r.*,s.name as "staffName" from (${rows}) r left join memberships s on s.workspace_id=$1 and s.user_id=r."staffId")`;
 const list = (rows: string, order: string) =>
   `coalesce((select json_agg(x order by ${order}) from ${rows} x),'[]')`;
-const conversion = `count(*)::int opportunities,(count(*) filter (where converted))::int converted,
-  (count(*) filter (where provisional))::int provisional`;
+const conversion = `count(*)::int opportunities,(count(*) filter (where qualified))::int qualified,
+  (count(*) filter (where converted))::int converted,(count(*) filter (where provisional))::int provisional,
+  count(excluded_as)::int excluded`;
 const latency = (seconds: string) => `count(${seconds})::int replies,avg(${seconds}) "meanSeconds",
   percentile_cont(0.5) within group (order by ${seconds}) "medianSeconds"`;
 const money = `count(*)::int orders,sum(amount)::text "grossMinor",sum(refunded)::text "refundsMinor",
@@ -212,7 +220,13 @@ async function openTimes(tx: Transaction, workspace: string, timeZone: string, p
   return { openMedianSeconds: median, openMeasured: sorted.length };
 }
 
-const noConversion: Conversion = { opportunities: 0, converted: 0, provisional: 0 };
+const noConversion: Conversion = {
+  opportunities: 0,
+  qualified: 0,
+  converted: 0,
+  provisional: 0,
+  excluded: 0,
+};
 const noLatency: Latency = { replies: 0, meanSeconds: null, medianSeconds: null };
 const noQuality: Quality = { sent: 0, checked: 0, partial: 0, waiting: 0, judged: 0, wrong: 0 };
 const noSatisfaction: Satisfaction = { asked: 0, answered: 0, positive: 0, poor: 0, mean: null };

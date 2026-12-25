@@ -4,8 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { Repairs } from '../../src/repair';
 import type { DealRow, SalesOverview } from '../../src/sales';
-import { stageLabels } from '../stages';
-import { Board, DealMoney, Late } from './board';
+import { Board, DealMoney, Late, LeftOut } from './board';
 import { useChoices } from './choices';
 import { useList, useRecord } from './data';
 import { Stage } from './deals';
@@ -15,6 +14,7 @@ import { fill, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
+import { useStages } from './use-stages';
 
 const narrowing = ['owner', 'stage', 'product', 'from', 'through'] as const;
 const known = [...narrowing, 'q', 'view'] as const;
@@ -116,6 +116,7 @@ function Narrow({
   const t = useText();
   const { active, snapshot } = useWorkspace();
   const { count } = useFormats(active.time_zone);
+  const stages = useStages();
   const [typed, setTyped] = useState(chosen.q);
   const latest = useRef(choose);
   latest.current = choose;
@@ -171,15 +172,11 @@ function Narrow({
             {t.stage}
             <select value={chosen.stage} onChange={(event) => choose({ stage: event.target.value })}>
               <option value="">{t.anyStage}</option>
-              {Object.entries(stageLabels)
-                .filter(
-                  ([stage]) => !['Active', 'Fulfilled'].includes(stage) || stage === active.completion_stage,
-                )
-                .map(([stage, label]) => (
-                  <option key={stage} value={stage}>
-                    {t[label]}
-                  </option>
-                ))}
+              {stages.options(chosen.stage).map(({ value, name }) => (
+                <option key={value} value={value}>
+                  {name}
+                </option>
+              ))}
             </select>
           </label>
           {snapshot.products.length > 0 && (
@@ -254,10 +251,11 @@ function DealList({ rows }: { rows: DealRow[] }) {
                 </span>{' '}
                 · {date(deal.at)}
               </span>
+              {deal.excluded && <LeftOut as={deal.excluded} />}
               {deal.late && <Late />}
             </span>
             <span className="deal-sum">
-              <Stage stage={deal.stage} />
+              <Stage stage={deal.stage} id={deal.stageId} />
               <DealMoney deal={deal} />
             </span>
           </>

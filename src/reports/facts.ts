@@ -60,14 +60,16 @@ export const facts = `bounds as (
       and ${human.replaceAll('m.', 'h.')}),'-infinity'::timestamptz)
   group by m.conversation_id,c.assignee
 ), deal as (
-  select p.id::text id,p.conversation_id,p.id deal_id,p.name label,p.created_at at,p.sales_owner staff,c.journey,c.campaign_id,
-    p.created_at+interval '${windowDays * 24} hours'>b.as_at provisional,
-    exists (select 1 from quotes q join orders o on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
+  -- A deal nobody has sent an offer for yet belongs to whoever holds the chat, or nobody would answer for losing it.
+  select p.id::text id,p.conversation_id,p.id deal_id,p.name label,p.created_at at,coalesce(p.sales_owner,c.assignee) staff,
+    c.journey,c.campaign_id,p.excluded_as,p.qualified_at is not null and p.excluded_as is null qualified,
+    p.excluded_as is null and p.created_at+interval '${windowDays * 24} hours'>b.as_at provisional,
+    p.qualified_at is not null and p.excluded_as is null and exists (select 1 from quotes q join orders o on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
       where (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id) and o.settled_at>=p.created_at
         and o.settled_at<=p.created_at+interval '${windowDays * 24} hours' and o.settled_at<=b.as_at) converted
   from opportunities p join chats c on (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) cross join bounds b
   where p.created_at>=b.start_at and p.created_at<b.end_at and p.created_at<=b.as_at and not c.imported
-    and ${by('p.sales_owner')} and ${sells('p')}
+    and ${by('coalesce(p.sales_owner,c.assignee)')} and ${sells('p')}
 ), sale as (
   select o.ref id,p.conversation_id,p.id deal_id,q.name label,o.settled_at at,p.sales_owner staff,q.amount,o.refunded,q.currency,
     q.kind,o.origin,coalesce(paid.journey,came.journey) journey,paid.journey is not null advertised,

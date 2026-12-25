@@ -316,30 +316,38 @@ function Journeys({ report, narrow }: { report: Report; narrow: ReportQuery }) {
         <table className="numbers is-pinned">
           <thead>
             <tr>
-              {[t.repSource, t.newEnquiries, t.repOpportunities, t.recConverted, t.repPaidOrders, t.net].map(
-                (heading) => (
-                  <th scope="col" key={heading}>
-                    {heading}
-                  </th>
-                ),
-              )}
+              {[
+                t.repSource,
+                t.newEnquiries,
+                t.repOpportunities,
+                t.repQualified,
+                t.recConverted,
+                t.repPaidOrders,
+                t.net,
+              ].map((heading) => (
+                <th scope="col" key={heading}>
+                  {heading}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.journey}>
                 <th scope="row">{t[journeyLabels[row.journey]]}</th>
-                {(['enquiries', 'opportunities', 'converted', 'orders'] as const).map((measure) => (
-                  <td key={measure}>
-                    {row[measure] ? (
-                      <Link href={records(measure, { source: row.journey })} prefetch={false}>
-                        {count(row[measure])}
-                      </Link>
-                    ) : (
-                      count(0)
-                    )}
-                  </td>
-                ))}
+                {(['enquiries', 'opportunities', 'qualified', 'converted', 'orders'] as const).map(
+                  (measure) => (
+                    <td key={measure}>
+                      {row[measure] ? (
+                        <Link href={records(measure, { source: row.journey })} prefetch={false}>
+                          {count(row[measure])}
+                        </Link>
+                      ) : (
+                        count(0)
+                      )}
+                    </td>
+                  ),
+                )}
                 <td>
                   <bdi>{money(row.receipts.netMinor, row.receipts.currency)}</bdi>
                 </td>

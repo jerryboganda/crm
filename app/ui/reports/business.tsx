@@ -101,13 +101,13 @@ function Path({ report, records }: Part) {
       value: <Rolling value={conversion.opportunities} />,
       on: conversion.opportunities > 0,
       notes: [
-        conversion.opportunities > 0 &&
-          fill(t.repPaidShare, { share: share(conversion.converted, conversion.opportunities) }),
+        conversion.qualified > 0 &&
+          fill(t.repPaidShare, { share: share(conversion.converted, conversion.qualified) }),
         conversion.provisional > 0 && fill(t.repStillTime, { count: count(conversion.provisional) }),
         !!previous &&
-          previous.conversion.opportunities > 0 &&
+          previous.conversion.qualified > 0 &&
           fill(t.repBefore, {
-            value: share(previous.conversion.converted, previous.conversion.opportunities),
+            value: share(previous.conversion.converted, previous.conversion.qualified),
           }),
       ],
     },
@@ -148,6 +148,24 @@ function Path({ report, records }: Part) {
           </li>
         ))}
       </ol>
+      {conversion.opportunities > 0 && (
+        <dl className="facts">
+          {(['qualified', 'excluded'] as const).map((measure) => (
+            <div key={measure} className="contents">
+              <dt>{measure === 'qualified' ? t.repQualified : t.repLeftOut}</dt>
+              <dd>
+                {conversion[measure] ? (
+                  <Link href={records(measure)} prefetch={false}>
+                    {count(conversion[measure])}
+                  </Link>
+                ) : (
+                  count(0)
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </section>
   );
 }

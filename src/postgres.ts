@@ -80,6 +80,7 @@ export const tenantTables = [
   'invitations',
   'conversations',
   'messages',
+  'sales_stages',
   'opportunities',
   'products',
   'quotes',

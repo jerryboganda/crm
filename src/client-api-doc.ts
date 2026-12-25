@@ -57,6 +57,9 @@ export const records = {
       'Fulfilled',
       'Lost',
     ]),
+    stageName: z.strictObject({ en: text, ar: text }).meta({
+      description: 'What the business calls this stage. It can change at any time, so decide by stage.',
+    }),
     lostReason: some,
     createdAt: moment,
   }),

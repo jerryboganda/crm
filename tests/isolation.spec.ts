@@ -43,6 +43,7 @@ import { recordFilters, reportRecords } from '../src/reports/records';
 import { actSpend, spendAction, type SpendPreview } from '../src/reports/spend';
 import { savedReplies } from '../src/saved-replies';
 import { savedViews } from '../src/saved-views';
+import { salesStages, stageAction } from '../src/stages';
 import { actions, actWorkspace, readWorkspace } from '../src/workspace';
 
 takesTurns(test);
@@ -204,6 +205,18 @@ async function business(owner: User, template: 'education' | 'retail', mark: str
     return receiveMerchant(workspace, at, signMerchant(key, at, raw), raw);
   };
   const key = await scoped('', id, (tx) => commerceKey(tx, id));
+  const { stages } = await salesStages(
+    owner.id,
+    id,
+    stageAction.parse({
+      action: 'add',
+      kind: 'Interested',
+      en: `${mark} stage`,
+      ar: `${mark} stage`,
+      nextEn: `${mark} step`,
+      nextAr: null,
+    }),
+  );
   return {
     owner,
     id,
@@ -220,6 +233,7 @@ async function business(owner: User, template: 'education' | 'retail', mark: str
     channel,
     advert: advert.id!,
     product: products[0],
+    stage: stages.find(({ en }) => en === `${mark} stage`)!.id,
     pay,
     key,
   };
@@ -292,6 +306,7 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
         losses: await lossReport(reader.id, mine.id, { grain: 'day' }),
         records: await reportRecords(reader.id, mine.id, recordFilters.parse({ measure: 'orders' })),
         files: await readExports(reader.id, mine.id),
+        stages: await salesStages(reader.id, mine.id),
         ...(reader === mine.owner && {
           contents: await Promise.all(
             files
@@ -318,6 +333,7 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
           theirs.advert,
           ...files.get(theirs.id)!,
           theirs.product.id,
+          theirs.stage,
         ])
           expect(text, `${name} shows ${theirs.mark}`).not.toContain(secret);
       }
@@ -344,8 +360,24 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
         { action: 'resolve', conversation: theirs.conversation },
         { action: 'reopen', conversation: theirs.conversation },
         { action: 'hold', conversation: theirs.conversation, on: true },
+        { action: 'intent', opportunity: theirs.open, intent: 'buy' },
+        { action: 'exclude', opportunity: theirs.open, as: 'support', reason: 'Not a sale' },
+        { action: 'include', opportunity: theirs.open },
       ])
         await expect(act(reader, mine.id, action), action.action).rejects.toMatchObject(missing);
+      for (const action of [
+        { action: 'save', id: theirs.stage, en: 'Taken', ar: 'Taken', nextEn: null, nextAr: null },
+        { action: 'hide', id: theirs.stage },
+        { action: 'show', id: theirs.stage },
+      ])
+        await expect(
+          salesStages(reader.id, mine.id, stageAction.parse(action)),
+          action.action,
+        ).rejects.toMatchObject(missing);
+      // The same answer as for a stage that is hidden here, so it says nothing about the other business.
+      await expect(
+        act(reader, mine.id, { action: 'stage', opportunity: mine.open, stage: theirs.stage }),
+      ).rejects.toMatchObject({ code: 'stageHidden' });
       await expect(
         previewManual(reader.id, mine.id, previewMessage.parse({ action: 'preview-message', ...message })),
       ).rejects.toMatchObject(missing);

@@ -61,6 +61,14 @@ export async function membership(tx: Transaction, workspace: string, actor: stri
   return visit;
 }
 
+/** An owner or a manager. One team's manager may look, but a rule for the whole business reaches every team's customers. */
+export async function requireLead(tx: Transaction, workspace: string, actor: string) {
+  const member = await membership(tx, workspace, actor);
+  if (member.role !== 'owner' && member.role !== 'manager') throw new ClientError(403, 'denied');
+  const { rows } = await tx.query<{ all: boolean }>("select current_setting('crm.scope',true)='all' \"all\"");
+  return { member, mayEdit: rows[0].all };
+}
+
 export const nameOf = async (tx: Transaction, member: string) =>
   (await tx.query<{ name: string }>('select name from memberships where user_id=$1', [member])).rows[0]?.name;
 

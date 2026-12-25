@@ -114,5 +114,7 @@ Migrations run forward only. Take a dump before upgrading.
 | `036-customer-typing` | Additive. The earlier app refuses the reports about typing, which loses nothing |
 | `038-sessions-end-with-access` | Additive. Its trigger keeps ending the sessions of people who lose access, also under the earlier app |
 | `039-password-link-notices` | Additive. The earlier app tells no owner about a password link, so use `operator.mjs` and the console for one only when you have to |
+| `053-sales-stages` | Additive. The earlier app shows the usual stage names and writes only the kind of a stage. A trigger then picks the stage of the business, so nothing has to be put right after going forward again |
+| `054-qualified-deals` | Additive. Its triggers keep noting when a deal qualifies, also under the earlier app. That app divides paid deals by all deals and counts the ones left out, so conversion looks lower there |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.
