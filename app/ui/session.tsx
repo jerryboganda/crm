@@ -60,6 +60,7 @@ const good: Notice[] = [
   'comparing',
   'paymentSentToReview',
   'claimSent',
+  'ownerSent',
   'accountLinked',
   'stockSaved',
   'siteStarts',
@@ -84,6 +85,8 @@ const outdated = [
   'stagesChanged',
   'stageHoldsDeals',
   'taskClosed',
+  'alreadyDecided',
+  'ownerAsked',
   'agentMoved',
   'agentNotReady',
   'caseClosed',
@@ -98,7 +101,6 @@ const outdated = [
   'shiftOpen',
   'shiftsOff',
   'correctionWaiting',
-  'alreadyDecided',
 ];
 export const inboxPlace = 'crm:inbox';
 

@@ -168,6 +168,7 @@ export function ReportPage({ narrow, children }: { narrow: ReportQuery; children
             {path === href && <m.span layoutId="report-tab" className="tab-line" />}
           </Link>
         ))}
+        <Link href="/sales/targets">{t.targetsLink}</Link>
         {can(active, 'export_data') && <Link href="/downloads">{t.filesTitle}</Link>}
       </nav>
       <Narrow
@@ -375,7 +376,7 @@ export function useDays() {
 export function useShare() {
   const { locale } = usePreferences();
   const format = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
-  return (part: number, whole: number) => format.format(Math.floor((part / whole) * 1000) / 1000);
+  return (part: number, whole: number) => format.format(Math.floor((part * 1000) / whole) / 1000);
 }
 
 export function ReportStatus({

@@ -19,6 +19,7 @@ Each client business decides what it does with its customers' data. The operator
 | Emails: the subject, the addresses in copy and the earlier letters quoted below them | Customers, and people they put in copy | With the messages. Removing a customer removes them too |
 | Offers, orders, payments, refunds, delivery address | Customers | With the customer. Sales figures stay without a name |
 | What customers say they paid: who passed it on, the picture that came with it, and the result with its reason | Customers and staff | With the customer. After the customer is removed, the result stays without the picture and the words |
+| Requests to give a paid sale to somebody else: who asked, why, who decided and why | Customers and staff | With the customer. After the customer is removed, the people and the dates stay without the reasons |
 | Cases: what is wrong, who works on it, until when, and the history with its notes | Customers and staff | With the customer. After the customer is removed, the dates and the people stay without the words |
 | Opportunities: the stage, the owner, where the customer came from, what the customer wants, and why one is left out of conversion | Customers | With the customer. After the customer is removed, figures without the reason stay |
 | Follow-ups for the team: what to do, when, who does it, what came of it, and why a date or a person changed | Customers and staff | With the customer. After the customer is removed, the dates and the people stay without the words |
@@ -37,6 +38,7 @@ Each client business decides what it does with its customers' data. The operator
 | Who did what | Staff | While the business exists |
 | If the business uses shifts: when somebody signed in or out, started and ended a shift or a break, was busy or available or lost the connection, when the app was in use during a shift, and every correction with its reason | Staff | While the business exists |
 | Who had each conversation, when it moved and why | Staff | While the business exists. The reason is a private note and is removed with the customer |
+| Sales targets, commission rules, and the commission of each closed month | Staff | While the business exists |
 | Plan and invoices of the client | The client | After closing: the date, an anonymous number and what was paid |
 
 Card numbers never reach this product. Clients' keys are encrypted with a key that is not in the database.

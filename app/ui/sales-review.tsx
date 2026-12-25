@@ -147,13 +147,13 @@ function Group({ title, count, children }: { title: string; count: number; child
   );
 }
 
-const Entry = ({ children }: { children: ReactNode }) => (
+export const Entry = ({ children }: { children: ReactNode }) => (
   <m.li className="panel stack" layout exit={{ opacity: 0, x: 24 }}>
     {children}
   </m.li>
 );
 
-function DealLink({
+export function DealLink({
   conversation,
   opportunity,
   name,
@@ -168,7 +168,7 @@ function DealLink({
   );
 }
 
-function ReasonForm({
+export function ReasonForm({
   label,
   question,
   onSubmit,

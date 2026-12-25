@@ -2022,7 +2022,7 @@ a.figure:hover {
   gap: var(--s3) var(--s4);
   align-content: start;
 }
-.facts.is-roomy .hint {
+.facts.is-roomy :is(.hint, .stacked) {
   display: block;
 }
 .contents {

@@ -41,6 +41,7 @@ import type { Category } from './ai/judge.ts';
 import type { Transcript } from './ai/transcripts.ts';
 import { isLead, type Lead, leadJson, leadOf } from './leads.ts';
 import { handlingIn } from './handling.ts';
+import { type OwnerTrace, ownerTrace } from './order-owner.ts';
 import { forAgent, type NextStep, nextStep, type Outcome } from './tasks.ts';
 import { eventsIn, type SenderKind, senderKind, type ThreadEvent } from './trail.ts';
 
@@ -175,6 +176,9 @@ export type Order = {
   /** What it was paid under, and whose sale it is. Both stand from the payment on. */
   reference: string | null;
   owner: string | null;
+  owner_id: string | null;
+  /** Every time somebody asked for another owner, newest first. */
+  owners: OwnerTrace[];
   /** The last time the customer said they paid, and what came of it. */
   claim: {
     state: 'open' | 'verified' | 'not_found';
@@ -306,7 +310,7 @@ async function dealsIn(
            where m.ref=o.ref and m.state<>'approved' order by m.recorded_at desc,m.id limit 1) recorded,
          o.status='paid' and exists (select 1 from customer_cases k where k.cause='late' and k.ref=o.ref and k.status<>'closed') late,
          case when o.settled_at is not null then ${paidUnder('o')} end reference,
-         (select m.name from memberships m where (m.workspace_id,m.user_id)=(o.workspace_id,o.owner_id)) "owner",
+         (select m.name from memberships m where (m.workspace_id,m.user_id)=(o.workspace_id,o.owner_id)) "owner",o.owner_id,${ownerTrace('o')} owners,
          (select json_build_object('state',k.state,'at',k.claimed_at,'by',(select m.name from memberships m
              where (m.workspace_id,m.user_id)=(k.workspace_id,k.claimed_by)),'file',${fileOf('(k.workspace_id,k.attachment_id)')},
              'reference',k.reference,'reason',k.reason,'closed_by',(select m.name from memberships m
