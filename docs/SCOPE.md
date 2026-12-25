@@ -96,7 +96,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-AI6** Saves to CRM: intent, customer-confirmed details, recommendation and rationale, links sent, follow-up consent and agreed time; unknown fields empty. · partial
 - [ ] **PH-AI7** Identifies purpose first; resolves access problems before selling; routes study questions to education team. · open
 - [ ] **PH-AI8** "Unsure of level": approved placement test link and account requirements; study chats kept separate. · partial
-- [ ] **PH-AI9** Package choice checks the customer's recorded needs against product attributes (format, skill, duration, add-ons, self-practice or tutor feedback, virtual or live). · partial
+- [ ] **PH-AI9** Package choice checks the customer's recorded needs against product attributes (format, skill, duration, add-ons, self-practice or tutor feedback, virtual or live). · partial · recommend.spec.ts, product-attributes.spec.ts, attribute-screens.spec.ts · A business defines the attributes, how each is matched and what decides. Items carry values, how long they last and approved links. The offer form shows what suits, what is missing and why. The agent does not ask or recommend by itself yet.
 - [ ] **PH-AI10** Ready to register: name, reason, price, currency and the correct link; ask the customer to check the total; escalate a mismatch. · partial
 - [ ] **PH-AI11** "I've paid"/complaint: stop reminders; open support case (payment, sign-in, activation, refund); AI never verifies payment, grants discount or guarantees results. · partial
 - [ ] **PH-AI12** Missing info / voice note: clarify or transfer with a reason when approved source missing, audio needs review, or AI service fails. · partial

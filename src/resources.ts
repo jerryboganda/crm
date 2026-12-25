@@ -49,7 +49,9 @@ const shapes = {
     id: 'x.sku',
     at: null,
     fields: `x.sku id,x.name,x.amount,x.currency,x.stock,x.active,x.source_id is not null "managedOnSite",
-      x.price_until "priceUntil",x.updated_at "updatedAt"`,
+      x.price_until "priceUntil",(select coalesce(json_object_agg(a.key,x.attributes->a.id::text order by a.position,a.id),'{}')
+        from product_attributes a where a.archived_at is null and x.attributes ? a.id::text) attributes,
+      x.valid_for "validFor",json_build_object('en',x.link_en,'ar',x.link_ar) links,x.updated_at "updatedAt"`,
   },
 } as const;
 export type Resource = keyof typeof shapes;

@@ -9,15 +9,16 @@ export type FieldType = (typeof fieldTypes)[number];
 /** `value` is what files and programs see. It is the English name the choice was first given, and it stays. */
 export type FieldOption = { value: string; en: string; ar: string; retired?: boolean };
 export type FieldValue = string | number | null;
-export type CustomField = {
+/** What customer fields and the attributes of items have in common. */
+export type Definition = {
   id: string;
   key: string;
   en: string;
   ar: string;
   type: FieldType;
   options: FieldOption[];
-  required: boolean;
 };
+export type CustomField = Definition & { required: boolean };
 export type ContactField = CustomField & { value: FieldValue };
 /** In use at one time. Archived ones do not count. */
 export const fieldLimit = 30;
@@ -45,7 +46,8 @@ export const ownColumns = [
   'marketing_consent',
 ] as const;
 
-const fieldColumns = 'f.id,f.key,f.label_en en,f.label_ar ar,f.type,f.options,f.required';
+export const definitionColumns = 'f.id,f.key,f.label_en en,f.label_ar ar,f.type,f.options';
+const fieldColumns = `${definitionColumns},f.required`;
 const fieldJson = `'id',f.id,'key',f.key,'en',f.label_en,'ar',f.label_ar,'type',f.type,'options',f.options,'required',f.required`;
 const valueJson =
   'coalesce(to_jsonb(v.text_value),to_jsonb(trim_scale(v.number_value)),to_jsonb(v.date_value))';
@@ -104,7 +106,7 @@ export const same = (one: string, other: string) => one.toLowerCase() === other.
 
 /** Reads what somebody gave for a field. A choice is named by its value. Undefined means that it does not fit. */
 export function readValue(
-  { type, options }: Pick<CustomField, 'type' | 'options'>,
+  { type, options }: Pick<Definition, 'type' | 'options'>,
   given: unknown,
 ): FieldValue | undefined {
   if (given === null) return null;
@@ -119,6 +121,16 @@ export function readValue(
   if (type === 'number') return /^-?\d{1,11}(\.\d{1,4})?$/.test(plain) ? Number(plain) : undefined;
   return z.iso.date().safeParse(plain).success && plain >= '1900' && plain < '2200' ? plain : undefined;
 }
+
+/** A sheet holds the names people read, so these come before the value that programs use. */
+export const choiceOf = ({ options }: Pick<Definition, 'options'>, text: string) =>
+  options.find(({ en, ar }) => same(en, text) || same(ar, text)) ??
+  options.find(({ value }) => same(value, text));
+/** The field or attribute that a column of a sheet is about, by its key or by either of its names. */
+export const headed = <One extends Definition>(definitions: One[], heading: string) => {
+  const plain = heading.toLowerCase().replace(/[\s-]+/g, '_');
+  return definitions.find(({ key, en, ar }) => key === plain || same(en, heading) || same(ar, heading));
+};
 
 /** Refuses a filter that its field cannot answer, and writes numbers and days the way the database reads them. */
 export async function checkFilters(tx: Transaction, filters: FieldFilter[]): Promise<FieldFilter[]> {
@@ -214,37 +226,68 @@ const distinct = (options: { en: string; ar: string }[]) =>
   (['en', 'ar'] as const).every(
     (name) => new Set(options.map((option) => option[name].toLowerCase())).size === options.length,
   );
-export const customFieldAction = z.discriminatedUnion('action', [
-  z
-    .strictObject({
-      action: z.literal('create'),
+/** Creates, changes, orders and archives definitions. `settings` is what one kind has beyond its name and type. */
+export const definitionAction = <Settings extends z.ZodRawShape>(settings: Settings) =>
+  z.discriminatedUnion('action', [
+    z
+      .strictObject({
+        action: z.literal('create'),
+        ...labels,
+        type: z.enum(fieldTypes),
+        ...settings,
+        options: z.strictObject(labels).array().max(optionLimit).refine(distinct, 'optionRepeated'),
+      })
+      .refine((given) => {
+        const { type, options } = given as unknown as { type: FieldType; options: unknown[] };
+        return (type === 'choice') === options.length > 0;
+      }),
+    z.strictObject({
+      action: z.literal('change'),
+      id: uuid,
+      revision,
       ...labels,
-      type: z.enum(fieldTypes),
-      required: z.boolean(),
-      options: z.strictObject(labels).array().max(optionLimit).refine(distinct, 'optionRepeated'),
-    })
-    .refine(({ type, options }) => (type === 'choice') === options.length > 0),
-  z.strictObject({
-    action: z.literal('change'),
-    id: uuid,
-    revision,
-    ...labels,
-    required: z.boolean(),
-    options: z
-      // A name of 60 letters that was taken before has a number after it.
-      .strictObject({ value: z.string().max(70).optional(), ...labels })
-      .array()
-      .max(optionLimit)
-      .refine(distinct, 'optionRepeated'),
-  }),
-  z.strictObject({ action: z.literal('move'), id: uuid, by: z.union([z.literal(-1), z.literal(1)]) }),
-  z.strictObject({ action: z.literal('archive'), id: uuid }),
-  z.strictObject({ action: z.literal('restore'), id: uuid }),
-]);
-type CustomFieldAction = z.infer<typeof customFieldAction>;
+      ...settings,
+      options: z
+        // A name of 60 letters that was taken before has a number after it.
+        .strictObject({ value: z.string().max(70).optional(), ...labels })
+        .array()
+        .max(optionLimit)
+        .refine(distinct, 'optionRepeated'),
+    }),
+    z.strictObject({ action: z.literal('move'), id: uuid, by: z.union([z.literal(-1), z.literal(1)]) }),
+    z.strictObject({ action: z.literal('archive'), id: uuid }),
+    z.strictObject({ action: z.literal('restore'), id: uuid }),
+  ]);
+export const customFieldAction = definitionAction({ required: z.boolean() });
+
+type Names = { en: string; ar: string };
+type DefinitionAction =
+  | ({ action: 'create'; type: FieldType; options: Names[] } & Names)
+  | ({ action: 'change'; id: string; revision: string; options: (Names & { value?: string })[] } & Names)
+  | { action: 'move'; id: string; by: -1 | 1 }
+  | { action: 'archive' | 'restore'; id: string };
+/** Where one kind of definition is kept, and what sets it apart from the others. */
+type DefinitionList = {
+  table: 'custom_fields' | 'product_attributes';
+  /** How the log names what was done to one. */
+  log: 'field' | 'attribute';
+  /** The column behind each setting of its own. */
+  settings: Record<string, string>;
+  /** Names that a file gives to columns of its own. */
+  own: readonly string[];
+  /** Selects as `value` every choice that something still has, for the definition $1. */
+  held: string;
+};
+const contactFields: DefinitionList = {
+  table: 'custom_fields',
+  log: 'field',
+  settings: { required: 'required' },
+  own: ownColumns,
+  held: `select distinct text_value "value" from contact_field_values where field_id=$1`,
+};
 
 /** The name for files and programs, from the English label where that has Latin letters. */
-function keyFor(en: string, taken: string[]) {
+function keyFor(en: string, taken: string[], own: readonly string[]) {
   const start =
     en
       .normalize('NFKD')
@@ -255,7 +298,7 @@ function keyFor(en: string, taken: string[]) {
       .replace(/_+$/, '') || 'field';
   for (let next = 1; ; next++) {
     const key = next === 1 ? start : `${start}_${next}`;
-    if (!taken.includes(key) && !(ownColumns as readonly string[]).includes(key)) return key;
+    if (!taken.includes(key) && !own.includes(key)) return key;
   }
 }
 
@@ -287,12 +330,24 @@ function optionsFrom(
   return [...options, ...gone.map(({ value, en, ar }) => ({ value, en, ar, retired: true }))];
 }
 
-const stamp = `to_char(f.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
-async function act(tx: Transaction, workspace: string, actor: string, action: CustomFieldAction) {
+export const stamp = `to_char(f.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+/** Carries out one change to a list of definitions. The caller has checked who asks. */
+export async function define(
+  tx: Transaction,
+  workspace: string,
+  actor: string,
+  action: DefinitionAction,
+  { table, log: called, settings, own, held }: DefinitionList,
+) {
+  const names = Object.keys(settings);
+  const columns = Object.values(settings);
+  type Settings = Record<string, string | boolean | null>;
+  const settingsOf = (from: object): Settings =>
+    Object.fromEntries(names.map((name) => [name, (from as Settings)[name]]));
   await tx.query('select pg_advisory_xact_lock(hashtextextended($1,480048))', [workspace]);
-  const { rows } = await tx.query<CustomField & { archived: boolean; revision: string }>(
-    `select ${fieldColumns},f.archived_at is not null archived,${stamp} revision from custom_fields f
-     order by f.position,f.id for update`,
+  const { rows } = await tx.query<Definition & { archived: boolean; revision: string }>(
+    `select ${definitionColumns},${names.map((name) => `f.${settings[name]} "${name}"`).join(',')},
+       f.archived_at is not null archived,${stamp} revision from ${table} f order by f.position,f.id for update`,
   );
   const active = rows.filter(({ archived }) => !archived);
   const field = 'id' in action ? rows.find(({ id }) => id === action.id) : undefined;
@@ -306,7 +361,7 @@ async function act(tx: Transaction, workspace: string, actor: string, action: Cu
     if (active.length >= fieldLimit) throw new ClientError(409, 'fieldLimit');
   };
   const log = (name: string, id: string, detail: Parameters<typeof audit>[5] = null) =>
-    audit(tx, workspace, actor, `field.${name}`, id, detail);
+    audit(tx, workspace, actor, `${called}.${name}`, id, detail);
   switch (action.action) {
     case 'create': {
       requireRoom();
@@ -315,10 +370,12 @@ async function act(tx: Transaction, workspace: string, actor: string, action: Cu
       const key = keyFor(
         action.en,
         rows.map((one) => one.key),
+        own,
       );
       await tx.query(
-        `insert into custom_fields (workspace_id,id,key,label_en,label_ar,type,options,required,position)
-         values ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,(select coalesce(max(position),0)+1 from custom_fields))`,
+        `insert into ${table} (workspace_id,id,key,label_en,label_ar,type,options,${columns.join(',')},position)
+         values ($1,$2,$3,$4,$5,$6,$7::jsonb,${columns.map((_, index) => `$${index + 8}`).join(',')},
+           (select coalesce(max(position),0)+1 from ${table}))`,
         [
           workspace,
           id,
@@ -327,39 +384,35 @@ async function act(tx: Transaction, workspace: string, actor: string, action: Cu
           action.ar,
           action.type,
           JSON.stringify(optionsFrom(action.options, [], [])),
-          action.required,
+          ...Object.values(settingsOf(action)),
         ],
       );
-      return log('created', id, { after: { key, type: action.type, required: action.required } });
+      return log('created', id, { after: { key, type: action.type, ...settingsOf(action) } });
     }
     case 'change': {
       if (field!.archived || field!.revision !== action.revision) throw new ClientError(409, 'fieldChanged');
       if ((field!.type === 'choice') !== action.options.length > 0) throw new ClientError(400, 'invalid');
       requireName(action);
-      const { rows: held } = await tx.query<{ value: string | null }>(
-        'select distinct text_value "value" from contact_field_values where field_id=$1 and $2',
-        [action.id, field!.type === 'choice'],
-      );
+      const kept =
+        field!.type === 'choice' ? (await tx.query<{ value: string | null }>(held, [action.id])).rows : [];
       await tx.query(
-        `update custom_fields set label_en=$2,label_ar=$3,required=$4,options=$5::jsonb,updated_at=clock_timestamp() where id=$1`,
+        `update ${table} set label_en=$2,label_ar=$3,options=$4::jsonb,updated_at=clock_timestamp(),
+           ${columns.map((column, index) => `${column}=$${index + 5}`).join(',')} where id=$1`,
         [
           action.id,
           action.en,
           action.ar,
-          action.required,
           JSON.stringify(
             optionsFrom(
               action.options,
               field!.options,
-              held.map(({ value }) => value),
+              kept.map(({ value }) => value),
             ),
           ),
+          ...Object.values(settingsOf(action)),
         ],
       );
-      return log('changed', action.id, {
-        before: { required: field!.required },
-        after: { required: action.required },
-      });
+      return log('changed', action.id, { before: settingsOf(field!), after: settingsOf(action) });
     }
     case 'move': {
       const place = active.indexOf(field!);
@@ -368,14 +421,14 @@ async function act(tx: Transaction, workspace: string, actor: string, action: Cu
       active[place + action.by] = field!;
       active[place] = other;
       await tx.query(
-        `update custom_fields f set position=x.position from unnest($1::uuid[]) with ordinality x(id,position) where f.id=x.id`,
+        `update ${table} f set position=x.position from unnest($1::uuid[]) with ordinality x(id,position) where f.id=x.id`,
         [[...active, ...rows.filter(({ archived }) => archived)].map(({ id }) => id)],
       );
       return log('moved', action.id);
     }
     case 'archive': {
       if (field!.archived) return;
-      await tx.query('update custom_fields set archived_at=now(),updated_at=clock_timestamp() where id=$1', [
+      await tx.query(`update ${table} set archived_at=now(),updated_at=clock_timestamp() where id=$1`, [
         action.id,
       ]);
       return log('archived', action.id);
@@ -385,7 +438,7 @@ async function act(tx: Transaction, workspace: string, actor: string, action: Cu
       requireRoom();
       requireName(field!);
       await tx.query(
-        'update custom_fields set archived_at=null,updated_at=clock_timestamp(),position=(select max(position)+1 from custom_fields) where id=$1',
+        `update ${table} set archived_at=null,updated_at=clock_timestamp(),position=(select max(position)+1 from ${table}) where id=$1`,
         [action.id],
       );
       return log('restored', action.id);
@@ -406,7 +459,7 @@ export type CustomFields = {
   mayEdit: boolean;
 };
 
-export function customFields(actor: string, workspace: string, action?: CustomFieldAction) {
+export function customFields(actor: string, workspace: string, action?: z.infer<typeof customFieldAction>) {
   uuid.parse(workspace);
   return scoped(
     actor,
@@ -421,7 +474,7 @@ export function customFields(actor: string, workspace: string, action?: CustomFi
       const mayEdit = role === 'owner' || (role === 'manager' && scope[0].all);
       if (action) {
         if (!mayEdit) throw new ClientError(403, 'denied');
-        await act(tx, workspace, actor, action);
+        await define(tx, workspace, actor, action, contactFields);
       }
       const { rows } = await tx.query<FieldRow>(
         `select ${fieldColumns},f.archived_at is not null archived,${stamp} revision,

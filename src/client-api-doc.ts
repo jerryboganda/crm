@@ -97,6 +97,17 @@ export const records = {
     active: z.boolean(),
     managedOnSite: z.boolean(),
     priceUntil: whenever,
+    attributes: z.record(text, z.union([text, z.number(), z.array(text)])).meta({
+      description:
+        'What the business says about this item, by the key shown in its settings. A choice is a list of values, because one item can suit several. One without a value is left out. Dates are plain days.',
+    }),
+    validFor: some.meta({
+      description:
+        'How long it lasts once bought: `P90D`, `P12W`, `P3M`, `P1Y` or `unlimited`. Null while nobody has said.',
+    }),
+    links: z.strictObject({ en: some, ar: some }).meta({
+      description: 'The approved web page about this item, for each language.',
+    }),
     updatedAt: moment,
   }),
 } satisfies Record<Resource, z.ZodType>;
@@ -182,7 +193,9 @@ const paths = Object.fromEntries(
                 ...refusals,
                 409: refusal('The connected website owns this item, or the business is closing'),
                 413: refusal('The body is larger than 32 KB'),
-                422: refusal('The price is not in the currency of the business'),
+                422: refusal(
+                  'The price is not in the currency of the business, or `about` names an attribute that is unknown or whose value does not fit',
+                ),
               },
             },
           }),
@@ -209,7 +222,11 @@ export const describeApi = (base: string) => ({
     },
     schemas: {
       ...Object.fromEntries(Object.entries(records).map(([name, schema]) => [name, shape(schema)])),
-      error: { type: 'object', required: ['error'], properties: { error: { type: 'string' } } },
+      error: {
+        type: 'object',
+        required: ['error'],
+        properties: { error: { type: 'string' }, about: { type: 'string' } },
+      },
     },
   },
 });

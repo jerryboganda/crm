@@ -2,21 +2,20 @@
 
 import { useId, useState } from 'react';
 import { currencyDigits, minorUnits } from '../../src/money';
-import type { Snapshot } from '../../src/workspace';
 import { instantOf, localOf } from './clock';
+import { DetailInputs, detailsFrom, type Product } from './item-details';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
-
-export type Product = NonNullable<Snapshot['products']>[number];
 
 /** Adds an item, or changes the one it is given. */
 export function ProductForm({ item }: { item?: Product }) {
   const t = useText();
-  const { active, busy, run, write, post, refresh } = useWorkspace();
+  const { active, snapshot, busy, run, write, post, refresh } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   const problem = useId();
   const [wrong, setWrong] = useState(false);
   const [counted, setCounted] = useState(false);
+  const [added, setAdded] = useState(0);
   const digits = currencyDigits(active.currency);
   return (
     <form
@@ -44,6 +43,7 @@ export function ProductForm({ item }: { item?: Product }) {
             needsDispatch: given(fields.has('needsDispatch'), !fields.has('needsDispatch')),
             priceUntil: given(until ? instantOf(until, active.time_zone) : null, !until),
             inclusions: given(inclusions, !inclusions.length),
+            ...detailsFrom(fields, snapshot.attributes, item),
           });
           if (counted) {
             const stock = Number(fields.get('stock'));
@@ -52,6 +52,7 @@ export function ProductForm({ item }: { item?: Product }) {
           }
           if (item) return;
           setCounted(false);
+          setAdded((count) => count + 1);
           form.reset();
         });
       }}
@@ -105,6 +106,7 @@ export function ProductForm({ item }: { item?: Product }) {
           defaultValue={item?.inclusions.join('\n')}
         />
       </label>
+      <DetailInputs key={added} item={item} />
       <div>
         <label className="toggle">
           <input type="checkbox" name="needsDispatch" defaultChecked={item?.needs_dispatch} />

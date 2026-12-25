@@ -2,21 +2,29 @@
 
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import type { CatalogueIssue, CatalogueMapping, CataloguePreview } from '../../src/catalogue-import';
-import { useFormats } from './session';
+import { useFieldWords } from './custom-fields';
+import { useItemFacts } from './item-details';
+import { useFormats, useWorkspace } from './session';
 
 const fields = ['sku', 'name', 'price'] as const;
+const optional = ['stock', 'valid_for', 'link_en', 'link_ar'] as const;
 const empty: CatalogueMapping = { sku: '', name: '', price: '' };
 const copy = {
   en: {
     title: 'Import catalogue CSV',
     file: 'Choose a CSV file',
-    help: 'Up to 100 products and 24 KB. Use columns for SKU, name and price (for example, 12.99). A stock column is optional.',
+    help: 'Up to 100 products and 24 KB. Use columns for SKU, name and price (for example, 12.99). Columns for stock, valid_for (such as 3 months), link_en, link_ar and your product attributes are optional. An empty cell there changes nothing.',
     columns: 'Match columns',
     sku: 'SKU',
     name: 'Name',
     price: 'Price',
     stock: 'Stock',
+    valid_for: 'How long it lasts',
+    link_en: 'Approved link in English',
+    link_ar: 'Approved link in Arabic',
+    details: 'Details',
     noStock: 'The file has no stock column',
+    noColumn: 'Not in this file',
     managed: 'Your website controls this product. Change it there.',
     select: 'Choose a column',
     preview: 'Preview',
@@ -45,13 +53,18 @@ const copy = {
   ar: {
     title: 'استيراد كتالوج CSV',
     file: 'اختر ملف CSV',
-    help: 'حتى 100 منتج و24 كيلوبايت. استخدم أعمدة للرمز والاسم والسعر (مثل 12.99). عمود المخزون اختياري.',
+    help: 'حتى 100 منتج و24 كيلوبايت. استخدم أعمدة للرمز والاسم والسعر (مثل 12.99). أعمدة المخزون وvalid_for (مثل 3 أشهر) وlink_en وlink_ar وخصائص منتجاتك اختيارية. الخلية الفارغة فيها لا تغيّر شيئًا.',
     columns: 'مطابقة الأعمدة',
     sku: 'الرمز',
     name: 'الاسم',
     price: 'السعر',
     stock: 'المخزون',
+    valid_for: 'المدة بعد الشراء',
+    link_en: 'الرابط المعتمد بالإنجليزية',
+    link_ar: 'الرابط المعتمد بالعربية',
+    details: 'التفاصيل',
     noStock: 'لا يوجد عمود للمخزون في الملف',
+    noColumn: 'غير موجود في هذا الملف',
     managed: 'موقعك هو المسؤول عن هذا المنتج. غيّره من هناك.',
     select: 'اختر عمودًا',
     preview: 'معاينة',
@@ -79,6 +92,8 @@ const copy = {
   },
 };
 
+type Ready = Extract<CataloguePreview, { status: 'ready' }>;
+
 export default function CatalogueImport({
   workspace,
   locale,
@@ -90,6 +105,9 @@ export default function CatalogueImport({
 }) {
   const t = copy[locale];
   const { money, count } = useFormats('UTC');
+  const { attributes } = useWorkspace().snapshot;
+  const { name } = useFieldWords();
+  const { facts, links } = useItemFacts(attributes);
   const [csv, setCsv] = useState('');
   const [columns, setColumns] = useState<string[]>([]);
   const [mapping, setMapping] = useState<CatalogueMapping>(empty);
@@ -98,6 +116,24 @@ export default function CatalogueImport({
   const [status, setStatus] = useState('');
   const complete = fields.every((field) => mapping[field]);
   const counts = preview?.status === 'ready' && !!preview.mapping.stock;
+  const says =
+    preview?.status === 'ready' && preview.rows.some(({ details }) => Object.keys(details).length > 0);
+  const saidIn = ({ details }: Ready['rows'][number]) => {
+    const item = {
+      attributes: Object.fromEntries(
+        Object.entries(details.attributes ?? {}).flatMap(([id, value]) =>
+          value === null ? [] : [[id, value]],
+        ),
+      ),
+      valid_for: details.validFor ?? null,
+      link_en: details.links?.en ?? null,
+      link_ar: details.links?.ar ?? null,
+    };
+    return [
+      ...facts(item).map((fact) => `${fact.name}: ${fact.text}`),
+      ...links(item).map((link) => `${link.name}: ${link.url}`),
+    ];
+  };
 
   async function readFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -167,10 +203,16 @@ export default function CatalogueImport({
     }
   }
 
+  const map = (part: Partial<CatalogueMapping>) => {
+    setMapping({ ...mapping, ...part });
+    setPreview(undefined);
+  };
+
   const issueMessage = (issue: CatalogueIssue) =>
     [
       issue.record && `${t.record} ${new Intl.NumberFormat(locale).format(issue.record)}`,
       issue.field && t[issue.field],
+      issue.attribute && attributes.filter(({ id }) => id === issue.attribute).map(name)[0],
       t[issue.code],
     ]
       .filter(Boolean)
@@ -198,27 +240,35 @@ export default function CatalogueImport({
         {columns.length > 0 && (
           <fieldset disabled={busy} className="stack">
             <legend>{t.columns}</legend>
-            {([...fields, 'stock'] as const).map((field) => (
-              <label key={field}>
-                {t[field]}
-                <select
-                  value={mapping[field] ?? ''}
-                  onChange={({ currentTarget }) => {
-                    // Without a stock column the import leaves every count as it is.
-                    const column = currentTarget.value || (field === 'stock' ? undefined : '');
-                    setMapping({ ...mapping, [field]: column });
-                    setPreview(undefined);
+            <div className="fields">
+              {[...fields, ...optional].map((field) => {
+                const required = fields.some((one) => one === field);
+                return (
+                  <Column
+                    key={field}
+                    label={t[field]}
+                    columns={columns}
+                    none={required ? t.select : field === 'stock' ? t.noStock : t.noColumn}
+                    chosen={mapping[field]}
+                    // Without one of the optional columns the import leaves that part of every item as it is.
+                    onChange={(column) => map({ [field]: column || (required ? '' : undefined) })}
+                  />
+                );
+              })}
+              {attributes.map((attribute) => (
+                <Column
+                  key={attribute.id}
+                  label={name(attribute)}
+                  columns={columns}
+                  none={t.noColumn}
+                  chosen={mapping.attributes?.[attribute.id]}
+                  onChange={(column) => {
+                    const { [attribute.id]: _, ...others } = mapping.attributes ?? {};
+                    map({ attributes: column ? { ...others, [attribute.id]: column } : others });
                   }}
-                >
-                  <option value="">{field === 'stock' ? t.noStock : t.select}</option>
-                  {columns.map((column) => (
-                    <option key={column} value={column}>
-                      {column}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
+                />
+              ))}
+            </div>
           </fieldset>
         )}
         <button className="quiet" disabled={busy || !csv || (columns.length > 0 && !complete)}>
@@ -241,7 +291,14 @@ export default function CatalogueImport({
               </caption>
               <thead>
                 <tr>
-                  {[t.sku, t.name, t.price, ...(counts ? [t.stock] : []), t.change].map((heading) => (
+                  {[
+                    t.sku,
+                    t.name,
+                    t.price,
+                    ...(counts ? [t.stock] : []),
+                    ...(says ? [t.details] : []),
+                    t.change,
+                  ].map((heading) => (
                     <th scope="col" key={heading}>
                       {heading}
                     </th>
@@ -261,6 +318,15 @@ export default function CatalogueImport({
                       <bdi>{money(row.amount, preview.currency)}</bdi>
                     </td>
                     {counts && <td>{row.stock === undefined ? '' : count(row.stock)}</td>}
+                    {says && (
+                      <td>
+                        {saidIn(row).map((said) => (
+                          <p key={said} className="small" dir="auto">
+                            {said}
+                          </p>
+                        ))}
+                      </td>
+                    )}
                     <td>{t[row.change]}</td>
                   </tr>
                 ))}
@@ -278,5 +344,33 @@ export default function CatalogueImport({
         </p>
       )}
     </details>
+  );
+}
+
+function Column({
+  label,
+  columns,
+  none,
+  chosen,
+  onChange,
+}: {
+  label: string;
+  columns: string[];
+  none: string;
+  chosen?: string;
+  onChange: (column: string) => void;
+}) {
+  return (
+    <label>
+      {label}
+      <select value={chosen ?? ''} onChange={(event) => onChange(event.target.value)}>
+        <option value="">{none}</option>
+        {columns.map((column) => (
+          <option key={column} value={column}>
+            {column}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

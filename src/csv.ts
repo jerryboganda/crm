@@ -23,6 +23,7 @@ export function readTable<Field extends string>(
     required,
     optional,
     noticed = [],
+    named,
     limit,
     mapping,
   }: {
@@ -30,6 +31,8 @@ export function readTable<Field extends string>(
     optional: readonly Field[];
     /** Read by their own name even when the person chose the other columns, so a check cannot be mapped away. */
     noticed?: readonly Field[];
+    /** Which field a column is for when it is not called by the field's own name. */
+    named?: (column: string) => Field | undefined;
     limit: number;
     mapping?: Partial<Record<Field, string>>;
   },
@@ -57,11 +60,14 @@ export function readTable<Field extends string>(
   )
     return refuse('headers');
   const fields = [...required, ...optional];
-  const chosen =
-    mapping ??
-    (Object.fromEntries(
-      fields.flatMap((field) => (lowered.includes(field) ? [[field, columns[lowered.indexOf(field)]]] : [])),
-    ) as Partial<Record<Field, string>>);
+  const found = columns.flatMap((column, place) => {
+    const field = fields.find((one) => one === lowered[place]) ?? named?.(column);
+    return field === undefined ? [] : [[field, column] as const];
+  });
+  // Two columns for one field leave nobody sure which of them counts.
+  if (!mapping && new Set(found.map(([field]) => field)).size !== found.length)
+    return refuse('mapping', columns);
+  const chosen = mapping ?? (Object.fromEntries(found) as Partial<Record<Field, string>>);
   const used = Object.values<string | undefined>(chosen).filter((column) => column !== undefined);
   if (
     required.some((field) => !chosen[field]) ||
@@ -71,10 +77,9 @@ export function readTable<Field extends string>(
     return refuse('mapping', columns);
   if (!data.length || data.length > limit)
     return { ...refuse(data.length ? 'limit' : 'empty', columns), mapping: chosen };
-  const places = fields.flatMap((field) => {
-    const column = chosen[field];
-    return column === undefined ? [] : [[field, columns.indexOf(column)] as const];
-  });
+  const places = (Object.entries(chosen) as [Field, string | undefined][]).flatMap(([field, column]) =>
+    column === undefined ? [] : [[field, columns.indexOf(column)] as const],
+  );
   for (const field of noticed)
     if (lowered.includes(field)) places.push([field, lowered.indexOf(field)] as const);
   return {

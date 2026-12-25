@@ -5,6 +5,14 @@ import { scoped } from './db.ts';
 import { ClientError } from './http.ts';
 import { clientAddress, limit } from './limits.ts';
 import { placeOf } from './places.ts';
+import {
+  attributesInUse,
+  changedDetails,
+  type Details,
+  detailsInput,
+  noDetails,
+  withDetails,
+} from './product-attributes.ts';
 import { pageOf, readOne, readPage, type Resource } from './resources.ts';
 
 export const scopes = [
@@ -79,6 +87,8 @@ export const item = z
     /** Left out, the count stays as it is. `null` stops counting. */
     stock: z.number().int().min(0).max(999_999_999).nullable().optional(),
     active: z.boolean().default(true),
+    /** By the key of each attribute. Whatever is left out stays as it is. */
+    ...detailsInput,
   })
   .strict();
 const code = z.string().trim().min(1).max(140);
@@ -95,32 +105,54 @@ export async function writeItem(request: Request, name: string, body: string) {
     );
     if (home[0].currency !== wanted.currency) throw new ClientError(422, 'currencyOther');
     await tx.query('select pg_advisory_xact_lock(hashtextextended($1,0))', [`product ${workspace} ${sku}`]);
-    const { rows } = await tx.query<{
-      id: string;
-      name: string;
-      amount: number;
-      stock: number | null;
-      active: boolean;
-      managed: boolean;
-    }>(
-      'select id,name,amount,stock,active,source_id is not null and active managed from products where sku=$1 for update',
+    const { rows } = await tx.query<
+      Details & {
+        id: string;
+        name: string;
+        amount: number;
+        stock: number | null;
+        active: boolean;
+        managed: boolean;
+      }
+    >(
+      `select id,name,amount,stock,active,source_id is not null and active managed,attributes,valid_for,link_en,link_ar
+       from products where sku=$1 for update`,
       [sku],
     );
     const old = rows[0];
     if (old?.managed) throw new ClientError(409, 'managedOnSite');
+    const held: Details = old ?? noDetails;
+    const { details, wrong, unknown } = withDetails(await attributesInUse(tx, true), held, wanted, 'key');
+    if (unknown.length) throw new ClientError(422, 'attributeUnknown', { about: unknown[0] });
+    if (wrong.length) throw new ClientError(422, 'attributeValue', { about: wrong[0] });
     const stock = wanted.stock === undefined ? (old?.stock ?? null) : wanted.stock;
     const same =
       old &&
       old.name === wanted.name &&
       old.amount === wanted.amount &&
       old.stock === stock &&
-      old.active === wanted.active;
+      old.active === wanted.active &&
+      !changedDetails(held, details).length;
     if (!same) {
       const { rows: saved } = await tx.query<{ id: string }>(
-        `insert into products (workspace_id,id,sku,name,amount,currency,stock,active) values ($1,gen_random_uuid(),$2,$3,$4,$5,$6,$7)
+        `insert into products (workspace_id,id,sku,name,amount,currency,stock,active,
+           attributes,valid_for,link_en,link_ar) values ($1,gen_random_uuid(),$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11)
          on conflict (workspace_id,sku) do update set name=excluded.name,amount=excluded.amount,currency=excluded.currency,
-           stock=excluded.stock,active=excluded.active,source_id=null,updated_at=now() returning id`,
-        [workspace, sku, wanted.name, wanted.amount, wanted.currency, stock, wanted.active],
+           stock=excluded.stock,active=excluded.active,source_id=null,
+           attributes=excluded.attributes,valid_for=excluded.valid_for,link_en=excluded.link_en,link_ar=excluded.link_ar,updated_at=now() returning id`,
+        [
+          workspace,
+          sku,
+          wanted.name,
+          wanted.amount,
+          wanted.currency,
+          stock,
+          wanted.active,
+          JSON.stringify(details.attributes),
+          details.valid_for,
+          details.link_en,
+          details.link_ar,
+        ],
       );
       const moved = (stock ?? 0) - (old?.stock ?? 0);
       if (moved)

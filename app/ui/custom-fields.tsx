@@ -5,6 +5,7 @@ import type {
   ContactField,
   CustomField,
   CustomFields,
+  Definition,
   FieldFilter,
   FieldValue,
 } from '../../src/custom-fields';
@@ -25,7 +26,7 @@ export function useFieldWords() {
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 4 });
   return {
     name: (one: { en: string; ar: string }) => one[locale],
-    show: ({ type, options }: CustomField, value: Exclude<FieldValue, null>) =>
+    show: ({ type, options }: Pick<Definition, 'type' | 'options'>, value: Exclude<FieldValue, null>) =>
       type === 'number'
         ? number.format(Number(value))
         : type === 'date'
@@ -35,12 +36,12 @@ export function useFieldWords() {
 }
 
 /** One box for each field, for a form that is read with `fieldValues`. */
-export function FieldInputs({ fields }: { fields: ContactField[] }) {
+export function FieldInputs({ fields, disabled }: { fields: ContactField[]; disabled?: boolean }) {
   const t = useText();
   const { name } = useFieldWords();
   return fields.map((field) => {
     const { id, type, options, required, value } = field;
-    const common = { name: `field:${id}`, required, defaultValue: value ?? '' };
+    const common = { name: `field:${id}`, required, disabled, defaultValue: value ?? '' };
     return (
       <label key={id}>
         <bdi>{name(field)}</bdi>

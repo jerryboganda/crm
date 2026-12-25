@@ -19,7 +19,7 @@ const areas = {
     'history_imports customer_accounts account_requests api_keys webhook_endpoints webhook_deliveries',
   ],
   'Sales and payments': [
-    'sales_stages opportunities products product_versions quotes quote_lines offer_readings orders refunds merchant_events',
+    'sales_stages opportunities product_attributes products product_versions quotes quote_lines offer_readings orders refunds merchant_events',
     'manual_payments sales_issues stock_moves tasks reminder_jobs opportunity_losses',
   ],
   'Follow-ups and broadcasts': [

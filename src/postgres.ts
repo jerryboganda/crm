@@ -115,6 +115,7 @@ export const tenantTables = [
   'contacts',
   'contact_identities',
   'custom_fields',
+  'product_attributes',
   'contact_field_values',
   'teams',
   'team_members',

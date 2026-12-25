@@ -53,6 +53,8 @@ If the country or phone number shows where the customer lives, press **Use this 
 2. Choose the item. You cannot type a price. It comes from the catalogue or from your website.
 3. Press **Check offer**, then **Use offer in reply**, and send.
 
+If your business says what its items are like, the list starts with **Suits this customer**. Items under **Not certain yet** need an answer first, and the form names what to ask. Under each item you see why it suits or not. Press **Copy** beside an approved link to send the customer that page.
+
 Prices end at the time shown. After that, the app checks the offer again before it can go out.
 
 ## Remember to follow up

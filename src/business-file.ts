@@ -13,6 +13,7 @@ export const exported = [
   'contacts',
   'contact_identities',
   'custom_fields',
+  'product_attributes',
   'contact_field_values',
   'conversations',
   'messages',

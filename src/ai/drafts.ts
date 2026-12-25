@@ -5,8 +5,9 @@ import { scoped, type Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
 import { languageOf } from '../inbound.ts';
 import { limit } from '../limits.ts';
-import { listOffers, type OfferList } from '../offers.ts';
+import { listOffers, type Offer, type OfferList } from '../offers.ts';
 import { priced, properName } from '../outreach-text.ts';
+import { factsOf, lastsText } from '../recommend.ts';
 import { answersAt, closest, type KnownAnswer } from './answers.ts';
 import { ask, settingsOf } from './gateway.ts';
 import { figuresIn, namesMoney, numbersIn, plainDigits, redact, speaksOfPrice } from './text.ts';
@@ -142,6 +143,21 @@ export function brief(facts: Facts, offers: OfferList | null, unclearAccount: bo
   const person = properName(facts.customer);
   if (person) values.set('name', person);
 
+  const keep = (id: string, value: string) => {
+    const key = `${id}.${values.size}`;
+    values.set(key, value);
+    return `[[${key}]]`;
+  };
+  const cover = (id: string, text: string) => {
+    let covered = '';
+    let from = 0;
+    for (const figure of figuresIn(text)) {
+      covered += text.slice(from, figure.at) + keep(id, figure.excerpt);
+      from = figure.at + figure.excerpt.length;
+    }
+    return covered + text.slice(from);
+  };
+
   const answers = closest(facts.answers, about, ({ title, body }) => `${title}\n${body}`, 12_000).map(
     (item, index) => {
       const id = `A${index + 1}`;
@@ -152,18 +168,7 @@ export function brief(facts: Facts, offers: OfferList | null, unclearAccount: bo
         until: item.valid_until && new Date(item.valid_until).toISOString(),
         version: item.version,
       });
-      const cover = (text: string) => {
-        let covered = '';
-        let from = 0;
-        for (const figure of figuresIn(text)) {
-          const key = `${id}.${values.size}`;
-          values.set(key, figure.excerpt);
-          covered += `${text.slice(from, figure.at)}[[${key}]]`;
-          from = figure.at + figure.excerpt.length;
-        }
-        return covered + text.slice(from);
-      };
-      return { id, title: cover(item.title), answer: cover(item.body) };
+      return { id, title: cover(id, item.title), answer: cover(id, item.body) };
     },
   );
 
@@ -172,12 +177,12 @@ export function brief(facts: Facts, offers: OfferList | null, unclearAccount: bo
     const now = offers?.offers.find(({ product }) => product === quote.product);
     if (now && (now.amount !== quote.amount || now.currency !== quote.currency)) conflicts.add(now.product);
   }
-  const shown = offers
-    ? closest(offers.offers, about, ({ name, inclusions }) => [name, ...inclusions].join(' '), 6000).slice(
-        0,
-        40,
-      )
-    : [];
+  const detailsOf = (offer: Offer) => factsOf(offers?.fit?.attributes ?? [], offer.attributes, language);
+  const wordsOf = (offer: Offer) =>
+    [offer.name, ...offer.inclusions, ...detailsOf(offer).map(({ name, text }) => `${name} ${text}`)].join(
+      ' ',
+    );
+  const shown = offers ? closest(offers.offers, about, wordsOf, 6000).slice(0, 40) : [];
   const list = shown.map((offer, index) => {
     const id = `O${index + 1}`;
     sources.set(id, {
@@ -194,15 +199,24 @@ export function brief(facts: Facts, offers: OfferList | null, unclearAccount: bo
           outOfStock: 'Out of stock.',
           notEligible: `This customer cannot buy it. ${offer.reason ?? ''}`.trim(),
         }[offer.blocked ?? ''];
-    if (blocked) return { id, name: offer.name, includes: offer.inclusions, price: null, note: blocked };
+    const said = detailsOf(offer).map(({ attribute, name, text }) => [
+      cover(id, name),
+      attribute.type === 'date' ? keep(id, day(text, 'UTC', language)) : cover(id, text),
+    ]);
+    const known = {
+      id,
+      name: offer.name,
+      includes: offer.inclusions,
+      details: said.length ? (Object.fromEntries(said) as Record<string, string>) : undefined,
+      lasts: offer.valid_for ? lastsText(offer.valid_for, language) : undefined,
+    };
+    if (blocked) return { ...known, price: null, note: blocked };
     values.set(id, priced(offer.amount, offer.currency, language));
     if (offer.regular_amount && offer.regular_amount > offer.amount)
       values.set(`${id}.regular`, priced(offer.regular_amount, offer.currency, language));
     if (offer.until) values.set(`${id}.until`, day(offer.until, zone, language));
     return {
-      id,
-      name: offer.name,
-      includes: offer.inclusions,
+      ...known,
       region: offer.region ?? undefined,
       price: `[[${id}]]`,
       usual_price: values.has(`${id}.regular`) ? `[[${id}.regular]]` : undefined,

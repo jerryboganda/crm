@@ -35,7 +35,7 @@ Card numbers never reach this product. Clients' keys are encrypted with a key th
 | The operator's mail provider | Staff names, emails and the subject of an alert | Invitations, sign-in help and alerts |
 | Meta, Telegram or the client's mail server | Messages and files of that channel | Only for channels the client connects |
 | Facebook sign-in | Meta's script sees the visit of the owner who opens the WhatsApp sign-in page | Only on that page, which shows no customer data |
-| The client's AI provider | Recent messages with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded | Only after the client connects one |
+| The client's AI provider | Recent messages with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded. Calendar dates stay readable | Only after the client connects one |
 | Stripe | The client's billing name and email | Only when the client chooses a paid plan |
 | The client's own website | The offer and an opaque reference | Only when connected |
 

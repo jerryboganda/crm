@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { DetailsForm, ItemFacts, type Product, useItemFacts } from './item-details';
 import { useSell } from './order-card';
 import { fill, useText } from './preferences';
-import { ProductForm, type Product } from './product-form';
+import { ProductForm } from './product-form';
 import { useFormats, useWorkspace } from './session';
 
 /** What is for sale, and how many are left. */
@@ -20,10 +21,12 @@ export function StockList() {
 
 function Item({ item }: { item: Product }) {
   const t = useText();
-  const { active } = useWorkspace();
+  const { active, snapshot } = useWorkspace();
+  const { links } = useItemFacts(snapshot.attributes);
   const { money, date, count } = useFormats(active.time_zone);
   const [open, setOpen] = useState(false);
   const over = item.price_until !== null && Date.parse(item.price_until) <= Date.now();
+  const lead = ['owner', 'manager'].includes(active.role) && active.scope === 'all';
   return (
     <li className="line line-wraps">
       <span className="stack tight">
@@ -39,15 +42,29 @@ function Item({ item }: { item: Product }) {
             {fill(over ? t.priceOver : t.priceEnds, { time: date(item.price_until) })}
           </span>
         )}
+        <span className="item-facts small muted">
+          <ItemFacts item={item} attributes={snapshot.attributes} />
+          {links(item).map(({ url, name }) => (
+            <a key={name} href={url} target="_blank" rel="noreferrer">
+              {name}
+            </a>
+          ))}
+        </span>
       </span>
       <bdi>{money(item.amount, item.currency)}</bdi>
-      {!item.managed && ['owner', 'manager'].includes(active.role) && active.scope === 'all' && (
+      {(item.managed ? active.role === 'owner' : lead) && (
         <details className="line-field" onToggle={(event) => setOpen(event.currentTarget.open)}>
           <summary aria-label={fill(t.changeItem, { name: item.name })}>{t.change}</summary>
           {open && (
             <div className="stack">
-              <Count key={item.stock} item={item} />
-              {active.role === 'owner' && <ProductForm item={item} />}
+              {item.managed ? (
+                <DetailsForm item={item} />
+              ) : (
+                <>
+                  <Count key={item.stock} item={item} />
+                  {active.role === 'owner' && <ProductForm item={item} />}
+                </>
+              )}
             </div>
           )}
         </details>

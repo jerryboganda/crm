@@ -45,6 +45,7 @@ const reasons: Record<string, keyof typeof en> = {
   noPayment: 'whyNoPayment',
   unreadableEvents: 'whyUnreadable',
   unreadable: 'whyUnreadable',
+  offerDetails: 'whyOfferDetails',
   unreachable: 'whySilent',
   status: 'whySilent',
   refused: 'whyRefused',
@@ -273,6 +274,11 @@ function Report({ issue }: { issue: RepairItem }) {
         )}
       </div>
       <p>{why ? t[why] : fill(t.whyOther, { code: issue.code })}</p>
+      {issue.code === 'offerDetails' && (
+        <p>
+          <bdi>{issue.subject}</bdi>
+        </p>
+      )}
       {deal && (
         <p>
           <DealLink {...deal} />

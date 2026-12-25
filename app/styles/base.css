@@ -269,6 +269,10 @@ tbody th {
 .scroll-x {
   overflow-x: auto;
 }
+/* Without this a folded part grows with the wide table in it, and the table never scrolls. */
+details:has(> .scroll-x) {
+  min-width: 0;
+}
 code {
   overflow-wrap: anywhere;
   font-size: 0.95em;

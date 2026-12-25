@@ -167,6 +167,27 @@ A business defines its own customer fields in `custom_fields`: text, number, dat
 
 `contacts.time_zone` is empty until a person accepts the suggestion or chooses a zone. `src/zones.ts` suggests one only when every part of the stated country keeps the same time, or when no country is stated and every phone number points to one such country. Quiet hours use the customer's zone, and the zone of the business when it is empty.
 
+### What items are like, and which suit a customer
+
+A business describes its items with its own attributes in `product_attributes`. They are made, renamed, ordered and archived by the same code as customer fields (`define` in `src/custom-fields.ts`), so keys and choice values never change here either. The values are on the item in `products.attributes`, by the id of the attribute, beside how long the item lasts (`valid_for`) and its approved links. A choice is a list, because one item can suit several.
+
+The product form, the catalogue file, the website and the client API all write through `src/product-attributes.ts`. `site_sets` names what the website filled in, and nobody can change that here. A detail of the website that does not fit keeps the earlier value and opens a report, so it never takes a price away. Each change makes a new product version, which AI evidence cites.
+
+An attribute can be matched with a customer field, and the business says what follows:
+
+| Matched with a field | It matters | What it does |
+|---|---|---|
+| Yes | Yes | An item that does not match is ruled out. If the customer's value is missing, it is worth asking for |
+| Yes | No | A match only puts the item higher |
+| No | Yes | It is pointed out when the items that are left differ in it |
+| No | No | It describes the item |
+
+One customer date can be the day a purchase has to last until (`custom_fields.must_cover`). An item that would end before it if bought today is ruled out. A date that has passed is asked for again.
+
+`recommend` in `src/recommend.ts` is a pure function that does the comparing. It answers which items suit, which are not certain, which are ruled out, what to ask the customer and the reason for each. It never guesses: a missing value makes an item uncertain, not suitable. The offer form shows its answer, and staff may still choose any item that is on sale.
+
+Before text goes to an AI provider, `src/ai/text.ts` hides phone and card numbers but leaves real calendar dates, so a customer's date can still be matched.
+
 ### What WhatsApp messages cost
 
 1. A database trigger writes one row in `message_charges` when an outgoing WhatsApp message first becomes delivered or read. The message is the key, so a repeated report adds nothing. The row holds the number, the country of the customer's phone, the kind and why it was free. It holds no price.

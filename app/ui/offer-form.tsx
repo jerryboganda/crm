@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { currencyDigits, minorUnits } from '../../src/money';
-import type { OfferList } from '../../src/offers';
+import type { Offer, OfferList } from '../../src/offers';
 import type { en } from '../language';
 import type { Quote } from './composer';
 import { load } from './data';
+import { decides, FitAdvice, fits, OfferFit } from './offer-fit';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 
@@ -14,6 +15,18 @@ const blocks: Record<string, keyof typeof en> = {
   outOfStock: 'blockedStock',
   notEligible: 'blockedCustomer',
 };
+
+const groups = { suits: 'fitSuits', unsure: 'fitUnsure', ruledOut: 'fitOut' } as const;
+/** The items under what is known about this customer, the best match first. One group when nothing decides. */
+function grouped({ offers, fit }: OfferList): { label?: keyof typeof en; offers: Offer[] }[] {
+  if (!fit || !decides(fit)) return [{ offers }];
+  return fits
+    .map((group) => ({
+      label: groups[group],
+      offers: fit.advice[group].flatMap((one) => offers.filter(({ product }) => product === one.product)),
+    }))
+    .filter((group) => group.offers.length);
+}
 
 /** Prices are read when the form opens and again for each account, so an old price is never on offer. */
 export function OfferForm({
@@ -46,7 +59,7 @@ export function OfferForm({
     )
       .then((found) => {
         if (controller.signal.aborted) return;
-        const open = found.offers.filter(({ blocked }) => !blocked);
+        const open = grouped(found).flatMap(({ offers }) => offers.filter(({ blocked }) => !blocked));
         setList(found);
         setLines((held) =>
           held.map((line, index) =>
@@ -88,6 +101,16 @@ export function OfferForm({
   const digits = currencyDigits(currency);
   const change = (index: number, part: Partial<(typeof lines)[number]>) =>
     setLines(lines.map((line, at) => (at === index ? { ...line, ...part } : line)));
+
+  const taken = (item: Offer, index: number) =>
+    lines.some(({ product }, at) => at !== index && product === item.product);
+  const choices = (offers: Offer[], index: number) =>
+    offers.map((item) => (
+      <option key={item.product} value={item.product} disabled={!!item.blocked || taken(item, index)}>
+        {item.name} · {money(item.amount, item.currency)}
+        {item.blocked && ` · ${t[blocks[item.blocked]]}`}
+      </option>
+    ));
 
   return (
     <form
@@ -132,9 +155,9 @@ export function OfferForm({
           </select>
         </label>
       )}
+      {list.fit && <FitAdvice fit={list.fit} />}
       {lines.map((line, index) => {
         const offer = chosen[index];
-        const taken = lines.filter((_, at) => at !== index).map(({ product }) => product);
         return (
           <div className="offer-line" key={index}>
             <label>
@@ -149,16 +172,15 @@ export function OfferForm({
                     {t.chooseItem}
                   </option>
                 )}
-                {list.offers.map((item) => (
-                  <option
-                    key={item.product}
-                    value={item.product}
-                    disabled={!!item.blocked || taken.includes(item.product)}
-                  >
-                    {item.name} · {money(item.amount, item.currency)}
-                    {item.blocked && ` · ${t[blocks[item.blocked]]}`}
-                  </option>
-                ))}
+                {grouped(list).map(({ label, offers }) =>
+                  label ? (
+                    <optgroup key={label} label={t[label]}>
+                      {choices(offers, index)}
+                    </optgroup>
+                  ) : (
+                    choices(offers, index)
+                  ),
+                )}
               </select>
             </label>
             <label>
@@ -174,6 +196,7 @@ export function OfferForm({
             </label>
             {offer && (
               <div className="offer-facts small muted">
+                <OfferFit offer={offer} fit={list.fit} />
                 {offer.stock !== null && <p>{fill(t.inStock, { count: count(offer.stock) })}</p>}
                 {offer.regular_amount !== null && offer.regular_amount > offer.amount && (
                   <p>{fill(t.regularPrice, { price: money(offer.regular_amount, offer.currency) })}</p>

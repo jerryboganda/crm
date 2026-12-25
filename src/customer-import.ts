@@ -7,11 +7,12 @@ import {
   type CustomField,
   type FieldChange,
   type FieldValue,
+  choiceOf,
   fieldsInUse,
   fieldsOf,
+  headed,
   ownColumns,
   readValue,
-  same,
   writeValues,
 } from './custom-fields.ts';
 import { scoped, type Transaction } from './db.ts';
@@ -84,10 +85,7 @@ function columnsOf(headings: string[], fields: CustomField[]) {
   for (const heading of headings) {
     const plain = heading.toLowerCase().replace(/[\s-]+/g, '_');
     const own = spellings[plain] ?? plain;
-    const field = fields.find(
-      ({ key, en, ar }) =>
-        key === plain || [en, ar].some((name) => name.toLowerCase() === heading.toLowerCase()),
-    );
+    const field = headed(fields, heading);
     const target = [...keys, ...details].some((name) => name === own) ? own : field && `field:${field.id}`;
     if (!target) ignored.push(heading);
     else if (mapping[target]) twice.push(heading);
@@ -113,11 +111,6 @@ function detailFrom(column: Detail, text: string): string | string[] | undefined
       return terms.safeParse(parts(text)).data;
   }
 }
-
-/** A sheet holds the names people read, so these come before the value that programs use. */
-const choiceOf = ({ options }: CustomField, text: string) =>
-  options.find(({ en, ar }) => same(en, text) || same(ar, text)) ??
-  options.find(({ value }) => same(value, text));
 
 async function findCustomers(tx: Transaction, rows: { cells: Record<string, string> }[]) {
   const ids = rows.flatMap(({ cells }) =>

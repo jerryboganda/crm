@@ -72,6 +72,14 @@ Press **Archive** when you no longer need a field. What was filled in is kept, a
 
 To fill in many customers at once, use **Fill in details from a file**. It shows what the file changes before you save. It never adds a new customer.
 
+## Say what your items are like
+
+Open **Product attributes** and press **Add an attribute**. It works like a customer field, but describes what you sell, such as who an item is made for. Choose the customer field it belongs to under **Match with this customer field**. An offer then puts the items that suit the customer first and says why the others do not.
+
+If your items run out some time after they are bought, choose the customer's date under **It has to last until**. An item that ends before that day does not suit.
+
+Fill in the details on each item in **Catalogue**, or bring them in with your catalogue file. There you also set **How long it lasts once bought** and one approved link in each language. If your website sends these details, you change them there.
+
 ## Write to many customers at once
 
 Open **Broadcasts** and press **Write a broadcast**. Choose who gets it and what it says. It goes only to people who agreed to marketing messages, and every message says how to stop them.
@@ -97,7 +105,7 @@ AI suggests replies, writes down voice notes and checks what was sent. It never 
 
 ## Watch the business
 
-- **Payments to review**: payments recorded by hand, and website reports that match no order.
+- **Payments to review**: payments recorded by hand, and website reports that match no order or hold a detail that does not fit.
 - **Overview**: sales, waiting times and lost opportunities. Every figure opens the records behind it. Currencies are not added together unless you enter **Exchange rates**. Conversion looks only at **Qualified opportunities**, the ones that moved on from a new enquiry. **Duplicates and support left out** opens those your team marked.
 - **Replies to review**: replies that may hold a wrong price or fact. You decide. Nobody is told by a machine.
 - **Activity**: who changed what, and when. For a conversation it also says who had it before.
