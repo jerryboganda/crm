@@ -1,18 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import type { en } from '../language';
+import { lossReasons } from '../../src/reports/words';
 import { useText } from './preferences';
 import { useWorkspace } from './session';
-
-export const lossReasons: Record<string, keyof typeof en> = {
-  price: 'lossPrice',
-  timing: 'lossTiming',
-  no_reply: 'lossNoReply',
-  not_eligible: 'lossNotEligible',
-  alternative: 'lossAlternative',
-  other: 'lossOther',
-};
 
 /** Why an opportunity was lost, and the item it was about when no offer says so. */
 export type Loss = { reason: string; product?: string };

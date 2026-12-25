@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { scoped } from '../db.ts';
 import { uuid } from '../http.ts';
 import { ages, facts } from './facts.ts';
-import { factValues, filterShape, periodOf, requireReader, validPeriod } from './filters.ts';
+import { factValues, filterShape, type Journey, periodOf, requireReader, validPeriod } from './filters.ts';
 
 /** Which rows stand behind each number. A name that is not here cannot be asked for. */
 const measures = {
@@ -62,6 +62,9 @@ const exact: Partial<Record<(typeof measures)[Measure][0], string>> = {
 };
 /** What people call that item and campaign, for the heading of the list. */
 const names: typeof exact = { lost: 'product,campaign' };
+/** What only a lost deal has. */
+const loss = `json_build_object('item',product,'campaign',campaign,'stageId',stage_id,'stage',stage,
+  'journey',coalesce(journey,'unknown'),'reopened',reopened,'recovered',recovered is not null)`;
 /** `none` asks for the rows that have no value. */
 const key = z.string().min(1).max(260).optional();
 
@@ -99,10 +102,27 @@ export type ReportRecord = {
   seconds: number | null;
   score: number | null;
   reason: string | null;
+  lost: {
+    item: string | null;
+    campaign: string | null;
+    stageId: string | null;
+    stage: string | null;
+    journey: Journey;
+    reopened: boolean;
+    recovered: boolean;
+  } | null;
 };
 const pageSize = 50;
 
-export function reportRecords(actor: string, workspace: string, filters: z.infer<typeof recordFilters>) {
+/** What the rows behind a number are, which decides what can be said about each. */
+export const sourceOf = (measure: Measure) => measures[measure][0];
+
+export function reportRecords(
+  actor: string,
+  workspace: string,
+  filters: z.infer<typeof recordFilters>,
+  most = pageSize,
+) {
   uuid.parse(workspace);
   const { measure, currency, reason, item, came, stage, age, cursor: offset, ...asked } = filters;
   const [source, wanted] = measures[measure];
@@ -115,19 +135,19 @@ export function reportRecords(actor: string, workspace: string, filters: z.infer
       const { rows } = await tx.query<
         ReportRecord & { total: number; product: string | null; campaign: string | null }
       >(
-        `with ${facts}, found (id,conversation_id,at,person,deal_id,label,amount,refunded,currency,seconds,score,reason,item,came,stage,age,product,campaign) as (
-           select id,conversation_id,at,staff,${extra[source]},${exact[source] ?? 'null::text,null::text,null::text,null::text'},${names[source] ?? 'null::text,null::text'}
+        `with ${facts}, found (id,conversation_id,at,person,deal_id,label,amount,refunded,currency,seconds,score,reason,item,came,stage,age,product,campaign,lost) as (
+           select id,conversation_id,at,staff,${extra[source]},${exact[source] ?? 'null::text,null::text,null::text,null::text'},${names[source] ?? 'null::text,null::text'},${source === 'lost' ? loss : 'null::json'}
            from ${source} where ${wanted}
          ) select f.id,f.conversation_id,f.deal_id,n.name customer,s.name staff,
              case when s.revoked_at is not null then 'left' when s.away_since is not null then 'away' end absent,f.at,f.label,f.amount,f.refunded,f.currency,
-             f.seconds,f.score,f.reason,f.product,f.campaign,(count(*) over ())::int total
+             f.seconds,f.score,f.reason,f.lost,f.product,f.campaign,(count(*) over ())::int total
          from found f join conversations c on c.workspace_id=$1 and c.id=f.conversation_id
            join contacts n on (n.workspace_id,n.id)=(c.workspace_id,c.contact_id)
            left join memberships s on s.workspace_id=$1 and s.user_id=f.person
          where ($11::text is null or f.currency=$11) and ($12::text is null or f.reason=$12)
            and ($14::text is null or coalesce(f.item,'none')=$14) and ($15::text is null or coalesce(f.came,'none')=$15)
            and ($16::text is null or coalesce(f.stage,'none')=$16) and ($17::text is null or f.age=$17)
-         order by f.at desc,f.id limit ${pageSize + 1} offset $13`,
+         order by f.at desc,f.id limit ${most + 1} offset $13`,
         [
           ...factValues(workspace, zone, period),
           currency ?? null,
@@ -149,8 +169,8 @@ export function reportRecords(actor: string, workspace: string, filters: z.infer
           item: item ? (rows[0]?.product ?? null) : null,
           came: came ? (rows[0]?.campaign ?? null) : null,
         },
-        rows: rows.slice(0, pageSize).map(({ total, product, campaign, ...row }): ReportRecord => row),
-        next: rows.length > pageSize ? String(offset + pageSize) : null,
+        rows: rows.slice(0, most).map(({ total, product, campaign, ...row }): ReportRecord => row),
+        next: rows.length > most ? String(offset + most) : null,
       };
     },
     'report.records',

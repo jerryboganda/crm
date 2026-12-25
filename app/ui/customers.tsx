@@ -14,6 +14,7 @@ import { ContactCard } from './contact';
 import { FieldFilters, fieldsPath } from './custom-fields';
 import { useList, useRecord } from './data';
 import { DealFacts } from './deal-facts';
+import { Export } from './export';
 import { Stage } from './deals';
 import { Cases } from './cases';
 import { HowTheyFoundUs } from './heard';
@@ -111,6 +112,7 @@ function CustomerList() {
           </div>
         </details>
       )}
+      <Export kind="customers" query={query} />
       {failed && (
         <div role="alert" className="stack tight">
           <p>{t.recordError}</p>

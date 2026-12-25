@@ -100,6 +100,18 @@ A sale belongs to whoever owned the opportunity when the money was confirmed. `s
 
 `src/commission.ts` works on the same orders, one by one, in integer minor units: `(net × hundredths of a percent + 5000) / 10000`, rounded down. The rule of the person comes before that of the team, and that before the one for everyone. Money is never converted here. Closing a month writes its lines to `commission_lines`, where the app's own login can change nothing.
 
+### Files and pages to print
+
+`src/exports.ts` takes the request, the job `export.build` writes the file to the private store, and `src/reports/files.ts` decides what is in it. Every kind there calls the reader of its screen as the person who asked, so scope and totals cannot differ from what they see. The permission is asked for at the request, again when the file is built, and again when it is opened.
+
+A builder returns sheets of typed cells (`Value` in `src/sheets.ts`): money in minor units with its currency, moments, days, lengths, shares, and codes with their word. Three writers read them:
+
+- CSV: a part that says what the file holds, with the totals, then an empty line and the table. Column names and codes stay in English for programs, and times are on the clock of the business. `tableIn` in `src/csv.ts` skips the first part, and the importers use it, so a corrected file comes back as it is.
+- Excel: `src/xlsx.ts` on `src/zip.ts`. The first sheet says what the file holds. Numbers, money and dates are numbers with a format, text is marked as text, and Arabic sheets run from the right.
+- Page: the cells as JSON, drawn by `/downloads/{id}` in the language the file was made in. The browser prints it or saves it as a PDF. Columns marked `aside` are left off.
+
+No text can run as a formula. In CSV, `cell` puts a quote before what a spreadsheet would run, at the start and after a semicolon, a tab or a new line, and `unquoted` takes it away again. A workbook holds no formulas at all. A file has at most 100,000 rows and a page 5,000. Beyond that nothing is cut off: the file fails and says why.
+
 ### What a customer reports
 
 "I have paid" is a row in `payment_claims`, never a payment. While it is open, no reminder about that opportunity leaves, and the people with the right to verify payments see it in **Payments to review**. It ends as verified, with a reference, or as not found, with a reason. Whoever passed it on cannot confirm it, unless nobody else can. A signed event or a payment recorded by hand for the same order ends it too. The screenshot is a file beside it that no rule reads.

@@ -8,29 +8,18 @@ import { can } from '../../../src/permissions';
 import type { CampaignNames } from '../../../src/reports/campaigns';
 import type { Journey } from '../../../src/reports/filters';
 import type { Measure } from '../../../src/reports/records';
+import { journeyLabels } from '../../../src/reports/words';
 import type { en } from '../../language';
 import { useChoices } from '../choices';
 import { localOf } from '../clock';
 import { load, useRecord } from '../data';
+import { Export } from '../export';
 import { Page } from '../frame';
 import { fill, useChannelName, usePreferences, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import { ThreadLoader } from '../thread-line';
 
 type Label = keyof typeof en;
-export const journeyLabels: Record<Journey, Label> = {
-  facebook: 'jFacebook',
-  instagram: 'jInstagram',
-  meta: 'jMeta',
-  tiktok: 'jTiktok',
-  google: 'jGoogle',
-  campaign: 'jCampaign',
-  organic: 'jOrganic',
-  direct: 'jDirect',
-  told: 'jTold',
-  unknown: 'jUnknown',
-};
-
 export function useFamily() {
   const t = useText();
   return (family: string) =>
@@ -38,11 +27,11 @@ export function useFamily() {
 }
 
 const tabs = [
-  { href: '/overview', label: 'repWhole' },
-  { href: '/overview/team', label: 'repTeam' },
-  { href: '/overview/campaigns', label: 'repCampaigns' },
-  { href: '/overview/stalled', label: 'repStalled' },
-  { href: '/overview/losses', label: 'repLosses' },
+  { href: '/overview', label: 'repWhole', file: 'overview' },
+  { href: '/overview/team', label: 'repTeam', file: 'staff' },
+  { href: '/overview/campaigns', label: 'repCampaigns', file: 'campaigns' },
+  { href: '/overview/stalled', label: 'repStalled', file: 'stalled' },
+  { href: '/overview/losses', label: 'repLosses', file: 'losses' },
 ] as const;
 
 const narrowing = ['channel', 'team', 'staff', 'product', 'source', 'campaign'] as const;
@@ -153,6 +142,12 @@ export function ReportPage({ narrow, children }: { narrow: ReportQuery; children
       </section>
     );
   const kept = narrow.kept.size ? `?${narrow.kept}` : '';
+  const compares = path !== '/overview/team' && path !== '/overview/campaigns';
+  const dated = path !== '/overview/stalled';
+  const file = tabs.find(({ href }) => href === path)?.file;
+  const query = new URLSearchParams(narrow.query);
+  if (!dated) for (const name of ['from', 'through', 'grain']) query.delete(name);
+  else if (compares && narrow.chosen.compare) query.set('compare', 'previous');
   return (
     <Page title={t.overview} note={active.name}>
       <nav className="tabs" aria-label={t.overview}>
@@ -171,11 +166,8 @@ export function ReportPage({ narrow, children }: { narrow: ReportQuery; children
         <Link href="/sales/targets">{t.targetsLink}</Link>
         {can(active, 'export_data') && <Link href="/downloads">{t.filesTitle}</Link>}
       </nav>
-      <Narrow
-        narrow={narrow}
-        compares={path !== '/overview/team' && path !== '/overview/campaigns'}
-        dated={path !== '/overview/stalled'}
-      />
+      <Narrow narrow={narrow} compares={compares} dated={dated} />
+      {file && (narrow.valid || !dated) && <Export kind={file} query={query} />}
       {children}
     </Page>
   );

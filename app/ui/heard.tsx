@@ -1,21 +1,12 @@
 'use client';
 
 import type { Heard } from '../../src/records';
+import { sourceLabels, toldSources } from '../../src/reports/words';
 import type { en } from '../language';
 import { useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
 
-const sources: Record<string, keyof typeof en> = {
-  facebook: 'sourceFacebook',
-  instagram: 'sourceInstagram',
-  tiktok: 'sourceTiktok',
-  google: 'sourceGoogle',
-  friend: 'sourceFriend',
-  website: 'sourceWebsite',
-  other: 'sourceOther',
-};
-const known: Record<string, keyof typeof en> = { ...sources, meta: 'sourceMeta' };
 export const wayKnown: Record<Heard['evidence'], keyof typeof en> = {
   platform: 'heardPlatform',
   link: 'heardLink',
@@ -24,7 +15,7 @@ export const wayKnown: Record<Heard['evidence'], keyof typeof en> = {
 
 export function useSourceName() {
   const t = useText();
-  return (source: string) => (Object.hasOwn(known, source) ? t[known[source]] : source);
+  return (source: string) => (Object.hasOwn(sourceLabels, source) ? t[sourceLabels[source]] : source);
 }
 
 /** Notes what the customer said, for one opportunity or for every open one of the chat. */
@@ -49,7 +40,7 @@ export function SourceForm({ conversation, opportunity }: { conversation: string
       <label>
         {t.heardWhere}
         <select name="source">
-          {Object.entries(sources).map(([source, label]) => (
+          {Object.entries(toldSources).map(([source, label]) => (
             <option key={source} value={source}>
               {t[label]}
             </option>

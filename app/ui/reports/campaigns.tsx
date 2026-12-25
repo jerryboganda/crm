@@ -4,12 +4,12 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { currencyDigits } from '../../../src/money';
 import type { CampaignNames, CampaignReport as Report, CampaignRow } from '../../../src/reports/campaigns';
+import { journeyLabels } from '../../../src/reports/words';
 import type { en } from '../../language';
 import { useRecord } from '../data';
 import { fill, usePreferences, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import {
-  journeyLabels,
   ReportPage,
   ReportStatus,
   useFamily,

@@ -45,9 +45,10 @@ export function readTable<Field extends string>(
     rows: [],
     ...(mapping && { mapping }),
   });
+  const { text, above } = tableIn(csv);
   let records: string[][];
   try {
-    records = parse(csv, { bom: true, skip_empty_lines: true, max_record_size: 8192 });
+    records = parse(text, { bom: true, skip_empty_lines: true, max_record_size: 8192 });
   } catch {
     return refuse('malformed');
   }
@@ -89,7 +90,7 @@ export function readTable<Field extends string>(
     mapping: chosen,
     issues: [],
     rows: data.map((entry, index) => ({
-      record: index + 2,
+      record: index + 2 + above,
       cells: Object.fromEntries(places.map(([field, place]) => [field, entry[place].trim()])) as Partial<
         Record<Field, string>
       >,
@@ -97,12 +98,35 @@ export function readTable<Field extends string>(
   };
 }
 
+const risky = '[=+@\\-＝＋＠－]';
+const starts = new RegExp(`^[\\s\\uFEFF]*${risky}|^[\\t\\r\\n]`, 'u');
+/** Where Excel uses the semicolon between cells, what follows one inside a text starts a cell of its own. */
+const within = new RegExp(`([;\\t\\r\\n]\\s*)(?=${risky})`, 'gu');
+const quotedStart = new RegExp(`^'(?=[\\s\\uFEFF]*${risky}|[\\t\\r\\n])`, 'u');
+const quotedWithin = new RegExp(`([;\\t\\r\\n]\\s*)'(?=${risky})`, 'gu');
+
 /** A name that starts like a formula would run in a spreadsheet, so it is written as plain text. */
 export const cell = (value: string | number | null | undefined) => {
   if (value === null || value === undefined) return '';
   if (typeof value === 'number') return String(value);
-  const text = /^[\s\uFEFF]*[=+@\-＝＋＠－]|^[\t\r\n]/u.test(value) ? `'${value}` : value;
-  return /[",\r\n]/.test(text) || text !== text.trim() ? `"${text.replaceAll('"', '""')}"` : text;
+  const text = (starts.test(value) ? `'${value}` : value).replace(within, "$1'");
+  return /[",;\t\r\n]/.test(text) || text !== text.trim() ? `"${text.replaceAll('"', '""')}"` : text;
 };
+/** The text as it was before `cell` put a quote in front of what a spreadsheet would run. */
+export const unquoted = (value: string) => value.replace(quotedWithin, '$1').replace(quotedStart, '');
 export const csvLine = (values: (string | number | null | undefined)[]) =>
   values.map(cell).join(',') + '\r\n';
+
+/** The first words of a file that says what it holds before its table begins. An empty line ends that part. */
+export const aboutThisFile = { en: 'About this file', ar: 'عن هذا الملف' } as const;
+/** The table of a file, and how many lines stand above it. */
+export function tableIn(csv: string) {
+  const text = csv.replace(/^\uFEFF/, '');
+  if (!Object.values(aboutThisFile).some((words) => text.startsWith(words) || text.startsWith(`"${words}`)))
+    return { text: csv, above: 0 };
+  // A spreadsheet that saves the file again fills the empty line with commas.
+  const end = /\r?\n[,;]*\r?\n/.exec(text);
+  if (!end) return { text: csv, above: 0 };
+  const rest = text.slice(end.index + end[0].length);
+  return { text: rest, above: text.slice(0, end.index + end[0].length).split('\n').length - 1 };
+}

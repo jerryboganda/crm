@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { auditAll, membership } from './access.ts';
-import { controls, readTable, separators, unsafeCell } from './csv.ts';
+import { controls, readTable, separators, unquoted, unsafeCell } from './csv.ts';
 import {
   type ContactField,
   type CustomField,
@@ -86,8 +86,6 @@ type Held = Record<Detail, string | string[] | null> & {
   labels: Label[];
 };
 const digits = (value: string) => value.replace(/\D/g, '').replace(/^00/, '');
-/** The file this app writes puts a quote before text that a spreadsheet would run. */
-const unquoted = (value: string) => (/^'(?=\s*[=+@\-＝＋＠－])/.test(value) ? value.slice(1) : value);
 /** How this app writes a list in one cell. */
 const joined = (value: string | string[] | null) => [value ?? []].flat().join(' / ');
 const parts = (value: string) =>

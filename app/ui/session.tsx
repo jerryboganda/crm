@@ -19,7 +19,7 @@ import { ConfirmDialog, type Question } from './dialog';
 import { Gate } from './gate';
 import { type Heard, type Line, useLive } from './live';
 import { heardAt, serverNow } from './now';
-import { usePreferences, useText } from './preferences';
+import { type Locale, usePreferences, useText } from './preferences';
 import { isFinal, Refused } from './refused';
 import { Shell } from './shell';
 import { ThreadLoader } from './thread-line';
@@ -170,62 +170,62 @@ export const joinMoney = (parts: Intl.NumberFormatPart[], locale: string) =>
 const lengthOf = (value: number, unit: 'second' | 'minute' | 'hour' | 'day', locale: string) =>
   new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(value);
 
+/** Dates, money and lengths as a reader of that language writes them. */
+export const formatsFor = (locale: Locale, timeZone: string) => ({
+  /** A length someone chose, in the largest unit that holds it exactly. */
+  duration: (minutes: number) =>
+    minutes % 1440 === 0
+      ? lengthOf(minutes / 1440, 'day', locale)
+      : minutes % 60 === 0
+        ? lengthOf(minutes / 60, 'hour', locale)
+        : lengthOf(minutes, 'minute', locale),
+  money(amount: number, currency: string) {
+    const format = new Intl.NumberFormat(locale, { style: 'currency', currency });
+    const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
+    return joinMoney(format.formatToParts(amount / 10 ** digits), locale);
+  },
+  date: (iso: string) =>
+    new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(
+      new Date(iso),
+    ),
+  count: (value: number) => new Intl.NumberFormat(locale).format(value),
+  /** Hours and minutes, for a time that is running out. */
+  left(minutes: number) {
+    const part = (value: number, unit: 'hour' | 'minute') =>
+      new Intl.NumberFormat(locale, {
+        style: 'unit',
+        unit,
+        // Arabic has no short form that keeps the number and the word in agreement.
+        unitDisplay: locale === 'ar' ? 'long' : 'short',
+      }).format(value);
+    const hours = Math.floor(minutes / 60);
+    return new Intl.ListFormat(locale, { type: 'unit', style: 'narrow' }).format([
+      ...(hours ? [part(hours, 'hour')] : []),
+      part(minutes % 60, 'minute'),
+    ]);
+  },
+  /** A measured wait, to one decimal once it runs into hours. */
+  wait: (seconds: number) =>
+    seconds < 60
+      ? lengthOf(Math.round(seconds), 'second', locale)
+      : seconds < 3570
+        ? lengthOf(Math.round(seconds / 60), 'minute', locale)
+        : seconds < 172_800
+          ? lengthOf(Math.round(seconds / 360) / 10, 'hour', locale)
+          : lengthOf(Math.round(seconds / 8640) / 10, 'day', locale),
+  since(iso: string) {
+    const minutes = Math.max(0, Math.floor((serverNow() - Date.parse(iso)) / 60_000));
+    return minutes < 60
+      ? lengthOf(minutes, 'minute', locale)
+      : minutes < 2880
+        ? lengthOf(Math.floor(minutes / 60), 'hour', locale)
+        : lengthOf(Math.floor(minutes / 1440), 'day', locale);
+  },
+});
+
 export function useFormats(timeZone: string) {
   const { locale } = usePreferences();
-  return useMemo(
-    () => ({
-      /** A length someone chose, in the largest unit that holds it exactly. */
-      duration: (minutes: number) =>
-        minutes % 1440 === 0
-          ? lengthOf(minutes / 1440, 'day', locale)
-          : minutes % 60 === 0
-            ? lengthOf(minutes / 60, 'hour', locale)
-            : lengthOf(minutes, 'minute', locale),
-      money(amount: number, currency: string) {
-        const format = new Intl.NumberFormat(locale, { style: 'currency', currency });
-        const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
-        return joinMoney(format.formatToParts(amount / 10 ** digits), locale);
-      },
-      date: (iso: string) =>
-        new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(
-          new Date(iso),
-        ),
-      count: (value: number) => new Intl.NumberFormat(locale).format(value),
-      /** Hours and minutes, for a time that is running out. */
-      left(minutes: number) {
-        const part = (value: number, unit: 'hour' | 'minute') =>
-          new Intl.NumberFormat(locale, {
-            style: 'unit',
-            unit,
-            // Arabic has no short form that keeps the number and the word in agreement.
-            unitDisplay: locale === 'ar' ? 'long' : 'short',
-          }).format(value);
-        const hours = Math.floor(minutes / 60);
-        return new Intl.ListFormat(locale, { type: 'unit', style: 'narrow' }).format([
-          ...(hours ? [part(hours, 'hour')] : []),
-          part(minutes % 60, 'minute'),
-        ]);
-      },
-      /** A measured wait, to one decimal once it runs into hours. */
-      wait: (seconds: number) =>
-        seconds < 60
-          ? lengthOf(Math.round(seconds), 'second', locale)
-          : seconds < 3570
-            ? lengthOf(Math.round(seconds / 60), 'minute', locale)
-            : seconds < 172_800
-              ? lengthOf(Math.round(seconds / 360) / 10, 'hour', locale)
-              : lengthOf(Math.round(seconds / 8640) / 10, 'day', locale),
-      since(iso: string) {
-        const minutes = Math.max(0, Math.floor((serverNow() - Date.parse(iso)) / 60_000));
-        return minutes < 60
-          ? lengthOf(minutes, 'minute', locale)
-          : minutes < 2880
-            ? lengthOf(Math.floor(minutes / 60), 'hour', locale)
-            : lengthOf(Math.floor(minutes / 1440), 'day', locale);
-      },
-    }),
-    [locale, timeZone],
-  );
+  return useMemo(() => formatsFor(locale, timeZone), [locale, timeZone]);
 }
 
 /** `operator` marks the service console, which needs a sign-in but no open business. */

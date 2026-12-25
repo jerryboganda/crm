@@ -66,9 +66,9 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [x] **PH-R7** Conversion = paid / qualified opportunities in same group, excluding support tickets and duplicates. · implemented · qualified.spec.ts, stage-upgrade.spec.ts, reports.spec.ts, stage-screens.spec.ts, restore.spec.ts · A deal counts as qualified once it leaves the new stage for anything but lost. The product owner still has to confirm that rule.
 - [x] **PH-R8** Deal owner locked at payment; change needs manager approval. · implemented · order-owner.spec.ts, target-screens.spec.ts · The person who asked decides only where nobody else is in charge, and the log says so.
 - [x] **PH-R9** Optional commission rules on revenue net of refunds. · implemented · targets.spec.ts, target-screens.spec.ts · Closing a month is final. What changes afterwards stands beside it.
-- [ ] **PH-R10** Authorised users export CSV and PDF reports showing filters and export time. · partial
+- [x] **PH-R10** Authorised users export CSV and PDF reports showing filters and export time. · implemented · exports.spec.ts, export-screens.spec.ts · A PDF is the page to print, saved from the browser. It has at most 5,000 rows, and a file 100,000.
 - [ ] **PH-R11** Preserve the original report and show impact of later refunds or attendance corrections. · open
-- [ ] **PH-B05b** Native Excel .xlsx export (separate from CSV and PDF), filtered lists export, totals match, Arabic names readable. · open
+- [x] **PH-B05b** Native Excel .xlsx export (separate from CSV and PDF), filtered lists export, totals match, Arabic names readable. · implemented · exports.spec.ts, export-screens.spec.ts · Tests open the workbook by its own parts. Opening it in Excel itself is an external check.
 - [ ] **PH-T1** Distinguish conversation started by ad vs qualified opportunity vs paid order; manager can inspect the evidence linking each order to a campaign. · partial
 - [ ] **PH-T2** Capture channel, account, arrival time, referral data; ctwa_clid from WhatsApp ads; ad, ad set and campaign IDs; preserve UTM tags on website links. · partial
 - [ ] **PH-T3** Tie internal opportunity reference to registration link and order; manual match if automatic fails; "Unknown source" when no evidence; verified organic sales separate. · partial

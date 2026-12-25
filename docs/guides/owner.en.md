@@ -187,6 +187,12 @@ Commission is off until you add a rule under **Commission** on the same settings
 - **Replies to review**: replies that may hold a wrong price or fact. You decide. Nobody is told by a machine.
 - **Activity**: who changed what, and when. For a conversation it also says who had it before.
 
+## Take a report away
+
+Open **Export** on a report, on the customers, on the deals under Sales or on **Targets and results**. The file follows the filters you see there. Choose **Excel** to count further, **Print or PDF** for a page with your name and logo, or **CSV** for another program. Each file says who made it, when, and what it was narrowed to.
+
+Files stay under **Downloads** for 24 hours. Only people with the right to **Download files** can make one, and it holds only what that person may see. Phone numbers and emails of customers are shortened unless you ask for whole ones yourself. **See every lost deal**, on the lost deals, opens the list with the item, the source and the campaign of each.
+
 ## What a phone may show
 
 Staff can have their phone ring for new work, under **This device**. The notification names your business and what happened, and nothing about the customer. If you want the name and the first words on it, turn on **Show the customer’s name and first words** under **Business details**. Anyone near a locked phone can then read them.

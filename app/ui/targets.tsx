@@ -9,6 +9,7 @@ import type { en } from '../language';
 import { useChoices } from './choices';
 import { localOf } from './clock';
 import { useRecord } from './data';
+import { Export } from './export';
 import { Page } from './frame';
 import { fill, useText } from './preferences';
 import { useDays, useShare } from './reports/frame';
@@ -196,6 +197,7 @@ function Shown() {
           {current && <span className="muted"> {t.targetRunning}</span>}
         </p>
       </div>
+      <Export kind="targets" query={new URLSearchParams({ period, day: from })} />
       {error && (
         <div role="alert" className="row">
           <p>{t.targetsLoadError}</p>

@@ -21,7 +21,7 @@ import { journeys } from './reports/filters.ts';
 import { type NextStep, nextStep } from './tasks.ts';
 
 const day = z.iso.date().refine((value) => value >= '2000-01-01' && value <= '9999-12-30');
-const salesFilters = z
+export const salesFilters = z
   .object({
     /** A member, or `none` for deals nobody is credited with or working on. */
     owner: z.string().min(1).max(100).optional(),
@@ -126,7 +126,12 @@ const chosen = `picked as (
   select distinct on (opportunity_id) * from sales where kind='initial' order by opportunity_id,settled_at is null,created_at desc,ref
 )`;
 
-export function readSales(actor: string, workspace: string, filters: z.infer<typeof salesFilters>) {
+export function readSales(
+  actor: string,
+  workspace: string,
+  filters: z.infer<typeof salesFilters>,
+  most = page,
+) {
   uuid.parse(workspace);
   return scoped(
     actor,
@@ -194,10 +199,10 @@ export function readSales(actor: string, workspace: string, filters: z.infer<typ
            left join memberships m on (m.workspace_id,m.user_id)=(r.workspace_id,r.person)
          where (not $11::boolean or r.place<=${boardColumn})
            and ($12::timestamptz is null or (r.created_at,r.id)<($12::timestamptz,$13::uuid))
-         order by r.created_at desc,r.id desc limit case when $11::boolean then null else ${page + 1} end`,
+         order by r.created_at desc,r.id desc limit case when $11::boolean then null else ${most + 1} end`,
         [...values, board, filters.cursor?.[0] ?? null, filters.cursor?.[1] ?? null],
       );
-      const shown = board ? rows : rows.slice(0, page);
+      const shown = board ? rows : rows.slice(0, most);
       const last = shown.at(-1);
       const { rows: people } =
         member.role === 'agent'
@@ -212,7 +217,7 @@ export function readSales(actor: string, workspace: string, filters: z.infer<typ
       return {
         ...totals[0],
         rows: shown,
-        next: !board && rows.length > page && last ? encodeCursor(last.at, last.id) : null,
+        next: !board && rows.length > most && last ? encodeCursor(last.at, last.id) : null,
         people,
       };
     },

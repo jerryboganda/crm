@@ -1,5 +1,15 @@
-export const currencyDigits = (currency: string) =>
-  new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
+const digitsOf = new Map<string, number>();
+/** Kept, because a large file asks about the same currency on every line. */
+export function currencyDigits(currency: string) {
+  let digits = digitsOf.get(currency);
+  if (digits === undefined) {
+    digits =
+      new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ??
+      2;
+    digitsOf.set(currency, digits);
+  }
+  return digits;
+}
 
 const latin = (text: string) =>
   text
