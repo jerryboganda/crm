@@ -48,6 +48,8 @@ type Message = {
   failure: string | null;
   mentions: string[];
   files: MessageFile[];
+  /** Set on the reader's own messages, so a reply whose answer got lost can be recognised. */
+  request: string | null;
   /** The score this message gave when we asked how it went. */
   score: number | null;
   /** Corrections a supervisor confirmed, shown to whoever wrote the reply and to supervisors. */
@@ -301,6 +303,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
       const found = (
         await tx.query<Message>(
           `select id,text,direction,created_at,automated,imported,sent_from,state,failure,${senderKind('m')} sender,
+             case when m.actor=$3 then m.request_id end request,
              coalesce((select s.name from memberships s where (s.workspace_id,s.user_id)=(m.workspace_id,m.actor)),m.sender_name) author,
              m.actor is not null and m.outreach_id is not null scheduled,
              (select case when a.edited then 'edited' else 'unchanged' end from ai_drafts a

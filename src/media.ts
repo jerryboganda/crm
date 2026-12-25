@@ -1,3 +1,5 @@
+import type { Variant } from './channel-files.ts';
+
 export const maximumFile = 16 * 1024 * 1024;
 
 const starts = (bytes: Uint8Array, text: string, at = 0) =>
@@ -29,11 +31,27 @@ export function mediaType(bytes: Uint8Array, name: string) {
   if (starts(bytes, '#!AMR')) return 'audio/amr';
   if (bytes[0] === 0xff && [0xf0, 0xf6].includes(bytes[1] & 0xf6)) return 'audio/aac';
   if (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) return 'audio/mpeg';
-  if (starts(bytes, 'ftyp', 4)) return starts(bytes, 'M4A', 8) || sound ? 'audio/mp4' : 'video/mp4';
+  if (starts(bytes, 'ftyp', 4)) {
+    if (starts(bytes, 'M4A', 8) || sound) return 'audio/mp4';
+    if (starts(bytes, 'qt  ', 8)) return 'video/quicktime';
+    if (starts(bytes, '3g', 8)) return 'video/3gpp';
+    // iPhone pictures share this container. No channel here takes them as they are.
+    return /^(hei|hev|mif1|msf1|avi)/.test(Buffer.from(bytes.subarray(8, 12)).toString('latin1'))
+      ? null
+      : 'video/mp4';
+  }
   if (starts(bytes, '\x1a\x45\xdf\xa3')) return ending === 'weba' ? 'audio/webm' : 'video/webm';
   if (starts(bytes, 'PK\x03\x04') && office[ending]) return office[ending];
   if (starts(bytes, '\xd0\xcf\x11\xe0') && oldOffice[ending]) return oldOffice[ending];
   if (['txt', 'csv'].includes(ending) && isText(bytes)) return ending === 'csv' ? 'text/csv' : 'text/plain';
+  return null;
+}
+
+/** Read from the bytes, because the type alone does not show it. */
+export function variantOf(bytes: Uint8Array, type: string): Variant | null {
+  if (type === 'image/webp') return starts(bytes, 'VP8X', 12) && bytes[20] & 2 ? 'moving' : null;
+  if (type === 'audio/ogg')
+    return Buffer.from(bytes.subarray(0, 80)).includes('OpusHead', 0, 'latin1') ? null : 'not-opus';
   return null;
 }
 

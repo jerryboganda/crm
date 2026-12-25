@@ -25,7 +25,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [x] **PH-C11** Internal notes have a distinct colour and a separate save action. · implemented · drafts-and-place.spec.ts, live-screens.spec.ts, ai-screens.spec.ts
 - [ ] **PH-C12** Route new messages by rotation or capacity, workload and expertise; skip absent reps and those on breaks. · partial
 - [x] **PH-C13** Show typing status; prevent competing claims and competing replies (exactly one owner per conversation, enforced in the database). · implemented · ownership.spec.ts, ownership-screens.spec.ts, postgres.spec.ts, provisioning.spec.ts, live-screens.spec.ts · Only the website chat reports that its customer is typing.
-- [ ] **PH-C3** WhatsApp Business via Cloud API: attachments, delivery status, time LEFT in the 24h reply window shown to the rep, clear failure reason. · partial
+- [x] **PH-C3** WhatsApp Business via Cloud API: attachments, delivery status, time LEFT in the 24h reply window shown to the rep, clear failure reason. · implemented · delivery.spec.ts, live-line.spec.ts · Needs a real WhatsApp number.
 - [ ] **PH-C4** Facebook Messenger: Page messages, Page name, referral details, reply eligibility, reply in same thread. · partial
 - [ ] **PH-C5** Instagram DM to professional account incl. story or referral context. · partial
 - [ ] **PH-C6** TikTok conditional: official API or approved partner; if unavailable record the reason and keep channel disabled (visible in product). · open
@@ -117,7 +117,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-B02** Automated AI review of STAFF replies with a stated/configurable share checked; flag wrong prices, expired offers, missing conditions against rules in force at send time; manager decides before it affects score. · partial
 - [ ] **PH-H1** Logged test results, evidence, retests; external approvals tracked separately; each channel marked PENDING until it passes a live two-way test (visible in product). · partial
 - [ ] **PH-H2** 50 concurrent reps on 50 devices: a load test harness for 30 minutes x 10 cycles of receive, reply, label; check for code paths that will not scale to this (polling, SSE connection limits, DB pool sizes, rate limits). · open
-- [ ] **PH-H3** 95% of messages visible within 2s of server receipt, zero loss/duplicates; latency measured; disconnect simulation recovers each message once and shows delivery status. · partial
+- [ ] **PH-H3** 95% of messages visible within 2s of server receipt, zero loss/duplicates; latency measured; disconnect simulation recovers each message once and shows delivery status. · partial · delivery.spec.ts, live-line.spec.ts, guard.spec.ts, postgres.spec.ts, restore.spec.ts · Needs the load test for the 95% figure.
 - [ ] **PH-H6a** Alerts on connection failures, delivery failures and task backlogs, to a named responsible person. · partial
 - [ ] **PH-H6b** Encrypted connections and backups, multi-factor authentication for admins (recorded departure: optional), and a restore test that reconciles message and order counts. · partial
 - [ ] **PH-H7** List of third-party licences and notices complete and current; rights transfer document. · partial

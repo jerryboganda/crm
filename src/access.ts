@@ -39,19 +39,21 @@ export const inScope = (conversation: string) => `(current_setting('crm.scope',t
   or (${conversation}.assignee is null and current_setting('crm.scope',true) in ('own','teams')
     and (${conversation}.team_id is null or ${ownTeam(conversation)})))`;
 
-export async function membership(tx: Transaction, workspace: string, actor: string) {
+/** `hold` keeps the membership as it is until the transaction ends, which anything that writes needs. */
+export async function membership(tx: Transaction, workspace: string, actor: string, hold = true) {
+  const kept = (table: string) => (hold ? `for share of ${table}` : '');
   const row = (
     await tx.query<Membership>(
       `select ${memberFields},
       set_config('crm.scope',case when m.role='agent' then 'own' when m.role='manager' and m.scope='teams' then 'teams' else 'all' end,true)
       from memberships m join workspaces w on w.id=m.workspace_id
-    where m.workspace_id=$1 and m.user_id=$2 and m.revoked_at is null for share of m`,
+    where m.workspace_id=$1 and m.user_id=$2 and m.revoked_at is null ${kept('m')}`,
       [workspace, actor],
     )
   ).rows[0];
   if (row) return row;
   const visit = (
-    await tx.query<Membership>(`${supportedWorkspaces} and g.workspace_id=$2 for share of g`, [
+    await tx.query<Membership>(`${supportedWorkspaces} and g.workspace_id=$2 ${kept('g')}`, [
       actor,
       workspace,
     ])

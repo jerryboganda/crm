@@ -5,40 +5,89 @@ import { Refused } from './refused';
 import { useWorkspace } from './session';
 import { useMedia } from './sheet';
 
+let ahead = 0;
+/** The time at the server. A computer's own clock can be hours off, and the time left to reply must not be. */
+export const serverNow = () => Date.now() - ahead;
+
 export async function load<T>(path: string, workspace: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, { headers: { 'x-workspace': workspace }, cache: 'no-store', signal });
+  const apart = Date.now() - Date.parse(response.headers.get('date') ?? '');
+  // The header has whole seconds and the answer takes a moment, so a small difference means nothing.
+  ahead = Math.abs(apart) > 10_000 ? apart : 0;
   if (!response.ok) throw new Refused(response.status, await response.json().catch(() => undefined));
   return response.json();
 }
 
-/** Shows the last known copy at once, then replaces it with a fresh one. */
-export function useRecord<T>(path: string) {
-  const { active, version, cache } = useWorkspace();
-  const [state, setState] = useState<{ path: string; error?: 'missing' | 'failed'; owner?: string }>({
-    path,
-  });
-  const [attempt, setAttempt] = useState(0);
-  const value = cache.get(path) as T | undefined;
-
+/**
+ * Lets only the newest answer on the screen. A newer load does not cancel an older one: while news keeps coming in
+ * faster than a slow line can answer, nothing would ever arrive.
+ */
+function useAnswers(path: string, workspace: string) {
+  const turns = useRef({ gone: new AbortController(), asked: 0, shown: 0 });
   useEffect(() => {
-    const controller = new AbortController();
-    load<T>(path, active.id, controller.signal)
-      .then((fresh) => {
-        if (controller.signal.aborted) return;
-        cache.set(path, fresh);
-        setState({ path });
-      })
-      .catch((error) => {
-        if (controller.signal.aborted) return;
-        const missing = error instanceof Refused && [400, 403, 404].includes(error.status);
-        if (missing) cache.delete(path);
-        setState({ path, error: missing ? 'missing' : 'failed', owner: missing ? error.owner : undefined });
-      });
-    return () => controller.abort();
-  }, [path, active.id, version, attempt, cache]);
+    const gone = new AbortController();
+    turns.current = { gone, asked: 0, shown: 0 };
+    return () => gone.abort();
+  }, [path, workspace]);
+
+  return useCallback(
+    <T>(
+      ask: (signal: AbortSignal) => Promise<T>,
+      show: (answer: T, began: number) => void,
+      fail: (error: unknown) => void,
+    ) => {
+      const mine = turns.current;
+      const turn = ++mine.asked;
+      const began = Date.now();
+      const first = () => {
+        if (mine.gone.signal.aborted || turn < mine.shown) return false;
+        mine.shown = turn;
+        return true;
+      };
+      ask(mine.gone.signal).then(
+        (answer) => first() && show(answer, began),
+        (error) => first() && fail(error),
+      );
+    },
+    [],
+  );
+}
+
+/** Shows the last known copy at once, then replaces it with a fresh one. A chat also loads when it has news. */
+export function useRecord<T>(path: string, chat?: string) {
+  const { active, version, news, cache } = useWorkspace();
+  const [state, setState] = useState<{
+    path: string;
+    error?: 'missing' | 'failed';
+    owner?: string;
+    began?: number;
+  }>({ path });
+  const [attempt, setAttempt] = useState(0);
+  const answers = useAnswers(path, active.id);
+  const value = cache.get(path) as T | undefined;
+  const stirred = chat ? news.anyChat + (news.chats[chat] ?? 0) : 0;
+
+  useEffect(
+    () =>
+      answers(
+        (signal) => load<T>(path, active.id, signal),
+        (fresh, began) => {
+          cache.set(path, fresh);
+          setState({ path, began });
+        },
+        (error) => {
+          const missing = error instanceof Refused && [400, 403, 404].includes(error.status);
+          if (missing) cache.delete(path);
+          setState({ path, error: missing ? 'missing' : 'failed', owner: missing ? error.owner : undefined });
+        },
+      ),
+    [path, active.id, version, stirred, attempt, cache, answers],
+  );
 
   return {
     value,
+    /** When the copy on the screen was asked for. */
+    began: state.path === path ? state.began : undefined,
     error: state.path === path ? state.error : undefined,
     /** The colleague who has a chat that this person can no longer open. */
     owner: state.path === path ? state.owner : undefined,
@@ -50,55 +99,55 @@ type Page<T> = { rows: T[]; next: string | null };
 
 /**
  * A list that grows on request and keeps its length when it refreshes, so nobody loses their place.
- * `held` is the length to start with when nothing is loaded yet.
+ * `held` is the length to start with when nothing is loaded yet. A `live` one also loads when any chat has news.
  */
-export function useList<T, Extra = unknown>(path: string, held = 0) {
-  const { active, version, cache } = useWorkspace();
-  const [, show] = useState(0);
+export function useList<T, Extra = unknown>(path: string, { held = 0, live = false } = {}) {
+  const { active, version, news, cache } = useWorkspace();
+  const [shown, setShown] = useState<{ path: string; began?: number }>({ path });
   const [failed, setFailed] = useState('');
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const answers = useAnswers(path, active.id);
   const page = cache.get(path) as (Page<T> & Extra) | undefined;
   const latest = useRef(path);
   latest.current = path;
   const start = useRef(held);
   start.current = held;
+  const stirred = live ? news.lists : 0;
 
   const fetchPage = useCallback(
     (from: string | null, signal?: AbortSignal) =>
       load<Page<T>>(from ? `${path}&cursor=${encodeURIComponent(from)}` : path, active.id, signal),
     [path, active.id],
   );
-  const keep = useCallback(
-    (fresh: Page<T>) => {
-      cache.set(path, fresh);
-      show((count) => count + 1);
-    },
-    [cache, path],
-  );
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const wanted = (cache.get(path) as Page<T> | undefined)?.rows.length ?? start.current;
-    void (async () => {
-      let fresh = await fetchPage(null, controller.signal);
-      while (fresh.next && fresh.rows.length < wanted) {
-        const more = await fetchPage(fresh.next, controller.signal);
-        fresh = { ...fresh, rows: [...fresh.rows, ...more.rows], next: more.next };
-      }
-      if (controller.signal.aborted) return;
-      setFailed('');
-      keep(fresh);
-    })().catch(() => {
-      if (!controller.signal.aborted) setFailed(path);
-    });
-    return () => controller.abort();
-  }, [path, version, attempt, cache, fetchPage, keep]);
+  useEffect(
+    () =>
+      answers(
+        async (signal) => {
+          const wanted = (cache.get(path) as Page<T> | undefined)?.rows.length ?? start.current;
+          let fresh = await fetchPage(null, signal);
+          while (fresh.next && fresh.rows.length < wanted) {
+            const more = await fetchPage(fresh.next, signal);
+            fresh = { ...fresh, rows: [...fresh.rows, ...more.rows], next: more.next };
+          }
+          return fresh;
+        },
+        (fresh, began) => {
+          cache.set(path, fresh);
+          setFailed('');
+          setShown({ path, began });
+        },
+        () => setFailed(path),
+      ),
+    [path, version, stirred, attempt, cache, fetchPage, answers],
+  );
 
   return {
     /** The newest first page whole, with whatever totals the server sent beside the rows. */
     page,
     rows: page?.rows,
+    began: shown.path === path ? shown.began : undefined,
     more: !!page?.next,
     busy,
     failed: failed === path,
@@ -108,9 +157,11 @@ export function useList<T, Extra = unknown>(path: string, held = 0) {
       setBusy(true);
       try {
         const added = await fetchPage(page.next);
-        const shown = cache.get(path) as Page<T> | undefined;
-        if (latest.current === path && shown?.next === page.next)
-          keep({ ...shown, rows: [...shown.rows, ...added.rows], next: added.next });
+        const held = cache.get(path) as Page<T> | undefined;
+        if (latest.current === path && held?.next === page.next) {
+          cache.set(path, { ...held, rows: [...held.rows, ...added.rows], next: added.next });
+          setShown((now) => ({ ...now }));
+        }
       } catch {
         setFailed(path);
       } finally {

@@ -6,7 +6,8 @@ import { ClientError } from './http.ts';
 /** Requests allowed per window of seconds. */
 const budgets = {
   api: [600, 60],
-  webhook: [1200, 60],
+  /** One message makes up to four reports, and fifty people can send several hundred a minute. */
+  webhook: [6000, 60],
   create: [20, 3600],
   join: [10, 600],
   invite: [60, 3600],

@@ -20,17 +20,19 @@ import { HandOver, Handler } from './ownership';
 import { CloseConversation, ClosedNote, Planned } from './planned';
 import { fill, useChannelName, usePreferences, useText } from './preferences';
 import { AlsoHere, usePresence, useWriting } from './presence';
+import { useSeen } from './seen';
 import { useWorkspace } from './session';
 import { Sheet, useMedia } from './sheet';
 import { useReadOnly } from './support';
 import { EventLine } from './thread-event';
 import { ThreadLoader } from './thread-line';
+import { TimeLeft } from './time-left';
 
 export function Conversation({ id }: { id: string }) {
   const t = useText();
   const { cache } = useWorkspace();
   const queue = useQueue();
-  const { value, error, owner, retry } = useRecord<ConversationRecord>(`/api/conversations/${id}`);
+  const { value, began, error, owner, retry } = useRecord<ConversationRecord>(`/api/conversations/${id}`, id);
   const name = value?.contact.name ?? (cache.get(`name:${id}`) as string | undefined);
   const back = queue === 'all' ? '/inbox' : `/inbox?queue=${queue}`;
 
@@ -38,7 +40,8 @@ export function Conversation({ id }: { id: string }) {
     if (name) document.title = `${name} · ${t.brand}`;
   }, [name, t.brand]);
 
-  if (value && error !== 'missing') return <OpenConversation key={id} record={value} back={back} />;
+  if (value && error !== 'missing')
+    return <OpenConversation key={id} record={value} began={began} back={back} />;
   return (
     <section className="thread">
       <header className="thread-head">
@@ -77,13 +80,24 @@ export function Conversation({ id }: { id: string }) {
   );
 }
 
-function OpenConversation({ record, back }: { record: ConversationRecord; back: string }) {
+function OpenConversation({
+  record,
+  began,
+  back,
+}: {
+  record: ConversationRecord;
+  began?: number;
+  back: string;
+}) {
   const t = useText();
   const channelName = useChannelName();
   const { conversation, contact } = record;
+  const place = useRef<HTMLDivElement>(null);
+  const heard = record.messages.filter(({ direction }) => direction === 'incoming');
+  useSeen(place, { path: conversation.id, began, ids: heard.map(({ id }) => id) });
   const readOnly = useReadOnly();
   const wide = useMedia('(min-width: 1100px)');
-  const draft = useDraft(conversation.id, record.latest ?? '');
+  const draft = useDraft(conversation.id, record.latest ?? '', record.messages);
   const present = usePresence(conversation.id, useWriting(draft.text) && !draft.note, readOnly);
   useReadNotices(conversation.id);
   const context = (close?: () => void) => (
@@ -93,7 +107,7 @@ function OpenConversation({ record, back }: { record: ConversationRecord; back: 
     </>
   );
   return (
-    <div className="conversation">
+    <div className="conversation" ref={place}>
       <section className="thread" aria-label={contact.name}>
         <header className="thread-head">
           <Link className="button back phone-only" href={back} aria-label={t.back} title={t.back} />
@@ -102,6 +116,7 @@ function OpenConversation({ record, back }: { record: ConversationRecord; back: 
           </h2>
           <div className="thread-facts">
             <span className="muted small">{channelName(conversation.channel)}</span>
+            {conversation.live && <TimeLeft until={conversation.window_until} />}
             <Handler record={record} silent={readOnly} />
             <AlsoHere {...present} />
             {wide && !readOnly && <CloseConversation record={record} />}
@@ -159,19 +174,17 @@ function Timeline({ record }: { record: ConversationRecord }) {
 
   if (page !== record.messages) {
     const fresh = new Set(record.messages.map((message) => message.id));
+    // More can come at once than one page holds. The messages in between then load like any earlier ones.
+    const joins = !record.earlier || page.some((message) => fresh.has(message.id));
     setPage(record.messages);
-    if (page.some((message) => fresh.has(message.id)))
-      // The newest page slides forward as messages arrive. What slides out stays on screen.
-      setOlder([...older, ...page.filter((message) => !fresh.has(message.id))]);
-    else {
-      // More arrived than one page holds. Keeping the old page would hide the messages between the two.
-      setOlder([]);
-      setEarlier(record.earlier);
+    // The newest page slides forward as messages arrive. What slides out stays on screen.
+    setOlder(joins ? [...older, ...page].filter((message) => !fresh.has(message.id)) : []);
+    if (!joins) {
+      setEarlier(true);
       setRestarts(restarts + 1);
     }
   }
   const messages = [...older, ...record.messages];
-  const last = record.events.at(-1)?.id ?? messages.at(-1)?.id;
   const oldest = useRef<string>(undefined);
 
   const isAtEnd = (element: HTMLElement) =>
@@ -201,9 +214,17 @@ function Timeline({ record }: { record: ConversationRecord }) {
     goal.current = null;
     atEnd.current = isAtEnd(element);
   });
-  useLayoutEffect(() => {
-    if (atEnd.current) pane.current!.scrollTop = pane.current!.scrollHeight;
-  }, [last, older.length]);
+  /** Whoever was at the end stays there when a message is added or grows, or when the thread gets less room. */
+  const stay = () => {
+    const element = pane.current;
+    if (element && atEnd.current) element.scrollTop = element.scrollHeight;
+  };
+  useLayoutEffect(stay);
+  useEffect(() => {
+    const room = new ResizeObserver(stay);
+    room.observe(pane.current!);
+    return () => room.disconnect();
+  }, []);
   useEffect(() => {
     if (!asked) return;
     // The address lets go of the message once it is on its way, so a reload keeps the place read since.

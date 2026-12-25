@@ -1,11 +1,11 @@
 import { Client } from 'pg';
-import { inScope, membership, readsInbox } from './access.ts';
-import { database, scoped } from './db.ts';
-import { ClientError } from './http.ts';
+import { z } from 'zod';
+import { inScope, membership, readsInbox, worksInbox } from './access.ts';
+import { database, scoped, type Transaction } from './db.ts';
+import { ClientError, uuid } from './http.ts';
 
 type Change = {
-  /** Null after a gap, when anything may have changed. */
-  w: string | null;
+  w: string;
   k?: 'message' | 'conversation' | 'presence' | 'notice' | 'access' | 'sale';
   /** Null when a sale changed, which a reader of the chat may or may not see. */
   c?: string | null;
@@ -19,31 +19,51 @@ export type LiveUpdate = {
   lists: boolean;
   /** Something was addressed to this person by name. */
   notices: boolean;
+  /** More than chats changed, such as a payment, so the whole screen loads again. */
+  all?: true;
 };
 
 const listeners = new Set<(change: Change) => void>();
-const tell = (change: Change) => {
-  for (const listener of listeners) listener(change);
-};
 const hear = (payload = '') => {
   try {
-    tell(JSON.parse(payload));
+    const change: Change = JSON.parse(payload);
+    for (const listener of listeners) listener(change);
   } catch {
     console.error('A live update could not be read');
   }
 };
+/** False while no change could be heard here. */
+let hearing = false;
+let connection: Promise<void> | undefined;
+const broken = () => new ClientError(503, 'unavailable');
 
-/** One connection listens for the whole process. After a break every screen is told to load again. */
+/**
+ * One connection listens for the whole process. When it breaks every screen is sent away, because a stream that stays
+ * open would say that all is well. The screen then shows that it is reconnecting and asks by itself.
+ */
 async function connect(attempt = 0) {
   const { mode, db } = await database();
-  if (mode === 'fixture') return void (await db.listen('crm_live', hear));
-  const client = new Client({ connectionString: process.env.CRM_DATABASE_URL, keepAlive: true });
+  if (mode === 'fixture') {
+    await db.listen('crm_live', hear);
+    hearing = true;
+    return;
+  }
+  const client = new Client({
+    connectionString: process.env.CRM_DATABASE_URL,
+    keepAlive: true,
+    // Tells the operator, in `pg_stat_activity`, which connection of which process this is.
+    application_name: `crm-live-${process.pid}`,
+  });
   let lost = false;
   const again = () => {
     if (lost) return;
     lost = true;
+    if (hearing) console.error('The line for live updates broke');
+    hearing = false;
+    for (const { followers } of rooms.values())
+      for (const follower of [...followers]) follower.ended(broken());
     client.end().catch(() => {});
-    setTimeout(() => void connect(attempt + 1), Math.min(30_000, 500 * 2 ** attempt)).unref();
+    setTimeout(() => void connect(attempt + 1), Math.min(5_000, 500 * 2 ** attempt)).unref();
   };
   client.on('error', again);
   client.on('end', again);
@@ -52,15 +72,103 @@ async function connect(attempt = 0) {
     await client.connect();
     await client.query('listen crm_live');
     attempt = 0;
-    tell({ w: null });
+    hearing = !lost;
   } catch {
     again();
   }
 }
 
-const shared = globalThis as typeof globalThis & { crmLive?: Promise<void> };
+type Follower = {
+  actor: string;
+  send: (update: LiveUpdate) => void;
+  ended: (reason: unknown) => void;
+  waiting: Change[];
+};
+/** Everyone in one business who has a screen open. A change is checked for all of them in one transaction. */
+type Room = { followers: Set<Follower>; timer?: NodeJS.Timeout; busy: boolean };
+const rooms = new Map<string, Room>();
 
-/** Calls `send` with ids only, and only for chats this person may open at that moment. */
+const everything = { messages: [], presence: [], lists: true, notices: false };
+
+async function openTo(tx: Transaction, workspace: string, actor: string, ids: string[]) {
+  await tx.query("select set_config('crm.actor',$1,true)", [actor]);
+  const { role } = await membership(tx, workspace, actor, false);
+  if (!readsInbox(role)) throw new ClientError(403, 'denied');
+  if (!ids.length) return new Set<string>();
+  const { rows } = await tx.query<{ id: string }>(
+    `select id from conversations c where id=any($1::uuid[]) and ${inScope('c')}`,
+    [ids],
+  );
+  return new Set(rows.map(({ id }) => id));
+}
+
+function updateFrom(changes: Change[], open: Set<string>): LiveUpdate {
+  const of = (kind: Change['k']) => [
+    ...new Set(changes.filter(({ k, c }) => k === kind && open.has(c!)).map(({ c }) => c!)),
+  ];
+  const messages = [...new Set([...of('message'), ...of('conversation')])];
+  const wide = changes.some(({ k }) => k === 'notice' || k === 'sale');
+  return {
+    messages,
+    presence: of('presence'),
+    // Losing a chat has to reach the person who lost it, so a hand-over is announced without saying which chat.
+    lists: messages.length > 0 || wide || changes.some(({ k }) => k === 'conversation'),
+    notices: changes.some(({ k }) => k === 'notice'),
+    ...(wide && { all: true }),
+  };
+}
+
+async function flush(workspace: string, room: Room) {
+  const work = [...room.followers]
+    .filter(({ waiting }) => waiting.length)
+    .map((follower) => ({ follower, changes: follower.waiting.splice(0) }));
+  const told: { follower: Follower; update: LiveUpdate }[] = [];
+  const denied: { follower: Follower; reason: unknown }[] = [];
+  try {
+    await scoped('', workspace, async (tx) => {
+      const known = new Map<string, Set<string> | ClientError>();
+      const ids = new Set(work.flatMap(({ changes }) => changes.map(({ c }) => c)));
+      const named = [...ids].filter((id) => typeof id === 'string');
+      for (const { follower, changes } of work) {
+        const { actor } = follower;
+        if (!known.has(actor))
+          known.set(
+            actor,
+            await openTo(tx, workspace, actor, named).catch((error) => {
+              if (error instanceof ClientError) return error;
+              throw error;
+            }),
+          );
+        const open = known.get(actor)!;
+        if (open instanceof ClientError) denied.push({ follower, reason: open });
+        else told.push({ follower, update: updateFrom(changes, open) });
+      }
+    });
+  } catch (error) {
+    // Nobody could be told what changed. A screen that connects again loads everything.
+    for (const { follower } of work) follower.ended(error);
+    return;
+  }
+  for (const { follower, reason } of denied) follower.ended(reason);
+  for (const { follower, update } of told)
+    if (room.followers.has(follower) && (update.lists || update.presence.length)) follower.send(update);
+}
+
+function stir(workspace: string, room: Room, pause: number) {
+  if (room.busy) return;
+  room.timer ??= setTimeout(async () => {
+    room.timer = undefined;
+    room.busy = true;
+    await flush(workspace, room);
+    room.busy = false;
+    if ([...room.followers].some(({ waiting }) => waiting.length)) stir(workspace, room, pause);
+  }, pause);
+}
+
+/**
+ * Calls `send` with ids only, and only for chats this person may open at that moment. `ended` is called once, when
+ * nothing more will come although the caller did not leave.
+ */
 export async function follow(
   actor: string,
   workspace: string,
@@ -68,59 +176,46 @@ export async function follow(
   ended: (reason: unknown) => void,
   pause = 150,
 ) {
-  shared.crmLive ??= connect();
-  await shared.crmLive;
-  let waiting: Change[] = [];
-  let timer: NodeJS.Timeout | undefined;
+  await (connection ??= connect());
+  if (!hearing) throw broken();
+  let room = rooms.get(workspace);
+  if (!room) rooms.set(workspace, (room = { followers: new Set(), busy: false }));
+  const home = room;
+  const follower: Follower = {
+    actor,
+    send(update) {
+      try {
+        send(update);
+      } catch (error) {
+        // One screen that is gone must not keep the news from the others.
+        follower.ended(error);
+      }
+    },
+    ended(reason) {
+      if (leave()) ended(reason);
+    },
+    waiting: [],
+  };
   const leave = () => {
-    clearTimeout(timer);
-    return listeners.delete(listener);
-  };
-  const stop = (reason: unknown) => {
-    if (leave()) ended(reason);
-  };
-  const flush = async () => {
-    timer = undefined;
-    const changes = waiting;
-    waiting = [];
-    if (changes.some(({ w }) => w === null))
-      return send({ messages: [], presence: [], lists: true, notices: false });
-    const ids = [...new Set(changes.map(({ c }) => c).filter((id) => typeof id === 'string'))];
-    const open = new Set(
-      await scoped(actor, workspace, async (tx) => {
-        if (!readsInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
-        const { rows } = await tx.query<{ id: string }>(
-          `select id from conversations c where id=any($1::uuid[]) and ${inScope('c')}`,
-          [ids],
-        );
-        return rows.map(({ id }) => id);
-      }),
-    );
-    const of = (kind: Change['k']) => [
-      ...new Set(changes.filter(({ k, c }) => k === kind && open.has(c!)).map(({ c }) => c!)),
-    ];
-    const messages = [...new Set([...of('message'), ...of('conversation')])];
-    const update = {
-      messages,
-      presence: of('presence'),
-      // Losing a chat has to reach the person who lost it, so a hand-over is announced without saying which chat.
-      lists:
-        messages.length > 0 ||
-        changes.some(({ k }) => k === 'conversation' || k === 'notice' || k === 'sale'),
-      notices: changes.some(({ k }) => k === 'notice'),
-    };
-    if (listeners.has(listener) && (update.lists || update.presence.length)) send(update);
+    listeners.delete(listener);
+    const was = home.followers.delete(follower);
+    if (!home.followers.size && rooms.get(workspace) === home) {
+      clearTimeout(home.timer);
+      rooms.delete(workspace);
+    }
+    return was;
   };
   const listener = (change: Change) => {
-    if (change.w !== null && change.w !== workspace) return;
+    if (change.w !== workspace) return;
     if ((change.k === 'notice' || change.k === 'access') && change.u !== actor) return;
     if (change.k === 'access') {
-      send({ messages: [], presence: [], lists: true, notices: false });
-      return stop(new ClientError(403, 'denied'));
+      follower.send(everything);
+      return follower.ended(new ClientError(403, 'denied'));
     }
-    waiting.push(change);
-    timer ??= setTimeout(() => void flush().catch(stop), pause);
+    follower.waiting.push(change);
+    stir(workspace, home, pause);
   };
+  home.followers.add(follower);
   listeners.add(listener);
   return () => void leave();
 }
@@ -177,6 +272,49 @@ export function leave(actor: string, workspace: string, conversation: string) {
       conversation,
       actor,
     ]);
+    return {};
+  });
+}
+
+const seconds = z
+  .number()
+  .min(0)
+  .max(7 * 86_400);
+export const seenReport = z.object({
+  messages: z
+    .object({
+      id: uuid,
+      /** Seconds since it showed. A computer can sleep before it reports. */
+      ago: seconds,
+      /** Seconds the screen had been looking by then. An older message says nothing about our delay. */
+      watched: seconds,
+    })
+    .array()
+    .min(1)
+    .max(100),
+});
+
+/** Notes when a customer's message first reached a screen. Lengths of time are sent, because clocks differ. */
+export function recordSeen(
+  actor: string,
+  workspace: string,
+  messages: z.infer<typeof seenReport>['messages'],
+) {
+  return scoped(actor, workspace, async (tx) => {
+    if (!worksInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
+    await tx.query(
+      `update chatwoot_events e set seen_at=now()-make_interval(secs=>s.ago)
+       from unnest($1::uuid[],$2::float8[],$3::float8[]) s(id,ago,watched)
+         join messages m on m.id=s.id
+         join conversations c on (c.workspace_id,c.id)=(m.workspace_id,m.conversation_id)
+         join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
+         join integrations i on (i.workspace_id,i.id)=(h.workspace_id,h.integration_id)
+       where e.workspace_id=m.workspace_id and e.message_id=m.external_id and e.event_name='message_created'
+         and e.account_id=case when i.kind='chatwoot' then i.external_id::bigint end
+         and e.seen_at is null and m.direction='incoming' and ${inScope('c')}
+         and now()-make_interval(secs=>s.ago) between e.received_at and e.received_at+make_interval(secs=>s.watched)`,
+      [messages.map(({ id }) => id), messages.map(({ ago }) => ago), messages.map(({ watched }) => watched)],
+    );
     return {};
   });
 }

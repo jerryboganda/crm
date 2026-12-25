@@ -33,7 +33,12 @@ export function useFileSize() {
 /** Uploads one file to this chat. Nothing is sent to the customer yet. */
 export function useUpload(conversation: string) {
   const { active } = useWorkspace();
-  return async (file: Blob, name: string, voice = false): Promise<FileSummary> => {
+  return async (
+    file: Blob,
+    name: string,
+    /** A file for a reply is refused here if this chat's channel would refuse it. */
+    use: { voice?: boolean; reply?: boolean } = {},
+  ): Promise<FileSummary> => {
     if (file.size > 16 * 1024 * 1024) throw new Error('fileTooLarge');
     const response = await fetch('/api/attachments', {
       method: 'POST',
@@ -42,7 +47,8 @@ export function useUpload(conversation: string) {
         'x-workspace': active.id,
         'x-conversation': conversation,
         'x-file-name': encodeURIComponent(name),
-        ...(voice && { 'x-voice': '1' }),
+        ...(use.voice && { 'x-voice': '1' }),
+        ...(use.reply && { 'x-reply': '1' }),
       },
     });
     const result = await response.json().catch(() => ({ error: 'unavailable' }));

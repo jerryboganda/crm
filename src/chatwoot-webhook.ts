@@ -53,7 +53,8 @@ async function signedBody(request: Request) {
   }
 }
 
-export async function receiveChatwoot(workspace: string, request: Request) {
+/** `began` is when the request arrived, on this process's own clock. */
+export async function receiveChatwoot(workspace: string, request: Request, began = performance.now()) {
   if (!uuid.safeParse(workspace).success) throw new ClientError(401, 'unverified');
   const timestamp = request.headers.get('x-chatwoot-timestamp') ?? '';
   const signature = request.headers.get('x-chatwoot-signature') ?? '';
@@ -129,8 +130,8 @@ export async function receiveChatwoot(workspace: string, request: Request) {
     const persisted = await tx.query(
       `insert into chatwoot_events (
         workspace_id,body_sha256,delivery_id,account_id,inbox_id,conversation_id,message_id,
-        event_name,message_type,private_note,status,source_created_at
-      ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+        event_name,message_type,private_note,status,source_created_at,received_at
+      ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,clock_timestamp()-make_interval(secs=>$13))
       on conflict do nothing returning message_id`,
       [
         workspace,
@@ -145,6 +146,8 @@ export async function receiveChatwoot(workspace: string, request: Request) {
         event.private,
         event.status ?? null,
         event.created_at,
+        // Waiting for a database connection is part of the delay a person notices.
+        (performance.now() - began) / 1000,
       ],
     );
     if (!persisted.rows.length) return { status: 'duplicate' };

@@ -2,7 +2,7 @@
 
 import * as m from 'motion/react-m';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { InboxRow, Queue as QueueName, ViewFilters } from '../../src/inbox';
 import type { SavedView } from '../../src/saved-views';
 import type { en } from '../language';
@@ -11,6 +11,7 @@ import { type ListPlace, useList, usePlace, useScrollMemory } from './data';
 import { Person } from './frame';
 import { priorityLabels, useLeadReasons } from './lead';
 import { useChannelName, usePreferences, useText } from './preferences';
+import { useSeen } from './seen';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
 
@@ -39,9 +40,10 @@ export function conversationLink(conversation: string, queue: QueueName = 'all',
 export function useInboxRows(queue: QueueName, filters: Filters & { q?: string } = {}, held?: number) {
   const { cache } = useWorkspace();
   const params = new URLSearchParams({ queue, ...filters });
-  const list = useList<InboxRow>(`/api/inbox?${params}`, held);
+  const path = `/api/inbox?${params}`;
+  const list = useList<InboxRow>(path, { held, live: true });
   for (const row of list.rows ?? []) cache.set(`name:${row.conversation}`, row.name);
-  return list;
+  return { ...list, path };
 }
 
 export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: string; deal?: string | null }) {
@@ -55,7 +57,10 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
   const wanted = { ...(q && { q }), ...filters };
   const narrowed = Object.keys(wanted).length > 0;
   const place = usePlace<ListPlace>(`inbox:${new URLSearchParams({ queue, ...wanted })}`);
-  const { rows, more, busy, failed, retry, showMore } = useInboxRows(queue, wanted, place.read()?.rows);
+  const list = useInboxRows(queue, wanted, place.read()?.rows);
+  const { rows, more, busy, failed, retry, showMore } = list;
+  const shown = useRef<HTMLUListElement>(null);
+  useSeen(shown, { path: list.path, began: list.began, ids: rows?.map(({ message }) => message) ?? [] });
   const reasons = useLeadReasons();
   const pane = useScrollMemory(place, rows?.length, open);
 
@@ -91,7 +96,7 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
         </p>
       )}
       {rows && rows.length > 0 && (
-        <ul className="rows" aria-label={t[queueLabels[queue]]}>
+        <ul className="rows" aria-label={t[queueLabels[queue]]} ref={shown}>
           {rows.map((row) => {
             const here = row.conversation === open && (!row.opportunity || !deal || row.opportunity === deal);
             return (

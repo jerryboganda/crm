@@ -89,6 +89,7 @@ Radii: 6px controls, 14px panels, 20px sheets. Pills are reserved for the live s
 - Desktop work screens: rail, list, work, context. Below 1100px context becomes a drawer. Below 720px one pane shows at a time with bottom navigation and a swipe-up context sheet that also opens from a button.
 - Each screen has one focal point: the next person to answer on Today, the message thread in Inbox, the history line in Customers.
 - Settings are pages, never sections stacked on Today.
+- When the connection is lost, one line in the rail's colours stays at the top of the work until it is back. It has no spinner and says what still works.
 
 ## Voice
 

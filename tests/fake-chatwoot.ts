@@ -16,9 +16,13 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
   let fault: { at: number; kind: Fault } | undefined;
   let sendFault: Fault | undefined;
   let deaf = false;
+  /** Chats whose messages cannot be read for now. */
+  const unreadable = new Set<number>();
   const conversations: Row[] = [];
   const messages: Row[] = [];
   const relayed: { url: string; body: any }[] = [];
+  /** What the customer's phone got, which is less than the message holds on some channels. */
+  const reached: { chat: number; text: string; file: string | null }[] = [];
   const downloads = new Map<string, Buffer>();
   /** Codes Meta gave out, and the number each one stands for. A code works once. */
   const signIns = new Map<string, string>();
@@ -50,6 +54,16 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     };
   }
 
+  /** `whatsapp_cloud_service.rb` sends `attachments.first` and leaves the caption out when that file is sound. */
+  function carry(chat: Row, message: Row) {
+    const whatsapp = items.inboxes.some(
+      ({ id, channel_type }) => id === chat.inbox_id && channel_type === 'Channel::Whatsapp',
+    );
+    const files = whatsapp ? message.attachments.slice(0, 1) : message.attachments;
+    const text = whatsapp && files[0]?.file_type === 'audio' ? '' : (message.content ?? '');
+    for (const file of files.length ? files : [null])
+      reached.push({ chat: chat.id, text: file === files[0] || !file ? text : '', file: file?.name ?? null });
+  }
   function addMessage(chat: Row, fields: Record<string, any>) {
     const message: Row = {
       content: null,
@@ -85,6 +99,7 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     const at = /\/conversations\/(\d+)\/messages(?:\/(\d+)\/retry)?$/.exec(url.pathname);
     const chat = conversations.find(({ id, account_id }) => id === Number(at?.[1]) && account_id === account);
     if (!at || !chat) return [404, {}];
+    if (unreadable.has(chat.id) && method === 'GET') return [503, {}];
     const mine = messages.filter(({ conversation_id }) => conversation_id === chat.id);
     if (at[2]) {
       const failed = mine.find(({ id, status }) => id === Number(at[2]) && status === 'failed');
@@ -95,17 +110,15 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     }
     if (method === 'GET') {
       const before = Number(url.searchParams.get('before') ?? Infinity);
-      return [
-        200,
-        {
-          payload: mine
-            .filter(({ id }) => id < before)
-            .slice(-20)
-            .map(wire),
-        },
-      ];
+      const after = url.searchParams.get('after');
+      const page = after
+        ? mine.filter(({ id }) => id > Number(after)).slice(0, 100)
+        : mine.filter(({ id }) => id < before).slice(-20);
+      return [200, { payload: page.map(wire) }];
     }
-    return [200, wire(addMessage(chat, { ...input, sender: { id: 1, type: 'user' } }))];
+    const sent = addMessage(chat, { ...input, sender: { id: 1, type: 'user' } });
+    if (sent.message_type === 'outgoing' && !sent.private) carry(chat, sent);
+    return [200, wire(sent)];
   }
 
   const body = async (request: IncomingMessage) => {
@@ -125,7 +138,7 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
       attachments: await Promise.all(
         files.map(async (file) => ({
           id: nextId++,
-          file_type: 'file',
+          file_type: /^(image|audio|video)\//.exec(file.type)?.[1] ?? 'file',
           name: file.name,
           type: file.type,
           file_size: file.size,
@@ -287,6 +300,8 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     messages,
     signIns,
     relayed,
+    reached,
+    unreadable,
     /** What the customer or the business phone does outside this app. */
     chat(account: number, inbox: number, contact: Person) {
       const existing = conversations.find(

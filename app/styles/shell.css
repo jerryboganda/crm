@@ -123,6 +123,19 @@
   color: var(--muted);
   font-size: var(--meta);
 }
+.line-place {
+  position: sticky;
+  z-index: 6;
+  inset-block-start: 0;
+}
+.line-state {
+  margin-block-end: var(--s4);
+  padding: var(--s2) var(--s4);
+  border-radius: var(--r-panel);
+  background: var(--rail);
+  color: var(--on-rail);
+  font-size: var(--label);
+}
 .support-banner {
   position: sticky;
   z-index: 5;

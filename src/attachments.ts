@@ -1,5 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { audit, membership, readsInbox, requireConversation, worksInbox } from './access.ts';
+import { refusalOf, type Variant } from './channel-files.ts';
+import type { ChannelKind } from './channels.ts';
 import { Chatwoot } from './chatwoot.ts';
 import { chatwootPublic, chatwootServer } from './config.ts';
 import { database, scoped, type Transaction } from './db.ts';
@@ -7,7 +9,7 @@ import { ClientError, uuid } from './http.ts';
 import { credentialsFor } from './integrations.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { limit } from './limits.ts';
-import { maximumFile, mediaType } from './media.ts';
+import { maximumFile, mediaType, variantOf } from './media.ts';
 import { objectStore } from './object-store.ts';
 import { download, TooLarge } from './outbound.ts';
 import { uploadBytes } from './uploads.ts';
@@ -36,6 +38,15 @@ async function access(tx: Transaction, actor: string, workspace: string, convers
   await requireConversation(tx, conversation);
 }
 
+const channelOf = async (tx: Transaction, conversation: string) =>
+  (
+    await tx.query<{ kind: ChannelKind }>(
+      `select h.kind from conversations c join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
+       where c.id=$1`,
+      [conversation],
+    )
+  ).rows[0]?.kind ?? null;
+
 export async function listAttachments(actor: string, workspace: string, conversation: string) {
   uuid.parse(workspace);
   uuid.parse(conversation);
@@ -44,18 +55,22 @@ export async function listAttachments(actor: string, workspace: string, conversa
     workspace,
     async (tx) => {
       await access(tx, actor, workspace, conversation);
-      return (
-        await tx.query<Attachment & { sendable: boolean }>(
-          `select ${fields},message_id is null and uploaded_by=$3 sendable from attachments where workspace_id=$1
+      const kind = await channelOf(tx, conversation);
+      const { rows } = await tx.query<Attachment & { variant: Variant | null; sendable: boolean }>(
+        `select ${fields},variant,message_id is null and uploaded_by=$3 sendable from attachments where workspace_id=$1
       and conversation_id=$2 and ready_at is not null order by created_at desc,id desc limit 100`,
-          [workspace, conversation, actor],
-        )
-      ).rows;
+        [workspace, conversation, actor],
+      );
+      return rows.map(({ variant, sendable, ...file }) => ({
+        ...file,
+        sendable: sendable && !refusalOf(kind, { ...file, variant }),
+      }));
     },
     'attachment.list',
   );
 }
 
+/** Keeps a file with a chat. One meant for a reply is refused here if the chat's channel would refuse it. */
 export async function uploadAttachment(
   request: Request,
   actor: string,
@@ -65,12 +80,13 @@ export async function uploadAttachment(
   uuid.parse(workspace);
   uuid.parse(conversation);
   await limit('upload', actor);
-  await scoped(
+  const kind = await scoped(
     actor,
     workspace,
     async (tx) => {
       await access(tx, actor, workspace, conversation);
       await assertRoom(tx, workspace, 'file');
+      return channelOf(tx, conversation);
     },
     'attachment.upload',
   );
@@ -86,14 +102,17 @@ export async function uploadAttachment(
   const bytes = await uploadBytes(request, maximumFile);
   const type = mediaType(bytes, name);
   if (!type) throw new ClientError(415, 'unsupportedFile');
+  const variant = variantOf(bytes, type);
+  const refused = refusalOf(kind, { media_type: type, byte_count: bytes.byteLength, variant });
+  if (refused && request.headers.get('x-reply') === '1') throw new ClientError(415, refused);
   const voice = request.headers.get('x-voice') === '1' && /^(audio|video)\//.test(type);
   const id = crypto.randomUUID();
   await scoped(actor, workspace, async (tx) => {
     await access(tx, actor, workspace, conversation);
     await tx.query(
-      `insert into attachments (workspace_id,id,conversation_id,uploaded_by,name,media_type,byte_count,voice)
-      values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [workspace, id, conversation, actor, name, type, bytes.byteLength, voice],
+      `insert into attachments (workspace_id,id,conversation_id,uploaded_by,name,media_type,byte_count,voice,variant)
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [workspace, id, conversation, actor, name, type, bytes.byteLength, voice, variant],
     );
   });
   await objectStore().put(`${workspace}/${id}`, bytes, type);
@@ -105,7 +124,7 @@ export async function uploadAttachment(
       [workspace, id],
     );
     await audit(tx, workspace, actor, 'attachment.uploaded', id);
-    return rows[0];
+    return { ...rows[0], sendable: !refused };
   });
 }
 

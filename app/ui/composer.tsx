@@ -2,7 +2,7 @@
 
 import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Presence } from '../../src/live';
 import type { ConversationRecord } from '../../src/records';
 import Attachments from './attachments';
@@ -15,6 +15,7 @@ import { Recorder } from './recorder';
 import SavedReplies from './saved-replies';
 import { useFormats, useWorkspace } from './session';
 import { Suggestion, useSuggestion } from './suggestion';
+import { TimeLeft, useMinutesLeft } from './time-left';
 
 export type Quote = {
   id: string;
@@ -31,9 +32,20 @@ type Stored = {
   files: AttachedFile[];
   /** The suggestion this reply grew from. */
   suggestion: string | null;
+  /** Names the attempt to send exactly this, so trying again after a lost answer sends nothing twice. */
+  attempt: string | null;
 };
-type Note = { text: string; mentions: Attached[] };
+const nothing: Stored = {
+  text: '',
+  base: null,
+  offers: [],
+  files: [],
+  suggestion: null,
+  attempt: null,
+};
+type Note = { text: string; mentions: Attached[]; attempt: string | null };
 
+const isolated = (name: string) => `\u2068${name}\u2069`;
 const longest = 4000;
 const mostFiles = 10;
 const without = <T extends Attached>(items: T[], id: string) => items.filter((item) => item.id !== id);
@@ -50,12 +62,12 @@ function put(values: Record<string, string | null>) {
  * Drafts live on this device, one for each person, workspace and conversation.
  * A private note has its own, and the two never share words, so a note cannot be sent to the customer.
  */
-export function useDraft(conversation: string, shown: string) {
+export function useDraft(conversation: string, shown: string, messages: ConversationRecord['messages']) {
   const t = useText();
   // The next draft can start before the message just sent has loaded back.
   const [sent, setSent] = useState<{ after: string; id: string }>();
   const latest = sent?.after === shown ? sent.id : shown;
-  const { active, snapshot } = useWorkspace();
+  const { active, snapshot, busy } = useWorkspace();
   const { money } = useFormats(active.time_zone);
   const key = `crm:draft:${snapshot.viewer}:${active.id}:${conversation}`;
   const list = (name: string) => JSON.parse(localStorage.getItem(`${key}:${name}`) ?? '[]');
@@ -65,10 +77,12 @@ export function useDraft(conversation: string, shown: string) {
     offers: list('offers'),
     files: list('files'),
     suggestion: localStorage.getItem(`${key}:suggestion`),
+    attempt: localStorage.getItem(`${key}:attempt`),
   }));
   const [aside, setAside] = useState<Note>(() => ({
     text: localStorage.getItem(`${key}:note`) ?? '',
     mentions: list('note:mentions'),
+    attempt: localStorage.getItem(`${key}:note:attempt`),
   }));
   const [note, showNote] = useState(() => localStorage.getItem(`${key}:mode`) === 'note');
   // An upload can finish after more was typed, so changes start from the newest draft and not the one on screen.
@@ -81,13 +95,14 @@ export function useDraft(conversation: string, shown: string) {
       [`${key}:offers`]: asList(next.offers),
       [`${key}:files`]: asList(next.files),
       [`${key}:suggestion`]: next.suggestion,
+      [`${key}:attempt`]: next.attempt,
     });
     newest.current = next;
     setStored(next);
   }
   function change(part: (held: Stored) => Partial<Stored>) {
     const held = newest.current;
-    const next = { ...held, ...part(held) };
+    const next = { ...held, attempt: null, ...part(held) };
     next.offers = next.offers.filter(({ name }) => next.text.includes(name));
     if (!next.text.trim()) next.suggestion = null;
     next.base = started(next) ? (started(held) ? held.base : latest) : null;
@@ -98,14 +113,28 @@ export function useDraft(conversation: string, shown: string) {
     showNote(on);
   }
   function jot(part: Partial<Note>) {
-    const next = { ...aside, ...part };
+    const next = { ...aside, attempt: null, ...part };
     put({
       [`${key}:note`]: next.text,
       [`${key}:note:mentions`]: asList(next.mentions),
+      [`${key}:note:attempt`]: next.attempt,
       [`${key}:mode`]: jotted(next) ? 'note' : null,
     });
     setAside(next);
   }
+
+  // The service took this draft although its answer got lost on the way back.
+  const taken = (attempt: string | null) =>
+    !busy && !!attempt && messages.some(({ request }) => request === attempt);
+  const [replyTaken, noteTaken] = [taken(stored.attempt), taken(aside.attempt)];
+  const clear = useRef({ reply() {}, note() {} });
+  clear.current = { reply: () => save(nothing), note: () => jot({ text: '', mentions: [] }) };
+  useEffect(() => {
+    if (replyTaken) clear.current.reply();
+  }, [replyTaken]);
+  useEffect(() => {
+    if (noteTaken) clear.current.note();
+  }, [noteTaken]);
 
   return {
     /** The reply, whichever of the two is on screen. */
@@ -121,9 +150,18 @@ export function useDraft(conversation: string, shown: string) {
     /** Someone wrote after this draft was started. */
     stale: started(stored) && (stored.base ?? '') !== latest,
     review: () => save({ ...newest.current, base: latest }),
+    /** The name of this attempt. It stays the same until the reply, or the note, changes. */
+    attemptOf() {
+      const held = note ? aside.attempt : newest.current.attempt;
+      if (held) return held;
+      const attempt = crypto.randomUUID();
+      if (note) jot({ attempt });
+      else save({ ...newest.current, attempt });
+      return attempt;
+    },
     finish(id: string) {
       setSent({ after: shown, id });
-      save({ text: '', base: null, offers: [], files: [], suggestion: null });
+      save(nothing);
     },
     /** A reply that had seen everything `before` this note does not wait for a look at the note. */
     finishNote(id: string, before: string | null) {
@@ -172,20 +210,19 @@ export function Composer({
   const t = useText();
   const { locale } = usePreferences();
   const { active, snapshot, busy, notice, run, submit, write, notify } = useWorkspace();
-  const { date } = useFormats(active.time_zone);
   const channelName = useChannelName();
   const { id, kind, live, channel, window_until: until } = record.conversation;
   const upload = useUpload(id);
   const address = useFileAddress();
   const [adding, setAdding] = useState('');
+  const [refused, setRefused] = useState<string[]>([]);
   const [over, setOver] = useState(false);
   const [recording, setRecording] = useState(false);
   const suggesting = useSuggestion(id);
   const field = useRef<HTMLTextAreaElement>(null);
-  const noteRequest = useRef({ words: '', id: '' });
 
   const off = kind && !live ? 'channelOff' : null;
-  const closed = until && Date.parse(until) <= Date.now() ? 'windowClosed' : null;
+  const closed = useMinutesLeft(until)?.ended ? 'windowClosed' : null;
   const blocked = draft.note ? null : (off ?? closed);
   const holder = useHolder(record);
   const theirs = !draft.note && holder !== null;
@@ -199,18 +236,25 @@ export function Composer({
     if (!chosen.length) return;
     if (draft.note) return notify('noteTextOnly');
     if (draft.files.length + chosen.length > mostFiles) return notify('tooManyFiles');
+    setRefused([]);
     void run(async () => {
+      let problem: unknown;
       for (const { file, name, voice } of chosen) {
         setAdding(name);
-        draft.addFile(await upload(file, name, voice));
+        try {
+          draft.addFile(await upload(file, name, { voice, reply: true }));
+        } catch (error) {
+          // One file the channel does not carry must not keep the others back.
+          problem ??= error;
+          setRefused((names) => [...names, name]);
+        }
       }
+      if (problem) throw problem;
     }).finally(() => setAdding(''));
   }
   const named = (files: FileList) => [...files].map((file) => ({ file, name: file.name }));
   async function saveNote() {
-    // The same words keep one request, so pressing again after a lost answer cannot save them twice.
-    const words = JSON.stringify(draft.aside);
-    if (noteRequest.current.words !== words) noteRequest.current = { words, id: crypto.randomUUID() };
+    const request = draft.attemptOf();
     let before = draft.latest || null;
     const attempt = () =>
       write({
@@ -220,7 +264,7 @@ export function Composer({
         text: draft.aside.text,
         mentions: draft.aside.mentions.map((person) => person.id),
         lastMessage: before,
-        request: noteRequest.current.id,
+        request,
       });
     const saved = await attempt().catch(async (error: Error) => {
       if (error.message !== 'changed') throw error;
@@ -228,7 +272,6 @@ export function Composer({
       before = (await load<ConversationRecord>(`/api/conversations/${id}`, active.id)).latest;
       return attempt();
     });
-    noteRequest.current = { words: '', id: '' };
     draft.finishNote(saved.id, before);
   }
   async function sendReply() {
@@ -242,9 +285,10 @@ export function Composer({
       files: draft.files.map((file) => file.id),
       ...(draft.suggestion && { draft: draft.suggestion }),
       lastMessage: draft.base || null,
-      request: crypto.randomUUID(),
+      request: draft.attemptOf(),
     });
     draft.finish(sent.id);
+    setRefused([]);
   }
 
   return (
@@ -363,7 +407,14 @@ export function Composer({
             ))}
         </AnimatePresence>
         <p className="small muted" role="status">
-          {over ? t.dropFile : adding && fill(t.attaching, { name: `\u2068${adding}\u2069` })}
+          {over
+            ? t.dropFile
+            : adding
+              ? fill(t.attaching, { name: isolated(adding) })
+              : refused.length > 0 &&
+                fill(t.notAttached, {
+                  names: new Intl.ListFormat(locale).format(refused.map(isolated)),
+                })}
         </p>
         {(draft.note || draft.otherKept) && (
           <p className="small muted">
@@ -451,9 +502,7 @@ export function Composer({
                 )}
           </div>
           <div className="composer-send">
-            {until && !blocked && !theirs && !draft.note && (
-              <span className="small muted">{fill(t.windowUntil, { time: date(until) })}</span>
-            )}
+            {!off && !closed && !theirs && !draft.note && <TimeLeft until={until} />}
             {draft.note ? (
               <button disabled={busy || !ready} className="primary save-note">
                 {t.saveNote}

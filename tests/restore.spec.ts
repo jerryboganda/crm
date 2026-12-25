@@ -214,3 +214,33 @@ test('S2.09 · one business gets back what it lost, keeps what came later, and n
 test('S2.09 · every table is either restored, or named with the reason that it is not', () => {
   for (const table of deliberate) expect(tenantTables).toContain(table);
 });
+
+test('PH-H3 · after a restore the message server is read again from the backup on, so nothing in between stays lost', async () => {
+  const one = await shop(await person('Reread Owner'), 'Reread');
+  const integration = crypto.randomUUID();
+  await one.query(
+    `insert into integrations (workspace_id,id,kind,external_id,caught_up_at)
+     values ($1,$2,'chatwoot','77',now()-interval '1 day')`,
+    [one.id, integration],
+  );
+  await one.say('Before the backup');
+  await one.query('update conversations set read_to=100 where id=$1', [one.conversation]);
+  const marks = async () =>
+    (
+      await one.query<{ read_to: string | null; days: number }>(
+        `select c.read_to::text,round(extract(epoch from now()-i.caught_up_at)/86400)::int days
+           from conversations c,integrations i where c.id=$1 and i.id=$2`,
+        [one.conversation, integration],
+      )
+    )[0];
+  const saved = await backup();
+  await one.query('update conversations set read_to=150 where id=$1', [one.conversation]);
+  await one.query('update integrations set caught_up_at=now() where id=$1', [integration]);
+  // With every message still there, the marks still stand.
+  await restore(saved, { workspace: one.id });
+  expect(await marks()).toEqual({ read_to: '150', days: 0 });
+  await damage('delete from messages where workspace_id=$1', [one.id]);
+  await restore(saved, { workspace: one.id });
+  expect(await marks()).toEqual({ read_to: null, days: 1 });
+  await saved.close();
+});

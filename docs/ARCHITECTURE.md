@@ -89,8 +89,10 @@ Chatwoot is the only sender. No other part of the product can write to a custome
 1. Chatwoot signs each event. The receiver checks the signature, account and channel, and stores the message once, whatever number of times it is delivered.
 2. A reply is written with a job in one transaction. The worker sends it with a marker, and looks for that marker before it tries again. A lost answer therefore never sends twice by itself.
 3. When the marker cannot be found and the reply may have left, the reply is shown as not confirmed. A person decides to look again, mark it as arrived or send it again.
-4. Chatwoot sends each webhook once. Every minute the worker also reads the conversations that changed since its last complete read, which recovers anything missed while this app was down.
-5. States only move forward: sent, delivered, read. A refusal carries the provider's reason.
+4. Chatwoot sends each webhook once. Every minute the worker also reads the conversations that changed since its last complete read, which recovers anything missed while this app was down. It reads each chat forwards, page after page, from a mark in `conversations.read_to`. The mark moves only past messages that were read, and the time of the last complete read moves only when every chat was read to its end.
+5. States only move forward: sent, delivered, read. A refusal carries the provider's reason as a code. The screen turns the code into words and a next step, and never shows the provider's own text.
+6. Each file of a reply is a message of its own, with its own state. The words go beside the first file where the channel shows them, and as a separate message before the files where it does not. Several files in one email stay together. [PROVIDERS.md](PROVIDERS.md#files-and-refusals) explains why.
+7. A file that the channel would refuse is refused when staff add it, and again when they press send, before anything waits in the queue.
 
 ```mermaid
 sequenceDiagram
@@ -115,7 +117,7 @@ sequenceDiagram
   M->>A: Delivered, then read
 ```
 
-New conversations go by presence, then team, language and open work. With nobody there, the conversation stays in the shared queue and supervisors get an alert. The out-of-hours answer goes once in each closed period and does not count as a reply. WhatsApp refuses a free reply 24 hours after the customer last wrote, and so does this app.
+New conversations go by presence, then team, language and open work. With nobody there, the conversation stays in the shared queue and supervisors get an alert. The out-of-hours answer goes once in each closed period and does not count as a reply. WhatsApp refuses a free reply 24 hours after the customer last wrote, and so does this app. The conversation shows the hours and minutes that are left.
 
 ### One owner for each conversation
 
@@ -142,7 +144,15 @@ A person with two chats gets one message. Two contacts who share a phone number 
 
 ## Live updates
 
-Triggers announce the names of changed records with `NOTIFY`. Each open screen holds one stream at `/api/live`, and each change passes through that person's own access rules before its ID is sent. The screen then loads the record as usual. Losing access ends the stream at once, and the database deletes that person's sign-in sessions in the same step. If the stream is down, the screen asks every 15 seconds.
+Triggers announce the names of changed records with `NOTIFY`. Each open screen holds one stream at `/api/live`, and each change passes through that person's own access rules before its ID is sent. The screen then loads the record as usual. Losing access ends the stream at once, and the database deletes that person's sign-in sessions in the same step.
+
+One change reaches many people, so the server checks all of a business's open screens in one query and holds one database connection for the whole stream. A screen that hears of a message first loads only the counts, the list and the open chat. It loads everything else a few seconds later, at most once in ten seconds, and each screen waits a different short time so they do not all ask together.
+
+The server sends a beat every 20 seconds. A screen that hears nothing for 50 seconds, or loses the stream, says that it is reconnecting and tries again with growing pauses of up to 30 seconds. Once connected again, it loads what it missed. Each message is one row with its own ID, so it can show only once. If the server itself loses its line to the database, it ends every stream and takes no new one until it can hear again, so no screen says that all is well while nothing reaches it.
+
+### Message delay
+
+The clock starts when this server receives a customer's message and stops when an open, visible and online screen shows it. The screen reports the message ID and how long ago it showed it. The first report counts, and only messages that arrived while the screen was open are reported, so an old chat opened today measures nothing. The service console shows the middle value (p50) and the value that 95 in 100 stay under (p95) for one day and seven days. It shows apart from them how long messages took from the message server to here, and how many only the regular check found.
 
 A proxy in front of the app must not buffer `/api/live`. The response says so with `X-Accel-Buffering: no`.
 

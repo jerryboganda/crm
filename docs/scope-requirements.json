@@ -177,9 +177,9 @@
   {
     "id": "PH-C3",
     "title": "WhatsApp Business via Cloud API: attachments, delivery status, time LEFT in the 24h reply window shown to the rep, clear failure reason.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["delivery.spec.ts", "live-line.spec.ts"],
+    "note": "Needs a real WhatsApp number."
   },
   {
     "id": "PH-C4",
@@ -835,8 +835,14 @@
     "id": "PH-H3",
     "title": "95% of messages visible within 2s of server receipt, zero loss/duplicates; latency measured; disconnect simulation recovers each message once and shows delivery status.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": [
+      "delivery.spec.ts",
+      "live-line.spec.ts",
+      "guard.spec.ts",
+      "postgres.spec.ts",
+      "restore.spec.ts"
+    ],
+    "note": "Needs the load test for the 95% figure."
   },
   {
     "id": "PH-H6a",

@@ -8,6 +8,7 @@ The app starts in production only when every setting below is present and valid.
 | `AUTH_SECRET` | At least 32 random characters |
 | `CRM_DATABASE_URL` | `crm_runtime` login. Add `?sslmode=verify-full` when the database is outside the private network |
 | `CRM_AUTH_DATABASE_URL` | `crm_identity` login on the same database |
+| `CRM_DATABASE_POOL`, `CRM_AUTH_DATABASE_POOL` | Optional. The most database connections that one app or worker process opens for its data and for sign-in. 20 and 10 without them. See [Database connections](#database-connections) |
 | `CRM_CREDENTIAL_KEYS` | `version:base64` pairs of 32-byte keys, separated by commas. The highest version encrypts, and older versions still decrypt |
 | `CRM_SMTP_URL`, `CRM_MAIL_FROM` | Optional pair. Mail account and sender. `smtp:` requires TLS except on loopback. Without it [people join by link](OPERATIONS.md#without-a-mail-account) |
 | `CRM_S3_ENDPOINT`, `CRM_S3_BUCKET`, `CRM_S3_ACCESS_KEY`, `CRM_S3_SECRET_KEY` | Private file store. `http` is accepted only for a container on the private network. The key needs read, write and list on this bucket and nothing else |
@@ -26,6 +27,14 @@ The app starts in production only when every setting below is present and valid.
 `CRM_LOCAL_AUTH_MAIL_DIR`, `CRM_LOCAL_AUTH` and `STARTUP_DB` must be absent. Run migrations with `NODE_ENV=production` and `CRM_MIGRATION_DATABASE_URL`. Expose the app only through the proxy, because request limits read the forwarded address.
 
 Keep `CRM_CREDENTIAL_KEYS` in a password manager outside the server and its backups. Without it, a restored database cannot open client connections and each client must reconnect.
+
+## Database connections
+
+With the usual sizes the app opens at most 31 connections, one of them for the live stream of all screens, and the worker at most 30. Together they stay under the 80 in `deploy/compose.yml`, with room for the keeper and the operator script. If you raise a size or add an app or worker process, count again and raise `max_connections` too.
+
+Each open screen holds one request open at `/api/live`. Browsers allow six connections to one address over HTTP/1.1, so serve the app over HTTP/2, as `deploy/nginx.example.conf` does. Otherwise a person with many tabs open runs out of them.
+
+On 2026-12-25 one test process on a workstation followed one shared chat for 50 people on PostgreSQL, while a customer wrote 60 messages in half a minute. Each person read the counts, the list and the chat after a message, and everything else every ten seconds. 95 in 100 of the short reads took at most 86 ms, and none failed. This called the server's own functions without browsers or a network, so it is not the load test of the finished service.
 
 ## Worker
 
@@ -114,5 +123,6 @@ Migrations run forward only. Take a dump before upgrading.
 | `036-customer-typing` | Additive. The earlier app refuses the reports about typing, which loses nothing |
 | `038-sessions-end-with-access` | Additive. Its trigger keeps ending the sessions of people who lose access, also under the earlier app |
 | `039-password-link-notices` | Additive. The earlier app tells no owner about a password link, so use `operator.mjs` and the console for one only when you have to |
+| `040-every-message-arrives` | Additive. The earlier app ignores the new columns. It sends several files as one message again, so on WhatsApp only the first one arrives. After the newer app returns, each chat is read from the start once more, which adds what was missed and repeats nothing |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

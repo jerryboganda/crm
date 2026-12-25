@@ -5,6 +5,7 @@ import { productionProblems, proxyList, signupOpen } from '../src/config';
 import { scoped } from '../src/db';
 import { listInbox } from '../src/inbox';
 import { clientAddress, limit, take } from '../src/limits';
+import { poolSizes } from '../src/postgres';
 import { overview } from '../src/reports/overview';
 import { actExports } from '../src/exports';
 import { actWorkspace, readWorkspace } from '../src/workspace';
@@ -129,6 +130,15 @@ test('1.09 · the caller address comes from the nearest untrusted hop', () => {
     expect(() => proxyList(bad)).toThrow();
 });
 
+test('PH-H3 · one process has enough database connections for fifty people, and the server can change how many', () => {
+  expect(poolSizes({})).toEqual({ data: 20, identity: 10 });
+  expect(poolSizes({ CRM_DATABASE_POOL: '40', CRM_AUTH_DATABASE_POOL: '15' })).toEqual({
+    data: 40,
+    identity: 15,
+  });
+  expect(() => poolSizes({ CRM_DATABASE_POOL: '0' })).toThrow('CRM_DATABASE_POOL');
+});
+
 test('S1.05 · production refuses to start with missing, shared or development settings', () => {
   const previous = process.env.NODE_ENV;
   const env = {
@@ -159,6 +169,9 @@ test('S1.05 · production refuses to start with missing, shared or development s
       ['CRM_MAIL_FROM', 'a@example.test\r\nBcc: b@example.test'],
       ['CRM_S3_ENDPOINT', 'http://files.example.test:9000'],
       ['CRM_TRUSTED_PROXIES', undefined],
+      ['CRM_DATABASE_POOL', 'many'],
+      ['CRM_DATABASE_POOL', '1'],
+      ['CRM_AUTH_DATABASE_POOL', '2.5'],
     ] as const)
       expect(productionProblems({ ...env, [name]: value }), `${name}=${value}`).toEqual([name]);
     expect(productionProblems({ ...env, CRM_LOCAL_AUTH_MAIL_DIR: '.data/mail' })).toEqual([

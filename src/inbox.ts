@@ -65,6 +65,8 @@ export type InboxRow = {
   at: string;
   waitingSince: string | null;
   closed: boolean;
+  /** The message shown as the preview, when the customer wrote it. A screen reports when it appeared. */
+  message: string | null;
   /** Only in the list ordered by how likely a sale is. */
   lead: Lead | null;
 };
@@ -160,6 +162,17 @@ export async function countQueues(tx: Transaction, member: Membership, actor: st
   return rows[0];
 }
 
+/** The counts alone, which change far more often than the rest of a screen. */
+export function readCounts(actor: string, workspace: string) {
+  uuid.parse(workspace);
+  return scoped(actor, workspace, async (tx) => {
+    // Every open screen asks with each message, so nothing is locked for it.
+    const member = await membership(tx, workspace, actor, false);
+    if (!readsInbox(member.role)) throw new ClientError(403, 'denied');
+    return countQueues(tx, member, actor);
+  });
+}
+
 export function listInbox(actor: string, workspace: string, filters: z.infer<typeof listFilters>) {
   uuid.parse(workspace);
   return scoped(
@@ -182,12 +195,14 @@ export function listInbox(actor: string, workspace: string, filters: z.infer<typ
         (select i.value from conversations c join contact_identities i
           on (i.workspace_id,i.contact_id)=(c.workspace_id,c.contact_id)
           where c.id=page.conversation and i.kind='phone' order by i.created_at,i.id limit 1) phone,
-        coalesce(detail,(select case when m.text='' then (select f.name from attachments f where f.message_id=m.id
-            order by f.created_at,f.id limit 1) else left(m.text,160) end from messages m where m.conversation_id=page.conversation
-          and m.direction<>'note' order by m.created_at desc,m.arrival desc limit 1)) detail,
+        coalesce(detail,newest.preview) detail,newest.message,
         to_char(at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,waiting_since "waitingSince",
         ${leads ? 'rank,lead' : 'null::float8 rank,null::json lead'}
-      from page order by page.${column} ${direction},key ${direction}`,
+      from page left join lateral (select case when m.direction='incoming' then m.id end message,
+          case when m.text='' then (select f.name from attachments f where f.message_id=m.id
+            order by f.created_at,f.id limit 1) else left(m.text,160) end preview
+        from messages m where page.detail is null and m.conversation_id=page.conversation and m.direction<>'note'
+        order by m.created_at desc,m.arrival desc limit 1) newest on true order by page.${column} ${direction},key ${direction}`,
         [...values(member, actor, rest), after?.[0] ?? null, after?.[1] ?? null],
       );
       const page = rows.slice(0, pageSize);

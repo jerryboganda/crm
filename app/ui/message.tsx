@@ -7,8 +7,10 @@ import { categoryLabels } from './categories';
 import { SentFile } from './files';
 import { useHolder } from './ownership';
 import { fill, usePreferences, useText } from './preferences';
+import { reasonFor } from './reasons';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
+import { useMinutesLeft } from './time-left';
 
 export type Message = ConversationRecord['messages'][number];
 
@@ -22,17 +24,6 @@ export const stateLabels: Record<Delivery, keyof typeof en> = {
   unsure: 'unsureState',
 };
 const reached: Partial<Record<Delivery, number>> = { sent: 1, delivered: 2, read: 3 };
-
-const reasons: Record<string, keyof typeof en> = {
-  channelOff: 'channelOff',
-  windowClosed: 'windowClosed',
-  'refused:131026': 'refusedPerson',
-  'refused:131051': 'refusedFile',
-  'refused:131053': 'refusedFile',
-  'refused:130429': 'refusedBusy',
-  'refused:131056': 'refusedBusy',
-  heldBack: 'heldBack',
-};
 
 /** Who or what sent it, in words. */
 function useOrigin() {
@@ -138,9 +129,8 @@ function Undelivered({ message, record }: { message: Message; record: Conversati
   const holder = useHolder(record);
   const unsure = message.state === 'unsure';
   const { live, window_until: until } = record.conversation;
-  const open = live && (!until || Date.parse(until) > Date.now());
-  const code = /^refused:(\d+)$/.exec(message.failure ?? '')?.[1];
-  const known = reasons[message.failure ?? ''];
+  const open = !useMinutesLeft(until)?.ended && live;
+  const { label, code } = reasonFor(message.failure);
   const step = (name: 'check' | 'arrived' | 'resend') =>
     void run(() => write({ action: 'delivery', message: message.id, step: name }));
   return (
@@ -148,7 +138,13 @@ function Undelivered({ message, record }: { message: Message; record: Conversati
       <p>
         <strong>{t[stateLabels[message.state!]]}</strong>
         <br />
-        {unsure ? t.unsureHelp : known ? t[known] : code ? fill(t.refusedCode, { code }) : t.refusedPlain}
+        {unsure ? t.unsureHelp : fill(t[label], { code: code ?? '' })}
+        {!unsure && code && label !== 'refusedCode' && (
+          <>
+            {' '}
+            <span className="small muted">{fill(t.codeTag, { code })}</span>
+          </>
+        )}
       </p>
       {!readOnly && !message.imported && (
         <div className="row">
@@ -162,7 +158,7 @@ function Undelivered({ message, record }: { message: Message; record: Conversati
               </button>
             </>
           )}
-          {open && holder === null && message.failure !== 'heldBack' && (
+          {open && holder === null && !['heldBack', 'writeAgain'].includes(message.failure ?? '') && (
             <button
               className="quiet"
               disabled={busy}

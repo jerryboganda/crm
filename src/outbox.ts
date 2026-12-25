@@ -1,4 +1,6 @@
 import { audit, membership, requireConversation, requireOwnChat, worksInbox } from './access.ts';
+import { messagesOf } from './channel-files.ts';
+import type { ChannelKind } from './channels.ts';
 import { chatwootServer } from './config.ts';
 import { Chatwoot, ChatwootError, type WireMessage } from './chatwoot.ts';
 import { scoped, type Transaction } from './db.ts';
@@ -28,6 +30,7 @@ type Outgoing = {
   attempted_at: Date | null;
   chat: string | null;
   account: string | null;
+  kind: ChannelKind | null;
   live: boolean;
   failure: string | null;
   outreach_id: string | null;
@@ -38,7 +41,7 @@ const outgoing = async (tx: Transaction, id: string) =>
   (
     await tx.query<Outgoing>(
       `select m.id,m.conversation_id,m.external_id::text,m.text,m.direction,m.state,m.attempted_at,m.failure,m.outreach_id,m.template,
-         c.external_id::text chat,i.external_id account,
+         c.external_id::text chat,i.external_id account,h.kind,
          coalesce(h.archived_at is null and i.status='active',false) live
        from messages m join conversations c on (c.workspace_id,c.id)=(m.workspace_id,m.conversation_id)
        left join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
@@ -47,6 +50,18 @@ const outgoing = async (tx: Transaction, id: string) =>
       [id],
     )
   ).rows[0];
+
+type OutgoingFile = { id: string; name: string; media_type: string; byte_count: number; voice: boolean };
+const filesOf = async (tx: Transaction, id: string) =>
+  (
+    await tx.query<OutgoingFile>(
+      'select id,name,media_type,byte_count,voice from attachments where message_id=$1 order by created_at,id',
+      [id],
+    )
+  ).rows;
+/** Replies written before each file had its own message can hold more than the channel would deliver. */
+const cutShort = ({ kind, text }: Outgoing, files: OutgoingFile[]) =>
+  messagesOf(kind, text, files).length > 1;
 
 export const mark = (
   workspace: string,
@@ -76,7 +91,8 @@ const settle = (workspace: string, id: string, found: WireMessage) =>
 /** Reads back from the newest message until it passes the moment of the first try. */
 async function findSent(server: Chatwoot, { account, token, chat }: Route, marker: string, since: Date) {
   let before: number | undefined;
-  for (let page = 0; page < 10; page++) {
+  // Stopping early would send the message a second time, so only its age ends the search.
+  for (;;) {
     const messages = await server.messagePage(account, token, chat, before);
     const found = messages.find(({ content_attributes }) => content_attributes?.crm_message === marker);
     if (found) return found;
@@ -84,7 +100,6 @@ async function findSent(server: Chatwoot, { account, token, chat }: Route, marke
     if (!oldest || Date.parse(oldest.created_at) < since.getTime() - 120_000) return null;
     before = oldest.id;
   }
-  return null;
 }
 
 type Route = { account: number; token: string; chat: number };
@@ -94,14 +109,28 @@ async function link(tx: Transaction, workspace: string, message: Outgoing): Prom
   return { account: Number(message.account), token: api.secrets[0], chat: Number(message.chat) };
 }
 
+/** A reply with several files is several messages. The next one goes as soon as this one is settled. */
+const callNext = (workspace: string, id: string) =>
+  scoped('', workspace, (tx) =>
+    tx.query(
+      `update jobs set run_at=now() where workspace_id=$1 and kind='message.send' and attempts=0 and failed_at is null
+         and run_at>now() and subject=(select n.id::text from messages n join messages m on m.id=$2
+           where n.conversation_id=m.conversation_id and n.arrival>m.arrival and n.state='queued'
+           order by n.arrival limit 1)`,
+      [workspace, id],
+    ),
+  );
+
+type Allowed = (workspace: string, message: string) => Promise<boolean>;
+export async function sendMessage(job: Job, allowed: Allowed) {
+  if ((await deliver(job, allowed)) !== 'waits') await callNext(job.workspace_id, job.subject);
+}
+
 /**
  * Sends one queued reply. The message server has no request keys, so every try after the first looks for the
  * earlier one before it sends anything. An automatic message is checked once more by `allowed` just before it leaves.
  */
-export async function sendMessage(
-  job: Job,
-  allowed: (workspace: string, message: string) => Promise<boolean>,
-) {
+async function deliver(job: Job, allowed: Allowed): Promise<'waits' | void> {
   const { workspace_id: workspace, subject: id, attempts } = job;
   const work = await scoped('', workspace, async (tx) => {
     const message = await outgoing(tx, id);
@@ -114,23 +143,16 @@ export async function sendMessage(
     if (ahead.rows.length) {
       // Replies reach the customer in the order they were written.
       await enqueue(tx, workspace, 'message.send', id, 2);
-      return null;
+      return 'waits' as const;
     }
-    const files = await tx.query<{
-      id: string;
-      name: string;
-      media_type: string;
-      byte_count: number;
-      voice: boolean;
-    }>(
-      'select id,name,media_type,byte_count,voice from attachments where message_id=$1 order by created_at,id',
-      [id],
-    );
-    return { message, route: await link(tx, workspace, message), files: files.rows };
+    return { message, route: await link(tx, workspace, message), files: await filesOf(tx, id) };
   });
+  if (work === 'waits') return work;
   if (!work) return;
   if (!work.route) return void (await mark(workspace, id, 'failed', 'channelOff'));
   const { message, route, files } = work;
+  if (!message.attempted_at && cutShort(message, files))
+    return void (await mark(workspace, id, 'failed', 'writeAgain'));
   if (message.outreach_id && !message.attempted_at && !(await allowed(workspace, id))) return;
   const server = new Chatwoot(chatwootServer());
   let tried = message.attempted_at;
@@ -172,7 +194,7 @@ export async function sendMessage(
           [401, 403, 404].includes(error.status) ? 'channelOff' : 'refused',
         ));
     } else if (attempts >= tries)
-      return void (await mark(workspace, id, tried ? 'unsure' : 'failed', 'refused'));
+      return void (await mark(workspace, id, tried ? 'unsure' : 'failed', 'neverLeft'));
     throw error;
   }
 }
@@ -219,9 +241,9 @@ export const canSend = `(h.id is not null and h.archived_at is null and exists (
   where (i.workspace_id,i.id)=(h.workspace_id,h.integration_id) and i.status='active' and k.purpose='api'
     and (k.expires_at is null or k.expires_at>now())))`;
 
-/** Refuses before anything is stored when the channel cannot carry this reply. */
+/** Refuses before anything is stored when the channel cannot carry this reply. Null for a chat without a channel. */
 export async function requireOpenChannel(tx: Transaction, conversation: string, template = false) {
-  const { rows } = await tx.query<{ live: boolean; kind: string; open: boolean }>(
+  const { rows } = await tx.query<{ live: boolean; kind: ChannelKind; open: boolean }>(
     `select ${canSend} live,h.kind,
        exists (select 1 from messages m where m.conversation_id=c.id and m.direction='incoming'
          and m.created_at>now()-make_interval(hours=>${replyWindowHours})) open
@@ -229,11 +251,11 @@ export async function requireOpenChannel(tx: Transaction, conversation: string, 
     [conversation],
   );
   const channel = rows[0];
-  if (!channel) return false;
+  if (!channel) return null;
   if (!channel.live) throw new ClientError(409, 'channelOff');
   if (windowed.includes(channel.kind) && !channel.open && !template)
     throw new ClientError(409, 'windowClosed');
-  return true;
+  return channel.kind;
 }
 
 /** Days can pass before someone presses again, and the first check looked at the template as it was then. */
@@ -272,6 +294,7 @@ export async function resolveDelivery(
   else {
     await requireOpenChannel(tx, message.conversation_id, !!message.template);
     await requireTemplate(tx, message);
+    if (cutShort(message, await filesOf(tx, id))) throw new ClientError(409, 'writeAgain');
     const refusedByProvider = message.external_id !== null;
     await tx.query('update messages set state=$2,failure=null where id=$1', [
       id,
