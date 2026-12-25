@@ -182,6 +182,20 @@ for (const [locale, theme, t] of [
       timeZone: 'UTC',
       template: 'retail',
     });
+    // Closed at whatever hour this runs, because the shop answers a late visitor by itself further down.
+    const holidays = [-1, 0, 1].map((days) =>
+      new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10),
+    );
+    const hours = [{ day: 1, opens: '09:00', closes: '17:00' }];
+    await post(
+      owner,
+      '/api/workspace',
+      {
+        action: 'escalation-policy',
+        policy: { hours, holidays, warningMinutes: 5, escalationMinutes: 10 },
+      },
+      workspace,
+    );
     const { url } = await post(
       owner,
       '/api/workspace',
