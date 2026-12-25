@@ -557,12 +557,12 @@ test('PH-S1 · a business without shifts sees and keeps nothing of this, and may
   expect(open.attendance).toBeNull();
   expect(open.colleagues!.map(({ shift }) => shift)).toEqual([null, null]);
   for (const attempt of [
-    press(rep, id, 'start-shift'),
-    beat(rep.id, id, { input: true }),
-    readAttendance(rep.id, id, {}),
-    readTeamAttendance(owner.id, id, {}),
+    () => press(rep, id, 'start-shift'),
+    () => beat(rep.id, id, { input: true }),
+    () => readAttendance(rep.id, id, {}),
+    () => readTeamAttendance(owner.id, id, {}),
   ])
-    await expect(attempt).rejects.toMatchObject({ status: 409, code: 'shiftsOff' });
+    await expect(attempt()).rejects.toMatchObject({ status: 409, code: 'shiftsOff' });
   await act(rep, id, { action: 'away', away: true });
   await noteSignOut(rep.id, signIn);
   const kept = async () =>
