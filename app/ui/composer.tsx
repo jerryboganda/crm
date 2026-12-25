@@ -166,6 +166,13 @@ export function useDraft(conversation: string, shown: string, messages: Conversa
       tried: held.tried.filter((tried) => tried !== one),
     });
   }
+  /** A reply that had seen everything `before` this person's own note does not wait for a look at the note. */
+  function passNote(id: string, before: string | null) {
+    setSent({ after: shown, id });
+    const held = newest.current;
+    if (started(held) && (held.base || null) === before) save({ ...held, base: id });
+  }
+
   // The service took these although its answer got lost on the way back.
   const taken = (tried: Tried[]) =>
     busy ? undefined : messages.find(({ request }) => tried.some((one) => one.request === request));
@@ -210,12 +217,11 @@ export function useDraft(conversation: string, shown: string, messages: Conversa
       setSent({ after: shown, id });
       sentReply(request, id);
     },
+    passNote,
     /** A reply that had seen everything `before` this note does not wait for a look at the note. */
     finishNote(id: string, request: string, before: string | null) {
-      setSent({ after: shown, id });
       sentNote(request);
-      const held = newest.current;
-      if (started(held) && (held.base || null) === before) save({ ...held, base: id });
+      passNote(id, before);
     },
     /** False when the reply would grow past its limit. */
     insert(added: string, suggestion?: string) {
@@ -508,7 +514,7 @@ export function Composer({
             </button>
           </div>
         )}
-        {theirs && <TakeOver record={record} holder={holder} />}
+        {theirs && <TakeOver record={record} holder={holder} onNoted={draft.passNote} />}
         {blocked && (
           <p className="notice warning" role="status">
             {t[blocked]} {t.noteStillWorks}

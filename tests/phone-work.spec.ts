@@ -37,7 +37,12 @@ for (const [locale, t] of [
     // Left on, the business would give the chat to somebody by itself.
     const awayReply = { on: false, en: '', ar: '' };
     await post(page, '/api/workspace', { action: 'routing', autoAssign: false, awayReply }, id);
-    await post(page, '/api/workspace', { action: 'assign', conversation, member: null }, id);
+    await post(
+      page,
+      '/api/workspace',
+      { action: 'assign', conversation, member: null, note: 'Passing it on' },
+      id,
+    );
     await context.addCookies([{ name: 'crm-locale', value: locale, url: origin() }]);
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto('/inbox');

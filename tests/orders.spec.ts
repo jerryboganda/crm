@@ -24,7 +24,12 @@ test('2.03, 2.06 · paid is not active, and late access is given to the person w
   const [owner, seller] = await Promise.all(['Access owner', 'Access seller'].map(person));
   const business = await shop(owner, 'Access');
   await business.join(seller, 'agent');
-  await act(owner, business.id, { action: 'assign', conversation: business.conversation, member: seller.id });
+  await act(owner, business.id, {
+    action: 'assign',
+    conversation: business.conversation,
+    member: seller.id,
+    note: 'Better placed to help',
+  });
   const [first, second] = [await business.deal('First', seller), await business.deal('Second', seller)];
   const item = await product(owner.id, business.id);
   const quote = await business.offer(first, { product: item.id }, seller);
@@ -97,13 +102,19 @@ test('2.07, 2.09 · refunds, renewals and top-ups settle once whatever order the
   );
   const business = await shop(owner, 'Money');
   for (const user of [closer, renewer]) await business.join(user, 'agent');
-  await act(owner, business.id, { action: 'assign', conversation: business.conversation, member: closer.id });
+  await act(owner, business.id, {
+    action: 'assign',
+    conversation: business.conversation,
+    member: closer.id,
+    note: 'Better placed to help',
+  });
   const deal = await business.deal('Course', closer);
   const quote = await business.offer(deal, { product: (await product(owner.id, business.id)).id }, closer);
   await act(owner, business.id, {
     action: 'assign',
     conversation: business.conversation,
     member: renewer.id,
+    note: 'Better placed to help',
   });
 
   const now = Date.now();
@@ -209,7 +220,12 @@ test('2.08 · an offline payment counts after someone else confirms it, and neve
   const business = await shop(owner, 'Cash');
   await business.join(seller, 'agent');
   await business.join(books, 'finance');
-  await act(owner, business.id, { action: 'assign', conversation: business.conversation, member: seller.id });
+  await act(owner, business.id, {
+    action: 'assign',
+    conversation: business.conversation,
+    member: seller.id,
+    note: 'Better placed to help',
+  });
   const item = await product(owner.id, business.id);
   const deal = await business.deal('Course', seller);
   const quote = await business.offer(deal, { product: item.id }, seller);
@@ -424,7 +440,12 @@ test('2.10 · the overview adds up to the orders behind it, for every filter', a
   // Offered twice. The newer offer is the one the customer can still accept, so only it counts.
   await business.offer(unpaid, { product: pack.id });
   await business.offer(unpaid, { product: book.id });
-  await act(owner, business.id, { action: 'assign', conversation: business.conversation, member: seller.id });
+  await act(owner, business.id, {
+    action: 'assign',
+    conversation: business.conversation,
+    member: seller.id,
+    note: 'Better placed to help',
+  });
   const draft = await business.deal('Draft', seller);
   await act(seller, business.id, { action: 'quote', opportunity: draft, product: book.id });
   const gone = await business.deal('Gone', seller);

@@ -91,7 +91,14 @@ test('S1.06 · private conversation attachments survive storage round trips and 
   ).toBeTruthy();
   expect((await agent.api.get(fileList, { headers: first.headers })).status()).toBe(404);
   expect(
-    (await act({ action: 'assign', conversation: first.conversation, member: agent.user })).ok(),
+    (
+      await act({
+        action: 'assign',
+        conversation: first.conversation,
+        member: agent.user,
+        note: 'Better placed to help',
+      })
+    ).ok(),
   ).toBeTruthy();
   expect(
     (await agent.api.post(route, { headers: first.headers, data: { action: 'download', token } })).status(),

@@ -37,7 +37,9 @@ An email marked **Came back** never reached the customer, and its reason stands 
 
 ## Leave a note for a colleague
 
-Choose **Private note**. The box changes colour and its button says **Save private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over** and say what they should know.
+Choose **Private note**. The box changes colour and its button says **Save private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over**. Say why, and what they should know. You need no reason to take one from the shared queue.
+
+**Waiting time and transfers** beside the conversation shows how long the customer waited in the shared queue and with each person. Below it is every change of hands with its reason. A hand-over does not restart the customer's wait.
 
 A note and a reply are two separate drafts. Switch between them whenever you like. Files, voice notes, saved replies and suggestions belong to the reply.
 

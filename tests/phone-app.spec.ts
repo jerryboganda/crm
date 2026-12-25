@@ -580,7 +580,11 @@ test('PH-M1 · a tap opens the right business and chat, from another business, s
   const { viewer } = await whole(page.request, shop);
   const give = async () => {
     for (const member of [null, viewer])
-      await owner.post('/api/workspace', { action: 'assign', conversation: conversation.id, member }, shop);
+      await owner.post(
+        '/api/workspace',
+        { action: 'assign', conversation: conversation.id, member, note: 'Passing it on' },
+        shop,
+      );
   };
   await give();
   await expect.poll(() => push.on('agent').length, { timeout: 30_000 }).toBeGreaterThan(0);
@@ -683,8 +687,16 @@ test('PH-M7 · without notifications the app says so, and its title counts what 
   await agent.post('/api/workspace', { action: 'join', token: new URL(url).hash.split('.')[1] }, shop);
   const { viewer } = await whole(page.request, shop);
   const give = async () => {
-    await owner.post('/api/workspace', { action: 'assign', conversation, member: null }, shop);
-    await owner.post('/api/workspace', { action: 'assign', conversation, member: viewer }, shop);
+    await owner.post(
+      '/api/workspace',
+      { action: 'assign', conversation, member: null, note: 'Passing it on' },
+      shop,
+    );
+    await owner.post(
+      '/api/workspace',
+      { action: 'assign', conversation, member: viewer, note: 'Passing it on' },
+      shop,
+    );
   };
   const mention = async (text: string) => {
     const record = await owner.page.request.get(`/api/conversations/${conversation}`, {
@@ -789,8 +801,16 @@ test('PH-M6 · a real push service brings a notice to a real browser', async ({ 
   await page.goto('/settings/device');
   await button(page, en.deviceTurnOn).click();
   await expect(page.getByText(en.deviceOn, { exact: true })).toBeVisible({ timeout: 30_000 });
-  await owner.post('/api/workspace', { action: 'assign', conversation, member: null }, shop);
-  await owner.post('/api/workspace', { action: 'assign', conversation, member: viewer }, shop);
+  await owner.post(
+    '/api/workspace',
+    { action: 'assign', conversation, member: null, note: 'Passing it on' },
+    shop,
+  );
+  await owner.post(
+    '/api/workspace',
+    { action: 'assign', conversation, member: viewer, note: 'Passing it on' },
+    shop,
+  );
   await expect
     .poll(() => shown(page), { timeout: 60_000 })
     .toMatchObject([{ title: en.noticeAssigned, body: 'Bicycle shop', tag: conversation }]);

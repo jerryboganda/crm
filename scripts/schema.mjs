@@ -13,7 +13,7 @@ const areas = {
   ],
   'Customers and conversations': [
     'contacts contact_identities custom_fields contact_field_values labels contact_labels contact_sources conversations messages message_mentions',
-    'attachments conversation_consent_events conversation_presence notifications inbox_escalations saved_replies saved_views',
+    'attachments conversation_consent_events conversation_transfers conversation_presence notifications inbox_escalations saved_replies saved_views',
   ],
   'Channels and connections': [
     'integrations integration_credentials channels channel_access meta_grants chatwoot_events chatwoot_provisioning',

@@ -75,6 +75,8 @@ const outdated = [
   'contactChanged',
   'alreadyTaken',
   'ownedByOther',
+  // The forms ask for the reason themselves, so this means that somebody took the chat meanwhile.
+  'reasonNeeded',
   'stageHidden',
   'stagesChanged',
   'stageHoldsDeals',

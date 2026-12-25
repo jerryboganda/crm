@@ -30,6 +30,7 @@ Each client business decides what it does with its customers' data. The operator
 | Which notifications a person wants, and their quiet hours | Staff | As long as the account |
 | Who did what | Staff | While the business exists |
 | If the business uses shifts: when somebody signed in or out, started and ended a shift or a break, was busy or available or lost the connection, when the app was in use during a shift, and every correction with its reason | Staff | While the business exists |
+| Who had each conversation, when it moved and why | Staff | While the business exists. The reason is a private note and is removed with the customer |
 | Plan and invoices of the client | The client | After closing: the date, an anonymous number and what was paid |
 
 Card numbers never reach this product. Clients' keys are encrypted with a key that is not in the database.

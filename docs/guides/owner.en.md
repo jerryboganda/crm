@@ -34,7 +34,9 @@ Press **Copy** and send the link yourself, unless the screen says an email was s
 
 When someone leaves, remove their access there. They are signed out on every device at once.
 
-Only the person who has a conversation writes to its customer. Owners and managers can read it and leave a private note. To answer it yourself, press **Take over** first.
+Only the person who has a conversation writes to its customer. Owners and managers can read it and leave a private note. To answer it yourself, say why and press **Take over** first. Your team sees the reason.
+
+In **Settings**, under **Saved replies**, you keep the texts your team sends often. Your team inserts them beside the reply box. **Edit** changes one in its place. Messages that were already sent stay as they were.
 
 ## Keep hours, if you use shifts
 

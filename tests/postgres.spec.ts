@@ -3,7 +3,10 @@ import { poolFor, pgTransaction, openPostgres, poolRunner } from '../src/postgre
 import { Client } from 'pg';
 import { act, shop } from './commerce';
 import { asOwner, person, type User } from './people';
+import { membership } from '../src/access';
 import { readAttendance } from '../src/attendance';
+import { scoped } from '../src/db';
+import { stretchesOf } from '../src/handling';
 import { follow, type LiveUpdate } from '../src/live';
 import { deliverInboxEscalations, deliverStaffReminders } from '../src/reminders';
 import { actWorkspace } from '../src/workspace';
@@ -199,12 +202,18 @@ test('3.03 · a warning reaches the assigned agent before the manager can reassi
     await expect(escalations.getByText('Escalated to manager')).toBeVisible();
     await escalations.getByRole('link', { name: /Synthetic enquiry/ }).click();
     await expect(page.getByRole('heading', { name: 'Synthetic enquiry' })).toBeVisible();
-    expect((await write(manager, { action: 'assign', conversation, member: owner.id })).ok()).toBeTruthy();
+    const moved = await write(manager, {
+      action: 'assign',
+      conversation,
+      member: owner.id,
+      note: 'Better placed to help',
+    });
+    expect(moved.ok()).toBeTruthy();
     expect((await state(agent)).escalationAlerts).toEqual([]);
     const reply = await write(request, {
       action: 'reply',
       conversation,
-      lastMessage: (await note.json()).id,
+      lastMessage: (await moved.json()).note,
       request: crypto.randomUUID(),
       text: 'We can help.',
     });
@@ -323,7 +332,12 @@ async function waitingChat(name: string) {
   await at.join(manager, 'manager');
   await at.join(one, 'agent');
   await at.join(two, 'agent');
-  await act(owner, at.id, { action: 'assign', conversation: at.conversation, member: null });
+  await act(owner, at.id, {
+    action: 'assign',
+    conversation: at.conversation,
+    member: null,
+    note: 'Better placed to help',
+  });
   await at.query(
     `insert into outreach (workspace_id,workflow,conversation_id,send_key,anchor,text,due_at,first_due_at,created_by)
      select $1,w,$2,w,(select max(arrival) from messages where conversation_id=$2),'Is it still of interest?',now()+interval '1 day',now()+interval '1 day',
@@ -350,7 +364,11 @@ async function waitingChat(name: string) {
       "select actor,detail from tenant_audit where action in ('conversation.taken','conversation.assigned') order by occurred_at",
     );
   const refusals = () => at.query("select subject from tenant_audit where action='access.denied'");
-  return { ...at, owner, manager, one, two, held, plans, moves, refusals };
+  const transfers = () =>
+    at.query<{ cause: string; from_user: string | null; to_user: string | null }>(
+      'select cause,from_user,to_user from conversation_transfers order by at',
+    );
+  return { ...at, owner, manager, one, two, held, plans, moves, refusals, transfers };
 }
 
 /** Lets both calls reach the locked row on connections of their own before either can go on, so neither waits politely. */
@@ -443,7 +461,57 @@ test('PH-C13 · two people take one chat at the same moment, one gets it and the
       detail: { before: { assignee: null }, after: { assignee: people[winner].id } },
     },
   ]);
+  expect((await at.transfers()).at(-1)).toEqual({
+    cause: 'taken',
+    from_user: null,
+    to_user: people[winner].id,
+  });
+  expect((await at.transfers()).filter(({ cause }) => cause === 'taken')).toHaveLength(1);
   expect(await at.refusals()).toEqual([]);
+});
+
+test('PH-S7 · the app adds to the log of transfers and can never change it, and the database wants the reason too', async () => {
+  const at = await waitingChat('Transfer log');
+  await act(at.one, at.id, { action: 'take', conversation: at.conversation });
+  const written = await at.transfers();
+  expect(written.map(({ cause }) => cause)).toEqual(['returned', 'taken']);
+  await expect(at.query("update conversation_transfers set cause='routed'")).rejects.toThrow(
+    /permission denied/,
+  );
+  await expect(at.query('delete from conversation_transfers')).rejects.toThrow(/permission denied/);
+  await expect(
+    at.query(
+      `insert into conversation_transfers (workspace_id,conversation_id,from_user,to_user,by_user,cause)
+       values ($1,$2,$3,$4,$3,'handed_over')`,
+      [at.id, at.conversation, at.one.id, at.two.id],
+    ),
+  ).rejects.toThrow(/check constraint/);
+  expect(await at.transfers()).toEqual(written);
+});
+
+test('PH-S7 · the waits of a whole business are split in seconds, whatever number of chats the planner expects', async () => {
+  test.setTimeout(120_000);
+  const owner = await person('Busy Owner');
+  const at = await shop(owner, 'Busy shop');
+  await asOwner(
+    `insert into conversations (workspace_id,id,contact_id,channel,created_at)
+     select $1,gen_random_uuid(),$2,'Inbox '||n,now()-interval '40 days' from generate_series(1,2000) n`,
+    [at.id, at.contact],
+  );
+  for (let day = 6; day > 0; day--)
+    await asOwner(
+      `insert into messages (workspace_id,id,conversation_id,direction,text,created_at)
+       select $1,gen_random_uuid(),id,$2,'Words',now()-make_interval(days=>$3::int)
+       from conversations where workspace_id=$1 and channel<>'Inbox' and channel like 'Inbox %'`,
+      [at.id, day % 2 ? 'outgoing' : 'incoming', day],
+    );
+  const found = await scoped(owner.id, at.id, async (tx) => {
+    await membership(tx, at.id, owner.id);
+    await tx.query("set local statement_timeout='4s'");
+    return stretchesOf(tx, at.id, { from: new Date(Date.now() - 30 * 86_400_000) });
+  });
+  const days = found.filter(({ open, elapsed }) => !open && Math.abs(elapsed - 86_400) < 60);
+  expect(days).toHaveLength(6000);
 });
 
 test('PH-C13 · two supervisors hand on one chat at the same moment, only the first choice stands', async () => {
@@ -457,6 +525,7 @@ test('PH-C13 · two supervisors hand on one chat at the same moment, only the fi
       conversation: at.conversation,
       member: member.id,
       owner: at.manager.id,
+      note: 'Better placed to help',
     }) as Promise<unknown>;
   const logged = (await at.moves()).length;
   const { winner, refused } = settled(
@@ -471,9 +540,22 @@ test('PH-C13 · two supervisors hand on one chat at the same moment, only the fi
   expect((await at.moves()).slice(logged)).toEqual([
     {
       actor: [at.owner, at.manager][winner].id,
-      detail: { before: { assignee: at.manager.id }, after: { assignee: people[winner].id } },
+      detail: {
+        before: { assignee: at.manager.id },
+        after: { assignee: people[winner].id },
+        note: expect.any(String),
+      },
     },
   ]);
+  // The one who came too late left no line, and their reason went with them.
+  expect((await at.transfers()).filter(({ cause }) => cause === 'handed_over')).toEqual([
+    { cause: 'handed_over', from_user: at.manager.id, to_user: people[winner].id },
+  ]);
+  expect(
+    await at.query("select 1 from messages where text='Better placed to help' and actor=$1", [
+      [at.owner, at.manager][1 - winner].id,
+    ]),
+  ).toHaveLength(winner === 0 ? 0 : 1);
   const { rows } = await asOwner(
     "select user_id from notifications where conversation_id=$1 and kind='assigned' and read_at is null",
     [at.conversation],

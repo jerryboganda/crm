@@ -19,7 +19,7 @@ async function twoSellers() {
   await asOwner('update workspaces set auto_assign=false where id=$1', [business.id]);
   const { id, conversation } = business;
   const give = (to: User | null, by = owner) =>
-    act(by, id, { action: 'assign', conversation, member: to?.id ?? null });
+    act(by, id, { action: 'assign', conversation, member: to?.id ?? null, note: 'Passing it on' });
   await give(one);
   return { ...business, one, two, give };
 }

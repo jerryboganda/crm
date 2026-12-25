@@ -99,8 +99,9 @@ for (const [locale, theme, t] of [
     await expect(list.getByText(parts, { exact: true })).toBeVisible();
     await add('Repiar', '#0b1a5e');
     await button(called(t.fieldEditNamed, 'Repiar')).click();
-    await box(t.name).fill(repair);
-    await box(t.labelColour).fill('#8b1e3f');
+    // The form that added it closes a moment after the list shows it.
+    await box(t.name, list).fill(repair);
+    await box(t.labelColour, list).fill('#8b1e3f');
     await button(t.labelSave).click();
     await expect(button(called(t.fieldEditNamed, repair))).toBeFocused();
     await button(called(t.fieldArchiveNamed, parts)).click();
@@ -266,7 +267,11 @@ for (const [locale, theme, t] of [
     );
     await call('/api/auth/sign-up/email', { email: hired, name: 'Shop Staff', password });
     await call('/api/workspace', { action: 'join', token: new URL(url).hash.split('.')[1] }, workspace);
-    await post('/api/workspace', { action: 'assign', conversation, member: null }, workspace);
+    await post(
+      '/api/workspace',
+      { action: 'assign', conversation, member: null, note: 'Passing it on' },
+      workspace,
+    );
     await desk.goto(`/inbox/${conversation}`);
     const theirs = desk.getByRole('region', { name: t.labels, exact: true });
     await on(wholesale, theirs);

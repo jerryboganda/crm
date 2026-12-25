@@ -45,7 +45,12 @@ async function colleague(page: Page, workspace: string, chat: string) {
   const { url } = await post(page, '/api/workspace', { action: 'invite', email, role: 'agent' }, workspace);
   await post(other, '/api/workspace', { action: 'join', token: new URL(url).hash.split('.')[1] }, workspace);
   const { viewer } = await whole(other.request, workspace);
-  await post(page, '/api/workspace', { action: 'assign', conversation: chat, member: viewer }, workspace);
+  await post(
+    page,
+    '/api/workspace',
+    { action: 'assign', conversation: chat, member: viewer, note: 'Passing it on' },
+    workspace,
+  );
   const mention = async (text: string) => {
     const { latest } = await (
       await page.request.get(`/api/conversations/${chat}`, { headers: { 'x-workspace': workspace } })

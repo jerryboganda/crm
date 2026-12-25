@@ -229,7 +229,7 @@ test('PH-C13 · an owner or a manager takes a chat over before writing to its cu
   await written(at, manager, conversation, 'Say we close at nine', { private: true });
   expect((await held(at, conversation)).assignee).toBe(seller.id);
 
-  await by(at, manager, { action: 'take', conversation, from: seller.id });
+  await by(at, manager, { action: 'take', conversation, from: seller.id, note: 'Better placed to help' });
   expect((await held(at, conversation)).assignee).toBe(manager.id);
   await written(at, manager, conversation, 'Yes, until nine.');
   await work();
@@ -237,7 +237,11 @@ test('PH-C13 · an owner or a manager takes a chat over before writing to its cu
   expect((await moves(at, conversation)).at(-1)).toEqual({
     actor: manager.id,
     action: 'conversation.taken',
-    detail: { before: { assignee: seller.id }, after: { assignee: manager.id } },
+    detail: {
+      before: { assignee: seller.id },
+      after: { assignee: manager.id },
+      note: expect.any(String),
+    },
   });
   // The one who had it finds out who has it now.
   await expect(written(at, seller, conversation, 'Until nine')).rejects.toMatchObject({
@@ -261,7 +265,7 @@ test('PH-C13 · sending a failed reply again in a colleague’s chat also needs 
     detail: { owner: 'Rana Seller' },
   });
   expect(await state(at, id)).toEqual({ state: 'failed', failure: 'refused' });
-  await by(at, at.owner, { action: 'take', conversation, from: seller.id });
+  await by(at, at.owner, { action: 'take', conversation, from: seller.id, note: 'Better placed to help' });
   await by(at, at.owner, again);
   expect((await state(at, id)).state).toBe('sending');
 });
@@ -279,7 +283,7 @@ test('PH-C13 · a reply that did go out is confirmed when it is repeated, whoeve
   const same = { action: 'reply', conversation, text: 'Yes, we are here until nine.', lastMessage, request };
   const [first, twin] = await Promise.all([by(at, seller, same), by(at, seller, same)]);
   expect(twin).toEqual(first);
-  await by(at, manager, { action: 'take', conversation, from: seller.id });
+  await by(at, manager, { action: 'take', conversation, from: seller.id, note: 'Better placed to help' });
   expect(await by(at, seller, same)).toEqual(first);
   await expect(by(at, seller, { ...same, text: 'Until ten.' })).rejects.toMatchObject({ code: 'changed' });
   await work();
@@ -290,7 +294,12 @@ test('PH-C13 · planning the same message twice makes one plan, also after the c
   const at = await followed('Repeated plan shop');
   const conversation = await chatOf(at);
   const [seller, other] = [await colleague(at, 'Rana Seller'), await colleague(at, 'Sami Two')];
-  await by(at, at.owner, { action: 'assign', conversation, member: seller.id });
+  await by(at, at.owner, {
+    action: 'assign',
+    conversation,
+    member: seller.id,
+    note: 'Better placed to help',
+  });
   const plan = {
     action: 'plan-message',
     conversation,
@@ -300,7 +309,7 @@ test('PH-C13 · planning the same message twice makes one plan, also after the c
   };
   const [first, twin] = await Promise.all([by(at, seller, plan), by(at, seller, plan)]);
   expect(twin).toEqual(first);
-  await by(at, seller, { action: 'assign', conversation, member: other.id });
+  await by(at, seller, { action: 'assign', conversation, member: other.id, note: 'Better placed to help' });
   expect(await by(at, seller, plan)).toEqual(first);
   await expect(by(at, other, plan)).rejects.toMatchObject({ status: 409, code: 'changed' });
   expect((await plans(at)).filter(({ workflow }) => workflow === 'manual')).toHaveLength(1);
@@ -314,7 +323,13 @@ test('PH-C13 · a decision made on an old screen is refused and names the person
   const conversation = await chatOf(at);
   await by(at, one, { action: 'take', conversation });
   // Both leads saw First Person. The first of them moves it on.
-  await by(at, at.owner, { action: 'assign', conversation, member: two.id, owner: one.id });
+  await by(at, at.owner, {
+    action: 'assign',
+    conversation,
+    member: two.id,
+    owner: one.id,
+    note: 'Better placed to help',
+  });
   const late = { status: 409, code: 'alreadyTaken', detail: { owner: 'Next Person' } };
   await expect(
     by(at, manager, { action: 'assign', conversation, member: manager.id, owner: one.id }),
@@ -324,7 +339,13 @@ test('PH-C13 · a decision made on an old screen is refused and names the person
     by(at, one, { action: 'assign', conversation, member: manager.id, owner: one.id }),
   ).rejects.toMatchObject(late);
   expect((await held(at, conversation)).assignee).toBe(two.id);
-  await by(at, at.owner, { action: 'assign', conversation, member: null, owner: two.id });
+  await by(at, at.owner, {
+    action: 'assign',
+    conversation,
+    member: null,
+    owner: two.id,
+    note: 'Better placed to help',
+  });
   await expect(
     by(at, manager, { action: 'assign', conversation, member: one.id, owner: two.id }),
   ).rejects.toMatchObject({ status: 409, code: 'changed' });
@@ -354,9 +375,9 @@ test('PH-H4 · the customer’s waiting time survives every change of owner', as
   const steps: [User, object][] = [
     [one, { action: 'take', conversation }],
     [one, { action: 'assign', conversation, member: two.id, note: 'He asked about sizes' }],
-    [manager, { action: 'take', conversation, from: two.id }],
-    [at.owner, { action: 'assign', conversation, member: one.id }],
-    [at.owner, { action: 'assign', conversation, member: null }],
+    [manager, { action: 'take', conversation, from: two.id, note: 'Better placed to help' }],
+    [at.owner, { action: 'assign', conversation, member: one.id, note: 'Better placed to help' }],
+    [at.owner, { action: 'assign', conversation, member: null, note: 'Better placed to help' }],
   ];
   for (const [who, step] of steps) {
     await by(at, who, step);
@@ -380,13 +401,23 @@ test('PH-H4 · taking or being given a chat stops its automatic follow-up and ke
     [
       'Given shop',
       (at, conversation, seller) =>
-        by(at, at.owner, { action: 'assign', conversation, member: seller.id }) as Promise<unknown>,
+        by(at, at.owner, {
+          action: 'assign',
+          conversation,
+          member: seller.id,
+          note: 'Better placed to help',
+        }) as Promise<unknown>,
     ],
     [
       'Taken over shop',
       async (at, conversation) => {
         const manager = await colleague(at, 'Omar Lead', 'manager');
-        await by(at, manager, { action: 'take', conversation, from: at.owner.id });
+        await by(at, manager, {
+          action: 'take',
+          conversation,
+          from: at.owner.id,
+          note: 'Better placed to help',
+        });
       },
     ],
   ] as [string, (at: LiveShop, conversation: string, seller: User) => Promise<unknown>][]) {
@@ -395,7 +426,7 @@ test('PH-H4 · taking or being given a chat stops its automatic follow-up and ke
     const seller = await colleague(at, 'Rana Seller');
     await byHand(at, at.owner, conversation, 'Shall I put one aside for you?');
     // Back in the shared queue, nobody has it yet, so both messages stay.
-    await by(at, at.owner, { action: 'assign', conversation, member: null });
+    await by(at, at.owner, { action: 'assign', conversation, member: null, note: 'Better placed to help' });
     expect((await plans(at)).map(({ state: kept }) => kept)).toEqual(['scheduled', 'scheduled']);
     await by(at, at.owner, { action: 'take', conversation });
     expect(await plans(at)).toMatchObject([
@@ -428,7 +459,12 @@ test('PH-H4 · an automatic follow-up that is already on its way out is held bac
   await sendOutreach({ workspace_id: at.workspace, subject: id } as never);
   expect(await plans(at)).toMatchObject([{ state: 'sent' }]);
   const outside = live.server.messages.length;
-  await by(at, at.owner, { action: 'assign', conversation, member: seller.id });
+  await by(at, at.owner, {
+    action: 'assign',
+    conversation,
+    member: seller.id,
+    note: 'Better placed to help',
+  });
   await now(at.workspace);
   await work();
   const [row] = await plans(at);
@@ -448,7 +484,7 @@ test('PH-C13 · a message planned by somebody who may no longer write to custome
     const conversation = await chatOf(at);
     await by(at, seller, { action: 'take', conversation });
     await byHand(at, seller, conversation, `My own offer from ${name}`);
-    await by(at, seller, { action: 'assign', conversation, member: other.id });
+    await by(at, seller, { action: 'assign', conversation, member: other.id, note: 'Off for the day' });
     await byHand(at, other, conversation, `Our offer from ${name}`);
     await by(at, at.owner, { ...change, member: seller.id });
     const reasons = (await plans(at)).map(({ state: now, reason }) => [now, reason]);
@@ -587,9 +623,9 @@ test('PH-C2 · a message planned by hand names its planner, stays out of the fig
     await colleague(at, 'Dana Planner', 'manager'),
     await colleague(at, 'Rana Seller'),
   ];
-  await by(at, planner, { action: 'take', conversation, from: at.owner.id });
+  await by(at, planner, { action: 'take', conversation, from: at.owner.id, note: 'Better placed to help' });
   await byHand(at, planner, conversation, 'Shall I put one aside for you?');
-  await by(at, planner, { action: 'assign', conversation, member: seller.id });
+  await by(at, planner, { action: 'assign', conversation, member: seller.id, note: 'Better placed to help' });
   await dueNow(at);
   await now(at.workspace);
   await work();
@@ -650,11 +686,11 @@ test('PH-C2 · the thread shows who took, gave, closed and reopened the chat, in
   await say(at, 'First question');
   const conversation = await chatOf(at);
   await written(at, one, conversation, 'First answer');
-  await by(at, one, { action: 'assign', conversation, member: two.id });
+  await by(at, one, { action: 'assign', conversation, member: two.id, note: 'He knows the frame' });
   const team = await by(at, at.owner, { action: 'team', name: 'Repairs', members: [two.id] });
   await by(at, at.owner, { action: 'assign', conversation, member: two.id, team: team.id });
-  await by(at, at.owner, { action: 'take', conversation, from: two.id });
-  await by(at, at.owner, { action: 'assign', conversation, member: null });
+  await by(at, at.owner, { action: 'take', conversation, from: two.id, note: 'He is at lunch' });
+  await by(at, at.owner, { action: 'assign', conversation, member: null, note: 'Whoever is free' });
   await written(at, two, conversation, 'Second answer');
   await by(at, two, { action: 'resolve', conversation });
   await by(at, two, { action: 'reopen', conversation });
@@ -682,9 +718,12 @@ test('PH-C2 · the thread shows who took, gave, closed and reopened the chat, in
     'taken Rana One - Rana One - -',
     '"First answer"',
     'given Rana One Rana One Sami Two - -',
+    '"He knows the frame"',
     `moved ${at.owner.name} Sami Two Sami Two null>Repairs -`,
     `takenOver ${at.owner.name} Sami Two ${at.owner.name} - -`,
+    '"He is at lunch"',
     `returned ${at.owner.name} ${at.owner.name} - - -`,
+    '"Whoever is free"',
     'taken Sami Two - Sami Two - -',
     '"Second answer"',
     'closed Sami Two - - - -',
@@ -755,7 +794,7 @@ test('PH-C2 · the activity log says who had a chat and who has it now', async (
   const conversation = await chatOf(at);
   await by(at, one, { action: 'take', conversation });
   await by(at, one, { action: 'assign', conversation, member: two.id, note: 'Speaks French' });
-  await by(at, at.owner, { action: 'assign', conversation, member: null });
+  await by(at, at.owner, { action: 'assign', conversation, member: null, note: 'Better placed to help' });
   // Written before changes were kept.
   await query(
     at.workspace,

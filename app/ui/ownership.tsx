@@ -1,7 +1,9 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { useRef, useState } from 'react';
 import type { ConversationRecord } from '../../src/records';
+import type { Draft } from './composer';
 import { fill, useText } from './preferences';
 import { useWorkspace } from './session';
 
@@ -47,34 +49,71 @@ export function useHolder({ conversation: { assignee, assignee_name } }: Convers
 export function TakeOver({
   record: { conversation },
   holder,
+  onNoted,
 }: {
   record: ConversationRecord;
   holder: string;
+  /** The reason became a private note, right after the message `before`. */
+  onNoted: Draft['passNote'];
 }) {
   const t = useText();
   const { busy, run, write } = useWorkspace();
+  const why = useRef<HTMLInputElement>(null);
+  const take = () => {
+    if (!busy && why.current?.reportValidity())
+      void run(async () => {
+        const { note, after } = await write({
+          action: 'take',
+          conversation: conversation.id,
+          from: conversation.assignee,
+          note: why.current?.value,
+        });
+        if (note) onNoted(note, after);
+      });
+  };
   return (
-    <div className="row">
+    <div className="stack tight">
       <p className="notice" role="status">
         {fill(t.ownedByOther, { name: holder })}
       </p>
-      <button
-        className="quiet"
-        type="button"
-        disabled={busy}
-        onClick={() =>
-          void run(() =>
-            write({ action: 'take', conversation: conversation.id, from: conversation.assignee }),
-          )
-        }
-      >
-        {t.takeOver}
-      </button>
+      <label>
+        {t.takeOverReason}
+        {/* This stands inside the form of the reply. Without a form of its own, Enter would send that one. */}
+        <input
+          form=""
+          ref={why}
+          dir="auto"
+          required
+          pattern=".*\S.*"
+          title={t.reasonNeeded}
+          maxLength={4000}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) take();
+          }}
+        />
+        <span className="hint">{t.teamOnlyNote}</span>
+      </label>
+      <div>
+        <button className="quiet" type="button" disabled={busy} onClick={take}>
+          {t.takeOver}
+        </button>
+      </div>
     </div>
   );
 }
 
-export function HandOver({ record: { conversation }, back }: { record: ConversationRecord; back: string }) {
+type HandOverPart = {
+  record: ConversationRecord;
+  back: string;
+  /** The words became a private note, right after the message `before`. */
+  onNoted: Draft['passNote'];
+};
+export function HandOver(part: HandOverPart) {
+  const { assignee, team_id } = part.record.conversation;
+  return <HandOverForm key={`${assignee}:${team_id}`} {...part} />;
+}
+
+function HandOverForm({ record: { conversation }, back, onNoted }: HandOverPart) {
   const t = useText();
   const router = useRouter();
   const { snapshot, active, busy, submit, post, refresh, notify } = useWorkspace();
@@ -83,6 +122,9 @@ export function HandOver({ record: { conversation }, back }: { record: Conversat
   // A team's supervisor may move a chat inside their teams, and not out of them.
   const staysInTeam = active.scope === 'teams' && !!conversation.team_id;
   const mine = conversation.assignee === viewer;
+  const [member, setMember] = useState(supervises ? (conversation.assignee ?? '') : '');
+  // Somebody who gives it away or takes it from a colleague says why. A change of team alone needs no reason.
+  const needsReason = !!conversation.assignee && member !== conversation.assignee;
   if (colleagues.length < 2 || (!supervises && !mine)) return null;
   const others = colleagues.filter(({ user_id }) => supervises || user_id !== viewer);
   const elsewhere =
@@ -92,19 +134,18 @@ export function HandOver({ record: { conversation }, back }: { record: Conversat
       <h3>{t.assignment}</h3>
       <form
         className="stack"
-        key={`${conversation.assignee}:${conversation.team_id}`}
         onSubmit={(event) =>
           submit(event, async (fields) => {
-            const member = String(fields.get('member')) || null;
             const note = String(fields.get('note')).trim();
-            await post('/api/workspace', {
+            const left = await post('/api/workspace', {
               action: 'assign',
               conversation: conversation.id,
               owner: conversation.assignee,
-              member,
+              member: member || null,
               ...(supervises && teams.length > 0 && { team: fields.get('team') || null }),
               ...(note && { note }),
             });
+            if (left.note) onNoted(left.note, left.after);
             // Staff cannot open it once it belongs to a colleague, so the screen moves on before it reloads.
             if (!supervises && member !== viewer) router.push(back);
             await refresh();
@@ -117,7 +158,8 @@ export function HandOver({ record: { conversation }, back }: { record: Conversat
           <select
             name="member"
             required={!supervises}
-            defaultValue={supervises ? (conversation.assignee ?? '') : ''}
+            value={member}
+            onChange={(event) => setMember(event.target.value)}
           >
             <option value="">{supervises ? t.sharedQueue : t.chooseColleague}</option>
             {elsewhere && <option value={conversation.assignee!}>{conversation.assignee_name}</option>}
@@ -154,8 +196,8 @@ export function HandOver({ record: { conversation }, back }: { record: Conversat
         )}
         <label>
           {t.handOverNote}
-          <textarea name="note" dir="auto" rows={2} maxLength={4000} />
-          <span className="hint">{t.handOverHint}</span>
+          <textarea name="note" dir="auto" rows={2} maxLength={4000} required={needsReason} />
+          <span className="hint">{needsReason ? t.handOverHint : t.handOverOptional}</span>
         </label>
         <button className="quiet" disabled={busy}>
           {t.handOver}

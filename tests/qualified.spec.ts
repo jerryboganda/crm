@@ -77,7 +77,12 @@ test('PH-R7 · a deal is marked as a duplicate or a support matter with a reason
   await business.join(agent, 'agent');
   await business.join(colleague, 'agent');
   const deal = await business.deal('Broken chain');
-  await act(owner, business.id, { action: 'assign', conversation: business.conversation, member: agent.id });
+  await act(owner, business.id, {
+    action: 'assign',
+    conversation: business.conversation,
+    member: agent.id,
+    note: 'Better placed to help',
+  });
   const mark = async (user: User, as: string, reason?: string) =>
     act(user, business.id, { action: 'exclude', opportunity: deal, as, reason });
   await expect(mark(agent, 'support')).rejects.toThrow();
@@ -165,6 +170,7 @@ test('PH-R7 · a second open deal of one customer for the same item is suggested
     action: 'assign',
     conversation: business.conversation,
     member: agent.id,
+    note: 'Better placed to help',
   });
   expect((await twins(agent))[bell]).toBeNull();
 
@@ -182,7 +188,12 @@ test('PH-R7 · conversion divides paid by qualified deals of one group, leaves e
   const [owner, seller] = await Promise.all(['Counting owner', 'Counting seller'].map(person));
   const business = await shop(owner, 'Counting bicycles');
   await business.join(seller, 'agent');
-  await act(owner, business.id, { action: 'assign', conversation: business.conversation, member: seller.id });
+  await act(owner, business.id, {
+    action: 'assign',
+    conversation: business.conversation,
+    member: seller.id,
+    note: 'Better placed to help',
+  });
   const deal = async (name: string, stage?: string) => {
     const id = await business.deal(name, seller);
     if (stage)

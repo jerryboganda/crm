@@ -258,7 +258,7 @@ test('PH-M6 · what changed since is checked again before a phone rings', async 
   await act(agent, at.workspace, { action: 'read-notices', conversation });
   await send(at);
   await say(at, 'Second');
-  await act(at.owner, at.workspace, { action: 'take', conversation, from: agent.id });
+  await act(at.owner, at.workspace, { action: 'take', conversation, from: agent.id, note: 'I know them' });
   await send(at);
   expect(push.on('Checking shop')).toEqual([]);
 
@@ -266,7 +266,7 @@ test('PH-M6 · what changed since is checked again before a phone rings', async 
     action: 'assign',
     conversation,
     member: agent.id,
-    from: at.owner.id,
+    note: 'Yours again',
   });
   await act(agent, at.workspace, { action: 'read-notices' });
   await query(at.workspace, "delete from jobs where kind='push.send'");
@@ -369,12 +369,12 @@ test('PH-M7 · a chat that comes back says it was handed over, and not that an o
   const { at, agent, conversation } = await held('Returning shop');
   await say(at, 'One');
   expect(await noticed(at, agent)).toMatchObject([{ kind: 'message' }]);
-  await act(at.owner, at.workspace, { action: 'take', conversation, from: agent.id });
+  await act(at.owner, at.workspace, { action: 'take', conversation, from: agent.id, note: 'I know them' });
   await act(at.owner, at.workspace, {
     action: 'assign',
     conversation,
     member: agent.id,
-    from: at.owner.id,
+    note: 'Yours again',
   });
   expect(await noticed(at, agent)).toMatchObject([{ kind: 'assigned' }]);
   await send(at);
@@ -406,7 +406,7 @@ test('PH-M7 · a page behind another tab hears when less waits too, and not only
     await expect.poll(() => counts.at(-1)).toBe(0);
     await say(at, 'Two');
     await expect.poll(() => counts.at(-1)).toBe(1);
-    await act(at.owner, at.workspace, { action: 'take', conversation, from: agent.id });
+    await act(at.owner, at.workspace, { action: 'take', conversation, from: agent.id, note: 'I know them' });
     await expect.poll(() => counts.at(-1)).toBe(0);
   } finally {
     stop();

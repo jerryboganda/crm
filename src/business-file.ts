@@ -19,6 +19,7 @@ export const exported = [
   'conversations',
   'messages',
   'message_mentions',
+  'conversation_transfers',
   'attachments',
   'transcripts',
   'conversation_consent_events',

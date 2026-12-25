@@ -70,6 +70,34 @@ export function closedSince(reference, timeZone, hours, holidays) {
 }
 
 /**
+ * When the opening time that is running now ends, or null while the business is closed. Days that join at midnight
+ * count as one, up to a week ahead.
+ * @param {string} reference
+ * @param {string} timeZone
+ * @param {{day: number, opens: string, closes: string}[]} hours
+ * @param {string[]} holidays
+ * @returns {string | null}
+ */
+export function openUntil(reference, timeZone, hours, holidays) {
+  const now = Temporal.Instant.from(reference);
+  const today = now.toZonedDateTimeISO(timeZone).toPlainDate();
+  /** @type {Temporal.Instant | null} */
+  let until = null;
+  for (let ahead = 0; ahead < 7; ahead++) {
+    const date = today.add({ days: ahead });
+    const shift = hours.find(({ day }) => day === date.dayOfWeek);
+    if (!shift || holidays.includes(date.toString())) break;
+    const endDate = shift.closes === '00:00' ? date.add({ days: 1 }) : date;
+    const opens = date.toPlainDateTime(shift.opens).toZonedDateTime(timeZone).toInstant();
+    const closes = endDate.toPlainDateTime(shift.closes).toZonedDateTime(timeZone).toInstant();
+    if (Temporal.Instant.compare(opens, until ?? now) > 0 || Temporal.Instant.compare(closes, now) <= 0)
+      break;
+    until = closes;
+  }
+  return until && until.toString();
+}
+
+/**
  * When quiet hours end, or null outside them. Equal times mean there are none.
  * @param {string} reference
  * @param {string} timeZone

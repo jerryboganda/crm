@@ -17,6 +17,7 @@ import { Person } from './frame';
 import { ContactLabels } from './labels';
 import { LeadPriority } from './lead';
 import { type Message, MessageContent } from './message';
+import { TimeWithEach } from './handling';
 import { HandOver, Handler } from './ownership';
 import { CloseConversation, ClosedNote, Planned } from './planned';
 import { fill, useChannelName, usePreferences, useText } from './preferences';
@@ -354,7 +355,7 @@ function Context({
         }}
       />
       <LeadPriority record={record} />
-      <Planned record={record} />
+      <Planned record={record} onNoted={draft.passNote} />
       <ContactCard contact={record.contact} />
       {record.site && <LinkedAccounts contact={record.contact} accounts={record.accounts} />}
       <HowTheyFoundUs heard={record.heard} conversation={record.conversation.id} />
@@ -381,9 +382,10 @@ function Context({
       <p>
         <Link href={`/customers/${record.contact.id}`}>{t.openCustomer}</Link>
       </p>
+      <TimeWithEach handling={record.handling} />
       {!readOnly && (
         <>
-          <HandOver record={record} back={back} />
+          <HandOver record={record} back={back} onNoted={draft.passNote} />
           <Consent
             workspace={active.id}
             conversation={record.conversation.id}

@@ -415,7 +415,12 @@ test('PH-D3 · what the customer wants is asked on a new deal and kept with it',
   await say(owner, null);
   expect((await dealOf(business, deal)).intent).toBeNull();
   await expect(say(owner, 'refund')).rejects.toThrow();
-  await act(owner, business.id, { action: 'assign', conversation: business.conversation, member: agent.id });
+  await act(owner, business.id, {
+    action: 'assign',
+    conversation: business.conversation,
+    member: agent.id,
+    note: 'Better placed to help',
+  });
   await say(agent, 'buy');
   await expect(say(colleague, 'other')).rejects.toMatchObject({ status: 404 });
   const { id } = await act(owner, business.id, {
