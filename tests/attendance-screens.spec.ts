@@ -341,6 +341,61 @@ for (const [locale, theme, t] of looks)
     expect(faults).toEqual([]);
   });
 
+test('PH-S1 PH-S3 PH-S8 · signing out is logged and ends no shift, busy shows to the team, and a refusal says why', async ({
+  browser,
+}, info) => {
+  test.setTimeout(120_000);
+  const { owner, rep, act, faults } = await business(browser, info);
+  await act({ action: 'attendance-policy', policy });
+  const { page } = rep;
+  await page.setViewportSize(phone);
+  await page.goto('/shift');
+  await button(page, en.shiftStart).click();
+  await button(page, en.goAway).click();
+  await expect(page.getByText(en.awayNow)).toBeVisible();
+  const lead = owner.page;
+  await lead.goto('/shift/team');
+  const row = lead.locator('tbody tr').filter({ hasText: 'Rana Rep' });
+  await expect(row).toContainText(en.shiftIs_busy);
+
+  await button(page, en.more).click();
+  await expect(page.locator('#account').getByText(en.shiftKeepsRunning)).toBeVisible();
+  await page.locator('#account').getByRole('button', { name: en.signOut, exact: true }).click();
+  await expect(page.getByLabel(en.password, { exact: true })).toBeVisible();
+  await rep.post('/api/auth/sign-in/email', { email: rep.email, password: 'shift-screen-password' });
+  await page.goto('/shift');
+  await expect(page.locator('.shift-now h2')).toContainText(start(en.shiftOn));
+  await button(page, en.comeBack).click();
+  await expect(page.getByText(en.availableNow)).toBeVisible();
+  await button(page, en.shiftEnd).click();
+  await page.getByText(en.shiftKept).click();
+  await expect(page.locator('ol.lines li > span:first-child')).toHaveText([
+    en.shiftDid_signed_in,
+    en.shiftDid_shift_started,
+    en.shiftDid_busy,
+    en.shiftDid_signed_out,
+    en.shiftDid_signed_in,
+    en.shiftDid_available,
+    en.shiftDid_shift_ended,
+    ...[/^App in use/, /^Saved when the shift ended/],
+  ]);
+
+  await button(page, en.shiftAsk).click();
+  const day = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  await page.getByLabel(en.shiftAskStart).fill(`${day}T09:00`);
+  await page.getByLabel(en.shiftAskEnd).fill(`${day}T12:00`);
+  await page.getByLabel(en.shiftAskReason).fill('I was at the fair');
+  await button(page, en.shiftAskSend).click();
+  const ask = lead.getByRole('form', { name: 'Rana Rep' });
+  await ask.getByLabel(en.shiftDecision).fill('The fair was last week');
+  await button(ask, en.shiftRefuse).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByText(start(en.shiftRefusedBy))).toBeVisible();
+  await expect(page.getByText('The fair was last week')).toBeVisible();
+  await expect(figure(page.locator('section.section').first(), en.shiftNet)).toHaveText('0 min');
+  expect(faults).toEqual([]);
+});
+
 test('PH-S1 · a business without shifts sees none of it, and switching off asks first', async ({
   browser,
 }, info) => {
