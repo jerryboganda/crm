@@ -24,6 +24,7 @@ export const deliberate = [
   'outreach_pauses',
   'saved_views',
   'saved_replies',
+  'agent_profiles',
   'message_prices',
   'message_allowances',
   'message_invoices',

@@ -50,6 +50,7 @@ const good: Notice[] = [
   'passwordUpdated',
   'otherSessionsRevoked',
   'handedOver',
+  'agentPublished',
   'moved',
   'undone',
   'comparing',

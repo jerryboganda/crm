@@ -166,6 +166,7 @@ for (const [locale, theme] of languages) {
     await field(t.agentDialect).selectOption('gulf');
     await field(t.agentTone).fill(words.tone);
     await press(button(t.agentPublish), () => sees(t.agentPublished));
+    await expect(page.locator('.toast.is-bad')).toHaveCount(0);
     const inUse = (version: number) =>
       expect(page.getByText(t.agentInUse.split('{version}')[0], { exact: false }).first()).toContainText(
         new Intl.NumberFormat(locale).format(version),
@@ -179,6 +180,14 @@ for (const [locale, theme] of languages) {
     await press(button(t.modeToDrafts), () => sees(t.modeDrafts));
     await press(button(t.modeToOff), () => sees(t.modeOff));
     await press(button(t.modeToDrafts), () => sees(t.modeDrafts));
+    // Everything paused under AI help means that nothing is suggested, and the panel says so.
+    await crm.post('/api/ai', { action: 'pause', paused: true });
+    await page.reload();
+    await sees(t.modeOff);
+    await sees(t.modePausedHelp);
+    await crm.post('/api/ai', { action: 'pause', paused: false });
+    await page.reload();
+    await sees(t.modeDrafts);
 
     service.reply = () => draftOf('We open at nine.');
     const tried = page.getByRole('region', { name: t.agentTry });
@@ -207,7 +216,7 @@ for (const [locale, theme] of languages) {
     await crm.post('/api/ai/profile', {
       action: 'save',
       channel: null,
-      seen: null,
+      seen: (await crm.read('/api/ai/profile')).scopes[0].changedAt,
       words: { ...words, tone: 'Their words' },
     });
     await press(button(t.agentSaveDraft), () => sees(t.agentElsewhere));
@@ -379,6 +388,9 @@ for (const [locale, theme] of languages) {
     await expect(dialog.getByText(t.judgedRight)).toHaveCount(5);
     await press(button(t.topicApprove, dialog), () => expect(button(t.topicApprove, dialog)).toHaveCount(0));
     await button(t.close, dialog).click();
+    // Whoever changes a tested topic reads first what that costs.
+    const line = section.locator('.lines > li').filter({ hasText: repairs });
+    await press(line.locator('summary'), () => sees(t.topicChangeTested, line));
     await press(button(t.modeToAutomatic), () => sees(t.modeToAutomaticHelp));
     await crm.agree(t.modeToAutomatic, () => sees(t.modeAutomatic));
     await crm.screen('agent-automatic');

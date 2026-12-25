@@ -36,7 +36,7 @@ const words = z
   .strict() satisfies z.ZodType<AgentWords>;
 /** Null speaks for the whole business, and a number can speak for itself. */
 const channel = uuid.nullable();
-/** When the draft on the screen was saved, so nobody overwrites the words of a colleague unseen. */
+/** The last change that the screen showed, so nobody overwrites the words of a colleague unseen. */
 const seen = z.iso.datetime().nullable();
 export const profileAction = z.discriminatedUnion('action', [
   z.object({ action: z.literal('save'), channel, seen, words }).strict(),
@@ -65,6 +65,8 @@ export type ProfileVersion = AgentWords & {
 };
 export type ProfileScope = {
   channel: string | null;
+  /** When anything about it last changed. */
+  changedAt: string | null;
   draft: (AgentWords & { savedAt: string; savedBy: string }) | null;
   /** Newest first. A number that went back to the profile of the business has none that is current. */
   versions: ProfileVersion[];
@@ -95,13 +97,13 @@ type Row = AgentWords & {
   published_at: Date | null;
   published_by: string | null;
   restored_from: number | null;
-  retired: boolean;
+  retired_at: Date | null;
 };
 const rowsOf = async (tx: Transaction) =>
   (
     await tx.query<Row>(
       `select ${wordColumns},p.channel_id channel,p.version,p.saved_at,s.name saved_by,p.published_at,b.name published_by,
-         p.restored_from,p.retired_at is not null retired
+         p.restored_from,p.retired_at
        from agent_profiles p join memberships s on (s.workspace_id,s.user_id)=(p.workspace_id,p.saved_by)
          left join memberships b on (b.workspace_id,b.user_id)=(p.workspace_id,p.published_by)
        order by p.version desc nulls first`,
@@ -110,12 +112,15 @@ const rowsOf = async (tx: Transaction) =>
 
 const wordsOf = (row: AgentWords) =>
   Object.fromEntries(Object.keys(wordFields).map((key) => [key, row[key as keyof AgentWords]])) as AgentWords;
+const sameWords = (one: AgentWords | null | undefined, other: AgentWords) =>
+  !!one && JSON.stringify(wordsOf(one)) === JSON.stringify(wordsOf(other));
 
 function scopeOf(rows: Row[], id: string | null): ProfileScope {
   const own = rows.filter((row) => row.channel === id);
   const draft = own.find(({ version }) => version === null);
   return {
     channel: id,
+    changedAt: own.length ? (own[0].retired_at ?? own[0].saved_at).toISOString() : null,
     draft: draft
       ? { ...wordsOf(draft), savedAt: draft.saved_at.toISOString(), savedBy: draft.saved_by }
       : null,
@@ -124,7 +129,7 @@ function scopeOf(rows: Row[], id: string | null): ProfileScope {
       .map((row) => ({
         ...wordsOf(row),
         version: row.version!,
-        current: !row.retired,
+        current: !row.retired_at,
         publishedAt: row.published_at!.toISOString(),
         publishedBy: row.published_by!,
         restoredFrom: row.restored_from,
@@ -209,8 +214,13 @@ async function change(tx: Transaction, workspace: string, actor: string, action:
     if (!rows.length) throw new ClientError(404, 'missing', { subject: channel });
   }
   const subject = channel ?? workspace;
-  const { draft, versions } = scopeOf(await rowsOf(tx), channel);
-  if ('seen' in action && (draft?.savedAt ?? null) !== action.seen) throw new ClientError(409, 'agentMoved');
+  const { draft, versions, changedAt } = scopeOf(await rowsOf(tx), channel);
+  const current = versions.find((one) => one.current);
+  // The same press can arrive twice, and then what it asked for is already there.
+  if (action.action === 'save' && sameWords(draft, action.words)) return;
+  if (action.action === 'publish' && !draft && sameWords(current, action.words)) return;
+  if (action.action === 'restore' && current?.version === action.version) return;
+  if ('seen' in action && changedAt !== action.seen) throw new ClientError(409, 'agentMoved');
   if (action.action === 'discard') {
     if (!draft) return;
     await dropDraft(tx, channel);
@@ -236,7 +246,7 @@ async function change(tx: Transaction, workspace: string, actor: string, action:
   await retire(tx, channel);
   await insert(tx, workspace, actor, channel, values, { version, restored: old?.version });
   await audit(tx, workspace, actor, old ? 'agent.restored' : 'agent.published', subject, {
-    before: { version: versions.find(({ current }) => current)?.version ?? null },
+    before: { version: current?.version ?? null },
     after: { version, ...(old && { restored: old.version }) },
   });
 }

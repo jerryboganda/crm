@@ -142,15 +142,15 @@ Files from customers are copied into private storage by the worker, by type and 
 
 ### The agent's profile, topics and modes
 
-`agent_profiles` holds one draft and every published version for the business, and for each WhatsApp number that has its own. A number without one uses the profile of the business. A version is never changed: bringing an old one back publishes a copy. Owners write it, and managers read it. The draft carries the mark the screen saw, so an old screen gets 409 `agentMoved` and overwrites nothing.
+`agent_profiles` holds one draft and every published version for the business, and for each WhatsApp number that has its own. A number without one uses the profile of the business. A version is never changed: bringing an old one back publishes a copy. Owners write it, and managers read it. Saving and publishing carry the time of the last change that the screen showed, so an old screen gets 409 `agentMoved` and overwrites nothing. The same words sent twice are saved once. A restored backup leaves drafts and versions alone, because a draft that was thrown away would come back.
 
-The model never writes the introduction. `compose` in `src/ai/drafts.ts` puts the greeting in front, and `metIn` in `src/ai/agent.ts` decides whether the customer has met the agent, from `messages.introduces` and from the staff replies in that conversation. A takeover or a restart changes neither. A reply in which the model introduces itself is asked for again. `src/ai/greeting.ts` refuses technical labels and words that deny being automated.
+The model never writes the introduction. `compose` in `src/ai/drafts.ts` puts the greeting in front, and `metIn` in `src/ai/agent.ts` decides whether the customer has met the agent, from `messages.introduces` and from the staff replies in that conversation. A takeover or a restart changes neither. `useDraft` refuses a second suggestion that still carries the greeting. A reply in which the model introduces itself is asked for again. `src/ai/greeting.ts` refuses technical labels and words that deny being automated.
 
 `agent_topics` says what customers ask about and who answers: the agent, a team or a link. The business names them, and none exist at the start. The mode is off, drafts or automatic (`ai_settings.drafts` and `ai_settings.automatic`). Owners and managers of the whole business change it.
 
-Automatic needs a topic that passed its test and that a manager approved after marking five examples as right. The screen offers approval and automatic mode only once `agent_topics.passed_at` is set, and the server checks the same. Nothing sets it yet. Changing what a topic means clears the test and the approval.
+Automatic needs a topic that passed its test and that a manager approved after marking five examples as right. The screen offers approval and automatic mode only once `agent_topics.passed_at` is set, and the server checks the same. Nothing sets it yet. Changing a topic in any way, its name included, clears the test and the approval.
 
-`answersByItself` is asked again when a queued reply is about to leave. `holdBack` runs in the transaction that changes the mode or a topic, and it fails what is queued with `agentOff`. Messages from people are not touched.
+`answersByItself` is asked again when a queued reply is about to leave, also after an attempt that the line refused, and when somebody presses send again. `holdBack` runs in the transaction that changes the mode or a topic, and it fails what is queued with `agentOff`. Messages from people are not touched.
 
 ### Broadcasts
 

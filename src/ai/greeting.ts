@@ -85,9 +85,9 @@ const machine = '(?:robot|bot|chat ?bot|ai|machine|computer|automated)';
 const human = '(?:human|person|human being)';
 const denial = either(
   `not (?:an? )?(?:real )?${machine}`,
-  `(?:i am|i'm|i’m|this is|you are (?:talking|speaking) (?:to|with)) (?:an? )?(?:real |actual |live )*${human}`,
+  `(?:i am|i'm|i’m|this is|you are (?:talking|speaking|chatting|writing) (?:to|with)) (?:(?!not )\\S+, )?(?:an? )?(?:real |actual |live )*${human}`,
   '(?:لست|لسنا|ليس|مش|مو|ماني) (?:\\S+ )?(?:روبوت|بوت|اله|الي|ذكاء|برنامج)',
-  'انا (?:انسان|شخص|بني ادم|بشر)',
+  'انا (?:(?!لست|ليس|مش|مو)\\S+، )?(?:انسان|شخص|بني ادم|بشر)',
 );
 
 type Fault = { field: keyof AgentWords; code: 'agentLabels' | 'agentNameless' | 'agentDenies' };
@@ -123,18 +123,24 @@ const question = either(
   `(?:are|r) (?:you|u) (?:really |actually )?(?:an? )?(?:real )?(?:${machine}|${human}|real)`,
   `(?:talking|speaking|chatting|writing) (?:to|with) (?:an? )?(?:real )?(?:${machine}|${human})`,
   'is (?:this|it) (?:an? )?(?:robot|bot|chat ?bot|ai|automated|real person|human)',
-  "who (?:am i (?:talking|speaking|chatting|writing)|are you|is this|r u)|who's this",
+  'who am i (?:talking|speaking|chatting|writing)',
+  // "Who is this bike for?" asks about something else.
+  "(?:who (?:are you|is this|r u)|who's this)(?=\\s*(?:[?؟.!,]|$))",
   '(?:انت|انتي|انتم|حضرتك) (?:\\S+ )?(?:روبوت|بوت|انسان|بني ادم|شخص|ذكاء|اله|كمبيوتر|حقيقي)',
   '(?:بكلم|اكلم|اتكلم مع|بتكلم مع|اتحدث مع|اتحدث الي) (?:مين|من|روبوت|بوت|انسان|شخص|بني ادم)',
-  '(?:مين|من) (?:معايا|معاي|معي|حضرتك|انت|انتي|بيكلمني|يكلمني|يتحدث)',
+  '(?:مين|من) (?:معايا|معاي|معي|بيكلمني|يكلمني)',
+  'مين (?:حضرتك|انت|انتي)',
+  // In the middle of a sentence the same letters mean "from you".
+  '(?<=(?:^|[.!?؟،,]) ?)من (?:حضرتك|انت|انتي)(?=\\s*(?:[?؟.!،,]|$))',
 );
 /** Whether a customer wants to know who is writing, or whether a person is. */
 export const asksWho = (text: string) => question.test(plainWords(text));
 
+const oneOf = (names: string[]) =>
+  `(?:${names.map((name) => plainWords(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`;
+export const mentions = (text: string, name: string) => either(oneOf([name])).test(plainWords(text));
 /** Whether a reply says who it is again, after the greeting already did. */
-export const introducesItself = (text: string, names: string[]) => {
-  const said = names.map((name) => plainWords(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-  return either(
-    `(?:i am|i'm|i’m|this is|my name is|it's|it’s|it is|انا|اسمي|معك|معاك|معاكي|معكم|معاكم) (?:${said})`,
+export const introducesItself = (text: string, names: string[]) =>
+  either(
+    `(?:i am|i'm|i’m|this is|my name is|it's|it’s|it is|انا|اسمي|معك|معاك|معاكي|معكم|معاكم) ${oneOf(names)}`,
   ).test(plainWords(text));
-};

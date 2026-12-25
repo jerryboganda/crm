@@ -25,3 +25,7 @@ Found by this gate and fixed:
 - The name of a topic and of whoever answers it came in the customer's language, so staff working in Arabic read English names under an English reply. They now read their own language.
 - The buttons of the mode panel stretched across half of the panel. They now keep their own width.
 - A topic described in English stood at the far side of its line on the Arabic screen, next to the buttons. It now starts under the name of the topic.
+- The panel said that the agent suggests replies while everything was paused under **AI help**. It now says that the agent is off, with the reason.
+- The language setting was named after a customer who has not written yet, and it never applied to one. It now says when it counts: when the customer's own language is not clear.
+- Nothing said that a change to a tested topic costs its test and its approval. The form now says so before the change.
+- The message after publishing carried the red edge of a refusal. It now looks like every other message that something went well.

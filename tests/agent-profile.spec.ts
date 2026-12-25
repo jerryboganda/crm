@@ -43,7 +43,7 @@ const profile = async (at: Place, fields?: object, user = at.owner) =>
 const topics = async (at: Place, fields?: object, user = at.owner) =>
   agentTopics(user.id, at.id, fields && topicAction.parse(fields));
 const seenIn = (overview: AgentProfile, channel: string | null = null) =>
-  overview.scopes.find((scope) => scope.channel === channel)?.draft?.savedAt ?? null;
+  overview.scopes.find((scope) => scope.channel === channel)?.changedAt ?? null;
 const publish = async (at: Place, extra: object = {}, channel: string | null = null) =>
   profile(at, {
     action: 'publish',
@@ -111,7 +111,7 @@ test('PH-W6 · a profile starts empty, is tried and published, and an earlier ve
   const business = await opened('Corner Bikes');
   const empty = await profile(business);
   expect(empty).toMatchObject({ mayEdit: true, connected: false, numbers: [] });
-  expect(empty.scopes).toEqual([{ channel: null, draft: null, versions: [] }]);
+  expect(empty.scopes).toEqual([{ channel: null, changedAt: null, draft: null, versions: [] }]);
   // Nobody gets a name they did not choose.
   await expect(publish(business, { nameEn: '' })).rejects.toMatchObject({ code: 'agentUnfinished' });
 
@@ -136,7 +136,12 @@ test('PH-W6 · a profile starts empty, is tried and published, and an earlier ve
     [1, false],
   ]);
   // A draft that nobody published is not in force.
-  await profile(business, { action: 'save', channel: null, seen: null, words: { ...words, nameEn: 'Sky' } });
+  await profile(business, {
+    action: 'save',
+    channel: null,
+    seen: both.changedAt,
+    words: { ...words, nameEn: 'Sky' },
+  });
   expect((await profile(business)).scopes[0].versions[0].nameEn).toBe('Robin');
 
   const back = (await profile(business, { action: 'restore', channel: null, version: 1 })).scopes[0];
@@ -566,7 +571,7 @@ test('PH-Q1 · managers move between off and suggestions, and automatic is refus
   const business = await opened('Mode Bikes');
   const manager = await colleague(business, 'Mode manager', 'manager');
   const teamLead = await colleague(business, 'Team manager', 'manager', 'teams');
-  expect(await topics(business)).toMatchObject({ mode: 'off', modes: ['off', 'drafts'], ready: false });
+  expect(await topics(business)).toMatchObject({ mode: 'off', modes: ['off', 'drafts'] });
   await expect(topics(business, { action: 'mode', mode: 'drafts' })).rejects.toMatchObject({
     code: 'aiNotConnected',
   });
@@ -625,7 +630,7 @@ test('PH-Q1 · managers move between off and suggestions, and automatic is refus
   });
   for (const id of ids) await topics(business, { action: 'judge', draft: id, right: true }, manager);
   const approved = await topics(business, { action: 'approve', id: topic }, manager);
-  expect(approved).toMatchObject({ ready: true, modes: ['off', 'drafts', 'automatic'] });
+  expect(approved).toMatchObject({ modes: ['off', 'drafts', 'automatic'] });
   expect(approved.topics[0]).toMatchObject({ right: 5, wrong: 0, approvedBy: 'Mode manager' });
   expect(await topics(business, { action: 'mode', mode: 'automatic' }, manager)).toMatchObject({
     mode: 'automatic',
@@ -717,4 +722,149 @@ test('PH-Q1 · going back takes effect for what is queued, and the inbox carries
   await leaves();
   expect(await live.state(at, id)).toEqual({ state: 'sent', failure: null });
   expect(await live.query(at.workspace, "select 1 from notifications where kind='failed'")).toEqual([]);
+});
+
+test('PH-W6 · an owner on an old screen does not publish over a colleague, and a repeat publishes once', async () => {
+  const business = await opened('Two owners');
+  await publish(business);
+  const old = seenIn(await profile(business));
+  await publish(business, { tone: 'From my colleague' });
+  await expect(
+    profile(business, { action: 'publish', channel: null, seen: old, words: { ...words, tone: 'Mine' } }),
+  ).rejects.toMatchObject({ code: 'agentMoved' });
+  // The answer got lost, so the same press arrives again.
+  const again = {
+    action: 'publish',
+    channel: null,
+    seen: old,
+    words: { ...words, tone: 'From my colleague' },
+  };
+  const { versions } = (await profile(business, again)).scopes[0];
+  expect(versions.map(({ version, tone }) => [version, tone])).toEqual([
+    [2, 'From my colleague'],
+    [1, ''],
+  ]);
+  expect(
+    (await profile(business, { action: 'restore', channel: null, version: 2 })).scopes[0].versions,
+  ).toHaveLength(2);
+});
+
+test('PH-AI1 · two suggestions written before the first reply greet the customer once', async () => {
+  const business = await opened('Twice Bikes');
+  const service = await connect(business);
+  await publish(business, { nameEn: 'Al' });
+  await hears(business, 'Do you repair bikes?');
+  service.reply = () => draftOf('Yes, within two days.');
+  const [first, second, third] = [await draft(business), await draft(business), await draft(business)];
+  // Without the greeting it introduces nobody, whatever letters the other words share with the name.
+  await business.say('We also repair bikes.', business.owner, { draft: first.id });
+  expect(await business.query('select 1 from messages where introduces')).toEqual([]);
+  await business.say(second.text, business.owner, { draft: second.id });
+  await expect(business.say(third.text, business.owner, { draft: third.id })).rejects.toMatchObject({
+    code: 'greetedSince',
+  });
+  await business.say('Yes, within two days.', business.owner, { draft: third.id });
+  expect(await business.query('select 1 from messages where introduces')).toHaveLength(1);
+});
+
+test('PH-AI1 · only a question about who writes gets the answer to it, and no wording claims to be a person', () => {
+  for (const text of [
+    'Who is this bike for?',
+    'Who are you delivering with?',
+    'ممكن اطلب من حضرتك صورة العجلة؟',
+    'محتاج من حضرتك السعر',
+    'من يتحدث الإنجليزية عندكم؟',
+  ])
+    expect(asksWho(text), text).toBe(false);
+  for (const text of ['Who is this?', 'Hi, who are you', 'من حضرتك؟', 'السلام عليكم، من حضرتك', 'مين حضرتك'])
+    expect(asksWho(text), text).toBe(true);
+  const full = words as Parameters<typeof faultIn>[0];
+  for (const [field, text] of [
+    ['identityEn', "I'm {name}, a real person."],
+    ['identityEn', 'You are chatting with a human.'],
+    ['identityAr', 'أنا روبن، إنسان حقيقي.'],
+  ])
+    expect(faultIn({ ...full, [field]: text }), text).toEqual({ field, code: 'agentDenies' });
+  for (const [field, text] of [
+    ['identityEn', "I'm not a real person. I am the automated assistant of {brand}."],
+    ['identityEn', 'I am an automated assistant, and a real person can take over.'],
+    ['identityAr', 'أنا لست إنسانًا، أنا مساعد آلي.'],
+  ])
+    expect(faultIn({ ...full, [field]: text }), text).toBeNull();
+});
+
+test('PH-AI2 · an English message with a size, a model or a borrowed greeting stays English', () => {
+  for (const text of [
+    '2pcs please',
+    '5star hotel?',
+    '3bed flat',
+    'iphone5s price',
+    'Salam, how much?',
+    'Hi Abi, thanks',
+    'Inshallah, thank you',
+  ])
+    expect(languageOf(text), text).toBe('en');
+  for (const text of ['salam', 'salam 3aleikom', '3ayez el price', 'momken el price?', 'inshallah bokra'])
+    expect(languageOf(text), text).toBe('ar');
+});
+
+test('PH-Q1 · examples also hide a name of two letters', async () => {
+  const business = await opened('Short names');
+  await business.query("update contacts set name='مي Li'");
+  const service = await connect(business);
+  await publish(business);
+  const { topics: known } = await topics(business, {
+    ...{ action: 'topic', nameEn: 'Repairs', nameAr: 'التصليح', about: 'Repairs', route: 'agent' },
+  });
+  await hears(business, 'أنا مي. Li is my family name, and I like bikes.');
+  service.reply = () => ({ ...draftOf('Two days.'), topic: 'T1' });
+  await draft(business, { language: 'en' });
+  const { examples } = await readExamples(business.owner.id, business.id, known[0].id);
+  expect(examples[0].asked).toBe('أنا [customer]. [customer] is my family name, and I like bikes.');
+  expect(examples[0].reply).toMatch(/^Hi \[customer\], I'm Robin/);
+});
+
+test('PH-Q1 · a topic under another name has to earn its approval again', async () => {
+  const business = await opened('Renamed topic');
+  const topic = { action: 'topic', nameEn: 'Repairs', nameAr: 'التصليح', about: 'Repairs', route: 'agent' };
+  const [{ id }] = (await topics(business, topic)).topics;
+  await asOwner('update agent_topics set passed_at=now(),approved_at=now(),approved_by=$2 where id=$1', [
+    id,
+    business.owner.id,
+  ]);
+  expect((await topics(business, { ...topic, id })).topics[0].approvedAt).not.toBeNull();
+  expect((await topics(business, { ...topic, id, nameEn: 'Refunds' })).topics[0]).toMatchObject({
+    tested: false,
+    approvedAt: null,
+  });
+});
+
+test('PH-Q1 · an answer that waits because the line was busy is stopped too, and nobody sends it by hand', async () => {
+  const at = await live.shop('Busy line');
+  const place = { owner: at.owner, id: at.workspace };
+  await connect(place);
+  await publish(place);
+  await asOwner('update ai_settings set automatic=true where workspace_id=$1', [at.workspace]);
+  await at.deliver((await at.says('Do you repair bikes?')).event);
+  const { conversation } = await live.only(at);
+  const queue = (text: string) =>
+    scoped('', at.workspace, (tx) => queueReply(tx, at.workspace, conversation.id, text, { byAi: true }));
+  const busy = await queue('Written before the switch');
+  live.server.failNextSend('reject');
+  await live.now(at.workspace);
+  await live.work(1);
+  expect(await live.state(at, busy)).toEqual({ state: 'sending', failure: null });
+  await topics(place, { action: 'mode', mode: 'drafts' });
+  await live.query(at.workspace, "update messages set attempted_at=now()-interval '1 minute' where id=$1", [
+    busy,
+  ]);
+  await live.now(at.workspace);
+  await live.work(1);
+  expect(await live.state(at, busy)).toEqual({ state: 'failed', failure: 'agentOff' });
+  expect(live.sentTimes('Written before the switch')).toBe(0);
+
+  await live.query(at.workspace, "update messages set failure='refused' where id=$1", [busy]);
+  await expect(
+    act(at.owner, at.workspace, { action: 'delivery', message: busy, step: 'resend' }),
+  ).rejects.toMatchObject({ code: 'agentOff' });
 });

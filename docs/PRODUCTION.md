@@ -130,6 +130,7 @@ Migrations run forward only. Take a dump before upgrading.
 | `054-qualified-deals` | Additive. Its triggers keep noting when a deal qualifies, also under the earlier app. That app divides paid deals by all deals and counts the ones left out, so conversion looks lower there |
 | `100-phone-notices` | Additive. Stop the worker first, then empty `push_devices` and delete the rows of kind `message` and `task` from `notifications`. The earlier app has no words for those two kinds, and its worker cannot tell a phone. Afterwards each person turns notifications on again |
 | `130-agent-profile` | Additive. Choose **Suggest replies** or **Turn the agent off** under **Settings → Agent profile** first. The earlier app ignores profiles, topics and versions, writes suggestions without a greeting and uses the kind of Arabic last chosen under **AI help** |
+| `131-topic-meaning` | Replaces one trigger. The earlier app keeps working, and a topic given another name loses its test and approval there too |
 | `139-message-charges`, `140-message-spending`, `141-message-invoices` | Additive. Their triggers keep counting under the earlier app, and prices, limits and invoices stay stored. The earlier app shows none of them, holds no follow-up back at the limit and ignores the switch for paid follow-ups. Pause broadcasts and automatic follow-ups first in a business that relies on either |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

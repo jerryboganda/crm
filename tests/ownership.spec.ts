@@ -66,7 +66,7 @@ const refusals = async (at: LiveShop, user: User) =>
   (
     await query<{ subject: string }>(
       at.workspace,
-      "select subject from tenant_audit where action='access.denied' and actor=$1",
+      "select subject from tenant_audit where action='access.denied' and actor=$1 order by occurred_at",
       [user.id],
     )
   ).map(({ subject }) => subject);

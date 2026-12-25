@@ -65,7 +65,6 @@ export type AgentTopics = {
   mode: Mode;
   /** Only what can really be chosen now. Automatic joins the list once a topic has earned it. */
   modes: Mode[];
-  ready: boolean;
   connected: boolean;
   paused: boolean;
   topics: AgentTopic[];
@@ -113,14 +112,12 @@ const isConnected = async (tx: Transaction) =>
 
 async function read(tx: Transaction): Promise<Omit<AgentTopics, 'mayEdit'>> {
   const settings = await settingsOf(tx);
-  const ready = await isReady(tx);
   const { rows: teams } = await tx.query<{ id: string; name: string }>(
     'select id,name from teams where archived_at is null order by lower(name),id',
   );
   return {
     mode: modeOf(settings),
-    modes: ['off', 'drafts', ...(ready ? (['automatic'] as const) : [])],
-    ready,
+    modes: ['off', 'drafts', ...((await isReady(tx)) ? (['automatic'] as const) : [])],
     connected: await isConnected(tx),
     paused: !!settings?.paused_at,
     topics: await readTopics(tx),

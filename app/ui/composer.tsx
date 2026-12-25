@@ -353,7 +353,8 @@ export function Composer({
             void run(async () => {
               await post('/api/ai/drafts', { action: 'pass', draft: suggestion.id });
               suggesting.close(true);
-              if (!['owner', 'manager'].includes(active.role)) router.push(back);
+              // The team that has it now may be one that this person does not see.
+              if (active.scope !== 'all') router.push(back);
               await refresh();
               notify('handedOver');
             })

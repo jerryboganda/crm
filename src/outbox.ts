@@ -182,10 +182,11 @@ async function deliver(job: Job, allowed: Allowed): Promise<'waits' | void> {
       })),
     );
     const leaving = await scoped('', workspace, async (tx) => {
-      const held = message.alone && !message.attempted_at && !(await answersByItself(tx));
+      // An earlier try that arrived was found above, so this one has not left yet.
+      const held = message.alone && !(await answersByItself(tx));
       const { rows } = await tx.query<{ text: string }>(
         held
-          ? "update messages set state='failed',failure='agentOff' where id=$1 and state='queued' returning text"
+          ? "update messages set state='failed',failure='agentOff' where id=$1 and state in ('queued','sending') returning text"
           : "update messages set state='sending',attempted_at=now() where id=$1 and state in ('queued','sending') returning text",
         [id],
       );
@@ -373,7 +374,8 @@ export async function resolveDelivery(
     throw new ClientError(409, 'alreadySettled');
   // The customer answered, paid or opted out in the meantime. Whoever wants to write can write a reply.
   if (message.failure === 'heldBack') throw new ClientError(409, 'heldBack');
-  if (message.failure === 'agentOff') throw new ClientError(409, 'agentOff');
+  if (message.failure === 'agentOff' || (step === 'resend' && message.alone && !(await answersByItself(tx))))
+    throw new ClientError(409, 'agentOff');
   if (step === 'resend') await requireFirstGreeting(tx, message);
   if (step === 'check') await enqueue(tx, workspace, 'message.check', id);
   else if (step === 'arrived') await tx.query("update messages set state='sent' where id=$1", [id]);

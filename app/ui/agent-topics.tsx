@@ -46,8 +46,8 @@ export function AgentMode({ value }: { value: AgentTopics }) {
   const { busy, run, ask } = useWorkspace();
   const change = useChange();
   const { mode, mayEdit, connected, paused } = value;
-  const [name, help] = modes[mode];
   const usable = connected && !paused;
+  const [name, help] = modes[usable ? mode : 'off'];
   async function turn(to: Mode) {
     const agreed =
       to !== 'automatic' ||
@@ -55,7 +55,7 @@ export function AgentMode({ value }: { value: AgentTopics }) {
     if (agreed) await run(() => change({ action: 'mode', mode: to }));
   }
   return (
-    <section className="flow-state" data-on={mode === 'off' ? undefined : ''} aria-live="polite">
+    <section className="flow-state" data-on={usable && mode !== 'off' ? '' : undefined} aria-live="polite">
       <div>
         <h2>{t[name]}</h2>
         <p className="small">{usable ? t[help] : connected ? t.modePausedHelp : t.modeNeedsService}</p>
@@ -343,6 +343,7 @@ function TopicForm({
           </label>
         </div>
       )}
+      {topic?.tested && <p className="hint">{t.topicChangeTested}</p>}
       <div>
         <button className="primary" disabled={busy || (route === 'team' && !teams.length)}>
           {save}

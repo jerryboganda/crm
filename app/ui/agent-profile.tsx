@@ -45,7 +45,12 @@ const blank: AgentWords = {
 const wordsOf = (from: AgentWords) =>
   Object.fromEntries(Object.keys(blank).map((key) => [key, from[key as keyof AgentWords]])) as AgentWords;
 const scopeIn = ({ scopes }: AgentProfile, channel: string | null): ProfileScope =>
-  scopes.find((scope) => scope.channel === channel) ?? { channel, draft: null, versions: [] };
+  scopes.find((scope) => scope.channel === channel) ?? {
+    channel,
+    changedAt: null,
+    draft: null,
+    versions: [],
+  };
 const inUse = ({ versions }: ProfileScope) => versions.find(({ current }) => current);
 /** What the form starts from: the draft, then what customers meet, then what the business says for a new number. */
 function begin(profile: AgentProfile, channel: string | null): AgentWords {
@@ -105,20 +110,19 @@ function Who({
   const { mayEdit, numbers } = profile;
   const scope = scopeIn(profile, channel);
   const current = inUse(scope);
-  const savedAt = scope.draft?.savedAt ?? null;
   const [words, setWords] = useState(() => begin(profile, channel));
-  const [seen, setSeen] = useState(savedAt);
+  const [seen, setSeen] = useState(scope.changedAt);
   /** A number speaks for itself once it has something of its own, or once its owner starts to write it. */
   const [started, setStarted] = useState(false);
   const own = channel === null || !!scope.draft || !!current || started;
-  const moved = savedAt !== seen && !busy;
+  const moved = scope.changedAt !== seen && !busy;
   const change = (part: Partial<AgentWords>) => setWords((before) => ({ ...before, ...part }));
 
   /** Sends one change. `take` replaces the words in the form with what is on the server afterwards. */
   async function send(action: object, said: 'saved' | 'agentPublished' = 'saved', take = false) {
     const next: AgentProfile = await post(path, { channel, ...action });
     cache.set(path, next);
-    setSeen(scopeIn(next, channel).draft?.savedAt ?? null);
+    setSeen(scopeIn(next, channel).changedAt);
     if (take) setWords(begin(next, channel));
     await refresh();
     notify(said);
@@ -179,7 +183,7 @@ function Who({
               className="quiet"
               onClick={() => {
                 setWords(begin(profile, channel));
-                setSeen(savedAt);
+                setSeen(scope.changedAt);
               }}
             >
               {t.agentTheirs}
@@ -353,6 +357,7 @@ function Words({ words, onChange }: { words: AgentWords; onChange: (part: Partia
               </option>
             ))}
           </select>
+          <span className="hint">{t.agentLanguageHelp}</span>
         </label>
         <label>
           {t.agentDialect}

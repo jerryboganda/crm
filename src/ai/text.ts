@@ -125,12 +125,15 @@ const long = /(?<![\p{L}\p{N}])\+?\d(?:[ ().-]?\d){6,}(?![\p{L}\p{N}])/gu;
 export function redact(text: string, names: { customer: string; staff: string[] }) {
   let safe = plainDigits(text).replace(address, '[email]').replace(link, '[link]').replace(long, '[number]');
   const swap = (name: string, mark: string) => {
-    const parts = [name, ...name.split(/\s+/)].filter((part) => part.length > 2 && /\p{L}/u.test(part));
+    const parts = [name, ...name.split(/\s+/)].filter(
+      (part) => /\p{L}/u.test(part) && (part.length > 2 || /^\p{L}{2}$/u.test(part)),
+    );
     for (const part of [...new Set(parts)])
       safe = safe.replace(
         new RegExp(
           `(?<![\\p{L}\\p{N}])${part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`,
-          'giu',
+          // Two letters are often a word as well, and then only the capital tells the name.
+          part.length > 2 ? 'giu' : 'gu',
         ),
         mark,
       );

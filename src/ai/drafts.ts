@@ -11,7 +11,16 @@ import { changeHands, freeUp } from '../routing.ts';
 import { agentRules, helperOf, metIn, profileFor, type Topic, topicsInUse } from './agent.ts';
 import { answersAt, closest, type KnownAnswer } from './answers.ts';
 import { ask, settingsOf } from './gateway.ts';
-import { asksWho, type Dialect, greet, identify, introducesItself, type Voice, voiceIn } from './greeting.ts';
+import {
+  asksWho,
+  type Dialect,
+  greet,
+  identify,
+  introducesItself,
+  mentions,
+  type Voice,
+  voiceIn,
+} from './greeting.ts';
 import { figuresIn, namesMoney, numbersIn, plainDigits, redact, speaksOfPrice } from './text.ts';
 
 export const draftAction = z.discriminatedUnion('action', [
@@ -493,13 +502,19 @@ export const passOn = (actor: string, workspace: string, draft: string) =>
         `select d.conversation_id conversation,g.id team from ai_drafts d
            left join agent_topics t on (t.workspace_id,t.id)=(d.workspace_id,d.topic_id) and t.archived_at is null
            left join teams g on (g.workspace_id,g.id)=(t.workspace_id,t.team_id) and g.archived_at is null
-         where d.id=$1 and d.asked_by=$2 and d.state='ready' for update of d`,
+         where d.id=$1 and d.asked_by=$2 and d.state='ready'`,
         [draft, actor],
       );
       if (!rows[0]) throw new ClientError(404, 'missing', { subject: draft });
       const { conversation, team } = rows[0];
       await requireOwnChat(tx, conversation, actor);
       if (!team) throw new ClientError(409, 'topicStays');
+      // Settled after the chat is locked, in the order of a reply, so the two cannot wait for each other.
+      const settled = await tx.query(
+        "update ai_drafts set state='discarded',settled_at=now() where id=$1 and state='ready' returning id",
+        [draft],
+      );
+      if (!settled.rows.length) throw new ClientError(404, 'missing', { subject: draft });
       await changeHands(tx, workspace, {
         chats: [conversation],
         to: null,
@@ -507,7 +522,6 @@ export const passOn = (actor: string, workspace: string, draft: string) =>
         by: actor,
         action: 'conversation.assigned',
       });
-      await tx.query("update ai_drafts set state='discarded',settled_at=now() where id=$1", [draft]);
       await freeUp(tx, workspace);
       return { id: conversation };
     },
@@ -544,6 +558,8 @@ export async function useDraft(
     [draft, conversation, message, text],
   );
   const name = rows[0]?.introduces_as;
-  if (name && text.toLowerCase().includes(name.toLowerCase()))
-    await tx.query('update messages set introduces=true where id=$1', [message]);
+  if (!name || !mentions(text, name)) return;
+  // Another suggestion from before the first reply can carry the greeting as well.
+  if ((await metIn(tx, conversation)).agent) throw new ClientError(409, 'greetedSince');
+  await tx.query('update messages set introduces=true where id=$1', [message]);
 }
