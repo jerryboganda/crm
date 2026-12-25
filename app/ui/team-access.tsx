@@ -20,7 +20,7 @@ const roleHelp: Record<Role, keyof typeof en> = {
   finance: 'roleFinanceHelp',
 };
 /** `change_targets` joins these with the screen that sets targets. */
-const rights: { permission: Permission; label: keyof typeof en; help: keyof typeof en }[] = [
+export const rights: { permission: Permission; label: keyof typeof en; help: keyof typeof en }[] = [
   { permission: 'verify_payments', label: 'mayVerify', help: 'mayVerifyHelp' },
   { permission: 'export_data', label: 'mayExport', help: 'mayExportHelp' },
 ];

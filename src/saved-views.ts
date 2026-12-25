@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { audit, membership, worksInbox } from './access.ts';
+import { audit, leadsAll, membership, worksInbox } from './access.ts';
 import { scoped } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { viewFilters, type ViewFilters } from './inbox.ts';
@@ -24,11 +24,10 @@ export function savedViews(actor: string, workspace: string, action?: z.infer<ty
     actor,
     workspace,
     async (tx) => {
-      const { role } = await membership(tx, workspace, actor);
-      if (!worksInbox(role)) throw new ClientError(403, 'denied');
-      const manages = role === 'owner' || role === 'manager';
+      const member = await membership(tx, workspace, actor);
+      if (!worksInbox(member.role)) throw new ClientError(403, 'denied');
       if (action?.action === 'save') {
-        if (action.shared && !manages) throw new ClientError(403, 'denied');
+        if (action.shared && !leadsAll(member)) throw new ClientError(403, 'denied');
         await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 761209))', [
           `${workspace}:${actor}`,
         ]);
@@ -46,7 +45,7 @@ export function savedViews(actor: string, workspace: string, action?: z.infer<ty
       } else if (action) {
         const removed = await tx.query(
           'delete from saved_views where id=$1 and (owner_id=$2 or (shared and $3::boolean)) returning id',
-          [action.id, actor, role === 'owner'],
+          [action.id, actor, member.role === 'owner'],
         );
         if (!removed.rows.length) throw new ClientError(404, 'missing');
         await audit(tx, workspace, actor, 'saved_view.removed', action.id);

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { audit, inTurn, membership } from './access.ts';
 import { scoped, type Transaction } from './db.ts';
+import { closeFiles } from './exports.ts';
 import { ClientError, uuid } from './http.ts';
 import { syncChatwootTeams } from './integrations.ts';
 import { type Permission, permissions, usualPermissions } from './permissions.ts';
@@ -98,7 +99,7 @@ async function changeMember(tx: Transaction, workspace: string, actor: string, {
   if (role === 'finance' && asked.teams?.length) throw new ClientError(400, 'invalid');
   const reach = role === 'manager' ? (asked.scope ?? was.scope) : 'workspace';
   const moved = role !== was.role || reach !== was.scope;
-  // An admin may do everything, so what is stored for them waits until they are something else again.
+  // An admin may do everything, whatever is stored for them.
   const rights =
     role === 'admin'
       ? was.permissions
@@ -135,8 +136,8 @@ async function changeMember(tx: Transaction, workspace: string, actor: string, {
     const before = await teamsOf(tx, member);
     await tx.query(
       `delete from team_members m using teams t where (t.workspace_id,t.id)=(m.workspace_id,m.team_id)
-         and m.user_id=$1 and t.archived_at is null and m.team_id<>all($2::uuid[])`,
-      [member, wanted],
+         and m.user_id=$1 and ($3 or t.archived_at is null) and m.team_id<>all($2::uuid[])`,
+      [member, wanted, finance],
     );
     await tx.query(
       `insert into team_members (workspace_id,team_id,user_id) select $1,unnest($3::uuid[]),$2 on conflict do nothing`,
@@ -151,7 +152,9 @@ async function changeMember(tx: Transaction, workspace: string, actor: string, {
       await syncChatwootTeams(tx, workspace);
       await announce(tx, workspace, [member]);
     }
+    if (before.some(({ id }) => !wanted.includes(id))) await closeFiles(tx, workspace, [member]);
   }
+  if (moved) await closeFiles(tx, workspace, [member]);
   if (finance) await handOff(tx, workspace, actor, member);
   if (moved || wanted) await freeUp(tx, workspace);
   return { id: member };
@@ -209,7 +212,8 @@ async function saveTeam(
       ]);
   if (!saved.rows.length) throw new ClientError(404, 'missing');
   const valid = await tx.query(
-    `select user_id from memberships where workspace_id=$1 and user_id=any($2::text[]) and revoked_at is null for share`,
+    `select user_id from memberships where workspace_id=$1 and user_id=any($2::text[])
+       and role<>'finance' and revoked_at is null for share`,
     [workspace, members],
   );
   if (valid.rows.length !== members.length) throw new ClientError(404, 'missing');
@@ -223,6 +227,11 @@ async function saveTeam(
   await syncChatwootTeams(tx, workspace);
   await audit(tx, workspace, actor, 'team.saved', team);
   await announce(tx, workspace, [...before, ...members]);
+  await closeFiles(
+    tx,
+    workspace,
+    before.filter((person) => !members.includes(person)),
+  );
   return { id: team };
 }
 
@@ -241,7 +250,9 @@ async function shelveTeam(tx: Transaction, workspace: string, actor: string, tea
   await freeUp(tx, workspace);
   await syncChatwootTeams(tx, workspace);
   await audit(tx, workspace, actor, archive ? 'team.archived' : 'team.restored', team);
-  await announce(tx, workspace, await membersOf(tx, team));
+  const members = await membersOf(tx, team);
+  await announce(tx, workspace, members);
+  if (archive) await closeFiles(tx, workspace, members);
   return { id: team };
 }
 

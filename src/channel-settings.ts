@@ -277,11 +277,12 @@ async function change(tx: Transaction, workspace: string, actor: string, action:
       ]);
       if (!team.rows.length) throw new ClientError(404, 'missing');
     }
-    await tx.query('update channels set name=$2,team_id=$3 where id=$1', [
-      channel.id,
-      action.name,
-      action.team,
-    ]);
+    // While its team is archived a channel shows none, and saving that must not undo the team it comes back to.
+    await tx.query(
+      `update channels h set name=$2,team_id=case when $3::uuid is null and ${teamOf('h')} is null then team_id else $3 end
+       where id=$1`,
+      [channel.id, action.name, action.team],
+    );
     await tx.query('update conversations set channel=$2 where channel_id=$1', [channel.id, action.name]);
   } else {
     if (channel.kind === 'test') throw new ClientError(409, 'closed');

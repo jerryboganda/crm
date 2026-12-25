@@ -173,6 +173,10 @@ for (const [locale, theme, t] of looks) {
       fill(t.activityAbout, { name: 'North' }),
       fill(t.changedHands, { from: t.agent, to: t.manager }),
       fill(t.changedHands, { from: t.admin, to: t.owner }),
+      // What somebody may do since then can be read too, and not only that it changed.
+      `${t.managerAccess}: ${t.ownTeams}`,
+      `${t.teams}: North`,
+      `${t.staffMayAlso}: ${t.mayVerify}`,
     ])
       await expect(page.getByText(text).first(), text).toBeVisible();
     await checkScreen(page, 'staff-changes', shot);
@@ -224,6 +228,18 @@ for (const [locale, theme, t] of looks) {
     await page.reload();
     await expect(to.locator('option:checked')).toHaveText('Sara Rep');
     await checkScreen(page, 'team-hand-over', shot);
+
+    // Both may keep a view of the inbox, and only the owner may put one in everybody's.
+    for (const [who, shares] of [
+      [page, 0],
+      [owner.page, 1],
+    ] as const) {
+      await who.goto('/inbox');
+      await who.locator('summary').getByText(t.filters).click();
+      await who.getByLabel(t.stage).selectOption('New');
+      await expect(who.getByLabel(t.viewName)).toBeVisible();
+      await expect(who.getByLabel(t.shareView)).toHaveCount(shares);
+    }
 
     // What concerns the whole business can be read and not changed.
     await page.goto('/settings/catalogue');

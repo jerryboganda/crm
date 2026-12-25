@@ -327,7 +327,7 @@ function Narrow({ filters, onChange }: { filters: Filters; onChange: (filters: F
               {t.viewName}
               <input name="viewName" required maxLength={80} />
             </label>
-            {['owner', 'manager'].includes(active.role) && (
+            {['owner', 'manager'].includes(active.role) && active.scope === 'all' && (
               <label className="toggle">
                 <input name="viewShared" type="checkbox" />
                 {t.shareView}

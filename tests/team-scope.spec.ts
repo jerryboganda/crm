@@ -4,20 +4,30 @@ import { asOwner, person, takesTurns, type User } from './people';
 import { answerAction, approvedAnswers } from '../src/ai/answers';
 import { aiSettings } from '../src/ai/settings';
 import { readReviews, reviewFilters } from '../src/ai/reviews';
+import { listAttachments } from '../src/attachments';
+import { conversationConsent } from '../src/consent';
 import { digestFor } from '../src/digest';
 import { actExports, buildExport, exportAction, openExport } from '../src/exports';
 import { inboxFilters, listInbox } from '../src/inbox';
 import { openIssue } from '../src/issues';
 import { runJobs } from '../src/jobs';
 import { scoped } from '../src/db';
-import { outreachSettings, type OutreachSettings } from '../src/outreach-settings';
+import { listOffers } from '../src/offers';
+import {
+  historyFilters,
+  outreachHistory,
+  outreachSettings,
+  type OutreachSettings,
+} from '../src/outreach-settings';
 import { listContacts, readContact, readConversation } from '../src/records';
 import { readRepairs } from '../src/repair';
 import { campaignNames, campaignReport } from '../src/reports/campaigns';
 import { reportFilters } from '../src/reports/filters';
+import { lossReport } from '../src/reports/losses';
 import { overview } from '../src/reports/overview';
 import { measureNames, recordFilters, reportRecords } from '../src/reports/records';
 import { actSpend, readRates, spendAction, type SpendPreview } from '../src/reports/spend';
+import { savedViews } from '../src/saved-views';
 import { readWorkspace } from '../src/workspace';
 
 takesTurns(test);
@@ -330,6 +340,84 @@ test('PH-W3 · performance, sales, payments and files hold the supervisor’s ow
   expect((await readReviews(north.id, id, reviewFilters.parse({}))).rows).toEqual([]);
 });
 
+test('PH-W3 · no page or action opens another team, its people or its customers, whichever id is sent', async () => {
+  const { id, owner, north, south, nick, sara, chats, sold } = await twoTeams();
+  // One customer writes to both teams. Each supervisor knows them, and only through their own team's chat.
+  const both = crypto.randomUUID();
+  await asOwner(
+    `insert into conversations (workspace_id,id,contact_id,channel,assignee,team_id,assigned_at)
+     select workspace_id,$2,contact_id,'Line of South',$3,(select id from teams where workspace_id=$1 and name='South'),now()
+     from conversations where workspace_id=$1 and id=$4`,
+    [id, both, sara.id, chats.northTeam.conversation],
+  );
+  await asOwner(
+    "insert into messages (workspace_id,id,conversation_id,direction,actor,text) values ($1,gen_random_uuid(),$2,'outgoing',$3,'South says hello')",
+    [id, both, sara.id],
+  );
+  const first = await sold(both, sara, 'SOUTH-1');
+  const waits = await sold(chats.southTeam.conversation, sara, 'SOUTH-2', false);
+  await sold(chats.northTeam.conversation, nick, 'NORTH-1');
+  const lost = await act(sara, id, { action: 'opportunity', conversation: both, name: 'South tandem' });
+  await act(sara, id, { action: 'stage', opportunity: lost.id, stage: 'Lost', reason: 'Price' });
+  const task = { action: 'followup', due: '2040-01-01T10:00:00Z', note: 'Call about South' };
+  const deal = await act(sara, id, { action: 'opportunity', conversation: both, name: 'South city bike' });
+  await act(sara, id, { ...task, opportunity: deal.id });
+
+  const { northTeam } = chats;
+  const period = { from: today(), through: today() };
+  const readers: Record<string, () => Promise<unknown>> = {
+    workspace: () => readWorkspace(north.id, id),
+    inbox: () => listInbox(north.id, id, inboxFilters(new URLSearchParams())),
+    search: () => listInbox(north.id, id, inboxFilters(new URLSearchParams({ q: 'South' }))),
+    contacts: () => listContacts(north.id, id, {}),
+    contact: () => readContact(north.id, id, northTeam.contact),
+    conversation: () => readConversation(north.id, id, northTeam.conversation),
+    sales: () => sales(north, id),
+    repairs: () => readRepairs(north.id, id),
+    digest: () => digestFor(north.id, id),
+    overview: () => overview(north.id, id, filters()),
+    campaigns: () => campaignReport(north.id, id, filters()),
+    names: () => campaignNames(north.id, id),
+    losses: () => lossReport(north.id, id, filters()),
+    reviews: () => readReviews(north.id, id, reviewFilters.parse({})),
+    followups: () => outreachHistory(north.id, id, historyFilters.parse({ view: 'history' })),
+    files: () => listAttachments(north.id, id, northTeam.conversation),
+    offers: () => listOffers(north.id, id, { conversation: northTeam.conversation, account: null }),
+    consent: () => conversationConsent(north.id, id, northTeam.conversation),
+  };
+  for (const measure of measureNames)
+    readers[measure] = () => reportRecords(north.id, id, recordFilters.parse({ ...period, measure }));
+  const theirs = new RegExp(`South|SOUTH|Sara|Sami|Otto|${sara.id}|${south.id}|${both}`);
+  for (const [name, read] of Object.entries(readers))
+    expect(JSON.stringify(await read()), name).not.toMatch(theirs);
+  // Knowing the ids does not help either.
+  const [{ id: tasked }] = (await readConversation(sara.id, id, both)).tasks;
+  const { deal: theirDeal, ref, item } = first;
+  const paidAt = new Date().toISOString();
+  const cash = { method: 'cash', reference: 'NORTH-2', paidAt };
+  for (const data of [
+    { action: 'stage', opportunity: theirDeal, stage: 'Lost', reason: 'Price' },
+    { action: 'undo-stage', opportunity: lost.id },
+    { action: 'quote', opportunity: theirDeal, product: item.id },
+    { ...task, opportunity: theirDeal },
+    { action: 'complete', task: tasked },
+    { action: 'resolve', conversation: both },
+    { action: 'heard-from', conversation: both, source: 'facebook' },
+  ])
+    await expect(act(north, id, data), data.action).rejects.toMatchObject(missing);
+  for (const data of [
+    { action: 'record-payment', ref: waits.ref, ...cash },
+    { action: 'review-payment', payment: waits.payment, approve: true },
+    { action: 'record-refund', ref, amount: 100, reference: 'BACK-1', reason: 'Scratched' },
+    { action: 'dispatch', ref },
+    { action: 'complete-order', ref },
+  ])
+    await expect(sell(north, id, data), data.action).rejects.toMatchObject(missing);
+  // The same page holds all of it for those it belongs to.
+  for (const who of [south, owner])
+    expect(JSON.stringify(await readContact(who.id, id, northTeam.contact))).toMatch(/South tandem/);
+});
+
 test('PH-W3 · answers, stock and ad spend for the whole company need the whole company', async () => {
   const { id, owner, north, nick, chats, sold } = await twoTeams();
   const answer = answerAction.parse({
@@ -384,6 +472,12 @@ test('PH-W3 · answers, stock and ad spend for the whole company need the whole 
   expect((await campaignNames(north.id, id)).campaigns.map(({ name }) => name)).toEqual(['Spring']);
   expect(await campaignReport(owner.id, id, filters())).toMatchObject({ companySpend: true, ratio: 1 });
   expect((await readRates(north.id, id)).used).toEqual([]);
+
+  // A shared view stands in everyone's inbox. One they keep for themselves is theirs to make.
+  const view = { action: 'save', name: 'Waiting', filters: {} } as const;
+  await expect(savedViews(north.id, id, { ...view, shared: true })).rejects.toMatchObject(denied);
+  expect(await savedViews(north.id, id, { ...view, shared: false })).toMatchObject([{ name: 'Waiting' }]);
+  await savedViews(owner.id, id, { ...view, shared: true });
 
   // The follow-up figures count the team's own customers, and the cost of AI help is a company figure.
   for (const { conversation } of [chats.northRep, chats.southRep, chats.elsewhere])

@@ -139,6 +139,8 @@ export type Entry = {
   change: HandedOver | null;
   /** What somebody was and what they became. Null for other entries. */
   role: { from: StaffRole; to: StaffRole } | null;
+  /** What a member may see and do from then on. The lists are joined with commas. Null for other entries. */
+  now: { role?: StaffRole; scope?: 'workspace' | 'teams'; teams?: string; permissions?: string } | null;
 };
 type StaffRole = 'owner' | 'admin' | 'manager' | 'agent' | 'finance';
 type Row = {
@@ -153,6 +155,7 @@ type Row = {
   chat: string | null;
   change: HandedOver | null;
   role: Entry['role'];
+  now: Entry['now'];
 };
 const pageSize = 50;
 
@@ -174,7 +177,8 @@ export const readActivity = (actor: string, workspace: string, filters: z.infer<
            (select c.id from conversations c where c.workspace_id=a.workspace_id and c.id::text=a.subject) chat,
            ${handedOver} change,
            case when a.action in ('staff.role','staff.ownership') and a.detail->'before'->>'role'<>a.detail->'after'->>'role'
-             then json_build_object('from',a.detail->'before'->>'role','to',a.detail->'after'->>'role') end role
+             then json_build_object('from',a.detail->'before'->>'role','to',a.detail->'after'->>'role') end role,
+           case when a.action in ('staff.role','staff.teams','staff.permissions') then a.detail->'after' end now
          from tenant_audit a left join memberships m on m.workspace_id=a.workspace_id and m.user_id=a.actor
          where a.workspace_id=$1 and ($2::text is null or ${topicOf}=$2::text) and ($3::text is null or a.actor=$3::text)
            and ($4::timestamptz is null or (a.occurred_at,a.id)<($4::timestamptz,$5::uuid))
@@ -187,7 +191,7 @@ export const readActivity = (actor: string, workspace: string, filters: z.infer<
       );
       const entries: Entry[] = rows
         .slice(0, pageSize)
-        .map(({ id, at, actor: who, action, name, about, reason, customer, chat, change, role }) => ({
+        .map(({ id, at, actor: who, action, name, about, reason, customer, chat, change, role, now }) => ({
           id,
           at,
           action,
@@ -207,6 +211,7 @@ export const readActivity = (actor: string, workspace: string, filters: z.infer<
           link: customer ? { customer } : chat ? { chat } : null,
           change,
           role,
+          now,
         }));
       const last = entries.at(-1);
       return {

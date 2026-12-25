@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { act, shop, type Shop } from './commerce';
-import { asOwner, person, takesTurns, type User } from './people';
+import { asOwner, person, takesTurns, type User, withoutMail } from './people';
 import { readActivity } from '../src/activity';
+import { channelAction, channelSettings } from '../src/channel-settings';
 import { businessData } from '../src/closure';
 import { inboxFilters, listInbox } from '../src/inbox';
 import { follow, type LiveUpdate } from '../src/live';
@@ -149,6 +150,27 @@ test('PH-W2 · somebody who moves to finance hands their customers over first', 
   ).rejects.toMatchObject({ status: 400 });
 });
 
+test('PH-W2 · finance staff are in no team, not even in one that comes back or when they are invited again', async () => {
+  const [owner, sam] = await Promise.all(['Books owner', 'Sam Books'].map(person));
+  const business = await shop(owner, 'Bicycle shop');
+  await business.join(sam, 'agent');
+  const north = await team(owner, business.id, 'North', [sam]);
+  const members = async () =>
+    (await readWorkspace(owner.id, business.id)).teams!.flatMap((one) => one.members);
+  await act(owner, business.id, { action: 'archive-team', team: north });
+  await change(owner, business.id, sam, { role: 'finance' });
+  await act(owner, business.id, { action: 'restore-team', team: north });
+  expect(await members()).toEqual([]);
+  await expect(
+    act(owner, business.id, { action: 'team', team: north, name: 'North', members: [sam.id] }),
+  ).rejects.toMatchObject(missing);
+
+  await change(owner, business.id, sam, { role: 'agent', teams: [north] });
+  await act(owner, business.id, { action: 'revoke', member: sam.id });
+  await business.join(sam, 'finance');
+  expect(await members()).toEqual([]);
+});
+
 test('PH-W2 · a second admin does what the owner does, except close the business or hand it over', async () => {
   const [owner, second, sam, third] = await Promise.all(
     ['First owner', 'Second admin', 'Sam Rep', 'Third admin'].map(person),
@@ -194,9 +216,8 @@ test('PH-W2 · a second admin does what the owner does, except close the busines
   );
 
   // An admin who is not the owner cannot open businesses of their own where that is closed.
-  process.env.CRM_LOCAL_AUTH = 'links';
-  try {
-    const open = (user: User) =>
+  const open = (user: User) =>
+    withoutMail(() =>
       act(user, '', {
         action: 'create',
         name: 'Another',
@@ -204,12 +225,10 @@ test('PH-W2 · a second admin does what the owner does, except close the busines
         currency: 'GBP',
         timeZone: 'UTC',
         template: 'blank',
-      });
-    await expect(open(second)).rejects.toMatchObject({ code: 'signupClosed' });
-    await open(owner);
-  } finally {
-    delete process.env.CRM_LOCAL_AUTH;
-  }
+      }),
+    );
+  await expect(open(second)).rejects.toMatchObject({ code: 'signupClosed' });
+  await open(owner);
 
   // An admin can be made something else again, or removed.
   await change(owner, business.id, third, { role: 'agent' });
@@ -340,21 +359,70 @@ test('PH-W2 · a team that is archived lets go of its chats, and restoring it br
   expect((await log(business, 'team.restored')).map(({ subject }) => subject)).toEqual([north]);
 });
 
+test('PH-W2 · handing over a chat or saving a channel while its team is archived does not cut it loose', async () => {
+  const [owner, sam] = await Promise.all(['Keep owner', 'Sam Rep'].map(person));
+  const business = await shop(owner, 'Bicycle shop');
+  await business.join(sam, 'agent');
+  const north = await team(owner, business.id, 'North', [sam]);
+  const held = await chat(business, 'Held by Sam', { by: sam, team: north });
+  const channel = crypto.randomUUID();
+  await asOwner(
+    `insert into channels (workspace_id,id,integration_id,external_id,kind,name,team_id)
+     select workspace_id,$2,id,'INBOX-1','test','Website',$3 from integrations where workspace_id=$1 and kind='commerce'`,
+    [business.id, channel, north],
+  );
+  await act(owner, business.id, { action: 'archive-team', team: north });
+  // Both screens show no team by now, and send what they show.
+  await act(owner, business.id, {
+    action: 'assign',
+    conversation: held,
+    owner: sam.id,
+    member: owner.id,
+    team: null,
+  });
+  await channelSettings(
+    owner.id,
+    business.id,
+    channelAction.parse({ action: 'channel', id: channel, name: 'Web', team: null }),
+  );
+  await act(owner, business.id, { action: 'restore-team', team: north });
+  expect((await readConversation(owner.id, business.id, held)).conversation).toMatchObject({
+    assignee: owner.id,
+    team_id: north,
+  });
+  expect(await business.query('select name,team_id from channels where id=$1', [channel])).toEqual([
+    { name: 'Web', team_id: north },
+  ]);
+  // Taken out of a team that counts, a chat has none.
+  await act(owner, business.id, { action: 'assign', conversation: held, member: owner.id, team: null });
+  expect(await business.query('select team_id from conversations where id=$1', [held])).toEqual([
+    { team_id: null },
+  ]);
+});
+
 test('PH-W2 · every change is in the activity log in words, and an open screen notices at once', async () => {
   const [owner, sam] = await Promise.all(['Log owner', 'Sam Rep'].map(person));
   const business = await shop(owner, 'Bicycle shop');
   await business.join(sam, 'agent');
   const north = await team(owner, business.id, 'North', []);
   const seen: LiveUpdate[] = [];
-  const steps: [string, () => Promise<unknown>][] = [
+  const steps: [string, () => Promise<unknown>, object?][] = [
     ['staffRole', () => change(owner, business.id, sam, { role: 'manager', permissions: [] })],
-    ['staffRights', () => change(owner, business.id, sam, { permissions: ['export_data'] })],
-    ['staffTeams', () => change(owner, business.id, sam, { teams: [north] })],
-    ['staffRole', () => change(owner, business.id, sam, { scope: 'teams' })],
+    [
+      'staffRights',
+      () => change(owner, business.id, sam, { permissions: ['export_data'] }),
+      { permissions: 'export_data' },
+    ],
+    ['staffTeams', () => change(owner, business.id, sam, { teams: [north] }), { teams: 'North' }],
+    [
+      'staffRole',
+      () => change(owner, business.id, sam, { scope: 'teams' }),
+      { role: 'manager', scope: 'teams' },
+    ],
     ['teamArchived', () => act(owner, business.id, { action: 'archive-team', team: north })],
     ['teamRestored', () => act(owner, business.id, { action: 'restore-team', team: north })],
   ];
-  for (const [did, step] of steps) {
+  for (const [did, step, now] of steps) {
     const before = seen.length;
     const stop = await follow(
       sam.id,
@@ -370,6 +438,7 @@ test('PH-W2 · every change is in the activity log in words, and an open screen 
       did,
       person: 'Log owner',
       ...(did.startsWith('staff') && { about: 'Sam Rep' }),
+      ...(now && { now }),
     });
   }
   await drainQueue({ workspace_id: business.id } as never);

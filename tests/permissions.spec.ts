@@ -212,6 +212,63 @@ test('PH-W4 · taking data out follows the permission, and what is in the file f
   expect((await readExports(owner.id, business.id)).rows.find(({ id }) => id === late)?.state).toBe('failed');
 });
 
+test('PH-W4 · a file made while somebody saw the whole business closes when they see less', async () => {
+  const [owner, lead, books, boss] = await Promise.all(
+    ['Reach owner', 'Reach lead', 'Reach books', 'Reach boss'].map(person),
+  );
+  const business = await shop(owner, 'Bicycle shop');
+  for (const one of [lead, books, boss]) await business.join(one, 'manager');
+  const change = (member: User, data: object) =>
+    act(owner, business.id, { action: 'member', member: member.id, ...data });
+  const ready = async (user: User) => {
+    const { id } = await actExports(
+      user.id,
+      business.id,
+      exportAction.parse({ action: 'request', kind: 'sales' }),
+    );
+    await runJobs({ 'export.build': buildExport });
+    await openExport(user.id, business.id, id);
+    return id;
+  };
+  const [teams, money, kept] = [await ready(lead), await ready(books), await ready(boss)];
+  await change(lead, { scope: 'teams' });
+  // Finance reads sales without the names that this file holds.
+  await change(books, { role: 'finance' });
+  await change(boss, { role: 'admin' });
+  await change(boss, { role: 'manager' });
+  for (const [user, id] of [
+    [lead, teams],
+    [books, money],
+  ] as const) {
+    await expect(openExport(user.id, business.id, id)).rejects.toMatchObject({ status: 404 });
+    expect((await readExports(user.id, business.id)).rows).toMatchObject([{ id, state: 'gone' }]);
+    // What they ask for now is theirs to open.
+    await ready(user);
+  }
+  await openExport(boss.id, business.id, kept);
+
+  // A team is part of what somebody sees, so leaving one closes the files that held it.
+  const north = (await act(owner, business.id, { action: 'team', name: 'North', members: [lead.id] })).id;
+  for (const step of [
+    { action: 'team', team: north, name: 'North', members: [] },
+    { action: 'member', member: lead.id, teams: [north] },
+    { action: 'archive-team', team: north },
+  ]) {
+    const id = await ready(lead);
+    await act(owner, business.id, step);
+    const opened = openExport(lead.id, business.id, id);
+    if (step.action === 'member') await opened;
+    else await expect(opened, step.action).rejects.toMatchObject({ status: 404 });
+  }
+  await openExport(boss.id, business.id, kept);
+
+  // Somebody who left and came back as an agent does not find what they could see as a manager.
+  await act(owner, business.id, { action: 'revoke', member: boss.id });
+  await business.join(boss, 'agent');
+  await change(boss, { permissions: ['export_data'] });
+  await expect(openExport(boss.id, business.id, kept)).rejects.toMatchObject({ status: 404 });
+});
+
 test('PH-W4 · one rule answers for every permission, and the owner may always', async () => {
   const [owner, second, lead, seller] = await Promise.all(
     ['Rule owner', 'Rule second', 'Rule lead', 'Rule seller'].map(person),

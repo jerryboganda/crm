@@ -20,6 +20,7 @@ import { checkoutRef } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
 import { actConversation, conversationActions, noticesFor } from './conversation-actions.ts';
 import { type AwayReply, checkIn, presentMinutes } from './routing.ts';
+import { closeFiles } from './exports.ts';
 import { seedExample } from './fixtures.ts';
 import { ClientError, uuid } from './http.ts';
 import { countQueues } from './inbox.ts';
@@ -510,7 +511,7 @@ export async function actWorkspace(
       async (tx) => {
         const role = await useInvitation(tx, user, action);
         await assertInvitedSeat(tx, workspace, actor);
-        await tx.query(
+        const { rows: joined } = await tx.query(
           `insert into memberships (workspace_id,user_id,role,name,permissions)
         select $1::uuid,$2::text,$3::text,$4::text,$5::text[] where not exists (
           select 1 from memberships where workspace_id=$1 and user_id=$2 and revoked_at is null
@@ -518,9 +519,14 @@ export async function actWorkspace(
         on conflict (workspace_id,user_id) do update set role=excluded.role,name=excluded.name,revoked_at=null,
           permissions=excluded.permissions,deputy=false,
           scope=case when excluded.role='manager' then memberships.scope else 'workspace' end
-        where memberships.revoked_at is not null`,
+        where memberships.revoked_at is not null returning role`,
           [workspace, actor, role, user.name, usualPermissions(role)],
         );
+        if (joined.length) {
+          // Somebody who worked here before finds their teams again, except in finance, which has none.
+          if (role === 'finance') await tx.query('delete from team_members where user_id=$1', [actor]);
+          await closeFiles(tx, workspace, [actor]);
+        }
         await audit(tx, workspace, actor, 'invitation.accepted', actor);
         return { id: workspace };
       },

@@ -182,6 +182,21 @@ export async function openExport(actor: string, workspace: string, id: string) {
   return { bytes: await objectStore().get(objectKey(workspace, id), file.byte_count), name };
 }
 
+/**
+ * A file holds what somebody could see on the day they asked. When they see less, it closes and they ask again. One
+ * that is still being made closes too, because it may have been read before the change.
+ */
+export async function closeFiles(tx: Transaction, workspace: string, people: string[]) {
+  const { rows } = await tx.query<{ id: string }>(
+    `update exports e set state='gone' from memberships m
+     where (m.workspace_id,m.user_id)=(e.workspace_id,e.requested_by) and m.user_id=any($1::text[])
+       and (m.role in ('agent','finance') or m.scope='teams') and e.kind<>'business' and e.state in ('waiting','ready')
+     returning e.id`,
+    [people],
+  );
+  for (const { id } of rows) await enqueue(tx, workspace, 'export.expire', id);
+}
+
 const major = (minor: number, currency: string) =>
   (minor / 10 ** currencyDigits(currency)).toFixed(currencyDigits(currency));
 export const maskPhone = (value: string) =>

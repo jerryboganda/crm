@@ -56,3 +56,17 @@ export async function operator(name: string) {
   await asOwner('insert into operators (user_id) values ($1)', [user.id]);
   return user;
 }
+
+/** Runs `work` as a server that cannot send mail, whatever an earlier spec left behind. */
+export async function withoutMail<Result>(work: () => Promise<Result>) {
+  const { CRM_LOCAL_AUTH: accounts, CRM_LOCAL_AUTH_MAIL_DIR: mail } = process.env;
+  process.env.CRM_LOCAL_AUTH = 'links';
+  delete process.env.CRM_LOCAL_AUTH_MAIL_DIR;
+  try {
+    return await work();
+  } finally {
+    if (accounts === undefined) delete process.env.CRM_LOCAL_AUTH;
+    else process.env.CRM_LOCAL_AUTH = accounts;
+    if (mail !== undefined) process.env.CRM_LOCAL_AUTH_MAIL_DIR = mail;
+  }
+}

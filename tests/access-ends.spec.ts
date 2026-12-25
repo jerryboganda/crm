@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { act, shop } from './commerce';
-import { asOwner, operator, person, type User } from './people';
+import { asOwner, operator, person, type User, withoutMail } from './people';
 import { readActivity } from '../src/activity';
 import { scoped } from '../src/db';
 import { identity } from '../src/identity';
@@ -101,18 +101,6 @@ test('PH-H5d · a second device is refused the moment its owner is removed', asy
 });
 
 test.describe('on a server without mail', () => {
-  async function withoutMail<Result>(work: () => Promise<Result>) {
-    const { CRM_LOCAL_AUTH: accounts, CRM_LOCAL_AUTH_MAIL_DIR: mail } = process.env;
-    process.env.CRM_LOCAL_AUTH = 'links';
-    delete process.env.CRM_LOCAL_AUTH_MAIL_DIR;
-    try {
-      return await work();
-    } finally {
-      if (accounts === undefined) delete process.env.CRM_LOCAL_AUTH;
-      else process.env.CRM_LOCAL_AUTH = accounts;
-      if (mail !== undefined) process.env.CRM_LOCAL_AUTH_MAIL_DIR = mail;
-    }
-  }
   const reason = 'Called the number on file';
   const link = (by: User, { email }: Pick<User, 'email'>) =>
     withoutMail(() => actConsole(by, { action: 'password-link', email, reason }) as Promise<{ url: string }>);

@@ -579,9 +579,9 @@
   {
     "id": "PH-W4",
     "title": "Sales/support role: payment verification, target changes and data export are separately grantable permissions, independent of reply permission.",
-    "status": "implemented",
+    "status": "partial",
     "tests": ["permissions.spec.ts", "staff-screens.spec.ts"],
-    "note": "The right to change targets is stored and checked. Its checkbox comes with the screen that sets targets."
+    "note": "Built: the owner gives or takes away verifying payments and downloading files for each person. Open: the right to change targets is stored, and gets its checkbox and its check with the screen that sets targets."
   },
   {
     "id": "PH-W5",

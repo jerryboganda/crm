@@ -329,7 +329,8 @@ async function assign(
   const moved = await changeHands(tx, workspace, {
     chats: [action.conversation],
     to: action.member,
-    team: action.team,
+    // A chat whose team is archived shows none. Leaving it so must not undo the team it comes back to.
+    team: action.team === null && !held[0]?.team ? undefined : action.team,
     by: actor,
     action: 'conversation.assigned',
     note,

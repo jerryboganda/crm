@@ -212,6 +212,7 @@ export const en = {
   mayVerifyHelp: 'Confirm payments recorded by hand, record refunds and settle website reports.',
   mayExport: 'Download files',
   mayExportHelp: 'Make spreadsheets of the sales and customers they can see.',
+  mayNothing: 'Nothing more',
   handBusiness: 'Hand over ownership',
   handBusinessHelp:
     'The new owner is the only one who can close this business or hand it over again. You stay on as an admin.',
@@ -2756,6 +2757,7 @@ export const ar: typeof en = {
   mayVerifyHelp: 'تأكيد الدفعات المسجلة يدويًا، وتسجيل المبالغ المستردة، وتسوية بلاغات الموقع.',
   mayExport: 'تنزيل الملفات',
   mayExportHelp: 'إعداد جداول بالمبيعات والعملاء الذين يراهم.',
+  mayNothing: 'لا شيء إضافي',
   handBusiness: 'نقل الملكية',
   handBusinessHelp: 'المالك الجديد وحده يستطيع إغلاق النشاط أو نقل ملكيته بعد ذلك. تبقى أنت نائبًا للمالك.',
   newOwner: 'المالك الجديد',
