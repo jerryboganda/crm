@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { can, type Permission } from '../../src/permissions';
 import type { en } from '../language';
 import { MorningEmail } from './care';
 import CatalogueImport from './catalogue-import';
@@ -19,8 +20,8 @@ import { StockList } from './stock-list';
 import Teams from './teams';
 import { ThemeChoice } from './theme-choice';
 
-/** `for` names who may open a section. Left out, everyone may. */
-type Section = { slug: string; label: keyof typeof en; for?: string[] };
+/** `for` names who may open a section, and `may` the right that somebody needs. Left out, everyone may. */
+type Section = { slug: string; label: keyof typeof en; for?: string[]; may?: Permission };
 const groups: { label: keyof typeof en; sections: Section[] }[] = [
   {
     label: 'groupYou',
@@ -50,6 +51,7 @@ const groups: { label: keyof typeof en; sections: Section[] }[] = [
       { slug: 'team', label: 'team', for: ['owner'] },
       { slug: 'teams', label: 'teams', for: ['owner'] },
       { slug: 'sharing', label: 'routingSettings', for: ['owner', 'manager'] },
+      { slug: 'targets', label: 'setTargetsTitle', may: 'change_targets' },
       { slug: 'hours', label: 'escalationSettings', for: ['owner'] },
       { slug: 'shifts', label: 'shiftSettings', for: ['owner'] },
     ],
@@ -97,7 +99,8 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
   const t = useText();
   const { active } = useWorkspace();
   const path = usePathname();
-  const allowed = (section: Section) => section.for?.includes(active.role) ?? true;
+  const allowed = (section: Section) =>
+    (section.for?.includes(active.role) ?? true) && (!section.may || can(active, section.may));
   const here = groups
     .flatMap(({ sections }) => sections)
     .find(({ slug }) => path === `/settings${slug && `/${slug}`}`);

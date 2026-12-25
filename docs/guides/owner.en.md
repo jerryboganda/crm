@@ -24,7 +24,7 @@ Open **Team access** and press **Invite someone**. Give each person the smallest
 
 You invite people as an agent, a manager or a finance viewer. To change that later, open **Change** under their name. There you choose their role and their teams, and whether a manager sees **The whole business** or **Only their own teams**. A manager of single teams sees the conversations, people and results of those teams. They cannot change approved answers, links, pictures, stock counts or ad spend.
 
-Two rights belong to the person and not to the role: **Verify payments** and **Download files**. Neither changes who answers customers.
+Three rights belong to the person and not to the role: **Verify payments**, **Set sales targets** and **Download files**. None of them changes who answers customers.
 
 Make one person an **Admin**, so work goes on when you are away. **Hand over ownership**, at the end of the page, makes somebody else the owner. You stay on as an admin.
 
@@ -163,6 +163,18 @@ Under **Topics**, name what customers ask about and who answers it: the agent, a
 Take the tick from **This is about buying** when a topic is about something else, such as homework or repairs. Sales reminders are then held in those chats.
 
 **Turn the agent off** and **Suggest replies** work at once, and the inbox carries on as before.
+
+## Set targets, and commission if you pay it
+
+1. Open **Targets** in the settings. Choose a person, a team or **The whole business**, then a day, a week or a month.
+2. Enter a **Number of deals**, a value, or both, and press **Save target**. It stands for every later period until you set another one. **End target** stops it, and finished periods keep theirs.
+3. Results are under **Targets and results**, which you open from Sales: receipts, refunds, net revenue, what is still to go and the share reached. A period without a target says **Not set**.
+
+Staff see their own results. Managers see those of the people they look after. An agent who may set targets sees everyone's results, and no colleague's commission.
+
+A paid sale stays with whoever owned it when the payment was confirmed. To move it, somebody presses **Change the owner of this sale** on the order and gives a reason. A manager who did not ask decides in **New owners for sales**, which stands on the Sales page while something waits, with **Approve new owner** or **Keep the owner**. Both people's figures follow.
+
+Commission is off until you add a rule under **Commission** on the same settings page: a percentage of net revenue after refunds, for everyone, a team or a person, from a date. The figures are an estimate until you press **Close this month**. A closed month cannot be opened again. What changes afterwards stands beside it, so you can settle it with the next month.
 
 ## Watch the business
 

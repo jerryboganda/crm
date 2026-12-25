@@ -160,6 +160,13 @@ for (const [locale, theme, t] of [
     await staff.locator('a.line').first().click();
     await expect(staff.getByRole('heading', { name: t.history })).toBeVisible();
     await expect(staff.getByRole('button', { name: t.editProfile })).toHaveCount(0);
+    // Whoever helps sees no results and no pay, so nothing leads there either.
+    await staff.goto('/sales');
+    await expect(staff.getByRole('heading', { name: t.sales, level: 1 })).toBeVisible();
+    await expect(staff.getByRole('link', { name: t.targetsLink })).toHaveCount(0);
+    await staff.goto('/sales/targets');
+    await expect(staff.getByText(t.denied)).toBeVisible();
+    await expect(staff.getByRole('button', { name: t.retry })).toHaveCount(0);
     await staff.goto('/settings/team');
     await expect(staff.getByText(t.denied)).toBeVisible();
 

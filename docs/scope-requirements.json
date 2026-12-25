@@ -509,9 +509,9 @@
   {
     "id": "PH-R6",
     "title": "Individual and team targets by deal count AND value per day, week, month; receipts, refunds, net revenue, remaining target, achievement; show \"Not set\" when none; currencies separate or recorded conversion rate.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["targets.spec.ts", "target-screens.spec.ts"],
+    "note": "A deal is a paid order that was not paid back in full. A refund lowers the day its order was paid. Other currencies need a rate on record."
   },
   {
     "id": "PH-R7",
@@ -529,16 +529,16 @@
   {
     "id": "PH-R8",
     "title": "Deal owner locked at payment; change needs manager approval.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["order-owner.spec.ts", "target-screens.spec.ts"],
+    "note": "The person who asked decides only where nobody else is in charge, and the log says so."
   },
   {
     "id": "PH-R9",
     "title": "Optional commission rules on revenue net of refunds.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["targets.spec.ts", "target-screens.spec.ts"],
+    "note": "Closing a month is final. What changes afterwards stands beside it."
   },
   {
     "id": "PH-R10",
@@ -641,17 +641,19 @@
   {
     "id": "PH-W2",
     "title": "Company admin manages branding, language, hours, teams, SALES STAGES, LABELS, TARGETS, approved answers, export rights; connects only that company's channels.",
-    "status": "partial",
-      "tests": [
-        "roles.spec.ts",
-        "staff-screens.spec.ts",
-        "stages.spec.ts",
-        "stage-screens.spec.ts",
-        "hand-over.spec.ts",
-        "labels.spec.ts",
-        "label-screens.spec.ts"
-      ],
-      "note": "Built: the owner changes roles and teams in place, names a second admin, hands ownership over, archives teams and edits the sales stages and labels, beside the branding, language, hours, approved answers and channels that were there. Open: targets."
+    "status": "implemented",
+    "tests": [
+      "roles.spec.ts",
+      "staff-screens.spec.ts",
+      "stages.spec.ts",
+      "stage-screens.spec.ts",
+      "hand-over.spec.ts",
+      "labels.spec.ts",
+      "label-screens.spec.ts",
+      "targets.spec.ts",
+      "target-screens.spec.ts"
+    ],
+    "note": "The owner changes roles and teams in place, names a second admin, hands ownership over, archives teams and edits the sales stages, labels and targets, beside the branding, language, hours, approved answers and channels."
   },
   {
     "id": "PH-W3",
@@ -663,9 +665,9 @@
   {
     "id": "PH-W4",
     "title": "Sales/support role: payment verification, target changes and data export are separately grantable permissions, independent of reply permission.",
-    "status": "partial",
-    "tests": ["permissions.spec.ts", "staff-screens.spec.ts"],
-    "note": "Built: the owner gives or takes away verifying payments and downloading files for each person. Open: the right to change targets is stored, and gets its checkbox and its check with the screen that sets targets."
+    "status": "implemented",
+    "tests": ["permissions.spec.ts", "staff-screens.spec.ts", "targets.spec.ts"],
+    "note": "The owner gives or takes away verifying payments, setting targets and downloading files for each person."
   },
   {
     "id": "PH-W5",

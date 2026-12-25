@@ -95,8 +95,9 @@ for (const [locale, theme, t] of looks) {
     await row.getByRole('checkbox', { name: t.mayExport }).focus();
     await page.keyboard.press('Space');
     await checkScreen(page, 'person', shot);
-    // Nothing on this form says that targets exist before there is a screen for them.
-    await expect(row.getByRole('checkbox')).toHaveCount(4);
+    // Two teams and the three rights: payments, targets and files.
+    await expect(row.getByRole('checkbox', { name: t.mayTarget })).not.toBeChecked();
+    await expect(row.getByRole('checkbox')).toHaveCount(5);
     await button(row, t.saveFlow).focus();
     await page.keyboard.press('Enter');
     await expect(row.getByText(`${t.ownTeams}: North`)).toBeVisible();

@@ -22,7 +22,7 @@ const areas = {
   ],
   'Sales and payments': [
     'sales_stages opportunities product_attributes products product_versions quotes quote_lines offer_readings orders refunds merchant_events',
-    'manual_payments payment_claims sales_issues case_categories customer_cases case_entries stock_moves tasks task_changes reminder_jobs opportunity_losses',
+    'manual_payments payment_claims owner_changes sales_issues case_categories customer_cases case_entries stock_moves tasks task_changes reminder_jobs opportunity_losses',
   ],
   'Follow-ups and broadcasts': [
     'outreach_workflows outreach_pauses outreach broadcasts message_templates survey_answers',
@@ -37,7 +37,10 @@ const areas = {
     'message_checks reviews review_decisions ai_calibrations ai_labels',
   ],
   Attendance: ['shifts attendance_events activity_spans attendance_corrections'],
-  'Reports and advertising': ['report_snapshots touches campaigns campaign_keys ad_spend fx_rates exports'],
+  'Reports and advertising': [
+    'report_snapshots touches campaigns campaign_keys ad_spend fx_rates exports',
+    'sales_targets commission_rules commission_closings commission_lines',
+  ],
   'Plans and operation': [
     'workspace_billing platform_plans subscriptions platform_invoices usage_periods platform_costs erased_income',
     'service_pauses health_alerts jobs worker_beats request_limits service_pages meta_requests schema_migrations',

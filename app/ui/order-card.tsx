@@ -8,6 +8,7 @@ import type { en } from '../language';
 import { useCheckout } from './checkout';
 import { ClaimState, OrderName } from './claims';
 import { instantOf, localOf } from './clock';
+import { OrderOwner } from './order-owner';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
@@ -137,6 +138,7 @@ export function OrderCard({ order, conversation }: { order: Order; conversation:
           <RefundForm order={order} />
         </Step>
       )}
+      <OrderOwner order={order} conversation={conversation} />
     </section>
   );
 }

@@ -28,15 +28,16 @@ const makers: Record<Exclude<Entry['by'], 'person'>, keyof typeof en> = {
 };
 
 /** Who had the chat and who has it now, and the same for its team when that changed. */
-function Change({ change: { from, to, team } }: { change: NonNullable<Entry['change']> }) {
+function Change({ change: { from, to, team, sale } }: { change: NonNullable<Entry['change']> }) {
   const t = useText();
+  const nobody = sale ? t.repNobody : t.sharedQueue;
   const line = (from: string, to: string) => fill(t.changedHands, { from, to });
   return (
     <span className="small muted">
       {from !== to && (
         <>
           <br />
-          {line(from ?? t.sharedQueue, to ?? t.sharedQueue)}
+          {line(from ?? nobody, to ?? nobody)}
         </>
       )}
       {team && (

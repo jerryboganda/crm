@@ -37,7 +37,7 @@ The browser sends a requested workspace ID. The server checks and locks active m
 
 ### Permissions and scope
 
-`memberships.permissions` holds what one person may do beside their role: `verify_payments`, `change_targets` and `export_data`. `can(member, permission)` is the only code that decides, on the server and on screen, and the owner always can. A role brings its usual permissions on the day somebody joins or changes role (`usualPermissions`), and the owner changes them for each person. None of them affects who may write to customers. An agent who may verify payments sees every waiting payment, and opens only their own chats. A downloaded file is made with the reach of that day, so `closeFiles` deletes the files of somebody who sees less from now on.
+`memberships.permissions` holds what one person may do beside their role: `verify_payments`, `change_targets` and `export_data`. `can(member, permission)` is the only code that decides, on the server and on screen, and the owner always can. A role brings its usual permissions on the day somebody joins or changes role (`usualPermissions`), and the owner changes them for each person. None of them affects who may write to customers. An agent who may change targets sees the results of everyone, because a target means nothing without them. An agent who may verify payments sees every waiting payment, and opens only their own chats. A downloaded file is made with the reach of that day, so `closeFiles` deletes the files of somebody who sees less from now on.
 
 `membership()` puts the reach of a person in `crm.scope`: `own`, `teams` or `all`. Queries ask `inScope` for chats, `inMoneyScope` for payments, `isColleague` for staff and `isOwnTeam` for teams. A supervisor limited to teams reads the chats of those teams, those that a member of them holds outside every team, and the shared queue. What concerns every customer at once needs `leadsAll`: approved answers, stock counts, advertising spend, the AI bill, automatic messages and views shared with everyone. An archived team counts as no team until it is restored, and its chats and members keep the link.
 
@@ -92,7 +92,13 @@ Calls to a client's website run outside database transactions. An offer reads th
 
 Paid and active are separate states. An order still without access after the owner's limit opens a case for the seller and alerts them, or the supervisors when nobody sells it any more. Giving the order or paying it back closes that case. Renewals and top-ups are orders of their own under the first one and keep its seller. An offline payment counts after a second person confirms it, unless nobody else can. Once a day the worker reads the website's changes. What it cannot match waits in a review queue with a repair action.
 
-A sale belongs to whoever owned the opportunity when the money was confirmed. `settleOrder` writes that to `orders.owner_id`, and the order card, the sales list, the reports and the export read it from there. A chat or an opportunity that changes hands later leaves the sale where it was.
+A sale belongs to whoever owned the opportunity when the money was confirmed. `settleOrder` writes that to `orders.owner_id`, and the order card, the sales list, the reports and the export read it from there. A chat or an opportunity that changes hands later leaves the sale where it was. Only an approved row in `owner_changes` moves it: a trigger refuses any other change. An owner or a manager who can open the chat decides, and the one who asked decides only where nobody else can (`src/order-owner.ts`).
+
+### Targets and commission
+
+`src/targets.ts` counts paid orders by the day their money was confirmed, in the time zone of the business, for the order's owner and for the chat's team. A refund lowers that day. Targets are rows that are only added: the newest one that has begun by a period stands for it, and a row without figures ends one. Each keeps its own currency, and other money joins only at a rate on record.
+
+`src/commission.ts` works on the same orders, one by one, in integer minor units: `(net × hundredths of a percent + 5000) / 10000`, rounded down. The rule of the person comes before that of the team, and that before the one for everyone. Money is never converted here. Closing a month writes its lines to `commission_lines`, where the app's own login can change nothing.
 
 ### What a customer reports
 

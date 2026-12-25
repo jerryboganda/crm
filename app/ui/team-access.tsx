@@ -19,9 +19,9 @@ const roleHelp: Record<Role, keyof typeof en> = {
   agent: 'roleAgentHelp',
   finance: 'roleFinanceHelp',
 };
-/** `change_targets` joins these with the screen that sets targets. */
 export const rights: { permission: Permission; label: keyof typeof en; help: keyof typeof en }[] = [
   { permission: 'verify_payments', label: 'mayVerify', help: 'mayVerifyHelp' },
+  { permission: 'change_targets', label: 'mayTarget', help: 'mayTargetHelp' },
   { permission: 'export_data', label: 'mayExport', help: 'mayExportHelp' },
 ];
 const roleOf = ({ role, deputy }: Person) => (deputy ? 'admin' : role);

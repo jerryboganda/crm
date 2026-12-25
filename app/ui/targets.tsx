@@ -1,0 +1,393 @@
+'use client';
+
+import Link from 'next/link';
+import { useRef, type ReactNode } from 'react';
+import type { Commission } from '../../src/commission';
+import { periodOf, targetPeriods, type TargetPeriod } from '../../src/target-periods';
+import type { TargetRow, Targets } from '../../src/targets';
+import type { en } from '../language';
+import { useChoices } from './choices';
+import { localOf } from './clock';
+import { useRecord } from './data';
+import { Page } from './frame';
+import { fill, useText } from './preferences';
+import { useDays, useShare } from './reports/frame';
+import { useFormats, useWorkspace } from './session';
+import { useReadOnly } from './support';
+import { ThreadLoader } from './thread-line';
+
+export const periodNames: Record<TargetPeriod, keyof typeof en> = {
+  day: 'targetDay',
+  week: 'targetWeek',
+  month: 'targetMonth',
+};
+const known = ['period', 'day'] as const;
+
+/** One figure of a row: its heading and what stands under it. */
+type Figure = { label: keyof typeof en; show: (row: TargetRow) => ReactNode };
+
+function useFigures(): Figure[] {
+  const t = useText();
+  const { active } = useWorkspace();
+  const { count, money } = useFormats(active.time_zone);
+  const share = useShare();
+  const notSet = <span className="muted">{t.targetNotSet}</span>;
+  /** A target can be a number of deals, a value or both, and each has its own line. */
+  const both = (row: TargetRow, deals: string | null, value: string | null) =>
+    row.kind === 'nobody' ? null : !row.target ? (
+      notSet
+    ) : (
+      <>
+        {deals !== null && <span className="stacked">{deals}</span>}
+        {value !== null && (
+          <span className="stacked">
+            <bdi>{value}</bdi>
+          </span>
+        )}
+      </>
+    );
+  return [
+    {
+      label: 'targetDeals',
+      show: ({ deals }) => count(deals),
+    },
+    {
+      label: 'targetNet',
+      show: ({ money: { net, currency }, apart }) => (
+        <>
+          <bdi>{money(net, currency)}</bdi>
+          {apart.map((other) => (
+            <span className="hint" key={other.currency}>
+              {fill(t.targetApart, { amount: money(other.gross - other.refunds, other.currency) })}
+              {other.refunds > 0 &&
+                ` (${fill(t.targetApartRefunds, { amount: money(other.refunds, other.currency) })})`}
+            </span>
+          ))}
+        </>
+      ),
+    },
+    {
+      label: 'targetValue',
+      show: (row) =>
+        both(
+          row,
+          row.target?.deals ? fill(t.targetDealCount, { count: count(row.target.deals) }) : null,
+          row.target?.value ? money(row.target.value, row.target.currency) : null,
+        ),
+    },
+    {
+      label: 'targetReached',
+      show: (row) => {
+        const { deals, value } = row.reached;
+        // With both, the words say which share is which.
+        return both(
+          row,
+          deals === null
+            ? null
+            : value === null
+              ? share(deals, 1000)
+              : `${t.targetDeals}: ${share(deals, 1000)}`,
+          value === null
+            ? null
+            : deals === null
+              ? share(value, 1000)
+              : `${t.targetNet}: ${share(value, 1000)}`,
+        );
+      },
+    },
+    {
+      label: 'targetLeft',
+      show: (row) =>
+        both(
+          row,
+          row.remaining.deals === null
+            ? null
+            : fill(t.targetDealCount, { count: count(row.remaining.deals) }),
+          row.remaining.value === null ? null : money(row.remaining.value, row.money.currency),
+        ),
+    },
+    {
+      label: 'targetReceipts',
+      show: ({ money: { gross, currency } }) => <bdi>{money(gross, currency)}</bdi>,
+    },
+    {
+      label: 'targetRefunds',
+      show: ({ money: { refunds, currency } }) => <bdi>{money(refunds, currency)}</bdi>,
+    },
+  ];
+}
+
+export function TargetResults() {
+  const t = useText();
+  // Support helps with the work and has no business with results or pay.
+  if (useReadOnly())
+    return (
+      <Page title={t.targetsTitle}>
+        <p>{t.denied}</p>
+      </Page>
+    );
+  return <Shown />;
+}
+
+function Shown() {
+  const t = useText();
+  const { active } = useWorkspace();
+  const { chosen, choose } = useChoices(known);
+  const span = useDays();
+  const period = targetPeriods.find((name) => name === chosen.period) ?? 'month';
+  const today = localOf(Date.now(), active.time_zone).slice(0, 10);
+  const day =
+    /^\d{4}-\d\d-\d\d$/.test(chosen.day) && !Number.isNaN(Date.parse(chosen.day)) ? chosen.day : today;
+  const { from, through } = periodOf(period, day);
+  const { value, error, retry } = useRecord<Targets>(
+    `/api/targets?${new URLSearchParams({ period, day: from })}`,
+  );
+  // The last figures stay while the next ones load, so the page does not jump.
+  const last = useRef<Targets>(undefined);
+  if (value) last.current = value;
+  const shown = value ?? (error ? undefined : last.current);
+  const go = (move: number) => choose({ day: periodOf(period, from, move).from });
+  const current = from <= today && today <= through;
+  return (
+    <Page
+      title={t.targetsTitle}
+      note={shown && !shown.wide ? t.targetsOwnHelp : t.targetsHelp}
+      actions={
+        shown?.mayChange ? (
+          <Link className="line-link" href="/settings/targets">
+            {t.targetsSet}
+          </Link>
+        ) : (
+          <Link className="line-link" href="/sales">
+            {t.sales}
+          </Link>
+        )
+      }
+    >
+      <div className="stack tight">
+        <div className="switch is-fitted" role="group" aria-label={t.targetPeriod}>
+          {targetPeriods.map((name) => (
+            <button
+              key={name}
+              aria-pressed={period === name}
+              onClick={() => choose({ period: name === 'month' ? '' : name })}
+            >
+              {t[periodNames[name]]}
+            </button>
+          ))}
+        </div>
+        <div className="row">
+          <button className="quiet" onClick={() => go(-1)}>
+            {t.targetBack}
+          </button>
+          <button className="quiet" onClick={() => go(1)}>
+            {t.targetOn}
+          </button>
+          {!current && (
+            <button className="quiet" onClick={() => choose({ day: '' })}>
+              {t.targetNow}
+            </button>
+          )}
+        </div>
+        <p role="status">
+          <strong>
+            {from === through ? span(from) : fill(t.targetSpan, { from: span(from), through: span(through) })}
+          </strong>
+          {current && <span className="muted"> {t.targetRunning}</span>}
+        </p>
+      </div>
+      {error && (
+        <div role="alert" className="row">
+          <p>{t.targetsLoadError}</p>
+          <button className="quiet" onClick={retry}>
+            {t.retry}
+          </button>
+        </div>
+      )}
+      {!shown && !error && <ThreadLoader label={t.loading} />}
+      {shown && (
+        <div className="stack report" aria-busy={!value}>
+          <Results results={shown} />
+          {shown.commission && (
+            <CommissionOf commission={shown.commission} wide={shown.wide} month={shown.from} />
+          )}
+          <details>
+            <summary>{t.repHow}</summary>
+            <ul className="method">
+              {[
+                t.targetHowDeals,
+                t.targetHowNet,
+                t.targetHowOwner,
+                t.targetHowCurrency,
+                t.targetHowShare,
+              ].map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      )}
+    </Page>
+  );
+}
+
+function Results({ results: { rows, wide } }: { results: Targets }) {
+  const t = useText();
+  const figures = useFigures();
+  const people = rows.filter(({ kind }) => kind !== 'team');
+  const teams = rows.filter(({ kind }) => kind === 'team');
+  if (!wide)
+    return (
+      <dl className="facts is-roomy">
+        {rows.flatMap((row) =>
+          figures.map(({ label, show }) => (
+            <div key={label} className="contents">
+              <dt>{t[label]}</dt>
+              <dd>{show(row)}</dd>
+            </div>
+          )),
+        )}
+      </dl>
+    );
+  return (
+    <>
+      <section className="section" aria-label={t.targetPeople}>
+        <h2>{t.targetPeople}</h2>
+        <Table name={t.targetPeople} rows={people} figures={figures} />
+      </section>
+      <section className="section" aria-label={t.targetTeams}>
+        <h2>{t.targetTeams}</h2>
+        {teams.length ? (
+          <>
+            <p className="hint">{t.targetTeamHelp}</p>
+            <Table name={t.targetTeams} rows={teams} figures={figures} />
+          </>
+        ) : (
+          <p className="muted">{t.targetNoTeams}</p>
+        )}
+      </section>
+    </>
+  );
+}
+
+function Table({ name, rows, figures }: { name: string; rows: TargetRow[]; figures: Figure[] }) {
+  const t = useText();
+  const line = (row: TargetRow) => (
+    <tr key={row.id ?? row.kind}>
+      <th scope="row">
+        {row.kind === 'nobody' ? (
+          t.repNobody
+        ) : row.kind === 'everyone' ? (
+          t.targetBusiness
+        ) : (
+          <bdi>{row.left ? fill(t.targetLeftPerson, { name: row.name! }) : row.name}</bdi>
+        )}
+      </th>
+      {figures.map(({ label, show }) => (
+        <td key={label}>{show(row)}</td>
+      ))}
+    </tr>
+  );
+  const whole = rows.filter(({ kind }) => kind === 'everyone');
+  return (
+    <div className="scroll-x" role="group" aria-label={name} tabIndex={0}>
+      <table className="numbers is-pinned">
+        <thead>
+          <tr>
+            <th scope="col">{t.targetWho}</th>
+            {figures.map(({ label }) => (
+              <th scope="col" key={label}>
+                {t[label]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>{rows.filter(({ kind }) => kind !== 'everyone').map(line)}</tbody>
+        {whole.length > 0 && <tfoot>{whole.map(line)}</tfoot>}
+      </table>
+    </div>
+  );
+}
+
+function CommissionOf({
+  commission: { closed, lines, mayClose },
+  wide,
+  month,
+}: {
+  commission: Commission;
+  wide: boolean;
+  month: string;
+}) {
+  const t = useText();
+  const { active, busy, run, post, refresh, notify, ask } = useWorkspace();
+  const { money, date } = useFormats(active.time_zone);
+  const moved = lines.some(({ amount, now }) => now !== null && now !== amount);
+  return (
+    <section className="section" aria-label={t.commissionTitle}>
+      <h2>{t.commissionTitle}</h2>
+      <p>
+        <strong>
+          {closed
+            ? fill(t.commissionClosedBy, { name: closed.by, time: date(closed.at) })
+            : t.commissionEstimate}
+        </strong>
+      </p>
+      {lines.length ? (
+        <ul className="lines">
+          {lines.map(({ user_id, name, currency, net, amount, now }) => (
+            <li className="line" key={`${user_id} ${currency}`}>
+              <span className="stack tight">
+                {wide && (
+                  <strong>
+                    <bdi>{name}</bdi>
+                  </strong>
+                )}
+                <span className="small muted">
+                  {t.targetNet}: <bdi>{money(net, currency)}</bdi>
+                </span>
+                {now !== null && now !== amount && (
+                  <span className="small is-late">
+                    {fill(t.commissionSince, {
+                      amount: `${now > amount ? '+' : '−'}${money(Math.abs(now - amount), currency)}`,
+                    })}
+                  </span>
+                )}
+              </span>
+              <bdi className="money-sum">{money(amount, currency)}</bdi>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">{t.commissionNone}</p>
+      )}
+      <p className="hint">
+        {t.commissionRounding}
+        {moved && ` ${t.commissionSinceHelp}`}
+      </p>
+      {mayClose && (
+        <div>
+          <button
+            className="quiet"
+            disabled={busy}
+            onClick={() =>
+              void ask({
+                title: t.commissionClose,
+                detail: t.commissionCloseConfirm,
+                confirm: t.commissionClose,
+              }).then((agreed) => {
+                if (agreed)
+                  void run(async () => {
+                    await post('/api/targets', { action: 'close-commission', month });
+                    await refresh();
+                    notify('saved');
+                  });
+              })
+            }
+          >
+            {t.commissionClose}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}

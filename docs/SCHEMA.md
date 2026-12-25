@@ -171,6 +171,7 @@ erDiagram
   orders ||--o{ customer_cases : has
   orders ||--o{ manual_payments : has
   orders ||--o{ opportunity_losses : has
+  orders ||--o{ owner_changes : has
   orders ||--o{ payment_claims : has
   orders ||--o{ refunds : has
   orders ||--o{ sales_issues : has
@@ -204,6 +205,7 @@ erDiagram
 | `merchant_events` | One business. In its copy | `workspace_id` uuid, `event_id` text, `payload` jsonb, `received_at` timestamptz, `disposition` text |
 | `manual_payments` | One business. In its copy | `workspace_id` uuid, `id` uuid, `ref` text, `method` text, `reference` text, `paid_at` timestamptz, `note` text?, `recorded_by` text, `recorded_at` timestamptz, `state` text, `reviewed_by` text?, `reviewed_at` timestamptz?, `reason` text? |
 | `payment_claims` | One business. In its copy | `workspace_id` uuid, `id` uuid, `ref` text, `claimed_by` text, `claimed_at` timestamptz, `attachment_id` uuid?, `state` text, `reference` text?, `reason` text?, `closed_by` text?, `closed_at` timestamptz? |
+| `owner_changes` | One business. In its copy | `workspace_id` uuid, `id` uuid, `ref` text, `from_user` text?, `to_user` text, `reason` text, `requested_by` text, `requested_at` timestamptz, `state` text, `decided_by` text?, `decided_at` timestamptz?, `decision_reason` text? |
 | `sales_issues` | One business. In its copy | `workspace_id` uuid, `id` uuid, `kind` text, `subject` text, `code` text, `ref` text?, `event_id` text?, `owner_id` text?, `opened_at` timestamptz, `resolved_at` timestamptz?, `resolved_by` text?, `resolution` text? |
 | `case_categories` | One business. In its copy | `workspace_id` uuid, `id` uuid, `kind` text?, `name_en` text, `name_ar` text, `position` integer, `hidden_at` timestamptz? |
 | `customer_cases` | One business. In its copy | `workspace_id` uuid, `id` uuid, `category_id` uuid, `conversation_id` uuid, `ref` text?, `status` text, `owner_id` text?, `due_at` timestamptz, `cause` text?, `opened_by` text?, `opened_at` timestamptz, `updated_at` timestamptz, `closed_at` timestamptz? |
@@ -331,8 +333,12 @@ erDiagram
   attendance_corrections ||--o{ report_snapshots : has
   campaigns ||--o{ ad_spend : has
   campaigns ||--o{ campaign_keys : has
+  commission_closings ||--o{ commission_lines : has
   conversations ||--o{ touches : has
+  orders ||--o{ commission_lines : has
   shifts ||--o{ report_snapshots : has
+  teams ||--o{ commission_rules : has
+  teams ||--o{ sales_targets : has
 ```
 
 | Table | Kept for | Columns |
@@ -344,6 +350,10 @@ erDiagram
 | `ad_spend` | One business. In its copy | `workspace_id` uuid, `campaign_id` uuid, `day` date, `currency` character(3), `amount` bigint, `updated_at` timestamptz, `updated_by` text? |
 | `fx_rates` | One business. In its copy | `workspace_id` uuid, `currency` character(3), `day` date, `rate` numeric(20,10), `home` character(3), `set_by` text, `set_at` timestamptz |
 | `exports` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `kind` text, `filters` jsonb, `full_contacts` boolean, `requested_by` text, `state` text, `rows` integer?, `byte_count` bigint?, `created_at` timestamptz, `ready_at` timestamptz?, `expires_at` timestamptz?, `part` integer, `after_file` uuid? |
+| `sales_targets` | One business. In its copy | `workspace_id` uuid, `id` uuid, `user_id` text?, `team_id` uuid?, `period` text, `starts_on` date, `deals` integer?, `value` bigint?, `currency` text, `set_by` text, `set_at` timestamptz |
+| `commission_rules` | One business. In its copy | `workspace_id` uuid, `id` uuid, `user_id` text?, `team_id` uuid?, `starts_on` date, `rate_bps` integer?, `set_by` text, `set_at` timestamptz |
+| `commission_closings` | One business. In its copy | `workspace_id` uuid, `id` uuid, `month` date, `closed_by` text, `closed_at` timestamptz |
+| `commission_lines` | One business. In its copy | `workspace_id` uuid, `id` uuid, `closing_id` uuid, `ref` text, `user_id` text, `currency` text, `net` integer, `rate_bps` integer, `amount` integer |
 
 ## Plans and operation
 

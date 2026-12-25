@@ -83,6 +83,12 @@ const names = [
   ['payment.claimed', 'paymentClaimed', 'sales'],
   ['payment.not_found', 'paymentMissed', 'sales'],
   ['payment', 'payment', 'sales'],
+  ['order.owner_asked', 'ownerAsked', 'sales'],
+  ['order.owner_changed', 'ownerChanged', 'sales'],
+  ['order.owner_refused', 'ownerRefused', 'sales'],
+  ['target.', 'target', 'sales'],
+  ['commission.closed', 'commissionClosed', 'sales'],
+  ['commission.', 'commission', 'sales'],
   ['refund', 'refund', 'sales'],
   ['fulfilment', 'order', 'sales'],
   ['dispatch', 'order', 'sales'],
@@ -188,7 +194,7 @@ export type Entry = {
   reason: string | null;
   link: { customer?: string; chat?: string } | null;
   /** Who had the chat and who has it now. Null for other entries and for those older than this record. */
-  change: HandedOver | null;
+  change: (HandedOver & { sale?: true }) | null;
   /** What somebody was and what they became. Null for other entries. */
   role: { from: StaffRole; to: StaffRole } | null;
   /** What a member may see and do from then on. The lists are joined with commas. Null for other entries. */
@@ -205,10 +211,15 @@ type Row = {
   reason: string | null;
   customer: string | null;
   chat: string | null;
-  change: HandedOver | null;
+  change: Entry['change'];
   role: Entry['role'];
   now: Entry['now'];
 };
+/** The same for the owner of a paid order, where nobody is nobody and not the shared queue. */
+const sellerIn = (side: string) => `(select s.name from memberships s
+  where s.workspace_id=a.workspace_id and s.user_id=a.detail->'${side}'->>'owner')`;
+const soldBy = `case when a.action in ('order.owner_asked','order.owner_changed') then json_build_object(
+  'from',${sellerIn('before')},'to',${sellerIn('after')},'team',null,'sale',true) end`;
 const pageSize = 50;
 
 export const readActivity = (actor: string, workspace: string, filters: z.infer<typeof activityFilters>) =>
@@ -227,7 +238,7 @@ export const readActivity = (actor: string, workspace: string, filters: z.infer<
            case when a.action='operator.password_link' or a.action like 'shift.%' then a.detail->>'reason' end reason,
            (select c.id from contacts c where c.workspace_id=a.workspace_id and c.id::text=a.subject) customer,
            (select c.id from conversations c where c.workspace_id=a.workspace_id and c.id::text=a.subject) chat,
-           ${handedOver} change,
+           coalesce(${handedOver},${soldBy}) change,
            case when a.action in ('staff.role','staff.ownership') and a.detail->'before'->>'role'<>a.detail->'after'->>'role'
              then json_build_object('from',a.detail->'before'->>'role','to',a.detail->'after'->>'role') end role,
            case when a.action in ('staff.role','staff.teams','staff.permissions') then a.detail->'after' end now

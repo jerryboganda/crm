@@ -13,6 +13,7 @@ import {
 } from './deal-facts.ts';
 import type { Exclusion } from './deals.ts';
 import { cursor, encodeCursor, inStage, stageFilter, type stages } from './inbox.ts';
+import { actOwner, ownerActions } from './order-owner.ts';
 import { actPayment, paymentActions } from './payments.ts';
 import { reconcileNow } from './reconcile.ts';
 import { repairAction, resolveIssue } from './repair.ts';
@@ -221,6 +222,7 @@ export function readSales(actor: string, workspace: string, filters: z.infer<typ
 
 export const salesAction = z.discriminatedUnion('action', [
   ...paymentActions,
+  ...ownerActions,
   repairAction,
   z.object({ action: z.literal('reconcile') }).strict(),
 ]);
@@ -234,7 +236,9 @@ export async function actSales(actor: string, workspace: string, action: z.infer
     (tx) =>
       action.action === 'resolve'
         ? resolveIssue(tx, workspace, actor, action)
-        : actPayment(tx, workspace, actor, action),
+        : action.action === 'ask-owner' || action.action === 'decide-owner'
+          ? actOwner(tx, workspace, actor, action)
+          : actPayment(tx, workspace, actor, action),
     `sales.${action.action}`,
   );
 }

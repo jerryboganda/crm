@@ -36,6 +36,8 @@ export const noticeKinds = {
   paid: { words: 'noticePaid', group: 'sales' },
   access: { words: 'noticeAccess', group: 'sales' },
   claim: { words: 'noticeClaim', group: 'sales', page: '/sales/review' },
+  'owner-asked': { words: 'noticeOwnerAsked', group: 'sales', page: '/sales/owners' },
+  'owner-decided': { words: 'noticeOwnerDecided', group: 'sales' },
   case: { words: 'noticeCase', group: 'chats', page: '/cases' },
   rating: { words: 'noticeRating', group: 'sales' },
   failed: { words: 'noticeFailed', group: 'trouble' },

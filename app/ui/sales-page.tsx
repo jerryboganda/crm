@@ -14,6 +14,7 @@ import { MoneyThread } from './money-thread';
 import { fill, useText } from './preferences';
 import { conversationLink } from './queue';
 import { journeyLabels } from './reports/frame';
+import { OwnersWaiting } from './sale-owners';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
 import { useStages } from './use-stages';
@@ -44,14 +45,22 @@ export function SalesPage() {
       title={t.sales}
       note={t.salesNote}
       actions={
-        can(active, 'export_data') && (
-          <Link className="line-link" href="/downloads">
-            {t.filesTitle}
-          </Link>
-        )
+        <span className="row">
+          {active.role !== 'support' && (
+            <Link className="line-link" href="/sales/targets">
+              {t.targetsLink}
+            </Link>
+          )}
+          {can(active, 'export_data') && (
+            <Link className="line-link" href="/downloads">
+              {t.filesTitle}
+            </Link>
+          )}
+        </span>
       }
     >
       {can(active, 'verify_payments') && <ToReview />}
+      {(active.role === 'owner' || active.role === 'manager') && <OwnersWaiting />}
       {list.failed && (
         <div role="alert" className="row">
           <p>{t.loadError}</p>
