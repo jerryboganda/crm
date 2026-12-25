@@ -70,7 +70,7 @@ async function beside(page: Page, chat: string) {
     (url) => url.pathname.startsWith(`/api/conversations/${other}`),
     async (route) => {
       const address = route.request().url();
-      if (address.endsWith('/presence')) return route.fulfill({ json: [] });
+      if (address.endsWith('/presence')) return route.fulfill({ json: { people: [], customer: false } });
       const record = await (await route.fetch({ url: address.replace(other, chat) })).json();
       record.conversation.id = other;
       await route.fulfill({

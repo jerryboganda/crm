@@ -87,6 +87,8 @@ for (const [locale, theme, t] of looks)
     await checkScreen(page, 'held-by-another', shot);
     await composer.getByLabel(t.note, { exact: true }).check();
     await expect(composer.getByRole('button', { name: t.takeOver })).toHaveCount(0);
+    // A note is written apart from the reply, which waits in its own box.
+    await composer.getByRole('textbox', { name: t.note }).fill('Collects it himself.');
     await expect(button(page, t.saveNote)).toBeEnabled();
     await composer.getByRole('checkbox').uncheck();
     await composer.getByRole('button', { name: t.takeOver, exact: true }).click();
