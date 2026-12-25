@@ -167,7 +167,7 @@ export const en = {
   finance: 'Finance viewer',
   owner: 'Owner',
   revoke: 'Remove access',
-  revokeConfirm: 'Remove this person’s access to the workspace?',
+  revokeConfirm: 'Remove this person’s access to the workspace? They are signed out on every device at once.',
   activeStage: 'Active',
   connections: 'Connections',
   connectionsError: 'Connections did not load or update. Check your connection, then try again.',
@@ -478,6 +478,13 @@ export const en = {
   supportNone: 'No one has asked for access.',
   supportWaiting: 'Support is asking to look at this business',
   supportReview: 'Review the request',
+  linkMadeYours: 'Our support team made a password link for your account',
+  linkMadeFor: 'Our support team made a password link for {name}',
+  linkMadeYoursHelp:
+    'Whoever opens the link can choose a new password and sign in as you. If you did not ask for it, contact us at once.',
+  linkMadeHelp:
+    'Whoever opens the link can choose a new password and sign in as that person. If nobody asked for it, contact us at once.',
+  linkMadeRead: 'I have read this',
   supportReason: 'Reason: {reason}',
   supportFor: '{name} asks for access. It would end {time} after you approve.',
   supportApprove: 'Approve access',
@@ -514,6 +521,12 @@ export const en = {
   resetNeedsSupport: 'This person also has a role that you cannot reset. Ask them to contact support.',
   noAuthenticator: 'There is no active authenticator to reset.',
   noAccount: 'No account has that email address.',
+  passwordNotOwner:
+    'This person does not own a business, so support cannot make a link. The owner makes it in Settings, under Team access.',
+  passwordNowhere:
+    'This account is in no business, so support cannot make a link for it. The person can join or register with another email address.',
+  passwordElsewhere:
+    'This person also works in another business. If they own that business, our support team can make the link. If not, that business removes them, you make the link, and it invites them back.',
   keepTitle: 'Keep your authenticator',
   keepText:
     'Someone told us it was lost. If you still have it, keep it and the reset stops. If you did lose it, close this page and the reset goes ahead.',
@@ -573,7 +586,9 @@ export const en = {
   approvedUntil: 'Can register until {time}',
   forgottenPasswords: 'Forgotten passwords',
   forgottenHelp:
-    'For owners and for people who work in more than one business. Owners help the rest of their own team.',
+    'For people who own a business. Owners make the link for their own team in Settings, under Team access.',
+  forgottenReasonHint:
+    'At least 10 characters. The owners of each business this person works in are told, and they read this.',
   lostAuthenticators: 'Lost authenticators',
   lostByLink:
     'The reset waits 24 hours. Send the person the link so they can stop it. Signing in with the authenticator also stops it.',
@@ -1031,6 +1046,8 @@ export const en = {
   why_channelOff: 'The channel is not connected.',
   why_windowClosed: 'This channel allows no message 24 hours after the customer last wrote.',
   why_noTemplate: 'WhatsApp needs an approved template 24 hours after the customer last wrote.',
+  why_wrongTemplate:
+    'This template is not a marketing template in WhatsApp, so it cannot carry sales messages. Choose a marketing one.',
   why_cancelled: 'Someone on your team cancelled it.',
   why_byHand: 'This follow-up is set to leave a task.',
   why_held: 'Follow-ups to this customer are on hold.',
@@ -1111,6 +1128,9 @@ export const en = {
   noTemplateChosen: 'None. Leave a task instead.',
   noTemplateYet:
     'No approved template is ready in this language. Make one in WhatsApp Manager and it appears here within a few minutes.',
+  noMarketingTemplate:
+    'No approved marketing template is ready in this language. Make one in WhatsApp Manager with Marketing as its category, and it appears here within a few minutes.',
+  templateGone: 'This template cannot be sent here. Choose another one.',
   templatePart: 'Part {part} of the template',
   chooseWord: 'Choose what goes here',
   checkFirst: 'See who would get it',
@@ -1148,6 +1168,7 @@ export const en = {
   templatesTitle: 'WhatsApp templates',
   templatesHelp: 'Copied from WhatsApp every few minutes. You write and submit them in WhatsApp Manager.',
   templateReady: 'Ready to use',
+  templateService: 'Approved, but not for marketing. Only the rating question can use it',
   templateUnusable: 'Needs a picture or a changing button, so it cannot be used here',
   templatePending: 'Waiting for WhatsApp to approve it',
   templateRefused: 'Not approved by WhatsApp',
@@ -1185,7 +1206,7 @@ export const en = {
   broadcastSays: 'What it says',
   broadcastStopLine: 'The last line tells the customer how to stop. It is always added.',
   broadcastTemplateHelp:
-    'WhatsApp sends its approved template to everyone in a broadcast. Put the way to stop in the template itself. A customer who writes “stop” gets no more either way.',
+    'WhatsApp sends its approved marketing template to everyone in a broadcast. Put the way to stop in the template itself. A customer who writes “stop” gets no more either way.',
   broadcastTemplateFor: 'WhatsApp template ({language})',
   broadcastTemplateNone: 'Choose a template',
   broadcastWhen: 'When it goes',
@@ -1256,7 +1277,8 @@ export const en = {
   broadcastWaitingOwner: 'Broadcasts waiting for your approval: {count}',
   broadcastReview: 'Read and decide',
   broadcastWording: 'Write the message in every language your readers use.',
-  broadcastTemplate: 'Choose an approved WhatsApp template for every language your readers use.',
+  broadcastTemplate:
+    'Choose an approved marketing template from WhatsApp for every language your readers use.',
   broadcastSettled: 'This broadcast was already approved or stopped, so it cannot be changed.',
   noChatHere: 'That person has no conversation on this channel.',
 
@@ -2318,6 +2340,8 @@ export const en = {
   activityError: 'The activity did not load. Check your connection, then try again.',
   activityNone: 'Nothing matches. Choose another kind of activity or person.',
   activityCustomer: 'Open customer',
+  activityAbout: 'About {name}',
+  activityReason: 'Reason: {reason}',
   activityChat: 'Open chat',
   topicAccess: 'Views, downloads and refusals',
   topicPeople: 'Your team',
@@ -2341,6 +2365,8 @@ export const en = {
   did_supportAsked: 'Support asked for access',
   did_supportChanged: 'Answered or ended support access',
   did_operator: 'Support changed background work',
+  did_supportPassword: 'Support made a password link',
+  did_noticeRead: 'Read a notice about a password link',
   did_invited: 'Invited someone',
   did_joined: 'Accepted an invitation',
   did_uninvited: 'Cancelled an invitation',
@@ -2624,7 +2650,7 @@ export const ar: typeof en = {
   finance: 'عرض مالي',
   owner: 'مالك',
   revoke: 'إزالة الصلاحية',
-  revokeConfirm: 'هل تريد إزالة صلاحية هذا الشخص في مساحة العمل؟',
+  revokeConfirm: 'هل تريد إزالة صلاحية هذا الشخص في مساحة العمل؟ يُسجَّل خروجه من كل الأجهزة فورًا.',
   activeStage: 'مفعّل',
   connections: 'الأنظمة المتصلة',
   connectionsError: 'لم تُحمّل الأنظمة المتصلة أو لم تُحدّث. تحقق من الاتصال ثم حاول مرة أخرى.',
@@ -2933,6 +2959,13 @@ export const ar: typeof en = {
   supportNone: 'لم يطلب أحد الوصول.',
   supportWaiting: 'يطلب الدعم الاطلاع على هذا النشاط',
   supportReview: 'مراجعة الطلب',
+  linkMadeYours: 'أنشأ فريق الدعم لدينا رابط كلمة مرور لحسابك',
+  linkMadeFor: 'أنشأ فريق الدعم لدينا رابط كلمة مرور لحساب {name}',
+  linkMadeYoursHelp:
+    'من يفتح الرابط يستطيع اختيار كلمة مرور جديدة والدخول باسمك. إن لم تطلبه، تواصل معنا فورًا.',
+  linkMadeHelp:
+    'من يفتح الرابط يستطيع اختيار كلمة مرور جديدة والدخول باسم هذا الشخص. إن لم يطلبه أحد، تواصل معنا فورًا.',
+  linkMadeRead: 'قرأت هذا',
   supportReason: 'السبب: {reason}',
   supportFor: 'يطلب {name} الوصول. ينتهي بعد {time} من موافقتك.',
   supportApprove: 'الموافقة على الوصول',
@@ -2967,6 +3000,12 @@ export const ar: typeof en = {
   resetNeedsSupport: 'لهذا الشخص دور آخر لا يمكنك إعادة ضبطه. اطلب منه التواصل مع الدعم.',
   noAuthenticator: 'لا يوجد تطبيق مصادقة نشط لإعادة ضبطه.',
   noAccount: 'لا يوجد حساب بهذا البريد.',
+  passwordNotOwner:
+    'هذا الشخص لا يملك نشاطًا، لذلك لا يستطيع الدعم إنشاء رابط له. ينشئه المالك من الإعدادات، ضمن صلاحيات الفريق.',
+  passwordNowhere:
+    'لا ينتمي هذا الحساب إلى أي نشاط، لذلك لا يستطيع الدعم إنشاء رابط له. يمكن للشخص الانضمام أو التسجيل ببريد إلكتروني آخر.',
+  passwordElsewhere:
+    'يعمل هذا الشخص في نشاط آخر أيضًا. إن كان مالك ذلك النشاط، يستطيع فريق الدعم لدينا إنشاء الرابط. وإلا فيزيله ذلك النشاط، ثم تنشئ أنت الرابط، ثم يدعوه من جديد.',
   keepTitle: 'الاحتفاظ بتطبيق المصادقة',
   keepText:
     'أبلغنا شخص بأنه مفقود. إذا كان لا يزال معك فاحتفظ به لتتوقف إعادة الضبط. وإذا فقدته فعلًا فأغلق هذه الصفحة لتكتمل.',
@@ -3024,7 +3063,8 @@ export const ar: typeof en = {
   newLinkHint: 'يعمل 14 يومًا. يحل محله أي رابط أحدث لهذا الشخص.',
   approvedUntil: 'يمكنه التسجيل حتى {time}',
   forgottenPasswords: 'كلمات مرور منسية',
-  forgottenHelp: 'للمالكين ولمن يعمل في أكثر من نشاط. يساعد المالكون بقية فريقهم.',
+  forgottenHelp: 'لمن يملك نشاطًا. ينشئ المالك روابط فريقه من الإعدادات، ضمن صلاحيات الفريق.',
+  forgottenReasonHint: '10 أحرف على الأقل. يصل إشعار إلى مالكي كل نشاط يعمل فيه هذا الشخص، ويقرؤون هذا النص.',
   lostAuthenticators: 'تطبيقات مصادقة مفقودة',
   lostByLink:
     'تنتظر إعادة الضبط 24 ساعة. أرسل الرابط إلى الشخص ليتمكن من إيقافها. ويوقفها أيضًا تسجيل الدخول بتطبيق المصادقة.',
@@ -3477,6 +3517,7 @@ export const ar: typeof en = {
   why_channelOff: 'القناة غير متصلة.',
   why_windowClosed: 'لا تسمح هذه القناة برسالة بعد 24 ساعة من آخر رسالة للعميل.',
   why_noTemplate: 'يطلب واتساب قالبًا معتمدًا بعد 24 ساعة من آخر رسالة للعميل.',
+  why_wrongTemplate: 'هذا القالب ليس قالبًا تسويقيًا في واتساب، لذلك لا يصلح لرسائل البيع. اختر قالبًا تسويقيًا.',
   why_cancelled: 'ألغاها شخص من فريقك.',
   why_byHand: 'هذه المتابعة مضبوطة لتترك مهمة.',
   why_held: 'المتابعة مع هذا العميل معلّقة.',
@@ -3555,6 +3596,9 @@ export const ar: typeof en = {
   templateFor: 'قالب واتساب بعد 24 ساعة ({language})',
   noTemplateChosen: 'بدون قالب. اترك مهمة بدلًا منه.',
   noTemplateYet: 'لا يوجد قالب معتمد جاهز بهذه اللغة. أنشئه في مدير واتساب وسيظهر هنا خلال دقائق.',
+  noMarketingTemplate:
+    'لا يوجد قالب تسويقي معتمد جاهز بهذه اللغة. أنشئه في مدير واتساب واختر له فئة التسويق، وسيظهر هنا خلال دقائق.',
+  templateGone: 'لا يمكن إرسال هذا القالب هنا. اختر قالبًا آخر.',
   templatePart: 'الجزء {part} من القالب',
   chooseWord: 'اختر ما يوضع هنا',
   checkFirst: 'اعرض من ستصله',
@@ -3592,6 +3636,7 @@ export const ar: typeof en = {
   templatesTitle: 'قوالب واتساب',
   templatesHelp: 'ننسخها من واتساب كل بضع دقائق. تكتبها وتقدمها للاعتماد في مدير واتساب.',
   templateReady: 'جاهز للاستخدام',
+  templateService: 'معتمد، لكنه ليس تسويقيًا. يصلح لسؤال التقييم فقط',
   templateUnusable: 'يحتاج صورة أو زرًا متغيرًا، لذلك لا يمكن استخدامه هنا',
   templatePending: 'ينتظر اعتماد واتساب',
   templateRefused: 'لم يعتمده واتساب',
@@ -3626,7 +3671,7 @@ export const ar: typeof en = {
   broadcastSays: 'نص الرسالة',
   broadcastStopLine: 'السطر الأخير يشرح للعميل كيف يوقف الرسائل، ويُضاف دائمًا.',
   broadcastTemplateHelp:
-    'يرسل واتساب القالب المعتمد لكل من تشمله الرسالة الجماعية. اكتب طريقة الإيقاف داخل القالب نفسه. ومن يكتب «إلغاء الاشتراك» لن تصله رسائل أخرى في كل الأحوال.',
+    'يرسل واتساب القالب التسويقي المعتمد لكل من تشمله الرسالة الجماعية. اكتب طريقة الإيقاف داخل القالب نفسه. ومن يكتب «إلغاء الاشتراك» لن تصله رسائل أخرى في كل الأحوال.',
   broadcastTemplateFor: 'قالب واتساب ({language})',
   broadcastTemplateNone: 'اختر قالبًا',
   broadcastWhen: 'موعد الإرسال',
@@ -3696,7 +3741,7 @@ export const ar: typeof en = {
   broadcastWaitingOwner: 'رسائل جماعية تنتظر موافقتك: {count}',
   broadcastReview: 'اقرأ وقرر',
   broadcastWording: 'اكتب الرسالة بكل لغة يستخدمها من ستصلهم.',
-  broadcastTemplate: 'اختر قالب واتساب معتمدًا لكل لغة يستخدمها من ستصلهم.',
+  broadcastTemplate: 'اختر قالبًا تسويقيًا معتمدًا من واتساب لكل لغة يستخدمها من ستصلهم.',
   broadcastSettled: 'سبقت الموافقة على هذه الرسالة أو إيقافها، فلا يمكن تعديلها.',
   noChatHere: 'ليس لهذا الشخص محادثة على هذه القناة.',
 
@@ -4743,6 +4788,8 @@ export const ar: typeof en = {
   activityError: 'تعذّر تحميل السجل. تحقق من اتصالك ثم حاول من جديد.',
   activityNone: 'لا شيء يطابق اختيارك. اختر نوعًا آخر أو شخصًا آخر.',
   activityCustomer: 'فتح ملف العميل',
+  activityAbout: 'بخصوص {name}',
+  activityReason: 'السبب: {reason}',
   activityChat: 'فتح المحادثة',
   topicAccess: 'الاطلاع والتنزيل والرفض',
   topicPeople: 'فريقك',
@@ -4766,6 +4813,8 @@ export const ar: typeof en = {
   did_supportAsked: 'طلب من فريق الدعم للدخول',
   did_supportChanged: 'الرد على دخول الدعم أو إنهاؤه',
   did_operator: 'تغيير من الدعم في الأعمال الخلفية',
+  did_supportPassword: 'إنشاء رابط كلمة مرور من فريق الدعم',
+  did_noticeRead: 'قراءة إشعار عن رابط كلمة مرور',
   did_invited: 'دعوة شخص',
   did_joined: 'قبول دعوة',
   did_uninvited: 'إلغاء دعوة',

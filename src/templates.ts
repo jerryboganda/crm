@@ -1,5 +1,6 @@
 import type { Inbox } from './chatwoot.ts';
 import type { Transaction } from './db.ts';
+import type { Language, OutreachKind } from './outreach-text.ts';
 
 export type Template = {
   id: string;
@@ -49,6 +50,22 @@ export function describeTemplate(raw: unknown) {
   };
 }
 
+/** WhatsApp files each template by purpose and may move it later. Selling needs a marketing one; asking how it went does not. */
+export const suits = (workflow: OutreachKind, { category }: Pick<Template, 'category'>) =>
+  workflow === 'survey' || category === 'MARKETING';
+
+/** Dialects count as their language: `en_GB` serves an English reader. */
+export const speaks = ({ language }: Pick<Template, 'language'>, wanted: Language) =>
+  language.toLowerCase().split('_')[0] === wanted;
+
+export const ready = ({ status, usable }: Template) => status === 'APPROVED' && usable;
+
+/** The one that a choice by name stands for. Dialects are filed apart, so one that may carry the message comes first. */
+export function pick(workflow: OutreachKind, templates: Template[], name: string, language: Language) {
+  const named = templates.filter((one) => one.name === name && speaks(one, language));
+  return named.find((one) => suits(workflow, one)) ?? named.at(0);
+}
+
 /** Keeps this app's copy the same as the provider's list. One that disappears there stops being offered here. */
 export async function recordTemplates(tx: Transaction, workspace: string, channel: string, inbox: Inbox) {
   if (!Array.isArray(inbox.message_templates)) return;
@@ -73,26 +90,32 @@ export async function recordTemplates(tx: Transaction, workspace: string, channe
   );
 }
 
-const approved = "status='APPROVED' and usable and gone_at is null";
-export const readyTemplates = async (tx: Transaction, channel?: string) =>
+const selected =
+  'select id,channel_id,name,language,category,status,body,fields,usable from message_templates where';
+/** Every template of every channel, also those that still wait for approval. */
+export const listTemplates = async (tx: Transaction) =>
+  (await tx.query<Template>(`${selected} gone_at is null order by name,language`)).rows;
+/** Those that one channel can send now, or just the one with this name. */
+export const readyTemplates = async (tx: Transaction, channel: string, name: string | null = null) =>
   (
     await tx.query<Template>(
-      `select id,channel_id,name,language,category,status,body,fields,usable from message_templates
-       where ${channel ? `channel_id=$1 and ${approved}` : 'gone_at is null and $1::uuid is null'} order by name,language`,
-      [channel ?? null],
+      `${selected} channel_id=$1 and ($2::text is null or name=$2) and status='APPROVED' and usable and gone_at is null
+       order by name,language`,
+      [channel, name],
     )
   ).rows;
 
-/** Dialects count as their language: `en_GB` serves an English reader. An exact match comes first. */
-export async function findTemplate(tx: Transaction, channel: string, name: string, language: string) {
-  const { rows } = await tx.query<Template>(
-    `select id,channel_id,name,language,category,status,body,fields,usable from message_templates
-     where channel_id=$1 and name=$2 and split_part(lower(language),'_',1)=split_part(lower($3),'_',1) and ${approved}
-     order by language=$3 desc,language limit 1`,
-    [channel, name, language],
-  );
-  return rows[0] as Template | undefined;
-}
+export const findTemplate = async (
+  tx: Transaction,
+  workflow: OutreachKind,
+  channel: string,
+  name: string,
+  language: Language,
+) => pick(workflow, await readyTemplates(tx, channel, name), name, language);
+
+/** The very wording someone planned, as WhatsApp files it now. Approval can be withdrawn and the purpose changed. */
+export const plannedTemplate = async (tx: Transaction, channel: string, { name, language }: TemplateUse) =>
+  (await readyTemplates(tx, channel, name)).find((one) => one.language === language);
 
 export const fillTemplate = ({ body }: Pick<Template, 'body'>, values: Record<string, string>) =>
   body.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (whole, field: string) => values[field] ?? whole);

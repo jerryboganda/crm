@@ -546,8 +546,11 @@
     "id": "PH-W1",
     "title": "Platform owner manages companies, plans, subscriptions, seats, channel limits and usage; SUSPEND and restore workspaces; conversation access off by default; support access needs authorisation, expiry, audit.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": [
+      "access-ends.spec.ts",
+      "links.spec.ts"
+    ],
+    "note": "Built: support makes password links only for owners and for its own colleagues, each one logged and shown to the owners. Open: suspend and restore, plans, seats and channel limits."
   },
   {
     "id": "PH-W2",
@@ -601,8 +604,10 @@
   {
     "id": "PH-H5d",
     "title": "Disabling a rep ends all their sessions.",
-    "status": "partial",
-    "tests": [],
+    "status": "implemented",
+    "tests": [
+      "access-ends.spec.ts"
+    ],
     "note": ""
   },
   {
@@ -706,9 +711,13 @@
   {
     "id": "PH-AI15",
     "title": "Free-form only within 24h; after that consent + approved template; never a utility template for sales.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "outreach.spec.ts",
+      "broadcasts.spec.ts",
+      "template-screens.spec.ts"
+    ],
+    "note": "Needs a real account to see it on a real number."
   },
   {
     "id": "PH-AI16",

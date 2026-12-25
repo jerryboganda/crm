@@ -162,10 +162,18 @@ test('1.09 · production verifies email, secures the session and limits password
   await asOwner('update memberships set revoked_at=now() where workspace_id=$1', [workspace]);
   await until('"lists":true');
   while (!(await reader.read()).done);
-  const after = await fetch(`${local}/api/live?workspace=${workspace}`, {
-    headers: { cookie: signed.cookie },
-  });
-  expect(after.status).toBe(403);
+  const after = async (cookie: string) =>
+    (await fetch(`${local}/api/live?workspace=${workspace}`, { headers: { cookie } })).status;
+  expect(await after(signed.cookie)).toBe(401);
+  const back = await post('/api/auth/sign-in/email', { email, password }, from('203.0.113.6'));
+  expect(
+    await after(
+      back.headers
+        .getSetCookie()
+        .map((value) => value.split(';')[0])
+        .join('; '),
+    ),
+  ).toBe(403);
 
   const guesses = [];
   for (let attempt = 0; attempt < 5; attempt++)

@@ -183,6 +183,7 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     revoke: { member: owner.id },
     'reset-authenticator': { member: owner.id },
     'password-link': { member: owner.id },
+    'read-link-notice': { notice: uuid },
     assign: { conversation, member: owner.id },
     team: { name: 'Team', members: [] },
     'member-scope': { member: owner.id, scope: 'workspace' },

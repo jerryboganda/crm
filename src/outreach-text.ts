@@ -104,6 +104,8 @@ export const taskNotes: Record<Language, Record<string, string>> = {
       'Follow up another way. This channel does not allow a message 24 hours after the customer last wrote.',
     noTemplate:
       'Follow up by hand. WhatsApp needs an approved template 24 hours after the customer last wrote, and none is ready for this message.',
+    wrongTemplate:
+      'Follow up by hand. The template for this message is not a marketing template in WhatsApp, so it cannot carry a sales message.',
   },
   ar: {
     byHand: 'تابع مع العميل.',
@@ -111,5 +113,7 @@ export const taskNotes: Record<Language, Record<string, string>> = {
     windowClosed: 'تابع مع العميل بطريقة أخرى. هذه القناة لا تسمح برسالة بعد 24 ساعة من آخر رسالة من العميل.',
     noTemplate:
       'تابع مع العميل بنفسك. واتساب يطلب قالبًا معتمدًا بعد 24 ساعة من آخر رسالة من العميل، ولا يوجد قالب جاهز لهذه الرسالة.',
+    wrongTemplate:
+      'تابع مع العميل بنفسك. قالب هذه الرسالة ليس قالبًا تسويقيًا في واتساب، لذلك لا يصلح لرسالة بيع.',
   },
 };

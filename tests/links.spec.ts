@@ -260,7 +260,7 @@ test('S1.05 · a link for one business never opens another, whoever holds the ad
     ).json();
     const member = staff.find(({ role }: { role: string }) => role === 'agent').user_id;
     const change = { action: 'password-link', member };
-    expect(await first.act(change)).toMatchObject({ error: 'resetNeedsSupport' });
+    expect(await first.act(change)).toMatchObject({ error: 'passwordElsewhere' });
     expect((await send(stranger.request, '/api/workspace', change, first.id)).status()).toBe(403);
 
     // An owner's link opens one business, for the address it was made for.
@@ -346,5 +346,71 @@ test('S1.09 · the operator hands over links for new owners, passwords and lost 
     await expect(lost.getByRole('button', { name: `${en.stopReset}: ${client.email}` })).toHaveCount(0);
   } finally {
     await Promise.all([staff.context.close(), client.context.close()]);
+  }
+});
+
+test('PH-W1 · support makes password links for owners only, and the owner reads about each one', async ({
+  browser,
+}, info) => {
+  test.setTimeout(150_000);
+  const [staff, client] = [await owner(browser, 'support'), await owner(browser, 'rania')];
+  const agent = await browser.newContext({ baseURL: origin });
+  try {
+    expect(operators('add', staff.email)).toMatchObject({ status: 0 });
+    const helped = address('agent');
+    const { url } = await client.act({ action: 'invite', role: 'agent', email: helped });
+    expect((await signUp(agent.request, helped, url)).ok()).toBeTruthy();
+    const join = { action: 'join', token: tokenOf(url) };
+    expect((await send(agent.request, '/api/workspace', join, client.id)).ok()).toBeTruthy();
+
+    const page = await staff.context.newPage();
+    const passwords = page
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: en.forgottenPasswords, exact: true }) });
+    await page.goto('/operator');
+    const ask = async (email: string) => {
+      await passwords.getByLabel(en.email).fill(email);
+      await passwords.getByLabel(en.resetReason).fill('Called the number on file');
+      await passwords.getByRole('button', { name: en.passwordLink }).click();
+    };
+    await ask(helped);
+    await expect(page.getByText(en.passwordNotOwner)).toBeVisible();
+    expect(operators('password', helped)).toMatchObject({ status: 1, stdout: '' });
+    expect(operators('password', address('nobody'))).toMatchObject({ status: 1, stdout: '' });
+
+    // The owner has Today open when the link is made.
+    const reader = await client.context.newPage();
+    await reader.goto('/today');
+    await expect(reader.getByRole('heading', { name: en.today, exact: true })).toBeVisible();
+    await expect(reader.getByText(en.linkMadeYours)).toHaveCount(0);
+    await ask(client.email);
+    await expect(passwords.getByLabel(`${en.linkToShare}: ${client.email}`)).toBeVisible();
+    await expect(reader.getByRole('heading', { name: en.linkMadeYours })).toBeVisible();
+    expect(operators('password', client.email).stdout).toContain('reset=1&token=');
+    const reason = (t: typeof en) => t.activityReason.replace('{reason}', 'Called the number on file');
+    await inBoth(reader, async (t, locale) => {
+      await reader.goto('/today');
+      const notices = reader.getByRole('heading', { name: t.linkMadeYours });
+      await expect(notices).toHaveCount(2);
+      await expect(reader.getByText(reason(t))).toHaveCount(1);
+      await checkScreen(reader, 'notice', (file) => info.outputPath(`${locale}-${file}.png`));
+      await reader.goto('/settings/activity');
+      const made = reader.locator('main .line').filter({ hasText: t.did_supportPassword });
+      await expect(made).toHaveCount(2);
+      await expect(made.filter({ hasText: reason(t) })).toHaveCount(1);
+      await expect(made.first()).toContainText(t.bySupport);
+      await expect(made.first()).toContainText(t.activityAbout.replace('{name}', 'rania'));
+      await checkScreen(reader, 'activity', (file) => info.outputPath(`${locale}-${file}.png`));
+    });
+    await reader.goto('/today');
+    for (const left of [1, 0]) {
+      await reader.getByRole('button', { name: en.linkMadeRead }).first().click();
+      await expect(reader.getByRole('heading', { name: en.linkMadeYours })).toHaveCount(left);
+    }
+    await reader.reload();
+    await expect(reader.getByRole('heading', { name: en.today, exact: true })).toBeVisible();
+    await expect(reader.getByRole('heading', { name: en.linkMadeYours })).toHaveCount(0);
+  } finally {
+    await Promise.all([staff.context.close(), client.context.close(), agent.close()]);
   }
 });

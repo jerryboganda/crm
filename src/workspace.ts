@@ -30,7 +30,7 @@ import { resumeOutreach, stopOutreach } from './outreach-stop.ts';
 import { allowOpen, prepareOffer, quoteAction, requireOpportunity } from './offers.ts';
 import type { PauseTarget, Trouble } from './operators.ts';
 import { memberPasswordLink, resetMember } from './recovery.ts';
-import { supportState } from './support.ts';
+import { linkNotices, readLinkNotice, supportState } from './support.ts';
 import { askedBroadcasts } from './broadcasts.ts';
 import { actSetup, readSetup, setupActions, usualWait } from './setup.ts';
 
@@ -149,6 +149,7 @@ export const actions = z.discriminatedUnion('action', [
   z.object({ action: z.literal('digest'), on: z.boolean() }),
   z.object({ action: z.literal('reset-authenticator'), member: z.string().min(1).max(100) }),
   z.object({ action: z.literal('password-link'), member: z.string().min(1).max(100) }),
+  z.object({ action: z.literal('read-link-notice'), notice: uuid }),
   z.object({
     action: z.literal('team'),
     team: uuid.optional(),
@@ -400,6 +401,7 @@ async function snapshotOf(
       support: await supportState(directory, actor, checked.role),
       /** Broadcasts that wait for this owner's word. */
       broadcasts: owns ? await askedBroadcasts(directory) : 0,
+      linkNotices: owns ? await linkNotices(directory, active.id, actor) : [],
       invitations: owns ? await listInvitations(directory) : [],
       setup: owns ? await readSetup(directory, active.id) : null,
       active: checked,
@@ -605,6 +607,10 @@ export async function actWorkspace(
         case 'cancel-invitation':
           if (member.role !== 'owner') throw new ClientError(403, 'denied');
           return cancelInvitation(tx, workspace, actor, action.invitation);
+        case 'read-link-notice':
+          if (member.role !== 'owner') throw new ClientError(403, 'denied');
+          await readLinkNotice(tx, workspace, actor, action.notice);
+          return { id: action.notice };
         case 'pipeline':
         case 'test-channel':
         case 'skip-setup':

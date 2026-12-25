@@ -7,7 +7,7 @@ import { ClientError } from './http.ts';
 import { identity } from './identity.ts';
 import { limit } from './limits.ts';
 import { sendMail } from './mail.ts';
-import { makePasswordLink } from './password-link.ts';
+import { accountOf, makePasswordLink, mayHandOver, type Opens, tellBusinesses } from './password-link.ts';
 import { homeOf } from './places.ts';
 import { digestOf, newToken } from './tokens.ts';
 
@@ -104,25 +104,29 @@ export async function memberPasswordLink(actor: string, workspace: string, membe
         [workspace, member],
       );
       if (!rows[0]) throw new ClientError(404, 'missing');
-      if (rows[0].elsewhere) throw new ClientError(409, 'resetNeedsSupport');
+      if (rows[0].elsewhere) throw new ClientError(409, 'passwordElsewhere');
       await audit(tx, workspace, actor, 'staff.password_link', member);
       return homeOf(tx);
     },
     'password-link',
   );
-  const url = await identity(async (tx) => {
-    const { rows } = await tx.query<{ email: string }>('select email from "user" where id=$1', [member]);
-    return rows[0] && makePasswordLink(tx, actor, `Owner of ${workspace}`, rows[0].email, home);
-  });
-  if (!url) throw new ClientError(404, 'missing');
+  const url = await identity((tx) => makePasswordLink(tx, actor, `Owner of ${workspace}`, member, home));
   return { id: member, url };
 }
 
+/** The way back in for an owner. Every business the account opens has it in its log, and its owners get a notice. */
 export async function passwordLink(operator: string, email: string, reason: string) {
   if (!linksOnly()) throw new ClientError(404, 'missing');
-  const url = await identity((tx) => makePasswordLink(tx, operator, reason, email, origin));
-  if (!url) throw new ClientError(404, 'noAccount');
-  return { url };
+  const person = await identity((tx) => accountOf(tx, email));
+  if (!person) throw new ClientError(404, 'noAccount');
+  await scoped(operator, '', async (tx) => {
+    const { rows: opens } = await tx.query<Opens>('select * from businesses_of($1)', [person]);
+    const { rows } = await tx.query<{ operator: boolean }>('select is_operator($1) operator', [person]);
+    if (!mayHandOver(opens, rows[0].operator))
+      throw new ClientError(409, opens.length ? 'passwordNotOwner' : 'passwordNowhere');
+    await tellBusinesses(tx, operator, person, opens, reason);
+  });
+  return { url: await identity((tx) => makePasswordLink(tx, operator, reason, person, origin)) };
 }
 
 /** The person is told first and has a day to stop it, because an operator cannot see who is really asking. */

@@ -18,7 +18,7 @@ import {
   type WorkflowKind,
   workflowKinds,
 } from './outreach-text.ts';
-import { readyTemplates, type Template } from './templates.ts';
+import { listTemplates, pick, ready, suits, type Template } from './templates.ts';
 
 const kind = z.enum(workflowKinds);
 const wording = z.string().trim().min(1).max(1000);
@@ -87,6 +87,12 @@ async function requireLead(tx: Transaction, workspace: string, actor: string) {
   return { member, mayEdit: rows[0].all };
 }
 
+/** A number that was disconnected sends nothing, so its templates are not offered. */
+async function connectedTemplates(tx: Transaction) {
+  const { rows } = await tx.query<{ id: string }>('select id from channels where archived_at is null');
+  return (await listTemplates(tx)).filter(({ channel_id }) => rows.some(({ id }) => id === channel_id));
+}
+
 async function settingsOf(tx: Transaction, mayEdit: boolean): Promise<OutreachSettings> {
   const { rows: saved } = await tx.query<Workflow & { kind: WorkflowKind }>(
     'select * from outreach_workflows',
@@ -138,7 +144,7 @@ async function settingsOf(tx: Transaction, mayEdit: boolean): Promise<OutreachSe
     policy: policy[0].outreach_policy,
     pauses,
     channels,
-    templates: await readyTemplates(tx),
+    templates: await connectedTemplates(tx),
     ratings: ratings[0],
     mayEdit,
   };
@@ -152,10 +158,23 @@ async function requireChannels(tx: Transaction, channels: string[]) {
   if (rows.length !== new Set(channels).size) throw new ClientError(404, 'missing');
 }
 
+/** A sales follow-up may not be switched on with a template that would never be sent. */
+async function requireSuitable(tx: Transaction, { kind, acts, channels, templates }: Draft) {
+  if (acts === 'task') return;
+  const known = (await connectedTemplates(tx)).filter(
+    (one) => ready(one) && (!channels.length || channels.includes(one.channel_id)),
+  );
+  for (const language of ['en', 'ar'] as const) {
+    const found = pick(kind, known, templates[language]?.name ?? '', language);
+    if (found && !suits(kind, found)) throw new ClientError(409, 'why_wrongTemplate');
+  }
+}
+
 async function save(tx: Transaction, workspace: string, actor: string, action: SettingsAction) {
   switch (action.action) {
     case 'save-workflow': {
       await requireChannels(tx, action.channels);
+      if (action.on) await requireSuitable(tx, action);
       const { rows } = await tx.query<{ was: boolean }>(
         `with before as (select enabled_at is not null was from outreach_workflows where kind=$2)
          insert into outreach_workflows as w (workspace_id,kind,enabled_at,delay_minutes,acts,channels,text_en,text_ar,templates,updated_by)

@@ -15,7 +15,7 @@ import { Rolling } from './rolling';
 import { Sales } from './sales';
 import { useFormats, useWorkspace } from './session';
 import { SetupPrompt } from './setup-guide';
-import { SupportPrompt, useReadOnly } from './support';
+import { LinkNotices, SupportPrompt, useReadOnly } from './support';
 import { ThreadLoader } from './thread-line';
 
 const shownWaiting = 6;
@@ -31,6 +31,7 @@ export function Today() {
       actions={!finance && <Availability />}
     >
       <InvitedTo />
+      <LinkNotices />
       <SupportPrompt />
       <BroadcastPrompt />
       <TroublePrompts />

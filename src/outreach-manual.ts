@@ -7,7 +7,7 @@ import { enqueue } from './jobs.ts';
 import { decide, type Plan } from './outreach-policy.ts';
 import { resumeOutreach, stopOutreach } from './outreach-stop.ts';
 import { fieldsFor, fieldsIn } from './outreach-text.ts';
-import { fillTemplate, readyTemplates } from './templates.ts';
+import { fillTemplate, readyTemplates, suits } from './templates.ts';
 
 const written = z.string().trim().min(1).max(1000);
 const planned = z.object({
@@ -90,6 +90,7 @@ async function prepare(tx: Transaction, member: Membership, asked: z.infer<typeo
       ? (await readyTemplates(tx, channel_id)).find(({ id }) => id === asked.template!.id)
       : undefined;
     if (!template) throw new ClientError(409, 'templateUnavailable');
+    if (!suits('manual', template)) throw new ClientError(409, 'why_wrongTemplate');
     const values = Object.fromEntries(template.fields.map((field) => [field, asked.template!.values[field]]));
     if (Object.values(values).some((value) => !value)) throw new ClientError(400, 'fieldMissing');
     const { name, language, category } = template;

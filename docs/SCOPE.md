@@ -79,7 +79,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-T8** ROAS = attributed net revenue / spend; include qualified leads and cost per paying customer; spend missing or zero shows unavailable. · partial
 - [ ] **PH-T9** Test trace: ad -> payment; replayed payment notification gives one CRM sale and one Meta purchase event (test event code support); message text and receipts excluded from events. · partial
 - [ ] **PH-A01** Second business onboarded with own branding, channels, staff and catalogue without code and without exposing data. · partial
-- [ ] **PH-W1** Platform owner manages companies, plans, subscriptions, seats, channel limits and usage; SUSPEND and restore workspaces; conversation access off by default; support access needs authorisation, expiry, audit. · partial
+- [ ] **PH-W1** Platform owner manages companies, plans, subscriptions, seats, channel limits and usage; SUSPEND and restore workspaces; conversation access off by default; support access needs authorisation, expiry, audit. · partial · access-ends.spec.ts, links.spec.ts · Built: support makes password links only for owners and for its own colleagues, each one logged and shown to the owners. Open: suspend and restore, plans, seats and channel limits.
 - [ ] **PH-W2** Company admin manages branding, language, hours, teams, SALES STAGES, LABELS, TARGETS, approved answers, export rights; connects only that company's channels. · partial
 - [ ] **PH-W3** Team supervisor role: review team performance, reassign, approve shift corrections, review quality within assigned scope only; no credentials or other companies. · partial
 - [ ] **PH-W4** Sales/support role: payment verification, target changes and data export are separately grantable permissions, independent of reply permission. · partial
@@ -87,7 +87,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-W7** Isolation of search, exports, files, alerts, AI memory and scheduled tasks; company controls credentials, consent records, retention, exports, deletion; audit who viewed, changed or exported data and when. · partial
 - [ ] **PH-W8** Meta Embedded Signup with the product owner's developer app; businesses keep their assets and can revoke access. · partial
 - [ ] **PH-W9** Owner manages subscriptions and renewals MANUALLY in first release (without needing Stripe). · open
-- [ ] **PH-H5d** Disabling a rep ends all their sessions. · partial
+- [x] **PH-H5d** Disabling a rep ends all their sessions. · implemented · access-ends.spec.ts
 - [ ] **PH-AI1** Per-workspace agent identity (name, role, brand), introduced exactly once, no technical labels in greeting; separate study-support assistant/team routing. · open
 - [ ] **PH-AI2** Default language and dialect per workspace. · partial
 - [ ] **PH-AI3** The AI agent sends approved automatic WhatsApp replies: qualify, recommend, send a comparison image, hand over with the chat, the collected details, the suggested package and the reason. · open
@@ -102,7 +102,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-AI12** Missing info / voice note: clarify or transfer with a reason when approved source missing, audio needs review, or AI service fails. · partial
 - [ ] **PH-AI13** One consented follow-up with purpose, permission and local time; reassess after new reply; cancel on payment, refusal, opt-out. · partial
 - [ ] **PH-AI14** Confirm day, time and customer's time zone. · open
-- [ ] **PH-AI15** Free-form only within 24h; after that consent + approved template; never a utility template for sales. · partial
+- [x] **PH-AI15** Free-form only within 24h; after that consent + approved template; never a utility template for sales. · implemented · outreach.spec.ts, broadcasts.spec.ts, template-screens.spec.ts · Needs a real account to see it on a real number.
 - [ ] **PH-AI16** Handover takes priority: stop queued messages; send summary, last question, next action to available rep, else queue and alert supervisor; only authorised rep restarts the AI. · partial
 - [ ] **PH-H4** Two reps claiming the same chat: one succeeds; queued AI replies cancelled; waiting time preserved. · partial
 - [ ] **PH-W6** Settings > WhatsApp > Agent profile: edit name, role, brand, greeting, language, dialect, tone per workspace; PREVIEW, PUBLISH, RESTORE a version without code. · open

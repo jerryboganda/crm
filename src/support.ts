@@ -139,6 +139,26 @@ export async function supportState(tx: Transaction, actor: string, role: string)
     : { requests: rows.length };
 }
 
+/** Links that support made for accounts that open this business, until this owner says they have read about them. */
+export const linkNotices = async (tx: Transaction, workspace: string, owner: string) =>
+  (
+    await tx.query<{ id: string; at: string; person: string; yours: boolean; reason: string | null }>(
+      `select a.id,a.occurred_at at,m.name person,a.subject=$1 yours,a.detail->>'reason' reason from tenant_audit a
+         join memberships m on (m.workspace_id,m.user_id)=(a.workspace_id,a.subject)
+       where a.workspace_id=$2 and a.action='operator.password_link' and a.actor<>$1 and not exists (select 1 from tenant_audit r
+         where r.workspace_id=a.workspace_id and r.action='access.notice_read' and r.subject=a.id::text and r.actor=$1)
+       order by a.occurred_at desc,a.id limit 20`,
+      [owner, workspace],
+    )
+  ).rows;
+
+/** Each owner answers for themselves. The notice stays for the others, and the log keeps both entries. */
+export async function readLinkNotice(tx: Transaction, workspace: string, owner: string, notice: string) {
+  const waiting = await linkNotices(tx, workspace, owner);
+  if (!waiting.some(({ id }) => id === notice)) throw new ClientError(404, 'missing');
+  await audit(tx, workspace, owner, 'access.notice_read', notice);
+}
+
 export const operatorGrants = (tx: Transaction, operator: string) =>
   tx
     .query<{ id: string; workspace_id: string; hours: number; expires_at: string | null; state: string }>(

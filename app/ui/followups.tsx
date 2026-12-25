@@ -8,12 +8,13 @@ import {
   fieldsFor,
   type Field,
   type Language,
+  type OutreachKind,
   priced,
   render,
   type Values,
   type WorkflowKind,
 } from '../../src/outreach-text';
-import { fillTemplate, type Template } from '../../src/templates';
+import { fillTemplate, ready, speaks, suits, type Template } from '../../src/templates';
 import { ar, en } from '../language';
 import { kinds } from './channels';
 import { useRecord } from './data';
@@ -310,8 +311,11 @@ function FlowForm({ flow, settings }: { flow: WorkflowView; settings: OutreachSe
             />
             {whatsapp && (
               <TemplateChoice
+                workflow={flow.kind}
                 language={language}
-                templates={settings.templates}
+                templates={settings.templates.filter(
+                  ({ channel_id }) => !draft.channels.length || draft.channels.includes(channel_id),
+                )}
                 fields={fieldsFor[flow.kind]}
                 chosen={draft.templates[language]}
                 sample={sample(language)}
@@ -347,13 +351,12 @@ function FlowForm({ flow, settings }: { flow: WorkflowView; settings: OutreachSe
   );
 }
 
-const ready = ({ status, usable }: Template) => status === 'APPROVED' && usable;
-
 /** Which approved wording stands in when WhatsApp no longer takes free text, and what fills its gaps. */
 export function TemplateChoice({
   named = 'templateFor',
   none = 'noTemplateChosen',
   required,
+  workflow,
   language,
   templates,
   fields,
@@ -364,6 +367,7 @@ export function TemplateChoice({
   named?: Label;
   none?: Label;
   required?: boolean;
+  workflow: OutreachKind;
   language: Language;
   templates: Template[];
   fields: readonly Field[];
@@ -372,20 +376,18 @@ export function TemplateChoice({
   onChange: (choice?: { name: string; values: Record<string, Field> }) => void;
 }) {
   const t = useText();
-  const options = templates.filter(
-    (one, at, all) =>
-      ready(one) &&
-      one.language.toLowerCase().split('_')[0] === language &&
-      all.findIndex((other) => other.name === one.name && other.language === one.language) === at,
-  );
+  const usable = templates.filter((one) => ready(one) && speaks(one, language));
+  const options = usable.filter((one) => suits(workflow, one));
   const template = options.find(({ name }) => name === chosen?.name);
+  // One that was chosen earlier stays in view, so its owner sees why it no longer goes and can take it out.
+  const lost = !!chosen && !template;
   const label = fill(t[named], { language: language === 'en' ? t.english : t.arabic });
-  if (!options.length)
+  if (!options.length && !lost)
     return (
       <p className="hint">
         <strong>{label}</strong>
         <br />
-        {t.noTemplateYet}
+        {workflow === 'survey' ? t.noTemplateYet : t.noMarketingTemplate}
       </p>
     );
   return (
@@ -394,18 +396,23 @@ export function TemplateChoice({
         {label}
         <select
           required={required}
-          value={template ? template.name : ''}
+          value={chosen?.name ?? ''}
           onChange={(event) =>
             onChange(event.target.value ? { name: event.target.value, values: {} } : undefined)
           }
         >
           <option value="">{t[none]}</option>
-          {[...new Set(options.map(({ name }) => name))].map((name) => (
+          {[...new Set([...(lost ? [chosen.name] : []), ...options.map(({ name }) => name)])].map((name) => (
             <option key={name} value={name}>
               {name}
             </option>
           ))}
         </select>
+        {lost && (
+          <span className="hint">
+            {usable.some(({ name }) => name === chosen.name) ? t.why_wrongTemplate : t.templateGone}
+          </span>
+        )}
       </label>
       {template && chosen && (
         <>
@@ -649,7 +656,9 @@ function Templates({ settings }: { settings: OutreachSettings }) {
   if (!settings.templates.length) return null;
   const state = (one: Template) =>
     ready(one)
-      ? t.templateReady
+      ? suits('manual', one)
+        ? t.templateReady
+        : t.templateService
       : one.status === 'APPROVED'
         ? t.templateUnusable
         : one.status === 'PENDING'

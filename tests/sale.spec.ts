@@ -247,5 +247,10 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
     net: [{ currency: 'GBP', amount: 4900 }],
   });
   await act({ action: 'revoke', member: agentMember.user_id });
-  expect((await agent.get('/api/workspace', { headers: { 'x-workspace': eduId } })).status()).toBe(403);
+  const left = () =>
+    agent.get('/api/workspace', { headers: { 'x-workspace': eduId } }).then((r) => r.status());
+  expect(await left()).toBe(401);
+  const again = { email: 'agent@example.test', password: 'only-a-local-test-password-2026' };
+  expect((await agent.post('/api/auth/sign-in/email', { data: again })).status()).toBe(200);
+  expect(await left()).toBe(403);
 });

@@ -14,7 +14,7 @@ import {
   type Values,
 } from './outreach-text.ts';
 import { homeOf } from './places.ts';
-import { fillTemplate, findTemplate, type TemplateUse } from './templates.ts';
+import { fillTemplate, findTemplate, plannedTemplate, suits, type TemplateUse } from './templates.ts';
 import { planStops } from './platform/usage.ts';
 
 const time = z.iso.time({ precision: -1 });
@@ -270,11 +270,10 @@ export async function decide(
 
   const live = !!facts.channel_id;
   if (plan.template) {
-    const { name, language } = plan.template;
-    // Approval can be withdrawn between the day this was planned and the day it is due.
-    if (!(await findTemplate(tx, facts.channel_id!, name, language)))
-      return { do: 'task', reason: 'noTemplate' };
-    return { do: 'send', text: plan.text!, template: plan.template, live };
+    const now = await plannedTemplate(tx, facts.channel_id!, plan.template);
+    if (!now) return { do: 'task', reason: 'noTemplate' };
+    if (!suits(plan.workflow, now)) return { do: 'task', reason: 'wrongTemplate' };
+    return { do: 'send', text: plan.text!, template: { ...plan.template, category: now.category }, live };
   }
   const values = await valuesFor(tx, plan, facts);
   // A broadcast in one language still reaches someone whose language changed after it was planned.
@@ -293,14 +292,15 @@ export async function decide(
   if (facts.kind !== 'whatsapp')
     return unasked ? stop('windowClosed') : { do: 'task', reason: 'windowClosed' };
   const choice = automatic ? rules?.templates[spoken] : undefined;
-  const template = choice && (await findTemplate(tx, facts.channel_id!, choice.name, spoken));
-  const unready: Verdict = unasked ? stop('noTemplate') : { do: 'task', reason: 'noTemplate' };
-  if (!template) return unready;
+  const template = choice && (await findTemplate(tx, plan.workflow, facts.channel_id!, choice.name, spoken));
+  const without = (reason: string): Verdict => (unasked ? stop(reason) : { do: 'task', reason });
+  if (!template) return without('noTemplate');
+  if (!suits(plan.workflow, template)) return without('wrongTemplate');
   const filled: Record<string, string> = {};
   for (const field of template.fields) {
     const from = choice!.values[field];
     const value = values[from] || (from === 'name' ? greeting[spoken] : '');
-    if (!value) return unready;
+    if (!value) return without('noTemplate');
     filled[field] = value;
   }
   const { name, language, category } = template;
