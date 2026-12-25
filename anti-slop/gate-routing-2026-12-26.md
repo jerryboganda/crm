@@ -23,3 +23,8 @@ Found by this gate and fixed:
 
 - The order of people in the preview was 5px too wide at 720px, because a name and its reason stood in one line. The reason now stands under the name.
 - On a wide screen **Limit and subjects** stood at the end of each line, and its form would have opened in a narrow column. It now opens under the person, over the full width.
+
+Found by the review and fixed:
+
+- A channel without a name of its own was an empty choice, and saving its subject lost it. It now goes by its kind, as on the other screens.
+- **Set me as busy** was only on Today. It now stands in the inbox too, looked at in both languages and themes at 390 and 1440px.

@@ -199,6 +199,17 @@ test('PH-C12 · a channel, a label or an item points to a subject, and whoever h
   ).rejects.toMatchObject({
     code: 'subjectExists',
   });
+  // A channel without a name of its own still points to its subject, and says what kind it is.
+  await query(at.workspace, 'update channels set name=null where id=$1', [channel]);
+  const { subjects, choices } = await sharing(at.owner.id, at.workspace);
+  expect(subjects.find(({ id }) => id === hiring.id)?.pointers).toContainEqual({
+    kind: 'channel',
+    target: channel,
+    name: null,
+    medium: 'whatsapp',
+  });
+  expect(choices).toContainEqual({ kind: 'channel', id: channel, name: null, medium: 'whatsapp' });
+
   const left = await change(at, at.owner, { action: 'remove', id: buying.id });
   expect(left.subjects.map(({ name }) => name)).toEqual(['Hiring']);
   expect(left.people.find(({ id }) => id === bikes.id)?.subjects).toEqual([]);
@@ -392,6 +403,66 @@ test('PH-C12 · a break, the end of a shift and a closed app count as away, and 
   expect(await holder(at, chat.id)).toBe(two.id);
 });
 
+test('PH-C12 · a tab that somebody left open does not keep their waiting chats', async () => {
+  const at = await live.shop('Forgotten tab shop');
+  const [one, two] = [await colleague(at, 'Rana One'), await colleague(at, 'Sami Two')];
+  await hours(at);
+  await rules(at, { awayMinutes: 5 });
+  await here(at, one);
+  const chat = await arrives(at);
+  expect(chat.holder).toBe(one.id);
+  const long = "now()-interval '3 hours'";
+  await query(
+    at.workspace,
+    `update conversations set waiting_since=${long},assigned_at=${long} where id=$1`,
+    [chat.id],
+  );
+  await query(at.workspace, `update memberships set seen_at=${long} where user_id=$1`, [one.id]);
+  await keepHere(at.workspace, one.id);
+  await here(at, two);
+  await pass(at, 0);
+  expect(await holder(at, chat.id)).toBe(two.id);
+});
+
+test('PH-C12 · passing on starts again after it has failed, and leaves the example chat alone', async () => {
+  const at = await live.shop('Retry shop');
+  const rep = await colleague(at, 'Rana One');
+  await hours(at);
+  await rules(at, { awayMinutes: 5 });
+  await here(at, rep);
+  await pass(at, 600);
+  const example = 'select assignee from conversations where channel_id is null';
+  expect(await query(at.workspace, example)).toEqual([{ assignee: at.owner.id }]);
+
+  const chat = await arrives(at);
+  const back = "now()-interval '1 day'";
+  await query(
+    at.workspace,
+    `update conversations set waiting_since=${back},assigned_at=${back} where id=$1`,
+    [chat.id],
+  );
+  await query(at.workspace, `update memberships set away_since=${back} where user_id=$1`, [rep.id]);
+  await query(
+    at.workspace,
+    `insert into jobs (workspace_id,kind,subject,attempts,failed_at,run_at)
+     values ($1::uuid,'queue.pass-on',$1::text,8,now(),now()+interval '1 hour')`,
+    [at.workspace],
+  );
+  const stopped = () =>
+    query<{ stopped: boolean }>(
+      at.workspace,
+      "select failed_at is not null stopped from jobs where kind='queue.pass-on'",
+    );
+  const round = Date.now() + 60_000;
+  await watchSharing(round);
+  expect(await stopped()).toEqual([{ stopped: true }]);
+  await query(at.workspace, "update jobs set run_at=now() where kind='queue.pass-on'");
+  await watchSharing(round + 31_000);
+  expect(await stopped()).toEqual([{ stopped: false }]);
+  await live.work();
+  expect(await holder(at, chat.id)).toBeNull();
+});
+
 test('PH-C12 · the worker finds chats that time has freed or made late, and asks once', async () => {
   const at = await live.shop('Round shop');
   await settled(at);
@@ -471,6 +542,20 @@ test('PH-C12 · two workers at once give a chat to one person only, and nobody g
   ).toEqual([]);
 });
 
+test('PH-C12 · a subject that is removed while somebody gets it leaves one clear answer', async () => {
+  const at = await live.shop('Removed shop');
+  const rep = await colleague(at, 'Rana One');
+  for (let round = 0; round < 12; round++) {
+    const { subjects } = await change(at, at.owner, { action: 'subject', name: 'Hiring', pointers: [] });
+    const [gone, given] = await Promise.allSettled([
+      change(at, at.owner, { action: 'remove', id: subjects[0].id }),
+      change(at, at.owner, { action: 'person', member: rep.id, limit: null, subjects: [subjects[0].id] }),
+    ]);
+    expect(gone.status).toBe('fulfilled');
+    if (given.status === 'rejected') expect(given.reason).toMatchObject({ status: 404 });
+  }
+});
+
 test('PH-C12 · the preview names the person who then gets the chat', async () => {
   const at = await live.shop('Preview shop');
   const team = [
@@ -510,10 +595,13 @@ test('PH-C12 · the owner sets the rules, whoever leads the whole business sets 
   const seen = await change(at, manager, { action: 'subject', name: 'Hiring', pointers: [] });
   const [{ id: subject }] = seen.subjects;
   await change(at, manager, { action: 'person', member: agent.id, limit: 3, subjects: [subject] });
+  await by(at, at.owner, { action: 'team', name: 'Sales', members: [other.id] });
   // One team's supervisor sees those people, marks them as busy and changes nothing else.
   const own = await sharing(leader.id, at.workspace);
   expect(own).toMatchObject({ mayEdit: false });
   expect(own.people.map(({ name }) => name)).toEqual(['Lina Team', 'Rana One']);
+  // The choices belong to forms that this supervisor does not have, and would name other teams.
+  expect(own.choices).toEqual([]);
   expect(own.people[1]).toMatchObject({ limit: 3, subjects: [subject] });
   await expect(wouldGet(leader.id, at.workspace, {})).rejects.toMatchObject(denied);
   await expect(change(at, leader, { action: 'remove', id: subject })).rejects.toMatchObject(denied);

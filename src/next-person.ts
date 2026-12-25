@@ -23,11 +23,15 @@ const running = 's.ended_at is null and s.flagged_at is null';
 export const onDuty = (member: string) =>
   `(not ${usesShifts(member)} or exists (select 1 from ${shiftsOf(member)} and ${running} and s.on_break_since is null))`;
 
-/** Since when this person has been away, on a break, off shift or without a screen. Null for somebody who is here. */
+/**
+ * Since when this person has been away, on a break, off shift or without a screen. Null for somebody who is here. A
+ * screen left open says that it is open for as long as it stands there, so it counts no longer than it keeps them here.
+ */
 export const absentSince = (member: string) => `nullif(least(${member}.away_since,
   case when ${usesShifts(member)} then coalesce((select coalesce(s.on_break_since,'infinity') from ${shiftsOf(member)} and ${running}),
     (select max(coalesce(s.ended_at,s.flagged_at)) from ${shiftsOf(member)}),'-infinity') end,
-  case when not ${isHere(member)} then coalesce(greatest(${member}.seen_at,${member}.screen_at),'-infinity') end),'infinity')`;
+  case when not ${isHere(member)} then coalesce(
+    greatest(${member}.seen_at,least(coalesce(${member}.screen_at,${member}.seen_at),${member}.seen_at+interval '${besideHours} hours')),'-infinity') end),'infinity')`;
 
 /** Why somebody is passed over: the first of these that holds, or null for a person who can take a chat now. */
 export type Skipped = 'role' | 'team' | 'busy' | 'off' | 'break' | 'gone' | 'full' | null;

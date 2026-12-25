@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { PointerKind, Sharing as Rules, WouldGet } from '../../src/sharing';
 import type { en } from '../language';
+import { kinds } from './channels';
 import { useRecord } from './data';
 import { Page } from './frame';
 import { fill, useText } from './preferences';
@@ -244,6 +245,12 @@ const kindNames: Record<PointerKind | 'team', keyof typeof en> = {
   team: 'shareTeam',
 };
 
+type Choice = Pick<Rules['choices'][number], 'name' | 'medium'>;
+const useCalled = () => {
+  const t = useText();
+  return ({ name, medium }: Choice) => name ?? (medium ? t[kinds[medium]] : '');
+};
+
 /** Asks the server, which answers from the same list that decides about real chats. */
 function Next({ value }: { value: Rules }) {
   const t = useText();
@@ -251,6 +258,7 @@ function Next({ value }: { value: Rules }) {
   const { count } = useFormats(active.time_zone);
   const [asked, setAsked] = useState<Record<string, string>>({});
   const query = new URLSearchParams(Object.entries(asked).filter(([, picked]) => picked));
+  const called = useCalled();
   const { value: next, error, retry } = useRecord<WouldGet>(`${path}/next?${query}`);
   const pick = (name: string, label: string, options: { id: string; name: string }[]) =>
     options.length > 0 && (
@@ -279,7 +287,9 @@ function Next({ value }: { value: Rules }) {
           pick(
             kind,
             t[kindNames[kind]],
-            value.choices.filter((choice) => choice.kind === kind),
+            value.choices
+              .filter((choice) => choice.kind === kind)
+              .map((choice) => ({ id: choice.id, name: called(choice) })),
           ),
         )}
         {pick('language', t.shareLanguage, [
@@ -450,6 +460,7 @@ function Person({ person, value }: { person: Rules['people'][number]; value: Rul
 function Subjects({ value }: { value: Rules }) {
   const t = useText();
   const { busy, ask, run } = useWorkspace();
+  const called = useCalled();
   const send = useSend();
   const { subjects, mayEdit } = value;
   return (
@@ -466,7 +477,7 @@ function Subjects({ value }: { value: Rules }) {
                   <strong dir="auto">{subject.name}</strong>
                   <span className="small muted breaks">
                     {subject.pointers
-                      .map(({ kind, name }) => `${t[kindNames[kind]]}: \u2068${name}\u2069`)
+                      .map((one) => `${t[kindNames[one.kind]]}: \u2068${called(one)}\u2069`)
                       .join(' · ') || t.subjectPointersNone}
                   </span>
                 </div>
@@ -512,6 +523,7 @@ function Subjects({ value }: { value: Rules }) {
 function SubjectForm({ subject, value }: { subject?: Rules['subjects'][number]; value: Rules }) {
   const t = useText();
   const { busy, submit } = useWorkspace();
+  const called = useCalled();
   const send = useSend();
   const [pointers, setPointers] = useState(subject?.pointers ?? []);
   const taken = [
@@ -552,8 +564,8 @@ function SubjectForm({ subject, value }: { subject?: Rules['subjects'][number]; 
           value=""
           onChange={(event) => {
             const [kind, target] = event.target.value.split(' ');
-            const { name } = free.find((one) => one.kind === kind && one.id === target)!;
-            setPointers([...pointers, { kind: kind as PointerKind, target, name }]);
+            const { name, medium } = free.find((one) => one.kind === kind && one.id === target)!;
+            setPointers([...pointers, { kind: kind as PointerKind, target, name, medium }]);
           }}
         >
           <option value="" disabled>
@@ -564,9 +576,9 @@ function SubjectForm({ subject, value }: { subject?: Rules['subjects'][number]; 
             return (
               options.length > 0 && (
                 <optgroup key={kind} label={t[kindNames[kind]]}>
-                  {options.map(({ id, name }) => (
-                    <option key={id} value={`${kind} ${id}`}>
-                      {name}
+                  {options.map((one) => (
+                    <option key={one.id} value={`${kind} ${one.id}`}>
+                      {called(one)}
                     </option>
                   ))}
                 </optgroup>
@@ -577,16 +589,16 @@ function SubjectForm({ subject, value }: { subject?: Rules['subjects'][number]; 
       </label>
       {pointers.length > 0 && (
         <ul className="lines" aria-label={t.subjectPointers}>
-          {pointers.map(({ kind, target, name }) => (
-            <li className="line" key={target}>
+          {pointers.map((pointed) => (
+            <li className="line" key={pointed.target}>
               <span>
-                {t[kindNames[kind]]}: <bdi>{name}</bdi>
+                {t[kindNames[pointed.kind]]}: <bdi>{called(pointed)}</bdi>
               </span>
               <button
                 type="button"
                 className="quiet"
-                aria-label={fill(t.subjectRemoveNamed, { name })}
-                onClick={() => setPointers(pointers.filter((one) => one.target !== target))}
+                aria-label={fill(t.subjectRemoveNamed, { name: called(pointed) })}
+                onClick={() => setPointers(pointers.filter((one) => one.target !== pointed.target))}
               >
                 {t.remove}
               </button>
@@ -605,7 +617,7 @@ function SubjectForm({ subject, value }: { subject?: Rules['subjects'][number]; 
 
 export function Sharing() {
   const t = useText();
-  const { active } = useWorkspace();
+  const { active, snapshot } = useWorkspace();
   const { value, error, retry } = useRecord<Rules>(path);
   return (
     <Page title={t.routingSettings} note={t.routingHelp}>
@@ -619,7 +631,7 @@ export function Sharing() {
           ) : (
             <Explained
               {...value.rules}
-              teams={value.choices.some(({ kind }) => kind === 'team')}
+              teams={snapshot.teams.length > 0}
               subjects={value.subjects.length > 0}
             />
           )}

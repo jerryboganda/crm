@@ -12,6 +12,8 @@ A conversation in the **Shared queue** belongs to nobody yet. Press **Take this 
 
 Lines between the messages show who took, handed over, closed or opened the conversation again, and when.
 
+When you cannot take new conversations, press **Set me as busy** on **Today** or in the **Inbox**. Press **I am available** when you are back.
+
 ## Reply
 
 1. Read the latest messages, then write under **Write a reply**.

@@ -138,6 +138,15 @@ for (const [locale, theme, t] of looks)
     await button(fill(t.shareSetBackNamed, { name: 'Rana One' })).click();
     await expect(next.getByText(fill(t.shareNextIs, { name: 'Rana One' }))).toBeVisible();
 
+    // Whoever works in the inbox says there that they are busy.
+    await page.goto('/inbox');
+    await button(t.goAway).click();
+    await expect(page.getByText(t.awayNow)).toBeVisible();
+    await checkScreen(page, 'inbox-busy', shot);
+    await button(t.comeBack).click();
+    await expect(page.getByText(t.availableNow)).toBeVisible();
+    await page.goto('/settings/sharing');
+
     // Removing asks first.
     await button(fill(t.subjectRemoveNamed, { name: 'Hiring' }), subjects).click();
     await button(t.cancel, page.getByRole('dialog')).click();

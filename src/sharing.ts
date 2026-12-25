@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { audit, isColleague, leadsAll, type Membership, membership, teamOf } from './access.ts';
+import type { ChannelKind } from './channels.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { plainName } from './labels.ts';
@@ -45,7 +46,7 @@ const requireSupervisor = async (tx: Transaction, workspace: string, actor: stri
   if (member.role !== 'owner' && member.role !== 'manager') throw new ClientError(403, 'denied');
   return member;
 };
-/** One change at a time, so that two people cannot give one channel to two subjects. */
+/** One change at a time: two people cannot give one channel to two subjects, or a person one that is being removed. */
 const holdSubjects = (tx: Transaction, workspace: string) =>
   tx.query('select pg_advisory_xact_lock(hashtextextended($1,108001))', [workspace]);
 
@@ -55,10 +56,9 @@ async function savePerson(
   actor: string,
   { member, limit, subjects }: Extract<SharingAction, { action: 'person' }>,
 ) {
+  await holdSubjects(tx, workspace);
   const wanted = [...new Set(subjects)];
-  const { rows: known } = await tx.query('select id from subjects where id=any($1::uuid[]) for share', [
-    wanted,
-  ]);
+  const { rows: known } = await tx.query('select id from subjects where id=any($1::uuid[])', [wanted]);
   if (known.length !== wanted.length) throw new ClientError(404, 'missing');
   const { rows } = await tx.query<{ limit: number | null; subjects: number }>(
     `select m.chat_limit "limit",(select count(*)::int from member_subjects h
@@ -136,9 +136,13 @@ async function removeSubject(tx: Transaction, workspace: string, actor: string, 
   await audit(tx, workspace, actor, 'subject.removed', id, { before: { name: rows[0].name } });
 }
 
+/** A channel may have no name of its own, and then goes by its kind. */
+type Named = { name: string | null; medium: ChannelKind | null };
+
 const anyChat = { team: null, subject: null, language: null };
 
 async function read(tx: Transaction, member: Membership) {
+  const mayEdit = leadsAll(member);
   const { rows: rules } = await tx.query<ShareRules & { on: boolean }>(
     `select auto_assign "on",share_by "by",chat_limit "limit",away_minutes "awayMinutes" from workspaces where id=$1`,
     [member.id],
@@ -162,27 +166,29 @@ async function read(tx: Transaction, member: Membership) {
   const { rows: subjects } = await tx.query<{
     id: string;
     name: string;
-    pointers: { kind: PointerKind; target: string; name: string }[];
+    pointers: ({ kind: PointerKind; target: string } & Named)[];
   }>(
-    `select s.id,s.name,coalesce(json_agg(json_build_object('kind',p.kind,'target',p.target,'name',p.name)
-         order by p.kind,lower(p.name),p.target) filter (where p.name is not null),'[]') pointers
+    `select s.id,s.name,coalesce(json_agg(json_build_object('kind',p.kind,'target',p.target,'name',p.name,'medium',p.medium)
+         order by p.kind,lower(p.name),p.target) filter (where p.target is not null),'[]') pointers
      from subjects s left join lateral (
        select case when p.channel_id is not null then 'channel' when p.label_id is not null then 'label' else 'product' end kind,
-         coalesce(p.channel_id,p.label_id,p.product_id) target,coalesce(c.name,l.name,i.name) "name"
+         coalesce(p.channel_id,p.label_id,p.product_id) target,coalesce(c.name,l.name,i.name) "name",c.kind medium
        from subject_pointers p left join channels c on (c.workspace_id,c.id)=(p.workspace_id,p.channel_id)
          left join labels l on (l.workspace_id,l.id)=(p.workspace_id,p.label_id)
          left join products i on (i.workspace_id,i.id)=(p.workspace_id,p.product_id)
        where (p.workspace_id,p.subject_id)=(s.workspace_id,s.id)) p on true
      group by s.id,s.name order by lower(s.name),s.id`,
   );
-  const { rows: choices } = await tx.query<{ kind: PointerKind | 'team'; id: string; name: string }>(
-    `select kind,id,name from (select 'channel' kind,id,name from channels where archived_at is null
-       union all select 'label',id,name from labels where archived_at is null
-       union all select 'product',id,name from products where active
-       union all select 'team',id,name from teams where archived_at is null) one order by kind,lower(name),id`,
-  );
+  const { rows: choices } = mayEdit
+    ? await tx.query<{ kind: PointerKind | 'team'; id: string } & Named>(
+        `select kind,id,name,medium from (select 'channel' kind,id,name,kind medium from channels where archived_at is null
+       union all select 'label',id,name,null from labels where archived_at is null
+       union all select 'product',id,name,null from products where active
+       union all select 'team',id,name,null from teams where archived_at is null) one order by kind,lower(name),id`,
+      )
+    : { rows: [] };
   return {
-    mayEdit: leadsAll(member),
+    mayEdit,
     rules: rules[0],
     people: people.map((one) => ({
       ...one,
@@ -190,6 +196,7 @@ async function read(tx: Transaction, member: Membership) {
       skipped: now.get(one.id)?.skipped ?? null,
     })),
     subjects,
+    /** What the forms offer, so only for whoever may change something. */
     choices,
   };
 }

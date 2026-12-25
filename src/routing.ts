@@ -255,7 +255,10 @@ export async function drainQueue({ workspace_id: workspace }: Job) {
   }
 }
 
-/** Waiting chats of people who have been away for longer than the business allows. Opening hours are what counts. */
+/**
+ * Customers waiting with people who have been away for longer than the business allows. Opening hours are what counts.
+ * The example chat of a new business has no channel and no customer.
+ */
 async function heldTooLong(tx: Transaction, workspace: string, clock: Date, only: string | null = null) {
   const { rows } = await tx.query<{
     id: string;
@@ -269,7 +272,7 @@ async function heldTooLong(tx: Transaction, workspace: string, clock: Date, only
        w.auto_assign shares,w.time_zone,w.escalation_policy
      from conversations c join workspaces w on w.id=c.workspace_id
        join memberships m on (m.workspace_id,m.user_id)=(c.workspace_id,c.assignee)
-     where c.workspace_id=$1 and c.waiting_since is not null and w.away_minutes is not null
+     where c.workspace_id=$1 and c.channel_id is not null and c.waiting_since is not null and w.away_minutes is not null
        and ${absentSince('m')} is not null and ($2::uuid is null or c.id=$2)
      order by c.waiting_since,c.id ${only ? 'for no key update of c skip locked' : ''}`,
     [workspace, only],
@@ -324,10 +327,12 @@ export async function watchSharing(now = Date.now()) {
         ...(work[0].free ? ['queue.drain'] : []),
         ...((await heldTooLong(tx, workspace, new Date(now))).length ? ['queue.pass-on'] : []),
       ];
-      // One that is asked for already, or that failed and is being tried again, keeps its place.
+      // One that is asked for already, or is being tried again, keeps its place. One that gave up starts anew after an hour.
       await tx.query(
         `insert into jobs (workspace_id,kind,subject) select $1::uuid,unnest($2::text[]),$1::text
-         on conflict (workspace_id,kind,subject) do nothing`,
+         on conflict (workspace_id,kind,subject) do update
+           set run_at=excluded.run_at,attempts=0,failed_at=null,last_error=null,id=gen_random_uuid()
+           where jobs.failed_at is not null and jobs.run_at<=now()`,
         [workspace, kinds],
       );
     });
