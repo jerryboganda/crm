@@ -70,7 +70,23 @@ You can make a password link only for someone who owns a business, for another o
 
 If you are locked out yourself, `operator.mjs password <email>` in the keeper makes a password link. The same rule and the same notices apply.
 
-A link works only for the address typed when it was made, and nobody checks that address. Send it to the right person. What you lose without mail: the morning email, warnings to owners outside the app, and the keeper's letters to you. The keeper writes its warnings to `./do.sh production logs keeper` instead, so look there every day, or let an outside monitor watch `/api/health/work`.
+A link works only for the address typed when it was made, and nobody checks that address. Send it to the right person. What you lose without mail: the morning email, warnings to owners who have no phone with notifications on, and the keeper's letters to you. The keeper writes its warnings to `./do.sh production logs keeper` instead, so look there every day, or let an outside monitor watch `/api/health/work`.
+
+## Notifications on phones
+
+The app rings a staff member's phone for a new message, a chat handed over, a due follow-up and trouble. It needs `CRM_VAPID_PUBLIC_KEY` and `CRM_VAPID_PRIVATE_KEY`. `make-env.sh` writes them for a new installation. For an older one, make a pair once:
+
+```bash
+./do.sh production exec -T keeper node scripts/phone-keys.mjs >> env/app.env
+./do.sh production up -d app worker
+```
+
+- Each person turns their own device on, under **Settings → This device**. An iPhone needs the app on its Home Screen first, with iOS 16.4 or newer.
+- Turn on your own phone in the service console, under **Notifications**. It rings for trouble in any business, and you need no business of your own for it.
+- The worker calls the push service of the browser's maker, such as Google, Apple or Mozilla, so it must be allowed out to them over HTTPS. What it sends is encrypted for that one device.
+- By default a notification names the business and what happened. An owner can allow the customer's name and first words under **Business details**.
+- A new pair turns every phone off, and people have to turn theirs on again. So does a restore of the whole server.
+- To check it, turn a device on, close the app and hand a chat to that person.
 
 ## Upgrading and going back
 
@@ -104,7 +120,7 @@ It looks every five minutes and writes when two looks in a row find the same pro
 | The disk is almost full | Remove old images first: `docker image ls conversation-sales` |
 | The public address does not open | The proxy, the certificate and DNS, in that order |
 
-Owners hear about their own connections, stopped automatic work and unsent messages inside the app and by email. They do not hear about the server.
+Owners hear about their own connections, stopped automatic work and unsent messages inside the app and by email. A phone with notifications on also rings for their own connections. They do not hear about the server.
 
 ## Getting back what was lost
 
@@ -138,7 +154,7 @@ On a new server, copy the saved `env` folder or its keys into place and run `up.
 
    `replace` brings both databases back beside the live ones first. If either copy is damaged, it stops there and replaces nothing.
 
-   The last command signs everyone out, repeats every erasure made since the backup, stops messages that were planned, looks up replies that were on their way out, and holds automatic follow-ups for every business.
+   The last command signs everyone out, turns off notifications on every phone, repeats every erasure made since the backup, stops messages that were planned, looks up replies that were on their way out, and holds automatic follow-ups for every business.
 2. Start again with `./up.sh production <commit>`. Use the commit that made the backup, or a newer one.
 3. Check a few businesses, then release the follow-ups in the service console.
 4. Ask connected shops to send again what they sent since the backup. Repeats change nothing.
@@ -147,4 +163,5 @@ On a new server, copy the saved `env` folder or its keys into place and run `up.
 
 - **A client's key leaked.** The owner replaces it under **Settings → Connections** or **Developer access**. Stopping the old key takes effect at once.
 - **The server's encryption key leaked.** Add a new highest version to `CRM_CREDENTIAL_KEYS`, keep the old one, restart, and have each client replace what was stored under the old one.
+- **The key that signs notifications leaked.** Make a new pair as under [Notifications on phones](#notifications-on-phones). It shows nobody what was sent.
 - **The message server's platform token leaked.** Replace it in Chatwoot's console, then in `env/app.env`.

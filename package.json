@@ -19,7 +19,7 @@
     "worker": "node scripts/worker.mjs",
     "restore": "node scripts/restore.mjs",
     "types": "tsc --noEmit",
-    "format": "prettier --check --single-quote --print-width 110 app src scripts tests infra/*.yml deploy/*.yml *.ts",
+    "format": "prettier --check --single-quote --print-width 110 app public src scripts tests infra/*.yml deploy/*.yml *.ts",
     "demo:accounts": "node scripts/demo.mjs",
     "demo:reset": "node scripts/reset-demo.mjs",
     "test:chatwoot": "node scripts/chatwoot-smoke.mjs",
@@ -52,6 +52,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "stripe": "23.4.0",
+    "web-push": "4.0.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

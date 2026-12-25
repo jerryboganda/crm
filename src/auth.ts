@@ -7,7 +7,9 @@ import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
 import { pgTable, text, timestamp, boolean, integer } from 'drizzle-orm/pg-core';
 import { isProduction, linksOnly, sendsMail, signupOpen, verifiesAccounts } from './config.ts';
 import { database, origin, scoped } from './db.ts';
+import { forgetOthers } from './devices.ts';
 import { ClientError } from './http.ts';
+import { identity } from './identity.ts';
 import { clientAddress, limit, take } from './limits.ts';
 import { linkFits } from './links.ts';
 import { sendMail } from './mail.ts';
@@ -203,7 +205,14 @@ export function auth() {
 export async function handleAuth(request: Request) {
   const headers = new Headers(request.headers);
   headers.set(addressHeader, clientAddress(request.headers));
-  return (await auth()).handler(new Request(request, { headers }));
+  const { handler, api } = await auth();
+  const response = await handler(new Request(request, { headers }));
+  if (response.ok && request.url.endsWith('/revoke-other-sessions')) {
+    // A phone whose sign-in had already run out holds no session to end, and would go on being told.
+    const { user, session } = (await api.getSession({ headers })) ?? {};
+    if (user) await identity((tx) => forgetOthers(tx, user.id, session!.id));
+  }
+  return response;
 }
 
 export async function requireUser(request: Request) {
@@ -214,5 +223,5 @@ export async function requireUser(request: Request) {
   const mfaVerified = enrolled && session.session.mfaVerified === true;
   // The authenticator is each person's choice. Once it is on, a session that never gave a code opens nothing.
   if (verifiesAccounts() && enrolled && !mfaVerified) throw new ClientError(403, 'mfaSignIn');
-  return { ...session.user, mfaEnrolled: enrolled };
+  return { ...session.user, sessionId: session.session.id, mfaEnrolled: enrolled };
 }

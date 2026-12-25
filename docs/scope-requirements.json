@@ -2,9 +2,12 @@
   {
     "id": "PH-M1",
     "title": "Tapping a notification opens the right conversation.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "phone-app.spec.ts",
+      "phone-notices.spec.ts"
+    ],
+    "note": "Checked in Chromium. A real iPhone and Android phone are still to be tried."
   },
   {
     "id": "PH-M2",
@@ -23,30 +26,42 @@
   {
     "id": "PH-M4",
     "title": "Installable PWA (manifest, icons, service worker) in English and Arabic with correct reading direction.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "phone-app.spec.ts"
+    ],
+    "note": "Checked in Chromium. Installing on a real iPhone and Android phone is still to be tried."
   },
   {
     "id": "PH-M5",
     "title": "In-app explanation of how to add to the iPhone Home Screen and enable notifications.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "phone-app.spec.ts",
+      "guides.spec.ts"
+    ],
+    "note": "The steps are still to be compared with a real iPhone and Android phone."
   },
   {
     "id": "PH-M6",
     "title": "Web push notifications (incl. Apple web push for installed PWA) for new messages/assignment/escalation.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "partial",
+    "tests": [
+      "phone-notices.spec.ts",
+      "phone-app.spec.ts"
+    ],
+    "note": "Works for every kind in src/notice-kinds.ts, and once through a real browser push service. Open: the kinds for a reply due or overdue, which need one line there, a real iPhone and the live server’s key pair."
   },
   {
     "id": "PH-M7",
     "title": "In-app alerts when push is disabled.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "phone-app.spec.ts",
+      "phone-notices.spec.ts",
+      "interface.spec.ts"
+    ],
+    "note": "Reply due and overdue join by one line in src/notice-kinds.ts."
   },
   {
     "id": "PH-M8",

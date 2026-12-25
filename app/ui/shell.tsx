@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CareBanner } from './care';
 import { Checkout } from './checkout';
+import { useClearRead, useSignOut } from './device';
 import { Icon, type IconName } from './icons';
 import { NewNotice } from './notices';
 import { fill, usePreferences, useText } from './preferences';
@@ -22,11 +23,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [inbox, setInbox] = useState('/inbox');
   useAccent(active.accent);
+  useClearRead();
 
   useEffect(() => {
     // Back at the inbox, its link clears the selection. Elsewhere it returns to the open conversation.
     setInbox(path.startsWith('/inbox') ? '/inbox' : (sessionStorage.getItem(inboxPlace) ?? '/inbox'));
-  }, [path]);
+  }, [path, active.id]);
 
   const sells = active.role !== 'finance';
   const leads = active.role === 'owner' || active.role === 'manager';
@@ -135,7 +137,8 @@ export function Shell({ children }: { children: ReactNode }) {
 function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
   const t = useText();
   const { locale, setLocale } = usePreferences();
-  const { flags, snapshot, run, busy, post, forget } = useWorkspace();
+  const { flags, snapshot, run, busy } = useWorkspace();
+  const signOut = useSignOut();
   const box = useRef<HTMLDivElement>(null);
   const close = () => box.current?.hidePopover();
   return (
@@ -151,6 +154,9 @@ function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
           {t.settings}
         </Link>
       </div>
+      <Link href="/settings/device" className="line-link" onClick={close}>
+        {t.thisDevice}
+      </Link>
       <ThemeChoice />
       <button className="quiet" onClick={() => setLocale(locale === 'en' ? 'ar' : 'en')}>
         {t.language}
@@ -165,16 +171,7 @@ function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
           {t.operatorConsole}
         </Link>
       )}
-      <button
-        className="text"
-        disabled={busy}
-        onClick={() =>
-          void run(async () => {
-            await post('/api/auth/sign-out', {});
-            forget();
-          })
-        }
-      >
+      <button className="text" disabled={busy} onClick={() => void run(signOut)}>
         {t.signOut}
       </button>
     </div>

@@ -5,7 +5,6 @@ import type { LiveUpdate } from '../../src/live';
 import { watching } from './seen';
 
 export const presenceChanged = 'crm:presence';
-const mark = '● ';
 
 export type Line = 'ok' | 'reconnecting' | 'offline';
 /** What to load: the whole screen, or the lists and the chats named here. Null stands for any open chat. */
@@ -29,17 +28,20 @@ const wholeEvery = 10_000;
  * Loads again when the server says something changed: the lists and the chats named at once, the rest of the screen
  * at most every ten seconds. If the stream is down it asks every 15 seconds instead, and once a minute while the
  * stream is up, because deadlines pass without anyone writing. `look` answers false when nothing could be loaded.
+ * A hidden page loads nothing and only hears through `count` how much waits.
  */
 export function useLive({
   workspace,
   streams,
   busy,
   look,
+  count,
 }: {
   workspace: string;
   streams: boolean;
   busy: boolean;
   look: (heard: Heard) => Promise<boolean>;
+  count: (waiting: number) => void;
 }) {
   const [line, setLine] = useState<Line>('ok');
   const saving = useRef(busy);
@@ -150,15 +152,13 @@ export function useLive({
           soon({ all: !!update.all, chats: update.messages.length ? update.messages : null });
         if (update.presence.length)
           window.dispatchEvent(new CustomEvent(presenceChanged, { detail: update.presence }));
-        if (update.notices && document.visibilityState === 'hidden' && !document.title.startsWith(mark))
-          document.title = mark + document.title;
+        if (update.waiting !== undefined && document.visibilityState === 'hidden') count(update.waiting);
       });
     }
 
     const seen = () => {
       watching(navigator.onLine);
       if (document.visibilityState !== 'visible') return;
-      if (document.title.startsWith(mark)) document.title = document.title.slice(mark.length);
       waiting = everything;
       void check();
     };
@@ -204,7 +204,7 @@ export function useLive({
       window.removeEventListener('offline', offline);
       window.removeEventListener('online', online);
     };
-  }, [workspace, streams]);
+  }, [workspace, streams, count]);
 
   return line;
 }

@@ -2,13 +2,13 @@
 
 Generated from [the scope ledger](scope-requirements.json). A ticked line is built; it is not independently accepted.
 
-- [ ] **PH-M1** Tapping a notification opens the right conversation. · partial
+- [x] **PH-M1** Tapping a notification opens the right conversation. · implemented · phone-app.spec.ts, phone-notices.spec.ts · Checked in Chromium. A real iPhone and Android phone are still to be tried.
 - [ ] **PH-M2** In a conversation on mobile keep customer, channel, AI status, assigned rep and customer waiting time visible. · partial
 - [ ] **PH-M3** On-screen keyboard leaves reply box and send button accessible. · partial
-- [ ] **PH-M4** Installable PWA (manifest, icons, service worker) in English and Arabic with correct reading direction. · open
-- [ ] **PH-M5** In-app explanation of how to add to the iPhone Home Screen and enable notifications. · open
-- [ ] **PH-M6** Web push notifications (incl. Apple web push for installed PWA) for new messages/assignment/escalation. · open
-- [ ] **PH-M7** In-app alerts when push is disabled. · partial
+- [x] **PH-M4** Installable PWA (manifest, icons, service worker) in English and Arabic with correct reading direction. · implemented · phone-app.spec.ts · Checked in Chromium. Installing on a real iPhone and Android phone is still to be tried.
+- [x] **PH-M5** In-app explanation of how to add to the iPhone Home Screen and enable notifications. · implemented · phone-app.spec.ts, guides.spec.ts · The steps are still to be compared with a real iPhone and Android phone.
+- [ ] **PH-M6** Web push notifications (incl. Apple web push for installed PWA) for new messages/assignment/escalation. · partial · phone-notices.spec.ts, phone-app.spec.ts · Works for every kind in src/notice-kinds.ts, and once through a real browser push service. Open: the kinds for a reply due or overdue, which need one line there, a real iPhone and the live server’s key pair.
+- [x] **PH-M7** In-app alerts when push is disabled. · implemented · phone-app.spec.ts, phone-notices.spec.ts, interface.spec.ts · Reply due and overdue join by one line in src/notice-kinds.ts.
 - [ ] **PH-M8** Laptop/desktop show inbox, conversation and customer record side by side. · partial
 - [x] **PH-M9** Preserve drafts and reading (scroll) position when switching conversations. · implemented · drafts-and-place.spec.ts, interface.spec.ts
 - [x] **PH-M10** Synchronise messages, assignment and status across devices live. · implemented · Already met when audited on 2026-12-25.

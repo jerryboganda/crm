@@ -1,0 +1,39 @@
+import type { en } from '../app/language.ts';
+
+type Text = keyof typeof en;
+
+/** What a person can switch off for their phones, in the order the screen shows it. */
+export const noticeGroups = {
+  messages: 'pushMessages',
+  chats: 'pushChats',
+  due: 'pushDue',
+  mentions: 'pushMentions',
+  sales: 'pushSales',
+  trouble: 'pushTrouble',
+} as const satisfies Record<string, Text>;
+export type NoticeGroup = keyof typeof noticeGroups;
+
+/** `named` is used when the person who caused it is known, and holds a gap for `by`. */
+type Kind = { words: Text; named?: Text; group: NoticeGroup };
+/**
+ * Every kind of notice. Lists, the note at the top of the screen and phones all read this, so a new kind is one line
+ * here and its words in `app/language.ts`.
+ */
+export const noticeKinds = {
+  message: { words: 'noticeMessage', group: 'messages' },
+  assigned: { words: 'noticeAssigned', named: 'noticeAssignedBy', group: 'chats' },
+  unassigned: { words: 'noticeUnassigned', group: 'chats' },
+  task: { words: 'noticeTask', group: 'due' },
+  followup: { words: 'noticeFollowup', group: 'due' },
+  mention: { words: 'noticeMentionPlain', named: 'noticeMention', group: 'mentions' },
+  correction: { words: 'noticeCorrection', group: 'mentions' },
+  paid: { words: 'noticePaid', group: 'sales' },
+  access: { words: 'noticeAccess', group: 'sales' },
+  rating: { words: 'noticeRating', group: 'sales' },
+  failed: { words: 'noticeFailed', group: 'trouble' },
+} as const satisfies Record<string, Kind>;
+export type NoticeKind = keyof typeof noticeKinds;
+
+/** A kind written by a newer version than this one still says something. */
+export const noticeKind = (kind: string): Kind =>
+  (noticeKinds as Record<string, Kind>)[kind] ?? { words: 'noticeOther', group: 'messages' };

@@ -1,6 +1,8 @@
 import { z, ZodError } from 'zod';
+import { isZone } from './zones.ts';
 
 export const uuid = z.uuid();
+export const timeZone = z.string().refine(isZone);
 export class ClientError extends Error {
   status: number;
   code: string;

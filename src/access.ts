@@ -5,7 +5,7 @@ import type { Permission } from './permissions.ts';
 export { can, type Permission } from './permissions.ts';
 
 const workspaceFields =
-  'w.id,w.name,w.locale,w.currency,w.time_zone,w.completion_stage,w.sender_name,w.accent,w.logo_id,w.fulfil_minutes';
+  'w.id,w.name,w.locale,w.currency,w.time_zone,w.completion_stage,w.sender_name,w.accent,w.logo_id,w.fulfil_minutes,w.names_in_notices';
 /** How far a member sees: their own chats, those of their teams, or the whole business. */
 const scopeOf = (member: string) => `case when ${member}.role='agent' then 'own'
   when ${member}.role='manager' and ${member}.scope='teams' then 'teams' else 'all' end`;
@@ -41,6 +41,8 @@ export type Membership = {
   logo_id: string | null;
   /** How long after a payment someone is told that nothing has been given yet. */
   fulfil_minutes: number;
+  /** Whether a phone may show a customer's name and words. */
+  names_in_notices: boolean;
 };
 
 /** The teams of one person. A team that is archived has nobody until it comes back. */

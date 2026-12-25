@@ -6,9 +6,11 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { Console } from '../../src/operators';
 import type { en } from '../language';
 import { LinkToShare } from './copy-field';
+import { useSignOut } from './device';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useSession } from './session';
 import { useHours } from './support';
+import { DeviceSections } from './this-device';
 import { ThreadLoader } from './thread-line';
 import { Wordmark } from './wordmark';
 
@@ -41,6 +43,8 @@ const jobNames: Record<string, keyof typeof en> = {
   'workspace.close': 'jobCare',
   'workspace.erase': 'jobCare',
   'digest.send': 'jobDigest',
+  'push.send': 'jobPhones',
+  'push.alert': 'jobPhones',
 };
 /** The worker reports every few seconds. Two silent minutes mean it stopped, not that it is slow. */
 const silence = 120_000;
@@ -126,8 +130,27 @@ export function OperatorConsole() {
               </Link>
             </p>
           </section>
+          <section className="section">
+            <h2>{t.deviceNotices}</h2>
+            <p className="muted">{t.consoleDeviceHelp}</p>
+            <p>
+              <Link href="/operator/device" className="line-link">
+                {t.thisDevice}
+              </Link>
+            </p>
+          </section>
         </>
       )}
+    </ConsoleFrame>
+  );
+}
+
+/** Someone who runs the service may work in no business, and then the settings of one are out of reach. */
+export function ConsoleDevice() {
+  const t = useText();
+  return (
+    <ConsoleFrame title={t.thisDevice} back>
+      <DeviceSections />
     </ConsoleFrame>
   );
 }
@@ -143,7 +166,8 @@ export function ConsoleFrame({
 }) {
   const t = useText();
   const { locale, setLocale } = usePreferences();
-  const { snapshot, notice, bad, notify, run, post, busy, forget } = useSession();
+  const { snapshot, notice, bad, notify, run, busy } = useSession();
+  const signOut = useSignOut();
   useEffect(() => {
     if (!notice || bad) return;
     const timer = window.setTimeout(() => notify(undefined), 6000);
@@ -167,16 +191,7 @@ export function ConsoleFrame({
           <button className="quiet" onClick={() => setLocale(locale === 'en' ? 'ar' : 'en')}>
             {t.language}
           </button>
-          <button
-            className="text"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await post('/api/auth/sign-out', {});
-                forget();
-              })
-            }
-          >
+          <button className="text" disabled={busy} onClick={() => void run(signOut)}>
             {t.signOut}
           </button>
         </div>

@@ -22,7 +22,13 @@ import { ThemeChoice } from './theme-choice';
 /** `for` names who may open a section. Left out, everyone may. */
 type Section = { slug: string; label: keyof typeof en; for?: string[] };
 const groups: { label: keyof typeof en; sections: Section[] }[] = [
-  { label: 'groupYou', sections: [{ slug: '', label: 'preferences' }] },
+  {
+    label: 'groupYou',
+    sections: [
+      { slug: '', label: 'preferences' },
+      { slug: 'device', label: 'thisDevice' },
+    ],
+  },
   {
     label: 'groupBusiness',
     sections: [
@@ -86,7 +92,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
     .flatMap(({ sections }) => sections)
     .find(({ slug }) => path === `/settings${slug && `/${slug}`}`);
   const open = groups.map((group) => ({ ...group, sections: group.sections.filter(allowed) }));
-  // Someone who may open three pages needs no headings to find them.
+  // Someone who may open a handful of pages needs no headings to find them.
   const named = open.reduce((count, { sections }) => count + sections.length, 0) > 6;
   return (
     <div className={`settings ${here?.slug ? 'has-open' : ''}`}>

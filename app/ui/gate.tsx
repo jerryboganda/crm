@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { readLink } from '../../src/links';
+import { useSignOut } from './device';
 import { InvitedTo } from './invitations';
 import { fill, usePreferences, useText } from './preferences';
 import { useSession, type MfaStep } from './session';
@@ -109,7 +110,8 @@ function Status() {
 
 function Authenticator({ step }: { step: MfaStep }) {
   const t = useText();
-  const { submit, post, busy, refresh, setMfa, forget } = useSession();
+  const { submit, post, busy, refresh, setMfa } = useSession();
+  const signOut = useSignOut();
   const [enrolment, setEnrolment] = useState<{ key: string; backupCodes: string[] }>();
   const enrolling = step === 'mfaRequired' && !enrolment;
   return (
@@ -119,9 +121,8 @@ function Authenticator({ step }: { step: MfaStep }) {
         onSubmit={(event) =>
           submit(event, async (fields) => {
             if (step === 'mfaSignIn') {
-              await post('/api/auth/sign-out', {});
+              await signOut();
               setMfa(undefined);
-              forget();
               return;
             }
             if (enrolling) {
@@ -408,19 +409,10 @@ function started(): Started {
 
 function Leave() {
   const t = useText();
-  const { run, busy, post, forget } = useSession();
+  const { run, busy } = useSession();
+  const signOut = useSignOut();
   return (
-    <button
-      className="quiet"
-      type="button"
-      disabled={busy}
-      onClick={() =>
-        void run(async () => {
-          await post('/api/auth/sign-out', {});
-          forget();
-        })
-      }
-    >
+    <button className="quiet" type="button" disabled={busy} onClick={() => void run(signOut)}>
       {t.signOut}
     </button>
   );

@@ -1,3 +1,4 @@
+import { createECDH } from 'node:crypto';
 import { BlockList, isIP } from 'node:net';
 import { poolSizes, postgresUrl } from './postgres.ts';
 import { parseVaultKeys } from './vault-keys.ts';
@@ -87,6 +88,16 @@ export function stripeSettings(env: Env = process.env) {
     live: mode === 'live',
     api: local && api && new URL(api).hostname === '127.0.0.1' ? api : undefined,
   };
+}
+/** Signs what goes to phones. Each phone remembers the public half, so another pair turns every phone off. */
+export function pushKeys(env: Env = process.env) {
+  const { CRM_VAPID_PUBLIC_KEY: publicKey, CRM_VAPID_PRIVATE_KEY: privateKey } = env;
+  if (!publicKey && !privateKey) return null;
+  const pair = createECDH('prime256v1');
+  if (privateKey && /^[\w-]{43}$/.test(privateKey)) pair.setPrivateKey(privateKey, 'base64url');
+  if (!publicKey || !privateKey || pair.getPublicKey('base64url') !== publicKey)
+    throw new Error('Set CRM_VAPID_PUBLIC_KEY and CRM_VAPID_PRIVATE_KEY to one pair');
+  return { publicKey, privateKey };
 }
 
 export const chatwootServer = () => {
@@ -183,6 +194,11 @@ export function productionProblems(env: Env) {
     metaSignIn(env);
   } catch {
     problems.push('CRM_META_APP_ID, CRM_META_CONFIG_ID and CRM_META_APP_SECRET');
+  }
+  try {
+    pushKeys(env);
+  } catch {
+    problems.push('CRM_VAPID_PUBLIC_KEY and CRM_VAPID_PRIVATE_KEY');
   }
   try {
     clientHosts(env);

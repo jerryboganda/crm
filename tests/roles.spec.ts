@@ -338,7 +338,8 @@ test('PH-W2 · a team that is archived lets go of its chats, and restoring it br
   // New work for that team goes to whoever is there, because no team is waiting for it.
   await asOwner('update workspaces set auto_assign=true where id=$1', [business.id]);
   await asOwner('update memberships set seen_at=now() where user_id=$1', [sara.id]);
-  await scoped('', business.id, (tx) => routeConversation(tx, business.id, waits));
+  const [{ id: message }] = (await readConversation(sara.id, business.id, waits)).messages;
+  await scoped('', business.id, (tx) => routeConversation(tx, business.id, waits, message));
   expect((await readConversation(sara.id, business.id, waits)).conversation.assignee).toBe(sara.id);
 
   // Another team may take the name meanwhile. Then the old one cannot come back under it.

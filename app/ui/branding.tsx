@@ -11,6 +11,30 @@ import { Wordmark } from './wordmark';
 const standardAccent = '#0b6b4d';
 const logoLimit = 512 * 1024;
 
+/** Off until the owner says so, because a locked phone lies on many tables. */
+function NamesInNotices() {
+  const t = useText();
+  const { active, busy, run, write } = useWorkspace();
+  return (
+    <section className="section">
+      <h2>{t.namesTitle}</h2>
+      <p className="muted">{t.namesHelp}</p>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={active.names_in_notices}
+          disabled={busy}
+          onChange={(event) => {
+            const names = event.target.checked;
+            void run(() => write({ action: 'phone-notices', names }));
+          }}
+        />
+        {t.namesOn}
+      </label>
+    </section>
+  );
+}
+
 export function BusinessDetails() {
   const t = useText();
   const { active, flags, busy, submit, write } = useWorkspace();
@@ -80,6 +104,7 @@ export function BusinessDetails() {
           </button>
         </div>
       </form>
+      <NamesInNotices />
     </Page>
   );
 }

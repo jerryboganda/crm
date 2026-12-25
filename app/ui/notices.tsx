@@ -5,38 +5,26 @@ import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { Notice } from '../../src/conversation-actions';
-import type { en } from '../language';
+import { noticeKind } from '../../src/notice-kinds';
 import { fill, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useFormats, useWorkspace } from './session';
 
-const labels: Record<Notice['kind'], [plain: keyof typeof en, named: keyof typeof en]> = {
-  mention: ['noticeMentionPlain', 'noticeMention'],
-  assigned: ['noticeAssigned', 'noticeAssignedBy'],
-  unassigned: ['noticeUnassigned', 'noticeUnassigned'],
-  failed: ['noticeFailed', 'noticeFailed'],
-  paid: ['noticePaid', 'noticePaid'],
-  access: ['noticeAccess', 'noticeAccess'],
-  rating: ['noticeRating', 'noticeRating'],
-  followup: ['noticeFollowup', 'noticeFollowup'],
-  correction: ['noticeCorrection', 'noticeCorrection'],
-};
-
 function useNoticeText() {
   const t = useText();
   return ({ kind, by }: Notice) => {
-    const [plain, named] = labels[kind];
-    return by ? fill(t[named], { by }) : t[plain];
+    const { words, named } = noticeKind(kind);
+    return (by && named ? fill(t[named], { by }) : t[words]) as string;
   };
 }
 
-/** What was addressed to this person and not opened yet. */
+/** What was addressed to this person and not opened yet. Due follow-ups have a list of their own beside this one. */
 export function ForYou() {
   const t = useText();
   const text = useNoticeText();
   const { active, snapshot, busy, run, post, refresh } = useWorkspace();
   const { date } = useFormats(active.time_zone);
-  const { notices } = snapshot;
+  const notices = snapshot.notices.filter(({ kind }) => kind !== 'task');
   if (!notices.length) return null;
   return (
     <section className="panel stack tight" aria-label={t.alerts}>

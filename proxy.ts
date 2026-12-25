@@ -19,6 +19,8 @@ export function proxy(request: NextRequest) {
     "img-src 'self' blob: data:",
     "media-src 'self' blob:",
     ...(meta ? ["connect-src 'self' https://*.facebook.com", 'frame-src https://*.facebook.com'] : []),
+    // Under strict-dynamic the script rule no longer covers a file of ours, so the service worker is named here.
+    "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

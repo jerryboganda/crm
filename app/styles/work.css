@@ -1892,6 +1892,16 @@ a.figure:hover {
   padding-inline-start: 1.25rem;
   list-style: disc;
 }
+.steps {
+  display: grid;
+  gap: var(--s2);
+  max-width: 68ch;
+  padding-inline-start: 1.5rem;
+  list-style: decimal;
+}
+.steps ::marker {
+  color: var(--muted);
+}
 .clipped {
   display: -webkit-box;
   overflow: hidden;

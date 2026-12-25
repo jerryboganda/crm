@@ -23,7 +23,7 @@ import { type AwayReply, checkIn, presentMinutes } from './routing.ts';
 import { closeFiles } from './exports.ts';
 import { actDeal, dealActions, intent } from './deals.ts';
 import { seedExample } from './fixtures.ts';
-import { ClientError, uuid } from './http.ts';
+import { ClientError, timeZone, uuid } from './http.ts';
 import { countQueues } from './inbox.ts';
 import { enqueue } from './jobs.ts';
 import { commerceKey } from './integrations.ts';
@@ -41,7 +41,6 @@ import { spendingNotice } from './charges/watch.ts';
 import { actSetup, readSetup, setupActions, usualWait } from './setup.ts';
 import { actStaff, isStaffAction, staffActions } from './staff.ts';
 import { listStages, stageByHand, stageInUse } from './stages.ts';
-import { isZone } from './zones.ts';
 
 const name = z.string().trim().min(1).max(140);
 const text = z.string().trim().min(1).max(4000);
@@ -66,7 +65,6 @@ const escalationPolicySchema = z
   })
   .refine(({ warningMinutes, escalationMinutes }) => warningMinutes < escalationMinutes);
 export type EscalationPolicy = z.infer<typeof escalationPolicySchema>;
-const timeZone = z.string().refine(isZone);
 export const actions = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('create'),
@@ -148,6 +146,7 @@ export const actions = z.discriminatedUnion('action', [
     .refine(({ token, invitation }) => !token !== !invitation),
   ...staffActions,
   z.object({ action: z.literal('digest'), on: z.boolean() }),
+  z.object({ action: z.literal('phone-notices'), names: z.boolean() }),
   z.object({ action: z.literal('reset-authenticator'), member: z.string().min(1).max(100) }),
   z.object({ action: z.literal('password-link'), member: z.string().min(1).max(100) }),
   z.object({ action: z.literal('read-link-notice'), notice: uuid }),
@@ -609,6 +608,20 @@ export async function actWorkspace(
           }
           await tx.query('update inbox_escalations set due_at=now() where due_at is not null');
           await audit(tx, workspace, actor, `workspace.${action.action}`, workspace);
+          return { id: workspace };
+        }
+        case 'phone-notices': {
+          if (member.role !== 'owner') throw new ClientError(403, 'denied');
+          const { rows } = await tx.query<{ names: boolean }>(
+            `update workspaces w set names_in_notices=$2 from workspaces o where w.id=$1 and o.id=w.id
+             returning o.names_in_notices names`,
+            [workspace, action.names],
+          );
+          if (rows[0].names !== action.names)
+            await audit(tx, workspace, actor, 'workspace.phone-notices', workspace, {
+              before: { names: rows[0].names },
+              after: { names: action.names },
+            });
           return { id: workspace };
         }
         case 'invite': {

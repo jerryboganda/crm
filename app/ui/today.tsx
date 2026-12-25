@@ -6,6 +6,7 @@ import type { InboxRow, Queue } from '../../src/inbox';
 import { BroadcastPrompt } from './broadcasts';
 import { TroublePrompts } from './care';
 import { CostPrompts } from './charges';
+import { SilentDevice } from './device';
 import { Page, Person } from './frame';
 import { InvitedTo } from './invitations';
 import { Availability, ForYou } from './notices';
@@ -93,6 +94,7 @@ function Work() {
       </div>
       <div className="stack">
         <ForYou />
+        <SilentDevice />
         {escalationAlerts && escalationAlerts.length > 0 && (
           <section className="panel stack tight" aria-label={t.escalationAlerts}>
             <h2>{t.escalationAlerts}</h2>

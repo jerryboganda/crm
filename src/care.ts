@@ -10,6 +10,7 @@ import { objectStore } from './object-store.ts';
 import { noteErasure } from './recover.ts';
 import { origin } from './db.ts';
 import { homeOf } from './places.ts';
+import { ownersFix, queueAlerts } from './push.ts';
 
 const due = new Map<string, number>();
 /** Several workers may each take a round. The queue holds one job for one subject, so nothing runs twice. */
@@ -43,9 +44,7 @@ export async function watchHealth(clock = Date.now()) {
     });
 }
 
-/** Only an owner can reconnect a channel or repair their own website. Support looks after the rest. */
-const ownersFix = ['channel', 'website'];
-export async function tellHealth({ workspace_id: workspace, subject: code }: Job) {
+export async function tellHealth({ workspace_id: workspace, subject: code, attempts }: Job) {
   const found = await scoped('', workspace, async (tx) => {
     const { rows } = await tx.query<{ name: string; owners: string[] }>(
       `select w.name,array(select user_id from memberships where role='owner' and revoked_at is null) owners
@@ -56,11 +55,14 @@ export async function tellHealth({ workspace_id: workspace, subject: code }: Job
     return rows[0] && { ...rows[0], operators: staff.map(({ user_id }) => user_id), home: await homeOf(tx) };
   });
   if (!found) return;
+  const owners = ownersFix.includes(code) ? found.owners : [];
+  // Phones first and once, because a mail server in trouble would make this run again.
+  if (attempts === 1)
+    await scoped('', workspace, (tx) => queueAlerts(tx, workspace, code, [...found.operators, ...owners]));
   for (const email of await addressesOf(found.operators))
     await sendMail('client-trouble', email, `${origin}/operator`, found.name, '');
-  if (ownersFix.includes(code))
-    for (const email of await addressesOf(found.owners))
-      await sendMail('needs-attention', email, `${found.home}/today`, found.name, '');
+  for (const email of await addressesOf(owners))
+    await sendMail('needs-attention', email, `${found.home}/today`, found.name, '');
 }
 
 export async function scheduleRetention(clock = Date.now()) {

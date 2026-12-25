@@ -66,6 +66,16 @@ The order shows where it is: **Waiting for payment until {time}**, **Paid {time}
 
 For cash or a bank transfer, press **Record a payment** and enter its reference. A second person has to confirm it before it counts as a sale.
 
+## Get told on your phone
+
+1. Open **This device** under **Settings**. It shows how to put the app on the Home Screen of the phone in your hand. An iPhone needs that first.
+2. Open the app from its new icon and sign in there.
+3. On the same page press **Turn on notifications**, and allow them when the phone asks.
+
+A notification opens the right chat, also when you work for two businesses. Under **What to tell me about** you choose what rings, and **Quiet hours** hold everything until they end. If you lose the phone, open **My preferences** on another device and press **Sign out other sessions**. The phone is signed out and stays silent.
+
+Without notifications nothing is lost. What needs you is on **Today**, and the title of the page shows how many things wait.
+
 ## When you leave your desk
 
 Change **Availability**. New conversations then go to others. Yours stay with you until you hand them over.

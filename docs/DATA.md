@@ -20,6 +20,8 @@ Each client business decides what it does with its customers' data. The operator
 | Which WhatsApp messages were delivered, when, to which country, of which kind and whether free | Customers | The count stays after a customer is removed, without a name, a number or words |
 | WhatsApp prices, monthly limits and the provider's invoices with their reasons | The client | While the business exists |
 | Name, email, password hash, authenticator secret, sessions | Staff | Until the account is removed |
+| Devices with notifications on: the browser's name and its address at the push service, which is encrypted | Staff | Until the person turns it off, signs out, changes the password or loses access, or two weeks after the app was last opened there |
+| Which notifications a person wants, and their quiet hours | Staff | As long as the account |
 | Who did what | Staff | While the business exists |
 | Plan and invoices of the client | The client | After closing: the date, an anonymous number and what was paid |
 
@@ -32,6 +34,7 @@ Card numbers never reach this product. Clients' keys are encrypted with a key th
 | The operator's server | Everything above | Always |
 | The operator's backup space | An encrypted copy of everything | Every night, kept 30 days unless changed |
 | The operator's mail provider | Staff names, emails and the subject of an alert | Invitations, sign-in help and alerts |
+| The push service of the browser's maker, such as Google, Apple or Mozilla | A notification that only the device can open, and the time it was sent. It names the business and what happened. The customer's name and first words are in it only when the owner allows that | Only for a device where the person turned notifications on |
 | Meta, Telegram or the client's mail server | Messages and files of that channel | Only for channels the client connects |
 | Facebook sign-in | Meta's script sees the visit of the owner who opens the WhatsApp sign-in page | Only on that page, which shows no customer data |
 | The client's AI provider | Recent messages with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded | Only after the client connects one |

@@ -44,6 +44,7 @@ The person who runs the service holds these in a password manager. None of them 
 | Server login, domain account, mail account, storage account | Operating the service | Change at the provider |
 | Stripe key and webhook secret | Charging clients | Roll both in Stripe |
 | Meta app secret | Connecting WhatsApp | Reset it in Meta's app settings |
+| `CRM_VAPID_PRIVATE_KEY` | Signs notifications to staff phones | Make a new pair. Everyone turns their device on again |
 
 Lose the first two rows and neither the stored keys nor the backups can be opened again.
 

@@ -9,6 +9,7 @@ const areas = {
   'Businesses and people': [
     'workspaces memberships invitations teams team_members workspace_addresses support_grants operators',
     'owner_approvals authenticator_resets password_links workspace_closures retention_rules erased_workspaces tenant_audit',
+    'push_devices push_choices',
   ],
   'Customers and conversations': [
     'contacts contact_identities custom_fields contact_field_values contact_sources conversations messages message_mentions',

@@ -1,5 +1,6 @@
 import { workingMinuteDeadline } from './calendar.mjs';
 import type { Runner } from './postgres.ts';
+import { notifyStanding } from './routing.ts';
 import type { EscalationPolicy } from './workspace.ts';
 
 export async function deliverStaffReminders(run: Runner) {
@@ -19,11 +20,15 @@ export async function deliverStaffReminders(run: Runner) {
         [workspace_id, task_id],
       );
       if (!scheduled.rows.length) return 0;
-      const alert = await tx.query(
-        `update tasks set notified_at=now()
-        where (workspace_id,id)=($1,$2) and notified_at is null returning id`,
+      const alert = await tx.query<{ owner_id: string; conversation: string }>(
+        `update tasks t set notified_at=now() from opportunities p
+        where (t.workspace_id,t.id)=($1,$2) and t.notified_at is null
+          and (p.workspace_id,p.id)=(t.workspace_id,t.opportunity_id)
+        returning t.owner_id,p.conversation_id conversation`,
         [workspace_id, task_id],
       );
+      for (const { owner_id, conversation } of alert.rows)
+        await notifyStanding(tx, workspace_id, owner_id, 'task', conversation);
       await tx.query('delete from reminder_jobs where (workspace_id,task_id)=($1,$2)', [
         workspace_id,
         task_id,

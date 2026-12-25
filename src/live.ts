@@ -1,6 +1,7 @@
 import { Client } from 'pg';
 import { z } from 'zod';
 import { inScope, membership, readsInbox, worksInbox } from './access.ts';
+import { noticesFor } from './conversation-actions.ts';
 import { database, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 
@@ -21,6 +22,8 @@ export type LiveUpdate = {
   notices: boolean;
   /** More than chats changed, such as a payment, so the whole screen loads again. */
   all?: true;
+  /** How many notices still count. Sent when that may have changed: an answer or a hand-over settles some. */
+  waiting?: number;
 };
 
 const listeners = new Set<(change: Change) => void>();
@@ -90,19 +93,34 @@ const rooms = new Map<string, Room>();
 
 const everything = { messages: [], presence: [], lists: true, notices: false };
 
-async function openTo(tx: Transaction, workspace: string, actor: string, ids: string[]) {
+/** What one person may open of the chats that changed, and how many notices still wait for them. */
+type Sight = { open: Set<string>; waiting?: number };
+/** An answer or a hand-over settles notices, so these change how many wait. */
+const recounts = ({ k }: Change) => k === 'notice' || k === 'message' || k === 'conversation';
+
+async function sightOf(
+  tx: Transaction,
+  workspace: string,
+  actor: string,
+  ids: string[],
+  counts: boolean,
+): Promise<Sight> {
   await tx.query("select set_config('crm.actor',$1,true)", [actor]);
   const { role } = await membership(tx, workspace, actor, false);
   if (!readsInbox(role)) throw new ClientError(403, 'denied');
-  if (!ids.length) return new Set<string>();
-  const { rows } = await tx.query<{ id: string }>(
-    `select id from conversations c where id=any($1::uuid[]) and ${inScope('c')}`,
-    [ids],
-  );
-  return new Set(rows.map(({ id }) => id));
+  const { rows } = ids.length
+    ? await tx.query<{ id: string }>(
+        `select id from conversations c where id=any($1::uuid[]) and ${inScope('c')}`,
+        [ids],
+      )
+    : { rows: [] };
+  return {
+    open: new Set(rows.map(({ id }) => id)),
+    ...(counts && { waiting: (await noticesFor(tx, actor)).length }),
+  };
 }
 
-function updateFrom(changes: Change[], open: Set<string>): LiveUpdate {
+function updateFrom(changes: Change[], { open, waiting }: Sight): LiveUpdate {
   const of = (kind: Change['k']) => [
     ...new Set(changes.filter(({ k, c }) => k === kind && open.has(c!)).map(({ c }) => c!)),
   ];
@@ -115,6 +133,7 @@ function updateFrom(changes: Change[], open: Set<string>): LiveUpdate {
     lists: messages.length > 0 || wide || changes.some(({ k }) => k === 'conversation'),
     notices: changes.some(({ k }) => k === 'notice'),
     ...(wide && { all: true }),
+    ...(waiting !== undefined && changes.some(recounts) && { waiting }),
   };
 }
 
@@ -126,22 +145,25 @@ async function flush(workspace: string, room: Room) {
   const denied: { follower: Follower; reason: unknown }[] = [];
   try {
     await scoped('', workspace, async (tx) => {
-      const known = new Map<string, Set<string> | ClientError>();
+      const known = new Map<string, Sight | ClientError>();
       const ids = new Set(work.flatMap(({ changes }) => changes.map(({ c }) => c)));
       const named = [...ids].filter((id) => typeof id === 'string');
+      const counting = new Set(
+        work.filter(({ changes }) => changes.some(recounts)).map(({ follower }) => follower.actor),
+      );
       for (const { follower, changes } of work) {
         const { actor } = follower;
         if (!known.has(actor))
           known.set(
             actor,
-            await openTo(tx, workspace, actor, named).catch((error) => {
+            await sightOf(tx, workspace, actor, named, counting.has(actor)).catch((error) => {
               if (error instanceof ClientError) return error;
               throw error;
             }),
           );
-        const open = known.get(actor)!;
-        if (open instanceof ClientError) denied.push({ follower, reason: open });
-        else told.push({ follower, update: updateFrom(changes, open) });
+        const sight = known.get(actor)!;
+        if (sight instanceof ClientError) denied.push({ follower, reason: sight });
+        else told.push({ follower, update: updateFrom(changes, sight) });
       }
     });
   } catch (error) {

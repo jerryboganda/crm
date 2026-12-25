@@ -29,6 +29,10 @@ The unmodified SeaweedFS `4.59` Windows binary at `60e76eee9075655a9020b59f12514
 
 `src/mail.ts` uses `nodemailer@11.1.0` (MIT-0) to send account emails over SMTP. It adds no further runtime packages. [Nodemailer source](https://github.com/nodemailer/nodemailer)
 
+## Notifications on phones
+
+`src/push.ts` uses `web-push@4.0.0` (MPL-2.0, unmodified) to encrypt and sign what goes to a browser's push service. The request itself goes through the app's own checked sender. `src/web-push.d.ts` holds the few types the app needs. `scripts/icons.mjs` draws the app icons from the product's own mark. [web-push source](https://github.com/web-push-libs/web-push)
+
 ## Billing
 
 `src/platform` uses `stripe@23.4.0` (MIT) for what clients pay for this product, with API version `2026-12-16.endive` fixed in code. Card details are entered on Stripe's own pages and never reach this app. Hosted checkout and the hosted portal replace any payment form of our own. [stripe-node](https://github.com/stripe/stripe-node)

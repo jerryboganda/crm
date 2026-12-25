@@ -7,6 +7,7 @@ import { recheckAddress } from './branding.ts';
 import { catchUp, scheduleCatchUp } from './catch-up.ts';
 import { removeChannel } from './channel-settings.ts';
 import { scoped } from './db.ts';
+import { forgetUnseen } from './devices.ts';
 import { buildExport, expireExport } from './exports.ts';
 import { askForHistory, finishHistory } from './history.ts';
 import { sendInvitation } from './invitations.ts';
@@ -16,6 +17,7 @@ import { checkOrder } from './orders.ts';
 import { checkMessage, retryMessage, sendMessage } from './outbox.ts';
 import { startBroadcast } from './broadcasts.ts';
 import { clearToSend, planOutreach, sendOutreach } from './outreach.ts';
+import { sendAlert, sendNotice } from './push.ts';
 import type { Runner } from './postgres.ts';
 import { reconcile, scheduleReconcile } from './reconcile.ts';
 import { finishResets } from './recovery.ts';
@@ -54,6 +56,8 @@ export const handlers: Record<string, Handler> = {
   'export.build': buildExport,
   'export.expire': expireExport,
   'away.reply': (job) => acknowledge(job),
+  'push.send': (job) => sendNotice(job),
+  'push.alert': (job) => sendAlert(job),
   'webhook.send': deliverWebhook,
   'webhook.stopped': tellStopped,
   'health.tell': tellHealth,
@@ -92,6 +96,7 @@ const rounds: Record<string, () => Promise<unknown>> = {
       ),
     ),
   limits: () => run('', (tx) => tx.query('delete from request_limits where resets_at<now()')),
+  devices: forgetUnseen,
 };
 
 /** One failing round must not hold up the others. */
