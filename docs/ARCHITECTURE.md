@@ -93,7 +93,7 @@ Paid and active are separate states. An order still without access after the own
 
 ## Messages
 
-Chatwoot is the only sender. No other part of the product can write to a customer.
+Chatwoot is the only sender, with one exception: [comments](#comments) on Facebook and Instagram. No other part of the product can write to a customer.
 
 1. Chatwoot signs each event. The receiver checks the signature, account and channel, and stores the message once, whatever number of times it is delivered.
 2. A reply is written with a job in one transaction. The worker sends it with a marker, and looks for that marker before it tries again. A lost answer therefore never sends twice by itself.
@@ -183,6 +183,16 @@ A business defines its own customer fields in `custom_fields`: text, number, dat
 4. A replaced price list never changes a settled invoice, because it keeps the figures it was settled with.
 
 A reply that no person wrote goes through `queueReply` in `src/outbox.ts`. It waits four seconds, and another one that follows in that time joins it. The database lets the app change the words of such a waiting reply and of no other message.
+
+## Comments
+
+Chatwoot cannot carry comments, so this app reads and answers them itself through Meta's official API. This is the only place where it writes to a person without Chatwoot.
+
+- Comments arrive through the same signed receiver as Meta's other events (`src/meta-events.ts`). They have their own tables and screen. A comment never makes a chat, never opens a reply window, and counts in no report about chats.
+- Every answer, hiding and deletion is a row in `comment_actions` with a job. The worker marks it as being sent before it calls Meta, and saves the result after. When it finds such a mark without a result, it reads the answers under the comment on Meta's side first. An answer that stands there is settled, never sent again. What cannot be cleared up is shown as not clear, and a person decides.
+- The database allows one automatic answer and one private answer for each comment, whatever number of events arrive.
+- An automatic answer needs exactly one approved topic that fits, a comment under 24 hours old, and a thread that nobody has touched here or on Meta's pages. All of it is checked again just before sending. A price is filled in from the current offer at that moment, and without one nothing is sent.
+- The key for a Page is sealed with the vault, bound to its business and channel, and never leaves the server.
 
 ## Live updates
 

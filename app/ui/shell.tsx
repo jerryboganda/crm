@@ -41,6 +41,9 @@ export function Shell({ children }: { children: ReactNode }) {
     ...(sells
       ? ([
           { href: inbox, name: 'inbox', count: snapshot.counts?.unanswered },
+          ...(snapshot.comments?.on
+            ? [{ href: '/comments', name: 'comments', count: snapshot.comments.waiting } as const]
+            : []),
           { href: '/customers', name: 'customers' },
         ] as const)
       : []),
@@ -99,7 +102,10 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span>{t[name]}</span>
                 {!!count && (
                   <span className="tab-count">
-                    <span className="sr-only">{name === 'today' ? t.alerts : t.unread}: </span>
+                    <span className="sr-only">
+                      {name === 'today' ? t.alerts : name === 'comments' ? t.commentsToAnswer : t.unread}
+                      :{' '}
+                    </span>
                     <Rolling value={count} />
                   </span>
                 )}
@@ -147,6 +153,13 @@ function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
     <div id="account" popover="auto" ref={box} className="account stack" role="group" aria-label={t.account}>
       <div className="account-extra stack">
         {switcher}
+        {snapshot.comments?.on && (
+          <Link href="/comments" className="line-link" onClick={close}>
+            {snapshot.comments.waiting
+              ? fill(t.commentsWaiting, { count: String(snapshot.comments.waiting) })
+              : t.comments}
+          </Link>
+        )}
         {leads && (
           <Link href="/overview" className="line-link" onClick={close}>
             {t.overview}

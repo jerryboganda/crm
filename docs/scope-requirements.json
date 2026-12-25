@@ -227,9 +227,9 @@
   {
     "id": "PH-B04",
     "title": "Facebook and Instagram COMMENTS on posts and on ads, separately per platform: show original comment and its source; AI drafts; approved automatic replies; private replies where permitted; staff take over; event replay yields one reply; personal details kept private; list missing approvals; manual fallback.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["comments.spec.ts", "live-comments.spec.ts"],
+    "note": "Needs a real account. Tried against a stand-in for Meta. Still to do with a real Page and Instagram account: App Review for the permissions in PROVIDERS.md, and one comment on a post and one on an advert of each platform, answered in public and in private. Meta's documents do not say whether a private reply works on every kind of advert."
   },
   {
     "id": "PH-B05a",

@@ -5,6 +5,7 @@ import { fakeSite } from './fake-site';
 import { liveShops, type LiveShop } from './live-shop';
 import { asOwner } from './people';
 import { catchUp } from '../src/catch-up';
+import { actComments } from '../src/comments';
 import { businessData, dataAction } from '../src/closure';
 import { database, scoped } from '../src/db';
 import { commerceKey, integrationAction, integrations } from '../src/integrations';
@@ -88,6 +89,21 @@ test('5.09, S2.09 · the server is lost and put back from a dump, with no messag
     [at.owner.id],
   );
 
+  // PH-B04 · two people commented, and an answer to each was on its way when the dump was made.
+  const [said, other] = [crypto.randomUUID(), crypto.randomUUID()];
+  await asOwner(
+    `with place as (select workspace_id,id from channels where workspace_id=$1 and kind='whatsapp'),
+       post as (insert into comment_posts (workspace_id,channel_id,platform,external_id)
+         select workspace_id,id,'facebook','1_2' from place returning workspace_id,id,channel_id),
+       thread as (insert into comment_threads (workspace_id,post_id,root,last_at) select workspace_id,id,'2_3',now() from post returning id),
+       written as (insert into comments (workspace_id,id,thread_id,channel_id,external_id,author_ref,author_name,text,written_at,changed_at)
+         select post.workspace_id,one.id::uuid,thread.id,post.channel_id,one.id,'at-'||one.id,'Hany Samir','Is it open?',now(),now()
+         from post,thread,unnest($2::text[]) one(id) returning workspace_id,id)
+     insert into comment_actions (workspace_id,id,comment_id,kind,text,actor,state)
+     select workspace_id,gen_random_uuid(),id,'reply','Yes',$3,'queued' from written`,
+    [at.workspace, [said, other], at.owner.id],
+  );
+
   const before = await embedded();
   const dump = await before.db.dumpDataDir();
 
@@ -111,6 +127,7 @@ test('5.09, S2.09 · the server is lost and put back from a dump, with no messag
       occurredAt: new Date().toISOString(),
     },
   ];
+  await actComments(at.owner.id, at.workspace, { action: 'forget', comment: said });
   await businessData(
     closed.owner.id,
     closed.workspace,
@@ -136,7 +153,18 @@ test('5.09, S2.09 · the server is lost and put back from a dump, with no messag
       at.workspace,
     ]);
     const done = await db.transaction((tx) => settleRestored(tx, noted));
-    expect(done).toMatchObject({ erased: 1, replies: 2, stopped: 1 });
+    expect(done).toMatchObject({ erased: 2, replies: 2, stopped: 1 });
+    // The erased person gets no answer. The other answer may have reached Meta already, so a person decides.
+    expect(
+      await live.query(
+        at.workspace,
+        `select c.id,c.text,c.author_name name,a.state from comments c join comment_actions a on a.comment_id=c.id
+         order by a.state`,
+      ),
+    ).toEqual([
+      { id: said, text: '', name: null, state: 'failed' },
+      { id: other, text: 'Is it open?', name: 'Hany Samir', state: 'unsure' },
+    ]);
     expect((await asOwner('select 1 from "session"')).rows).toHaveLength(0);
     // PH-M6 · a phone whose place ended after the dump must not be told by the old copy.
     expect((await asOwner('select 1 from push_devices')).rows).toHaveLength(0);
@@ -175,6 +203,7 @@ test('5.09, S2.09 · the server is lost and put back from a dump, with no messag
     running.crmDatabase = Promise.resolve(before);
     await site.stop();
     await objectStore().remove(`erasures/${closed.workspace}/${closed.workspace}`);
+    await objectStore().remove(`erasures/${at.workspace}/${said}`);
   }
 });
 

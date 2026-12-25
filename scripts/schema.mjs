@@ -20,6 +20,9 @@ const areas = {
     'chatwoot_provisioning',
     'history_imports customer_accounts account_requests api_keys webhook_endpoints webhook_deliveries',
   ],
+  'Comments on posts and adverts': [
+    'comment_access comment_posts comment_threads comments comment_topics comment_actions',
+  ],
   'Sales and payments': [
     'sales_stages opportunities products product_versions quotes quote_lines offer_readings orders refunds merchant_events',
     'manual_payments sales_issues stock_moves tasks reminder_jobs opportunity_losses',

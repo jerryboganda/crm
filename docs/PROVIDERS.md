@@ -41,8 +41,8 @@ To update, read the release notes and licence of the new Community tag, then com
 | Channel | Connected from the app | Permissions | Still needed |
 | --- | --- | --- | --- |
 | WhatsApp Cloud API | Yes | `whatsapp_business_messaging`, `whatsapp_business_management`, `business_management` | A verified Meta business, app review and an eligible test number |
-| Instagram | Yes, with the Facebook Page it is linked to | `instagram_basic`, `instagram_manage_messages`, `pages_show_list`, `pages_manage_metadata`, `pages_read_engagement`, `business_management` | App review and a professional test account that is linked to a Page |
-| Messenger | Yes | `pages_messaging`, `pages_show_list`, `pages_manage_metadata`, `pages_read_engagement`, `business_management` | App review and a test Page |
+| Instagram | Yes, with the Facebook Page it is linked to | `instagram_basic`, `instagram_manage_messages`, `instagram_manage_comments`, `pages_show_list`, `pages_manage_metadata`, `pages_read_engagement`, `business_management` | App review and a professional test account that is linked to a Page |
+| Messenger | Yes | `pages_messaging`, `pages_show_list`, `pages_manage_metadata`, `pages_read_engagement`, `pages_read_user_content`, `pages_manage_engagement`, `business_management` | App review and a test Page |
 | Website chat | Yes. The app shows the code to paste | None | A test site |
 | Telegram | Yes | None | A test bot |
 | Email | Yes | None | A test mailbox at a provider that lets programs sign in with a password |
@@ -158,13 +158,50 @@ To turn it on, after the steps above:
 1. Add the products Messenger and Instagram to the same Meta app, and ask for the permissions in the table above.
 2. Create a second login configuration, of the general type, with those permissions. Set its ID as `CRM_META_PAGES_CONFIG_ID`.
 3. Set `FB_APP_ID` and `FB_APP_SECRET` for the message server, with the values of the app. Restart both.
-4. Under Webhooks, for **Page** and for **Instagram**, enter `/api/webhooks/meta` and its verify token. For Page subscribe to `messages`, `message_deliveries`, `message_echoes`, `message_reads`, `standby`, `messaging_handovers`, `messaging_postbacks` and `messaging_referrals`. For Instagram subscribe to `messages`, `messaging_postbacks`, `messaging_seen` and `messaging_referral`.
+4. Under Webhooks, for **Page** and for **Instagram**, enter `/api/webhooks/meta` and its verify token. For Page subscribe to `messages`, `message_deliveries`, `message_echoes`, `message_reads`, `standby`, `messaging_handovers`, `messaging_postbacks`, `messaging_referrals` and `feed`. For Instagram subscribe to `messages`, `messaging_postbacks`, `messaging_seen`, `messaging_referral` and `comments`.
 
 **Why this app receives first.** The pinned message server drops the advert, link or story behind most messages. So Meta sends to this app. It checks the signature, holds what belongs to the message, and passes the delivery on as it came: to `/bot` for Pages, to `/webhooks/instagram` for Instagram and to `/webhooks/whatsapp/<number>` for a number without an address of its own. A delivery that was passed on is not passed on again. While the message server does not answer, this app answers 503 and Meta sends again later. Do not enter the message server's own addresses in the Meta app as well.
 
 If Meta refuses to report adverts and links for a Page, messages still work and the card says so.
 
 Not tried yet, because it needs the real app: which events carry the advert on Instagram, how long a link to a story works, and whether the answers of Meta look like the stand-ins in `tests/fake-meta.ts`. An Instagram account without a Page cannot be connected. The message server reads only the first 25 Pages when a sign-in is renewed, so somebody with more Pages may have to allow only that Page in Meta's window.
+
+### Comments on Facebook and Instagram
+
+Read on 2026-12-26 in Meta's public documents. Nothing here was tried on a real Page, because that needs the approvals below. The same two tables stand in the product under **Settings → Comments**, and a test keeps them equal.
+
+The pinned message server cannot carry comments. They are the one thing this app sends to Meta by itself. It uses its own key for the Page, made at the same sign-in, sealed like every other secret, and deleted when the Page is removed.
+
+| Platform | Where | Read | Reply in public | Reply in private | Hide | Delete | Good to know |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Facebook | Post | Yes | Yes | Once, within 7 days | Yes | Yes | Comments on a post that you advertise show as comments on the post |
+| Facebook | Advert | Yes | Yes | Once, within 7 days | Yes | Yes | An advert is a post that was never published on the Page |
+| Instagram | Post | Yes | Yes | Once, within 7 days | Yes | Yes | Meta does not report when a person deletes a comment |
+| Instagram | Advert | Yes | Yes | Once, within 7 days | Yes | Yes | Meta names the advert, so its campaign is known. It does not report deletions |
+
+Each permission needs App Review with Advanced Access before the app may use it for a business that does not own the app.
+
+| Platform | Step | Permissions |
+| --- | --- | --- |
+| Facebook | Read | `pages_manage_metadata`, `pages_read_engagement`, `pages_read_user_content` |
+| Facebook | Reply in public | `pages_manage_engagement` |
+| Facebook | Reply in private | `pages_messaging` |
+| Facebook | Hide | `pages_manage_engagement` |
+| Facebook | Delete | `pages_manage_engagement` |
+| Instagram | Read | `instagram_basic`, `instagram_manage_comments`, `pages_read_engagement` |
+| Instagram | Reply in public | `instagram_manage_comments` |
+| Instagram | Reply in private | `instagram_manage_messages` |
+| Instagram | Hide | `instagram_manage_comments` |
+| Instagram | Delete | `instagram_manage_comments` |
+
+To turn it on, add these permissions to the login configuration for Pages, and subscribe the app to `feed` for Page and to `comments` for Instagram. A Page that was connected before has to sign in once more. Until then the product says that it is not connected for comments.
+
+- An Instagram account that is connected without a Facebook Page is not served.
+- An Instagram comment has no address of its own, so its link opens the post.
+- Meta's documents name no special limits for adverts, and do not say whether a private reply works on every kind of advert. Try this first with the real account.
+- When Meta refuses, the comment keeps the reason, the missing permission where there is one, and a link to answer on Meta's own page.
+
+Sources: [private replies](https://developers.facebook.com/docs/messenger-platform/discovery/private-replies/), [comments on Pages](https://developers.facebook.com/docs/pages-api/comments-mentions/), [comments on Instagram](https://developers.facebook.com/docs/instagram-platform/comment-moderation/), [Page webhooks](https://developers.facebook.com/docs/graph-api/webhooks/reference/page/).
 
 ### What a review by Meta needs
 

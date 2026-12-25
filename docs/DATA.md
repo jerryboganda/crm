@@ -23,6 +23,8 @@ Each client business decides what it does with its customers' data. The operator
 | The advert or link that brought someone, with its click ID | Customers | With the customer |
 | The story, advert or link that a message answers, with its address | Customers | With the message. Removing the customer removes it too |
 | What Meta reports about an advert, a link or a story before the message is here, with Meta's number for the person | Customers | Emptied when the message arrives, or deleted after 7 days |
+| Comments on connected Facebook and Instagram posts and adverts: the text, the writer's name and Meta's number for them, the post, the answers and who wrote them | People who comment, and staff | Until an owner or manager erases the person, the comment is deleted at Meta and Meta says so, or by the client's own rule for quiet customers |
+| The key for a connected Page and the permissions Meta gave with it, encrypted | The client | Until the Page is removed |
 | A fingerprint of each delivery from Meta, without its content | Nobody | 7 days |
 | Live checks of a channel: the step, the result, a note, and who wrote it | Staff | While the business exists. The note goes when the customer in it is removed |
 | Who agreed that a WhatsApp number leaves its phone | Staff and the client | While the business exists |
@@ -47,9 +49,10 @@ Card numbers never reach this product. Clients' keys are encrypted with a key th
 | The operator's mail provider | Staff names, emails and the subject of an alert | Invitations, sign-in help and alerts |
 | The push service of the browser's maker, such as Google, Apple or Mozilla | A notification that only the device can open, and the time it was sent. It names the business and what happened. The customer's name and first words are in it only when the owner allows that | Only for a device where the person turned notifications on |
 | Meta | The access key of a connected account, to ask whose it is and whether it still works | Once a day for accounts connected with Facebook sign-in, when Meta reports a removal, and when an owner chooses a Page |
+| Meta | Answers to comments, and requests to hide or delete one | Only for a connected Page and its Instagram account |
 | Meta, Telegram or the client's mail server | Messages and files of that channel. By email also the name of the colleague who answers, and a copy to the addresses that colleague chose | Only for channels the client connects |
 | Facebook sign-in | Meta's script sees the visit of the owner who opens the sign-in page for WhatsApp or for a Facebook Page | Only on those two pages, which show no customer data |
-| The client's AI provider | Recent messages with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded | Only after the client connects one |
+| The client's AI provider | Recent messages, and a comment with the post it stands under, with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded | Only after the client connects one |
 | Stripe | The client's billing name and email | Only when the client chooses a paid plan |
 | The client's own website | The offer and an opaque reference | Only when connected |
 
@@ -59,6 +62,7 @@ There are no advertising or analytics trackers.
 
 - **A copy.** Owners take a full copy under **Settings → Your data**.
 - **Removal of one customer.** An owner removes them there. It also reaches the files and the message server.
+- **Removal of one person who commented.** An owner or a manager erases them beside one of their comments. The comments themselves stay on Facebook or Instagram until they are deleted there.
 - **A request that comes through Meta.** Someone who connected an account can ask Meta to have their data deleted. The channel is disconnected at once. Then the key and the person's number are deleted. They get a code and a page that says how far it is. The conversations stay with the business, and that page says why.
 - **No more messages.** A customer answers with a stop word, or presses the link in an email. Staff stop the morning email from the email itself.
 - **Closing.** 30 days to change your mind, then the business, its files and its message account are erased.

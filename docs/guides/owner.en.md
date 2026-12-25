@@ -72,6 +72,18 @@ Nothing is sent automatically until you turn it on. Open **Automatic follow-ups*
 
 **No messages from** and **Until** set your quiet hours. They follow the customer's own time zone when it is known.
 
+## Answer comments on Facebook and Instagram
+
+Connect your Page once more under **Channels** if it was connected before comments existed here. In the settings, **Comments** shows for each Page and account whether comments work, and which permission is missing.
+
+Staff answer comments under **Comments**. You can also let a text of yours answer by itself:
+
+1. Under **Automatic answers**, choose **Add a topic**. Write the words to look for and the answer in each language.
+2. Never type a price. `{price}` shows the current price of the product you choose, and nothing is sent while there is none.
+3. Press **Approve and switch on**. Any later change switches the topic off until somebody approves it again.
+
+Only owners and managers can delete a comment, or erase what one person wrote. **What Meta allows** lists each step for posts and for adverts.
+
 ## Decide what you keep about each customer
 
 Open **Customer fields** and press **Add a field**. Give it a name in both languages and choose what goes in it: words, a number, a date or one choice from a list. Your team then fills it in on the customer's page and beside the conversation. You can also find customers and choose who gets a broadcast by it.

@@ -52,6 +52,17 @@ export async function settleRestored(
          where workspace_id=$1 and channel_id::text=$2`,
         [workspace, subject],
       );
+    const { rows: comments } = await tx.query<{ id: string }>(
+      `select o.id from comments c join comments o on o.workspace_id=c.workspace_id
+         and (o.id=c.id or (o.channel_id=c.channel_id and o.author_ref=c.author_ref and not o.own))
+       where c.workspace_id=$1 and c.id::text=$2 and o.gone_at is null`,
+      [workspace, subject],
+    );
+    if (comments.length) {
+      await tx.query('select forget_comments($1,$2::uuid[])', [workspace, comments.map(({ id }) => id)]);
+      erased++;
+      continue;
+    }
     const kind = whole ? 'workspace.erase' : channels.length ? 'channel.remove' : 'customer.forget';
     if (whole)
       await tx.query(
@@ -74,6 +85,9 @@ export async function settleRestored(
   const replies = await count(
     `update messages set state=case when automated then 'unsure' else 'sending' end,
        attempted_at=coalesce(attempted_at,created_at) where state in ('queued','sending') returning 1`,
+  );
+  await count(
+    "update comment_actions set state='unsure',attempted_at=coalesce(attempted_at,created_at) where state in ('queued','sending') returning 1",
   );
   const stopped = await count(
     `update outreach set state='stopped',reason='restored',settled_at=now()

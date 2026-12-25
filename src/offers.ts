@@ -128,10 +128,13 @@ export function listOffers(
 export const offersNow = (workspace: string, conversation: string) =>
   readOffers('', workspace, { conversation });
 
+/** What anybody is offered today, for an answer that everybody can read. Without an actor the app itself asks. */
+export const publicOffers = (workspace: string, actor = '') => readOffers(actor, workspace, {});
+
 async function readOffers(
   actor: string,
   workspace: string,
-  about: { conversation: string; account?: string | null },
+  about: { conversation?: string; account?: string | null },
 ): Promise<OfferList> {
   const at = new Date().toISOString();
   const known = await scoped(
@@ -141,18 +144,20 @@ async function readOffers(
       if (!actor) await tx.query("select set_config('crm.scope','all',true)");
       else if (!worksInbox((await membership(tx, workspace, actor)).role))
         throw new ClientError(403, 'denied');
-      const { rows } = await tx.query<{ contact_id: string; country: string | null }>(
-        `select c.contact_id,p.country from conversations c join contacts p
-           on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id) where c.id=$1 and ${inScope('c')}`,
-        [about.conversation],
-      );
+      const { rows } = about.conversation
+        ? await tx.query<{ contact_id: string; country: string | null }>(
+            `select c.contact_id,p.country from conversations c join contacts p
+               on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id) where c.id=$1 and ${inScope('c')}`,
+            [about.conversation],
+          )
+        : { rows: [{ contact_id: null, country: null }] };
       if (!rows[0]) throw new ClientError(404, 'missing', { subject: about.conversation });
       const commerce = await commerceOf(tx, workspace);
       if (commerce?.site)
         return {
           commerce: { id: commerce.id, site: commerce.site },
           country: rows[0].country,
-          accounts: await accountsOf(tx, rows[0].contact_id),
+          accounts: rows[0].contact_id ? await accountsOf(tx, rows[0].contact_id) : [],
         };
       const { rows: products } = await tx.query<Offer>(
         `select id product,sku,name,amount,currency,null::int regular_amount,null::text region,inclusions,stock,
@@ -180,7 +185,7 @@ async function readOffers(
       'select id,sku from products where source_id=$1 and sku=any($2::text[])',
       [commerce.id, offers.map(({ id }) => id)],
     );
-    await keepReading(tx, workspace, about.conversation, chosen?.id ?? null, offers);
+    if (about.conversation) await keepReading(tx, workspace, about.conversation, chosen?.id ?? null, offers);
     return new Map(rows.map(({ id, sku }) => [sku, id]));
   });
   return {

@@ -269,7 +269,7 @@ export function Composer({
   const [sentId, setSentId] = useState('');
   const [over, setOver] = useState(false);
   const [recording, setRecording] = useState(false);
-  const suggesting = useSuggestion(id);
+  const suggesting = useSuggestion({ action: 'draft', conversation: id });
   const field = useRef<HTMLTextAreaElement>(null);
 
   const off = kind && !live ? 'channelOff' : null;

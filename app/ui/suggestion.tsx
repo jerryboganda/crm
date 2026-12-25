@@ -23,8 +23,8 @@ const helps: Record<string, Label> = {
 };
 const path = '/api/ai/drafts';
 
-/** Asks for a draft beside the reply box. It never holds up typing or sending while it waits. */
-export function useSuggestion(conversation: string) {
+/** Asks for a draft beside the reply box. It never holds up typing or sending while it waits. `about` says what for. */
+export function useSuggestion(about: object) {
   const { post } = useWorkspace();
   const [state, setState] = useState<{ working?: boolean; draft?: Draft; fault?: string }>({});
   const turn = useRef(0);
@@ -49,8 +49,7 @@ export function useSuggestion(conversation: string) {
       setState({ working: true });
       try {
         const draft: Draft = await post(path, {
-          action: 'draft',
-          conversation,
+          ...about,
           ...(language && { language }),
         });
         if (mine === turn.current) setState({ draft });

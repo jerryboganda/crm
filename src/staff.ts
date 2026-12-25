@@ -65,6 +65,7 @@ async function handOff(tx: Transaction, workspace: string, actor: string, member
       by: actor,
       action: 'conversation.assigned',
     });
+  await tx.query('update comment_threads set assignee=null where assignee=$1', [member]);
   await tx.query("update tasks set owner_id=$1 where owner_id=$2 and status='scheduled'", [actor, member]);
   // Nothing goes to a customer in the name of somebody who may no longer write to one.
   await tx.query(

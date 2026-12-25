@@ -1,6 +1,17 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+/** One comment on a Page or an Instagram account, as Meta keeps it. */
+export type FakeComment = {
+  id: string;
+  under: string;
+  from: string;
+  text: string;
+  at: number;
+  hidden: boolean;
+  gone: boolean;
+  privately: string[];
+};
 export type MetaPage = { id: string; name: string; instagram?: { id: string; username: string } };
 
 /** The parts of Meta's API behind a sign-in for Pages. `people` holds each person's Pages by the code they come back with. */
@@ -9,6 +20,17 @@ export async function fakeMeta(port = 0) {
   const subscribed: { page: string; fields: string[]; token: string }[] = [];
   const asked: string[] = [];
   let refusesReferrals = false;
+  const comments = new Map<string, FakeComment>();
+  const posts = new Map<string, object>();
+  /** What the person allowed. Null when Meta does not say. */
+  let granted: string[] | null = null;
+  const refusals: { code: number; error_subcode?: number }[] = [];
+  let hangsUp = 0;
+  const calls: { method: string; path: string; body: Record<string, any>; token: string }[] = [];
+  const byInstagram = (page: string) =>
+    [...people.values()].flatMap(({ pages }) => pages).find(({ id }) => id === page)?.instagram?.id;
+  let next = 9_000_000_000_000 + Math.floor(Math.random() * 1e9);
+  const plain = () => ({ hidden: false, gone: false, privately: [] as string[] });
   const server = createServer(async (request, response) => {
     let body = '';
     for await (const part of request) body += part;
@@ -17,14 +39,69 @@ export async function fakeMeta(port = 0) {
     const say = (status: number, value: unknown) =>
       void response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value));
     const no = () => say(400, { error: { code: 100 } });
+    if (url.searchParams.get('grant_type') === 'fb_exchange_token') {
+      const old = url.searchParams.get('fb_exchange_token')!;
+      return people.has(old.replace(/^person-/, '')) ? say(200, { access_token: `lasting-${old}` }) : no();
+    }
     if (url.pathname === '/oauth/access_token') {
       const code = url.searchParams.get('code') ?? '';
       const right = url.searchParams.get('client_secret') === 'local-only-app-secret';
       return right && people.has(code) ? say(200, { access_token: `person-${code}` }) : no();
     }
     const token = (request.headers.authorization ?? '').replace('Bearer ', '');
-    const person = people.get(token.replace(/^person-/, ''));
+    const person = people.get(token.replace(/^(lasting-)?person-/, ''));
     if (url.pathname === '/me') return person ? say(200, { id: person.id }) : no();
+    if (url.pathname === '/me/permissions')
+      return person && granted
+        ? say(200, { data: granted.map((permission) => ({ permission, status: 'granted' })) })
+        : no();
+    const [, about, edge] = /^\/([\w]+)(?:\/(comments|replies|messages))?$/.exec(url.pathname) ?? [];
+    if (about && token.startsWith('lasting-person-') && url.searchParams.get('fields') === 'access_token')
+      return say(200, { access_token: `lasting-key-of-${about}` });
+    if (about && token.startsWith('lasting-key-of-')) {
+      const page = token.slice('lasting-key-of-'.length);
+      const said = body ? JSON.parse(body) : {};
+      if (request.method !== 'GET') {
+        calls.push({ method: request.method!, path: url.pathname, body: said, token });
+        const refused = refusals.shift();
+        if (refused) return say(400, { error: refused });
+      }
+      const drop = () => {
+        if (hangsUp <= 0) return false;
+        hangsUp--;
+        return !!response.destroy();
+      };
+      if (edge === 'messages') {
+        const one = comments.get(said.recipient?.comment_id);
+        if (!one || one.gone) return say(400, { error: { code: 100, error_subcode: 33 } });
+        if (one.privately.length) return say(400, { error: { code: 10900 } });
+        one.privately.push(said.message.text);
+        return drop() || say(200, { recipient_id: one.from, message_id: `m_${one.id}` });
+      }
+      const one = comments.get(about);
+      if (edge && request.method === 'GET')
+        return say(200, {
+          data: [...comments.values()]
+            .filter(({ under, gone }) => under === about && !gone)
+            .map(({ id, text, from, at }) => ({
+              ...{ id, from: { id: from } },
+              ...(edge === 'comments'
+                ? { message: text, created_time: new Date(at).toISOString() }
+                : { text, timestamp: new Date(at).toISOString() }),
+            })),
+        });
+      if (request.method === 'GET' && posts.has(about)) return say(200, { id: about, ...posts.get(about) });
+      if (!one || one.gone) return say(400, { error: { code: 100, error_subcode: 33 } });
+      if (edge) {
+        const id = edge === 'comments' ? `${about.split('_')[0]}_${next++}` : `${next++}`;
+        const from = edge === 'comments' ? page : byInstagram(page)!;
+        comments.set(id, { ...{ id, under: about, from, text: said.message, at: Date.now() }, ...plain() });
+        return drop() || say(200, { id });
+      }
+      if (request.method === 'DELETE') one.gone = true;
+      else one.hidden = said.is_hidden ?? said.hide;
+      return drop() || say(200, { success: true });
+    }
     if (url.pathname === '/me/accounts')
       return person
         ? say(200, {
@@ -49,6 +126,16 @@ export async function fakeMeta(port = 0) {
     people,
     subscribed,
     asked,
+    comments,
+    posts,
+    calls,
+    /** Puts a comment on Meta's side, as if somebody wrote it there. */
+    write: (id: string, under: string, from: string, text: string, at = Date.now()) =>
+      void comments.set(id, { ...{ id, under, from, text, at }, ...plain() }),
+    allow: (permissions: string[] | null) => void (granted = permissions),
+    refuse: (code: number, error_subcode?: number) => void refusals.push({ code, error_subcode }),
+    /** Does what it is asked and breaks the line before it says so. */
+    hangUp: (times = 1) => void (hangsUp = times),
     refuseReferrals: (refuses: boolean) => void (refusesReferrals = refuses),
     close: () =>
       new Promise<unknown>((resolve) => {

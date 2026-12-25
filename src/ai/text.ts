@@ -118,6 +118,12 @@ const link = /\b(?:https?:\/\/|www\.)[^\s<>]+/giu;
 /** Phone, card and account numbers. A price with thousands separators is shorter or has a currency beside it. */
 const long = /(?<![\p{L}\p{N}])\+?\d(?:[ ().-]?\d){6,}(?![\p{L}\p{N}])/gu;
 
+/** Whether a text holds an email address, or a phone, card or account number. */
+export const namesPerson = (text: string) => {
+  const plain = plainDigits(text);
+  return plain.search(address) >= 0 || plain.search(long) >= 0;
+};
+
 /**
  * Takes out what could identify a person before the text goes to an outside service. Names are swapped only where
  * this business already knows them.

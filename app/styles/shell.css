@@ -413,6 +413,7 @@
   .rail > .wordmark,
   .rail > label,
   .rail > .rail-account,
+  .rail .tab-comments,
   .rail .tab-overview,
   .rail .tab-settings {
     display: none;
