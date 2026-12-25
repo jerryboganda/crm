@@ -170,10 +170,12 @@ export async function developers(actor: string, workspace: string, action?: Acti
         `select k.id,k.name,k.hint,k.scopes,m.name "by",m.revoked_at is not null "left",k.created_at,k.expires_at,k.used_at
          from api_keys k join memberships m on m.user_id=k.created_by where k.revoked_at is null order by k.created_at desc,k.id`,
       );
+      // Until its first try has failed, an update is on its way, not being repeated.
       const { rows: webhooks } = await tx.query<Webhook>(
         `select e.id,e.url,e.events,e.created_at,e.stopped_at,case when e.old_until>now() then e.old_until end old_until,
            (select coalesce(json_agg(d order by d.created_at desc),'[]') from (
-             select id,event,state,attempts,status,failure,created_at from webhook_deliveries
+             select id,event,case when state='trying' and failure is null then 'waiting' else state end state,
+               attempts,status,failure,created_at from webhook_deliveries
              where endpoint_id=e.id order by created_at desc,id limit 10) d) recent
          from webhook_endpoints e where e.removed_at is null order by e.created_at desc,e.id`,
       );

@@ -39,7 +39,7 @@ const work = async (id: string) => {
 type Heard = { id: string; body: any; verified: (secret: string) => boolean };
 async function listener() {
   const heard: Heard[] = [];
-  const state = { status: 200, heard };
+  const state = { status: 200, heard, before: async () => {} };
   const server = createServer(async (request, response) => {
     let raw = '';
     for await (const part of request) raw += part;
@@ -52,6 +52,7 @@ async function listener() {
           .split(',')
           .includes(createHmac('sha256', secret).update(`${time}.${raw}`).digest('hex')),
     });
+    await state.before();
     response.writeHead(state.status).end();
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -279,6 +280,26 @@ test('S2.05 · changes reach the business’s own program signed, once per chang
     expect((await developers(owner.id, mine.id)).webhooks).toEqual([]);
   } finally {
     await program.close();
+  }
+});
+
+test('S2.05 · an update that is being sent for the first time does not read as tried before', async () => {
+  const owner = await person('First Try');
+  const mine = await shop(owner, 'First try shop');
+  const address = await listener();
+  const latest = async () => (await developers(owner.id, mine.id)).webhooks[0].recent[0];
+  try {
+    await change(owner, mine.id, { action: 'new-webhook', url: address.url, events: ['order.changed'] });
+    const { webhooks } = await developers(owner.id, mine.id);
+    const during: unknown[] = [];
+    address.state.before = async () => void during.push((await latest()).state);
+    await change(owner, mine.id, { action: 'test-webhook', webhook: webhooks[0].id });
+    await work(mine.id);
+    // The screen looks again soon only for an update that waits.
+    expect(during).toEqual(['waiting']);
+    expect(await latest()).toMatchObject({ state: 'delivered', attempts: 1 });
+  } finally {
+    await address.close();
   }
 });
 
