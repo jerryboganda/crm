@@ -68,8 +68,9 @@ async function handOff(tx: Transaction, workspace: string, actor: string, member
       by: actor,
       action: 'conversation.assigned',
     });
-  await releaseTasks(tx, workspace, actor, member);
+  // Deals before tasks, in the order that losing or paying for a deal locks them.
   await releaseDeals(tx, workspace, actor, member);
+  await releaseTasks(tx, workspace, actor, member);
 }
 
 const teamsOf = async (tx: Transaction, member: string) =>

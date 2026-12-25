@@ -182,7 +182,7 @@ function Narrow({
           </label>
           {snapshot.products.length > 0 && (
             <label>
-              {t.offeredItem}
+              {t.repByItem}
               <select value={chosen.product} onChange={(event) => choose({ product: event.target.value })}>
                 <option value="">{t.anyItem}</option>
                 {snapshot.products.map(({ id, name }) => (
@@ -258,7 +258,9 @@ function DealList({ rows }: { rows: DealRow[] }) {
         const about = (
           <>
             <span className="stack tight">
-              <strong dir="auto">{deal.name}</strong>
+              <strong>
+                <bdi>{deal.name}</bdi>
+              </strong>
               <span className="small muted">
                 {deal.customer && (
                   <>

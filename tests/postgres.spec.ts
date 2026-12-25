@@ -350,7 +350,7 @@ async function waitingChat(name: string) {
   return { ...at, owner, manager, one, two, held, plans, moves, refusals };
 }
 
-/** Lets both calls reach the locked row on connections of their own before either can go on, so neither waits politely. */
+/** Lets both calls reach the locked row on connections of their own, the first one first, before either can go on. */
 async function race(
   id: string,
   calls: [() => Promise<unknown>, () => Promise<unknown>],
@@ -362,21 +362,26 @@ async function race(
     await holder.query('begin');
     await holder.query(lock, [id]);
     const { pid } = (await holder.query('select pg_backend_pid() pid')).rows[0];
-    const results = Promise.allSettled(calls.map((call) => call()));
-    await expect
-      .poll(async () => {
-        const { rows } = await asOwner(
-          `with recursive waiting(pid) as (
+    const started: Promise<unknown>[] = [];
+    for (const call of calls) {
+      started.push(call());
+      // Whoever fails is looked at below.
+      started.at(-1)!.catch(() => {});
+      await expect
+        .poll(async () => {
+          const { rows } = await asOwner(
+            `with recursive waiting(pid) as (
              select pid from pg_stat_activity where $1::int=any(pg_blocking_pids(pid))
              union select a.pid from waiting w join pg_stat_activity a on w.pid=any(pg_blocking_pids(a.pid)))
            select count(*)::int count from waiting`,
-          [pid],
-        );
-        return (rows[0] as { count: number }).count;
-      })
-      .toBe(2);
+            [pid],
+          );
+          return (rows[0] as { count: number }).count;
+        })
+        .toBe(started.length);
+    }
     await holder.query('commit');
-    return await results;
+    return await Promise.allSettled(started);
   } finally {
     await holder.end();
   }
@@ -602,4 +607,72 @@ test('PH-D3 · a stage is hidden at the moment somebody uses it, and no deal is 
     ),
   );
   expect(last.refused).toMatchObject({ status: 409, code: 'stageNeeded' });
+});
+
+test('PH-D2 and PH-D8 · two people change one deal, its tasks and its chat at the same moment, and nobody is turned away', async () => {
+  const at = await waitingChat('Deal race');
+  await act(at.owner, at.id, { action: 'assign', conversation: at.conversation, member: at.one.id });
+  const holding = 'select 1 from opportunities where id=$1 for update';
+  const deal = async (name: string) => {
+    const id = await at.deal(name, at.one);
+    const { id: task } = await act(at.one, at.id, {
+      action: 'followup',
+      opportunity: id,
+      due: '2040-01-01T10:00:00Z',
+      note: 'Call',
+    });
+    return { id, task };
+  };
+  const lose = (id: string) => () =>
+    act(at.manager, at.id, { action: 'stage', opportunity: id, stage: 'Lost', reason: 'price' });
+  const heard = (id: string, source: string) => () =>
+    act(at.one, at.id, { action: 'heard-from', conversation: at.conversation, opportunity: id, source });
+
+  // Losing a deal closes its tasks, so whoever moves one of them waits, and hears that the deal is over.
+  const moved = await deal('Moved');
+  const { refused } = settled(
+    await race(
+      moved.id,
+      [
+        lose(moved.id),
+        () =>
+          act(at.one, at.id, {
+            action: 'followup',
+            task: moved.task,
+            due: '2040-02-01T10:00:00Z',
+            note: 'Call',
+            reason: 'Asked for it',
+          }),
+      ],
+      holding,
+    ),
+  );
+  expect(refused).toMatchObject({ status: 409 });
+
+  // The reason for giving a deal away is written in the chat, which a colleague holds while saying where it came from.
+  const given = await deal('Given');
+  const both = await race(
+    given.id,
+    [
+      () =>
+        act(at.manager, at.id, {
+          action: 'deal-owner',
+          opportunity: given.id,
+          to: at.two.id,
+          reason: 'Knows the customer',
+        }),
+      heard(given.id, 'friend'),
+    ],
+    holding,
+  );
+  expect(both.map(({ status }) => status)).toEqual(['fulfilled', 'fulfilled']);
+
+  // Somebody leaves while one of their deals is lost.
+  const left = await deal('Left');
+  const last = await race(
+    left.id,
+    [lose(left.id), () => act(at.owner, at.id, { action: 'revoke', member: at.one.id })],
+    holding,
+  );
+  expect(last.map(({ status }) => status)).toEqual(['fulfilled', 'fulfilled']);
 });

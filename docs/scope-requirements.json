@@ -241,7 +241,14 @@
     "id": "PH-D2",
     "title": "Each opportunity has owner, stage, source, next action date, or a recorded close reason.",
     "status": "implemented",
-    "tests": ["deals.spec.ts", "deal-upgrade.spec.ts", "deal-screens.spec.ts", "losses.spec.ts", "stages.spec.ts"],
+    "tests": [
+      "deals.spec.ts",
+      "deal-upgrade.spec.ts",
+      "deal-screens.spec.ts",
+      "losses.spec.ts",
+      "stages.spec.ts",
+      "postgres.spec.ts"
+    ],
     "note": "An open deal shows its owner, where the customer came from and the next follow-up with its date, in the chat, on the customer's page, in the sales list and on the board. Owners and managers change the owner with a reason, staff correct the source, and Sales finds deals without a follow-up. A closed deal shows why it was lost."
   },
   {
@@ -296,7 +303,7 @@
     "id": "PH-D8",
     "title": "Follow-up tasks record owner, reminder, local due time and OUTCOME; managers reassign overdue/unowned tasks at shift end; log old date and reason for every change.",
     "status": "implemented",
-    "tests": ["tasks.spec.ts", "deal-upgrade.spec.ts", "deal-screens.spec.ts"],
+    "tests": ["tasks.spec.ts", "deal-upgrade.spec.ts", "deal-screens.spec.ts", "outreach.spec.ts", "postgres.spec.ts"],
     "note": "A follow-up ends with what came of it or is cancelled with a reason. Each change of date or person needs a reason and keeps the old and new values. A manager gives up to 100 at once to one person. Shifts do not exist here yet, so nothing prompts the manager when one ends."
   },
   {

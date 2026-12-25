@@ -476,6 +476,38 @@ test('3.07 · after 24 hours only an approved template goes, and without one a p
   expect((await planned(at, 'manual')).at(-1)).toMatchObject({ state: 'task', reason: 'noTemplate' });
 });
 
+test('PH-D8 · a follow-up that needs a person goes to one who can open the chat, not to whoever had it first', async () => {
+  const at = await quiet('Moved shop');
+  const [first, second] = [await colleague(at, 'First rep'), await colleague(at, 'Second rep')];
+  const conversation = await chatOf(at);
+  await conversationConsent(at.owner.id, at.workspace, conversation, {
+    purpose: 'sales-followup',
+    status: 'opt-in',
+    source: 'Ticked the box in the shop',
+  });
+  const give = (member: string) =>
+    act(at.owner, at.workspace, { action: 'assign', conversation, member }) as Promise<unknown>;
+  await give(first.id);
+  const { id: opportunity } = await act(first, at.workspace, {
+    action: 'opportunity',
+    conversation,
+    name: 'Bag',
+  });
+  await give(second.id);
+  await age(at, 30);
+  await act(second, at.workspace, {
+    action: 'plan-message',
+    conversation,
+    opportunity,
+    due: later(60),
+    text: 'Hi {name}, shall I hold the bag for you?',
+    request: crypto.randomUUID(),
+  });
+  await run(at);
+  expect(await planned(at, 'manual')).toMatchObject([{ state: 'task', reason: 'noTemplate' }]);
+  expect(await query(at.workspace, 'select owner_id from tasks')).toEqual([{ owner_id: second.id }]);
+});
+
 /** Long silent, agreed to follow-ups, with an interested deal and this list of approved templates. */
 async function pastWindow(name: string, templates: object[]) {
   const at = await quiet(name, { consent: 'recorded' });

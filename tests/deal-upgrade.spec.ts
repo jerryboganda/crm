@@ -3,16 +3,24 @@ import { PGlite } from '@electric-sql/pglite';
 import { expect, test } from '@playwright/test';
 import { migrate } from '../src/migrations';
 
+const files = readdirSync('migrations')
+  .filter((file) => /^\d{3}-.+\.sql$/.test(file))
+  .sort();
+async function apply(db: PGlite, names: string[]) {
+  for (const name of names) {
+    await db.exec(readFileSync(`migrations/${name}`, 'utf8'));
+    await db.query('insert into schema_migrations values ($1)', [name.slice(0, -4)]);
+  }
+}
+
 /** A business that had deals and tasks before these had a source, a pace and a history, in a database of its own. */
 async function older() {
   const db = await PGlite.create();
   await db.exec('create table schema_migrations (id text primary key)');
-  for (const name of readdirSync('migrations')
-    .filter((file) => /^\d{3}-.+\.sql$/.test(file) && file < '060')
-    .sort()) {
-    await db.exec(readFileSync(`migrations/${name}`, 'utf8'));
-    await db.query('insert into schema_migrations values ($1)', [name.slice(0, -4)]);
-  }
+  await apply(
+    db,
+    files.filter((file) => file < '060'),
+  );
   const [home, contact, chat] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
   await db.query("insert into workspaces (id,name,locale,currency) values ($1,'Older','en','GBP')", [home]);
   await db.exec(`insert into "user" (id,name,email,"createdAt","updatedAt")
@@ -54,6 +62,28 @@ async function older() {
       detail: JSON.stringify(detail),
     });
   return { db, home, chat, contact, add, deal, visit, log };
+}
+
+/** Runs what these need as an owner of the tables who is no superuser, from whom row security hides rows too. */
+async function upgrade(db: PGlite) {
+  await db.exec(`create role keeper nologin;
+    grant create,usage on schema public to keeper;
+    grant crm_eraser to keeper with inherit false,set true;
+    do $$ declare item record; begin
+      for item in select oid::regclass name from pg_class where relnamespace='public'::regnamespace and relkind='r' loop
+        execute format('alter table %s owner to keeper',item.name);
+      end loop;
+      for item in select oid::regprocedure name from pg_proc where pronamespace='public'::regnamespace loop
+        execute format('alter function %s owner to keeper',item.name);
+      end loop;
+    end $$;
+    set role keeper`);
+  await apply(
+    db,
+    files.filter((file) => file.startsWith('06')),
+  );
+  await db.exec('reset role');
+  await db.transaction(migrate);
 }
 
 test('PH-D2 and PH-B05c · deals from before this get their visit, the age of their stage and where they were lost', async () => {
@@ -105,7 +135,7 @@ test('PH-D2 and PH-B05c · deals from before this get their visit, the age of th
     const known = await lose('2026-02-25', { stage: 'Interested' });
     const silent = await lose('2026-02-26');
 
-    await db.transaction(migrate);
+    await upgrade(db);
     const { rows } = await db.query<{ id: string; source: string; day: string }>(
       `select id,source_touch_id source,to_char(stage_changed_at at time zone 'UTC','YYYY-MM-DD') "day" from opportunities`,
     );
@@ -143,7 +173,7 @@ test('PH-D8 · tasks from before this keep their deal and person, and say who fi
     };
     const [open, done, forgotten] = [await task('scheduled'), await task('done'), await task('done')];
     await log('task.completed', done, '2026-02-12T09:00:00Z');
-    await db.transaction(migrate);
+    await upgrade(db);
     const { rows } = await db.query<{ id: string }>(
       `select id,opportunity_id,owner_id,status,outcome,closed_by,to_char(closed_at at time zone 'UTC','YYYY-MM-DD') "day" from tasks`,
     );
@@ -154,7 +184,7 @@ test('PH-D8 · tasks from before this keep their deal and person, and say who fi
     expect(byId(forgotten)).toMatchObject({ ...kept, status: 'done', closed_by: null, day: null });
     const { rows: open_tables } = await db.query(
       `select relname from pg_class where relname in ('tasks','task_changes','opportunities','opportunity_losses',
-         'touches','quotes','orders','sales_stages','tenant_audit') and not (relrowsecurity and relforcerowsecurity)`,
+         'touches','quotes','orders','sales_stages','tenant_audit','memberships') and not (relrowsecurity and relforcerowsecurity)`,
     );
     expect(open_tables).toEqual([]);
   } finally {

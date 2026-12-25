@@ -5,6 +5,7 @@ import { readContact, readConversation } from '../src/records';
 import { scoped } from '../src/db';
 import { digestFor } from '../src/digest';
 import { inboxFilters, listInbox } from '../src/inbox';
+import { follow, type LiveUpdate } from '../src/live';
 import { deliverStaffReminders } from '../src/reminders';
 import { reportFilters } from '../src/reports/filters';
 import { overview } from '../src/reports/overview';
@@ -201,6 +202,33 @@ test('PH-D8 · a manager hands many tasks to somebody who can open every chat, a
   await act(kit, business.id, { action: 'complete', task: mine[0], outcome: 'handled' });
   await expect(give(lead, owner)).rejects.toMatchObject({ status: 409, code: 'taskClosed' });
   expect((await task(mine[1]))!.owner_id).toBe(kit.id);
+});
+
+test('PH-D2 and PH-D8 · open screens hear of a task that changed hands and of a corrected source', async () => {
+  const business = await school();
+  const { lead, sam, kit, opportunity, conversation, plan } = business;
+  const heard: LiveUpdate[] = [];
+  const leave = await follow(
+    kit.id,
+    business.id,
+    (update) => heard.push(update),
+    () => {},
+  );
+  const hears = async (work: () => Promise<unknown>) => {
+    heard.length = 0;
+    await work();
+    await expect.poll(() => heard.some(({ all }) => all)).toBe(true);
+    // The chat is not theirs, so nothing says which one it was.
+    expect(heard.flatMap(({ messages }) => messages)).toEqual([]);
+  };
+  let task = '';
+  await hears(async () => (task = await plan(sam, { opportunity })));
+  await hears(() =>
+    act(lead, business.id, { action: 'reassign-tasks', tasks: [task], to: lead.id, reason: 'Sam is ill' }),
+  );
+  await hears(() => act(lead, business.id, { action: 'complete', task, outcome: 'reached' }));
+  await hears(() => act(sam, business.id, { action: 'heard-from', conversation, source: 'friend' }));
+  leave();
 });
 
 test('PH-D8 · the tasks of somebody who is removed wait for anyone, and whoever takes one owns it', async () => {

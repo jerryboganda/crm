@@ -5,7 +5,7 @@ import { ClientError } from './http.ts';
 import { openIssue, settleIssues } from './issues.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { stopOutreach } from './outreach-stop.ts';
-import { notify, supervisors } from './routing.ts';
+import { inCharge, notify } from './routing.ts';
 
 export type SaleKind = 'initial' | 'renewal' | 'top_up';
 export type Order = {
@@ -57,15 +57,9 @@ export async function lockOrder(tx: Transaction, ref: string) {
 export const orderRefOf = async (tx: Transaction, provider: string) =>
   (await tx.query<{ ref: string }>('select ref from orders where provider_ref=$1', [provider])).rows[0]?.ref;
 
-/** Whoever made the offer, then whoever has the chat, then the people who supervise it. */
-async function responsible(tx: Transaction, order: Order) {
-  const { rows } = await tx.query<{ user_id: string }>(
-    `select user_id from memberships where user_id=any($1::text[]) and revoked_at is null and role<>'finance'
-     order by array_position($1::text[],user_id) limit 1`,
-    [[order.sales_owner, order.assignee].filter(Boolean)],
-  );
-  return rows[0] ? [rows[0].user_id] : supervisors(tx, order.conversation_id);
-}
+/** Whoever has the deal, then whoever has the chat, then the people who supervise it. */
+const responsible = (tx: Transaction, order: Order) =>
+  inCharge(tx, order.conversation_id, [order.sales_owner, order.assignee]);
 
 async function takeStock(tx: Transaction, workspace: string, order: Order) {
   const { rows } = await tx.query<{ id: string; stock: number; quantity: number }>(

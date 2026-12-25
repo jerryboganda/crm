@@ -190,6 +190,19 @@ for (const [locale, theme, t] of [
     );
     const token = /#invite=[a-f0-9-]{36}\.([a-f0-9]{64})$/.exec(url)![1];
     await post(staff, '/api/workspace', { action: 'join', token }, workspace);
+    // Closed at any hour this runs, because the customers below expect the answer that says so.
+    const { escalationPolicy: policy } = await (
+      await owner.request.get('/api/workspace', { headers: { 'x-workspace': workspace } })
+    ).json();
+    const holidays = [0, 1].map((days) =>
+      new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10),
+    );
+    await post(
+      owner,
+      '/api/workspace',
+      { action: 'escalation-policy', policy: { ...policy, holidays } },
+      workspace,
+    );
     await expect
       .poll(
         async () =>

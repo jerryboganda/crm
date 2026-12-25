@@ -129,6 +129,13 @@ for (const [locale, theme, t] of [
     await summary(t.taskForChat, others).focus();
     await page.keyboard.press('Enter');
     await others.getByLabel(t.taskNote).fill('Send the opening hours');
+    // A colleague plans something in the same chat. It shows at once, and what is being written stays.
+    await act(
+      { action: 'followup', conversation, due: '2040-04-01T10:00:00Z', note: 'Ring the supplier' },
+      rep,
+    );
+    await sees('Ring the supplier', others);
+    await expect(others.getByLabel(t.taskNote)).toHaveValue('Send the opening hours');
     await button(t.task, others).focus();
     await page.keyboard.press('Enter');
     const loose = others.locator('.task').filter({ hasText: 'Send the opening hours' });
@@ -174,6 +181,20 @@ for (const [locale, theme, t] of [
     await sees('Tandem', list);
     await sees(t.sourceFriend, list);
     await sees(t.noFollowup, list);
+    // Everything about a deal starts at one edge, a Latin name in Arabic too.
+    const edges = await list
+      .getByRole('listitem')
+      .first()
+      .locator('strong,.small')
+      .evaluateAll((lines, rtl) => {
+        const range = document.createRange();
+        return lines.map((line) => {
+          range.selectNodeContents(line);
+          const { left, right } = range.getBoundingClientRect();
+          return Math.round(rtl ? right : left);
+        });
+      }, locale === 'ar');
+    expect(Math.max(...edges) - Math.min(...edges)).toBeLessThanOrEqual(2);
     await screen('sales-list');
     await summary(t.dealFilters).click();
     await page.getByLabel(t.dealNext).selectOption('none');

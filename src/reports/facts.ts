@@ -1,5 +1,5 @@
 import { inScope, teamOf } from '../access.ts';
-import { openDeals, ownerOf } from '../deal-facts.ts';
+import { isAbout, openDeals, ownerOf } from '../deal-facts.ts';
 import { tasksWith } from '../tasks.ts';
 
 /** A paid visit counts towards a sale for this many days, and a deal is judged after the same number. */
@@ -20,9 +20,7 @@ const owner = ownerOf('p', 'c');
 const by = (person: string) => `($7::text is null or ${person}=$7 or ($7='none' and ${person} is null))`;
 const about = (journey: string, campaign: string) =>
   `($9::text is null or coalesce(${journey},'unknown')=$9) and ($10::uuid is null or ${campaign}=$10)`;
-const sells = (deal: string) => `($8::uuid is null or exists (select 1 from quotes wq join quote_lines wl
-  on (wl.workspace_id,wl.quote_id)=(wq.workspace_id,wq.id)
-  where (wq.workspace_id,wq.opportunity_id)=(${deal}.workspace_id,${deal}.id) and wl.product_id=$8))`;
+const sells = (deal: string) => `($8::uuid is null or ${isAbout(deal, '$8')})`;
 
 /** A visit with the campaign it belongs to. An id settles it, and a matching name is only a likely link. */
 const visit = (where: string, order: string) => `select touch_kind(v.source,v.medium,v.evidence) journey,
@@ -137,8 +135,7 @@ export const facts = `bounds as (
     left join lateral (select coalesce(ln.product_id::text,'name:'||ln.name) item,coalesce(pr.name,ln.name) product from quotes q join quote_lines ln on (ln.workspace_id,ln.quote_id)=(q.workspace_id,q.id)
       left join products pr on (pr.workspace_id,pr.id)=(ln.workspace_id,ln.product_id)
       where (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id) order by q.created_at desc,ln.position limit 1) i on true
-  where l.lost_at>=b.start_at and l.lost_at<b.end_at and ${by(owner)}
-    and ($8::uuid is null or l.product_id=$8 or ${sells('p')})
+  where l.lost_at>=b.start_at and l.lost_at<b.end_at and ${by(owner)} and ${sells('p')}
 ), reply as (
   select m.id::text id,m.conversation_id,m.created_at at,m.actor staff,m.text label,not k.silent and k.state='done' checked,
     not k.silent and k.state='partial' partial,not k.silent and v.open waiting,

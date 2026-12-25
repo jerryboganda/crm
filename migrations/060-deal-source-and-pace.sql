@@ -68,4 +68,8 @@ end $$;
 create trigger stage_moved before insert or update of stage,stage_id on opportunities
   for each row execute function stage_moved();
 
+drop trigger live_deal_marks on opportunities;
+create trigger live_deal_marks after update of intent,excluded_as,sales_owner,source_touch_id on opportunities
+  for each row execute function announce_change('sale','conversation_id');
+
 select let_eraser_in();

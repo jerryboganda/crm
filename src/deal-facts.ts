@@ -20,6 +20,13 @@ export const journeyOf = (
 ) => `coalesce((select touch_kind(v.source,v.medium,v.evidence) from touches v
   where (v.workspace_id,v.id)=(${deal}.workspace_id,${deal}.source_touch_id)),'unknown')`;
 
+/** Is a deal about this product? An offer says so, or whoever lost the deal before there was one. */
+export const isAbout = (deal: string, product: string) => `(exists (select 1 from quotes wq
+    join quote_lines wl on (wl.workspace_id,wl.quote_id)=(wq.workspace_id,wq.id)
+    where (wq.workspace_id,wq.opportunity_id)=(${deal}.workspace_id,${deal}.id) and wl.product_id=${product})
+  or exists (select 1 from opportunity_losses wo
+    where (wo.workspace_id,wo.opportunity_id)=(${deal}.workspace_id,${deal}.id) and wo.product_id=${product}))`;
+
 export const openDeals = "('New','Interested','Offer sent','Awaiting payment')";
 
 /** Puts right where the open deals of a chat came from, or only the one that is named. */

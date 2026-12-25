@@ -28,3 +28,7 @@ Found by this gate and fixed:
 - In the sales list "Not known" stood alone on a line. The line now says what is not known.
 - In Arabic the headings of the open deals broke after every word on a phone. They now have room for two.
 - The box that chooses every follow-up stood above its own label, and the field for the new owner said "Remind".
+- A follow-up that a colleague added to the same chat closed the form somebody else was writing one in, and the words were lost. The form now closes only when its own follow-up is saved.
+- Open screens did not hear of a follow-up that was added, moved or closed, or of a corrected source. They do now.
+- In Arabic a Latin name stood at the far edge of its row in the sales list, away from the lines under it, and so did the reason in the history of a follow-up. Both start at the same edge as the rest.
+- The item filter of Sales and the reports said "Offered item", but it also finds lost deals whose item was chosen without an offer. It now says "Item".

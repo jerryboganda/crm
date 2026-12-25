@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { inScope, isColleague, membership } from './access.ts';
 import { scoped } from './db.ts';
 import { uuid } from './http.ts';
-import { type DealSource, journeyOf, openDeals, ownerOf, sourceOf } from './deal-facts.ts';
+import { type DealSource, isAbout, journeyOf, openDeals, ownerOf, sourceOf } from './deal-facts.ts';
 import type { Exclusion } from './deals.ts';
 import { cursor, encodeCursor, inStage, stageFilter, type stages } from './inbox.ts';
 import { actPayment, paymentActions } from './payments.ts';
@@ -95,8 +95,7 @@ const chosen = `picked as (
   where ${inScope('c')}
     and ($1::text is null or ${ownerOf('p', 'c')}=$1 or ($1='none' and ${ownerOf('p', 'c')} is null))
     and ($2::text is null or ${inStage('p', '$2')})
-    and ($3::uuid is null or exists (select 1 from quotes q join quote_lines l on (l.workspace_id,l.quote_id)=(q.workspace_id,q.id)
-      where (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id) and l.product_id=$3))
+    and ($3::uuid is null or ${isAbout('p', '$3')})
     and ($4::date is null or p.created_at>=$4::date::timestamp at time zone $6)
     and ($5::date is null or p.created_at<($5::date+1)::timestamp at time zone $6)
     and ($7::text is null or strpos(lower(p.name),lower($7))>0 or (not $8::boolean and strpos(lower(n.name),lower($7))>0))

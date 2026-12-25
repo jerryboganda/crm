@@ -16,7 +16,7 @@ import { fill, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
-import { FollowupFields, followupIn, TaskForm, TaskLine } from './tasks';
+import { AddTask, FollowupFields, followupIn, TaskLine } from './tasks';
 import { ThreadLine } from './thread-line';
 import { useStages } from './use-stages';
 
@@ -243,12 +243,7 @@ function DealCard({
       {tasks.map((task) => (
         <TaskLine key={task.id} task={task} helpers={record.helpers} />
       ))}
-      {working && (
-        <details key={`task:${tasks.length}`}>
-          <summary>{t.staffTask}</summary>
-          <TaskForm about={{ opportunity: deal.id }} helpers={record.helpers} />
-        </details>
-      )}
+      {working && <AddTask label={t.staffTask} about={{ opportunity: deal.id }} helpers={record.helpers} />}
       {working && (
         <details>
           <summary>{t.markLost}</summary>

@@ -108,21 +108,22 @@ export function followupIn(fields: FormData) {
   return when ? { due: when === 'specific' ? fields.get('due') : when, note: fields.get('note') } : undefined;
 }
 
-export function TaskForm({ about, helpers }: { about: About; helpers: string[] }) {
+function TaskForm({ about, helpers, onAdded }: { about: About; helpers: string[]; onAdded: () => void }) {
   const t = useText();
   const { snapshot, busy, submit, write } = useWorkspace();
   return (
     <form
       className="stack"
       onSubmit={(event) =>
-        submit(event, (fields) =>
-          write({
+        submit(event, async (fields) => {
+          await write({
             action: 'followup',
             ...about,
             ...followupIn(fields),
             assignedTo: fields.get('assignedTo') || undefined,
-          }),
-        )
+          });
+          onAdded();
+        })
       }
     >
       <FollowupFields label={t.chooseTime} />
@@ -155,18 +156,24 @@ export function OtherTasks({
       {loose.map((task) => (
         <TaskLine key={task.id} task={task} helpers={helpers} />
       ))}
-      {about && !readOnly && <AddTask key={loose.length} about={about} helpers={helpers} />}
+      {about && !readOnly && (
+        <AddTask
+          label={'contact' in about ? t.taskForCustomer : t.taskForChat}
+          about={about}
+          helpers={helpers}
+        />
+      )}
     </section>
   );
 }
 
-function AddTask({ about, helpers }: { about: About; helpers: string[] }) {
-  const t = useText();
+/** Closes once its own follow-up is saved. One that a colleague adds meanwhile leaves the words here alone. */
+export function AddTask({ label, about, helpers }: { label: string; about: About; helpers: string[] }) {
   const [open, setOpen] = useState(false);
   return (
     <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>{'contact' in about ? t.taskForCustomer : t.taskForChat}</summary>
-      {open && <TaskForm about={about} helpers={helpers} />}
+      <summary>{label}</summary>
+      {open && <TaskForm about={about} helpers={helpers} onAdded={() => setOpen(false)} />}
     </details>
   );
 }
@@ -231,7 +238,13 @@ export function TaskLine({ task, helpers }: { task: Task; helpers: string[] }) {
                     {fill(t.taskNewOwner, { from: people[0] ?? t.nobody, to: people[1] ?? t.nobody })}
                   </span>
                 )}
-                {reason ? <bdi>{reason}</bdi> : !people[1] && <span>{t.taskLeft}</span>}
+                {reason ? (
+                  <span>
+                    <bdi>{reason}</bdi>
+                  </span>
+                ) : (
+                  !people[1] && <span>{t.taskLeft}</span>
+                )}
                 <span className="muted">
                   <bdi>{by}</bdi> · {date(at)}
                 </span>

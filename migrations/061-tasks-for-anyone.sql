@@ -48,6 +48,7 @@ grant select,insert on task_changes to crm_runtime;
 -- The log knows who finished the older ones and when.
 alter table tasks no force row level security;
 alter table tenant_audit no force row level security;
+alter table memberships no force row level security;
 update tasks t set closed_at=done.at,closed_by=done.actor from (
   select distinct on (a.workspace_id,a.subject) a.workspace_id,a.subject,a.occurred_at at,m.user_id actor from tenant_audit a
     left join memberships m on (m.workspace_id,m.user_id)=(a.workspace_id,a.actor)
@@ -55,6 +56,7 @@ update tasks t set closed_at=done.at,closed_by=done.actor from (
 ) done where t.workspace_id=done.workspace_id and t.id::text=done.subject and t.status='done';
 alter table tasks force row level security;
 alter table tenant_audit force row level security;
+alter table memberships force row level security;
 
 -- `forget_customer` empties the tasks of deals. This empties the rest, and what staff wrote when they closed or moved one.
 create function forget_tasks() returns trigger language plpgsql set search_path=pg_catalog,public,pg_temp as $$
@@ -75,5 +77,8 @@ create trigger forget_tasks after update of erased_at on contacts for each row
   when (new.erased_at is not null) execute function forget_tasks();
 -- A restore runs with triggers off and then forgets everybody again who was erased since the backup.
 alter table contacts enable always trigger forget_tasks;
+
+create trigger live_task after insert or update of status,owner_id,due_at on tasks
+  for each row execute function announce_change('sale','conversation_id');
 
 select let_eraser_in();

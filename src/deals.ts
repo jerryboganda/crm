@@ -73,6 +73,13 @@ async function giveDeal(
   { opportunity: id, to, reason }: Extract<DealAction, { action: 'deal-owner' }>,
 ) {
   if (role !== 'owner' && role !== 'manager') throw new ClientError(403, 'denied');
+  // The chat gets a note, and everyone who works in a chat locks it before its deals.
+  const { rows: held } = await tx.query<{ conversation_id: string }>(
+    'select conversation_id from opportunities where id=$1',
+    [id],
+  );
+  if (!held[0]) throw new ClientError(404, 'missing');
+  await requireConversation(tx, held[0].conversation_id);
   const deal = await requireOpportunity(tx, id);
   allowOpen(deal.stage);
   const { rows } = await tx.query<{ opens: boolean }>(

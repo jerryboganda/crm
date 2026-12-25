@@ -194,7 +194,14 @@ async function planTask(tx: Transaction, member: Membership, actor: string, acti
     await audit(tx, workspace, actor, 'followup', id);
     return { id };
   }
+  // The deal first, as everything does that closes a deal with its tasks, or the two would wait for each other.
+  const { rows: about } = await tx.query<{ opportunity_id: string | null }>(
+    'select opportunity_id from tasks where id=$1',
+    [action.task],
+  );
+  const deal = about[0]?.opportunity_id && (await requireOpportunity(tx, about[0].opportunity_id));
   const task = await requireTask(tx, member, actor, action.task);
+  if (deal) allowOpen(deal.stage);
   const other = (asked: string | undefined, has: string | null) => asked !== undefined && asked !== has;
   if (
     task.status !== 'scheduled' ||
@@ -203,7 +210,6 @@ async function planTask(tx: Transaction, member: Membership, actor: string, acti
     other(action.contact, task.contact_id)
   )
     throw new ClientError(404, 'missing');
-  if (task.opportunity_id) allowOpen((await requireOpportunity(tx, task.opportunity_id)).stage);
   // Whoever plans a task that nobody has takes it on.
   const owner = action.assignedTo ?? task.owner_id ?? (role === 'agent' ? actor : null);
   if (owner && owner !== task.owner_id && owner !== actor) await requireHelper(tx, workspace, owner, task);

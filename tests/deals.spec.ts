@@ -200,6 +200,27 @@ test('PH-D2 · the Sales page finds deals by where they came from and those with
   expect(JSON.stringify(seen)).not.toContain('Measure');
 });
 
+test('PH-D2 · news of a deal goes to somebody who can still open its chat', async () => {
+  const business = await bikes();
+  const { owner, sam, kit, conversation } = business;
+  const { products } = await readWorkspace(owner.id, business.id);
+  const deal = await business.deal('City bike', sam);
+  const quote = await business.offer(deal, { product: products![0].id }, sam);
+  await act(owner, business.id, { action: 'assign', conversation, member: kit.id });
+  await business.event({
+    event: 'payment',
+    ref: quote.ref,
+    orderId: 'a-1',
+    amount: quote.offer.amount,
+    currency: 'GBP',
+  });
+  // The first rep keeps the credit and would only find a closed door.
+  expect((await only(business, deal)).owner).toMatchObject({ id: sam.id });
+  expect(await business.query("select user_id from notifications where kind='paid'")).toEqual([
+    { user_id: kit.id },
+  ]);
+});
+
 test('PH-D2 · a deal without an offer goes back to its chat when its owner is removed, and one with an offer keeps the credit', async () => {
   const business = await bikes();
   const { owner, sam } = business;

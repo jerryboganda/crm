@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { act, shop, type Shop } from './commerce';
+import { act, sales, shop, type Shop } from './commerce';
 import { asOwner, person } from './people';
 import { reportFilters } from '../src/reports/filters';
 import { lossReport } from '../src/reports/losses';
@@ -223,4 +223,12 @@ test('PH-B05c · losses compare by stage, item, campaign and person, and every c
     staff: 'Sam Rep',
   });
   expect(rows.map(({ campaign }) => campaign)).toEqual(rows.map(() => 'Spring'));
+
+  // Asked about one item, the report and the Sales page know the deals that were lost before anybody made an offer.
+  const about = await lossReport(owner.id, business.id, filters({ product: item('TOUR') }));
+  expect(about.rows).toMatchObject([{ item: item('TOUR'), staff: 'Sam Rep', lost: 1 }]);
+  expect(await open({ product: item('TOUR') })).toEqual([tour]);
+  expect((await sales(owner, business.id, { product: item('TOUR') })).rows.map(({ id }) => id)).toEqual([
+    tour,
+  ]);
 });

@@ -110,6 +110,17 @@ export const supervisors = async (tx: Transaction, conversation: string) =>
     )
   ).rows.map(({ user_id }) => user_id);
 
+/** The first of these people who still works here and can open the chat, or else everyone who supervises it. */
+export async function inCharge(tx: Transaction, conversation: string, people: (string | null)[]) {
+  const { rows } = await tx.query<{ user_id: string }>(
+    `select m.user_id from memberships m join conversations c on c.workspace_id=m.workspace_id and c.id=$1
+     where m.user_id=any($2::text[]) and m.revoked_at is null and ${opensFor('m', 'c')}
+     order by array_position($2::text[],m.user_id) limit 1`,
+    [conversation, people.filter(Boolean)],
+  );
+  return rows[0] ? [rows[0].user_id] : supervisors(tx, conversation);
+}
+
 /** Team first, then a shared language, then whoever has the least waiting, then whoever was given a chat longest ago. */
 async function nextPerson(tx: Transaction, workspace: string, team: string | null, language: string | null) {
   // One choice at a time, or two arrivals would both pick the same person as the least busy.

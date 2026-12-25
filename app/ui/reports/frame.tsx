@@ -219,7 +219,7 @@ export function useFilterLists(): FilterList[] {
     },
     {
       name: 'product',
-      label: 'offeredItem',
+      label: 'repByItem',
       all: 'anyItem',
       options: snapshot.products.map(({ id, name }) => [id, name]),
     },
