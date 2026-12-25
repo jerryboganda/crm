@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { audit, type Membership, membership, requireConversation, worksInbox } from './access.ts';
+import {
+  audit,
+  inTurn,
+  type Membership,
+  membership,
+  requireConversation,
+  requireOwnChat,
+  worksInbox,
+} from './access.ts';
 import { followupInstant } from './calendar.mjs';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
@@ -39,8 +47,8 @@ export const outreachActions = [
 type OutreachAction = z.infer<(typeof outreachActions)[number]>;
 
 /** Turns what someone wants to send later into a plan, or says what is missing. */
-async function prepare(tx: Transaction, member: Membership, asked: z.infer<typeof planned>) {
-  await requireConversation(tx, asked.conversation);
+async function prepare(tx: Transaction, member: Membership, actor: string, asked: z.infer<typeof planned>) {
+  await requireOwnChat(tx, asked.conversation, actor);
   let due: Date;
   try {
     due = new Date(followupInstant(asked.due, member.time_zone));
@@ -109,7 +117,7 @@ export function previewManual(actor: string, workspace: string, asked: z.infer<t
     async (tx) => {
       const member = await membership(tx, workspace, actor);
       if (!worksInbox(member.role)) throw new ClientError(403, 'denied');
-      const { due, verdict } = await prepare(tx, member, asked);
+      const { due, verdict } = await prepare(tx, member, actor, asked);
       return {
         at: due.toISOString(),
         do: verdict.do,
@@ -149,14 +157,14 @@ export async function actOutreach(
   const { id: workspace } = member;
   switch (action.action) {
     case 'plan-message': {
-      await requireConversation(tx, action.conversation);
-      const earlier = await tx.query<{ conversation_id: string }>(
-        'select conversation_id from outreach where send_key=$1',
-        [`manual:${action.request}`],
+      await inTurn(tx, action.request);
+      const earlier = await tx.query<{ same: boolean }>(
+        'select conversation_id=$2 and created_by=$3 same from outreach where send_key=$1',
+        [`manual:${action.request}`, action.conversation, actor],
       );
-      if (earlier.rows[0]?.conversation_id === action.conversation) return { id: action.request };
+      if (earlier.rows[0]?.same) return { id: action.request };
       if (earlier.rows[0]) throw new ClientError(409, 'changed');
-      const { plan, due, verdict } = await prepare(tx, member, action);
+      const { plan, due, verdict } = await prepare(tx, member, actor, action);
       if (verdict.do === 'stop') throw new ClientError(409, `why_${verdict.reason}`);
       await tx.query(
         `insert into outreach (workspace_id,id,workflow,conversation_id,opportunity_id,ref,anchor,send_key,text,template,

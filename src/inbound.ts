@@ -1,5 +1,6 @@
 import type { ChannelKind } from './channels.ts';
 import type { WireContact, WireMessage } from './chatwoot.ts';
+import { audit } from './access.ts';
 import type { Transaction } from './db.ts';
 import { uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
@@ -164,6 +165,16 @@ async function conversationFor(
   return id;
 }
 
+/** The message server's own screens stop showing it after this long too, because a visitor who leaves says nothing. */
+const typingSeconds = 30;
+
+export const noteTyping = (tx: Transaction, channel: Channel, chat: number, typing: boolean) =>
+  tx.query(
+    `update conversations set customer_typing_until=case when $3::boolean then now()+make_interval(secs=>${typingSeconds}) end
+     where channel_id=$1 and external_id=$2 and ($3::boolean or customer_typing_until is not null)`,
+    [channel.id, chat, typing],
+  );
+
 /**
  * Takes one message from the message server, whether a webhook brought it or a later read found it.
  * Applying the same message again changes nothing except to move its delivery state forward.
@@ -221,10 +232,15 @@ export async function applyMessage(
   const fresh = incoming && !imported;
   const automated = message.message_type === 'template' || message.sender?.type === 'agent_bot';
   const rating = fresh ? await ratingFor(tx, conversation, text) : null;
+  const outside = incoming ? null : message.content_attributes?.external_echo ? 'phone' : 'chatwoot';
+  const { rows: closed } = await tx.query(
+    'select 1 from conversations where id=$1 and resolved_at is not null for no key update',
+    [conversation],
+  );
   await tx.query(
     `insert into messages (workspace_id,id,conversation_id,direction,text,created_at,external_id,source_id,
-       automated,imported,sent_from,state,failure,needs_answer)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+       automated,imported,sent_from,state,failure,needs_answer,sender_name)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
     [
       workspace,
       id,
@@ -236,12 +252,20 @@ export async function applyMessage(
       source,
       automated,
       imported,
-      incoming ? null : message.content_attributes?.external_echo ? 'phone' : 'chatwoot',
+      outside,
       reported,
       failure,
       rating?.needsAnswer ?? true,
+      outside === 'chatwoot' && !automated ? message.sender?.name?.trim().slice(0, 200) || null : null,
     ],
   );
+  const { rows: opened } = closed.length
+    ? await tx.query('select 1 from conversations where id=$1 and resolved_at is null', [conversation])
+    : { rows: [] };
+  if (opened.length)
+    await audit(tx, workspace, 'system', 'conversation.reopened', conversation, {
+      reason: incoming ? 'customerWrote' : 'staffWrote',
+    });
   for (const part of message.attachments ?? []) {
     if (!files.includes(part.file_type ?? '')) continue;
     const file = crypto.randomUUID();
@@ -265,6 +289,7 @@ export async function applyMessage(
   if (!incoming && !message.private && !automated && !imported)
     await stopOutreach(tx, { conversation }, 'staffWrote', { automaticOnly: true });
   if (fresh) {
+    await noteTyping(tx, channel, chat.id, false);
     const language = languageOf(text);
     if (language)
       await tx.query('update conversations set language=$2 where id=$1 and language is distinct from $2', [

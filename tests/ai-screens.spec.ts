@@ -337,6 +337,7 @@ for (const [locale, theme] of languages) {
     await expect(reply).toHaveValue(/^Hello\.\n\nSpeaking Plus is/);
     service.reply = () => noFindings;
     await press(button(t.send), () => expect(reply).toHaveValue(''));
+    await sees(t.aiDraftEdited, page.locator('.timeline'));
 
     // A voice note turns into words, and somebody corrects them.
     service.heard = 'Speaking Plus is £70 for you.';

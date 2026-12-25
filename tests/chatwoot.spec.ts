@@ -49,7 +49,12 @@ test('the account API registers and validates the v4.21 webhook envelope', async
       webhook: {
         name: 'Conversation Sales',
         url: 'https://crm.example.test/api/webhooks/chatwoot',
-        subscriptions: ['message_created', 'message_updated'],
+        subscriptions: [
+          'message_created',
+          'message_updated',
+          'conversation_typing_on',
+          'conversation_typing_off',
+        ],
       },
     });
     return Response.json({
@@ -58,7 +63,7 @@ test('the account API registers and validates the v4.21 webhook envelope', async
   };
   const api = new Chatwoot('http://127.0.0.1:3200', transport);
   await expect(
-    api.subscribeMessageEvents(17, 'application-fixture', 'https://crm.example.test/api/webhooks/chatwoot'),
+    api.subscribeEvents(17, 'application-fixture', 'https://crm.example.test/api/webhooks/chatwoot'),
   ).resolves.toMatchObject({ id: 5, account_id: 17 });
 });
 

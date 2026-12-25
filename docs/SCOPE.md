@@ -17,14 +17,14 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-M13** Usability: 4 of 5 new reps reply, apply a label and set a follow-up within one minute without help (are all three actions reachable and quick on mobile?). · partial
 - [ ] **PH-M14** Priority inbox showing count needing a reply, per row name, channel, preview, reason tag (human requested, new lead, activation support), waiting time; bottom navigation Inbox / Tasks / Contacts / My shift; rep availability shown; conversation shows AI paused/waiting state and Summary, Private note, Follow-up actions. · partial
 - [x] **PH-C1** Each rep signs in separately and replies from the original business account and channel. · implemented · Already met when audited on 2026-12-25.
-- [ ] **PH-C2** Log the sender (human or AI) and time of every action. · partial
+- [x] **PH-C2** Log the sender (human or AI) and time of every action. · implemented · ownership.spec.ts, ownership-screens.spec.ts, activity.spec.ts · Replies of an agent that sends by itself already have a sender kind. Nothing sets it yet.
 - [ ] **PH-C7** Find a contact by name, phone, or ORDER REFERENCE. · partial
 - [ ] **PH-C8** Filter by channel, label, owner and reply status; include views Mine, Unassigned, Overdue, Follow-ups due today. · partial
 - [ ] **PH-C9** Edit saved replies; send text, images and files; transfer ownership (with reason). · partial
 - [x] **PH-C10** Reps play incoming audio and send voice notes where the channel supports it. · implemented · Already met when audited on 2026-12-25.
 - [x] **PH-C11** Internal notes have a distinct colour and a separate save action. · implemented · drafts-and-place.spec.ts, live-screens.spec.ts, ai-screens.spec.ts
 - [ ] **PH-C12** Route new messages by rotation or capacity, workload and expertise; skip absent reps and those on breaks. · partial
-- [ ] **PH-C13** Show typing status; prevent competing claims and competing replies (exactly one owner per conversation, enforced in the database). · partial
+- [x] **PH-C13** Show typing status; prevent competing claims and competing replies (exactly one owner per conversation, enforced in the database). · implemented · ownership.spec.ts, ownership-screens.spec.ts, postgres.spec.ts, provisioning.spec.ts, live-screens.spec.ts · Only the website chat reports that its customer is typing.
 - [ ] **PH-C3** WhatsApp Business via Cloud API: attachments, delivery status, time LEFT in the 24h reply window shown to the rep, clear failure reason. · partial
 - [ ] **PH-C4** Facebook Messenger: Page messages, Page name, referral details, reply eligibility, reply in same thread. · partial
 - [ ] **PH-C5** Instagram DM to professional account incl. story or referral context. · partial
@@ -104,7 +104,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-AI14** Confirm day, time and customer's time zone. · open
 - [x] **PH-AI15** Free-form only within 24h; after that consent + approved template; never a utility template for sales. · implemented · outreach.spec.ts, broadcasts.spec.ts, template-screens.spec.ts · Needs a real account to see it on a real number.
 - [ ] **PH-AI16** Handover takes priority: stop queued messages; send summary, last question, next action to available rep, else queue and alert supervisor; only authorised rep restarts the AI. · partial
-- [ ] **PH-H4** Two reps claiming the same chat: one succeeds; queued AI replies cancelled; waiting time preserved. · partial
+- [ ] **PH-H4** Two reps claiming the same chat: one succeeds; queued AI replies cancelled; waiting time preserved. · partial · ownership.spec.ts, ownership-screens.spec.ts, postgres.spec.ts · No agent answers by itself yet. Its queued replies have to stop in changeHands too.
 - [ ] **PH-W6** Settings > WhatsApp > Agent profile: edit name, role, brand, greeting, language, dialect, tone per workspace; PREVIEW, PUBLISH, RESTORE a version without code. · open
 - [ ] **PH-Q1** Start in drafts mode; managers review anonymised examples and approve topics one by one; switch back to drafts or disable agent without interrupting inbox. · partial
 - [ ] **PH-Q2** A 50-conversation test set in groups needs/qualification 12, packages/eligibility 10, handover 8, payments/support 8, follow-up/opt-out 8, images/failures 4, runnable in product with results. · partial

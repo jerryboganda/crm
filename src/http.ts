@@ -4,8 +4,11 @@ export const uuid = z.uuid();
 export class ClientError extends Error {
   status: number;
   code: string;
-  /** `subject` names a record the caller may not reach, which puts the refusal in the audit log. */
-  detail: { subject?: string; retryAfter?: number };
+  /**
+   * `subject` names a record the caller may not reach, which puts the refusal in the audit log. `owner` is the name of
+   * the colleague who has the chat, for the person who came second.
+   */
+  detail: { subject?: string; retryAfter?: number; owner?: string };
 
   constructor(status: number, code: string, detail: ClientError['detail'] = {}) {
     super(code);
@@ -23,7 +26,7 @@ export async function jsonRoute(fn: () => Promise<unknown>) {
   } catch (error) {
     if (error instanceof ClientError)
       return Response.json(
-        { error: error.code },
+        { error: error.code, owner: error.detail.owner },
         {
           status: error.status,
           headers: {

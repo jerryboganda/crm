@@ -1,9 +1,9 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { chatwootMessageEvents, wireContact, wireMessage } from './chatwoot.ts';
+import { chatwootMessageEvents, chatwootTypingEvents, wireContact, wireMessage } from './chatwoot.ts';
 import { scoped } from './db.ts';
 import { ClientError, uuid } from './http.ts';
-import { applyMessage, channelFields, type Channel } from './inbound.ts';
+import { applyMessage, channelFields, noteTyping, type Channel } from './inbound.ts';
 import { credentialsFor } from './integrations.ts';
 
 const providerId = z.number().int().positive();
@@ -22,6 +22,12 @@ const messageEvent = wireMessage.extend({
       .nullish()
       .catch(null),
   }),
+});
+const typingEvent = z.object({
+  event: z.enum(chatwootTypingEvents),
+  /** A contact comes without a type, while staff and bots name theirs. */
+  user: z.looseObject({ type: z.unknown() }).partial(),
+  conversation: z.object({ id: providerId, inbox_id: providerId, account }),
 });
 async function signedBody(request: Request) {
   const reader = request.body?.getReader();
@@ -88,15 +94,27 @@ export async function receiveChatwoot(workspace: string, request: Request) {
   } catch {
     throw new ClientError(400, 'invalid');
   }
-  const event = messageEvent.parse(parsed);
-  const channel = binding.channels.find(({ external_id }) => external_id === String(event.inbox.id));
+  const event = z.discriminatedUnion('event', [messageEvent, typingEvent]).parse(parsed);
+  const typing = 'user' in event;
+  const from = typing ? event.conversation.account : event.account;
+  const channel = binding.channels.find(
+    ({ external_id }) => external_id === String(event.conversation.inbox_id),
+  );
   if (
-    String(event.account.id) !== binding.external_id ||
+    String(from.id) !== binding.external_id ||
     !channel ||
-    event.conversation.inbox_id !== event.inbox.id ||
-    (event.conversation.account && event.conversation.account.id !== event.account.id)
+    (event.conversation.account && event.conversation.account.id !== from.id) ||
+    (!typing && event.inbox.id !== event.conversation.inbox_id)
   ) {
     throw new ClientError(403, 'denied');
+  }
+  // Nothing is kept about typing except when it ends, so a repeat does no harm.
+  if (typing) {
+    if (!event.user.type)
+      await scoped('', workspace, (tx) =>
+        noteTyping(tx, channel, event.conversation.id, event.event === 'conversation_typing_on'),
+      );
+    return { status: 'received' };
   }
 
   const delivery = request.headers.get('x-chatwoot-delivery');

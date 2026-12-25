@@ -3,7 +3,7 @@
 import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ConversationRecord } from '../../src/records';
 import { LinkedAccounts } from './accounts';
 import { Composer, type Draft, useDraft } from './composer';
@@ -18,18 +18,19 @@ import { LeadPriority } from './lead';
 import { type Message, MessageContent } from './message';
 import { HandOver, Handler } from './ownership';
 import { CloseConversation, ClosedNote, Planned } from './planned';
-import { useChannelName, usePreferences, useText } from './preferences';
+import { fill, useChannelName, usePreferences, useText } from './preferences';
 import { AlsoHere, usePresence, useWriting } from './presence';
 import { useWorkspace } from './session';
 import { Sheet, useMedia } from './sheet';
 import { useReadOnly } from './support';
+import { EventLine } from './thread-event';
 import { ThreadLoader } from './thread-line';
 
 export function Conversation({ id }: { id: string }) {
   const t = useText();
   const { cache } = useWorkspace();
   const queue = useQueue();
-  const { value, error, retry } = useRecord<ConversationRecord>(`/api/conversations/${id}`);
+  const { value, error, owner, retry } = useRecord<ConversationRecord>(`/api/conversations/${id}`);
   const name = value?.contact.name ?? (cache.get(`name:${id}`) as string | undefined);
   const back = queue === 'all' ? '/inbox' : `/inbox?queue=${queue}`;
 
@@ -53,9 +54,15 @@ export function Conversation({ id }: { id: string }) {
       <div className="timeline">
         {error ? (
           <div role="alert" className="stack tight">
-            <p>{error === 'missing' ? t.recordMissing : t.recordError}</p>
+            <p>
+              {error !== 'missing'
+                ? t.recordError
+                : owner
+                  ? fill(t.alreadyTaken, { name: owner })
+                  : t.recordMissing}
+            </p>
             {error === 'missing' ? (
-              <p className="muted">{t.recordMissingHelp}</p>
+              <p className="muted">{owner ? t.takenHelp : t.recordMissingHelp}</p>
             ) : (
               <button className="quiet" onClick={retry}>
                 {t.retry}
@@ -77,7 +84,7 @@ function OpenConversation({ record, back }: { record: ConversationRecord; back: 
   const readOnly = useReadOnly();
   const wide = useMedia('(min-width: 1100px)');
   const draft = useDraft(conversation.id, record.latest ?? '');
-  const people = usePresence(conversation.id, useWriting(draft.text) && !draft.note, readOnly);
+  const present = usePresence(conversation.id, useWriting(draft.text) && !draft.note, readOnly);
   useReadNotices(conversation.id);
   const context = (close?: () => void) => (
     <>
@@ -96,14 +103,14 @@ function OpenConversation({ record, back }: { record: ConversationRecord; back: 
           <div className="thread-facts">
             <span className="muted small">{channelName(conversation.channel)}</span>
             <Handler record={record} silent={readOnly} />
-            <AlsoHere people={people} />
+            <AlsoHere {...present} />
             {wide && !readOnly && <CloseConversation record={record} />}
           </div>
           {!wide && <Sheet label={t.customerAndOffers}>{(close) => context(close)}</Sheet>}
         </header>
         <Timeline record={record} />
         <ClosedNote record={record} />
-        {!readOnly && <Composer record={record} draft={draft} people={people} />}
+        {!readOnly && <Composer record={record} draft={draft} present={present} />}
       </section>
       {wide && (
         <aside className="context" aria-label={t.customerAndOffers}>
@@ -164,7 +171,7 @@ function Timeline({ record }: { record: ConversationRecord }) {
     }
   }
   const messages = [...older, ...record.messages];
-  const last = messages.at(-1)?.id;
+  const last = record.events.at(-1)?.id ?? messages.at(-1)?.id;
   const oldest = useRef<string>(undefined);
 
   const isAtEnd = (element: HTMLElement) =>
@@ -255,18 +262,25 @@ function Timeline({ record }: { record: ConversationRecord }) {
       {messages.map((message) => {
         const arrived = !known.current.has(message.id);
         return (
-          <m.li
-            key={message.id}
-            data-message={message.id}
-            className={`message ${message.direction} ${message.id === marked ? 'is-sought' : ''}`}
-            initial={arrived ? { opacity: 0, y: message.direction === 'incoming' ? 16 : 72 } : false}
-            animate={{ opacity: 1, y: 0 }}
-            onAnimationComplete={() => known.current.add(message.id)}
-          >
-            <MessageContent message={message} record={record} />
-          </m.li>
+          <Fragment key={message.id}>
+            {message.events.map((event) => (
+              <EventLine event={event} key={event.id} />
+            ))}
+            <m.li
+              data-message={message.id}
+              className={`message ${message.direction} ${message.id === marked ? 'is-sought' : ''}`}
+              initial={arrived ? { opacity: 0, y: message.direction === 'incoming' ? 16 : 72 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              onAnimationComplete={() => known.current.add(message.id)}
+            >
+              <MessageContent message={message} record={record} />
+            </m.li>
+          </Fragment>
         );
       })}
+      {record.events.map((event) => (
+        <EventLine event={event} key={event.id} />
+      ))}
     </ol>
   );
 }

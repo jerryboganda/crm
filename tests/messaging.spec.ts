@@ -438,9 +438,10 @@ test('1.05 · colleagues see who is writing, and live updates name only chats a 
     await expect.poll(() => heard.one.some(({ messages }) => messages.includes(id))).toBe(true);
     await present(at.owner.id, at.workspace, id, true);
     await expect.poll(() => heard.one.some(({ presence }) => presence.includes(id))).toBe(true);
-    expect(await present(one.id, at.workspace, id, false)).toEqual([
-      { user_id: at.owner.id, name: at.owner.name, replying: true },
-    ]);
+    expect(await present(one.id, at.workspace, id, false)).toEqual({
+      people: [{ user_id: at.owner.id, name: at.owner.name, replying: true }],
+      customer: false,
+    });
     await expect(present(two.id, at.workspace, id, true)).rejects.toMatchObject({ status: 404 });
     expect(JSON.stringify(heard.two)).not.toContain(id);
 

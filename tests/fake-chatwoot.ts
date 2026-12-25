@@ -213,6 +213,15 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
       if (!known) items.inboxes.push(row);
       return [200, { success: true, id: row.id, name: row.name, channel_type: 'whatsapp' }];
     }
+    const hook = method === 'PATCH' && /^\/api\/v1\/accounts\/(\d+)\/webhooks\/(\d+)$/.exec(path);
+    if (hook) {
+      const row = items.webhooks.find(
+        ({ id, account_id }) => id === Number(hook[2]) && account_id === Number(hook[1]),
+      );
+      const mine = users.find(({ access_token }) => access_token === token)?.accounts.has(Number(hook[1]));
+      if (!row || !mine) return [401, {}];
+      return [200, { payload: { webhook: Object.assign(row, input.webhook) } }];
+    }
     const scoped = /^\/api\/v1\/accounts\/(\d+)\/(teams|inboxes|webhooks)$/.exec(path);
     if (!scoped) return [404, {}];
     const account = Number(scoped[1]);
@@ -315,6 +324,18 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
         conversation: { id: chat.id, inbox_id: chat.inbox_id, meta: { sender: chat.contact } },
       };
     },
+    /** A contact comes without a type, while staff and bots name theirs. */
+    typing: (on: boolean, chat: Row, user: object = chat.contact) => ({
+      event: `conversation_typing_${on ? 'on' : 'off'}`,
+      user,
+      conversation: {
+        id: chat.id,
+        inbox_id: chat.inbox_id,
+        account: { id: chat.account_id },
+        meta: { sender: chat.contact },
+      },
+      is_private: false,
+    }),
     failNextSend: (kind: Fault) => void (sendFault = kind),
     /** Refuses to list changed conversations, so nothing is recovered behind a test's back. */
     stopListing: (stopped: boolean) => void (deaf = stopped),

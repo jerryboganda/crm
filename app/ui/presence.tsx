@@ -30,10 +30,10 @@ function inTurn<T>(work: () => Promise<T>) {
   return next;
 }
 
-/** Tells colleagues that this chat is open here, and learns who else has it open. `silent` only looks. */
+/** Tells colleagues that this chat is open here, and learns who else is there. `silent` only looks. */
 export function usePresence(conversation: string, writing: boolean, silent: boolean) {
   const { active } = useWorkspace();
-  const [people, setPeople] = useState<Presence[]>([]);
+  const [present, setPresent] = useState<Presence>({ people: [], customer: false });
   const workspace = active.id;
   const address = `/api/conversations/${conversation}/presence`;
 
@@ -74,11 +74,12 @@ export function usePresence(conversation: string, writing: boolean, silent: bool
           );
           if (over || !response) return;
           if (response.ok) {
-            const found: Presence[] = await response.json();
+            const found: Presence = await response.json();
             if (over) return;
-            setPeople(found);
+            setPresent(found);
             // Someone who stops writing sends nothing, so their mark has to be checked after it runs out.
-            if (found.some(({ replying }) => replying)) wait = Math.min(wait, 12_500);
+            if (found.customer || found.people.some(({ replying }) => replying))
+              wait = Math.min(wait, 12_500);
           }
         } catch {}
       if (over) return;
@@ -92,7 +93,7 @@ export function usePresence(conversation: string, writing: boolean, silent: bool
     const look = async () => {
       try {
         const response = await fetch(address, { cache: 'no-store', headers: { 'x-workspace': workspace } });
-        if (response.ok && !over) setPeople(await response.json());
+        if (response.ok && !over) setPresent(await response.json());
       } catch {}
     };
     void tell();
@@ -104,7 +105,7 @@ export function usePresence(conversation: string, writing: boolean, silent: bool
     };
   }, [address, conversation, workspace, writing, silent]);
 
-  return people;
+  return present;
 }
 
 const useNames = () => {
@@ -112,7 +113,7 @@ const useNames = () => {
   return (people: string[]) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(people);
 };
 
-export function AlsoHere({ people }: { people: Presence[] }) {
+export function AlsoHere({ people }: Presence) {
   const t = useText();
   const names = useNames();
   if (!people.length) return null;
@@ -121,26 +122,35 @@ export function AlsoHere({ people }: { people: Presence[] }) {
   );
 }
 
-/** Stands directly above the draft, where the second person would otherwise start the same answer. */
-export function WhoIsReplying({ people }: { people: Presence[] }) {
+/** Stands directly above the draft, where someone would otherwise write past the customer or a colleague. */
+export function WhoIsWriting({ people, customer }: Presence) {
   const t = useText();
   const names = useNames();
   const writers = people.filter(({ replying }) => replying).map(({ name }) => name);
+  const lines = {
+    customer: customer && t.customerTyping,
+    writers:
+      writers.length > 0 &&
+      (writers.length === 1
+        ? fill(t.isReplying, { name: writers[0] })
+        : fill(t.areReplying, { names: names(writers) })),
+  };
   return (
     <div role="status">
       <AnimatePresence initial={false}>
-        {writers.length > 0 && (
-          <m.p
-            key="writers"
-            className="replying"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-          >
-            {writers.length === 1
-              ? fill(t.isReplying, { name: writers[0] })
-              : fill(t.areReplying, { names: names(writers) })}
-          </m.p>
+        {Object.entries(lines).map(
+          ([who, line]) =>
+            line && (
+              <m.p
+                key={who}
+                className="replying"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+              >
+                {line}
+              </m.p>
+            ),
         )}
       </AnimatePresence>
     </div>

@@ -1,0 +1,99 @@
+import type { Transaction } from './db.ts';
+
+/** Who or what sent a reply. A later agent that answers by itself is `ai`. Its drafts are sent by a person. */
+export type SenderKind = 'person' | 'automation' | 'ai' | 'phone' | 'external';
+/** One answer for every reader. A message planned by hand is its planner's, though it left by itself. */
+export const senderKind = (message: string) => `case when ${message}.direction='incoming' then null
+  when ${message}.by_ai then 'ai' when ${message}.actor is not null then 'person'
+  when ${message}.sent_from='phone' then 'phone' when ${message}.automated then 'automation' else 'external' end`;
+
+export type HandedOver = {
+  /** Null is the shared queue. */
+  from: string | null;
+  to: string | null;
+  /** Null when the team stayed the same. A name is null when the chat was in no team. */
+  team: { from: string | null; to: string | null } | null;
+};
+const personIn = (side: string) => `(select s.name from memberships s
+  where s.workspace_id=a.workspace_id and s.user_id=a.detail->'${side}'->>'assignee')`;
+const teamIn = (side: string) => `(select t.name from teams t
+  where t.workspace_id=a.workspace_id and t.id::text=a.detail->'${side}'->>'team')`;
+/** The names behind a logged change of owner. Null for other entries, and for those written before changes were kept. */
+export const handedOver = `case when a.action like 'conversation.%' and a.detail->'after' ? 'assignee' then json_build_object(
+  'from',${personIn('before')},'to',${personIn('after')},
+  'team',case when a.detail->'after' ? 'team' then json_build_object('from',${teamIn('before')},'to',${teamIn('after')}) end) end`;
+
+export type ThreadEvent = {
+  id: string;
+  at: string;
+  kind:
+    | 'taken'
+    | 'takenOver'
+    | 'given'
+    | 'routed'
+    | 'returned'
+    /** Another team, same person. */
+    | 'moved'
+    /** Logged before anyone kept who had it. */
+    | 'changed'
+    | 'closed'
+    | 'reopened';
+  /** Null for work that this service did by itself. */
+  by: string | null;
+  from: string | null;
+  to: string | null;
+  team: HandedOver['team'];
+  /** Why a chat opened again when nobody here opened it. */
+  because: 'customerWrote' | 'staffWrote' | null;
+};
+type Row = Omit<ThreadEvent, 'kind' | 'from' | 'to' | 'team'> & {
+  action: string;
+  actor: string;
+  had: string | null;
+  has: string | null;
+  hands: HandedOver | null;
+  next: string | null;
+};
+
+function kindOf({ action, actor, had, has, hands }: Row): ThreadEvent['kind'] {
+  if (action === 'conversation.resolved') return 'closed';
+  if (action === 'conversation.reopened') return 'reopened';
+  if (!hands) return action === 'conversation.taken' ? 'taken' : 'changed';
+  if (had === has) return 'moved';
+  if (!has) return 'returned';
+  if (action === 'conversation.routed') return 'routed';
+  return has !== actor ? 'given' : had ? 'takenOver' : 'taken';
+}
+
+/**
+ * What happened to a chat after one of its messages and up to another, oldest first, under the message that came next.
+ * What came after every message is under null.
+ */
+export async function eventsIn(
+  tx: Transaction,
+  workspace: string,
+  conversation: string,
+  after: string | null,
+  upTo: string | null,
+) {
+  const { rows } = await tx.query<Row>(
+    `select a.id,a.occurred_at at,a.action,a.actor,a.detail->>'reason' because,
+       (select s.name from memberships s where s.workspace_id=a.workspace_id and s.user_id=a.actor) "by",
+       a.detail->'before'->>'assignee' had,a.detail->'after'->>'assignee' has,${handedOver} hands,
+       (select m.id from messages m where m.workspace_id=$1 and m.conversation_id=$2::uuid and m.created_at>=a.occurred_at
+         order by m.created_at,m.arrival limit 1) next
+     from tenant_audit a where a.workspace_id=$1 and a.subject=$2::text
+       and a.action in ('conversation.taken','conversation.assigned','conversation.routed','conversation.resolved','conversation.reopened')
+       and ($3::uuid is null or a.occurred_at>(select created_at from messages where workspace_id=$1 and id=$3))
+       and ($4::uuid is null or a.occurred_at<=(select created_at from messages where workspace_id=$1 and id=$4))
+     order by a.occurred_at desc,a.action desc limit 200`,
+    [workspace, conversation, after, upTo],
+  );
+  const found = new Map<string | null, ThreadEvent[]>();
+  for (const row of rows.reverse()) {
+    const { id, at, by, because, hands, next } = row;
+    const { from = null, to = null, team = null } = hands ?? {};
+    found.set(next, [...(found.get(next) ?? []), { id, at, kind: kindOf(row), by, from, to, team, because }]);
+  }
+  return found;
+}

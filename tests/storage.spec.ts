@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { expect, test } from '@playwright/test';
@@ -29,44 +30,13 @@ test('S2.09 · fixture records survive restart and restore with row security ena
   const reopened = await PGlite.create(location);
   await reopened.transaction(migrate);
   await reopened.transaction(migrate);
-  expect((await reopened.query('select id from schema_migrations order by id')).rows).toEqual([
-    { id: '001-local' },
-    { id: '002-identity-role' },
-    { id: '003-staff-reminders' },
-    { id: '004-workspace-time-zone' },
-    { id: '005-private-attachments' },
-    { id: '006-chatwoot-events' },
-    { id: '007-opportunity-losses' },
-    { id: '008-workspace-trial' },
-    { id: '009-saved-replies' },
-    { id: '010-conversation-consent' },
-    { id: '011-inbox-escalations' },
-    { id: '012-privileged-mfa' },
-    { id: '013-completion-stage' },
-    { id: '014-contacts-and-teams' },
-    { id: '015-integrations' },
-    { id: '016-request-limits' },
-    { id: '017-contact-profile' },
-    { id: '018-jobs' },
-    { id: '019-invitations-and-setup' },
-    { id: '020-chatwoot-provisioning' },
-    { id: '021-branding-and-addresses' },
-    { id: '022-operators-and-support' },
-    { id: '023-messaging' },
-    { id: '024-live-access' },
-    { id: '025-sales-and-connectors' },
-    { id: '026-outreach' },
-    { id: '027-ai' },
-    { id: '028-reports' },
-    { id: '029-platform-billing' },
-    { id: '030-developer-access' },
-    { id: '031-care-and-closure' },
-    { id: '032-operations' },
-    { id: '033-broadcasts' },
-    { id: '034-sign-up-links' },
-    { id: '038-sessions-end-with-access' },
-    { id: '039-password-link-notices' },
-  ]);
+  expect((await reopened.query('select id from schema_migrations order by id')).rows).toEqual(
+    // Every script in the folder ran, in order and once.
+    readdirSync('migrations')
+      .filter((name) => /^\d{3}-.+\.sql$/.test(name))
+      .sort()
+      .map((name) => ({ id: name.slice(0, -4) })),
+  );
   const archive = await reopened.dumpDataDir().finally(() => reopened.close());
   const restored = await PGlite.create({ loadDataDir: archive });
   try {

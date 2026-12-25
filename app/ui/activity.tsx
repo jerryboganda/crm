@@ -26,6 +26,28 @@ const makers: Record<Exclude<Entry['by'], 'person'>, keyof typeof en> = {
   service: 'byService',
 };
 
+/** Who had the chat and who has it now, and the same for its team when that changed. */
+function Change({ change: { from, to, team } }: { change: NonNullable<Entry['change']> }) {
+  const t = useText();
+  const line = (from: string, to: string) => fill(t.changedHands, { from, to });
+  return (
+    <span className="small muted">
+      {from !== to && (
+        <>
+          <br />
+          {line(from ?? t.sharedQueue, to ?? t.sharedQueue)}
+        </>
+      )}
+      {team && (
+        <>
+          <br />
+          {`${t.assignedTeam}: ${line(team.from ?? t.noTeam, team.to ?? t.noTeam)}`}
+        </>
+      )}
+    </span>
+  );
+}
+
 export function Activity() {
   const t = useText();
   const { active } = useWorkspace();
@@ -124,6 +146,7 @@ export function Activity() {
                       </>
                     )}
                   </span>
+                  {entry.change && <Change change={entry.change} />}
                 </span>
                 <time className="small muted" dateTime={entry.at}>
                   {time.format(new Date(entry.at))}

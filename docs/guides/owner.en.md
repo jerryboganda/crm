@@ -25,6 +25,8 @@ Press **Copy** and send the link yourself, unless the screen says an email was s
 
 When someone leaves, remove their access there. They are signed out on every device at once.
 
+Only the person who has a conversation writes to its customer. Owners and managers can read it and leave a private note. To answer it yourself, press **Take over** first.
+
 ## Connect your channels
 
 Open **Channels**. The website chat works right away. WhatsApp, Instagram and Messenger need an account at Meta, and Meta has to approve it. **Approval and test account** shows what is missing.
@@ -62,7 +64,7 @@ AI suggests replies, writes down voice notes and checks what was sent. It never 
 - **Payments to review**: payments recorded by hand, and website reports that match no order.
 - **Overview**: sales, waiting times and lost opportunities. Every figure opens the records behind it. Currencies are not added together unless you enter **Exchange rates**.
 - **Replies to review**: replies that may hold a wrong price or fact. You decide. Nobody is told by a machine.
-- **Activity**: who changed what, and when.
+- **Activity**: who changed what, and when. For a conversation it also says who had it before.
 
 ## Give support a look
 

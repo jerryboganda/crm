@@ -1,12 +1,20 @@
 import { z } from 'zod';
-import { audit, inScope, type Membership, requireConversation } from './access.ts';
+import {
+  audit,
+  inScope,
+  inTurn,
+  type Membership,
+  nameOf,
+  requireConversation,
+  requireOwnChat,
+} from './access.ts';
 import type { Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
 import { requireOpenChannel, resolveDelivery } from './outbox.ts';
 import { actOutreach, outreachActions } from './outreach-manual.ts';
 import { stopOutreach } from './outreach-stop.ts';
-import { freeUp, giveTo, notify } from './routing.ts';
+import { changeHands, freeUp, notify } from './routing.ts';
 import { refetchFile } from './attachments.ts';
 import { recordTouch, toldSources } from './touches.ts';
 import { useDraft } from './ai/drafts.ts';
@@ -37,8 +45,15 @@ export const conversationActions = [
     member: person.nullable(),
     team: uuid.nullable().optional(),
     note: text.min(1).optional(),
+    /** Who had the chat on the screen where this was decided. An old screen is refused. */
+    owner: person.nullable().optional(),
   }),
-  z.object({ action: z.literal('take'), conversation: uuid }),
+  z.object({
+    action: z.literal('take'),
+    conversation: uuid,
+    /** The colleague it is taken over from. Without it only a chat in the shared queue can be taken. */
+    from: person.optional(),
+  }),
   z.object({
     action: z.literal('delivery'),
     message: uuid,
@@ -187,8 +202,9 @@ async function checkOffers(tx: Transaction, actor: string, reply: Reply) {
 
 async function reply(tx: Transaction, workspace: string, actor: string, action: Reply) {
   const { conversation, request } = action;
-  await requireConversation(tx, conversation);
   const direction = action.private ? 'note' : 'outgoing';
+  // A repeat of what already went out is confirmed first, whoever has the chat by now.
+  await inTurn(tx, request);
   const existing = (
     await tx.query<{ id: string; conversation_id: string; actor: string; text: string; direction: string }>(
       'select id,conversation_id,actor,text,direction from messages where request_id=$1',
@@ -205,6 +221,10 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
       throw new ClientError(409, 'changed');
     return { id: existing.id };
   }
+  // A private note helps whoever has the chat. A message to the customer comes only from that person.
+  const chat = action.private
+    ? await requireConversation(tx, conversation)
+    : await requireOwnChat(tx, conversation, actor);
   // Arrival, not the written time, decides what is new. A phone reply can reach this app late with an earlier time.
   const last = (
     await tx.query<{ id: string }>(
@@ -218,7 +238,7 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
     const mentions = [...new Set(action.mentions)];
     if (mentions.length) await requireReaders(tx, conversation, mentions);
     await addNote(tx, workspace, conversation, actor, action.text, mentions, id, request);
-    await audit(tx, workspace, actor, 'reply', id);
+    await audit(tx, workspace, actor, 'note', id);
     return { id };
   }
   const live = await requireOpenChannel(tx, conversation);
@@ -240,11 +260,14 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
   }
   if (action.draft) await useDraft(tx, action.draft, conversation, id, action.text);
   if (live) await enqueue(tx, workspace, 'message.send', id);
-  const owner = await tx.query<{ assignee: string | null }>(
-    'select assignee from conversations where id=$1',
-    [conversation],
-  );
-  if (!owner.rows[0].assignee) await giveTo(tx, workspace, conversation, actor, actor);
+  // The message itself opened the chat again.
+  if (chat.closed) await audit(tx, workspace, actor, 'conversation.reopened', conversation);
+  await changeHands(tx, workspace, {
+    chats: [conversation],
+    to: actor,
+    by: actor,
+    action: 'conversation.taken',
+  });
   await tx.query('delete from conversation_presence where conversation_id=$1 and user_id=$2', [
     conversation,
     actor,
@@ -260,9 +283,16 @@ async function assign(tx: Transaction, { id: workspace, role }: Membership, acto
     [action.conversation],
   );
   // Staff may hand over their own chat to a named colleague. Teams and other people's chats stay with supervisors.
-  const ownHandover = held[0]?.assignee === actor && action.member !== null && action.team === undefined;
+  const shown = action.owner === undefined ? held[0]?.assignee : action.owner;
+  const ownHandover = shown === actor && action.member !== null && action.team === undefined;
   if (!supervises(role) && !ownHandover) throw new ClientError(403, 'denied');
-  await requireConversation(tx, action.conversation);
+  const { assignee } = await requireConversation(tx, action.conversation);
+  // Someone else may have moved it since this screen was drawn, or while this waited for the lock.
+  if (action.owner !== undefined || !supervises(role)) {
+    if (assignee && assignee !== shown)
+      throw new ClientError(409, 'alreadyTaken', { owner: await nameOf(tx, assignee) });
+    if (assignee !== shown) throw new ClientError(409, 'changed');
+  }
   if (action.member) {
     const valid = await tx.query(
       `select user_id from memberships where workspace_id=$1 and user_id=$2 and role<>'finance' and revoked_at is null for share`,
@@ -276,8 +306,6 @@ async function assign(tx: Transaction, { id: workspace, role }: Membership, acto
     ]);
     if (!team.rows.length) throw new ClientError(404, 'missing');
   }
-  if (action.team !== undefined)
-    await tx.query('update conversations set team_id=$2 where id=$1', [action.conversation, action.team]);
   const note = action.note ? await addNote(tx, workspace, action.conversation, actor, action.note) : null;
   if (note && action.member)
     await tx.query('insert into message_mentions (workspace_id,message_id,user_id) values ($1,$2,$3)', [
@@ -285,10 +313,16 @@ async function assign(tx: Transaction, { id: workspace, role }: Membership, acto
       note,
       action.member,
     ]);
-  if (action.member !== held[0].assignee)
-    await giveTo(tx, workspace, action.conversation, action.member, actor, note);
+  const moved = await changeHands(tx, workspace, {
+    chats: [action.conversation],
+    to: action.member,
+    team: action.team,
+    by: actor,
+    action: 'conversation.assigned',
+    note,
+  });
+  if (note && !moved) await audit(tx, workspace, actor, 'note', note);
   if (action.member === null) await freeUp(tx, workspace);
-  await audit(tx, workspace, actor, 'conversation.assigned', action.conversation);
   return { id: action.conversation };
 }
 
@@ -305,15 +339,15 @@ export async function actConversation(
     case 'assign':
       return assign(tx, member, actor, action);
     case 'take': {
-      await requireConversation(tx, action.conversation);
-      const { rows } = await tx.query<{ assignee: string | null }>(
-        'select assignee from conversations where id=$1',
-        [action.conversation],
-      );
-      if (rows[0].assignee === actor) return { id: action.conversation };
-      if (rows[0].assignee) throw new ClientError(409, 'alreadyTaken');
-      await giveTo(tx, workspace, action.conversation, actor, actor);
-      await audit(tx, workspace, actor, 'conversation.taken', action.conversation);
+      const { assignee } = await requireConversation(tx, action.conversation);
+      if (assignee && assignee !== actor && assignee !== action.from)
+        throw new ClientError(409, 'alreadyTaken', { owner: await nameOf(tx, assignee) });
+      await changeHands(tx, workspace, {
+        chats: [action.conversation],
+        to: actor,
+        by: actor,
+        action: 'conversation.taken',
+      });
       return { id: action.conversation };
     }
     case 'delivery':

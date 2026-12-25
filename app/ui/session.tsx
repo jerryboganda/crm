@@ -18,6 +18,7 @@ import { ConfirmDialog, type Question } from './dialog';
 import { Gate } from './gate';
 import { useLive } from './live';
 import { usePreferences, useText } from './preferences';
+import { Refused } from './refused';
 import { Shell } from './shell';
 import { ThreadLoader } from './thread-line';
 import { type Business, Wordmark } from './wordmark';
@@ -58,6 +59,8 @@ const good: Notice[] = [
   'dataReopened',
   'forgetStarted',
 ];
+/** Refusals that mean this screen shows something old. */
+const outdated = ['changed', 'contactChanged', 'alreadyTaken', 'ownedByOther'];
 export const inboxPlace = 'crm:inbox';
 
 type Session = {
@@ -67,6 +70,8 @@ type Session = {
   version: number;
   busy: boolean;
   notice?: Notice;
+  /** The colleague that the message names. */
+  owner?: string;
   bad: boolean;
   /** `undo` adds a button to the message that takes the change back. */
   notify: (notice?: Notice, undo?: () => void) => void;
@@ -165,9 +170,13 @@ export function SessionProvider({
   const [snapshot, setSnapshot] = useState<Snapshot | null>();
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [{ notice, undo }, setMessage] = useState<{ notice?: Notice; undo?: () => void }>({});
+  const [{ notice, undo, owner }, setMessage] = useState<{
+    notice?: Notice;
+    undo?: () => void;
+    owner?: string;
+  }>({});
   const setNotice = useCallback(
-    (notice?: Notice, undo?: () => void) => setMessage(notice ? { notice, undo } : {}),
+    (notice?: Notice, undo?: () => void, owner?: string) => setMessage(notice ? { notice, undo, owner } : {}),
     [],
   );
   const [mfa, setMfa] = useState<MfaStep>();
@@ -247,8 +256,10 @@ export function SessionProvider({
         if (key === 'mfaSignIn') setMfa(key);
         setNotice(
           !navigator.onLine ? 'offline' : Object.hasOwn(texts.current, key) ? (key as Notice) : 'unavailable',
+          undefined,
+          error instanceof Refused ? error.owner : undefined,
         );
-        if (key === 'changed' || key === 'contactChanged') await refresh().catch(() => {});
+        if (outdated.includes(key)) await refresh().catch(() => {});
         return false;
       } finally {
         setBusy(false);
@@ -274,7 +285,7 @@ export function SessionProvider({
     if (address === '/api/auth/reset-password' && result.code === 'INVALID_TOKEN')
       throw new Error('invalidResetLink');
     if (response.status === 429) throw new Error('tooMany');
-    throw new Error(address.startsWith('/api/auth/') ? 'signInError' : result.error);
+    throw address.startsWith('/api/auth/') ? new Error('signInError') : new Refused(response.status, result);
   }, []);
 
   const write = useCallback(
@@ -303,6 +314,7 @@ export function SessionProvider({
     version,
     busy,
     notice,
+    owner,
     bad: !!notice && !good.includes(notice),
     notify: setNotice,
     undo,

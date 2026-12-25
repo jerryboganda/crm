@@ -61,13 +61,51 @@ export async function membership(tx: Transaction, workspace: string, actor: stri
   return visit;
 }
 
-/** Requires `membership()` earlier in the same transaction, which sets the readable scope. */
-export async function requireConversation(tx: Transaction, id: string) {
-  const query = await tx.query(`select id from conversations c where id=$1 and ${inScope('c')} for update`, [
-    id,
-  ]);
-  if (!query.rows.length) throw new ClientError(404, 'missing', { subject: id });
+export const nameOf = async (tx: Transaction, member: string) =>
+  (await tx.query<{ name: string }>('select name from memberships where user_id=$1', [member])).rows[0]?.name;
+
+/**
+ * Why this person cannot open a chat. If it left the shared queue they work from, they hear who has it. One that was
+ * somebody's from the start was never in that queue, so nothing is said about it. A subject means the attempt is
+ * logged, except in the first minutes after the chat was taken, when a screen drawn earlier explains it.
+ */
+export async function outOfReach(tx: Transaction, id: string): Promise<{ owner?: string; subject?: string }> {
+  const { rows } = await tx.query<{ assignee: string; recent: boolean }>(
+    `select c.assignee,c.assigned_at>now()-interval '15 minutes' recent from conversations c
+     where id=$1 and current_setting('crm.scope',true) in ('own','teams') and c.assignee is not null
+       and c.assigned_at is not null and (c.team_id is null or ${ownTeam('c')})`,
+    [id],
+  );
+  if (!rows[0]) return { subject: id };
+  return { owner: await nameOf(tx, rows[0].assignee), ...(!rows[0].recent && { subject: id }) };
 }
+
+/**
+ * Locks a chat for this person and says who has it now. Whoever comes second hears who was first. Requires
+ * `membership()` earlier in the same transaction, which sets the readable scope.
+ */
+export async function requireConversation(tx: Transaction, id: string) {
+  const { rows } = await tx.query<{ assignee: string | null; closed: boolean }>(
+    `select c.assignee,c.resolved_at is not null closed from conversations c
+     where id=$1 and ${inScope('c')} for update`,
+    [id],
+  );
+  if (rows[0]) return rows[0];
+  const why = await outOfReach(tx, id);
+  throw why.owner ? new ClientError(409, 'alreadyTaken', why) : new ClientError(404, 'missing', why);
+}
+
+/** Requires a chat whose customer this person may write to. A colleague's chat has to be taken over first. */
+export async function requireOwnChat(tx: Transaction, id: string, actor: string) {
+  const chat = await requireConversation(tx, id);
+  if (chat.assignee && chat.assignee !== actor)
+    throw new ClientError(409, 'ownedByOther', { owner: await nameOf(tx, chat.assignee) });
+  return chat;
+}
+
+/** Makes two copies of one request go one after the other, so the second finds what the first did. */
+export const inTurn = (tx: Transaction, request: string) =>
+  tx.query('select pg_advisory_xact_lock(hashtextextended($1,0))', [request]);
 
 /** Writes at most one row an hour for the same person and subject, so a page that refreshes does not bury the log. */
 export async function auditOnce(
@@ -87,9 +125,7 @@ export async function auditOnce(
     ).rows.length;
   if (!(await fresh())) return;
   // A screen asks for several things at once, so the first request writes and the others find its row.
-  await tx.query('select pg_advisory_xact_lock(hashtextextended($1,0))', [
-    [workspace, actor, action, subject].join(' '),
-  ]);
+  await inTurn(tx, [workspace, actor, action, subject].join(' '));
   if (await fresh()) await audit(tx, workspace, actor, action, subject);
 }
 
@@ -98,6 +134,8 @@ export type AuditDetail = {
   before?: Record<string, string | number | boolean | null>;
   after?: Record<string, string | number | boolean | null>;
   reason?: string;
+  /** The private note that says why in a person's own words. */
+  note?: string;
 };
 
 export async function audit(
@@ -113,3 +151,17 @@ export async function audit(
     [workspace, crypto.randomUUID(), actor, action, subject, detail],
   );
 }
+
+/** One act that changed many records, with a line for each. */
+export const auditAll = (
+  tx: Transaction,
+  workspace: string,
+  actor: string,
+  action: string,
+  lines: { subject: string; detail: AuditDetail }[],
+) =>
+  tx.query(
+    `insert into tenant_audit (workspace_id,id,actor,action,subject,detail)
+     select $1,gen_random_uuid(),$2,$3,l.subject,l.detail from jsonb_to_recordset($4::jsonb) l(subject text,detail jsonb)`,
+    [workspace, actor, action, JSON.stringify(lines)],
+  );

@@ -3,6 +3,7 @@ import { auditOnce, membership } from './access.ts';
 import { scoped } from './db.ts';
 import { ClientError } from './http.ts';
 import { cursor, encodeCursor } from './inbox.ts';
+import { type HandedOver, handedOver } from './trail.ts';
 
 /** The first match names an entry. Each name has its own sentence in both languages, under `did_`. */
 const names = [
@@ -36,6 +37,7 @@ const names = [
   ['account.', 'account', 'customers'],
   ['consent.', 'consent', 'customers'],
   ['reply', 'reply', 'customers'],
+  ['note', 'note', 'customers'],
   ['attachment.', 'fileAdded', 'customers'],
   ['delivery.', 'delivery', 'customers'],
   ['conversation.routed', 'routed', 'customers'],
@@ -127,6 +129,8 @@ export type Entry = {
   /** What support gave as its reason, which the business may read. */
   reason: string | null;
   link: { customer?: string; chat?: string } | null;
+  /** Who had the chat and who has it now. Null for other entries and for those older than this record. */
+  change: HandedOver | null;
 };
 type Row = {
   id: string;
@@ -138,6 +142,7 @@ type Row = {
   reason: string | null;
   customer: string | null;
   chat: string | null;
+  change: HandedOver | null;
 };
 const pageSize = 50;
 
@@ -155,7 +160,8 @@ export const readActivity = (actor: string, workspace: string, filters: z.infer<
            (select s.name from memberships s where s.workspace_id=a.workspace_id and s.user_id=a.subject and a.subject<>a.actor) about,
            case when a.action='operator.password_link' then a.detail->>'reason' end reason,
            (select c.id from contacts c where c.workspace_id=a.workspace_id and c.id::text=a.subject) customer,
-           (select c.id from conversations c where c.workspace_id=a.workspace_id and c.id::text=a.subject) chat
+           (select c.id from conversations c where c.workspace_id=a.workspace_id and c.id::text=a.subject) chat,
+           ${handedOver} change
          from tenant_audit a left join memberships m on m.workspace_id=a.workspace_id and m.user_id=a.actor
          where a.workspace_id=$1 and ($2::text is null or ${topicOf}=$2::text) and ($3::text is null or a.actor=$3::text)
            and ($4::timestamptz is null or (a.occurred_at,a.id)<($4::timestamptz,$5::uuid))
@@ -168,7 +174,7 @@ export const readActivity = (actor: string, workspace: string, filters: z.infer<
       );
       const entries: Entry[] = rows
         .slice(0, pageSize)
-        .map(({ id, at, actor: who, action, name, about, reason, customer, chat }) => ({
+        .map(({ id, at, actor: who, action, name, about, reason, customer, chat, change }) => ({
           id,
           at,
           action,
@@ -186,6 +192,7 @@ export const readActivity = (actor: string, workspace: string, filters: z.infer<
                   ? 'service'
                   : 'support',
           link: customer ? { customer } : chat ? { chat } : null,
+          change,
         }));
       const last = entries.at(-1);
       return {

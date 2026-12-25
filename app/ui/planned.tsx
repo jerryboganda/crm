@@ -7,6 +7,7 @@ import { type Field } from '../../src/outreach-text';
 import type { ConversationRecord } from '../../src/records';
 import { fillTemplate } from '../../src/templates';
 import { Bubble, flowNames, useReason, WordingField } from './outreach-words';
+import { TakeOver, useHolder } from './ownership';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
@@ -22,6 +23,9 @@ export function Planned({ record }: { record: ConversationRecord }) {
   const waiting = outreach.filter(({ state }) => state === 'scheduled');
   const past = outreach.filter(({ state }) => state !== 'scheduled');
   const held = !!conversation.held_at;
+  const holder = useHolder(record);
+  const source = ({ workflow, planned_by: name }: (typeof outreach)[number]) =>
+    name ? fill(t.scheduledBy, { name }) : t[flowNames[workflow]];
   const hold = (on: boolean) => void run(() => write({ action: 'hold', conversation: conversation.id, on }));
   return (
     <section aria-label={t.followupsHere}>
@@ -43,7 +47,8 @@ export function Planned({ record }: { record: ConversationRecord }) {
             >
               <strong>{fill(t.goesAt, { time: date(plan.due_at) })}</strong>
               <span className="small muted">
-                {plan.reason ? reason(plan.reason) : t[flowNames[plan.workflow]]}
+                {source(plan)}
+                {plan.reason && ` · ${reason(plan.reason)}`}
               </span>
               {plan.text && (
                 <p className="reply-body" dir="auto">
@@ -69,7 +74,7 @@ export function Planned({ record }: { record: ConversationRecord }) {
         <>
           <details key={waiting.map(({ id }) => id).join()}>
             <summary>{t.writeLater}</summary>
-            <PlanForm record={record} />
+            {holder === null ? <PlanForm record={record} /> : <TakeOver record={record} holder={holder} />}
           </details>
           <div>
             <button className="quiet" disabled={busy} onClick={() => hold(!held)}>
@@ -92,7 +97,7 @@ export function Planned({ record }: { record: ConversationRecord }) {
                         ? t.taskState
                         : t.stoppedState}
                   </strong>
-                  {` · ${t[flowNames[plan.workflow]]}`}
+                  {` · ${source(plan)}`}
                   {plan.reason && ` · ${reason(plan.reason)}`}
                   {plan.settled_at && <span className="muted">{` · ${date(plan.settled_at)}`}</span>}
                 </p>

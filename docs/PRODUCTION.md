@@ -110,6 +110,8 @@ Migrations run forward only. Take a dump before upgrading.
 | `032-operations` | Additive. The earlier app shows no backup state |
 | `033-broadcasts` | Press **Stop for good** on every unfinished broadcast and stop the worker first, because the earlier worker does not know these messages. Additive after that. The earlier app shows no broadcasts |
 | `034-sign-up-links` | Additive. The earlier app needs a mail account and does not read owner links |
+| `035-owner-trail` | Additive. The earlier app ignores the new columns and lets a supervisor answer in a colleague's chat again |
+| `036-customer-typing` | Additive. The earlier app refuses the reports about typing, which loses nothing |
 | `038-sessions-end-with-access` | Additive. Its trigger keeps ending the sessions of people who lose access, also under the earlier app |
 | `039-password-link-notices` | Additive. The earlier app tells no owner about a password link, so use `operator.mjs` and the console for one only when you have to |
 

@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { poolFor, pgTransaction, openPostgres, poolRunner } from '../src/postgres';
-import { asOwner } from './people';
+import { Client } from 'pg';
+import { act, shop } from './commerce';
+import { asOwner, person, type User } from './people';
 import { deliverInboxEscalations, deliverStaffReminders } from '../src/reminders';
 import { whole } from './whole';
 
@@ -301,4 +303,168 @@ test('3.01 and 3.02 · a durable reminder alerts each workspace once, skips canc
   } finally {
     await Promise.all([runtime.end(), other.end()]);
   }
+});
+
+/** One chat that waits in the shared queue, with one message planned by a rule and one planned by hand. */
+async function waitingChat(name: string) {
+  const owner = await person(`${name} Owner`);
+  const at = await shop(owner, `${name} shop`);
+  const [manager, one, two] = [
+    await person(`${name} Manager`),
+    await person(`${name} One`),
+    await person(`${name} Two`),
+  ];
+  await at.join(manager, 'manager');
+  await at.join(one, 'agent');
+  await at.join(two, 'agent');
+  await act(owner, at.id, { action: 'assign', conversation: at.conversation, member: null });
+  await at.query(
+    `insert into outreach (workspace_id,workflow,conversation_id,send_key,anchor,text,due_at,first_due_at,created_by)
+     select $1,w,$2,w,(select max(arrival) from messages where conversation_id=$2),'Is it still of interest?',now()+interval '1 day',now()+interval '1 day',
+       case when w='manual' then $3::text end from unnest(array['unanswered','manual']) w`,
+    [at.id, at.conversation, owner.id],
+  );
+  const held = async () =>
+    (
+      await at.query<{ assignee: string | null; waiting_since: Date }>(
+        'select assignee,waiting_since from conversations where id=$1',
+        [at.conversation],
+      )
+    )[0];
+  const plans = async () =>
+    Object.fromEntries(
+      (
+        await at.query<{ workflow: string; state: string; reason: string | null }>(
+          'select workflow,state,reason from outreach',
+        )
+      ).map(({ workflow, state, reason }) => [workflow, reason ?? state]),
+    );
+  const moves = () =>
+    at.query<{ actor: string; detail: object }>(
+      "select actor,detail from tenant_audit where action in ('conversation.taken','conversation.assigned') order by occurred_at",
+    );
+  const refusals = () => at.query("select subject from tenant_audit where action='access.denied'");
+  return { ...at, owner, manager, one, two, held, plans, moves, refusals };
+}
+
+/** Lets both calls reach the locked chat on connections of their own before either can go on, so neither waits politely. */
+async function race(conversation: string, calls: [() => Promise<unknown>, () => Promise<unknown>]) {
+  const holder = new Client({ connectionString: process.env.CRM_TEST_OWNER_URL });
+  await holder.connect();
+  try {
+    await holder.query('begin');
+    await holder.query('select 1 from conversations where id=$1 for update', [conversation]);
+    const { pid } = (await holder.query('select pg_backend_pid() pid')).rows[0];
+    const results = Promise.allSettled(calls.map((call) => call()));
+    await expect
+      .poll(async () => {
+        const { rows } = await asOwner(
+          `with recursive waiting(pid) as (
+             select pid from pg_stat_activity where $1::int=any(pg_blocking_pids(pid))
+             union select a.pid from waiting w join pg_stat_activity a on w.pid=any(pg_blocking_pids(a.pid)))
+           select count(*)::int count from waiting`,
+          [pid],
+        );
+        return (rows[0] as { count: number }).count;
+      })
+      .toBe(2);
+    await holder.query('commit');
+    return await results;
+  } finally {
+    await holder.end();
+  }
+}
+/** Which of the two got through, and what the other one heard. */
+function settled(results: PromiseSettledResult<unknown>[]) {
+  expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
+  const winner = results.findIndex(({ status }) => status === 'fulfilled');
+  return { winner, refused: (results[1 - winner] as PromiseRejectedResult).reason };
+}
+
+test('PH-C13 · two people take one chat at the same moment, one gets it and the other hears who', async () => {
+  const at = await waitingChat('Take race');
+  const before = await at.held();
+  expect(before).toMatchObject({ assignee: null, waiting_since: expect.any(Date) });
+  const people = [at.one, at.two];
+  const take = (user: User) => () =>
+    act(user, at.id, { action: 'take', conversation: at.conversation }) as Promise<unknown>;
+  const logged = (await at.moves()).length;
+  const { winner, refused } = settled(await race(at.conversation, [take(at.one), take(at.two)]));
+  expect(refused).toMatchObject({
+    status: 409,
+    code: 'alreadyTaken',
+    detail: { owner: people[winner].name },
+  });
+  expect(await at.held()).toEqual({ assignee: people[winner].id, waiting_since: before.waiting_since });
+  expect(await at.plans()).toEqual({ unanswered: 'staffTook', manual: 'scheduled' });
+  expect((await at.moves()).slice(logged)).toEqual([
+    {
+      actor: people[winner].id,
+      detail: { before: { assignee: null }, after: { assignee: people[winner].id } },
+    },
+  ]);
+  expect(await at.refusals()).toEqual([]);
+});
+
+test('PH-C13 · two supervisors hand on one chat at the same moment, only the first choice stands', async () => {
+  const at = await waitingChat('Assign race');
+  await act(at.owner, at.id, { action: 'assign', conversation: at.conversation, member: at.manager.id });
+  const before = await at.held();
+  const people = [at.one, at.two];
+  const give = (user: User, member: User) => () =>
+    act(user, at.id, {
+      action: 'assign',
+      conversation: at.conversation,
+      member: member.id,
+      owner: at.manager.id,
+    }) as Promise<unknown>;
+  const logged = (await at.moves()).length;
+  const { winner, refused } = settled(
+    await race(at.conversation, [give(at.owner, at.one), give(at.manager, at.two)]),
+  );
+  expect(refused).toMatchObject({
+    status: 409,
+    code: 'alreadyTaken',
+    detail: { owner: people[winner].name },
+  });
+  expect(await at.held()).toEqual({ assignee: people[winner].id, waiting_since: before.waiting_since });
+  expect((await at.moves()).slice(logged)).toEqual([
+    {
+      actor: [at.owner, at.manager][winner].id,
+      detail: { before: { assignee: at.manager.id }, after: { assignee: people[winner].id } },
+    },
+  ]);
+  const { rows } = await asOwner(
+    "select user_id from notifications where conversation_id=$1 and kind='assigned' and read_at is null",
+    [at.conversation],
+  );
+  expect(rows).toEqual([{ user_id: people[winner].id }]);
+});
+
+test('PH-H4 · two people answer one waiting customer at the same moment, one answer goes and nothing automatic follows', async () => {
+  const at = await waitingChat('Reply race');
+  const people = [at.one, at.two];
+  const { latest } = await at.chat(at.owner);
+  const answer = (user: User) => () =>
+    act(user, at.id, {
+      action: 'reply',
+      conversation: at.conversation,
+      text: `Hello from ${user.name}`,
+      lastMessage: latest,
+      request: crypto.randomUUID(),
+    }) as Promise<unknown>;
+  const { winner, refused } = settled(await race(at.conversation, [answer(at.one), answer(at.two)]));
+  expect(refused).toMatchObject({
+    status: 409,
+    code: 'alreadyTaken',
+    detail: { owner: people[winner].name },
+  });
+  expect((await at.held()).assignee).toBe(people[winner].id);
+  expect(
+    (await at.query<{ text: string }>("select text from messages where text like 'Hello from %'")).map(
+      ({ text }) => text,
+    ),
+  ).toEqual([`Hello from ${people[winner].name}`]);
+  expect(await at.plans()).toEqual({ unanswered: 'staffWrote', manual: 'scheduled' });
+  expect(await at.refusals()).toEqual([]);
 });

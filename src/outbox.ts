@@ -1,4 +1,4 @@
-import { audit, membership, requireConversation, worksInbox } from './access.ts';
+import { audit, membership, requireConversation, requireOwnChat, worksInbox } from './access.ts';
 import { chatwootServer } from './config.ts';
 import { Chatwoot, ChatwootError, type WireMessage } from './chatwoot.ts';
 import { scoped, type Transaction } from './db.ts';
@@ -261,7 +261,8 @@ export async function resolveDelivery(
   if (!worksInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
   const message = await outgoing(tx, id);
   if (!message) throw new ClientError(404, 'missing', { subject: id });
-  await requireConversation(tx, message.conversation_id);
+  if (step === 'resend') await requireOwnChat(tx, message.conversation_id, actor);
+  else await requireConversation(tx, message.conversation_id);
   if (step === 'resend' ? !['failed', 'unsure'].includes(message.state ?? '') : message.state !== 'unsure')
     throw new ClientError(409, 'alreadySettled');
   // The customer answered, paid or opted out in the meantime. Whoever wants to write can write a reply.

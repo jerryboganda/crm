@@ -59,10 +59,17 @@ test('1.05 · a refreshed conversation keeps the second staff member’s draft b
     await second.getByLabel('Write a reply').fill(draft);
     const original = await whole(owner, workspace);
     const conversation = original.conversations[0].id;
-    const reply = async (text: string, lastMessage: string) => {
+    const reply = async (text: string, lastMessage: string, asNote = false) => {
       const response = await owner.post('/api/workspace', {
         headers: scope,
-        data: { action: 'reply', conversation, lastMessage, text, request: crypto.randomUUID() },
+        data: {
+          action: 'reply',
+          conversation,
+          lastMessage,
+          text,
+          private: asNote,
+          request: crypto.randomUUID(),
+        },
       });
       expect(response.ok()).toBeTruthy();
       return (await response.json()).id as string;
@@ -77,16 +84,20 @@ test('1.05 · a refreshed conversation keeps the second staff member’s draft b
     await expect(second.getByLabel('Write a reply')).toHaveValue(draft);
     const send = second.getByRole('button', { name: 'Send to demo inbox' });
     await expect(send).toBeDisabled({ timeout: 4000 });
+    // The first answer came from the person who has the chat, so the second person takes it over to go on.
+    await second.getByRole('button', { name: 'Take over', exact: true }).click();
+    await expect(second.getByText('You handle this')).toBeVisible();
+    await expect(send).toBeDisabled();
 
     await second.reload();
     await expect(second.getByLabel('Write a reply')).toHaveValue(draft);
     await expect(send).toBeDisabled();
     const reviewed = second.getByRole('button', { name: 'I reviewed the latest messages' });
     await reviewed.click();
-    await reply('Here is another reply before the draft was sent.', first);
+    await reply('Here is a note from before the draft was sent.', first, true);
     await send.click();
     await expect(
-      second.locator('.timeline').getByText('Here is another reply before the draft was sent.'),
+      second.locator('.timeline').getByText('Here is a note from before the draft was sent.'),
     ).toBeVisible();
     await expect(second.getByLabel('Write a reply')).toHaveValue(draft);
     await expect(send).toBeDisabled();
