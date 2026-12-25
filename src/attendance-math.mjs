@@ -67,8 +67,7 @@ function between(events, opens, closes, end) {
  */
 export function summarize(log, use, { idleMinutes, now = new Date().toISOString() }) {
   const events = log.map(({ kind, at }) => ({ kind, at: Date.parse(at) })).toSorted((a, b) => a.at - b.at);
-  const first = (kind) => events.find((event) => event.kind === kind)?.at;
-  const from = first('shift_started');
+  const from = events.find(({ kind }) => kind === 'shift_started')?.at;
   if (from === undefined) throw new RangeError('A shift needs a start');
   const ended = events.findLast(({ kind }) => kind === 'shift_ended')?.at;
   const until = Math.max(from, ended ?? Date.parse(now));
@@ -80,20 +79,16 @@ export function summarize(log, use, { idleMinutes, now = new Date().toISOString(
   );
   const used = use.map(({ from, until }) => /** @type {Stretch} */ ([Date.parse(from), Date.parse(until)]));
   const active = without(within(merged(used, idleMinutes * 60_000), from, until), breaks);
-  const signedIn = first('signed_in');
+  const pressed = events.findLast(({ kind }) => kind === 'break_started' || kind === 'break_ended');
   const listed = (/** @type {Stretch[]} */ stretches) =>
     stretches.map(([start, end]) => ({ from: written(start), until: written(end) }));
   const grossSeconds = seconds([[from, until]]);
   const breakSeconds = seconds(breaks);
   return {
-    signedIn: signedIn === undefined ? null : written(signedIn),
     startedAt: written(from),
     endedAt: ended === undefined ? null : written(ended),
     breaks: listed(breaks),
-    onBreak:
-      ended === undefined &&
-      events.findLast(({ kind }) => kind === 'break_started' || kind === 'break_ended')?.kind ===
-        'break_started',
+    onBreakSince: ended === undefined && pressed?.kind === 'break_started' ? written(pressed.at) : null,
     grossSeconds,
     breakSeconds,
     netSeconds: grossSeconds - breakSeconds,

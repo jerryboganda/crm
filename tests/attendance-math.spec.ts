@@ -21,11 +21,10 @@ test('PH-S3 · signed in 08:52, started 09:00, broke 13:00 to 13:30, ended 17:00
     policy,
   );
   expect(day).toEqual({
-    signedIn: at('2026-03-04T08:52'),
     startedAt: at('2026-03-04T09:00'),
     endedAt: at('2026-03-04T17:00'),
     breaks: [{ from: at('2026-03-04T13:00'), until: at('2026-03-04T13:30') }],
-    onBreak: false,
+    onBreakSince: null,
     grossSeconds: hours(8),
     breakSeconds: minutes(30),
     // The eight minutes between signing in and starting are no part of it.
@@ -77,10 +76,14 @@ test('PH-S3 · a break that still runs counts up to now, and ending the shift en
     { kind: 'break_started', at: at('2026-03-04T12:00') },
   ];
   const running = summarize(events, [], { ...policy, now: at('2026-03-04T12:20') });
-  expect(running).toMatchObject({ endedAt: null, onBreak: true, netSeconds: hours(3) });
+  expect(running).toMatchObject({
+    endedAt: null,
+    onBreakSince: at('2026-03-04T12:00'),
+    netSeconds: hours(3),
+  });
   expect(running.breakSeconds).toBe(minutes(20));
   const ended = summarize([...events, { kind: 'shift_ended', at: at('2026-03-04T12:40') }], [], policy);
-  expect(ended).toMatchObject({ onBreak: false, netSeconds: hours(3), breakSeconds: minutes(40) });
+  expect(ended).toMatchObject({ onBreakSince: null, netSeconds: hours(3), breakSeconds: minutes(40) });
   expect(ended.breaks).toEqual([{ from: at('2026-03-04T12:00'), until: at('2026-03-04T12:40') }]);
 });
 

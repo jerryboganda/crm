@@ -53,8 +53,13 @@ export const isAttendanceAction = (action: { action: string }): action is Attend
   handled.has(action.action);
 
 type Span = { from: string; until: string };
-/** The times of a shift that a correction changes. */
-export type ShiftTimes = { startedAt: string; endedAt: string | null; breaks: Span[] };
+/** The times of a shift that a correction changes. Only a shift that was left open can hold a break without an end. */
+export type ShiftTimes = {
+  startedAt: string;
+  endedAt: string | null;
+  breaks: Span[];
+  onBreakSince?: string | null;
+};
 type Row = {
   id: string;
   user_id: string;
@@ -124,8 +129,10 @@ const note = (
   lines: { kind: Kind; at: string }[],
 ) =>
   tx.query(
-    `insert into attendance_events (workspace_id,user_id,shift_id,kind,at)
-     select $1,$2,$3,l.kind,l.at from jsonb_to_recordset($4::jsonb) l(kind text,at timestamptz)`,
+    // A clock can give both lines of one tap the same moment, and the log would then turn them round.
+    `insert into attendance_events (workspace_id,user_id,shift_id,kind,at,written_at)
+     select $1,$2,$3,l.kind,l.at,clock_timestamp()+l.place*interval '1 microsecond'
+     from rows from (jsonb_to_recordset($4::jsonb) as (kind text,at timestamptz)) with ordinality l(kind,at,place)`,
     [workspace, person, shift, JSON.stringify(lines)],
   );
 
@@ -136,11 +143,16 @@ const tell = (tx: Transaction, workspace: string, people: string[], kind: 'shift
     [workspace, kind, [...new Set(people)]],
   );
 
-const openShift = async (tx: Transaction, person: string) =>
+/** Whatever changes the hours of one person happens one after the other, whoever does it and from which device. */
+const oneByOne = (tx: Transaction, workspace: string, person: string) =>
+  inTurn(tx, `shift ${workspace} ${person}`);
+
+const openShift = async (tx: Transaction, workspace: string, person: string) =>
   (
-    await tx.query<Row>(`select ${columns} from shifts s where s.user_id=$1 and ${running} for update`, [
-      person,
-    ])
+    await tx.query<Row>(
+      `select ${columns} from shifts s where s.workspace_id=$1 and s.user_id=$2 and ${running} for update`,
+      [workspace, person],
+    )
   ).rows[0];
 
 /** The owners, and the managers this person works under. Nobody decides about their own hours if one of these can. */
@@ -176,15 +188,17 @@ async function heard(
       { kind: 'connected', at },
     ]);
   await tx.query(
-    'update shifts set connected_until=greatest(connected_until,$2::timestamptz),disconnected_since=null where id=$1',
-    [shift.id, at],
+    `update shifts set connected_until=greatest(connected_until,$3::timestamptz),disconnected_since=null
+     where workspace_id=$1 and id=$2`,
+    [workspace, shift.id, at],
   );
   if (!used || shift.on_break_since) return;
   const { rows } = await tx.query(
-    `update activity_spans set until_at=greatest(until_at,$2::timestamptz) where id=(select id from activity_spans
-       where shift_id=$1 and until_at>=$2::timestamptz-make_interval(secs=>${oneStretch}) order by until_at desc limit 1)
+    `update activity_spans set until_at=greatest(until_at,$3::timestamptz) where workspace_id=$1 and id=(
+       select id from activity_spans where workspace_id=$1 and shift_id=$2
+         and until_at>=$3::timestamptz-make_interval(secs=>${oneStretch}) order by until_at desc limit 1)
      returning id`,
-    [shift.id, at],
+    [workspace, shift.id, at],
   );
   // A screen reports once a minute, so it speaks for the minute before it.
   if (!rows.length)
@@ -197,15 +211,22 @@ async function heard(
 
 type Summary = ReturnType<typeof summarize>;
 /** What each shift adds up to: its own times, with the lost connections and the use that were logged for it. */
-async function summariesOf(tx: Transaction, shifts: Row[], policy: AttendancePolicy, now: string) {
-  const ids = [shifts.map(({ id }) => id)];
+async function summariesOf(
+  tx: Transaction,
+  workspace: string,
+  shifts: Row[],
+  policy: AttendancePolicy,
+  now: string,
+) {
+  const ids = [workspace, shifts.map(({ id }) => id)];
   const { rows: events } = await tx.query<{ shift_id: string; kind: Kind; at: Date }>(
-    `select shift_id,kind,at from attendance_events where shift_id=any($1::uuid[]) and kind in ('disconnected','connected')
-     order by at,written_at`,
+    `select shift_id,kind,at from attendance_events where workspace_id=$1 and shift_id=any($2::uuid[])
+       and kind in ('disconnected','connected') order by at,written_at`,
     ids,
   );
   const { rows: use } = await tx.query<{ shift_id: string; from_at: Date; until_at: Date }>(
-    'select shift_id,from_at,until_at from activity_spans where shift_id=any($1::uuid[]) order by from_at',
+    `select shift_id,from_at,until_at from activity_spans where workspace_id=$1 and shift_id=any($2::uuid[])
+     order by from_at`,
     ids,
   );
   return new Map<string, Summary>(
@@ -244,7 +265,7 @@ async function report(
     [id],
   );
   const [shift] = rows;
-  const summary = (await summariesOf(tx, [shift], shift.attendance_policy, now)).get(id)!;
+  const summary = (await summariesOf(tx, workspace, [shift], shift.attendance_policy, now)).get(id)!;
   const { grossSeconds, breakSeconds, netSeconds, disconnectedSeconds, activeSeconds } = summary;
   await tx.query(
     `insert into report_snapshots (workspace_id,kind,user_id,shift_id,correction_id,local_day,time_zone,starts_at,ends_at,config,rows,totals)
@@ -329,7 +350,7 @@ async function press(
   const at = await clock(tx);
   // Also before a break or an end, or somebody who comes back the next day would end yesterday's shift with today's time.
   await flagForgotten(tx, workspace, policy, actor);
-  const shift = await openShift(tx, actor);
+  const shift = await openShift(tx, workspace, actor);
   if (action === 'start-shift') {
     // The second device to press it finds the shift that already runs.
     if (shift) return { id: shift.id };
@@ -406,10 +427,13 @@ async function requireFreeTime(tx: Transaction, person: string, shift: string, t
   if (rows.length) throw new ClientError(409, 'shiftsOverlap');
 }
 
-const logged = ({ startedAt, endedAt, breaks }: ShiftTimes) => ({
+const logged = ({ startedAt, endedAt, breaks, onBreakSince }: ShiftTimes) => ({
   started: startedAt,
   ended: endedAt,
-  breaks: breaks.map(({ from, until }) => `${from}/${until}`).join(' '),
+  breaks: [
+    ...breaks.map(({ from, until }) => `${from}/${until}`),
+    ...(onBreakSince ? [`${onBreakSince}/`] : []),
+  ].join(' '),
 });
 
 async function askCorrection(tx: Transaction, workspace: string, actor: string, action: Asked) {
@@ -421,8 +445,7 @@ async function askCorrection(tx: Transaction, workspace: string, actor: string, 
   if (!shift) throw new ClientError(404, 'missing');
   if (!shift.ended_at && !shift.flagged_at) throw new ClientError(409, 'shiftOpen');
   const times = asked(action, await clock(tx));
-  const { startedAt, endedAt, breaks } = timesOf(shift);
-  const before: ShiftTimes = { startedAt, endedAt, breaks };
+  const before: ShiftTimes = timesOf(shift);
   if (JSON.stringify(logged(before)) === JSON.stringify(logged(times)))
     throw new ClientError(400, 'sameTimes');
   await requireFreeTime(tx, actor, shift.id, times);
@@ -449,6 +472,13 @@ async function decideCorrection(
   { correction, approve, reason }: Extract<AttendanceAction, { action: 'decide-correction' }>,
 ) {
   if (!leads(member)) throw new ClientError(403, 'denied');
+  const { rows: asker } = await tx.query<{ requested_by: string }>(
+    'select requested_by from attendance_corrections where workspace_id=$1 and id=$2',
+    [workspace, correction],
+  );
+  if (!asker[0]) throw new ClientError(404, 'missing');
+  // Two of one person's shifts could otherwise be corrected to the same hours by two people at once.
+  await oneByOne(tx, workspace, asker[0].requested_by);
   const { rows } = await tx.query<{
     shift_id: string;
     user_id: string;
@@ -520,12 +550,13 @@ export async function actAttendance(actor: string, workspace: string, action: At
     async (tx) => {
       if (action.action === 'attendance-policy')
         return savePolicy(tx, workspace, await membership(tx, workspace, actor), actor, action.policy);
-      // Two devices that press at once go one after the other, and so do a tap and a sign of life.
-      await inTurn(tx, `shift ${workspace} ${actor}`);
-      const { member, policy } = await enter(tx, workspace, actor);
-      if (action.action === 'ask-correction') return askCorrection(tx, workspace, actor, action);
-      if (action.action === 'decide-correction')
+      if (action.action === 'decide-correction') {
+        const { member } = await enter(tx, workspace, actor);
         return decideCorrection(tx, workspace, member, actor, action);
+      }
+      await oneByOne(tx, workspace, actor);
+      const { policy } = await enter(tx, workspace, actor);
+      if (action.action === 'ask-correction') return askCorrection(tx, workspace, actor, action);
       return press(tx, workspace, actor, policy, action.action);
     },
     action.action,
@@ -541,9 +572,9 @@ export const signOfLife = z.object({ input: z.boolean() }).strict();
 /** Every open screen calls this once a minute. Outside a shift nothing is kept. */
 export function beat(actor: string, workspace: string, { input }: z.infer<typeof signOfLife>) {
   return scoped(actor, workspace, async (tx) => {
-    await inTurn(tx, `shift ${workspace} ${actor}`);
+    await oneByOne(tx, workspace, actor);
     const { policy } = await enter(tx, workspace, actor, false);
-    const shift = await openShift(tx, actor);
+    const shift = await openShift(tx, workspace, actor);
     if (shift) await heard(tx, workspace, shift, policy, await clock(tx), input);
     return {};
   });
@@ -580,7 +611,7 @@ export async function noteSignIn(actor: string, workspace: string, session: Sign
 }
 
 /** Only a person who presses Sign out signs out. A sign-in that runs out shows as a lost connection. */
-export async function noteSignOut(actor: string, session: Pick<SignIn, 'id'>) {
+export async function noteSignOut(actor: string, session: SignIn) {
   const { rows } = await scoped(actor, '', (tx) =>
     tx.query<{ id: string }>(
       `select w.id from memberships m join workspaces w on w.id=m.workspace_id
@@ -590,13 +621,15 @@ export async function noteSignOut(actor: string, session: Pick<SignIn, 'id'>) {
   );
   for (const { id: workspace } of rows)
     await scoped(actor, workspace, async (tx) => {
-      await inTurn(tx, `shift ${workspace} ${actor}`);
-      const { rows: signedIn } = await tx.query(
-        "select 1 from attendance_events where sign_in=md5($1)::uuid and kind='signed_in'",
-        [session.id],
+      await oneByOne(tx, workspace, actor);
+      // A sign-in from days ago was not written down, but what the person did here since then was.
+      const { rows: used } = await tx.query(
+        `select 1 from attendance_events where workspace_id=$1 and user_id=$2 and (sign_in=md5($3)::uuid
+           or $4::timestamptz<now()-interval '1 day' and at>=$4) limit 1`,
+        [workspace, actor, session.id, session.createdAt],
       );
-      if (!signedIn.length) return;
-      const shift = await openShift(tx, actor);
+      if (!used.length) return;
+      const shift = await openShift(tx, workspace, actor);
       const at = await clock(tx);
       if (shift) await heard(tx, workspace, shift, await policyOf(tx, workspace), at, false);
       await tx.query(
@@ -634,15 +667,17 @@ export async function attendanceFor(tx: Transaction, member: Membership, actor: 
   if (!worksInbox(member.role)) return null;
   const policy = await policyOf(tx, member.id);
   if (!policy.shifts) return null;
-  const { rows } = await tx.query<Row>(`select ${columns} from shifts s where s.user_id=$1 and ${running}`, [
-    actor,
-  ]);
+  const { rows } = await tx.query<Row>(
+    `select ${columns} from shifts s
+     where s.workspace_id=$1 and s.user_id=$2 and ${running}`,
+    [member.id, actor],
+  );
   const waits = await tx.query<{ forgotten: string | null; toDecide: number; leftOpen: number }>(
-    `select (select min(s.started_at) from shifts s where s.user_id=$1 and ${forgotten}) forgotten,
+    `select (select min(s.started_at) from shifts s where s.workspace_id=$3 and s.user_id=$1 and ${forgotten}) forgotten,
        (select count(*)::int from ${toDecide} where $2 and ${decidable}) "toDecide",
        (select count(*)::int from shifts s join memberships m on (m.workspace_id,m.user_id)=(s.workspace_id,s.user_id)
          where $2 and s.user_id<>$1 and m.revoked_at is null and ${isColleague('m')} and ${forgotten}) "leftOpen"`,
-    [actor, leads(member)],
+    [actor, leads(member), member.id],
   );
   return { shift: rows[0] ? { id: rows[0].id, ...timesOf(rows[0]) } : null, ...waits.rows[0] };
 }
@@ -699,16 +734,22 @@ type ShiftView = {
 const localDay = (at: string) =>
   `(${at} at time zone (select time_zone from workspaces where id=current_setting('crm.workspace')::uuid))::date::text`;
 
-async function viewsOf(tx: Transaction, shifts: Row[], policy: AttendancePolicy, now: string) {
-  const ids = [shifts.map(({ id }) => id)];
-  const summaries = await summariesOf(tx, shifts, policy, now);
+async function viewsOf(
+  tx: Transaction,
+  workspace: string,
+  shifts: Row[],
+  policy: AttendancePolicy,
+  now: string,
+) {
+  const ids = [workspace, shifts.map(({ id }) => id)];
+  const summaries = await summariesOf(tx, workspace, shifts, policy, now);
   const { rows: corrections } = await tx.query<Correction>(
-    `select ${correctionColumns} from ${toDecide} where c.shift_id=any($1::uuid[]) order by c.requested_at`,
+    `select ${correctionColumns} from ${toDecide} where c.workspace_id=$1 and c.shift_id=any($2::uuid[]) order by c.requested_at`,
     ids,
   );
   const { rows: reports } = await tx.query<SavedReport>(
     `select id,shift_id,correction_id,starts_at,ends_at,time_zone,totals,created_at from report_snapshots
-     where shift_id=any($1::uuid[]) order by created_at`,
+     where workspace_id=$1 and shift_id=any($2::uuid[]) order by created_at`,
     ids,
   );
   return new Map<string, ShiftView>(
@@ -758,22 +799,22 @@ export function readAttendance(
       const logOf = `attendance_events e left join shifts s on (s.workspace_id,s.id)=(e.workspace_id,e.shift_id)`;
       const dayOf = localDay('coalesce(s.started_at,e.at)');
       const { rows: days } = await tx.query<{ day: string }>(
-        `select "day" from (select distinct ${dayOf} "day" from ${logOf} where e.user_id=$1) d
+        `select "day" from (select distinct ${dayOf} "day" from ${logOf} where e.workspace_id=$3 and e.user_id=$1) d
          where $2::text is null or "day"<$2 order by "day" desc limit ${daysOnPage + 1}`,
-        [person, cursor ?? null],
+        [person, cursor ?? null, workspace],
       );
       const shown = days.slice(0, daysOnPage).map(({ day }) => day);
       const { rows: events } = await tx.query<{ day: string; kind: Kind; at: string }>(
-        `select ${dayOf} "day",e.kind,e.at from ${logOf} where e.user_id=$1 and ${dayOf}=any($2::text[])
-         order by e.at,e.written_at`,
-        [person, shown],
+        `select ${dayOf} "day",e.kind,e.at from ${logOf}
+         where e.workspace_id=$3 and e.user_id=$1 and ${dayOf}=any($2::text[]) order by e.at,e.written_at`,
+        [person, shown, workspace],
       );
       const { rows: shifts } = await tx.query<Row & { day: string }>(
         `select ${columns},${localDay('s.started_at')} "day" from shifts s
-         where s.user_id=$1 and ${localDay('s.started_at')}=any($2::text[]) order by s.started_at`,
-        [person, shown],
+         where s.workspace_id=$3 and s.user_id=$1 and ${localDay('s.started_at')}=any($2::text[]) order by s.started_at`,
+        [person, shown, workspace],
       );
-      const views = await viewsOf(tx, shifts, policy, await clock(tx));
+      const views = await viewsOf(tx, workspace, shifts, policy, await clock(tx));
       return {
         person: found[0],
         policy,
@@ -819,7 +860,7 @@ export function readTeamAttendance(
          where ${isColleague('m')} and (${localDay('s.started_at')}=$1 or ($2 and ${running})) order by s.started_at`,
         [day, day === today[0].day],
       );
-      const views = await viewsOf(tx, shifts, policy, now);
+      const views = await viewsOf(tx, workspace, shifts, policy, now);
       const { rows: people } = await tx.query<Omit<TeamMemberDay, 'shifts'>>(
         `select m.user_id,m.name,case when s.id is null then 'off' when s.on_break_since is not null then 'break'
              when s.disconnected_since is not null or s.connected_until<now()-make_interval(mins=>$2::int) then 'disconnected'

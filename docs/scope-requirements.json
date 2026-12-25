@@ -394,7 +394,7 @@
     "id": "PH-S8",
     "title": "Missed clock-out: shift flagged; rep requests correction; manager approves with reason; old and new values kept with who changed.",
     "status": "implemented",
-    "tests": ["attendance.spec.ts", "attendance-math.spec.ts", "attendance-screens.spec.ts"],
+    "tests": ["attendance.spec.ts", "attendance-math.spec.ts", "attendance-screens.spec.ts", "postgres.spec.ts"],
     "note": "A forgotten shift gets no invented end. Whoever leads the person decides, and nobody decides alone about their own hours while somebody else can."
   },
   {

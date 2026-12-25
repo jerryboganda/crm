@@ -1648,6 +1648,9 @@ mark {
 .tabs > a:focus-visible {
   outline-offset: -3px;
 }
+.tabs .tab-count {
+  margin-inline-start: var(--s2);
+}
 .tab-line {
   position: absolute;
   inset: auto 0 0;

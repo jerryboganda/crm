@@ -389,7 +389,7 @@ async function snapshotOf(
                away_since is null and ${onDuty('m')}
                  and (user_id=$2 or coalesce(seen_at>now()-make_interval(mins=>${presentMinutes}),false)) here,
                case when $3 then coalesce((select case when s.on_break_since is null then 'on' else 'break' end from shifts s
-                 where s.user_id=m.user_id and s.ended_at is null and s.flagged_at is null),'off') end shift
+                 where (s.workspace_id,s.user_id)=(m.workspace_id,m.user_id) and s.ended_at is null and s.flagged_at is null),'off') end shift
              from memberships m where workspace_id=$1 and revoked_at is null and role<>'finance' and ${isColleague('m')}
              order by name,user_id`,
             [active.id, actor, !!attendance],

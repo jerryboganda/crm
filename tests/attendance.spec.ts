@@ -58,11 +58,25 @@ async function later(id: string, user: User, minutes: number, { silent = false }
 /** Seconds go by while a test runs, so lengths are compared in whole minutes. */
 const inMinutes = (seconds: number) => Math.round(seconds / 60);
 
+/** A zone where it is 20:00 to 21:00 now, so that hours ago is the same day whenever the test runs. */
+const evening = () => {
+  const ahead = 20 - new Date().getUTCHours();
+  return `Etc/GMT${ahead > 0 ? '-' : '+'}${Math.abs(ahead)}`;
+};
+
 /** A shop that uses shifts, with one person on the staff. */
 async function business(name: string, policy: Partial<AttendancePolicy> = {}) {
   const [owner, rep] = await Promise.all([person(`${name} owner`), person('Robin Rep')]);
   const at = await shop(owner, name, 'retail');
   await at.join(rep, 'agent');
+  await act(owner, at.id, {
+    action: 'business',
+    name,
+    senderName: null,
+    locale: 'en',
+    currency: 'GBP',
+    timeZone: evening(),
+  });
   await useShifts(owner, at.id, policy);
   return { ...at, rep };
 }
@@ -222,6 +236,25 @@ test('PH-S3 · the log keeps every change in order, and the app cannot rewrite i
       'until_at',
     ].sort(),
   );
+});
+
+test('PH-S3 · somebody who signed in days ago signs out, and the log says so', async () => {
+  const { id, rep, query } = await business('Stayed signed in');
+  const old = { id: crypto.randomUUID(), createdAt: new Date(Date.now() - 3 * 86_400_000) };
+  const kinds = async () =>
+    (await query<{ kind: string }>('select kind from attendance_events order by at,written_at')).map(
+      ({ kind }) => kind,
+    );
+  await readWorkspace(rep.id, id, { signIn: old });
+  // Nothing was ever recorded here in the time of that sign-in, so neither is its end.
+  await noteSignOut(rep.id, old);
+  expect(await kinds()).toEqual([]);
+  await press(rep, id, 'start-shift');
+  // A sign-in of today that never opened this business leaves no trace either.
+  await noteSignOut(rep.id, { id: crypto.randomUUID(), createdAt: new Date() });
+  await noteSignOut(rep.id, old);
+  await noteSignOut(rep.id, old);
+  expect(await kinds()).toEqual(['shift_started', 'signed_out']);
 });
 
 test('PH-S3 · a lost connection is noticed, listed apart and not taken off', async () => {
@@ -469,6 +502,40 @@ test('PH-S8 · the old and the new times stay, with who asked, who decided and w
   });
 });
 
+test('PH-S8 · a break that still ran when the shift was left open stays among the recorded times', async () => {
+  const { id, owner, rep, query } = await business('Left in a break', { longestHours: 4 });
+  await press(rep, id, 'start-shift');
+  await later(id, rep, 60);
+  await press(rep, id, 'start-break');
+  await later(id, rep, 240, { silent: true });
+  await expect(press(rep, id, 'end-break')).rejects.toMatchObject({ code: 'noShift' });
+  const { id: shift, summary } = await latest(rep, id);
+  // The last sign of life was the tap for the break itself.
+  const since = summary.onBreakSince!;
+  expect(since).toEqual(expect.any(String));
+  const { id: correction } = await act(rep, id, {
+    action: 'ask-correction',
+    shift,
+    startedAt: summary.startedAt,
+    endedAt: since,
+    breaks: [],
+    reason: 'I went home instead',
+  });
+  expect((await readTeamAttendance(owner.id, id, {})).corrections[0].before).toMatchObject({
+    endedAt: null,
+    breaks: [],
+    onBreakSince: since,
+  });
+  await act(owner, id, { action: 'decide-correction', correction, approve: true, reason: 'Right' });
+  const corrected = await latest(rep, id);
+  expect(corrected.summary).toMatchObject({ endedAt: since, breaks: [], onBreakSince: null });
+  expect(corrected.corrections[0].before.onBreakSince).toBe(since);
+  const [{ detail }] = await query<{ detail: { before: { breaks: string } } }>(
+    "select detail from tenant_audit where action='shift.corrected'",
+  );
+  expect(detail.before.breaks).toBe(`${since}/`);
+});
+
 test('PH-S8 · nobody decides about their own hours while somebody else can', async () => {
   const { id, owner, rep, join, query } = await business('Own hours');
   const lead = await person('Lena Lead');
@@ -525,7 +592,7 @@ test('PH-R1 · clocking out saves a report that nothing changes, with the settin
     user_id: rep.id,
     shift_id: shift,
     correction_id: null,
-    time_zone: 'UTC',
+    time_zone: evening(),
     rows: [],
     config: { attendance: { ...usual, idleMinutes: 7 }, replies: { escalationMinutes: expect.any(Number) } },
   });

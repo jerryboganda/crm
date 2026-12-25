@@ -186,6 +186,7 @@ export function ShiftPage({
 }) {
   const t = useText();
   const { active, snapshot } = useWorkspace();
+  const { count } = useFormats(active.time_zone);
   const path = usePathname();
   const leads = active.role === 'owner' || active.role === 'manager';
   // Whoever keeps the books or gives support has no shifts, whatever the business does.
@@ -204,6 +205,7 @@ export function ShiftPage({
         )}
       </section>
     );
+  const { toDecide } = snapshot.attendance;
   return (
     <Page title={title} note={t.shiftHelp}>
       {leads && (
@@ -212,7 +214,15 @@ export function ShiftPage({
             const here = href === '/shift' ? path === href : path.startsWith(href);
             return (
               <Link key={href} href={href} aria-current={here ? 'page' : undefined}>
-                {t[label]}
+                <span>
+                  {t[label]}
+                  {label === 'shiftTeam' && toDecide > 0 && (
+                    <span className="tab-count">
+                      <span className="sr-only">{t.shiftToDecide}: </span>
+                      {count(toDecide)}
+                    </span>
+                  )}
+                </span>
                 {here && <m.span layoutId="shift-tab" className="tab-line" />}
               </Link>
             );
@@ -406,15 +416,15 @@ export function Compared({ correction, day }: { correction: Correction; day: str
   const { time, span, date, dayOf } = useAttendanceFormats();
   const { locale } = usePreferences();
   const { before, after, person, requested_at, reason } = correction;
-  const say = ({ startedAt, endedAt, breaks }: ShiftTimes) => {
-    const list = new Intl.ListFormat(locale, { type: 'unit' }).format(
-      breaks.map(({ from, until }) => span(from, until, dayOf(startedAt))),
-    );
+  const open = (from: string, on: string) => fill(t.shiftNoEnd, { from: time(from, on) });
+  const say = ({ startedAt, endedAt, breaks, onBreakSince }: ShiftTimes) => {
+    const on = dayOf(startedAt);
+    const spans = breaks.map(({ from, until }) => span(from, until, on));
+    if (onBreakSince) spans.push(open(onBreakSince, on));
+    const list = new Intl.ListFormat(locale, { type: 'unit' }).format(spans);
     return [
-      endedAt
-        ? span(startedAt, endedAt, day)
-        : fill(t.shiftSpan, { from: time(startedAt, day), until: t.shiftNoEnd }),
-      breaks.length ? fill(t.shiftWithBreaks, { breaks: list }) : t.shiftNoBreaks,
+      endedAt ? span(startedAt, endedAt, day) : open(startedAt, day),
+      spans.length ? fill(t.shiftWithBreaks, { breaks: list }) : t.shiftNoBreaks,
     ].join(' · ');
   };
   return (
@@ -431,7 +441,7 @@ export function Compared({ correction, day }: { correction: Correction; day: str
   );
 }
 
-type Typed = { key: number; from: string; until: string };
+type Typed = { key: number; from: string; until: string; pressed?: { from: string; until: string | null } };
 
 function AskCorrection({ shift: { id, summary }, onDone }: { shift: Shift; onDone: () => void }) {
   const t = useText();
@@ -439,23 +449,23 @@ function AskCorrection({ shift: { id, summary }, onDone }: { shift: Shift; onDon
   const { count } = useFormats(active.time_zone);
   const zone = active.time_zone;
   const shown = (at: string | null) => (at ? localOf(at, zone) : '');
+  const { onBreakSince } = summary;
   const [breaks, setBreaks] = useState<Typed[]>(() =>
-    summary.breaks.map(({ from, until }, key) => ({
-      key,
-      from: shown(from),
+    [
+      ...summary.breaks.filter(({ from }) => from !== onBreakSince),
       // A break that was running when the app went silent has no known end either.
-      until: summary.onBreak && key === summary.breaks.length - 1 ? '' : shown(until),
-    })),
+      ...(onBreakSince ? [{ from: onBreakSince, until: null }] : []),
+    ].map((pressed, key) => ({ key, from: shown(pressed.from), until: shown(pressed.until), pressed })),
   );
   const next = useRef(breaks.length);
-  // A field shows whole minutes. One that nobody changed keeps its seconds.
   const known = [
     summary.startedAt,
     summary.endedAt,
     ...summary.breaks.flatMap(({ from, until }) => [from, until]),
   ];
-  const meant = (typed: string) =>
-    known.find((at) => at && localOf(at, zone) === typed) ?? instantOf(typed, zone);
+  /** A field shows whole minutes. One that nobody changed keeps its own seconds, or those of a tap in that minute. */
+  const meant = (typed: string, own?: string | null) =>
+    [own, ...known].find((at) => at && shown(at) === typed) ?? instantOf(typed, zone);
   const change = (key: number, part: Partial<Typed>) =>
     setBreaks((held) => held.map((one) => (one.key === key ? { ...one, ...part } : one)));
   return (
@@ -467,9 +477,12 @@ function AskCorrection({ shift: { id, summary }, onDone }: { shift: Shift; onDon
           await post('/api/workspace', {
             action: 'ask-correction',
             shift: id,
-            startedAt: meant(String(fields.get('startedAt'))),
-            endedAt: meant(String(fields.get('endedAt'))),
-            breaks: breaks.map(({ from, until }) => ({ from: meant(from), until: meant(until) })),
+            startedAt: meant(String(fields.get('startedAt')), summary.startedAt),
+            endedAt: meant(String(fields.get('endedAt')), summary.endedAt),
+            breaks: breaks.map(({ from, until, pressed }) => ({
+              from: meant(from, pressed?.from),
+              until: meant(until, pressed?.until),
+            })),
             reason: fields.get('reason'),
           });
           onDone();

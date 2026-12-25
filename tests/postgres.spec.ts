@@ -3,6 +3,7 @@ import { poolFor, pgTransaction, openPostgres, poolRunner } from '../src/postgre
 import { Client } from 'pg';
 import { act, shop } from './commerce';
 import { asOwner, person, type User } from './people';
+import { readAttendance } from '../src/attendance';
 import { follow, type LiveUpdate } from '../src/live';
 import { deliverInboxEscalations, deliverStaffReminders } from '../src/reminders';
 import { actWorkspace } from '../src/workspace';
@@ -602,4 +603,39 @@ test('PH-D3 · a stage is hidden at the moment somebody uses it, and no deal is 
     ),
   );
   expect(last.refused).toMatchObject({ status: 409, code: 'stageNeeded' });
+});
+
+test('PH-S8 · two managers approve two corrections at once, and no hour of that person counts twice', async () => {
+  const [owner, manager, rep] = await Promise.all(['Hours owner', 'Hours manager', 'Hours rep'].map(person));
+  const at = await shop(owner, 'Hours race', 'retail');
+  await at.join(manager, 'manager');
+  await at.join(rep, 'agent');
+  const policy = { shifts: true, idleMinutes: 5, silenceMinutes: 3, longestHours: 14 };
+  await act(owner, at.id, { action: 'attendance-policy', policy });
+  const asked: string[] = [];
+  // Both shifts are said to have been the same hours of the day before.
+  const hour = (back: number) => new Date(Date.now() - back * 3_600_000).toISOString();
+  for (const from of [30, 29]) {
+    await act(rep, at.id, { action: 'start-shift' });
+    const { id: shift } = await act(rep, at.id, { action: 'end-shift' });
+    const correction = { shift, startedAt: hour(from), endedAt: hour(25), breaks: [], reason: 'Forgot' };
+    asked.push((await act(rep, at.id, { action: 'ask-correction', ...correction })).id);
+  }
+  const approve = (who: User, correction: string) => () =>
+    act(who, at.id, {
+      action: 'decide-correction',
+      correction,
+      approve: true,
+      reason: 'Fine',
+    }) as Promise<unknown>;
+  const { refused } = settled(
+    await race(
+      at.id,
+      [approve(owner, asked[0]), approve(manager, asked[1])],
+      'select 1 from shifts where workspace_id=$1 for update',
+    ),
+  );
+  expect(refused).toMatchObject({ status: 409, code: 'shiftsOverlap' });
+  const shifts = (await readAttendance(rep.id, at.id, {})).rows.flatMap(({ shifts }) => shifts);
+  expect(shifts.filter(({ summary }) => summary.grossSeconds > 3600)).toHaveLength(1);
 });

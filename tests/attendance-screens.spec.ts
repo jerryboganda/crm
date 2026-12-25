@@ -9,7 +9,7 @@ import {
 } from '@playwright/test';
 import { fill } from '../app/fill';
 import { ar, en } from '../app/language';
-import type { Attendance, AttendanceDay } from '../src/attendance';
+import type { Attendance, AttendanceDay, Correction } from '../src/attendance';
 import { summarize } from '../src/attendance-math.mjs';
 import { checkScreen } from './screens';
 
@@ -191,6 +191,9 @@ for (const [locale, theme, t] of looks) {
     await lead.locator('.setup-prompt').filter({ hasText: t.shiftToDecide }).click();
     const ask = lead.getByRole('form', { name: 'Rana Rep' });
     await expect(ask).toContainText('I forgot to press it.');
+    // Whoever opens My shift instead finds the way from there.
+    const teamTab = lead.locator('.tabs a').filter({ hasText: t.shiftTeam });
+    await expect(teamTab.locator('.tab-count')).toContainText(new Intl.NumberFormat(locale).format(1));
     await checkScreen(lead, 'team', shot);
     await button(ask, t.shiftApprove).click();
     await expect(ask).toBeVisible();
@@ -198,6 +201,7 @@ for (const [locale, theme, t] of looks) {
     await button(ask, t.shiftApprove).focus();
     await lead.keyboard.press('Enter');
     await expect(ask).toHaveCount(0);
+    await expect(teamTab.locator('.tab-count')).toHaveCount(0);
     await lead.getByLabel(t.shiftDay).fill(day);
     const row = lead.locator('tbody tr').filter({ hasText: 'Rana Rep' });
     await expect(row).toContainText(length(450));
@@ -307,11 +311,20 @@ for (const [locale, theme, t] of looks)
       { kind: 'shift_flagged', at: at('23:00') },
     ];
     const summary = summarize(events, [], { ...policy, now: at('13:20') });
+    const refused: Correction = {
+      ...{ id: crypto.randomUUID(), shift_id: 'one', user_id: 'rana', person: 'Rana Rep', state: 'refused' },
+      ...{ requested_at: at('23:10'), reason: 'I left', decided_by: 'nour', decider: 'Nour Owner' },
+      ...{ decided_at: at('23:20'), decision_reason: 'Say when' },
+      before: { startedAt: at('09:00'), endedAt: null, breaks: [], onBreakSince: at('13:00') },
+      after: { startedAt: at('09:00'), endedAt: at('14:00'), breaks: [] },
+    };
     const rows: AttendanceDay[] = [
       {
         day: '2026-03-04',
         events,
-        shifts: [{ id: crypto.randomUUID(), flaggedAt: at('23:00'), summary, corrections: [], reports: [] }],
+        shifts: [
+          { id: crypto.randomUUID(), flaggedAt: at('23:00'), summary, corrections: [refused], reports: [] },
+        ],
       },
     ];
     // Hours cannot pass here, so the answers are changed on their way. The service has its own test.
@@ -333,6 +346,10 @@ for (const [locale, theme, t] of looks)
     await expect(page.locator('.tab-shift .tab-count')).toBeVisible();
     await page.locator('.setup-prompt').filter({ hasText: t.shiftForgottenYoursHelp }).click();
     await expect(page.getByText(t.shiftForgotten)).toBeVisible();
+    // The shift has no recorded end, and neither has the break that ran.
+    const recorded = page.locator('.facts dd').first();
+    expect((await recorded.innerText()).split(t.shiftNoEnd.split('\u2069')[1])).toHaveLength(3);
+    await expect(recorded).not.toContainText(t.shiftNoBreaks);
     await button(page, t.shiftAsk).click();
     await expect(page.getByLabel(t.shiftAskStart)).toHaveValue('2026-03-04T09:00');
     await expect(page.getByLabel(t.shiftAskEnd)).toHaveValue('');
@@ -393,6 +410,50 @@ test('PH-S1 PH-S3 PH-S8 · signing out is logged and ends no shift, busy shows t
   await expect(page.getByText(start(en.shiftRefusedBy))).toBeVisible();
   await expect(page.getByText('The fair was last week')).toBeVisible();
   await expect(figure(page.locator('section.section').first(), en.shiftNet)).toHaveText('0 min');
+  expect(faults).toEqual([]);
+});
+
+test('PH-S8 · a break of a few seconds does not stand in the way of a correction', async ({
+  browser,
+}, info) => {
+  test.setTimeout(120_000);
+  const { rep, act, faults } = await business(browser, info);
+  await act({ action: 'attendance-policy', policy });
+  const { page } = rep;
+  const minute = 60_000;
+  const start = Math.floor(Date.now() / minute) * minute - 120 * minute;
+  const at = (minutes: number, seconds: number) =>
+    new Date(start + minutes * minute + seconds * 1000).toISOString();
+  const events: AttendanceDay['events'] = [
+    { kind: 'shift_started', at: at(0, 5) },
+    { kind: 'break_started', at: at(30, 10) },
+    { kind: 'break_ended', at: at(30, 40) },
+    { kind: 'shift_ended', at: at(60, 30) },
+  ];
+  const shift = crypto.randomUUID();
+  const summary = summarize(events, [], policy);
+  const rows: AttendanceDay[] = [
+    {
+      day: at(0, 0).slice(0, 10),
+      events,
+      shifts: [{ id: shift, flaggedAt: null, summary, corrections: [], reports: [] }],
+    },
+  ];
+  await page.route('**/api/attendance?*', (route) => route.fulfill({ json: { rows, next: null, policy } }));
+  await page.goto('/shift');
+  await button(page, en.shiftAsk).click();
+  await page.getByLabel(en.shiftAskEnd).fill(at(90, 0).slice(0, 16));
+  await page.getByLabel(en.shiftAskReason).fill('I stayed longer');
+  const [sent] = await Promise.all([
+    page.waitForRequest((request) => request.method() === 'POST' && !!request.postDataJSON()?.reason),
+    button(page, en.shiftAskSend).click(),
+  ]);
+  // Only what was typed changes. The rest keeps the seconds that a field cannot show.
+  expect(sent.postDataJSON()).toMatchObject({
+    startedAt: at(0, 5),
+    endedAt: at(90, 0),
+    breaks: [{ from: at(30, 10), until: at(30, 40) }],
+  });
   expect(faults).toEqual([]);
 });
 
