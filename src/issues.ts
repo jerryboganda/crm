@@ -1,4 +1,4 @@
-import { audit, membership } from './access.ts';
+import { audit, can, inMoneyScope, membership } from './access.ts';
 import type { Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 
@@ -66,19 +66,26 @@ export async function closeIssue(
   await audit(tx, workspace, actor, 'sales.issue_closed', issue.id, { reason: resolution });
 }
 
+/** Which problems someone who may verify payments can reach. One without an order concerns the whole business. */
+export const issueInScope = `case when i.ref is null then current_setting('crm.scope',true)<>'teams' else exists (
+    select 1 from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
+      join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
+      join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
+    where o.ref=i.ref and ${inMoneyScope('c')}) end`;
+
 export async function requireIssue(tx: Transaction, id: string) {
   const { rows } = await tx.query<Issue>(
-    `select id,kind,subject,code,ref,event_id,owner_id,opened_at from sales_issues
-     where id=$1 and resolved_at is null for update`,
+    `select id,kind,subject,code,ref,event_id,owner_id,opened_at from sales_issues i
+     where id=$1 and resolved_at is null and ${issueInScope} for update of i`,
     [id],
   );
   if (!rows[0]) throw new ClientError(409, 'closed');
   return rows[0];
 }
 
-/** Money corrections belong to people who answer for the figures, not to the person credited with the sale. */
+/** Money is confirmed and corrected by people who were given that right, whatever else they do here. */
 export async function requireReviewer(tx: Transaction, workspace: string, actor: string) {
   const member = await membership(tx, workspace, actor);
-  if (!['owner', 'manager', 'finance'].includes(member.role)) throw new ClientError(403, 'denied');
+  if (!can(member, 'verify_payments')) throw new ClientError(403, 'denied');
   return member;
 }

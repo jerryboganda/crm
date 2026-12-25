@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { audit, membership } from '../access.ts';
+import { audit, inScope, leadsAll, membership } from '../access.ts';
 import { controls, readTable, unsafeCell, type TableIssue } from '../csv.ts';
 import { scoped, type Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
 import { limit } from '../limits.ts';
 import { currencyDigits, minorUnits } from '../money.ts';
+import { requireReader } from './filters.ts';
 
 const required = ['source', 'campaign', 'date', 'amount'] as const;
 const optional = ['currency', 'id'] as const;
@@ -122,7 +123,7 @@ function spendTable(csv: string, mapping: Partial<Record<SpendField, string>> | 
 
 async function requireBudget(tx: Transaction, workspace: string, actor: string) {
   const member = await membership(tx, workspace, actor);
-  if (member.role !== 'owner' && member.role !== 'manager') throw new ClientError(403, 'denied');
+  if (!leadsAll(member)) throw new ClientError(403, 'denied');
   return member;
 }
 
@@ -285,7 +286,7 @@ export function readRates(actor: string, workspace: string) {
     actor,
     workspace,
     async (tx) => {
-      const { currency: home } = await requireBudget(tx, workspace, actor);
+      const { currency: home } = await requireReader(tx, workspace, actor);
       const { rows } = await tx.query<Rate>(
         `select r.currency,r.day::text,trim_scale(r.rate)::text rate,m.name "by",r.set_at from fx_rates r
            join memberships m on (m.workspace_id,m.user_id)=(r.workspace_id,r.set_by)
@@ -294,9 +295,11 @@ export function readRates(actor: string, workspace: string) {
       );
       // Money came in or went out in these, so a combined total needs a rate for them.
       const { rows: used } = await tx.query<{ currency: string }>(
-        `select currency from (select currency from quotes q where exists (select 1 from orders o
-             where (o.workspace_id,o.quote_id)=(q.workspace_id,q.id) and o.settled_at is not null)
-           union select currency from ad_spend) c where currency<>$1 order by currency`,
+        `select currency from (select q.currency from quotes q join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
+             join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
+             where ${inScope('c')} and exists (select 1 from orders o
+               where (o.workspace_id,o.quote_id)=(q.workspace_id,q.id) and o.settled_at is not null)
+           union select currency from ad_spend where current_setting('crm.scope',true)='all') c where currency<>$1 order by currency`,
         [home],
       );
       return { home, rates: rows, used: used.map(({ currency }) => currency) };

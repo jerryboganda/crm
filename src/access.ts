@@ -1,19 +1,35 @@
 import type { Transaction } from './db.ts';
 import { ClientError } from './http.ts';
+import type { Permission } from './permissions.ts';
+
+export { can, type Permission } from './permissions.ts';
 
 const workspaceFields =
   'w.id,w.name,w.locale,w.currency,w.time_zone,w.completion_stage,w.sender_name,w.accent,w.logo_id,w.fulfil_minutes';
-export const memberFields = `${workspaceFields},m.role`;
+/** How far a member sees: their own chats, those of their teams, or the whole business. */
+const scopeOf = (member: string) => `case when ${member}.role='agent' then 'own'
+  when ${member}.role='manager' and ${member}.scope='teams' then 'teams' else 'all' end`;
+export const memberFields = `${workspaceFields},m.role,m.deputy,m.permissions,${scopeOf('m')} scope`;
 /** Businesses that let this operator in for a limited time. A person who also works there keeps their own role. */
-export const supportedWorkspaces = `select ${workspaceFields},'support' role from support_grants g join workspaces w on w.id=g.workspace_id
+export const supportedWorkspaces = `select ${workspaceFields},'support' role,false deputy,
+    '{}'::text[] permissions,'all' scope from support_grants g join workspaces w on w.id=g.workspace_id
   where g.operator_id=$1 and g.approved_at is not null and g.ended_at is null and g.expires_at>now() and is_operator($1)
     and not exists (select 1 from memberships m where m.workspace_id=g.workspace_id and m.user_id=$1 and m.revoked_at is null)`;
 /** Support looks at the inbox and changes nothing. Finance sees sales figures only. */
 export const readsInbox = (role: Membership['role']) => role !== 'finance';
 export const worksInbox = (role: Membership['role']) => role !== 'finance' && role !== 'support';
 
+/** Supervises the whole business and not only a team, which everything that concerns all customers at once needs. */
+export const leadsAll = ({ role, scope }: Pick<Membership, 'role' | 'scope'>) =>
+  (role === 'owner' || role === 'manager') && scope === 'all';
+
 export type Membership = {
   role: 'owner' | 'manager' | 'agent' | 'finance' | 'support';
+  /** A second admin has the owner's role, and may not close the business or hand it over. */
+  deputy: boolean;
+  permissions: Permission[];
+  /** What concerns the whole business, such as stock counts and ad spend, needs `all`. */
+  scope: 'own' | 'teams' | 'all';
   completion_stage: 'Active' | 'Fulfilled';
   name: string;
   id: string;
@@ -27,23 +43,48 @@ export type Membership = {
   fulfil_minutes: number;
 };
 
-const ownTeam = (conversation: string) => `${conversation}.team_id in (
-    select team_id from team_members where user_id=current_setting('crm.actor',true))`;
+/** The teams of one person. A team that is archived has nobody until it comes back. */
+const teamsOf = (person: string) => `(select mine.team_id from team_members mine
+    join teams on (teams.workspace_id,teams.id)=(mine.workspace_id,mine.team_id)
+    where mine.user_id=${person} and teams.archived_at is null)`;
+/** The team a chat lies in, as the reader should know it: a chat of an archived team lies in none. */
+export const teamOf = (conversation: string) => `(select teams.id from teams
+    where (teams.workspace_id,teams.id)=(${conversation}.workspace_id,${conversation}.team_id) and teams.archived_at is null)`;
+const reader = { person: "current_setting('crm.actor',true)", scope: "current_setting('crm.scope',true)" };
+
+const teamHas = (conversation: string, person: string) => `${conversation}.team_id in ${teamsOf(person)}`;
+/** A chat outside every team belongs to the team of whoever holds it. */
+const colleagueHas = (conversation: string, person: string) => `(${teamOf(conversation)} is null
+    and ${conversation}.assignee in (select mate.user_id from team_members mate where mate.team_id in ${teamsOf(person)}))`;
+/** The one rule for who may read a chat. A chat nobody owns is open to everyone who could take it. */
+const readableBy = (conversation: string, { person, scope }: typeof reader) => `(${scope}='all'
+  or ${conversation}.assignee=${person}
+  or (${scope}='teams' and (${teamHas(conversation, person)} or ${colleagueHas(conversation, person)}))
+  or (${conversation}.assignee is null and ${scope} in ('own','teams')
+    and (${teamOf(conversation)} is null or ${teamHas(conversation, person)})))`;
+/** Conversations the current member may read. `membership()` sets the scope, and without it only own work matches. */
+export const inScope = (conversation: string) => readableBy(conversation, reader);
+/** Whether the member in one row may read the chat in another. */
+export const opensFor = (member: string, conversation: string) =>
+  `(${member}.role<>'finance' and ${readableBy(conversation, { person: `${member}.user_id`, scope: `(${scopeOf(member)})` })})`;
 /**
- * Conversations the current member may read. `membership()` sets the scope, and without it only own work matches.
- * A chat nobody owns is open to everyone who could take it.
+ * Payments that somebody who may verify them can reach. An agent with that right sees them all, as finance does, and
+ * still opens only their own chats. A team's supervisor stays with the team.
  */
-export const inScope = (conversation: string) => `(current_setting('crm.scope',true)='all'
-  or ${conversation}.assignee=current_setting('crm.actor',true)
-  or (current_setting('crm.scope',true)='teams' and ${ownTeam(conversation)})
-  or (${conversation}.assignee is null and current_setting('crm.scope',true) in ('own','teams')
-    and (${conversation}.team_id is null or ${ownTeam(conversation)})))`;
+export const inMoneyScope = (conversation: string) => `(${reader.scope}='own' or ${inScope(conversation)})`;
+/** The staff this person works with: everyone, or for a team's supervisor the people of their own teams. */
+export const isColleague = (
+  member: string,
+) => `(${reader.scope}<>'teams' or ${member}.user_id=${reader.person}
+  or ${member}.user_id in (select mate.user_id from team_members mate where mate.team_id in ${teamsOf(reader.person)}))`;
+/** The same for teams. */
+export const isOwnTeam = (team: string) =>
+  `(${reader.scope}<>'teams' or ${team}.id in ${teamsOf(reader.person)})`;
 
 export async function membership(tx: Transaction, workspace: string, actor: string) {
   const row = (
     await tx.query<Membership>(
-      `select ${memberFields},
-      set_config('crm.scope',case when m.role='agent' then 'own' when m.role='manager' and m.scope='teams' then 'teams' else 'all' end,true)
+      `select ${memberFields},set_config('crm.scope',${scopeOf('m')},true)
       from memberships m join workspaces w on w.id=m.workspace_id
     where m.workspace_id=$1 and m.user_id=$2 and m.revoked_at is null for share of m`,
       [workspace, actor],
@@ -73,7 +114,7 @@ export async function outOfReach(tx: Transaction, id: string): Promise<{ owner?:
   const { rows } = await tx.query<{ assignee: string; recent: boolean }>(
     `select c.assignee,c.assigned_at>now()-interval '15 minutes' recent from conversations c
      where id=$1 and current_setting('crm.scope',true) in ('own','teams') and c.assignee is not null
-       and c.assigned_at is not null and (c.team_id is null or ${ownTeam('c')})`,
+       and c.assigned_at is not null and (${teamOf('c')} is null or ${teamHas('c', reader.person)})`,
     [id],
   );
   if (!rows[0]) return { subject: id };

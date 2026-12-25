@@ -30,7 +30,7 @@ erDiagram
 | Table | Kept for | Columns |
 | --- | --- | --- |
 | `workspaces` | One business. In its copy | `id` uuid, `name` text, `locale` text, `currency` character(3), `created_at` timestamptz, `time_zone` text, `escalation_policy` jsonb, `completion_stage` text, `pipeline` text?, `setup_skipped` text[], `setup_finished_at` timestamptz?, `accent` text?, `sender_name` text?, `logo_id` uuid?, `logo_type` text?, `logo_bytes` integer?, `auto_assign` boolean, `away_reply` jsonb?, `fulfil_minutes` integer, `outreach_policy` jsonb, `digested_on` date? |
-| `memberships` | One business. In its copy | `workspace_id` uuid, `user_id` text, `role` text, `name` text, `revoked_at` timestamptz?, `scope` text, `away_since` timestamptz?, `seen_at` timestamptz?, `languages` text[], `digest` boolean |
+| `memberships` | One business. In its copy | `workspace_id` uuid, `user_id` text, `role` text, `name` text, `revoked_at` timestamptz?, `scope` text, `away_since` timestamptz?, `seen_at` timestamptz?, `languages` text[], `digest` boolean, `permissions` text[], `deputy` boolean |
 | `invitations` | One business. Left out of its copy | `workspace_id` uuid, `digest` text, `email` text, `role` text, `issuer` text, `expires_at` timestamptz, `used_at` timestamptz?, `id` uuid, `revoked_at` timestamptz?, `sent_at` timestamptz? |
 | `teams` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `archived_at` timestamptz?, `chatwoot_id` bigint? |
 | `team_members` | One business. In its copy | `workspace_id` uuid, `team_id` uuid, `user_id` text |

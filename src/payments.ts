@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { audit, inScope, membership, worksInbox } from './access.ts';
+import { audit, can, inMoneyScope, inScope, leadsAll, membership, opensFor, worksInbox } from './access.ts';
 import { checkoutRef } from './connector.ts';
 import type { Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { requireReviewer, settleIssues } from './issues.ts';
-import { dispatchOrder, fulfilOrder, lockOrder, settleOrder } from './orders.ts';
+import { dispatchOrder, fulfilOrder, lockOrder, type Order, settleOrder } from './orders.ts';
 import { commerceOf } from './site.ts';
 
 const words = (longest: number) => z.string().trim().min(1).max(longest);
@@ -59,9 +59,9 @@ export const paymentActions = [
 ] as const;
 type PaymentAction = z.infer<(typeof paymentActions)[number]>;
 
-async function requireOrder(tx: Transaction, ref: string) {
+async function requireOrder(tx: Transaction, ref: string, reach = inScope) {
   const order = await lockOrder(tx, ref);
-  const { rows } = await tx.query(`select 1 from conversations c where c.id=$1 and ${inScope('c')}`, [
+  const { rows } = await tx.query(`select 1 from conversations c where c.id=$1 and ${reach('c')}`, [
     order?.conversation_id ?? null,
   ]);
   if (!order || !rows.length) throw new ClientError(404, 'missing', { subject: ref });
@@ -69,12 +69,14 @@ async function requireOrder(tx: Transaction, ref: string) {
 }
 
 /** A second person confirms money that no system reported. A business of one has nobody else, so its owner may. */
-async function requireOtherPerson(tx: Transaction, workspace: string, actor: string, recordedBy: string) {
+async function requireOtherPerson(tx: Transaction, order: Order, actor: string, recordedBy: string) {
   if (actor !== recordedBy) return;
+  // The supervisor of another team cannot reach this order, so waiting for them would last forever.
   const { rows } = await tx.query(
-    `select 1 from memberships where workspace_id=$1 and user_id<>$2 and revoked_at is null
-       and role in ('owner','manager','finance') limit 1`,
-    [workspace, actor],
+    `select 1 from memberships m join conversations c on c.workspace_id=m.workspace_id and c.id=$1
+     where m.user_id<>$2 and m.revoked_at is null and (m.role='owner' or ('verify_payments'=any(m.permissions)
+       and (m.role<>'manager' or ${opensFor('m', 'c')}))) limit 1`,
+    [order.conversation_id, actor],
   );
   if (rows.length) throw new ClientError(409, 'needsOtherReviewer');
 }
@@ -106,7 +108,8 @@ export async function actPayment(tx: Transaction, workspace: string, actor: stri
   const member = await membership(tx, workspace, actor);
   switch (action.action) {
     case 'record-payment': {
-      if (!worksInbox(member.role) && member.role !== 'finance') throw new ClientError(403, 'denied');
+      // Whoever talks to the customer may pass on what they were told. It counts for nothing until it is verified.
+      if (!worksInbox(member.role) && !can(member, 'verify_payments')) throw new ClientError(403, 'denied');
       const order = await requireOrder(tx, action.ref);
       if (order.status !== 'awaiting') throw new ClientError(409, 'alreadyPaid');
       if (Date.parse(action.paidAt) > Date.now() + 300_000) throw new ClientError(400, 'inFuture');
@@ -149,9 +152,9 @@ export async function actPayment(tx: Transaction, workspace: string, actor: stri
       );
       const [payment] = rows;
       if (!payment) throw new ClientError(409, 'closed');
-      const order = await requireOrder(tx, payment.ref);
+      const order = await requireOrder(tx, payment.ref, inMoneyScope);
       if (action.approve) {
-        await requireOtherPerson(tx, workspace, actor, payment.recorded_by);
+        await requireOtherPerson(tx, order, actor, payment.recorded_by);
         if (order.status !== 'awaiting') throw new ClientError(409, 'alreadyPaid');
         const twin = await onlineTwin(tx, {
           ...order,
@@ -186,7 +189,7 @@ export async function actPayment(tx: Transaction, workspace: string, actor: stri
     }
     case 'record-refund': {
       await requireReviewer(tx, workspace, actor);
-      const order = await requireOrder(tx, action.ref);
+      const order = await requireOrder(tx, action.ref, inMoneyScope);
       // Money taken online goes back online, and the website reports it. Recording it here too would count it twice.
       if (order.status === 'awaiting' || !order.provider_ref?.startsWith('manual:'))
         throw new ClientError(409, 'refundOnline');
@@ -225,7 +228,8 @@ export async function actPayment(tx: Transaction, workspace: string, actor: stri
       return { id: action.ref };
     }
     case 'count-stock': {
-      if (!['owner', 'manager'].includes(member.role)) throw new ClientError(403, 'denied');
+      // Stock is counted once for everyone, so one team's supervisor does not set it.
+      if (!leadsAll(member)) throw new ClientError(403, 'denied');
       const { rows } = await tx.query<{ stock: number | null; source_id: string | null }>(
         'select stock,source_id from products where id=$1 for update',
         [action.product],

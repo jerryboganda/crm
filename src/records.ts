@@ -283,7 +283,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
           held_by: string | null;
           lead: Lead | null;
         }>(
-          `select c.id,c.contact_id,c.channel,c.channel_id,c.assignee,m.name assignee_name,c.team_id,t.name team_name,h.kind,
+          `select c.id,c.contact_id,c.channel,c.channel_id,c.assignee,m.name assignee_name,t.id team_id,t.name team_name,h.kind,
              ${canSend} live,c.resolved_at,c.outreach_held_at held_at,case when ${isLead} then ${leadJson} end lead,
              (select s.name from memberships s where (s.workspace_id,s.user_id)=(c.workspace_id,c.resolved_by)) resolved_by,
              (select s.name from memberships s where (s.workspace_id,s.user_id)=(c.workspace_id,c.outreach_held_by)) held_by,
@@ -291,7 +291,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
                where i.conversation_id=c.id and i.direction='incoming'),to_timestamp(0))+make_interval(hours=>${replyWindowHours}) end window_until
            from conversations c ${leadOf}
            left join memberships m on (m.workspace_id,m.user_id)=(c.workspace_id,c.assignee)
-           left join teams t on (t.workspace_id,t.id)=(c.workspace_id,c.team_id)
+           left join teams t on (t.workspace_id,t.id)=(c.workspace_id,c.team_id) and t.archived_at is null
            left join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
            where c.id=$1 and ${inScope('c')}`,
           [id, windowed],

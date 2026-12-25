@@ -39,7 +39,7 @@ export function businessData(actor: string, workspace: string, action?: z.infer<
     actor,
     workspace,
     async (tx): Promise<DataView> => {
-      const { role, name } = await membership(tx, workspace, actor);
+      const { role, deputy, name } = await membership(tx, workspace, actor);
       if (role !== 'owner') throw new ClientError(403, 'denied');
       const log = (subject: string, detail?: Parameters<typeof audit>[5]) =>
         audit(tx, workspace, actor, `data.${action!.action}`, subject, detail);
@@ -64,6 +64,8 @@ export function businessData(actor: string, workspace: string, action?: z.infer<
           break;
         }
         case 'close': {
+          // An admin may do everything else here, and may undo a closing. Ending the business is the owner's word.
+          if (deputy) throw new ClientError(403, 'ownerOnly');
           if (action.name.trim() !== name.trim()) throw new ClientError(422, 'nameDiffers');
           const { rows } = await tx.query(
             `insert into workspace_closures (workspace_id,requested_by,erase_at) values ($1,$2,now()+interval '${closingDays} days')

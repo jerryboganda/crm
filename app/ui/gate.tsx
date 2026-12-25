@@ -437,7 +437,7 @@ function Setup({ optional }: { optional: boolean }) {
     !place &&
     (flags.signupOpen ||
       snapshot?.rights.mayOwn ||
-      snapshot?.workspaces.some(({ role }) => role === 'owner'));
+      snapshot?.workspaces.some(({ role, deputy }) => role === 'owner' && !deputy));
   const consoleLink = snapshot?.rights.operator && !place && (
     <Link className="button quiet" href="/operator">
       {t.operatorConsole}

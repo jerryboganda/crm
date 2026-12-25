@@ -147,6 +147,12 @@ export function Activity() {
                     )}
                   </span>
                   {entry.change && <Change change={entry.change} />}
+                  {entry.role && (
+                    <span className="small muted">
+                      <br />
+                      {fill(t.changedHands, { from: t[entry.role.from], to: t[entry.role.to] })}
+                    </span>
+                  )}
                 </span>
                 <time className="small muted" dateTime={entry.at}>
                   {time.format(new Date(entry.at))}

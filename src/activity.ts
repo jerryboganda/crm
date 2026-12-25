@@ -31,6 +31,12 @@ const names = [
   ['staff.back', 'staffBack', 'people'],
   ['staff.languages', 'staffLanguages', 'people'],
   ['staff.scope', 'staffScope', 'people'],
+  ['staff.role', 'staffRole', 'people'],
+  ['staff.permissions', 'staffRights', 'people'],
+  ['staff.teams', 'staffTeams', 'people'],
+  ['staff.ownership', 'staffOwner', 'people'],
+  ['team.archived', 'teamArchived', 'people'],
+  ['team.restored', 'teamRestored', 'people'],
   ['team.', 'staffScope', 'people'],
   ['contact.erased', 'contactErased', 'customers'],
   ['contact.', 'contactChanged', 'customers'],
@@ -124,14 +130,17 @@ export type Entry = {
   /** Null for work that this service did by itself. */
   person: string | null;
   by: 'person' | 'support' | 'website' | 'program' | 'service';
-  /** The member it was done to, when that is someone else. */
+  /** The member or team it was done to, when that is not the person who did it. */
   about: string | null;
   /** What support gave as its reason, which the business may read. */
   reason: string | null;
   link: { customer?: string; chat?: string } | null;
   /** Who had the chat and who has it now. Null for other entries and for those older than this record. */
   change: HandedOver | null;
+  /** What somebody was and what they became. Null for other entries. */
+  role: { from: StaffRole; to: StaffRole } | null;
 };
+type StaffRole = 'owner' | 'admin' | 'manager' | 'agent' | 'finance';
 type Row = {
   id: string;
   at: string;
@@ -143,6 +152,7 @@ type Row = {
   customer: string | null;
   chat: string | null;
   change: HandedOver | null;
+  role: Entry['role'];
 };
 const pageSize = 50;
 
@@ -157,11 +167,14 @@ export const readActivity = (actor: string, workspace: string, filters: z.infer<
       if (!before) await auditOnce(tx, workspace, actor, 'activity.viewed', workspace);
       const { rows } = await tx.query<Row>(
         `select a.id,to_char(a.occurred_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,a.actor,a.action,m.name,
-           (select s.name from memberships s where s.workspace_id=a.workspace_id and s.user_id=a.subject and a.subject<>a.actor) about,
+           coalesce((select s.name from memberships s where s.workspace_id=a.workspace_id and s.user_id=a.subject and a.subject<>a.actor),
+             (select g.name from teams g where g.workspace_id=a.workspace_id and g.id::text=a.subject)) about,
            case when a.action='operator.password_link' then a.detail->>'reason' end reason,
            (select c.id from contacts c where c.workspace_id=a.workspace_id and c.id::text=a.subject) customer,
            (select c.id from conversations c where c.workspace_id=a.workspace_id and c.id::text=a.subject) chat,
-           ${handedOver} change
+           ${handedOver} change,
+           case when a.action in ('staff.role','staff.ownership') and a.detail->'before'->>'role'<>a.detail->'after'->>'role'
+             then json_build_object('from',a.detail->'before'->>'role','to',a.detail->'after'->>'role') end role
          from tenant_audit a left join memberships m on m.workspace_id=a.workspace_id and m.user_id=a.actor
          where a.workspace_id=$1 and ($2::text is null or ${topicOf}=$2::text) and ($3::text is null or a.actor=$3::text)
            and ($4::timestamptz is null or (a.occurred_at,a.id)<($4::timestamptz,$5::uuid))
@@ -174,7 +187,7 @@ export const readActivity = (actor: string, workspace: string, filters: z.infer<
       );
       const entries: Entry[] = rows
         .slice(0, pageSize)
-        .map(({ id, at, actor: who, action, name, about, reason, customer, chat, change }) => ({
+        .map(({ id, at, actor: who, action, name, about, reason, customer, chat, change, role }) => ({
           id,
           at,
           action,
@@ -193,6 +206,7 @@ export const readActivity = (actor: string, workspace: string, filters: z.infer<
                   : 'support',
           link: customer ? { customer } : chat ? { chat } : null,
           change,
+          role,
         }));
       const last = entries.at(-1);
       return {

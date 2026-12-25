@@ -44,11 +44,11 @@ function Campaigns({ narrow }: { narrow: ReportQuery }) {
       <ReportStatus report={value} failed={failed} retry={look} />
       {value && (
         <div className="stack report" aria-busy={!current}>
-          <Return report={value} />
+          {value.companySpend && <Return report={value} />}
           <Table report={value} narrow={narrow} />
-          <Joins report={value} onChange={look} />
+          {value.companySpend && <Joins report={value} onChange={look} />}
           <Journeys report={value} narrow={narrow} />
-          <SpendImport onImported={look} />
+          {value.companySpend && <SpendImport onImported={look} />}
         </div>
       )}
     </>
@@ -114,7 +114,7 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
   const records = useRecordsLink(narrow);
   const family = useFamily();
   const times = useTimes();
-  const { campaigns } = report;
+  const { campaigns, companySpend } = report;
   const counted = (id: string | null, measure: 'enquiries' | 'converted' | 'advertised', value: number) =>
     id && value ? (
       <Link href={records(measure, { campaign: id })} prefetch={false}>
@@ -126,6 +126,7 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
   return (
     <section className="section">
       <h2>{t.repCampaigns}</h2>
+      {!companySpend && <p className="muted">{t.repSpendWhole}</p>}
       {!campaigns.length ? (
         <p className="muted">{t.repNoCampaigns}</p>
       ) : (
@@ -135,8 +136,7 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
               <tr>
                 {[
                   t.repCampaign,
-                  t.repReturnTimes,
-                  t.repCost,
+                  ...(companySpend ? [t.repReturnTimes, t.repCost] : []),
                   t.net,
                   t.repPaidOrders,
                   t.recConverted,
@@ -158,26 +158,30 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
                       {row.proof && ` · ${row.proof === 'confirmed' ? t.repSure : t.repLikely}`}
                     </span>
                   </th>
-                  <td>
-                    {row.ratio === null ? (
-                      <span className="muted">{row.gap && t[gaps[row.gap]]}</span>
-                    ) : (
-                      <strong>
-                        <bdi>{times(row.ratio)}</bdi>
-                      </strong>
-                    )}
-                  </td>
-                  <td>
-                    {row.spend.length ? (
-                      row.spend.map(({ currency, amount }) => (
-                        <bdi key={currency} className="stacked">
-                          {money(amount, currency)}
-                        </bdi>
-                      ))
-                    ) : (
-                      <span className="muted">{t.repNone}</span>
-                    )}
-                  </td>
+                  {companySpend && (
+                    <>
+                      <td>
+                        {row.ratio === null ? (
+                          <span className="muted">{row.gap && t[gaps[row.gap]]}</span>
+                        ) : (
+                          <strong>
+                            <bdi>{times(row.ratio)}</bdi>
+                          </strong>
+                        )}
+                      </td>
+                      <td>
+                        {row.spend.length ? (
+                          row.spend.map(({ currency, amount }) => (
+                            <bdi key={currency} className="stacked">
+                              {money(amount, currency)}
+                            </bdi>
+                          ))
+                        ) : (
+                          <span className="muted">{t.repNone}</span>
+                        )}
+                      </td>
+                    </>
+                  )}
                   <td>
                     <bdi>{money(row.receipts.netMinor, row.receipts.currency)}</bdi>
                   </td>

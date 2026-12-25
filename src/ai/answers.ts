@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { audit, membership, worksInbox } from '../access.ts';
+import { audit, leadsAll, membership, worksInbox } from '../access.ts';
 import { scoped, type Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
 import { plainWords } from './text.ts';
@@ -38,9 +38,10 @@ export function approvedAnswers(actor: string, workspace: string, action?: z.inf
     actor,
     workspace,
     async (tx) => {
-      const { role } = await membership(tx, workspace, actor);
-      const mayEdit = role === 'owner' || role === 'manager';
-      if (!worksInbox(role) || (action && !mayEdit)) throw new ClientError(403, 'denied');
+      const member = await membership(tx, workspace, actor);
+      // Every team answers from this one list, so changing it takes someone who supervises them all.
+      const mayEdit = leadsAll(member);
+      if (!worksInbox(member.role) || (action && !mayEdit)) throw new ClientError(403, 'denied');
       if (action) await act(tx, workspace, actor, action);
       const { rows } = await tx.query<ApprovedAnswer>(
         `select a.id,a.answer_id,a.version,a.kind,a.title,a.body,a.valid_until,a.approved_at,m.name approved_by,a.retired_at

@@ -3,6 +3,8 @@ import {
   audit,
   auditOnce,
   inScope,
+  isColleague,
+  isOwnTeam,
   memberFields,
   membership,
   type Membership,
@@ -17,22 +19,24 @@ import { chatwootPlatform, isProduction, signupOpen } from './config.ts';
 import { checkoutRef } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
 import { actConversation, conversationActions, noticesFor } from './conversation-actions.ts';
-import { type AwayReply, changeHands, checkIn, freeUp, presentMinutes } from './routing.ts';
+import { type AwayReply, checkIn, presentMinutes } from './routing.ts';
 import { seedExample } from './fixtures.ts';
 import { ClientError, uuid } from './http.ts';
 import { countQueues } from './inbox.ts';
 import { enqueue } from './jobs.ts';
-import { commerceKey, syncChatwootTeams } from './integrations.ts';
+import { commerceKey } from './integrations.ts';
 import { cancelInvitation, invitationsFor, invite, listInvitations, useInvitation } from './invitations.ts';
 import { limit, limitAction } from './limits.ts';
 import { receiveMerchant, signMerchant } from './merchant.ts';
 import { resumeOutreach, stopOutreach } from './outreach-stop.ts';
 import { allowOpen, prepareOffer, quoteAction, requireOpportunity } from './offers.ts';
 import type { PauseTarget, Trouble } from './operators.ts';
+import { usualPermissions } from './permissions.ts';
 import { memberPasswordLink, resetMember } from './recovery.ts';
 import { linkNotices, readLinkNotice, supportState } from './support.ts';
 import { askedBroadcasts } from './broadcasts.ts';
 import { actSetup, readSetup, setupActions, usualWait } from './setup.ts';
+import { actStaff, isStaffAction, staffActions } from './staff.ts';
 
 const name = z.string().trim().min(1).max(140);
 const text = z.string().trim().min(1).max(4000);
@@ -145,22 +149,11 @@ export const actions = z.discriminatedUnion('action', [
       invitation: uuid.optional(),
     })
     .refine(({ token, invitation }) => !token !== !invitation),
-  z.object({ action: z.literal('revoke'), member: z.string().min(1).max(100) }),
+  ...staffActions,
   z.object({ action: z.literal('digest'), on: z.boolean() }),
   z.object({ action: z.literal('reset-authenticator'), member: z.string().min(1).max(100) }),
   z.object({ action: z.literal('password-link'), member: z.string().min(1).max(100) }),
   z.object({ action: z.literal('read-link-notice'), notice: uuid }),
-  z.object({
-    action: z.literal('team'),
-    team: uuid.optional(),
-    name,
-    members: z.string().min(1).max(100).array().max(200),
-  }),
-  z.object({
-    action: z.literal('member-scope'),
-    member: z.string().min(1).max(100),
-    scope: z.enum(['workspace', 'teams']),
-  }),
 ]);
 type Action = z.infer<typeof actions>;
 type Product = {
@@ -188,10 +181,9 @@ type Order = {
   expires_at: string;
   settled_at: string | null;
 };
-type Staff = {
+type Staff = Pick<Membership, 'role' | 'deputy' | 'permissions'> & {
   user_id: string;
   name: string;
-  role: Membership['role'];
   scope: 'workspace' | 'teams';
   languages: ('en' | 'ar')[];
 };
@@ -328,8 +320,8 @@ async function snapshotOf(
     const staff = ['owner', 'manager'].includes(checked.role)
       ? (
           await directory.query<Staff>(
-            `select user_id,name,role,scope,languages from memberships
-      where workspace_id=$1 and revoked_at is null order by name,user_id`,
+            `select user_id,name,role,deputy,permissions,scope,languages from memberships m
+      where workspace_id=$1 and revoked_at is null and ${isColleague('m')} order by name,user_id`,
             [active.id],
           )
         ).rows
@@ -339,7 +331,7 @@ async function snapshotOf(
           await directory.query<Team>(
             `select t.id,t.name,coalesce(array_agg(m.user_id order by m.user_id) filter(where m.user_id is not null),'{}') members
       from teams t left join team_members m on (m.workspace_id,m.team_id)=(t.workspace_id,t.id)
-      where t.archived_at is null group by t.id,t.name order by lower(t.name),t.id`,
+      where t.archived_at is null and ${isOwnTeam('t')} group by t.id,t.name order by lower(t.name),t.id`,
           )
         ).rows
       : [];
@@ -377,7 +369,8 @@ async function snapshotOf(
           await directory.query<Colleague>(
             `select user_id,name,languages,away_since is not null away,
                away_since is null and (user_id=$2 or coalesce(seen_at>now()-make_interval(mins=>${presentMinutes}),false)) here
-             from memberships where workspace_id=$1 and revoked_at is null and role<>'finance' order by name,user_id`,
+             from memberships m where workspace_id=$1 and revoked_at is null and role<>'finance' and ${isColleague('m')}
+             order by name,user_id`,
             [active.id, actor],
           )
         ).rows
@@ -390,6 +383,13 @@ async function snapshotOf(
           )
         ).rows[0]
       : null;
+    const archivedTeams = owns
+      ? (
+          await directory.query<Pick<Team, 'id' | 'name'>>(
+            'select id,name from teams where archived_at is not null order by lower(name),id',
+          )
+        ).rows
+      : [];
     return {
       colleagues,
       routing,
@@ -411,6 +411,7 @@ async function snapshotOf(
       care: await careFor(directory, active.id, checked.role, actor),
       plan: owns ? await planNotice(directory, active.id) : null,
       teams,
+      archivedTeams,
       channels,
       reminderAlerts,
       products,
@@ -448,7 +449,7 @@ export async function actWorkspace(
       if (!signupOpen()) {
         // Closed registration lets invited staff in, and that alone must not let them open a business.
         const owns = await tx.query(
-          "select 1 from memberships where user_id=$1 and role='owner' and revoked_at is null",
+          "select 1 from memberships where user_id=$1 and role='owner' and not deputy and revoked_at is null",
           [actor],
         );
         const approved =
@@ -510,13 +511,15 @@ export async function actWorkspace(
         const role = await useInvitation(tx, user, action);
         await assertInvitedSeat(tx, workspace, actor);
         await tx.query(
-          `insert into memberships (workspace_id,user_id,role,name)
-        select $1::uuid,$2::text,$3::text,$4::text where not exists (
+          `insert into memberships (workspace_id,user_id,role,name,permissions)
+        select $1::uuid,$2::text,$3::text,$4::text,$5::text[] where not exists (
           select 1 from memberships where workspace_id=$1 and user_id=$2 and revoked_at is null
         )
-        on conflict (workspace_id,user_id) do update set role=excluded.role,name=excluded.name,revoked_at=null
+        on conflict (workspace_id,user_id) do update set role=excluded.role,name=excluded.name,revoked_at=null,
+          permissions=excluded.permissions,deputy=false,
+          scope=case when excluded.role='manager' then memberships.scope else 'workspace' end
         where memberships.revoked_at is not null`,
-          [workspace, actor, role, user.name],
+          [workspace, actor, role, user.name, usualPermissions(role)],
         );
         await audit(tx, workspace, actor, 'invitation.accepted', actor);
         return { id: workspace };
@@ -539,6 +542,7 @@ export async function actWorkspace(
       },
       'digest',
     );
+  if (isStaffAction(action)) return actStaff(actor, workspace, action);
   if (action.action === 'quote') return prepareOffer(actor, workspace, action);
   if (action.action === 'sandbox-payment') {
     if (isProduction()) throw new ClientError(404, 'missing');
@@ -551,7 +555,10 @@ export async function actWorkspace(
         const offer = (
           await tx.query<{ amount: number; currency: string; sent_at: Date | null }>(
             `select q.amount,q.currency,o.sent_at from orders o join quotes q
-        on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id) where o.ref=$1`,
+        on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
+        join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
+        join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
+        where o.ref=$1 and ${inScope('c')}`,
             [action.ref],
           )
         ).rows[0];
@@ -616,74 +623,6 @@ export async function actWorkspace(
         case 'skip-setup':
         case 'finish-setup':
           return actSetup(tx, member, actor, action);
-        case 'revoke': {
-          if (member.role !== 'owner' || action.member === actor) throw new ClientError(403, 'denied');
-          const revoked = await tx.query(
-            `update memberships set revoked_at=now() where workspace_id=$1 and user_id=$2
-          and role<>'owner' and revoked_at is null returning user_id`,
-            [workspace, action.member],
-          );
-          if (!revoked.rows.length) throw new ClientError(404, 'missing');
-          const { rows: theirs } = await tx.query<{ id: string; waits: boolean }>(
-            'select id,channel_id is not null and waiting_since is not null waits from conversations where assignee=$1 order by id for no key update',
-            [action.member],
-          );
-          // Customers who still wait go back to everyone. The rest stay with the owner, who can find them there.
-          for (const waits of [true, false])
-            await changeHands(tx, workspace, {
-              chats: theirs.filter((chat) => chat.waits === waits).map(({ id }) => id),
-              to: waits ? null : actor,
-              by: actor,
-              action: 'conversation.assigned',
-            });
-          await freeUp(tx, workspace);
-          await tx.query("update tasks set owner_id=$1 where owner_id=$2 and status='scheduled'", [
-            actor,
-            action.member,
-          ]);
-          await audit(tx, workspace, actor, 'staff.revoked', action.member);
-          return { id: action.member };
-        }
-        case 'team': {
-          if (member.role !== 'owner') throw new ClientError(403, 'denied');
-          const team = action.team ?? id;
-          const members = [...new Set(action.members)];
-          const saved = action.team
-            ? await tx.query('update teams set name=$2 where id=$1 and archived_at is null returning id', [
-                team,
-                action.name,
-              ])
-            : await tx.query('insert into teams (workspace_id,id,name) values ($1,$2,$3) returning id', [
-                workspace,
-                team,
-                action.name,
-              ]);
-          if (!saved.rows.length) throw new ClientError(404, 'missing');
-          const valid = await tx.query(
-            `select user_id from memberships where workspace_id=$1 and user_id=any($2::text[]) and revoked_at is null for share`,
-            [workspace, members],
-          );
-          if (valid.rows.length !== members.length) throw new ClientError(404, 'missing');
-          await tx.query('delete from team_members where team_id=$1', [team]);
-          await tx.query(
-            'insert into team_members (workspace_id,team_id,user_id) select $1,$2,unnest($3::text[])',
-            [workspace, team, members],
-          );
-          await syncChatwootTeams(tx, workspace);
-          await audit(tx, workspace, actor, 'team.saved', team);
-          return { id: team };
-        }
-        case 'member-scope': {
-          if (member.role !== 'owner') throw new ClientError(403, 'denied');
-          const changed = await tx.query(
-            `update memberships set scope=$3 where workspace_id=$1 and user_id=$2 and role='manager'
-          and revoked_at is null returning user_id`,
-            [workspace, action.member, action.scope],
-          );
-          if (!changed.rows.length) throw new ClientError(404, 'missing');
-          await audit(tx, workspace, actor, `staff.scope.${action.scope}`, action.member);
-          return { id: action.member };
-        }
         case 'opportunity':
           await requireConversation(tx, action.conversation);
           await tx.query(
@@ -814,7 +753,7 @@ export async function actWorkspace(
           if (action.assignedTo && action.assignedTo !== actor) {
             if (member.role === 'agent') throw new ClientError(403, 'denied');
             const candidate = await tx.query(
-              `select user_id from memberships where workspace_id=$1 and user_id=$2
+              `select user_id from memberships m where workspace_id=$1 and user_id=$2 and ${isColleague('m')}
             and revoked_at is null and (role in ('manager','owner') or (role='agent' and user_id=$3)) for share`,
               [workspace, action.assignedTo, opportunity.assignee],
             );

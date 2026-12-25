@@ -3,10 +3,14 @@ import {
   audit,
   inScope,
   inTurn,
+  isColleague,
+  isOwnTeam,
   type Membership,
   nameOf,
+  opensFor,
   requireConversation,
   requireOwnChat,
+  teamOf,
 } from './access.ts';
 import type { Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
@@ -102,9 +106,7 @@ const supervises = (role: Membership['role']) => role === 'owner' || role === 'm
 async function requireReaders(tx: Transaction, conversation: string, people: string[]) {
   const { rows: readers } = await tx.query(
     `select m.user_id from memberships m join conversations c on c.id=$1 and c.workspace_id=m.workspace_id
-     where m.user_id=any($2::text[]) and m.revoked_at is null and m.role<>'finance' and (m.role='owner' or (m.role='manager' and m.scope='workspace') or c.assignee=m.user_id
-       or exists (select 1 from team_members t where (t.workspace_id,t.user_id,t.team_id)=(m.workspace_id,m.user_id,c.team_id)
-         and (m.role='manager' or c.assignee is null)))`,
+     where m.user_id=any($2::text[]) and m.revoked_at is null and ${opensFor('m', 'c')}`,
     [conversation, people],
   );
   if (readers.length !== people.length) throw new ClientError(409, 'cannotOpen');
@@ -277,9 +279,14 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
   return { id };
 }
 
-async function assign(tx: Transaction, { id: workspace, role }: Membership, actor: string, action: Assign) {
-  const { rows: held } = await tx.query<{ assignee: string | null }>(
-    'select assignee from conversations where id=$1',
+async function assign(
+  tx: Transaction,
+  { id: workspace, role, scope }: Membership,
+  actor: string,
+  action: Assign,
+) {
+  const { rows: held } = await tx.query<{ assignee: string | null; team: string | null }>(
+    `select assignee,${teamOf('c')} team from conversations c where id=$1`,
     [action.conversation],
   );
   // Staff may hand over their own chat to a named colleague. Teams and other people's chats stay with supervisors.
@@ -294,18 +301,24 @@ async function assign(tx: Transaction, { id: workspace, role }: Membership, acto
     if (assignee !== shown) throw new ClientError(409, 'changed');
   }
   if (action.member) {
-    const valid = await tx.query(
-      `select user_id from memberships where workspace_id=$1 and user_id=$2 and role<>'finance' and revoked_at is null for share`,
+    const { rows } = await tx.query<{ near: boolean }>(
+      `select ${isColleague('m')} near from memberships m
+       where workspace_id=$1 and user_id=$2 and role<>'finance' and revoked_at is null for share`,
       [workspace, action.member],
     );
-    if (!valid.rows.length) throw new ClientError(404, 'missing');
+    if (!rows.length) throw new ClientError(404, 'missing');
+    if (!rows[0].near && action.member !== assignee) throw new ClientError(403, 'outsideTeams');
   }
   if (action.team) {
-    const team = await tx.query('select id from teams where id=$1 and archived_at is null for share', [
-      action.team,
-    ]);
-    if (!team.rows.length) throw new ClientError(404, 'missing');
+    const { rows } = await tx.query<{ near: boolean }>(
+      `select ${isOwnTeam('t')} near from teams t where id=$1 and archived_at is null for share`,
+      [action.team],
+    );
+    if (!rows.length) throw new ClientError(404, 'missing');
+    if (!rows[0].near) throw new ClientError(403, 'outsideTeams');
   }
+  // Taking a chat out of every team would hand it to people this supervisor does not lead.
+  if (action.team === null && scope === 'teams' && held[0]?.team) throw new ClientError(403, 'outsideTeams');
   const note = action.note ? await addNote(tx, workspace, action.conversation, actor, action.note) : null;
   if (note && action.member)
     await tx.query('insert into message_mentions (workspace_id,message_id,user_id) values ($1,$2,$3)', [
@@ -391,7 +404,8 @@ export async function actConversation(
     case 'languages': {
       if (action.member !== actor && !supervises(role)) throw new ClientError(403, 'denied');
       const { rows } = await tx.query(
-        `update memberships set languages=$3 where workspace_id=$1 and user_id=$2 and revoked_at is null returning user_id`,
+        `update memberships m set languages=$3 where workspace_id=$1 and user_id=$2 and revoked_at is null
+           and ${isColleague('m')} returning user_id`,
         [workspace, action.member, [...new Set(action.languages)].sort()],
       );
       if (!rows.length) throw new ClientError(404, 'missing');

@@ -1,5 +1,5 @@
 import { titled } from '../../../title';
-import { TeamAccess } from '../../../ui/settings';
+import { TeamAccess } from '../../../ui/team-access';
 
 export const generateMetadata = titled('team');
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { inScope, membership } from './access.ts';
+import { inScope, isColleague, membership } from './access.ts';
 import { scoped } from './db.ts';
 import { uuid } from './http.ts';
 import { cursor, encodeCursor, stages } from './inbox.ts';
@@ -161,8 +161,9 @@ export function readSales(actor: string, workspace: string, filters: z.infer<typ
         member.role === 'agent'
           ? { rows: [] }
           : await tx.query<{ id: string; name: string }>(
-              `select user_id id,name from memberships where workspace_id=$1 and role<>'finance'
+              `select user_id id,name from memberships m where workspace_id=$1 and role<>'finance'
                  and (revoked_at is null or exists (select 1 from opportunities p where p.sales_owner=user_id))
+                 and ${isColleague('m')}
                order by name,user_id`,
               [workspace],
             );

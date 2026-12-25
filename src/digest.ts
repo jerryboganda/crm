@@ -1,4 +1,4 @@
-import { inScope, membership, readsInbox } from './access.ts';
+import { can, inMoneyScope, inScope, membership, readsInbox } from './access.ts';
 import { scoped } from './db.ts';
 import { addressesOf } from './identity.ts';
 import { enqueue, type Job } from './jobs.ts';
@@ -39,12 +39,15 @@ export async function digestFor(person: string, workspace: string) {
             and ($3 or t.owner_id=$1) and ${inScope('c')}) today,
         (select count(*)::int from reviews r join conversations c on c.id=r.conversation_id
           where $3 and r.state='open' and ${inScope('c')}) reviews,
-        (select count(*)::int from manual_payments m where $4 and m.state='waiting') payments`,
-      [person, reads, leads, leads || member.role === 'finance'],
+        (select count(*)::int from manual_payments m join orders o on o.ref=m.ref join quotes q on q.id=o.quote_id
+          join opportunities p on p.id=q.opportunity_id join conversations c on c.id=p.conversation_id
+          where $4 and m.state='waiting' and ${inMoneyScope('c')}) payments`,
+      [person, reads, leads, can(member, 'verify_payments')],
     );
     const { rows: sales } = await tx.query<{ currency: string; paid: number; count: number }>(
       `select q.currency,sum(q.amount)::float8 paid,count(*)::int count from orders o join quotes q on q.id=o.quote_id
-       where $1 and o.settled_at>=(date_trunc('day',now() at time zone $2)-interval '1 day') at time zone $2
+         join opportunities p on p.id=q.opportunity_id join conversations c on c.id=p.conversation_id
+       where $1 and ${inScope('c')} and o.settled_at>=(date_trunc('day',now() at time zone $2)-interval '1 day') at time zone $2
          and o.settled_at<date_trunc('day',now() at time zone $2) at time zone $2 group by 1 order by 1`,
       [leads || member.role === 'finance', member.time_zone],
     );

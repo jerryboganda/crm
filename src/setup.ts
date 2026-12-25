@@ -31,7 +31,7 @@ export async function readSetup(tx: Transaction, workspace: string) {
   >(
     `select exists(select 1 from products where active) catalogue, w.pipeline is not null pipeline,
       w.pipeline "pipelineChosen", exists(select 1 from conversations) channel,
-      exists(select 1 from memberships where workspace_id=$1 and role<>'owner' and revoked_at is null)
+      exists(select 1 from memberships where workspace_id=$1 and (role<>'owner' or deputy) and revoked_at is null)
         or exists(select 1 from invitations where revoked_at is null) team,
       exists(select 1 from messages where direction='outgoing') reply,
       w.setup_skipped skipped, w.setup_finished_at is not null finished,

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { audit, inScope, membership } from './access.ts';
+import { audit, inScope, leadsAll, membership } from './access.ts';
 import type { ChannelKind } from './channels.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
@@ -82,9 +82,8 @@ export type OutreachSettings = {
 async function requireLead(tx: Transaction, workspace: string, actor: string) {
   const member = await membership(tx, workspace, actor);
   if (member.role !== 'owner' && member.role !== 'manager') throw new ClientError(403, 'denied');
-  const { rows } = await tx.query<{ all: boolean }>("select current_setting('crm.scope',true)='all' \"all\"");
   // One team's manager may look, but these rules reach every team's customers.
-  return { member, mayEdit: rows[0].all };
+  return { member, mayEdit: leadsAll(member) };
 }
 
 /** A number that was disconnected sends nothing, so its templates are not offered. */
@@ -104,8 +103,9 @@ async function settingsOf(tx: Transaction, mayEdit: boolean): Promise<OutreachSe
     waiting: number;
   }>(
     `select workflow,count(*) filter (where state='sent')::int sent,count(*) filter (where state in ('stopped','task'))::int stopped,
-       count(*) filter (where state='scheduled')::int waiting from outreach
-     where state='scheduled' or settled_at>now()-interval '30 days' group by workflow`,
+       count(*) filter (where state='scheduled')::int waiting from outreach o
+         join conversations c on (c.workspace_id,c.id)=(o.workspace_id,o.conversation_id)
+     where (state='scheduled' or settled_at>now()-interval '30 days') and ${inScope('c')} group by workflow`,
   );
   const { rows: pauses } = await tx.query<OutreachSettings['pauses'][number]>(
     `select p.target,m.name "by",p.paused_at at from outreach_pauses p join memberships m
@@ -117,8 +117,9 @@ async function settingsOf(tx: Transaction, mayEdit: boolean): Promise<OutreachSe
   const { rows: ratings } = await tx.query<OutreachSettings['ratings']>(
     `select count(*)::int asked,count(a.score)::int answered,count(*) filter (where a.score>=4)::int good,
        count(*) filter (where a.score<=2)::int low
-     from outreach o left join survey_answers a on (a.workspace_id,a.outreach_id)=(o.workspace_id,o.id)
-     where o.workflow='survey' and o.state='sent' and o.settled_at>now()-interval '30 days'`,
+     from outreach o join conversations c on (c.workspace_id,c.id)=(o.workspace_id,o.conversation_id)
+       left join survey_answers a on (a.workspace_id,a.outreach_id)=(o.workspace_id,o.id)
+     where o.workflow='survey' and o.state='sent' and o.settled_at>now()-interval '30 days' and ${inScope('c')}`,
   );
   const { rows: policy } = await tx.query<{ outreach_policy: Policy }>(
     "select outreach_policy from workspaces where id::text=current_setting('crm.workspace',true)",

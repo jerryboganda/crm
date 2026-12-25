@@ -41,7 +41,7 @@ function Item({ item }: { item: Product }) {
         )}
       </span>
       <bdi>{money(item.amount, item.currency)}</bdi>
-      {!item.managed && ['owner', 'manager'].includes(active.role) && (
+      {!item.managed && ['owner', 'manager'].includes(active.role) && active.scope === 'all' && (
         <details className="line-field" onToggle={(event) => setOpen(event.currentTarget.open)}>
           <summary aria-label={fill(t.changeItem, { name: item.name })}>{t.change}</summary>
           {open && (

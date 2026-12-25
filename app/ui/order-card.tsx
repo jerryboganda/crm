@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { currencyDigits, minorUnits } from '../../src/money';
+import { can } from '../../src/permissions';
 import type { Order } from '../../src/records';
 import type { en } from '../language';
 import { useCheckout } from './checkout';
@@ -77,7 +78,7 @@ export function OrderCard({ order }: { order: Order }) {
   const sell = useSell();
   const readOnly = useReadOnly();
   const awaiting = order.status === 'awaiting';
-  const reviews = ['owner', 'manager', 'finance'].includes(active.role);
+  const reviews = can(active, 'verify_payments');
   const hands = order.status === 'paid' && !order.managed && order.refunded < order.amount && !readOnly;
   return (
     <section className="order" aria-label={order.name}>

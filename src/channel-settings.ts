@@ -1,6 +1,6 @@
 import { isIP } from 'node:net';
 import { z } from 'zod';
-import { audit, membership } from './access.ts';
+import { audit, membership, teamOf } from './access.ts';
 import { recordChannel, type ChannelKind } from './channels.ts';
 import { Chatwoot, ChatwootError } from './chatwoot.ts';
 import { chatwootPlatform, chatwootServer, metaSignIn } from './config.ts';
@@ -323,7 +323,7 @@ export async function channelSettings(actor: string, workspace: string, action?:
       if (action && action.action !== 'sign-in-whatsapp' && !action.action.startsWith('connect-'))
         await change(tx, workspace, actor, action as Change);
       const channels = await tx.query<Omit<ConnectedChannel, 'history'>>(
-        `select h.id,h.kind,h.name,h.address,h.state,h.team_id,h.connected_at,h.snippet from channels h
+        `select h.id,h.kind,h.name,h.address,h.state,${teamOf('h')} team_id,h.connected_at,h.snippet from channels h
            join integrations i on (i.workspace_id,i.id)=(h.workspace_id,h.integration_id)
          where h.archived_at is null and i.status='active' order by h.kind,h.connected_at,h.id`,
       );
