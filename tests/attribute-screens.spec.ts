@@ -2,8 +2,11 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { fill } from '../app/fill';
 import { ar, en } from '../app/language';
+import { runJobs } from '../src/jobs';
 import { periodText } from '../src/period';
+import { reconcile } from '../src/reconcile';
 import { fakeSite } from './fake-site';
+import './people';
 import { checkScreen } from './screens';
 import { whole } from './whole';
 
@@ -326,6 +329,8 @@ for (const [locale, theme, t] of languages)
       // A value that does not fit is reported where the other website problems are.
       const row = page.locator('.lines > li').filter({ hasText: 'SITE-1' });
       await expect(async () => {
+        // The PostgreSQL test server runs no worker, so this process does its work.
+        if (process.env.CRM_TEST_DATABASE_URL) await runJobs({ 'sales.reconcile': reconcile }, 50);
         await page.goto('/settings/catalogue');
         await expect(row).toBeVisible({ timeout: 2000 });
       }).toPass({ timeout: 30_000 });
