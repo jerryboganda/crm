@@ -2172,6 +2172,9 @@ a.figure:hover {
 .numbers thead th {
   vertical-align: bottom;
 }
+.saved-report {
+  padding-block: var(--s3);
+}
 .numbers.is-spaced thead th {
   min-width: 5.5rem;
 }
@@ -2280,6 +2283,14 @@ a.figure:hover {
   }
   .numbers.is-pinned :is(th, td):first-child {
     max-width: 9rem;
+  }
+  /* What was, what changed and what is now are read together, so all three fit beside their name. */
+  .numbers.is-sides :is(th, td):first-child {
+    min-width: 6rem;
+    max-width: 6.5rem;
+  }
+  .numbers.is-sides :is(th, td):not(:first-child) {
+    padding-inline: var(--s2) 0;
   }
   .compare {
     grid-template-columns: minmax(0, 1fr);

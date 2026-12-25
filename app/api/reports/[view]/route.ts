@@ -6,10 +6,27 @@ import { fromQuery, reportFilters } from '../../../../src/reports/filters';
 import { lossReport } from '../../../../src/reports/losses';
 import { overview } from '../../../../src/reports/overview';
 import { recordFilters, reportRecords } from '../../../../src/reports/records';
+import {
+  listFilters,
+  personSummary,
+  resultFilters,
+  resultRecords,
+  summaryFilters,
+  teamResults,
+} from '../../../../src/reports/results';
+import { readSaved, savedFilters, savedListFilters, savedRecords } from '../../../../src/reports/saved';
 import { stalledReport } from '../../../../src/reports/stalled';
 
 export const dynamic = 'force-dynamic';
 
+/** These are also for staff, who read their own. Each checks who asks. */
+const results: Record<string, (user: string, workspace: string, asked: Record<string, string>) => unknown> = {
+  results: (user, workspace, asked) => teamResults(user, workspace, resultFilters.parse(asked)),
+  summary: (user, workspace, asked) => personSummary(user, workspace, summaryFilters.parse(asked)),
+  'results-list': (user, workspace, asked) => resultRecords(user, workspace, listFilters.parse(asked)),
+  saved: (user, workspace, asked) => readSaved(user, workspace, savedFilters.parse(asked)),
+  'saved-list': (user, workspace, asked) => savedRecords(user, workspace, savedListFilters.parse(asked)),
+};
 const views = { overview, campaigns: campaignReport, losses: lossReport, stalled: stalledReport };
 
 export function GET(request: Request, { params }: { params: Promise<{ view: string }> }) {
@@ -18,6 +35,7 @@ export function GET(request: Request, { params }: { params: Promise<{ view: stri
     const { workspace } = await requested(request);
     const { id } = await requireUser(request);
     const search = new URL(request.url).searchParams;
+    if (Object.hasOwn(results, view)) return results[view](id, workspace, fromQuery(search));
     if (view === 'records') return reportRecords(id, workspace, recordFilters.parse(fromQuery(search)));
     if (view === 'names') return campaignNames(id, workspace);
     if (!Object.hasOwn(views, view)) throw new ClientError(404, 'missing');

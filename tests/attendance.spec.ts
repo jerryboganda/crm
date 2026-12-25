@@ -593,7 +593,8 @@ test('PH-R1 · clocking out saves a report that nothing changes, with the settin
     shift_id: shift,
     correction_id: null,
     time_zone: evening(),
-    rows: [],
+    // What the hours, the waits and the deals of the shift were counted from.
+    rows: [{ kind: 'work', waits: [], deals: [], hours: [{ shift, staff: rep.id }] }],
     config: { attendance: { ...usual, idleMinutes: 7 }, replies: { escalationMinutes: expect.any(Number) } },
   });
   expect(inMinutes(first.totals.netSeconds)).toBe(90);

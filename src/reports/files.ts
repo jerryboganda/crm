@@ -34,16 +34,27 @@ import { factValues, filterShape, type Journey, periodOf, previousOf, validPerio
 import { lossReport, type LossRow } from './losses.ts';
 import { overview } from './overview.ts';
 import { type Measure, recordFilters, reportRecords, sourceOf } from './records.ts';
+import {
+  personSummary,
+  resultFilters,
+  type ResultRow,
+  summaryFilters,
+  taskStates,
+  teamResults,
+} from './results.ts';
+import { readSaved, savedFilters, type SavedReport } from './saved.ts';
 import { stalledReport } from './stalled.ts';
 import {
   ageLabels,
   countedNow,
+  figureLabels,
   journeyLabels,
   lossReasons,
   lossSplits,
   measureLabels,
   recordReasons,
   sourceLabels,
+  waitLabels,
 } from './words.ts';
 
 export const reportKinds = [
@@ -59,6 +70,9 @@ export const reportKinds = [
   'targets',
   'attendance',
   'costs',
+  'results',
+  'summary',
+  'saved',
 ] as const;
 export type ReportKind = (typeof reportKinds)[number];
 export type Format = 'csv' | 'xlsx' | 'page';
@@ -102,6 +116,9 @@ export const filtersFor = {
   targets: targetFilters,
   attendance: teamQuery.strict(),
   costs: costFilters,
+  results: resultFilters,
+  summary: summaryFilters,
+  saved: savedFilters,
 } satisfies Record<ReportKind, z.ZodType>;
 
 type Text = typeof en;
@@ -990,7 +1007,6 @@ async function deals(set: Setting, filters: Asked<'deals'>): Promise<Built> {
 async function targets(set: Setting, filters: Asked<'targets'>): Promise<Built> {
   const { t, actor, workspace } = set;
   const found = await readTargets(actor, workspace, filters);
-  const thousandths = (value: number | null): Value => (value === null ? null : { share: [value, 1000] });
   const fields: Field<TargetRow>[] = [
     field('name', t.targetWho, ({ kind, name, left }) =>
       kind === 'nobody'
@@ -1210,6 +1226,185 @@ async function costs(set: Setting, filters: Asked<'costs'>): Promise<Built> {
   };
 }
 
+const thousandths = (value: number | null): Value => (value === null ? null : { share: [value, 1000] });
+const exactly = (value: number | null): Value => (value === null ? null : { seconds: value, exact: true });
+const rowName = (t: Text, { kind, name, left }: Pick<ResultRow, 'kind' | 'name' | 'left'>) =>
+  kind === 'nobody'
+    ? t.repNobody
+    : kind === 'everyone'
+      ? t.repEveryone
+      : left
+        ? fill(t.repPersonLeft, { name: name! })
+        : name;
+type Counted = Omit<ResultRow, 'kind' | 'id' | 'name' | 'left'>;
+/** The figures of one person or of everyone, by the names that the program reading the file knows them by. */
+const countedFields = (t: Text): [key: string, label: string, read: (row: Counted) => Value][] => [
+  ['needed_a_person', t.resWaits, ({ waits }) => waits],
+  ['answered_in_time', t.resInTime, ({ inTime }) => inTime],
+  ['answered_late', t.resLate, ({ late }) => late],
+  ['not_answered', t.resUnanswered, ({ unanswered }) => unanswered],
+  ['share_in_time', t.resShare, ({ share }) => thousandths(share)],
+  ['deals', t.targetDeals, ({ deals }) => deals],
+  ['target_deals', t.fileTargetDeals, ({ target }) => target],
+  ['reached_deals', t.fileReachedDeals, ({ reached }) => thousandths(reached)],
+];
+const asFigures = (t: Text, now: Counted, before?: Counted): Figure[] => [
+  ...countedFields(t).map(([key, label, read]) => ({
+    key,
+    label,
+    now: read(now),
+    ...(before && { before: read(before) }),
+  })),
+  {
+    key: 'worked_seconds',
+    label: t.shiftNet,
+    now: exactly(now.worked),
+    before: before && exactly(before.worked),
+  },
+];
+const periodLine = (
+  { t, day }: Setting,
+  { period, from, through }: { period: string; from: string; through: string },
+): Line => [
+  t.repPeriod,
+  `${period === 'shift' ? `${t.resShift}: ` : ''}${
+    from === through ? day(from) : fill(t.repSpan, { from: day(from), through: day(through) })
+  }`,
+];
+
+async function results(set: Setting, filters: Asked<'results'>): Promise<Built> {
+  const { t, actor, workspace } = set;
+  const report = await teamResults(actor, workspace, filters);
+  const fields: Field<ResultRow>[] = [
+    field('person', t.repPerson, (row) => rowName(t, row)),
+    ...countedFields(t).map(([key, label, read]) => field<ResultRow>(key, label, read)),
+    ...(report.shifts
+      ? [field<ResultRow>('worked_seconds', t.shiftNet, ({ worked }) => exactly(worked))]
+      : []),
+  ];
+  return {
+    title: t.resTitle,
+    about: [periodLine(set, report)],
+    counted: report.rows.length,
+    sheets: [sheetOf(t.resTitle, fields, report.rows, [fields.map(({ read }) => read(report.total))])],
+  };
+}
+
+async function summary(set: Setting, filters: Asked<'summary'>): Promise<Built> {
+  const { t, actor, workspace } = set;
+  const found = await personSummary(actor, workspace, filters);
+  const { attendance, first, later } = found;
+  const line = (key: string, label: string, now: Value): Figure => ({ key, label, now });
+  const speed = (key: string, label: string, of: typeof first) => [
+    line(`${key}_replies`, label, of.count),
+    line(`median_seconds_${key}_reply`, `${label}: ${t.resMedian}`, seconds(of.median)),
+    line(`mean_seconds_${key}_reply`, `${label}: ${t.resMean}`, seconds(of.mean)),
+  ];
+  const figures = [
+    ...asFigures(t, found.row).filter(({ key }) => key !== 'worked_seconds'),
+    ...(attendance
+      ? [
+          line('shifts', t.fileShifts, attendance.shifts),
+          line('worked_seconds', t.shiftNet, exactly(attendance.worked)),
+          line('break_seconds', t.shiftBreaks, exactly(attendance.breaks)),
+          line('active_seconds_estimate', t.shiftActive, exactly(attendance.active)),
+          line('disconnected_seconds', t.shiftLost, exactly(attendance.disconnected)),
+        ]
+      : []),
+    line('customers', t.resCustomers, found.customers),
+    line('messages_sent', t.resSent, found.sent),
+    line('messages_received', t.resReceived, found.received),
+    ...speed('first', t.resFirst, first),
+    ...speed('later', t.resLater, later),
+    ...taskStates.map((state) =>
+      line(`followups_${state}`, `${t.resTasks}: ${t[figureLabels[state]]}`, found.tasks[state]),
+    ),
+    ...(found.quality
+      ? [
+          line('reviewed_replies', t.resApproved, found.quality.approved),
+          line('quality_score', t.resScore, thousandths(found.quality.score)),
+        ]
+      : []),
+  ];
+  return {
+    title: t.resPerson,
+    about: [periodLine(set, found), [t.repPerson, found.person.name]],
+    sheets: [sheetOf(t.resPerson, figureFields(t, false), figures)],
+  };
+}
+
+/** One saved day and its shifts: each figure as it was saved, the difference and what it is now. */
+async function saved(set: Setting, filters: Asked<'saved'>): Promise<Built> {
+  const { t, actor, workspace, moment } = set;
+  const found = await readSaved(actor, workspace, filters);
+  type Both = Figure & { report: string; person: string | null; difference: Value };
+  // A spreadsheet cannot show a time below nought, so hours that were taken off are written out.
+  const longer = (by: number): Value => {
+    if (by >= 0) return exactly(by);
+    const [hours, minutes, rest] = [by / -3600, (by / -60) % 60, -by % 60].map(Math.floor);
+    const two = (part: number) => String(part).padStart(2, '0');
+    return { code: String(Math.round(by)), word: `-${hours}:${two(minutes)}:${two(rest)}` };
+  };
+  const less = (now: Value, before: Value): Value => {
+    if (typeof now === 'number' && typeof before === 'number') return now - before;
+    if (now === null || before === null || typeof now !== 'object' || typeof before !== 'object') return null;
+    if ('money' in now && 'money' in before) return money(now.money - before.money, now.currency);
+    if ('share' in now && 'share' in before) return { share: [now.share[0] - before.share[0], now.share[1]] };
+    return 'seconds' in now && 'seconds' in before ? longer(now.seconds - before.seconds) : null;
+  };
+  const read = (name: string, report: SavedReport): Both[] =>
+    [...report.rows, report.total].flatMap((row) => {
+      const { original, present } = row;
+      const net = (side: Counted, currency: string) => {
+        const pile = side.money.find((one) => one.currency === currency);
+        return money(pile ? pile.gross - pile.refunds : 0, currency);
+      };
+      const currencies = [
+        ...new Set([...original.money, ...present.money].map(({ currency }) => currency)),
+      ].sort();
+      return [
+        ...asFigures(t, present, original),
+        ...currencies.map((currency): Figure => ({
+          key: 'net_receipts',
+          label: t.net,
+          now: net(present, currency),
+          before: net(original, currency),
+        })),
+      ].map((figure) => ({
+        ...figure,
+        report: name,
+        person: rowName(t, row),
+        difference: less(figure.now, figure.before ?? null),
+      }));
+    });
+  const rows = [
+    ...(found.report ? read(t.targetDay, found.report) : []),
+    ...found.shifts.flatMap((shift) => read(`${t.resShift}: ${moment(shift.from)}`, shift)),
+  ];
+  const fields: Field<Both>[] = [
+    field('report', t.fileReport, ({ report }) => report),
+    field('person', t.repPerson, ({ person }) => person),
+    field('figure', t.fileFigure, ({ key, label }) => ({ code: key, word: label })),
+    field(
+      'currency',
+      t.currency,
+      ({ now }) => (now !== null && typeof now === 'object' && 'money' in now ? now.currency : null),
+      true,
+    ),
+    field('when_saved', t.resOriginal, ({ before }) => before ?? null),
+    field('change', t.resChange, ({ difference }) => difference),
+    field('now', t.resPresent, ({ now }) => now),
+  ];
+  return {
+    title: t.resSaved,
+    about: [
+      ...(found.day ? [[t.targetDay, set.day(found.day)] as Line] : []),
+      ...(found.report ? [[t.resOriginal, moment(found.report.savedAt)] as Line] : []),
+    ],
+    sheets: [sheetOf(t.resSaved, fields, rows)],
+  };
+}
+
 type Narrowed = Partial<Record<string, unknown>>;
 /** What the file was narrowed to, in names. One that this person could not see on the screen stays without its name. */
 async function narrowedTo(
@@ -1293,7 +1488,7 @@ async function narrowedTo(
       came === 'none'
         ? t.repNoCampaign
         : came.startsWith('name:')
-          ? came.slice(5)
+          ? came.slice(asked.measure === 'lost' ? 5 : came.indexOf(':', 5) + 1) || t.repUnnamed
           : await one(
               `select name from campaigns g where g.workspace_id=$1 and g.id::text=$2 and ${isOwnCampaign('g')}`,
               came,
@@ -1301,6 +1496,8 @@ async function narrowedTo(
     );
   const age = text('age');
   if (age) add(t.repAge, t[ageLabels[age as keyof typeof ageLabels]]);
+  const waited = text('waited');
+  if (waited) add(t.repWait, t[waitLabels[waited as keyof typeof waitLabels]]);
   const reason = text('reason');
   if (reason) {
     const words: Record<string, keyof Text> = { ...recordReasons, ...kindWords };
@@ -1342,7 +1539,7 @@ async function narrowedTo(
 /** An empty line ends the words above the table of a CSV file, so none of them may bring one. */
 const oneLine = (text: string) => text.replace(/\s+/g, ' ');
 /** Their builders say themselves which days they cover. */
-const ownPeriod = new Set<ReportKind>(['targets', 'attendance', 'costs']);
+const ownPeriod = new Set<ReportKind>(['targets', 'attendance', 'costs', 'results', 'summary', 'saved']);
 const timeless = (kind: ReportKind, asked: Narrowed) =>
   kind === 'stalled' || (kind === 'records' && countedNow.includes(asked.measure as Measure));
 
@@ -1418,7 +1615,13 @@ export async function buildReport(
                     ? await targets(set, asked as Asked<'targets'>)
                     : kind === 'attendance'
                       ? await attendance(set, asked as Asked<'attendance'>)
-                      : await costs(set, asked as Asked<'costs'>));
+                      : kind === 'costs'
+                        ? await costs(set, asked as Asked<'costs'>)
+                        : kind === 'results'
+                          ? await results(set, asked as Asked<'results'>)
+                          : kind === 'summary'
+                            ? await summary(set, asked as Asked<'summary'>)
+                            : await saved(set, asked as Asked<'saved'>));
   const rows = add(built.sheets, (sheet) => sheet.rows.length);
   if (built.sheets.some((sheet) => sheet.rows.length > rowLimit)) throw new PermanentFailure('tooLarge');
   if (ask.format === 'page' && rows > pageLimit) throw new PermanentFailure('tooLong');

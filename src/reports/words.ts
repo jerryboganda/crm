@@ -1,7 +1,8 @@
 import type { en } from '../../app/language.ts';
 import type { Age } from './facts.ts';
 import type { Journey } from './filters.ts';
-import type { Measure } from './records.ts';
+import type { Measure, WaitBand } from './records.ts';
+import type { Figure } from './results.ts';
 
 type Label = keyof typeof en;
 
@@ -40,6 +41,12 @@ export const ageLabels: Record<Age, Label> = {
   14: 'repAge14',
   30: 'repAge30',
 };
+export const waitLabels: Record<WaitBand, Label> = {
+  under5: 'repUnder5',
+  under15: 'repUnder15',
+  under60: 'repUnder60',
+  over60: 'repOver60',
+};
 export const lossReasons: Record<string, Label> = {
   price: 'lossPrice',
   timing: 'lossTiming',
@@ -53,6 +60,24 @@ export const recordReasons: Record<string, Label> = {
   ...lossReasons,
   duplicate: 'aDuplicate',
   support: 'aSupportMatter',
+};
+/** The figures of the team report, of a person's results and of a saved day. */
+export const figureLabels: Record<Figure, Label> = {
+  waits: 'resWaits',
+  inTime: 'resInTime',
+  late: 'resLate',
+  unanswered: 'resUnanswered',
+  deals: 'targetDeals',
+  orders: 'repPaidOrders',
+  customers: 'resCustomers',
+  sent: 'resSent',
+  received: 'resReceived',
+  firstReplies: 'resFirst',
+  laterReplies: 'resLater',
+  done: 'resDone',
+  planned: 'resPlanned',
+  overdue: 'resOverdue',
+  cancelled: 'resCancelled',
 };
 /** The splits of the lost deals. */
 export const lossSplits = {

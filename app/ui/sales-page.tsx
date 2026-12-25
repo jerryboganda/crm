@@ -52,6 +52,11 @@ export function SalesPage() {
               {t.targetsLink}
             </Link>
           )}
+          {active.role !== 'support' && active.role !== 'finance' && (
+            <Link className="line-link" href="/overview/results">
+              {active.role === 'agent' ? t.resMine : t.resTitle}
+            </Link>
+          )}
           {can(active, 'export_data') && (
             <Link className="line-link" href="/downloads">
               {t.filesTitle}

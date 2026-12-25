@@ -59,14 +59,23 @@ const extra: Record<(typeof measures)[Measure][0], string> = {
 const exact: Partial<Record<(typeof measures)[Measure][0], string>> = {
   lost: 'item,campaign_key,stage_id::text,null::text',
   standing: 'null::text,null::text,stage_id::text,age',
+  sale: `null::text,coalesce(campaign_id::text,'name:'||coalesce(family,'')||':'||coalesce(campaign_name,'')),null::text,null::text`,
 };
 /** What people call that item and campaign, for the heading of the list. */
-const names: typeof exact = { lost: 'product,campaign' };
+const names: typeof exact = { lost: 'product,campaign', sale: 'null::text,campaign_name' };
 /** What only a lost deal has. */
 const loss = `json_build_object('item',product,'campaign',campaign,'stageId',stage_id,'stage',stage,
   'journey',coalesce(journey,'unknown'),'reopened',reopened,'recovered',recovered is not null)`;
+/** How long a customer waited for the first reply, in seconds from and up to, as the bars of the report split it. */
+export const waitBands = {
+  under5: [0, 300],
+  under15: [300, 900],
+  under60: [900, 3600],
+  over60: [3600, null],
+} as const;
+export type WaitBand = keyof typeof waitBands;
 /** `none` asks for the rows that have no value. */
-const key = z.string().min(1).max(260).optional();
+const key = z.string().min(1).max(400).optional();
 
 export const recordFilters = z
   .object({
@@ -81,6 +90,7 @@ export const recordFilters = z
     came: key,
     stage: key,
     age: z.enum(ages).optional(),
+    waited: z.enum(Object.keys(waitBands) as [WaitBand, ...WaitBand[]]).optional(),
     cursor: z.coerce.number().int().min(0).max(10_000).default(0),
   })
   .strict()
@@ -124,7 +134,7 @@ export function reportRecords(
   most = pageSize,
 ) {
   uuid.parse(workspace);
-  const { measure, currency, reason, item, came, stage, age, cursor: offset, ...asked } = filters;
+  const { measure, currency, reason, item, came, stage, age, waited, cursor: offset, ...asked } = filters;
   const [source, wanted] = measures[measure];
   return scoped(
     actor,
@@ -147,6 +157,7 @@ export function reportRecords(
          where ($11::text is null or f.currency=$11) and ($12::text is null or f.reason=$12)
            and ($14::text is null or coalesce(f.item,'none')=$14) and ($15::text is null or coalesce(f.came,'none')=$15)
            and ($16::text is null or coalesce(f.stage,'none')=$16) and ($17::text is null or f.age=$17)
+           and ($18::float8 is null or f.seconds::float8>=$18) and ($19::float8 is null or f.seconds::float8<$19)
          order by f.at desc,f.id limit ${most + 1} offset $13`,
         [
           ...factValues(workspace, zone, period),
@@ -157,6 +168,7 @@ export function reportRecords(
           came ?? null,
           stage ?? null,
           age ?? null,
+          ...(waited ? waitBands[waited] : [null, null]),
         ],
       );
       return {

@@ -37,6 +37,15 @@ import { lossReport } from '../src/reports/losses';
 import { overview } from '../src/reports/overview';
 import { stalledReport } from '../src/reports/stalled';
 import { measureNames, recordFilters, reportRecords } from '../src/reports/records';
+import {
+  listFilters,
+  personSummary,
+  resultFilters,
+  resultRecords,
+  summaryFilters,
+  teamResults,
+} from '../src/reports/results';
+import { readSaved, savedFilters } from '../src/reports/saved';
 import { actSpend, readRates, spendAction, type SpendPreview } from '../src/reports/spend';
 import { savedViews } from '../src/saved-views';
 import { readWorkspace } from '../src/workspace';
@@ -518,6 +527,13 @@ test('PH-W3 · no page or action opens another team, its people or its customers
   };
   for (const measure of measureNames)
     readers[measure] = () => reportRecords(north.id, id, recordFilters.parse({ ...period, measure }));
+  for (const period of ['shift', 'day', 'month'] as const)
+    readers[`results of a ${period}`] = () => teamResults(north.id, id, resultFilters.parse({ period }));
+  readers['own results'] = () => personSummary(north.id, id, summaryFilters.parse({ period: 'month' }));
+  readers['saved days'] = () => readSaved(north.id, id, savedFilters.parse({ day: today() }));
+  for (const figure of ['waits', 'inTime', 'late', 'unanswered', 'deals', 'orders'] as const)
+    readers[`list of ${figure}`] = () =>
+      resultRecords(north.id, id, listFilters.parse({ period: 'month', figure }));
   const theirs = new RegExp(`South|SOUTH|Sara|Sami|Otto|${sara.id}|${south.id}|${both}`);
   for (const [name, read] of Object.entries(readers))
     expect(JSON.stringify(await read()), name).not.toMatch(theirs);

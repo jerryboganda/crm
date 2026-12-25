@@ -4,8 +4,15 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import type { Age } from '../../../src/reports/facts';
-import type { Measure, RecordPage, ReportRecord } from '../../../src/reports/records';
-import { ageLabels, countedNow, lossReasons, measureLabels, recordReasons } from '../../../src/reports/words';
+import type { Measure, RecordPage, ReportRecord, WaitBand } from '../../../src/reports/records';
+import {
+  ageLabels,
+  countedNow,
+  lossReasons,
+  measureLabels,
+  recordReasons,
+  waitLabels,
+} from '../../../src/reports/words';
 import { useList } from '../data';
 import { Export } from '../export';
 import { Page } from '../frame';
@@ -73,7 +80,9 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
   if (from && through)
     for (const [name, value] of Object.entries({ days: 'own', from, through })) kept.set(name, value);
   const reason = params.get('reason');
-  const [item, came, stage, age] = ['item', 'came', 'stage', 'age'].map((name) => params.get(name));
+  const [item, came, stage, age, waited] = ['item', 'came', 'stage', 'age', 'waited'].map((name) =>
+    params.get(name),
+  );
   const atStage = all.find(({ id }) => id === stage);
   const applied = [
     ...lists.flatMap(({ name, label, options }) => {
@@ -93,6 +102,7 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
         ]
       : []),
     ...(age && Object.hasOwn(ageLabels, age) ? [[t.repAge, t[ageLabels[age as Age]]]] : []),
+    ...(waited && Object.hasOwn(waitLabels, waited) ? [[t.repWait, t[waitLabels[waited as WaitBand]]]] : []),
     ...(reason ? [[t.lossReason, lossReasons[reason] ? t[lossReasons[reason]] : reason]] : []),
     ...(params.get('currency') ? [[t.repCurrency, params.get('currency')!]] : []),
   ].filter(([, value]) => value);

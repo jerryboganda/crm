@@ -19,7 +19,7 @@ const readable: Partial<Record<Membership['role'], readonly ReportKind[]>> = {
   owner: reportKinds,
   manager: reportKinds,
   finance: ['sales', 'deals', 'targets'],
-  agent: ['sales', 'customers', 'deals', 'targets'],
+  agent: ['sales', 'customers', 'deals', 'targets', 'results', 'summary', 'saved'],
 };
 const kindsFor = (member: Membership) =>
   (can(member, 'export_data') && readable[member.role]) || ([] as readonly ReportKind[]);

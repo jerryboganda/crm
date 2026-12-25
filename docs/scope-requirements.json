@@ -474,37 +474,37 @@
   {
     "id": "PH-R1",
     "title": "Save immutable shift reports at clock-out and daily totals in company time zone.",
-    "status": "partial",
-    "tests": ["attendance.spec.ts"],
-    "note": "Built: a report at clock-out that the app cannot change or delete, and a new one beside it for each approved correction. Open: totals for each day come with the reports."
+    "status": "implemented",
+    "tests": ["attendance.spec.ts", "results.spec.ts"],
+    "note": "A report at clock-out, and a total for each calendar day after midnight in the time zone of the business. The app cannot change or delete either."
   },
   {
     "id": "PH-R2",
     "title": "Filter reports by rep, dates and channel.",
     "status": "implemented",
     "tests": ["reports.spec.ts", "report-screens.spec.ts"],
-    "note": "Already met when audited on 2026-12-25."
+    "note": "Return on spend is left out as soon as a filter makes it wrong."
   },
   {
     "id": "PH-R3",
     "title": "Open any figure to see its conversations or orders.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["results.spec.ts", "reports.spec.ts", "result-screens.spec.ts"],
+    "note": "A figure made of time or of advert cost has no conversations or orders behind it, so it opens nothing. A sum in several currencies opens nothing while a rate is missing."
   },
   {
     "id": "PH-R4",
     "title": "Team report: count needing a human reply, % replied on time, deals vs target, % target achieved; split within target / late / unanswered; per rep Assigned, On time, Late, No reply, Deals/target, Achieved; team totals.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["results.spec.ts", "result-screens.spec.ts", "team-scope.spec.ts"],
+    "note": "For a shift, a day, a week, a month or own dates. The share counts unanswered waits too. Own dates and a single channel have no target."
   },
   {
     "id": "PH-R5",
     "title": "Rep summary: attendance, breaks, activity, unique customers, message counts, MEAN and MEDIAN first and subsequent reply times, follow-up status, approved quality scores.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["results.spec.ts", "result-screens.spec.ts"],
+    "note": "Everything but quality scores. Their place is ready and stays hidden until managers confirm reviews against a guide, PH-Q5."
   },
   {
     "id": "PH-R6",
@@ -550,9 +550,9 @@
   {
     "id": "PH-R11",
     "title": "Preserve the original report and show impact of later refunds or attendance corrections.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["results.spec.ts", "result-screens.spec.ts"],
+    "note": "Original, change and present value of each saved day and shift, with the refunds, new owners and corrected hours behind the change."
   },
   {
     "id": "PH-B05b",

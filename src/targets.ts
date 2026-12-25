@@ -81,10 +81,10 @@ function sightOf(member: Membership) {
 }
 
 type Sold = Money & { owner: string | null; team: string | null; day: string; deals: number };
-type InForce = Target & { user_id: string | null; team_id: string | null };
+export type InForce = Target & { user_id: string | null; team_id: string | null };
 
 /** The newest target of each person, team and the business that had begun by the first day of a period. */
-const inForce = (tx: Transaction, period: TargetPeriod, first: string) =>
+export const inForce = (tx: Transaction, period: TargetPeriod, first: string) =>
   tx.query<InForce>(
     `select distinct on (user_id,team_id) user_id,team_id,deals,value::float8 "value",currency from sales_targets
      where period=$1 and starts_on<=$2::date order by user_id,team_id,starts_on desc,set_at desc`,

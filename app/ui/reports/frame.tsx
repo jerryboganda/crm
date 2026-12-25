@@ -29,10 +29,11 @@ export function useFamily() {
 const tabs = [
   { href: '/overview', label: 'repWhole', file: 'overview' },
   { href: '/overview/team', label: 'repTeam', file: 'staff' },
+  { href: '/overview/results', label: 'resTitle' },
   { href: '/overview/campaigns', label: 'repCampaigns', file: 'campaigns' },
   { href: '/overview/stalled', label: 'repStalled', file: 'stalled' },
   { href: '/overview/losses', label: 'repLosses', file: 'losses' },
-] as const;
+] as const satisfies { href: string; label: Label; file?: string }[];
 
 const narrowing = ['channel', 'team', 'staff', 'product', 'source', 'campaign'] as const;
 const known = ['days', 'from', 'through', 'compare', ...narrowing] as const;
@@ -130,6 +131,32 @@ function showTab(tab: HTMLElement | null) {
   tab.parentElement.scrollLeft += own.left + own.width / 2 - (row.left + row.width / 2);
 }
 
+/** Every report of the business. The chosen days and filters come along to the next one. */
+export function ReportTabs({ kept = '' }: { kept?: string }) {
+  const t = useText();
+  const { active } = useWorkspace();
+  const path = usePathname();
+  return (
+    <nav className="tabs" aria-label={t.overview}>
+      {tabs.map(({ href, label }) => (
+        <Link
+          key={href}
+          // This one covers a period of its own.
+          href={href === '/overview/results' ? href : `${href}${kept}`}
+          aria-current={path === href ? 'page' : undefined}
+          // On a phone the row of tabs scrolls, and the open one can start outside it.
+          ref={path === href ? showTab : undefined}
+        >
+          {t[label]}
+          {path === href && <m.span layoutId="report-tab" className="tab-line" />}
+        </Link>
+      ))}
+      <Link href="/sales/targets">{t.targetsLink}</Link>
+      {can(active, 'export_data') && <Link href="/downloads">{t.filesTitle}</Link>}
+    </nav>
+  );
+}
+
 export function ReportPage({ narrow, children }: { narrow: ReportQuery; children: ReactNode }) {
   const t = useText();
   const { active } = useWorkspace();
@@ -144,28 +171,14 @@ export function ReportPage({ narrow, children }: { narrow: ReportQuery; children
   const kept = narrow.kept.size ? `?${narrow.kept}` : '';
   const compares = path !== '/overview/team' && path !== '/overview/campaigns';
   const dated = path !== '/overview/stalled';
-  const file = tabs.find(({ href }) => href === path)?.file;
+  const tab = tabs.find(({ href }) => href === path);
+  const file = tab && 'file' in tab ? tab.file : undefined;
   const query = new URLSearchParams(narrow.query);
   if (!dated) for (const name of ['from', 'through', 'grain']) query.delete(name);
   else if (compares && narrow.chosen.compare) query.set('compare', 'previous');
   return (
     <Page title={t.overview} note={active.name}>
-      <nav className="tabs" aria-label={t.overview}>
-        {tabs.map(({ href, label }) => (
-          <Link
-            key={href}
-            href={`${href}${kept}`}
-            aria-current={path === href ? 'page' : undefined}
-            // On a phone the row of tabs scrolls, and the open one can start outside it.
-            ref={path === href ? showTab : undefined}
-          >
-            {t[label]}
-            {path === href && <m.span layoutId="report-tab" className="tab-line" />}
-          </Link>
-        ))}
-        <Link href="/sales/targets">{t.targetsLink}</Link>
-        {can(active, 'export_data') && <Link href="/downloads">{t.filesTitle}</Link>}
-      </nav>
+      <ReportTabs kept={kept} />
       <Narrow narrow={narrow} compares={compares} dated={dated} />
       {file && (narrow.valid || !dated) && <Export kind={file} query={query} />}
       {children}
@@ -398,7 +411,9 @@ export function ReportStatus({
       {!report && !failed && <ThreadLoader label={t.loading} />}
       {report?.from && report.through && (
         <p className="muted small">
-          {fill(t.repSpan, { from: day(report.from), through: day(report.through) })}
+          {report.from === report.through
+            ? day(report.from)
+            : fill(t.repSpan, { from: day(report.from), through: day(report.through) })}
           {' · '}
           {fill(t.repAsOf, { time: date(report.generatedAt), zone: report.timeZone })}
         </p>

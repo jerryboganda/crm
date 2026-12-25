@@ -181,6 +181,8 @@ Commission is off until you add a rule under **Commission** on the same settings
 - **Payments to review**: what customers say they paid, payments recorded by hand, and website reports that match no order. Look in your bank or payment page, then choose **I found the payment** or **Payment not found**.
 - **Cases**: problems customers wait on, who has them and which are late. Under **All open** you see every case, and **Case categories** in the settings holds your own names for them.
 - **Overview**: sales, waiting times and lost opportunities. Most counts open the records behind them. Currencies are not added together unless you enter **Exchange rates**. Conversion looks only at **Qualified opportunities**, the ones that moved on from a new enquiry. **Duplicates and support left out** opens those your team marked.
+- **Waits and deals**, a tab of the overview: for each person, how many customers needed somebody, how many were answered in time, late or not at all, and the deals against the target. Choose a shift, a day, a week, a month or **Other dates**. Press a number to see what it counts, or a name to see that person's attendance, messages, reply times and follow-ups.
+- **Saved days**, on that page: the total of each day, saved after midnight and never changed. If an order is refunded later, or gets a new owner, or hours are corrected, the page shows the figure as it was saved, the change and the figure now.
 - **Open deals**, a tab of the overview: how long deals have stood in each stage, and which are **Without a follow-up**. Press a number to see those deals.
 - **Lost deals**, beside it: the reasons by item, campaign, source, person, or the stage a deal was lost from.
 - **All planned follow-ups**: what your team still has to do, and who is away. Choose as many as you like and press **Give them to somebody**. When you remove somebody from the team, their follow-ups wait under **Follow-ups without an owner**.
@@ -189,7 +191,7 @@ Commission is off until you add a rule under **Commission** on the same settings
 
 ## Take a report away
 
-Open **Export** on a report, on the customers, on the deals under Sales, on **Targets and results**, on the attendance of your team or on **Message costs**. The file follows the filters you see there. Choose **Excel** to count further, **Print or PDF** for a page with your name and logo, or **CSV** for another program. Each file says who made it, when, and what it was narrowed to.
+Open **Export** on a report, on the customers, on the deals under Sales, on **Targets and results**, on **Waits and deals**, on the attendance of your team or on **Message costs**. The file follows the filters you see there. Choose **Excel** to count further, **Print or PDF** for a page with your name and logo, or **CSV** for another program. Each file says who made it, when, and what it was narrowed to.
 
 Files stay under **Downloads** for 24 hours. Only people with the right to **Download files** can make one, and it holds only what that person may see. Phone numbers and emails of customers are shortened unless you ask for whole ones yourself. **See every lost deal**, on the lost deals, opens the list with the item, the source and the campaign of each.
 

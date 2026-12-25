@@ -308,6 +308,20 @@ test('5.04, 5.05 · a ratio needs a paid visit within 30 days, a known cost and 
     const { total } = await records(owner, business.id, measure, { campaign: of('autumn').id! });
     expect([measure, of('autumn')[measure], total]).toEqual([measure, 1, 1]);
   }
+  // PH-R3: also one that nobody claimed, which has a name and no id.
+  for (const row of report.campaigns) {
+    const found = await records(
+      owner,
+      business.id,
+      'advertised',
+      row.id ? { campaign: row.id } : { came: `name:${row.family}:${row.name}` },
+    );
+    expect([row.name, found.total]).toEqual([row.name, row.orders]);
+  }
+  for (const row of report.journeys)
+    expect((await records(owner, business.id, 'orders', { source: row.journey })).total, row.journey).toBe(
+      row.orders,
+    );
 
   await expect(
     rates(agent, business.id, { action: 'set', currency: 'USD', day: date(20), rate: '0.5' }),
@@ -463,6 +477,27 @@ test('5.01, 5.02, 5.03 · every number opens the rows it was counted from, and p
     const page = await records(owner, business.id, measure);
     expect(page.rows.length, measure).toBe(page.total);
     if (measure in behind) expect(page.total, measure).toBe(behind[measure]);
+  }
+  // PH-R3: each bar of the first replies opens the replies it counts, and each sum its orders.
+  for (const [waited, count] of [
+    ['under5', report.firstReply.under5Minutes],
+    ['under15', report.firstReply.under15Minutes],
+    ['under60', report.firstReply.under60Minutes],
+    ['over60', report.firstReply.atLeast60Minutes],
+  ] as const)
+    expect((await records(owner, business.id, 'replies', { waited })).total, waited).toBe(count);
+  for (const { currency, grossMinor, refundsMinor } of report.receipts) {
+    const sum = async (measure: Measure, part: 'amount' | 'refunded') =>
+      (await records(owner, business.id, measure, { currency })).rows.reduce(
+        (total, row) => total + row[part]!,
+        0,
+      );
+    expect(await sum('orders', 'amount'), currency).toBe(Number(grossMinor));
+    expect(await sum('refunds', 'refunded'), currency).toBe(Number(refundsMinor));
+  }
+  for (const row of report.staff) {
+    const { total } = await records(owner, business.id, 'orders', { staff: row.staffId ?? 'none' });
+    expect(total, row.staffName ?? 'nobody').toBe(row.orders);
   }
   expect((await records(owner, business.id, 'refunds')).rows).toMatchObject([
     { id: moved.ref, staff: 'Books first', amount: 1000, refunded: 400, customer: 'First buyer' },
