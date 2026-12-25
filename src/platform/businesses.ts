@@ -78,12 +78,16 @@ export type Business = {
   admin_sent: string | null;
 };
 
+/** As many as `operator_businesses` lists. The search finds the rest. */
+const listed = 500;
+
 /** States and counts only. Nothing here comes from a conversation or names a customer. */
-export async function readBusinesses(operator: string) {
+export async function readBusinesses(operator: string, find = '') {
   return scoped(operator, '', async (tx) => {
     await onlyOperators(tx);
     const { rows: businesses } = await tx.query<Business>(
-      'select b.*,b.most_on::text most_on from operator_businesses() b',
+      'select b.*,b.most_on::text most_on from operator_businesses($1) b',
+      [find.trim()],
     );
     const { rows: plans } = await tx.query<{
       id: string;
@@ -95,7 +99,13 @@ export async function readBusinesses(operator: string) {
       `select id,name,currency,seat_minor,every from platform_plans where starts_with(price_id,'manual:') order by name,id`,
     );
     const { rows: offers } = await tx.query('select 1 from platform_plans where offered limit 1');
-    return { businesses, plans, trials: offers.length > 0, links: linksOnly() };
+    return {
+      businesses,
+      more: businesses.length === listed,
+      plans,
+      trials: offers.length > 0,
+      links: linksOnly(),
+    };
   });
 }
 export type BusinessesView = Awaited<ReturnType<typeof readBusinesses>>;
@@ -154,10 +164,13 @@ async function adminLink(tx: Transaction, workspace: string, operator: string, a
   return { id: workspace, url };
 }
 
-/** What waited is not sent late: the customer has moved on, and staff see on each reply that it did not go. */
+/**
+ * What waited is not sent late: the customer has moved on. Staff see why on each reply and can send it after all.
+ * Automatic messages are held back for good, because their rules have to look again.
+ */
 async function dropWaiting(tx: Transaction, workspace: string) {
   await tx.query(
-    `update messages set failure=case when attempted_at is null then 'heldBack' else failure end,
+    `update messages set failure=case when attempted_at is not null then failure when outreach_id is null then 'suspended' else 'heldBack' end,
        state=case when attempted_at is null then 'failed' else 'unsure' end
      where workspace_id=$1 and direction='outgoing' and state in ('queued','sending')`,
     [workspace],
@@ -166,6 +179,13 @@ async function dropWaiting(tx: Transaction, workspace: string) {
     `delete from jobs where kind in ('message.send','message.retry','away.reply','push.send','push.alert','push.spending','digest.send')`,
   );
 }
+
+/** An offer for last week is no news. The owner looks at it again, and one whose time is still to come stays as it is. */
+const askAgain = (tx: Transaction) =>
+  tx.query(
+    `update broadcasts set approved_by=null,approved_at=null,asked_by=null,updated_at=now()
+     where approved_at is not null and started_at is null and stopped_at is null and coalesce(due_at,approved_at)<=now()`,
+  );
 
 export async function actBusinesses(
   operator: string,
@@ -201,6 +221,7 @@ export async function actBusinesses(
         );
         if (!rows.length) throw new ClientError(409, 'notSuspended');
         await dropWaiting(tx, workspace);
+        await askAgain(tx);
         await audit(tx, workspace, operator, 'operator.restored', rows[0].id);
         await enqueue(tx, workspace, 'billing.tell', 'restored');
         return { id: workspace };

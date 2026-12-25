@@ -516,7 +516,7 @@ test('PH-W9 · beside the card service, an agreed plan and a card plan never run
   const buyCard = () => bill(owner, id, { action: 'checkout', plan: card.id, seats: 1 });
   const agree = () =>
     agreed({
-      ...{ action: 'agree-plan', workspace: id, plan: hand.id, seats: 4 },
+      ...{ action: 'agree-plan', request: crypto.randomUUID(), workspace: id, plan: hand.id, seats: 4 },
       ...{ start: new Date().toISOString().slice(0, 10), months: 6, amount: 24_000, paid: null },
     });
   // A payment page that is still open must not start a second plan later.
@@ -529,6 +529,8 @@ test('PH-W9 · beside the card service, an agreed plan and a card plan never run
   expect(await account()).toMatchObject({ source: 'manual', standing: 'active', seats: 4 });
 
   await agreed({ action: 'end-plan', workspace: id, when: 'now' });
+  // It stops at once, although days of the trial are left.
+  expect((await account()).standing).toBe('restricted');
   // Nobody can buy a plan that was only ever agreed.
   await expect(bill(owner, id, { action: 'checkout', plan: hand.id, seats: 1 })).rejects.toMatchObject({
     code: 'planGone',

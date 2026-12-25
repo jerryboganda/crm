@@ -31,6 +31,9 @@ const paidOf = (fields: FormData) => ({
   reference: String(fields.get('reference') ?? ''),
 });
 
+const zeros = (minor: number, currency: string) =>
+  (minor / 10 ** digitsOf(currency)).toFixed(digitsOf(currency));
+
 function PaymentFields({ term }: { term?: Term }) {
   const t = useText();
   return (
@@ -107,19 +110,7 @@ export function AgreementFields({ plans, plan }: { plans: HandPlan[]; plan: Hand
           </label>
         )}
         {plans.length === 1 && <input type="hidden" name="plan" value={plan.id} />}
-        <label>
-          {t.handSeats}
-          <input
-            name="agreedSeats"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={1000}
-            required
-            value={seats}
-            onChange={(event) => setSeats(event.target.value)}
-          />
-        </label>
+        <Seats value={seats} onChange={setSeats} />
         <label>
           {t.handStart}
           <input name="start" type="date" required max={today()} defaultValue={today()} />
@@ -134,6 +125,25 @@ export function AgreementFields({ plans, plan }: { plans: HandPlan[]; plan: Hand
       )}
       <PaidAlready />
     </>
+  );
+}
+
+function Seats({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const t = useText();
+  return (
+    <label>
+      {t.handSeats}
+      <input
+        name="agreedSeats"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={1000}
+        required
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </label>
   );
 }
 
@@ -173,7 +183,7 @@ function Amount({ currency, usual }: { currency: string; usual: number }) {
         max={20_000_000}
         step={1 / 10 ** digits}
         required
-        placeholder={usual > 0 ? (usual / 10 ** digits).toFixed(digits) : undefined}
+        placeholder={usual > 0 ? zeros(usual, currency) : undefined}
       />
     </label>
   );
@@ -340,6 +350,8 @@ function HandPlanForm({ plan, act }: { plan?: PlansView['plans'][number]; act: A
 export function AgreeForm({ view, act }: { view: PlansView; act: Act }) {
   const t = useText();
   const { busy } = useSession();
+  // One id for each agreement, so a lost answer that is asked for again counts no second payment.
+  const [request, setRequest] = useState(() => crypto.randomUUID());
   const plans = view.plans.filter(({ price_id }) => price_id.startsWith('manual:'));
   if (!plans.length || !view.businesses.length) return null;
   return (
@@ -353,10 +365,13 @@ export function AgreeForm({ view, act }: { view: PlansView; act: Act }) {
           const fields = new FormData(form);
           void act({
             action: 'agree-plan',
+            request,
             workspace: fields.get('workspace'),
             ...agreementOf(fields, plans),
           }).then((saved) => {
-            if (saved) form.closest('details')!.open = false;
+            if (!saved) return;
+            setRequest(crypto.randomUUID());
+            form.closest('details')!.open = false;
           });
         }}
       >
@@ -396,6 +411,7 @@ export function HandAccount({
   const { busy, ask } = useSession();
   const terms = view.terms.filter(({ workspace_id }) => workspace_id === client.workspace_id);
   const [months, setMonths] = useState(String(client.months ?? 1));
+  const [seats, setSeats] = useState(String(client.seats ?? 1));
   const runs = client.source === 'manual' && client.status === 'active';
   if (!terms.length) return null;
   const named = (label: string) => `${label}: ${client.name}`;
@@ -421,6 +437,7 @@ export function HandAccount({
               void act({
                 action: 'renew-plan',
                 workspace: client.workspace_id,
+                seats: Number(seats),
                 months: Number(fields.get('months')),
                 amount: minorOf(fields.get('amount'), client.currency!),
                 from: client.period_end,
@@ -430,10 +447,14 @@ export function HandAccount({
           >
             <p className="muted">{t.handRenewHelp}</p>
             <div className="fields">
+              <Seats value={seats} onChange={setSeats} />
               <Months value={months} onChange={setMonths} />
               <Amount
                 currency={client.currency!}
-                usual={((client.amount ?? 0) / (client.months ?? 1)) * Number(months)}
+                usual={
+                  ((client.amount ?? 0) * Number(months) * Number(seats)) /
+                  ((client.months ?? 1) * (client.seats ?? 1))
+                }
               />
             </div>
             <PaidAlready />
@@ -450,7 +471,7 @@ export function HandAccount({
         <ul className="lines">
           {terms.map((term) => (
             <li className="line line-wraps" key={term.id}>
-              <TermLine term={term} zone={zone} />
+              <TermLine term={term} zone={term.time_zone} />
               <details>
                 <summary aria-label={`${term.paid_on ? t.payCorrect : t.payRecord}: ${term.plan_name}`}>
                   {term.paid_on ? t.payCorrect : t.payRecord}
@@ -475,6 +496,45 @@ export function HandAccount({
                   </div>
                 </form>
               </details>
+              {term.paid_on && term.amount > 0 && (
+                <details>
+                  <summary aria-label={`${t.payRefund}: ${term.plan_name}`}>{t.payRefund}</summary>
+                  <form
+                    className="stack"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void act({
+                        action: 'record-refund',
+                        workspace: client.workspace_id,
+                        term: term.id,
+                        amount: minorOf(new FormData(event.currentTarget).get('refund'), term.currency),
+                      });
+                    }}
+                  >
+                    <p className="muted">{t.payRefundHelp}</p>
+                    <div className="fields">
+                      <label>
+                        {fill(t.refundAmount, { currency: term.currency })}
+                        <input
+                          name="refund"
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          max={zeros(term.amount, term.currency)}
+                          step={1 / 10 ** digitsOf(term.currency)}
+                          required
+                          defaultValue={term.refunded ? zeros(term.refunded, term.currency) : ''}
+                        />
+                      </label>
+                    </div>
+                    <div>
+                      <button className="quiet" disabled={busy}>
+                        {t.payRefund}
+                      </button>
+                    </div>
+                  </form>
+                </details>
+              )}
             </li>
           ))}
         </ul>
@@ -506,7 +566,7 @@ export function HandAccount({
 }
 
 /** One agreed period in words, as the operator and the owner both read it. */
-export function TermLine({ term, zone }: { term: Omit<Term, 'workspace_id'>; zone: string }) {
+export function TermLine({ term, zone }: { term: Omit<Term, 'workspace_id' | 'time_zone'>; zone: string }) {
   const t = useText();
   const { locale } = usePreferences();
   const { money, count } = useFormats(zone);
@@ -534,6 +594,8 @@ export function TermLine({ term, zone }: { term: Omit<Term, 'workspace_id'>; zon
             <bdi>{term.reference}</bdi>
           </>
         )}
+        {term.refunded > 0 &&
+          ` · ${fill(t.invoiceRefunded, { amount: money(term.refunded, term.currency) })}`}
         {term.ended_at && ` · ${fill(t.handEnded, { date: day(term.ended_at) })}`}
       </span>
     </span>

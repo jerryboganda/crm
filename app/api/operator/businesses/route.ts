@@ -13,7 +13,10 @@ async function here(request: Request, write = false) {
 }
 
 export function GET(request: Request) {
-  return jsonRoute(async () => readBusinesses((await here(request)).id));
+  return jsonRoute(async () => {
+    const operator = await here(request);
+    return readBusinesses(operator.id, new URL(request.url).searchParams.get('find')?.slice(0, 140));
+  });
 }
 
 export function POST(request: Request) {

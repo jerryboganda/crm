@@ -60,7 +60,7 @@ Under **Service console → Businesses and limits** an operator does the followi
 - **Create a business** with a plan and limits, and send its first admin a link. The admin becomes the owner. The operator does not become a member.
 - Set limits for seats, channels and WhatsApp numbers. The seat limit is the most a business can have, whatever it pays for. The channel limit replaces the one of its plan.
 - See what is in use against each limit. Seats taken and people at work now are two figures.
-- **Suspend** with a reason and **Restore**. Staff read the reason and nothing else, API keys are refused, and the live screens close. Messages from customers are still stored, and nothing is sent, automatic or not. Replies that were waiting are marked as not sent and do not go out later. Work that waits because of a suspension raises no alert. Approved support access still works.
+- **Suspend** with a reason and **Restore**. Staff read the reason and nothing else, API keys are refused, and the live screens close. Messages from customers are still stored, and nothing is sent, automatic or not. Replies that were waiting are marked as not sent and do not go out later unless someone sends them again. A broadcast whose time passed meanwhile needs approval again. Work that waits because of a suspension raises no alert. Approved support access still works.
 
 ## Public pages
 
@@ -90,10 +90,10 @@ Refunds are made in Stripe. The console links to each client's Stripe page.
 
 Stripe is not needed for this. Under **Service console → Plans and income** add a plan under **Plans agreed by hand**, then put a business on it: seats, start, months, the price for the whole period and how it was paid. Clients cannot buy such a plan themselves.
 
-- The owners and the operators get an email seven days before the end, or 30 for a period of more than 100 days, again three days before it, and once it has passed. After the end everything works for seven more days. Then automatic work stops, and people can still read, reply and download.
-- **Renew** starts the new period where the last one ends, also when it is late. **Periods and payments** keeps every period with its price and payment.
+- The owners and the operators get an email seven days before the end, or 30 for a period of more than three months, again three days before it, and once it has passed. After the end everything works for seven more days. Then automatic work stops, and people can still read, reply and download.
+- **Renew** starts the new period where the last one ends, also when it is late. It can change the number of seats, which counts at once. **Periods and payments** keeps every period with its price and payment.
 - A business has one plan at a time. While a card plan runs, no plan can be agreed by hand, and the other way round.
-- Payments recorded here count as income in their own currency. There is no refund by hand yet, so correct the payment or record the refund in your own books.
+- Payments recorded here count as income in their own currency. **Record refund** notes what you gave back of a payment, in total. It lowers the income of the month of that payment, the owner sees it, and no money moves.
 
 ## Client API
 
@@ -172,5 +172,6 @@ Migrations run forward only. Take a dump before upgrading.
 | `158-suspension` | Restore every suspended business first. The earlier app knows no suspension: it would show the business to its staff and fail with an error when it sends. The table can stay |
 | `159-business-limits` | Additive. The earlier app enforces the seats and channels of a plan, but not the limits an operator set, and it knows no limit for numbers. A first admin who has not joined yet cannot use the link, so make a new one after going forward again |
 | `160-plans-by-hand` | Additive for the database, which keeps deciding what each plan allows. The earlier app shows an agreed plan as one paid by card, with buttons that Stripe refuses, and sends no reminders. Tell the owners concerned before going back |
+| `161-agreements-to-the-letter` | Not additive. The earlier app cannot open **Businesses and limits**, because the list takes a search now. Everything else works, but an owner no longer sees refunds that were recorded by hand |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

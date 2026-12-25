@@ -185,6 +185,15 @@ export async function assertRoom(tx: Transaction, workspace: string, wants: 'cha
     throw new ClientError(409, 'planStorageFull');
 }
 
+/** Whether what was just added is one too many. Asked under the lock of `lockCapacity`, when the outside call is over. */
+export async function overRoom(tx: Transaction, workspace: string, wants: 'channel' | 'number') {
+  const { channel_limit, number_limit } = await accountOf(tx, workspace);
+  if (channel_limit !== null && (await openChannels(tx, workspace)) > channel_limit) return 'planChannels';
+  if (wants === 'number' && number_limit !== null && (await openNumbers(tx, workspace)) > number_limit)
+    return 'planNumbers';
+  return null;
+}
+
 /** Writes down where each allowance stands. Whatever nobody agreed to pay for is waived, so a later yes never reaches back. */
 export async function recordUse(tx: Transaction, workspace: string, account: Account) {
   for (const { measure, used, allowance, payable } of await countUse(tx, workspace, account))

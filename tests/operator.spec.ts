@@ -18,9 +18,10 @@ import { actBusinesses, businessAction, readBusinesses } from '../src/platform/b
 import { actPlans, planAction, readPlans } from '../src/platform/plans';
 import { measureUse } from '../src/platform/watch';
 import { readContact } from '../src/records';
+import { broadcastAction, broadcasts, type Broadcasts } from '../src/broadcasts';
 import { supportAccess } from '../src/support';
 import { handlers } from '../src/worker';
-import { readWorkspace } from '../src/workspace';
+import { actWorkspace, readWorkspace } from '../src/workspace';
 
 takesTurns(test);
 const live = liveShops(test);
@@ -304,10 +305,14 @@ test('PH-W1 · a suspended business keeps what arrives, sends nothing and shuts 
   await live.work(5);
   // What waited says so on the reply and does not go out late.
   expect(live.sentTimes('Yes, two of them')).toBe(0);
-  expect(await live.state(at, waiting.id)).toEqual({ state: 'failed', failure: 'heldBack' });
+  expect(await live.state(at, waiting.id)).toEqual({ state: 'failed', failure: 'suspended' });
   await live.reply(at, 'Sorry for the wait');
   await live.work(5);
   expect(live.sentTimes('Sorry for the wait')).toBe(1);
+  // Whoever wrote it may still send it.
+  await actWorkspace(owner, workspace, { action: 'delivery', message: waiting.id, step: 'resend' });
+  await live.work(5);
+  expect(live.sentTimes('Yes, two of them')).toBe(1);
   expect(await audited(workspace, 'operator.%')).toEqual(['operator.suspended', 'operator.restored']);
   expect(await mailTo(owner.email)).toEqual(
     expect.arrayContaining(['business-suspended', 'business-restored']),
@@ -400,6 +405,7 @@ test('PH-W9 · a plan by hand is agreed, paid, renewed and ended without the car
       {
         action: 'renew-plan',
         workspace: id,
+        seats: 3,
         months: 1,
         amount: 1,
         paid: null,
@@ -437,6 +443,7 @@ test('PH-W9 · a plan by hand is agreed, paid, renewed and ended without the car
   const renewal = {
     action: 'renew-plan',
     workspace: id,
+    seats: 3,
     months: 12,
     amount: 40_000,
     from: new Date(from).toISOString(),
@@ -500,10 +507,159 @@ test('PH-W9 · owners and the operator hear of the end in time, and grace runs o
   await plans({
     action: 'renew-plan',
     workspace: id,
+    seats: 2,
     months: 2,
     amount: 6000,
     paid: null,
     from: new Date(period_end!).toISOString(),
   });
   expect(await plan_()).toBeNull();
+});
+
+const until = async (id: string) => new Date((await account(id)).period_end!).toISOString();
+const renew = async (id: string, fields: object = {}) =>
+  plans({
+    ...{ action: 'renew-plan', workspace: id, seats: 2, months: 1, amount: 3000, paid: null },
+    from: await until(id),
+    ...fields,
+  });
+
+test('PH-W9 · agreeing twice after a lost answer makes one period and one payment', async () => {
+  const plan = await handPlan();
+  const { id } = await run(prepared());
+  const wanted = {
+    ...{ action: 'agree-plan', request: crypto.randomUUID(), workspace: id, plan: plan.id, seats: 2 },
+    ...{ start: today(), months: 1, amount: 3000 },
+    paid: { on: today(), method: 'bank', reference: 'TR-1' },
+  };
+  const [first, second] = await Promise.all([plans(wanted), plans(wanted)]);
+  expect(second.id).toBe(first.id);
+  const { terms, income } = await readPlans(boss.id);
+  expect(terms.filter(({ workspace_id }) => workspace_id === id)).toHaveLength(1);
+  expect(income.find(({ workspace_id }) => workspace_id === id)).toMatchObject({ paid: 3000 });
+});
+
+test('PH-W9 · a plan renewed each month is spoken of in its last week, not all month', async () => {
+  const admin = await person('Monthly admin');
+  const plan = await handPlan();
+  const agreement = { plan: plan.id, seats: 2, start: today(), months: 1, amount: 3000, paid: null };
+  const id = await enter(admin, await run(prepared({ admin: admin.email, agreement })));
+  for (let month = 0; month < 4; month++) await renew(id);
+  const days = Math.round((Date.parse(await until(id)) - Date.now()) / 86_400_000);
+  await shift(id, days - 20);
+  expect((await readWorkspace(admin.id, id)).plan).toBeNull();
+  await measure(id);
+  await work(id);
+  expect(await mailTo(admin.email)).not.toContain('plan-ending');
+  await shift(id, 14);
+  expect((await readWorkspace(admin.id, id)).plan).toMatchObject({ standing: 'ending' });
+});
+
+test('PH-W9 · a renewal can change the seats, and a payment can be given back', async () => {
+  const admin = await person('Growing admin');
+  const plan = await handPlan();
+  const agreement = { plan: plan.id, seats: 1, start: today(), months: 1, amount: 3000, paid: null };
+  const id = await enter(admin, await run(prepared({ admin: admin.email, agreement })));
+  await run({ action: 'limits', workspace: id, seats: 4, channels: null, numbers: null });
+  await expect(renew(id, { seats: 5 })).rejects.toMatchObject({ code: 'seatCap' });
+  await renew(id, { seats: 4 });
+  expect(await readBilling(admin.id, id)).toMatchObject({
+    seatLimit: 4,
+    terms: [{ seats: 4 }, { seats: 1 }],
+  });
+  await asOwner(`insert into memberships (workspace_id,user_id,role,name) values ($1,$2,'agent','Second')`, [
+    id,
+    (await person('Second seat')).id,
+  ]);
+  await expect(renew(id, { seats: 1 })).rejects.toMatchObject({ code: 'seatLimit' });
+
+  const term = (await readBilling(admin.id, id)).terms[1].id;
+  const back = (amount: number, by = boss) =>
+    plans({ action: 'record-refund', workspace: id, term, amount }, by);
+  await expect(back(100)).rejects.toMatchObject({ code: 'refundUnpaid' });
+  await plans({
+    ...{ action: 'record-payment', workspace: id, term, on: today(), method: 'cash', reference: '' },
+  });
+  await expect(back(3001)).rejects.toMatchObject({ code: 'refundTooLarge' });
+  await expect(back(500, admin)).rejects.toMatchObject({ status: 403 });
+  for (let time = 0; time < 2; time++) await back(500);
+  const { income } = await readPlans(boss.id);
+  expect(income.find(({ workspace_id }) => workspace_id === id)).toMatchObject({ paid: 3000, refunded: 500 });
+  expect((await readBilling(admin.id, id)).terms[1]).toMatchObject({ refunded: 500 });
+  await back(0);
+  expect((await readBilling(admin.id, id)).terms[1]).toMatchObject({ refunded: 0 });
+});
+
+test('PH-W9 · the console keeps the plan of a client who renews rarely', async () => {
+  const plan = await handPlan();
+  const agreement = { plan: plan.id, seats: 2, start: daysAgo(20), months: 24, amount: 3000, paid: null };
+  const { id } = await run(prepared({ timeZone: 'Asia/Tokyo', agreement }));
+  const { id: busy } = await run(prepared({ agreement: { ...agreement, start: daysAgo(2) } }));
+  await asOwner(
+    `insert into subscription_terms (workspace_id,plan_id,plan_name,seats,months,amount,currency,starts_at,ends_at,recorded_by)
+     select workspace_id,plan_id,plan_name,seats,months,amount,currency,starts_at,ends_at,recorded_by
+     from subscription_terms,generate_series(1,2000) where workspace_id=$1`,
+    [busy],
+  );
+  const { terms } = await readPlans(boss.id);
+  expect(terms.find(({ workspace_id }) => workspace_id === id)).toMatchObject({ time_zone: 'Asia/Tokyo' });
+  await asOwner('delete from subscription_terms where workspace_id=$1', [busy]);
+});
+
+test('PH-W1 · a campaign that came due while the business was suspended waits for the owner again', async () => {
+  const { owner, workspace } = await live.shop('Campaign shop');
+  const campaign = async (name: string, due: string | null) =>
+    (
+      await query<{ id: string }>(
+        workspace,
+        `insert into broadcasts (workspace_id,name,audience,text_en,per_minute,created_by,approved_by,approved_at,due_at)
+         values ($1,$2,'{}','Spring is here',10,$3,$3,now()-interval '3 days',$4::timestamptz) returning id`,
+        [workspace, name, owner.id, due],
+      )
+    )[0].id;
+  const passed = await campaign('Passed', new Date(Date.now() - 3_600_000).toISOString());
+  const coming = await campaign('Coming', new Date(Date.now() + 86_400_000).toISOString());
+  await run({ action: 'suspend', workspace, reason: 'The owner asked for a pause' });
+  await run({ action: 'restore', workspace });
+  const { rows } = (await broadcasts(owner.id, workspace)) as Broadcasts;
+  const state = (id: string) => rows.find((one) => one.id === id)?.state;
+  expect([state(passed), state(coming)]).toEqual(['draft', 'scheduled']);
+  await broadcasts(owner.id, workspace, broadcastAction.parse({ action: 'discard', id: passed }));
+});
+
+test('PH-W1 · two numbers connected at the same moment cannot both take the last place', async () => {
+  const { owner, workspace } = await live.shop('Racing shop');
+  await run({ action: 'limits', workspace, seats: null, channels: null, numbers: 2 });
+  const connect = (last: number) =>
+    channelSettings(
+      owner.id,
+      workspace,
+      channelAction.parse({
+        action: 'connect-whatsapp',
+        name: `Number ${last}`,
+        phone: `+20111${Math.floor(1e6 + Math.random() * 8e6)}${last}`,
+        phoneNumberId: `12345678${last}`,
+        businessAccountId: '1234567891',
+        token: 'x'.repeat(60),
+        appSecret: 'a1b2c3d4'.repeat(4),
+      }),
+    );
+  const results = await Promise.allSettled([connect(1), connect(2)]);
+  expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+  expect(results.find(({ status }) => status === 'rejected')).toMatchObject({
+    reason: { code: 'planNumbers' },
+  });
+  // The one too many is let go, and a later read of the message server does not bring it back.
+  await live.now(workspace);
+  await live.work();
+  expect(await seen(workspace)).toMatchObject({ numbers_used: 2 });
+});
+
+test('PH-B06 · finance staff are at work too, and a business is found by its name', async () => {
+  const at = await live.shop('Ledger shop');
+  const books = await live.colleague(at, 'Books', 'finance');
+  await readWorkspace(books.id, at.workspace);
+  expect(await seen(at.workspace)).toMatchObject({ at_work: 1, most_at_once: 1 });
+  const { businesses } = await readBusinesses(boss.id, ' ledger ');
+  expect(businesses.map(({ name }) => name)).toEqual(['Ledger shop']);
 });

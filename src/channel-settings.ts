@@ -2,7 +2,7 @@ import { isIP } from 'node:net';
 import { z } from 'zod';
 import { audit, membership, teamOf } from './access.ts';
 import { recordChannel, type ChannelKind } from './channels.ts';
-import { Chatwoot, ChatwootError } from './chatwoot.ts';
+import { Chatwoot, ChatwootError, type Inbox } from './chatwoot.ts';
 import { chatwootPlatform, chatwootServer, metaSignIn } from './config.ts';
 import { origin, scoped, type Transaction } from './db.ts';
 import { senderIdentity } from './email.ts';
@@ -11,7 +11,8 @@ import { ClientError, uuid } from './http.ts';
 import { credentialsFor } from './integrations.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { clearGrants, recordGrant } from './meta-access.ts';
-import { assertRoom } from './platform/usage.ts';
+import { lockCapacity } from './billing.ts';
+import { assertRoom, overRoom } from './platform/usage.ts';
 import { noteErasure } from './recover.ts';
 
 export const managedKinds = ['whatsapp', 'instagram', 'messenger', 'web', 'email', 'telegram'] as const;
@@ -178,6 +179,29 @@ async function accountOf(tx: Transaction, workspace: string) {
   return { integration: api.id, account: Number(api.external_id), token: api.secrets[0] };
 }
 
+/**
+ * Two connections at once both find the last place free, because the message server is asked in between. The one that
+ * is recorded second is let go again, and this says which limit it met.
+ */
+async function record(
+  tx: Transaction,
+  workspace: string,
+  integration: string,
+  inbox: Inbox,
+  added: 'channel' | 'number' | false,
+) {
+  if (added) await lockCapacity(tx, workspace);
+  await recordChannel(tx, workspace, integration, inbox);
+  const over = added && (await overRoom(tx, workspace, added));
+  if (!over) return null;
+  const { rows } = await tx.query<{ id: string }>(
+    'update channels set archived_at=now(),asset=null where integration_id=$1 and external_id=$2 returning id',
+    [integration, String(inbox.id)],
+  );
+  await enqueue(tx, workspace, 'channel.remove', rows[0].id);
+  return over;
+}
+
 async function connect(actor: string, workspace: string, action: Connect) {
   const target = await scoped(
     actor,
@@ -223,10 +247,18 @@ async function connect(actor: string, workspace: string, action: Connect) {
         provider(action),
         action.action === 'connect-email' ? senderIdentity(business) : {},
       ));
-    await scoped(actor, workspace, async (tx) => {
-      await recordChannel(tx, workspace, integration, inbox);
-      await audit(tx, workspace, actor, 'channel.connected', String(inbox.id));
+    const refused = await scoped(actor, workspace, async (tx) => {
+      const over = await record(
+        tx,
+        workspace,
+        integration,
+        inbox,
+        !earlier && (action.action === 'connect-whatsapp' ? 'number' : 'channel'),
+      );
+      if (!over) await audit(tx, workspace, actor, 'channel.connected', String(inbox.id));
+      return over;
     });
+    if (refused) throw new ClientError(409, refused);
   } catch (error) {
     if (error instanceof ChatwootError)
       throw new ClientError(error.refused ? 409 : 503, error.refused ? 'channelRefused' : 'channelUnknown');
@@ -268,11 +300,13 @@ async function signIn(actor: string, workspace: string, action: SignIn) {
     );
     const inbox = (await server.inboxes(account, token)).find((one) => one.id === id);
     if (!inbox) throw new ClientError(503, 'signInUnknown');
-    await scoped(actor, workspace, async (tx) => {
-      await recordChannel(tx, workspace, integration, inbox);
+    const refused = await scoped(actor, workspace, async (tx) => {
+      const over = await record(tx, workspace, integration, inbox, !target.inbox && 'number');
+      if (over) return over;
       await recordGrant(tx, workspace, integration, inbox, true);
       await audit(tx, workspace, actor, 'channel.connected', String(id));
     });
+    if (refused) throw new ClientError(409, refused);
   } catch (error) {
     if (error instanceof ClientError) throw error;
     // A lost answer may hide a number that joined. The next catch-up adds it.

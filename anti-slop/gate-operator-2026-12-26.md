@@ -8,7 +8,7 @@ Evidence comes from `operator-screens.spec.ts`. It works through the screens in 
 | --- | --- | --- |
 | R-02 | PASS | No em dash in the new copy, code or tests |
 | R-03 | PASS | No overflow at 360, 390, 720, 768, 1280 and 1440px |
-| R-24, R-26, R-35 | PASS | The spec creates a business, sends the link, joins with it, changes limits, suspends, checks again, restores, renews and records a payment. Ending a plan is covered by the services spec only |
+| R-24, R-26, R-35 | PASS | The spec creates a business, sends the link, joins with it, changes limits, suspends, checks again, restores, renews with more seats, and records a payment and a refund. Ending a plan is covered by the services spec only |
 | R-25 | PASS | axe-core with WCAG 2.0, 2.1 and 2.2 A and AA rules reports no violation at 390 and 1440px |
 | R-27 | PASS | Loading, a failed load with a button, no business yet, no match and a refused account each say so |
 | R-32 | PASS | Native links, details, radios and forms. The spec opens the page by keyboard |
@@ -26,5 +26,8 @@ Found by this gate and fixed:
 - UTC was missing from the list of time zones.
 - A plan that starts today was refused when the client's day had not begun yet. It starts at once now.
 - **Create a business** stood three times above each other. The form opens with **Enter the details**.
+- The dates of an agreed period followed the operator's time zone, so a period from 1 January could read 31 December. They follow the business now.
+- A reply that a suspension stopped said that something had changed. It names the suspension now and can be sent again.
+- A list of more than 500 businesses hid the rest, and the search did not find them. It asks the server now.
 
 Untouched blocks (outside this edit): N/A

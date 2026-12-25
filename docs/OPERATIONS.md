@@ -101,7 +101,7 @@ Migrations run before the new app starts. If the new version misbehaves, read th
 
 ## Clients who stop paying, or must stop
 
-Reminders and the seven days after the end run by themselves. Automatic work then stops, and the team can go on replying. To stop everything, open **Service console → Businesses and limits**, press **Suspend** and write a reason that every member of staff may read. **Restore** opens the business again. Automatic follow-ups go on by their usual rules, and replies that waited are marked as not sent. Tell customers of the business yourselves if they need an answer in the meantime, because nothing tells them.
+Reminders and the seven days after the end run by themselves. Automatic work then stops, and the team can go on replying. To stop everything, open **Service console → Businesses and limits**, press **Suspend** and write a reason that every member of staff may read. **Restore** opens the business again. Automatic follow-ups go on by their usual rules, and replies that waited are marked as not sent, so staff can send again what still fits. A broadcast whose time passed goes back to the owner for approval. Tell customers of the business yourselves if they need an answer in the meantime, because nothing tells them.
 
 ## Backups
 

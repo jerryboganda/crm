@@ -212,8 +212,8 @@ export async function readPlans(operator: string) {
         )
       ).rows,
       terms: (
-        await tx.query<Term & { workspace_id: string }>(
-          `select workspace_id,${termFields} from operator_terms() order by starts_at desc,recorded_at desc`,
+        await tx.query<Term & { workspace_id: string; time_zone: string }>(
+          `select workspace_id,time_zone,${termFields} from operator_terms() order by starts_at desc,recorded_at desc`,
         )
       ).rows,
       income: (

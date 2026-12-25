@@ -166,6 +166,7 @@ for (const [locale, theme, t] of [
       .filter({ has: page.locator('summary').filter({ hasText: t.handHistory }) })
       .filter({ hasText: name });
     await account.locator('summary').filter({ hasText: t.handRenew }).click();
+    await expect(account.getByLabel(t.handSeats)).toHaveValue('4');
     await account.getByLabel(t.handMonths).fill('12');
     await account.getByLabel(fill(t.handAmount, { currency: '' }).split('\u2068')[0].trim()).fill('700');
     await staff.button(t.handRenew, account).click();
@@ -175,7 +176,18 @@ for (const [locale, theme, t] of [
     await account.getByLabel(t.payReference).first().fill('TR-2202');
     await staff.button(t.paySave, account).first().click();
     await expect(account).toContainText('TR-2202');
+    await account.locator('summary').filter({ hasText: t.payRefund }).first().click();
+    await account
+      .getByLabel(fill(t.refundAmount, { currency: 'GBP' }))
+      .first()
+      .fill('50');
+    await staff.button(t.payRefund, account).first().click();
+    const back = new RegExp(fill(t.invoiceRefunded, { amount: '.*50.*' }));
+    await expect(account).toContainText(back);
     await staff.screen('plans-by-hand');
+    await admin.page.goto('/settings/plan');
+    await admin.sees(back);
+    await admin.screen('plan-refunded');
 
     for (const one of [staff, admin]) {
       writeFileSync(info.outputPath('problems.txt'), one.problems.join('\n'));

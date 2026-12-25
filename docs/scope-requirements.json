@@ -690,7 +690,7 @@
     "title": "Owner manages subscriptions and renewals MANUALLY in first release (without needing Stripe).",
     "status": "implemented",
     "tests": ["operator.spec.ts", "operator-screens.spec.ts", "platform.spec.ts"],
-    "note": "Agreed plans, payments, renewals, reminders, seven days of grace and a history work without Stripe and beside it. A refund by hand is recorded outside the app."
+    "note": "Agreed plans, payments, renewals, reminders, seven days of grace and a history work without Stripe and beside it. Refunds by hand are recorded beside each payment."
   },
   {
     "id": "PH-H5d",

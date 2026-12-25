@@ -145,9 +145,10 @@ export type Term = {
   paid_on: string | null;
   method: 'bank' | 'cash' | 'card' | 'online' | 'other' | null;
   reference: string | null;
+  refunded: number;
 };
 export const termFields = `id,plan_name,seats,months,amount,currency::text currency,starts_at,ends_at,ended_at,
-  paid_on::text paid_on,method,reference`;
+  paid_on::text paid_on,method,reference,refunded`;
 
 /** From when the days of grace count. */
 const lateFrom = (own: Subscription) =>
@@ -261,9 +262,10 @@ export const readBilling = (actor: string, workspace: string) =>
     'billing.view',
   );
 
-/** How long before its end a plan by hand is spoken of: a month for a long one, a week for one of a few months. */
+/** How long before its end a plan by hand is spoken of: a month if the last agreed period is long, or else a week. */
 export const noticeOf = (own: string) =>
-  `case when ${own}.period_end-${own}.period_start>interval '100 days' then interval '30 days' else interval '7 days' end`;
+  `case when (select t.months from subscription_terms t where t.workspace_id=${own}.workspace_id and t.ended_at is null
+    order by t.ends_at desc limit 1)>3 then interval '30 days' else interval '7 days' end`;
 
 /** What an owner opens the app to find out: only what needs their attention, and nothing when all is well. */
 export async function planNotice(tx: Transaction, workspace: string) {

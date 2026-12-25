@@ -294,8 +294,6 @@ function Accounts({ view, act }: { view: PlansView; act: Act }) {
   const { busy, run, post } = useSession();
   const { locale } = usePreferences();
   const { count } = useFormats(zone);
-  const day = (at: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: zone }).format(new Date(at));
   return (
     <section className="section">
       <h2>{t.opsAccounts}</h2>
@@ -304,6 +302,11 @@ function Accounts({ view, act }: { view: PlansView; act: Act }) {
       <ul className="lines">
         {clients.map((client) => {
           const plan = plans.find(({ price_id }) => price_id === client.price_id);
+          // Agreed periods are days of the business, so they read the same here as on its own page.
+          const timeZone =
+            view.terms.find(({ workspace_id }) => workspace_id === client.workspace_id)?.time_zone ?? zone;
+          const day = (at: string) =>
+            new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone }).format(new Date(at));
           const pays = client.standing === 'active' || client.standing === 'grace';
           return (
             <li className="line line-wraps" key={client.workspace_id}>

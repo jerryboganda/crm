@@ -261,6 +261,7 @@ test('PH-C3 · a reply that never left says so, and does not blame the channel',
 test('PH-C3 · every reason the app or a provider can give has words of its own', () => {
   const own = ['channelOff', 'windowClosed', 'heldBack', 'neverLeft', 'writeAgain', 'agentOff'];
   for (const code of own) expect(reasonFor(code)).toEqual({ label: code });
+  expect(reasonFor('suspended')).toEqual({ label: 'heldSuspended' });
   for (const code of ['134100', '134101', '134102', '132001'])
     expect(reasonFor(`refused:${code}`)).toEqual({ label: 'refusedTemplate', code });
   expect(reasonFor('refused:999999')).toEqual({ label: 'refusedCode', code: '999999' });

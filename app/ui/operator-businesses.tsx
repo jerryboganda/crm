@@ -2,7 +2,7 @@
 
 import * as m from 'motion/react-m';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BusinessesView } from '../../src/platform/businesses';
 import type { en } from '../language';
 import { AgreementFields, agreementOf } from './by-hand';
@@ -34,20 +34,34 @@ const capsOf = (fields: FormData) =>
 export function OperatorBusinesses() {
   const t = useText();
   const { notify, run, post } = useSession();
+  const { count } = useFormats(zone);
   const [seen, setSeen] = useState<BusinessesView>();
   const [failed, setFailed] = useState<'operatorDenied' | 'bizLoadError'>();
   const [find, setFind] = useState('');
+  // Only a list that is cut short has to ask the server for a name.
+  const [long, setLong] = useState(false);
+  const asked = long ? find.trim() : '';
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const turn = ++latest.current;
     try {
-      const response = await fetch('/api/operator/businesses', { cache: 'no-store' });
+      const query = asked && `?${new URLSearchParams({ find: asked })}`;
+      const response = await fetch(`/api/operator/businesses${query}`, { cache: 'no-store' });
+      if (turn !== latest.current) return;
       if (!response.ok) return setFailed(response.status === 404 ? 'operatorDenied' : 'bizLoadError');
-      setSeen(await response.json());
+      const view: BusinessesView = await response.json();
+      if (turn !== latest.current) return;
+      setSeen(view);
+      if (!asked) setLong(view.more);
       setFailed(undefined);
     } catch {
       setFailed('bizLoadError');
     }
-  }, []);
-  useEffect(() => void load(), [load]);
+  }, [asked]);
+  useEffect(() => {
+    const wait = setTimeout(() => void load(), asked ? 300 : 0);
+    return () => clearTimeout(wait);
+  }, [load, asked]);
   const act: Act = async (action) => {
     let made: Made | undefined;
     await run(async () => {
@@ -79,11 +93,11 @@ export function OperatorBusinesses() {
       {seen && shown && failed !== 'operatorDenied' && (
         <>
           <p className="muted">{t.bizHelp}</p>
-          <Create view={seen} act={act} />
+          <Create view={seen} act={act} first={!seen.businesses.length && !asked} />
           <section className="section">
             <h2>{t.clients}</h2>
-            {!seen.businesses.length && <p className="muted">{t.clientsNone}</p>}
-            {seen.businesses.length > 5 && (
+            {!seen.businesses.length && !asked && <p className="muted">{t.clientsNone}</p>}
+            {(find || seen.businesses.length > 5) && (
               <label>
                 {t.bizFind}
                 <input
@@ -94,7 +108,10 @@ export function OperatorBusinesses() {
                 />
               </label>
             )}
-            {seen.businesses.length > 0 && !shown.length && <p role="status">{t.bizNoMatch}</p>}
+            {seen.more && (
+              <p className="small muted">{fill(t.bizMore, { count: count(seen.businesses.length) })}</p>
+            )}
+            {find && !shown.length && <p role="status">{t.bizNoMatch}</p>}
             <ul className="lines">
               {shown.map((business) => (
                 <One key={business.id} business={business} act={act} links={seen.links} />
@@ -132,7 +149,7 @@ function Caps({ business }: { business?: Business }) {
   );
 }
 
-function Create({ view, act }: { view: BusinessesView; act: Act }) {
+function Create({ view, act, first }: { view: BusinessesView; act: Act; first: boolean }) {
   const t = useText();
   const { busy } = useSession();
   const { locale } = usePreferences();
@@ -147,7 +164,7 @@ function Create({ view, act }: { view: BusinessesView; act: Act }) {
       {made?.url && (
         <LinkToShare value={made.url} name={made.name} hint={view.links ? t.bizLinkByHand : t.bizLinkSent} />
       )}
-      <details open={!view.businesses.length}>
+      <details open={first}>
         <summary>{t.bizDetails}</summary>
         <form
           className="stack"
@@ -322,8 +339,8 @@ function One({ business, act, links }: { business: Business; act: Act; links: bo
           )}
         </span>
         {business.suspended_for && (
-          <span className="small" dir="auto">
-            {business.suspended_for}
+          <span className="small">
+            <bdi>{business.suspended_for}</bdi>
           </span>
         )}
         {business.admin_email && (

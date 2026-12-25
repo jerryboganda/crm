@@ -494,7 +494,7 @@ export async function readWorkspace(...asked: Parameters<typeof snapshotOf>): Pr
     const pages = await publicPages();
     return { ...snapshot, suspended: { ...snapshot.suspended, contact: pages?.details.email || null } };
   }
-  if (snapshot.active && worksInbox(snapshot.active.role)) await checkIn(snapshot.active.id, asked[0]);
+  if (snapshot.active && snapshot.active.role !== 'support') await checkIn(snapshot.active.id, asked[0]);
   const signIn = asked[2]?.signIn;
   if (snapshot.active && snapshot.attendance && signIn)
     await noteSignIn(asked[0], snapshot.active.id, signIn);

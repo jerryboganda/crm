@@ -440,7 +440,9 @@ function OnHold({ about }: { about: Suspended }) {
         <p className="muted">{fill(t.holdSince, { date: since })}</p>
         <div className="notice warning stack tight">
           <strong>{t.holdReason}</strong>
-          <p dir="auto">{about.reason}</p>
+          <p>
+            <bdi>{about.reason}</bdi>
+          </p>
         </div>
         <ul>
           <li>{t.holdKept}</li>

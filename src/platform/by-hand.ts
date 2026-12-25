@@ -47,11 +47,19 @@ export const handActions = [
       storageMb: allowance(1),
     })
     .strict(),
-  agreement.extend({ action: z.literal('agree-plan'), workspace: uuid }).strict(),
+  agreement
+    .extend({
+      action: z.literal('agree-plan'),
+      workspace: uuid,
+      /** Chosen by the browser, so asking twice makes one period and counts one payment. */
+      request: uuid,
+    })
+    .strict(),
   z
     .object({
       action: z.literal('renew-plan'),
       workspace: uuid,
+      seats: agreement.shape.seats,
       months: agreement.shape.months,
       amount,
       paid: payment.nullable(),
@@ -60,6 +68,8 @@ export const handActions = [
     })
     .strict(),
   payment.extend({ action: z.literal('record-payment'), workspace: uuid, term: uuid }).strict(),
+  /** All that was given back of this payment so far. Zero takes a refund back that was entered by mistake. */
+  z.object({ action: z.literal('record-refund'), workspace: uuid, term: uuid, amount }).strict(),
   z.object({ action: z.literal('end-plan'), workspace: uuid, when: z.enum(['now', 'period']) }).strict(),
 ] as const;
 type HandAction = z.infer<(typeof handActions)[number]>;
@@ -102,9 +112,46 @@ async function recordPayment(
   if (!done.length) throw new ClientError(404, 'missing');
 }
 
+async function recordRefund(
+  tx: Transaction,
+  workspace: string,
+  operator: string,
+  term: string,
+  back: number,
+) {
+  const { rows } = await tx.query<{ amount: number; refunded: number; paid: boolean }>(
+    'select amount,refunded,paid_on is not null paid from subscription_terms where id=$1 for update',
+    [term],
+  );
+  if (!rows[0]) throw new ClientError(404, 'missing');
+  if (!rows[0].paid) throw new ClientError(409, 'refundUnpaid');
+  if (back > rows[0].amount) throw new ClientError(409, 'refundTooLarge');
+  if (back === rows[0].refunded) return;
+  await tx.query('update subscription_terms set refunded=$2 where id=$1', [term, back]);
+  await tx.query('update platform_invoices set refunded=$2 where id=$1', [`manual:${term}`, back]);
+  await audit(tx, workspace, operator, 'billing.refund_recorded', term, {
+    before: { refunded: rows[0].refunded },
+    after: { refunded: back },
+  });
+}
+
+/** No plan holds more people than the operator allows, or fewer than already work there. */
+async function assertSeatsFit(tx: Transaction, workspace: string, seats: number) {
+  if ((await seatsTaken(tx, workspace)) > seats) throw new ClientError(409, 'seatLimit');
+  const { rows } = await tx.query<{ seats: number | null }>('select seats from workspace_limits');
+  if (rows[0]?.seats && rows[0].seats < seats) throw new ClientError(409, 'seatCap');
+}
+
 /** Starts an agreed plan, in place of an earlier one if there was one. Requires the operator's scope. */
-export async function agree(tx: Transaction, workspace: string, operator: string, wanted: Agreement) {
+export async function agree(
+  tx: Transaction,
+  workspace: string,
+  operator: string,
+  wanted: Agreement,
+  id: string = crypto.randomUUID(),
+) {
   await lockCapacity(tx, workspace);
+  if ((await tx.query('select 1 from subscription_terms where id=$1', [id])).rows.length) return { id };
   const { rows: plans } = await tx.query<{ price_id: string; name: string; currency: string }>(
     'select price_id,name,currency from platform_plans where id=$1 and starts_with(price_id,$2)',
     [wanted.plan, handPrice],
@@ -113,9 +160,7 @@ export async function agree(tx: Transaction, workspace: string, operator: string
   const own = await ownOf(tx, 'for update');
   if (own?.source === 'stripe' && ['trialing', 'active', 'past_due'].includes(own.status))
     throw new ClientError(409, 'cardPlanRuns');
-  if ((await seatsTaken(tx, workspace)) > wanted.seats) throw new ClientError(409, 'seatLimit');
-  const { rows: caps } = await tx.query<{ seats: number | null }>('select seats from workspace_limits');
-  if (caps[0]?.seats && caps[0].seats < wanted.seats) throw new ClientError(409, 'seatCap');
+  await assertSeatsFit(tx, workspace, wanted.seats);
   const { rows: dates } = await tx.query<{ starts: Date; ends: Date; later: boolean; gone: boolean }>(
     // Today for the operator can still be tomorrow for the business, and such a plan starts at once.
     `select least(starts,now()) starts,ends,$2::date>(now() at time zone 'Pacific/Kiritimati')::date later,
@@ -138,9 +183,9 @@ export async function agree(tx: Transaction, workspace: string, operator: string
        live=case when starts_with(s.customer_id,$6) then true else s.live end`,
     [workspace, plans[0].price_id, wanted.seats, starts, ends, handPrice, handPrice],
   );
-  const { rows } = await tx.query<{ id: string }>(
-    `insert into subscription_terms (workspace_id,plan_id,plan_name,seats,months,amount,currency,starts_at,ends_at,recorded_by)
-     values ($1,$2,$3,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10) returning id`,
+  await tx.query(
+    `insert into subscription_terms (workspace_id,plan_id,plan_name,seats,months,amount,currency,starts_at,ends_at,recorded_by,id)
+     values ($1,$2,$3,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10,$11)`,
     [
       workspace,
       wanted.plan,
@@ -152,10 +197,11 @@ export async function agree(tx: Transaction, workspace: string, operator: string
       starts,
       ends,
       operator,
+      id,
     ],
   );
-  if (wanted.paid) await recordPayment(tx, workspace, rows[0].id, wanted.paid);
-  await audit(tx, workspace, operator, 'billing.agreed', rows[0].id, {
+  if (wanted.paid) await recordPayment(tx, workspace, id, wanted.paid);
+  await audit(tx, workspace, operator, 'billing.agreed', id, {
     after: {
       plan: plans[0].name,
       seats: wanted.seats,
@@ -165,17 +211,19 @@ export async function agree(tx: Transaction, workspace: string, operator: string
       paid: !!wanted.paid,
     },
   });
-  return { id: rows[0].id };
+  return { id };
 }
 
 async function renew(
   tx: Transaction,
   operator: string,
-  { workspace, months, amount: total, paid, from }: Extract<HandAction, { action: 'renew-plan' }>,
+  { workspace, seats, months, amount: total, paid, from }: Extract<HandAction, { action: 'renew-plan' }>,
 ) {
+  await lockCapacity(tx, workspace);
   const own = await ownOf(tx, 'for update');
   if (own?.source !== 'manual' || own.status !== 'active') throw new ClientError(409, 'noHandPlan');
   if (own.period_end.getTime() !== Date.parse(from)) throw new ClientError(409, 'changed');
+  if (seats !== own.seats) await assertSeatsFit(tx, workspace, seats);
   const { rows: plans } = await tx.query<{ id: string; name: string; currency: string }>(
     'select id,name,currency from platform_plans where price_id=$1',
     [own.price_id],
@@ -190,7 +238,7 @@ async function renew(
       workspace,
       plans[0].id,
       plans[0].name,
-      own.seats,
+      seats,
       months,
       total,
       plans[0].currency,
@@ -200,13 +248,19 @@ async function renew(
   );
   if (rows[0].ends_at.getTime() <= Date.now()) throw new ClientError(409, 'periodOver');
   await tx.query(
-    'update subscriptions set period_end=$2::timestamptz,cancel_at=null,reminded=0 where workspace_id=$1',
-    [workspace, rows[0].ends_at.toISOString()],
+    'update subscriptions set period_end=$2::timestamptz,seats=$3,cancel_at=null,reminded=0 where workspace_id=$1',
+    [workspace, rows[0].ends_at.toISOString(), seats],
   );
   if (paid) await recordPayment(tx, workspace, rows[0].id, paid);
   await audit(tx, workspace, operator, 'billing.renewed', rows[0].id, {
-    before: { until: own.period_end.toISOString() },
-    after: { until: rows[0].ends_at.toISOString(), amount: total, currency: plans[0].currency, paid: !!paid },
+    before: { until: own.period_end.toISOString(), seats: own.seats },
+    after: {
+      until: rows[0].ends_at.toISOString(),
+      seats,
+      amount: total,
+      currency: plans[0].currency,
+      paid: !!paid,
+    },
   });
   return { id: rows[0].id };
 }
@@ -278,7 +332,7 @@ export async function actByHand(operator: string, action: HandAction): Promise<{
     await onlyOperators(tx);
     switch (action.action) {
       case 'agree-plan':
-        return agree(tx, workspace, operator, action);
+        return agree(tx, workspace, operator, action, action.request);
       case 'renew-plan':
         return renew(tx, operator, action);
       case 'record-payment':
@@ -286,6 +340,9 @@ export async function actByHand(operator: string, action: HandAction): Promise<{
         await audit(tx, workspace, operator, 'billing.payment_recorded', action.term, {
           after: { on: action.on, method: action.method },
         });
+        return { id: action.term };
+      case 'record-refund':
+        await recordRefund(tx, workspace, operator, action.term, action.amount);
         return { id: action.term };
       case 'end-plan':
         await end(tx, workspace, operator, action.when === 'now');
