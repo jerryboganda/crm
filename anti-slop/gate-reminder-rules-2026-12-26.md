@@ -15,7 +15,7 @@ Evidence comes from `reminder-screens.spec.ts`. It works through all three as th
 | R-34 | PASS | Both themes and both directions |
 | R-39 | PASS | Targets measure at least 44px, also in the sheet |
 | R-01, R-04, R-07, R-10 | PASS | No new icon, gradient, shadow, pill or decoration |
-| R-11, R-14 | PASS | The sections, lines and preview panel of the app, and no new style rule |
+| R-11, R-14 | PASS | The sections, lines and preview panel of the app, and one new style rule for the space under the name of a group |
 | One accent | PASS | No new colour, and one filled button in each form |
 | R-19 | PASS | The preview arrives with the motion that the follow-up preview has |
 
@@ -25,5 +25,8 @@ Found by this gate and fixed:
 - The Arabic words for a step joined "two days" to a preposition in the wrong case. The length now stands after a colon.
 - The preview said twice that a step leaves a task. It now says it once.
 - The steps ran into each other. A line now separates them.
+- The name of the first step sat right on its fields. It now has space below it, from one new style rule.
+- In Arabic a reminder was called by the words for a follow-up. It now has its own.
+- A customer who agreed in a voice note could not be recorded. Voice notes are now among the messages to choose from.
 
 Untouched blocks (outside this edit): N/A

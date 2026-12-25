@@ -107,7 +107,7 @@ This reminds you. It sends the customer nothing. To write a message that goes ou
 
 Some customers say when they want to hear from you. Open **Record an agreed follow-up** under **Messages for later**. Write what it is about, choose the message in which they agreed, and set the day and time on the customer's clock. Press **Check it** to see the weekday, the time zone and the message, then **Save it**.
 
-Each customer has one agreed follow-up. If a colleague already agreed one, you see it before yours replaces it. A new reply cancels it, so read the reply and agree a time again. A payment, a refusal or a request to stop ends it, and the reason stays under **What happened to earlier ones**.
+Each customer has one agreed follow-up. If a colleague already agreed one, you see it before yours replaces it. A new reply cancels it, so read the reply and agree a time again. A payment, a refusal or a request to stop ends it, and the reason stays under **What happened to earlier ones**. If it could not go within three days of its time, or was not delivered, you get a task instead.
 
 ### When access ends
 

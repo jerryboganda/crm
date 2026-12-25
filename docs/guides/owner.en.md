@@ -107,7 +107,7 @@ Nothing is sent automatically until you turn it on. Open **Automatic follow-ups*
 3. Press **See who would get it**. You see who comes next, and why others are left out. Nothing is sent.
 4. Press **Turn it on**.
 
-When the date changes, the reminder moves with it. It stops when the customer pays, renews or asks for no more messages, and while they have an open case. If a message may not go for another reason, your team gets a task that names the reason.
+When the date changes, the reminder moves with it. It stops when the customer pays, renews or asks for no more messages, and while they have an open case. If a message may not go for another reason, or is not delivered, your team gets a task that names the reason.
 
 ## Decide what you keep about each customer
 

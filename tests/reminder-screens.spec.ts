@@ -114,7 +114,7 @@ for (const [locale, theme, t] of [
     await screen('reminder-preview');
     await button(t.turnOn, page).click();
     const rule = page.getByRole('listitem').filter({ hasText: 'Test day' }).first();
-    await sees(t.flowOn, rule);
+    await sees(t.reminderOn, rule);
     await screen('reminder-list');
     await button(fill(t.turnOffNamed, { name: 'Test day' }), rule).click();
     await expect(button(fill(t.turnOnNamed, { name: 'Test day' }), rule)).toBeVisible();
@@ -145,6 +145,28 @@ for (const [locale, theme, t] of [
       await page.setViewportSize({ width: 1280, height: 800 });
     };
     await sheet('agreed-form', t.agreeFollowup);
+
+    // A yes that was spoken can be chosen too.
+    const chat = `**/api/conversations/${conversation}*`;
+    await page.route(chat, async (route) => {
+      const json = await (await route.fetch()).json();
+      const said = json.messages.findLast((one: { direction: string }) => one.direction === 'incoming');
+      Object.assign(said, {
+        text: '',
+        files: [
+          {
+            ...{ id: said.id, message_id: said.id, name: 'voice.ogg', media_type: 'audio/ogg' },
+            ...{ byte_count: 9, voice: true, ready: false, failure: null, transcript: null },
+          },
+        ],
+      });
+      await route.fulfill({ json });
+    });
+    await page.reload();
+    await summary(t.agreeFollowup, plans).click();
+    await expect(plans.getByLabel(t.agreeMessage).locator('option').first()).toContainText(t.voiceNote);
+    await page.unrouteAll({ behavior: 'wait' });
+    await page.reload();
 
     // What the customer agreed to is looked at before it is saved.
     const agree = async (purpose: string, ahead: number) => {
@@ -212,7 +234,7 @@ for (const [locale, theme, t] of [
 
     // Removing a reminder asks first. A manager may do all this, and a rep never sees the page.
     await page.goto('/settings/reminders');
-    await rule.getByText(t.changeFlow).click();
+    await rule.getByText(t.changeReminder).click();
     await button(t.reminderRemove, rule).click();
     await button(t.remove, page.getByRole('dialog')).click();
     await sees(t.remindersNone);

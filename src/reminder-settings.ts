@@ -7,7 +7,7 @@ import { ClientError, uuid } from './http.ts';
 import { decide, type Workflow } from './outreach-policy.ts';
 import { connectedTemplates, requireChannels, type Sample, templateChoice } from './outreach-settings.ts';
 import { fieldsIn, type Language, reminderFields, reminderTriggers } from './outreach-text.ts';
-import { dueAt, planReminders, subjects } from './reminder-rules.ts';
+import { doneWith, dueAt, planReminders, subjects } from './reminder-rules.ts';
 import { pick, ready, suits, type Template } from './templates.ts';
 
 const wording = z.string().trim().min(1).max(1000);
@@ -241,7 +241,16 @@ async function preview(tx: Transaction, asked: Draft, everyone: boolean): Promis
   await requireChannels(tx, asked.channels);
   await requireField(tx, asked);
   const rule = crypto.randomUUID();
-  const steps = asked.steps.map((one) => ({ ...one, id: crypto.randomUUID() }));
+  // A saved step keeps its name, which says who had it already. Another date field would make it a new one.
+  const { rows: kept } = await tx.query<{ id: string }>(
+    `select s.id from reminder_steps s join reminder_rules r on r.id=s.rule_id
+     where r.id=$1 and r.field_id is not distinct from $2::uuid and s.removed_at is null`,
+    [asked.id ?? null, asked.field],
+  );
+  const steps = asked.steps.map((one) => ({
+    ...one,
+    id: kept.some(({ id }) => id === one.id) ? one.id! : crypto.randomUUID(),
+  }));
   const rules = `select * from jsonb_to_recordset($1::jsonb) j(id uuid,trigger text,field_id uuid,until_paid boolean,channels uuid[])`;
   const stepRows = `select * from jsonb_to_recordset($2::jsonb) j(id uuid,rule_id uuid,days int,at time)`;
   const mine = everyone
@@ -277,13 +286,15 @@ async function preview(tx: Transaction, asked: Draft, everyone: boolean): Promis
        x.conversation_id conversation,x.opportunity_id opportunity,x.ref,x.day::text "day",${dueAt} due,x.zone "zone",count(*) over()::int total
      from x join s on s.rule_id=x.rule_id join contacts p on p.id=x.contact_id join conversations c on c.id=x.conversation_id
        join workspaces w on w.id=c.workspace_id
-     where x.out is null and ${dueAt}>now() order by due,x.contact_id limit ${looked}`,
+     where x.out is null and ${dueAt}>now() and ${doneWith} is null order by due,x.contact_id limit ${looked}`,
     given,
   );
   const { rows: left } = await tx.query<LeftOut>(
     `${found},said as (select x.contact_id,coalesce(x.out,case when x.conversation_id is null then 'noChat' else 'datePassed' end) reason
          from x where x.out is not null or x.conversation_id is null
            or not exists (select 1 from s where s.rule_id=x.rule_id and ${dueAt}>now())
+         union select x.contact_id,${doneWith} from x join s on s.rule_id=x.rule_id
+           where x.out is null and x.conversation_id is not null and ${dueAt}>now() and ${doneWith} is not null
        ${
          asked.trigger === 'unpaid'
            ? ''

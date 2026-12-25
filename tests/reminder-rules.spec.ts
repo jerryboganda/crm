@@ -438,6 +438,44 @@ test('PH-B03 · the preview names who comes next and why others are left out, an
   });
 });
 
+test('PH-B03 · the preview of a reminder leaves out whoever a colleague took off it', async () => {
+  const at = await garage('Taken off garage');
+  const kept = await save(at);
+  await note(at, day(5));
+  const [{ id }] = await planned(at);
+  await act(at.owner, at.id, { action: 'cancel-message', id });
+  const seen = await preview(at, { id: kept.id, steps: kept.steps });
+  expect(seen).toMatchObject({ next: [], more: 0, left: [{ reason: 'cancelled', count: 1 }] });
+  // A new date is a new reminder.
+  await note(at, day(6));
+  expect((await preview(at, { id: kept.id, steps: kept.steps })).next).toHaveLength(1);
+});
+
+test('PH-B03 · a reminder whose hour moves just before it leaves goes at the new hour', async () => {
+  const at = await garage('Moved garage');
+  await save(at);
+  await note(at, day(5));
+  // A change that nobody told the planner about, found by the last look before the send.
+  await at.query("update contacts set time_zone='America/New_York' where id=$1", [at.contact]);
+  expect(await come(at)).toMatchObject({ state: 'scheduled', reason: 'dateChanged' });
+  expect(await come(at)).toMatchObject({ state: 'sent' });
+});
+
+test('PH-B03 · a task about a sale that is done can still be moved by staff', async () => {
+  const at = await garage('Renewal garage');
+  const when = soon();
+  await access(at, { steps: [step({ days: 0, at: when.at, acts: 'task', en: 'Ring {name}', ar: 'اتصل' })] });
+  const { ref } = await sold(at);
+  await sell(at.owner, at.id, { action: 'complete-order', ref, accessUntil: when.day });
+  await planNow();
+  expect(await come(at)).toMatchObject({ state: 'task' });
+  const [task] = await at.query<{ id: string }>("select id from tasks where note like 'Ring%'");
+  await act(at.owner, at.id, {
+    ...{ action: 'followup', task: task.id, due: `${day(2)}T10:00:00.000Z`, note: 'Ring again' },
+    reason: 'No answer',
+  });
+});
+
 test('PH-B03 · only somebody who leads the whole business changes a rule, and each is checked before it is kept', async () => {
   const at = await garage('Rights garage');
   const rep = await person('Rita Rep');

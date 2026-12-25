@@ -107,6 +107,7 @@ A rule in `reminder_rules` counts from a date field of the customer, from `order
 1. `planReminders` in `src/reminder-rules.ts` writes what comes up in the next 30 days as rows of `outreach`. The name of a row holds the step, the customer and the date, so the same date never brings it twice, and one that was withdrawn comes back when the date does. What a person cancelled stays cancelled.
 2. `reviewReminders` moves or withdraws rows that no longer fit: another date, a renewal, a payment, a merge, a rule that was turned off. The planner calls both each minute. A change of a customer's date, a payment, a new last day and a merge call them at once.
 3. When a row is due, `decide` reads the records again. A payment, an opt-out, an open case or another date stops it. Quiet hours and a payment under review make it wait. Every other obstacle, such as no agreement, a missing template or a pause, turns it into a task that says why.
+4. When the channel refuses the message, `promise_undelivered` on `messages` queues `outreach.undelivered`, which leaves such a task too. The message stays in the chat, where staff can send it again.
 
 The preview in **Settings → Reminders by date** asks the same query and the same `decide`, for a rule that need not be saved.
 
@@ -114,7 +115,7 @@ The preview in **Settings → Reminders by date** asks the same query and the sa
 
 One row of `outreach` with workflow `agreed`, and a unique index allows one that waits per chat. It holds the purpose, the message in which the customer agreed, and the time zone the time was chosen in. That message is the permission for this one time, so no general opt-in is needed or recorded. While it waits, nothing automatic is planned for that customer.
 
-A second one is refused until it names the first, which the preview shows. Any reply stops it with `replied`, so that somebody looks again. A refusal (`refuses` in `src/stop-words.ts`), a payment and an opt-out stop it with a reason of their own. Closing the chat does not. When the colleague who agreed it leaves, it becomes a task without an owner.
+A second one is refused until it names the first, which the preview shows. Any reply stops it with `replied`, so that somebody looks again. A refusal (`refuses` in `src/stop-words.ts`), a payment and an opt-out stop it with a reason of their own. Closing the chat does not. One that is still held back three days after its time, whose offer has ended or that the channel refuses becomes a task. When the colleague who agreed it leaves, it becomes a task without an owner.
 
 ## Messages
 

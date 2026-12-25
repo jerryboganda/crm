@@ -152,6 +152,7 @@ export const taskNotes: Record<Language, Record<string, string>> = {
     wrongTemplate:
       'Follow up by hand. The template for this message is not a marketing template in WhatsApp, so it cannot carry a sales message.',
     paidOff: 'Follow up by hand. Follow-ups that cost money are switched off in this business.',
+    notDelivered: 'This message was not delivered. The chat says why.',
     tooLate: 'This reminder was not sent, because its time passed more than a day ago.',
     held: 'This reminder was not sent, because follow-ups to this customer are on hold.',
     agreed: 'This reminder was not sent, because a time was agreed with this customer. Do not write twice.',
@@ -174,6 +175,7 @@ export const taskNotes: Record<Language, Record<string, string>> = {
     wrongTemplate:
       'تابع مع العميل بنفسك. قالب هذه الرسالة ليس قالبًا تسويقيًا في واتساب، لذلك لا يصلح لرسالة بيع.',
     paidOff: 'تابع مع العميل بنفسك. المتابعات المدفوعة متوقفة في هذا النشاط.',
+    notDelivered: 'لم تصل هذه الرسالة إلى العميل. ستجد السبب في المحادثة.',
     tooLate: 'لم يُرسل هذا التذكير لأن موعده مر عليه أكثر من يوم.',
     held: 'لم يُرسل هذا التذكير لأن المتابعة مع هذا العميل معلّقة.',
     agreed: 'لم يُرسل هذا التذكير لأن هناك موعدًا متفقًا عليه مع هذا العميل. لا تراسله مرتين.',

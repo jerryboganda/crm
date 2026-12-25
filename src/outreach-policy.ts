@@ -69,6 +69,7 @@ export type Plan = {
   day?: string | null;
   /** The message in which the customer agreed to this one. It is the permission to send it. */
   agreed_message_id?: string | null;
+  purpose?: string | null;
 };
 export type Verdict =
   | { do: 'send'; text: string; template: TemplateUse | null; live: boolean }
@@ -238,7 +239,10 @@ export async function taskNote(tx: Transaction, plan: Plan, reason: string, cloc
   const language = reason === 'byHand' ? locale : facts.language;
   const text = plan.text ?? facts.settings?.[`text_${language}`];
   const said = text && render(text, await valuesFor(tx, plan, { ...facts, language }));
-  return (reason === 'byHand' && said ? said : [why, said].filter(Boolean).join('\n\n')).slice(0, 1000);
+  return (reason === 'byHand' && said ? said : [why, plan.purpose, said].filter(Boolean).join('\n\n')).slice(
+    0,
+    1000,
+  );
 }
 
 const greeting: Record<Language, string> = { en: 'there', ar: 'عميلنا العزيز' };
@@ -326,8 +330,8 @@ async function judge(
   const broadcast = plan.workflow === 'broadcast';
   // A case or a payment somebody looks for can take days, and no follow-up is late because of that. News grows old.
   const waits = !broadcast && (facts.in_case || facts.in_review);
-  if (!waits && clock.getTime() - plan.first_due_at.getTime() > staleDays * 86_400_000)
-    return stop('tooLate');
+  const late = !waits && clock.getTime() - plan.first_due_at.getTime() > staleDays * 86_400_000;
+  if (late && !agreed) return stop('tooLate');
   if (
     automatic &&
     ((!rules?.enabled_at && !plan.test) ||
@@ -353,7 +357,10 @@ async function judge(
     if (plan.workflow === 'unanswered' && facts.stage && facts.stage !== 'New') return stop('movedOn');
     if (plan.ref && facts.order_status !== 'awaiting') return stop('paid');
     if (plan.workflow === 'awaiting-payment' && facts.opened) return stop('movedOn');
-    if ((plan.ref || plan.workflow === 'offer-sent') && !facts.offer_open) return stop('offerExpired');
+    // A customer waits for the time they agreed to, so one that cannot be kept is left to a person.
+    if (agreed && late) return { do: 'task', reason: 'tooLate' };
+    if ((plan.ref || plan.workflow === 'offer-sent') && !facts.offer_open)
+      return agreed && plan.id ? { do: 'task', reason: 'offerExpired' } : stop('offerExpired');
     if (automatic && facts.deal_sent >= facts.policy.perDeal) return stop('alreadyReminded');
   }
 

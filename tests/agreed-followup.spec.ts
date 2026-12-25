@@ -317,6 +317,46 @@ test('PH-AI13 · a promise of somebody who leaves becomes a follow-up for the ot
   ]);
 });
 
+test('PH-AI13 · an agreed time that could not be kept becomes a task that says so, never a silence', async () => {
+  const at = await asked('Held shop');
+  await agree(at);
+  await act(at.owner, at.workspace, { action: 'hold', conversation: at.conversation, on: true });
+  const [{ id, due_at }] = await rows(at);
+  await sendOutreach(
+    { workspace_id: at.workspace, subject: id } as never,
+    new Date(due_at.getTime() + 73 * 3_600_000),
+  );
+  const [row] = await rows(at);
+  expect(row).toMatchObject({ state: 'task', reason: 'tooLate' });
+  const [{ note }] = await query<{ note: string }>(at.workspace, 'select note from tasks where id=$1', [
+    row.task_id,
+  ]);
+  expect(note).toContain('its time passed');
+  expect(note).toContain(row.purpose);
+  expect(note).toContain('you asked us to write about the city bicycle');
+});
+
+test('PH-B03, PH-AI13 · a promised message that the channel refuses becomes one task with the reason', async () => {
+  const at = await asked('Undelivered shop');
+  await agree(at);
+  const [{ id, due_at }] = await rows(at);
+  await sendOutreach({ workspace_id: at.workspace, subject: id } as never, due_at);
+  await work();
+  expect(await states(at)).toEqual([['sent', null]]);
+  const failed = () =>
+    query(at.workspace, "update messages set state='failed',failure='refused' where outreach_id=$1", [id]);
+  await failed();
+  await work();
+  const [row] = await rows(at);
+  expect(row).toMatchObject({ state: 'task', reason: 'notDelivered' });
+  await query(at.workspace, "update messages set state='sending' where outreach_id=$1", [id]);
+  await failed();
+  await work();
+  const tasks = await query<{ note: string }>(at.workspace, 'select note from tasks');
+  expect(tasks).toHaveLength(1);
+  expect(tasks[0].note).toContain('was not delivered');
+});
+
 test('PH-AI13 · a no is told apart from a question, a later time and a request to stop', () => {
   for (const text of [
     'Not interested',

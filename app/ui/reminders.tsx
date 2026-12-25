@@ -110,7 +110,9 @@ function Rule({ rule, settings }: { rule: RuleView; settings: ReminderSettings }
     <li className="flow">
       <div className="flow-head">
         <h2 dir="auto">{rule.name}</h2>
-        <strong className={rule.on ? 'channel-good' : 'muted'}>{rule.on ? t.flowOn : t.flowOff}</strong>
+        <strong className={rule.on ? 'channel-good' : 'muted'}>
+          {rule.on ? t.reminderOn : t.reminderOff}
+        </strong>
       </div>
       <p>
         {t.reminderCounts}:{' '}
@@ -140,7 +142,7 @@ function Rule({ rule, settings }: { rule: RuleView; settings: ReminderSettings }
           </div>
           <details>
             <summary>
-              {t.changeFlow}
+              {t.changeReminder}
               <span className="sr-only">: {rule.name}</span>
             </summary>
             <RuleForm key={JSON.stringify([rule.on, draftOf(rule)])} rule={rule} settings={settings} />

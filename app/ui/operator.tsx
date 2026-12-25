@@ -28,6 +28,7 @@ const jobNames: Record<string, keyof typeof en> = {
   'message.retry': 'jobSend',
   'away.reply': 'jobSend',
   'outreach.send': 'jobFollowup',
+  'outreach.undelivered': 'jobFollowup',
   'broadcast.start': 'broadcasts',
   'order.check': 'jobSales',
   'sales.reconcile': 'jobSales',

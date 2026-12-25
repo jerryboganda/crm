@@ -87,6 +87,9 @@ const madeFor = "case when o.send_key like 'rule:%' then split_part(o.send_key,'
 
 /** A person took this one away, so it stays away. Everything else may come back when its reason has gone. */
 const final = "('cancelled','erased')";
+/** Why this very reminder does not come again, or null. */
+export const doneWith = `(select case when e.reason in ${final} then e.reason else 'alreadySent' end from outreach e
+  where e.send_key=${keyed} and (e.state in ('sent','task') or (e.state='stopped' and e.reason in ${final})))`;
 
 /**
  * Plans the reminders that come up soon. The same step for the same date has one name, so nobody gets it twice, and one

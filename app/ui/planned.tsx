@@ -26,7 +26,15 @@ export function Planned({ record, onNoted }: { record: ConversationRecord; onNot
   const waiting = outreach.filter(({ state }) => state === 'scheduled');
   const past = outreach.filter(({ state }) => state !== 'scheduled');
   const said = record.messages
-    .filter(({ direction, automated, text }) => direction === 'incoming' && !automated && text.trim())
+    .filter(
+      ({ direction, automated, text, files }) =>
+        direction === 'incoming' && !automated && (text.trim() || files.some(({ voice }) => voice)),
+    )
+    .map(({ files, ...one }) => ({
+      ...one,
+      // A yes is often spoken. What was written down of it says more than its name.
+      text: one.text.trim() || files.find(({ voice }) => voice)!.transcript?.text || t.voiceNote,
+    }))
     .slice(-10)
     .reverse();
   const held = !!conversation.held_at;
@@ -160,7 +168,7 @@ function Agreed({ plan: { purpose, agreed_in } }: { plan: ConversationRecord['ou
       </p>
       {agreed_in && (
         <p className="small muted breaks" dir="auto">
-          {fill(t.agreedSaid, { time: date(agreed_in.at), text: agreed_in.text })}
+          {fill(t.agreedSaid, { time: date(agreed_in.at), text: agreed_in.text || t.voiceNote })}
         </p>
       )}
     </>
@@ -168,7 +176,13 @@ function Agreed({ plan: { purpose, agreed_in } }: { plan: ConversationRecord['ou
 }
 
 /** One message for later. With `said`, one that the customer agreed to in one of those messages. */
-function PlanForm({ record, said }: { record: ConversationRecord; said?: ConversationRecord['messages'] }) {
+function PlanForm({
+  record,
+  said,
+}: {
+  record: ConversationRecord;
+  said?: Pick<ConversationRecord['messages'][number], 'id' | 'text' | 'created_at'>[];
+}) {
   const t = useText();
   const { locale } = usePreferences();
   const { active, busy, submit, run, post, write } = useWorkspace();
@@ -371,7 +385,7 @@ function PlanForm({ record, said }: { record: ConversationRecord; said?: Convers
                 {fill(t.agreedPurpose, { purpose: checked.result.agreed.purpose })}
               </p>
               <p className="small breaks" dir="auto">
-                {t.agreeMessage}: {`\u2068${checked.result.agreed.said}\u2069`}
+                {t.agreeMessage}: {`\u2068${said!.find(({ id }) => id === message)?.text ?? ''}\u2069`}
               </p>
             </>
           )}
