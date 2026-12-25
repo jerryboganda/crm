@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { expect, test } from '@playwright/test';
-import { shop, type Shop } from './commerce';
+import { act, shop, type Shop } from './commerce';
 import { asOwner, person } from './people';
 import { database, type Transaction } from '../src/db';
 import { pgTransaction, poolFor, tenantTables } from '../src/postgres';
@@ -208,6 +208,30 @@ test('S2.09 · one business gets back what it lost, keeps what came later, and n
   await asOwner('delete from erased_workspaces where id=$1', [one.id]);
   await saved.inside((tx) => tx.query("delete from schema_migrations where id like '031%'"));
   await expect(restore(saved, { workspace: one.id })).rejects.toThrow('same migrations');
+  await saved.close();
+});
+
+test('PH-R7 · deals that come back from a backup leave out what staff wrote about a customer who was removed', async () => {
+  const owner = await person('Restored Marker');
+  const one = await shop(owner, 'Restored marks');
+  const deal = await one.deal('Course');
+  await act(owner, one.id, {
+    action: 'exclude',
+    opportunity: deal,
+    as: 'support',
+    reason: 'Sam lost the password',
+  });
+  const marks = () => one.query('select excluded_as,excluded_reason from opportunities where id=$1', [deal]);
+  const saved = await backup();
+  expect(await marks()).toEqual([{ excluded_as: 'support', excluded_reason: 'Sam lost the password' }]);
+  await one.query('select forget_customer($1)', [one.contact]);
+  expect(await marks()).toEqual([{ excluded_as: 'support', excluded_reason: null }]);
+
+  await damage('delete from opportunities where workspace_id=$1', [one.id]);
+  await restore(saved, { workspace: one.id });
+  expect(await marks()).toEqual([{ excluded_as: 'support', excluded_reason: null }]);
+  await restore(saved, { workspace: one.id, replace: ['opportunities'] });
+  expect(await marks()).toEqual([{ excluded_as: 'support', excluded_reason: null }]);
   await saved.close();
 });
 

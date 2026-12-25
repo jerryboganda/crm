@@ -241,15 +241,21 @@
     "id": "PH-D2",
     "title": "Each opportunity has owner, stage, source, next action date, or a recorded close reason.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["losses.spec.ts", "stages.spec.ts", "qualified.spec.ts"],
+    "note": "Built: the stage, the reason a deal was lost, and what the customer wants. Open: an owner from the start who can be changed, the source on the deal, and a next action date with a list of deals that have none."
   },
   {
     "id": "PH-D3",
     "title": "Pipeline stages New enquiry, Offer sent, Payment due, Sale confirmed (check activation); admins can manage sales stages (W2 says admins manage sales stages).",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "stages.spec.ts",
+      "stage-upgrade.spec.ts",
+      "stage-screens.spec.ts",
+      "isolation.spec.ts",
+      "postgres.spec.ts"
+    ],
+    "note": "One stage each for new enquiries, sent offers and payments due always stays, because offers and payments move deals there."
   },
   {
     "id": "PH-D4",
@@ -443,9 +449,15 @@
   {
     "id": "PH-R7",
     "title": "Conversion = paid / qualified opportunities in same group, excluding support tickets and duplicates.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "qualified.spec.ts",
+      "stage-upgrade.spec.ts",
+      "reports.spec.ts",
+      "stage-screens.spec.ts",
+      "restore.spec.ts"
+    ],
+    "note": "A deal counts as qualified once it leaves the new stage for anything but lost. The product owner still has to confirm that rule."
   },
   {
     "id": "PH-R8",
@@ -556,18 +568,20 @@
     "id": "PH-W1",
     "title": "Platform owner manages companies, plans, subscriptions, seats, channel limits and usage; SUSPEND and restore workspaces; conversation access off by default; support access needs authorisation, expiry, audit.",
     "status": "partial",
-    "tests": [
-      "access-ends.spec.ts",
-      "links.spec.ts"
-    ],
+    "tests": ["access-ends.spec.ts", "links.spec.ts"],
     "note": "Built: support makes password links only for owners and for its own colleagues, each one logged and shown to the owners. Open: suspend and restore, plans, seats and channel limits."
   },
   {
     "id": "PH-W2",
     "title": "Company admin manages branding, language, hours, teams, SALES STAGES, LABELS, TARGETS, approved answers, export rights; connects only that company's channels.",
     "status": "partial",
-    "tests": ["roles.spec.ts", "staff-screens.spec.ts"],
-    "note": "Built: the owner changes roles and teams in place, names a second admin, hands ownership over and archives teams. Open: sales stages, labels and targets."
+    "tests": [
+      "roles.spec.ts",
+      "staff-screens.spec.ts",
+      "stages.spec.ts",
+      "stage-screens.spec.ts"
+    ],
+    "note": "Built: the owner changes roles and teams in place, names a second admin, hands ownership over, archives teams and edits the sales stages, beside the branding, language, hours, approved answers and channels that were there. Open: labels and targets."
   },
   {
     "id": "PH-W3",
@@ -615,9 +629,7 @@
     "id": "PH-H5d",
     "title": "Disabling a rep ends all their sessions.",
     "status": "implemented",
-    "tests": [
-      "access-ends.spec.ts"
-    ],
+    "tests": ["access-ends.spec.ts"],
     "note": ""
   },
   {

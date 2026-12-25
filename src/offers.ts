@@ -36,11 +36,15 @@ export function allowOpen(stage: string, reopen = false) {
 export async function requireOpportunity(tx: Transaction, id: string) {
   const { rows } = await tx.query<{
     stage: string;
+    stage_id: string;
+    intent: string | null;
+    excluded_as: string | null;
     assignee: string | null;
     conversation_id: string;
     contact_id: string;
   }>(
-    `select p.stage,c.assignee,p.conversation_id,c.contact_id from opportunities p join conversations c
+    `select p.stage,p.stage_id,p.intent,p.excluded_as,c.assignee,p.conversation_id,c.contact_id
+     from opportunities p join conversations c
        on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
      where p.id=$1 and ${inScope('c')} for update of p`,
     [id],

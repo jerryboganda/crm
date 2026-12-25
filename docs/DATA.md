@@ -15,6 +15,7 @@ Each client business decides what it does with its customers' data. The operator
 | Unsent replies and private notes | Customers and staff | Only in the writer's browser, until they are sent or the writer signs out |
 | Inbox searches and reading places | Customers and staff | Only in that browser tab, until it closes or the person signs out |
 | Offers, orders, payments, refunds, delivery address | Customers | With the customer. Sales figures stay without a name |
+| Opportunities: the stage, what the customer wants, and why one is left out of conversion | Customers | With the customer. After the customer is removed, figures without the reason stay |
 | Agreement to marketing and follow-ups | Customers | With the customer |
 | Name, email, password hash, authenticator secret, sessions | Staff | Until the account is removed |
 | Who did what | Staff | While the business exists |

@@ -61,7 +61,15 @@ const good: Notice[] = [
   'forgetStarted',
 ];
 /** Refusals that mean this screen shows something old. */
-const outdated = ['changed', 'contactChanged', 'alreadyTaken', 'ownedByOther'];
+const outdated = [
+  'changed',
+  'contactChanged',
+  'alreadyTaken',
+  'ownedByOther',
+  'stageHidden',
+  'stagesChanged',
+  'stageHoldsDeals',
+];
 export const inboxPlace = 'crm:inbox';
 
 type Session = {

@@ -127,12 +127,19 @@ test('5.02, 5.03, 5.05 · the reference figures: 20%, £180 net and 3.0 times th
   const hundred = await item(business, 'HUNDRED', 10000);
   for (let index = 0; index < 8; index += 1) {
     const id = await business.deal(`Open ${index}`);
+    await act(owner, business.id, { action: 'stage', opportunity: id, stage: 'Interested' });
     await asOwner('update opportunities set created_at=$2 where id=$1', [id, days(40)]);
   }
   await sold(business, business.conversation, hundred, { ago: 40 });
   await sold(business, business.conversation, hundred, { ago: 40, refund: 2000 });
   const report = await overview(owner.id, business.id, filters());
-  expect(report.conversion).toEqual({ opportunities: 10, converted: 2, provisional: 0 });
+  expect(report.conversion).toEqual({
+    opportunities: 10,
+    qualified: 10,
+    converted: 2,
+    provisional: 0,
+    excluded: 0,
+  });
   expect(report.combined).toEqual({
     currency: 'GBP',
     grossMinor: 20000,
@@ -141,8 +148,16 @@ test('5.02, 5.03, 5.05 · the reference figures: 20%, £180 net and 3.0 times th
     missing: [],
   });
   expect(report.staff).toMatchObject([
-    { staffId: owner.id, orders: 2, refundedOrders: 1, repeatOrders: 1 },
-    { staffId: null, opportunities: 8, orders: 0 },
+    // Whoever holds the chat answers for the eight deals that no offer has credited to anyone.
+    {
+      staffId: owner.id,
+      opportunities: 10,
+      qualified: 10,
+      converted: 2,
+      orders: 2,
+      refundedOrders: 1,
+      repeatOrders: 1,
+    },
   ]);
 
   // £120 of £180 came from an advert that cost £40. The other £60 stays out of the ratio.
@@ -243,6 +258,11 @@ test('5.04, 5.05 · a ratio needs a paid visit within 30 days, a known cost and 
   expect(of('dollars')).toMatchObject({ proof: 'confirmed', ratio: null, gap: 'noRate', orders: 1 });
   expect(of('nothing')).toMatchObject({ ratio: null, gap: 'zeroSpend' });
   expect(report).toMatchObject({ ratio: 5, creditedMinor: 5000 });
+  // Each figure of a campaign opens as many rows as it says.
+  for (const measure of ['enquiries', 'qualified', 'converted'] as const) {
+    const { total } = await records(owner, business.id, measure, { campaign: of('autumn').id! });
+    expect([measure, of('autumn')[measure], total]).toEqual([measure, 1, 1]);
+  }
 
   await expect(
     rates(agent, business.id, { action: 'set', currency: 'USD', day: date(20), rate: '0.5' }),
@@ -381,6 +401,8 @@ test('5.01, 5.02, 5.03 · every number opens the rows it was counted from, and p
     opportunities: report.conversion.opportunities,
     converted: report.conversion.converted,
     provisional: report.conversion.provisional,
+    qualified: report.conversion.qualified,
+    excluded: report.conversion.excluded,
     orders: report.kinds.initial,
     renewals: report.kinds.renewal,
     repeats: report.kinds.repeat,

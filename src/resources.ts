@@ -24,10 +24,11 @@ const shapes = {
       x.first_reply_at "firstReplyAt",x.last_message_at "lastMessageAt",x.resolved_at "resolvedAt",x.created_at "createdAt"`,
   },
   opportunity: {
-    from: 'opportunities x join conversations c on c.id=x.conversation_id',
+    from: 'opportunities x join conversations c on c.id=x.conversation_id join sales_stages s on s.id=x.stage_id',
     id: 'x.id',
     at: 'x.created_at',
-    fields: `x.id,x.conversation_id conversation,c.contact_id contact,x.name,x.stage,x.lost_reason "lostReason",
+    fields: `x.id,x.conversation_id conversation,c.contact_id contact,x.name,x.stage,
+      json_build_object('en',s.name_en,'ar',s.name_ar) "stageName",x.lost_reason "lostReason",
       x.created_at "createdAt"`,
   },
   order: {

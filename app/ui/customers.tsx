@@ -224,7 +224,7 @@ export function Customer({ id }: { id: string }) {
                       <h4>
                         <Link href={conversationLink(deal.conversation_id, 'all', deal.id)}>{deal.name}</Link>
                       </h4>
-                      <Stage stage={deal.stage} />
+                      <Stage stage={deal.stage} id={deal.stage_id} />
                     </div>
                     <ThreadLine stage={deal.stage} completion={active.completion_stage} />
                     {value.orders

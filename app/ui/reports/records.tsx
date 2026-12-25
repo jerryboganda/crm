@@ -19,6 +19,8 @@ const labels: Record<Measure, keyof typeof en> = {
   handovers: 'recHandovers',
   waiting: 'repWaiting',
   opportunities: 'repOpportunities',
+  qualified: 'repQualified',
+  excluded: 'repLeftOut',
   converted: 'recConverted',
   provisional: 'recProvisional',
   orders: 'repPaidOrders',
@@ -39,6 +41,12 @@ const labels: Record<Measure, keyof typeof en> = {
   answered: 'recAnswered',
   positive: 'recPositive',
   poor: 'repPoor',
+};
+/** Why a sale was lost, or why an opportunity is left out of conversion. */
+const reasons: Record<string, keyof typeof en> = {
+  ...lossReasons,
+  duplicate: 'aDuplicate',
+  support: 'aSupportMatter',
 };
 /** These count what is open now, whatever period the report covers. */
 const now: Measure[] = ['waiting', 'overdue'];
@@ -161,7 +169,7 @@ function Row({ row, measure }: { row: ReportRecord; measure: Measure }) {
   const t = useText();
   const { active } = useWorkspace();
   const { date, money, wait } = useFormats(active.time_zone);
-  const lost = row.reason && Object.hasOwn(lossReasons, row.reason) ? t[lossReasons[row.reason]] : undefined;
+  const why = row.reason && Object.hasOwn(reasons, row.reason) ? t[reasons[row.reason]] : undefined;
   return (
     <li>
       <Link
@@ -205,7 +213,7 @@ function Row({ row, measure }: { row: ReportRecord; measure: Measure }) {
             </span>
           )}
           {row.score !== null && <span>{fill(t.recScore, { score: String(row.score) })}</span>}
-          {lost && <span>{lost}</span>}
+          {why && <span>{why}</span>}
         </span>
       </Link>
     </li>

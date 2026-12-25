@@ -136,13 +136,15 @@ erDiagram
   products ||--o{ stock_moves : has
   quotes ||--o{ orders : has
   quotes ||--o{ quote_lines : has
+  sales_stages ||--o{ opportunities : has
   tasks ||--o{ reminder_jobs : has
   touches ||--o{ orders : has
 ```
 
 | Table | Kept for | Columns |
 | --- | --- | --- |
-| `opportunities` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `name` text, `stage` text, `lost_reason` text?, `sales_owner` text?, `created_at` timestamptz |
+| `sales_stages` | One business. In its copy | `workspace_id` uuid, `id` uuid, `kind` text, `name_en` text, `name_ar` text, `position` integer, `next_action_en` text?, `next_action_ar` text?, `hidden_at` timestamptz? |
+| `opportunities` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `name` text, `stage` text, `lost_reason` text?, `sales_owner` text?, `created_at` timestamptz, `stage_id` uuid, `qualified_at` timestamptz?, `intent` text?, `excluded_as` text?, `excluded_reason` text?, `excluded_by` text?, `excluded_at` timestamptz? |
 | `products` | One business. In its copy | `workspace_id` uuid, `id` uuid, `sku` text, `name` text, `amount` integer, `currency` character(3), `active` boolean, `updated_at` timestamptz, `stock` integer?, `needs_dispatch` boolean, `price_until` timestamptz?, `inclusions` text[], `source_id` uuid? |
 | `product_versions` | One business. In its copy | `workspace_id` uuid, `product_id` uuid, `seen_at` timestamptz, `name` text, `amount` integer, `currency` character(3), `active` boolean, `price_until` timestamptz?, `inclusions` text[] |
 | `quotes` | One business. In its copy | `workspace_id` uuid, `id` uuid, `opportunity_id` uuid, `name` text, `amount` integer, `currency` character(3), `created_at` timestamptz, `expires_at` timestamptz, `kind` text, `delivery_amount` integer, `deliver_to` text?, `regular_amount` integer?, `region` text?, `inclusions` text[], `checked_at` timestamptz, `source_id` uuid?, `checkout_url` text? |

@@ -48,7 +48,10 @@ function Team({ narrow }: { narrow: ReportQuery }) {
       <ReportStatus report={value} failed={failed} retry={look} />
       {value && (
         <div className="stack report" aria-busy={!current}>
-          <p>{t.repHowCredit}</p>
+          <div className="stack tight">
+            <p>{t.repHowCredit}</p>
+            <p className="hint">{t.repAsideHelp}</p>
+          </div>
           {value.staff.length ? (
             <Results report={value} narrow={narrow} />
           ) : (
@@ -66,7 +69,7 @@ function Results({ report, narrow }: { report: Overview; narrow: ReportQuery }) 
   const { count, money, wait } = useFormats(active.time_zone);
   const share = useShare();
   const records = useRecordsLink(narrow);
-  const [{ by, up }, setOrder] = useState<{ by: number; up: boolean }>({ by: 6, up: false });
+  const [{ by, up }, setOrder] = useState<{ by: number; up: boolean }>({ by: 7, up: false });
   const none = <span className="muted">{t.repNone}</span>;
   const columns: Column[] = [
     {
@@ -89,21 +92,27 @@ function Results({ report, narrow }: { report: Overview; narrow: ReportQuery }) 
     },
     {
       label: 'repPaidIn30',
-      measure: 'opportunities',
-      rank: ({ converted, opportunities }) => shareOf(converted, opportunities),
-      show: ({ converted, opportunities }) =>
-        opportunities ? (
+      measure: 'qualified',
+      rank: ({ converted, qualified }) => shareOf(converted, qualified),
+      show: ({ converted, qualified }) =>
+        qualified ? (
           <>
-            {share(converted, opportunities)}{' '}
+            {share(converted, qualified)}{' '}
             <span className="small muted">
               <bdi>
-                {count(converted)}/{count(opportunities)}
+                {count(converted)}/{count(qualified)}
               </bdi>
             </span>
           </>
         ) : (
           none
         ),
+    },
+    {
+      label: 'repAside',
+      measure: 'excluded',
+      rank: ({ excluded }) => excluded,
+      show: ({ excluded }) => count(excluded),
     },
     {
       label: 'repPaidOrders',

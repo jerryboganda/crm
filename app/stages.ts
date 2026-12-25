@@ -1,10 +1,11 @@
 import type { en } from './language';
 
+/** What each kind of stage is called until a business says otherwise. */
 export const stageLabels: Record<string, keyof typeof en> = {
   New: 'new',
   Interested: 'interested',
   'Offer sent': 'offered',
-  'Awaiting payment': 'awaiting',
+  'Awaiting payment': 'paymentDue',
   Paid: 'paidStage',
   Active: 'activeStage',
   Fulfilled: 'fulfilled',

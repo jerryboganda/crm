@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { inScope, isColleague, membership } from './access.ts';
 import { scoped } from './db.ts';
 import { uuid } from './http.ts';
-import { cursor, encodeCursor, stages } from './inbox.ts';
+import type { Exclusion } from './deals.ts';
+import { cursor, encodeCursor, inStage, stageFilter, type stages } from './inbox.ts';
 import { actPayment, paymentActions } from './payments.ts';
 import { reconcileNow } from './reconcile.ts';
 import { repairAction, resolveIssue } from './repair.ts';
@@ -12,7 +13,7 @@ const salesFilters = z
   .object({
     /** A member, or `none` for deals nobody is credited with or working on. */
     owner: z.string().min(1).max(100).optional(),
-    stage: z.enum(stages).optional(),
+    stage: stageFilter.optional(),
     product: uuid.optional(),
     from: day.optional(),
     through: day.optional(),
@@ -30,7 +31,11 @@ export const readSalesFilters = (search: URLSearchParams) =>
 export type DealRow = {
   id: string;
   name: string;
+  /** The kind of stage, which the app works with. */
   stage: (typeof stages)[number];
+  /** The stage of the business itself. */
+  stageId: string;
+  excluded: Exclusion | null;
   conversation: string;
   customer: string | null;
   owner: string | null;
@@ -58,6 +63,8 @@ export type Money = {
 export type SalesOverview = {
   money: Money[];
   stages: Partial<Record<(typeof stages)[number], number>>;
+  /** The same deals by the id of their stage. */
+  placed: Record<string, number>;
   /** Sales whose access is on, or whose goods have arrived, and that were not fully refunded. */
   confirmed: number;
   /** Paid, with nothing given yet. */
@@ -77,7 +84,7 @@ const chosen = `picked as (
     join contacts n on (n.workspace_id,n.id)=(c.workspace_id,c.contact_id)
   where ${inScope('c')}
     and ($1::text is null or coalesce(p.sales_owner,c.assignee)=$1 or ($1='none' and coalesce(p.sales_owner,c.assignee) is null))
-    and ($2::text is null or p.stage=$2)
+    and ($2::text is null or ${inStage('p', '$2')})
     and ($3::uuid is null or exists (select 1 from quotes q join quote_lines l on (l.workspace_id,l.quote_id)=(q.workspace_id,q.id)
       where (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id) and l.product_id=$3))
     and ($4::date is null or p.created_at>=$4::date::timestamp at time zone $6)
@@ -110,7 +117,7 @@ export function readSales(actor: string, workspace: string, filters: z.infer<typ
         member.role === 'finance',
       ];
       const { rows: totals } = await tx.query<
-        Pick<SalesOverview, 'money' | 'stages' | 'confirmed' | 'waiting'>
+        Pick<SalesOverview, 'money' | 'stages' | 'placed' | 'confirmed' | 'waiting'>
       >(
         `with ${chosen}, live as (
            select f.*,p.stage from offers f join picked p on p.id=f.opportunity_id
@@ -130,6 +137,7 @@ export function readSales(actor: string, workspace: string, filters: z.infer<typ
              sum(gross) gross,sum(refunds) refunds,sum(orders)::int orders,sum(initial)::int initial,
              sum(renewals)::int renewals,sum("topUps")::int "topUps" from sums group by currency) m),'[]'::json) money,
            coalesce((select json_object_agg(stage,total) from (select stage,count(*)::int total from picked group by stage) s),'{}'::json) stages,
+           coalesce((select json_object_agg(stage_id,total) from (select stage_id,count(*)::int total from picked group by stage_id) s),'{}'::json) placed,
            (select count(*)::int from sales where status='fulfilled' and access_ended_at is null and refunded<amount) confirmed,
            (select count(*)::int from sales where status='paid' and refunded<amount) waiting`,
         values,
@@ -137,9 +145,9 @@ export function readSales(actor: string, workspace: string, filters: z.infer<typ
       const board = filters.view === 'board';
       const { rows } = await tx.query<DealRow>(
         `with ${chosen}, ranked as (
-           select p.*,row_number() over (partition by p.stage order by p.created_at desc,p.id desc) place,
-             count(*) over (partition by p.stage)::int total from picked p
-         ) select r.id,r.name,r.stage,r.conversation_id conversation,case when not $8::boolean then r.customer end customer,
+           select p.*,row_number() over (partition by p.stage_id order by p.created_at desc,p.id desc) place,
+             count(*) over (partition by p.stage_id)::int total from picked p
+         ) select r.id,r.name,r.stage,r.stage_id "stageId",r.excluded_as excluded,r.conversation_id conversation,case when not $8::boolean then r.customer end customer,
            m.name "owner",to_char(r.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,
            f.name offer,f.amount,f.currency,
            coalesce((select json_agg(json_build_object('currency',s.currency,'amount',s.net) order by s.currency) from

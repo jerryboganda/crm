@@ -8,7 +8,6 @@ import type { ContactRow } from '../../src/records';
 import { fieldsFor, type Language, render, stopLine, type Values } from '../../src/outreach-text';
 import { fillTemplate, pick } from '../../src/templates';
 import { ar, en } from '../language';
-import { stageLabels } from '../stages';
 import { kinds } from './channels';
 import { load, useList } from './data';
 import { TemplateChoice } from './followups';
@@ -18,6 +17,7 @@ import { fill, usePreferences, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
+import { useStages } from './use-stages';
 
 type Label = keyof typeof en;
 type Draft = Pick<
@@ -624,6 +624,7 @@ function BroadcastForm({ page, row, onDone }: { page: Shared; row?: BroadcastVie
   const choose = (part: Partial<Audience>) => change({ audience: { ...draft.audience, ...part } });
   const { audience } = draft;
   const { options } = page;
+  const stages = useStages();
   const kind = page.channels.find((one) => one.id === draft.channel)?.kind;
   const whatsapp = kind === 'whatsapp';
   const languages: Language[] = audience.language === 'any' ? ['en', 'ar'] : [audience.language];
@@ -748,9 +749,9 @@ function BroadcastForm({ page, row, onDone }: { page: Shared; row?: BroadcastVie
         </div>
         <Several
           label={t.broadcastStages}
-          options={Object.entries(stageLabels).map(([value, label]) => ({ value, name: t[label] }))}
+          options={stages.options(...audience.stages)}
           chosen={audience.stages}
-          onChange={(stages) => choose({ stages: stages as Audience['stages'] })}
+          onChange={(stages) => choose({ stages })}
         />
         <Several
           label={t.labels}

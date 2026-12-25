@@ -335,6 +335,7 @@ code {
   color: var(--ink);
   font-size: var(--meta);
   font-weight: 550;
+  overflow-wrap: anywhere;
 }
 .stage[data-stage='Lost'] {
   background: var(--sunken);

@@ -9,6 +9,7 @@ export type JourneyRow = {
   journey: Journey;
   enquiries: number;
   opportunities: number;
+  qualified: number;
   converted: number;
   orders: number;
   receipts: Combined;
@@ -23,6 +24,7 @@ export type CampaignRow = {
   keys: { key: string; proof: 'id' | 'name' | 'person' }[];
   enquiries: number;
   opportunities: number;
+  qualified: number;
   converted: number;
   orders: number;
   receipts: Combined;
@@ -70,6 +72,7 @@ type Raw = {
     keys: CampaignRow['keys'];
     enquiries: number;
     opportunities: number;
+    qualified: number;
     converted: number;
     spend: { currency: string; amount: number; rate: number | null }[];
   }[];
@@ -115,8 +118,9 @@ export async function campaignReport(actor: string, workspace: string, filters: 
            group by a.campaign_id,a.currency,r.rate
          ) select json_build_object('at',b.as_at,
            'journeys',coalesce((select json_agg(x) from (select coalesce(journey,'unknown') journey,sum(e)::int enquiries,
-             sum(d)::int opportunities,sum(v)::int converted from (
-               select journey,1 e,0 d,0 v from enquiry union all select journey,0,1,converted::int from deal) y group by 1) x),'[]'),
+             sum(d)::int opportunities,sum(q)::int qualified,sum(v)::int converted from (
+               select journey,1 e,0 d,0 q,0 v from enquiry
+               union all select journey,0,1,qualified::int,converted::int from deal) y group by 1) x),'[]'),
            'sales',coalesce((select json_agg(x) from (select journey,advertised,campaign_id,family,
              case when campaign_id is null then campaign_name end name,proof,currency,rate,count(*)::int orders,
              sum(amount)::float8 gross,sum(refunded)::float8 refunds from sale group by 1,2,3,4,5,6,7,8) x),'[]'),
@@ -125,6 +129,7 @@ export async function campaignReport(actor: string, workspace: string, filters: 
                where (k.workspace_id,k.campaign_id)=(c.workspace_id,c.id)),'[]'::json) keys,
              (select count(*)::int from enquiry e where e.campaign_id=c.id) enquiries,
              (select count(*)::int from deal d where d.campaign_id=c.id) opportunities,
+             (select count(*)::int from deal d where d.campaign_id=c.id and d.qualified) qualified,
              (select count(*)::int from deal d where d.campaign_id=c.id and d.converted) converted,
              coalesce((select json_agg(json_build_object('currency',s.currency,'amount',s.amount,'rate',s.rate)) from spent s
                where s.campaign_id=c.id),'[]'::json) spend
@@ -134,7 +139,7 @@ export async function campaignReport(actor: string, workspace: string, filters: 
       );
       const { at, journeys, sales, known } = rows[0].report;
       const names = new Set([...journeys, ...sales].map(({ journey }) => journey ?? 'unknown'));
-      const blank = { enquiries: 0, opportunities: 0, converted: 0 };
+      const blank = { enquiries: 0, opportunities: 0, qualified: 0, converted: 0 };
       const byJourney = [...names].map((journey): JourneyRow => {
         const piles = sales.filter((sale) => (sale.journey ?? 'unknown') === journey);
         return {
@@ -150,7 +155,7 @@ export async function campaignReport(actor: string, workspace: string, filters: 
       const rowOf = (
         base: Pick<
           CampaignRow,
-          'id' | 'family' | 'name' | 'keys' | 'enquiries' | 'opportunities' | 'converted'
+          'id' | 'family' | 'name' | 'keys' | 'enquiries' | 'opportunities' | 'qualified' | 'converted'
         >,
         piles: Raw['sales'],
         spend: Raw['known'][number]['spend'],

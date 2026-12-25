@@ -115,7 +115,11 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
   const family = useFamily();
   const times = useTimes();
   const { campaigns, companySpend } = report;
-  const counted = (id: string | null, measure: 'enquiries' | 'converted' | 'advertised', value: number) =>
+  const counted = (
+    id: string | null,
+    measure: 'enquiries' | 'qualified' | 'converted' | 'advertised',
+    value: number,
+  ) =>
     id && value ? (
       <Link href={records(measure, { campaign: id })} prefetch={false}>
         {count(value)}
@@ -140,6 +144,7 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
                   t.net,
                   t.repPaidOrders,
                   t.recConverted,
+                  t.repQualified,
                   t.newEnquiries,
                 ].map((heading) => (
                   <th scope="col" key={heading}>
@@ -187,6 +192,7 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
                   </td>
                   <td>{counted(row.id, 'advertised', row.orders)}</td>
                   <td>{counted(row.id, 'converted', row.converted)}</td>
+                  <td>{counted(row.id, 'qualified', row.qualified)}</td>
                   <td>{counted(row.id, 'enquiries', row.enquiries)}</td>
                 </tr>
               ))}
@@ -320,30 +326,38 @@ function Journeys({ report, narrow }: { report: Report; narrow: ReportQuery }) {
         <table className="numbers is-pinned">
           <thead>
             <tr>
-              {[t.repSource, t.newEnquiries, t.repOpportunities, t.recConverted, t.repPaidOrders, t.net].map(
-                (heading) => (
-                  <th scope="col" key={heading}>
-                    {heading}
-                  </th>
-                ),
-              )}
+              {[
+                t.repSource,
+                t.newEnquiries,
+                t.repOpportunities,
+                t.repQualified,
+                t.recConverted,
+                t.repPaidOrders,
+                t.net,
+              ].map((heading) => (
+                <th scope="col" key={heading}>
+                  {heading}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.journey}>
                 <th scope="row">{t[journeyLabels[row.journey]]}</th>
-                {(['enquiries', 'opportunities', 'converted', 'orders'] as const).map((measure) => (
-                  <td key={measure}>
-                    {row[measure] ? (
-                      <Link href={records(measure, { source: row.journey })} prefetch={false}>
-                        {count(row[measure])}
-                      </Link>
-                    ) : (
-                      count(0)
-                    )}
-                  </td>
-                ))}
+                {(['enquiries', 'opportunities', 'qualified', 'converted', 'orders'] as const).map(
+                  (measure) => (
+                    <td key={measure}>
+                      {row[measure] ? (
+                        <Link href={records(measure, { source: row.journey })} prefetch={false}>
+                          {count(row[measure])}
+                        </Link>
+                      ) : (
+                        count(0)
+                      )}
+                    </td>
+                  ),
+                )}
                 <td>
                   <bdi>{money(row.receipts.netMinor, row.receipts.currency)}</bdi>
                 </td>

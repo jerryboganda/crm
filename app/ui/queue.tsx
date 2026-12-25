@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { InboxRow, Queue as QueueName, ViewFilters } from '../../src/inbox';
 import type { SavedView } from '../../src/saved-views';
 import type { en } from '../language';
-import { stageLabels } from '../stages';
 import { type ListPlace, useList, usePlace, useScrollMemory } from './data';
 import { Person } from './frame';
 import { priorityLabels, useLeadReasons } from './lead';
@@ -14,6 +13,7 @@ import { useChannelName, usePreferences, useText } from './preferences';
 import { useSeen } from './seen';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
+import { useStages } from './use-stages';
 
 type Filters = Omit<ViewFilters, 'queue' | 'q'>;
 
@@ -176,6 +176,7 @@ function Narrow({ filters, onChange }: { filters: Filters; onChange: (filters: F
   const channelName = useChannelName();
   const readOnly = useReadOnly();
   const { colleagues: people, viewer, products, channels } = snapshot;
+  const stages = useStages();
   const count = Object.keys(filters).length;
   const view = views?.find(({ id }) => id === chosen);
 
@@ -277,15 +278,11 @@ function Narrow({ filters, onChange }: { filters: Filters; onChange: (filters: F
           {t.stage}
           <select value={filters.stage ?? ''} onChange={(event) => pick('stage', event.target.value)}>
             <option value="">{t.anyStage}</option>
-            {Object.entries(stageLabels)
-              .filter(
-                ([stage]) => !['Active', 'Fulfilled'].includes(stage) || stage === active.completion_stage,
-              )
-              .map(([stage, label]) => (
-                <option key={stage} value={stage}>
-                  {t[label]}
-                </option>
-              ))}
+            {stages.options(filters.stage).map(({ value, name }) => (
+              <option key={value} value={value}>
+                {name}
+              </option>
+            ))}
           </select>
         </label>
         {products.length > 0 && (

@@ -12,6 +12,7 @@ export async function stopOutreach(
     | { conversation: string }
     | { conversations: string[] }
     | { opportunity: string }
+    | { opportunities: string[] }
     | { contact: string }
     | { id: string },
   reason: string,
@@ -26,6 +27,7 @@ export async function stopOutreach(
     conversation: 'conversation_id=$1',
     conversations: 'conversation_id=any($1::uuid[])',
     opportunity: 'opportunity_id=$1',
+    opportunities: 'opportunity_id=any($1::uuid[])',
     contact: 'conversation_id in (select id from conversations where contact_id=$1)',
     id: 'id=$1',
   }[field]!;

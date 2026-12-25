@@ -16,6 +16,10 @@ export const stages = [
   'Fulfilled',
   'Lost',
 ] as const;
+/** One stage of the business by its id, or a kind, which means every stage of it and is what older links hold. */
+export const stageFilter = z.union([z.enum(stages), uuid]);
+export const inStage = (deal: string, asked: string) =>
+  `(${deal}.stage=${asked} or ${deal}.stage_id::text=${asked})`;
 
 export const viewFilters = z
   .object({
@@ -24,7 +28,7 @@ export const viewFilters = z
     /** A member, or `none` for chats waiting in the shared queue. */
     owner: z.string().min(1).max(100).optional(),
     channel: z.string().trim().min(1).max(128).optional(),
-    stage: z.enum(stages).optional(),
+    stage: stageFilter.optional(),
     product: uuid.optional(),
     pending: z.literal('1').optional(),
   })
@@ -113,7 +117,7 @@ function source(queue: Queue) {
       select 1 from contact_identities i where (i.workspace_id,i.contact_id)=(c.workspace_id,c.contact_id)
       and ((i.kind='email' and i.verified_at is not null and i.value ilike f.pattern)
         or (i.kind='phone' and regexp_replace(i.value,'\\D','','g') like f.digits))))`;
-  const own = `(f.stage is null or deal.stage=f.stage) and (f.product is null or ${quoted('q.opportunity_id=deal.id')})`;
+  const own = `(f.stage is null or ${inStage('deal', 'f.stage')}) and (f.product is null or ${quoted('q.opportunity_id=deal.id')})`;
   const shown = `c.id conversation,person.name,c.channel,c.assignee,c.waiting_since,c.resolved_at is not null closed`;
   if (queue === 'overdue' || queue === 'due' || queue === 'scheduled') {
     const today = `(date_trunc('day',now() at time zone f.zone)+interval '1 day') at time zone f.zone`;
@@ -138,7 +142,7 @@ function source(queue: Queue) {
     return `select c.id key,coalesce(c.last_message_at,c.created_at) at,null::uuid opportunity,null::text detail,${shown},
         ${rankOf} rank,${leadJson} lead ${people} ${leadOf} cross join f where ${isLead} and ${common}
       and (f.stage is null or exists (select 1 from opportunities p
-        where (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) and p.stage=f.stage))
+        where (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) and ${inStage('p', 'f.stage')}))
       and (f.product is null or ${quoted('(p.workspace_id,p.conversation_id)=(c.workspace_id,c.id)')})`;
   const waiting = {
     all: 'true',
@@ -149,7 +153,7 @@ function source(queue: Queue) {
       null::uuid opportunity,null::text detail,${shown} ${people} cross join f
     where ${waiting} and ${common}
     and (f.stage is null or exists (select 1 from opportunities p
-      where (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) and p.stage=f.stage))
+      where (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) and ${inStage('p', 'f.stage')}))
     and (f.product is null or ${quoted('(p.workspace_id,p.conversation_id)=(c.workspace_id,c.id)')})`;
 }
 

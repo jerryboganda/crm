@@ -35,6 +35,10 @@ Amounts are whole numbers in the smallest unit of their currency: `900` with `GB
 
 A contact with `"erased": true` was removed at the request of the owner. Delete your copy.
 
+An opportunity says where it stands twice. `stage` is one of eight fixed words, so build on that one. `stageName` holds
+the name this business gave the stage, as `{ "en": "...", "ar": "..." }`. The business can change it at any time, and
+several stages can share one `stage`.
+
 ## Writing the catalogue
 
 ```

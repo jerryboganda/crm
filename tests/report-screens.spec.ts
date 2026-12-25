@@ -229,6 +229,11 @@ for (const [locale, theme, t] of [
     await sees('Autumn sale', page.getByRole('table').first());
     await sees(t.repNoCostRate);
     await sees(t.repZeroSpend);
+    await expect(
+      page
+        .getByRole('group', { name: t.repCampaigns, exact: true })
+        .getByRole('columnheader', { name: t.repQualified, exact: true }),
+    ).toBeVisible();
     await screen('report-campaigns');
 
     // The rate that report asks for.

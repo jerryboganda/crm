@@ -686,6 +686,7 @@
     "build": "0.1.0-reports-billing",
     "tests": [
       "reports.spec.ts",
+      "qualified.spec.ts",
       "report-screens.spec.ts",
       "reporting.spec.ts"
     ],
@@ -1934,7 +1935,8 @@
     "verification": "fixture",
     "build": "0.1.0-handover",
     "tests": [
-      "reports.spec.ts"
+      "reports.spec.ts",
+      "qualified.spec.ts"
     ],
     "evidence": [
       "evidence/VERIFICATION.md"

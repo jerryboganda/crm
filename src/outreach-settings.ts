@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { audit, inScope, leadsAll, membership } from './access.ts';
+import { audit, inScope, requireLead } from './access.ts';
 import type { ChannelKind } from './channels.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
@@ -78,13 +78,6 @@ export type OutreachSettings = {
   ratings: { asked: number; answered: number; good: number; low: number };
   mayEdit: boolean;
 };
-
-async function requireLead(tx: Transaction, workspace: string, actor: string) {
-  const member = await membership(tx, workspace, actor);
-  if (member.role !== 'owner' && member.role !== 'manager') throw new ClientError(403, 'denied');
-  // One team's manager may look, but these rules reach every team's customers.
-  return { member, mayEdit: leadsAll(member) };
-}
 
 /** A number that was disconnected sends nothing, so its templates are not offered. */
 async function connectedTemplates(tx: Transaction) {
