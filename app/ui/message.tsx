@@ -33,18 +33,29 @@ const reasons: Record<string, keyof typeof en> = {
   heldBack: 'heldBack',
 };
 
+/** Who or what sent it, in words. */
+function useOrigin() {
+  const t = useText();
+  return ({ sender, author, scheduled, sent_from }: Message) => {
+    if (!sender) return author;
+    const name = author ?? '';
+    return {
+      person: scheduled ? fill(t.scheduledBy, { name }) : name,
+      automation: t.automaticReply,
+      ai: t.aiReply,
+      phone: t.fromPhone,
+      external: author ? fill(t.fromColleagueElsewhere, { name }) : sent_from && t.fromElsewhere,
+    }[sender];
+  };
+}
+
 export function MessageContent({ message, record }: { message: Message; record: ConversationRecord }) {
   const t = useText();
   const { locale } = usePreferences();
   const { active } = useWorkspace();
   const { date } = useFormats(active.time_zone);
   const { direction, state } = message;
-  const origin = message.automated
-    ? t.automaticReply
-    : direction === 'incoming'
-      ? null
-      : (message.author ??
-        (message.sent_from === 'phone' ? t.fromPhone : message.sent_from && t.fromElsewhere));
+  const origin = useOrigin()(message);
   const names = new Intl.ListFormat(locale, { type: 'conjunction' }).format(message.mentions);
   return (
     <>
@@ -66,6 +77,7 @@ export function MessageContent({ message, record }: { message: Message; record: 
             <bdi>{origin}</bdi>
           </>
         )}
+        {message.drafted && ` · ${message.drafted === 'edited' ? t.aiDraftEdited : t.aiDraft}`}
         {message.imported && ` · ${t.pastMessage}`}
         {message.score !== null && (
           <>

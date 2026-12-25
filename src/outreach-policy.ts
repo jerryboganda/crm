@@ -93,6 +93,8 @@ type Facts = {
   last_in: Date | null;
   answered: boolean;
   staff_wrote: boolean;
+  /** Someone was given the chat after this was planned. */
+  handed: boolean;
   opted_out: boolean;
   /** A clear yes to offers and news, on this channel. Following up one sale needs less. */
   opted_in: boolean;
@@ -133,6 +135,7 @@ async function factsOf(tx: Transaction, plan: Plan, clock: Date) {
        exists (select 1 from messages m where m.conversation_id=c.id and m.direction='incoming' and m.arrival>$4::bigint) answered,
        exists (select 1 from messages m where m.conversation_id=c.id and m.direction='outgoing' and not m.automated
          and m.state is distinct from 'failed' and m.arrival>$4::bigint) staff_wrote,
+       exists (select 1 from outreach o where o.id=$6::uuid and c.assigned_at>o.created_at) handed,
        exists (select 1 from choice where purpose=$8 and status='opt-out') opted_out,
        exists (select 1 from choice join conversations a on a.id=choice.conversation_id where choice.purpose=$8 and choice.status='opt-in'
          and (a.id=c.id or ($8='marketing' and a.channel_id is not distinct from c.channel_id))) opted_in,
@@ -219,6 +222,7 @@ export async function decide(
   if (facts.opted_out) return stop('optedOut');
   if (facts.answered && !broadcast) return stop('replied');
   if (automatic && facts.staff_wrote && !broadcast) return stop('staffWrote');
+  if (automatic && facts.handed && !broadcast && !survey) return stop('staffTook');
   if (survey) {
     if (!facts.resolved) return stop('reopened');
     if (facts.surveyed) return stop('askedRecently');

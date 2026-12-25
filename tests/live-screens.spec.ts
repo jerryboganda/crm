@@ -429,7 +429,9 @@ for (const [locale, theme, t] of [
     await side.getByLabel(t.handOverTo).selectOption(user.id);
     await side.getByLabel(t.handOverNote).fill('She wants the blue one before Friday.');
     await press(button(side, t.handOver), () => expect(owner.locator('.toast')).toContainText(t.handedOver));
-    await expect(thread.getByText(fill(t.handledByName, { name: 'Salma Staff' }))).toBeVisible();
+    await expect(
+      thread.getByText(fill(t.handledByName, { name: 'Salma Staff' }), { exact: true }),
+    ).toBeVisible();
     const alert = staff.locator('.new-notice');
     await expect(alert).toContainText('Nadia Hassan', { timeout: 6000 });
     const forYou = staff.getByRole('region', { name: t.alerts });
@@ -453,7 +455,10 @@ for (const [locale, theme, t] of [
     await expect(thread.getByText(t.changed)).toBeVisible();
     await expect(draft).toHaveValue('I can hold it until Friday.');
     await expect(send).toBeDisabled();
-    await press(button(thread, t.reviewLatest), () => expect(send).toBeEnabled());
+    await press(button(thread, t.reviewLatest), () => expect(thread.getByText(t.changed)).toHaveCount(0));
+    // The chat is with a colleague now, so it has to be taken over before anyone else answers.
+    await expect(thread.getByText(fill(t.ownedByOther, { name: 'Salma Staff' }))).toBeVisible();
+    await expect(send).toBeDisabled();
     await draft.fill('');
 
     // A reply from the phone, and a colleague called by name
@@ -463,6 +468,12 @@ for (const [locale, theme, t] of [
       content_attributes: { external_echo: true },
     });
     await expect(thread.getByText(t.fromPhone)).toBeVisible();
+    await says('The other counter knows.', {
+      message_type: 'outgoing',
+      status: 'delivered',
+      sender: { id: 7, type: 'user', name: 'Karim Desk' },
+    });
+    await expect(thread.getByText(fill(t.fromColleagueElsewhere, { name: 'Karim Desk' }))).toBeVisible();
     await owner.getByRole('link', { name: t.today, exact: true }).click();
     // Nothing pops up about the chat that is still open.
     await owner.waitForURL('**/today');
@@ -706,6 +717,7 @@ for (const [locale, theme, t] of [
     await plans.getByRole('textbox', { name: t.messageLater, exact: true }).fill('Your red bag is packed.');
     await press(button(plans, t.checkMessage), seen(plans.locator('[role=status] .bubble')));
     await press(button(plans, t.planMessage), seen(button(plans, t.cancelMessage)));
+    await expect(plans.getByText(fill(t.scheduledBy, { name: 'Mona Owner' }))).toBeVisible();
     await screen('later-planned');
     await press(button(plans, t.cancelMessage), seen(plans.getByText(t.nothingPlanned)));
     await press(plans.locator('summary').getByText(t.whatHappened), seen(plans.getByText(t.why_cancelled)));

@@ -11,7 +11,7 @@ Each client business decides what it does with its customers' data. The operator
 | Data | About | Kept |
 | --- | --- | --- |
 | Name, phone, email, profession, country, language, interests, labels | Customers | Until the client removes them, or by the client's own rule for quiet customers |
-| Messages, private notes, files and voice notes with their words | Customers and staff | The same. Files can have a shorter rule |
+| Messages, private notes, files and voice notes with their words, and the name of whoever answered outside this app | Customers and staff | The same. Files can have a shorter rule |
 | Offers, orders, payments, refunds, delivery address | Customers | With the customer. Sales figures stay without a name |
 | Agreement to marketing and follow-ups | Customers | With the customer |
 | Name, email, password hash, authenticator secret, sessions | Staff | Until the account is removed |

@@ -3,6 +3,7 @@ import { auditOnce, membership } from './access.ts';
 import { scoped } from './db.ts';
 import { ClientError } from './http.ts';
 import { cursor, encodeCursor } from './inbox.ts';
+import { type HandedOver, handedOver } from './trail.ts';
 
 /** The first match names an entry. Each name has its own sentence in both languages, under `did_`. */
 const names = [
@@ -121,6 +122,8 @@ export type Entry = {
   person: string | null;
   by: 'person' | 'support' | 'website' | 'program' | 'service';
   link: { customer?: string; chat?: string } | null;
+  /** Who had the chat and who has it now. Null for other entries and for those older than this record. */
+  change: HandedOver | null;
 };
 type Row = {
   id: string;
@@ -130,6 +133,7 @@ type Row = {
   name: string | null;
   customer: string | null;
   chat: string | null;
+  change: HandedOver | null;
 };
 const pageSize = 50;
 
@@ -145,7 +149,8 @@ export const readActivity = (actor: string, workspace: string, filters: z.infer<
       const { rows } = await tx.query<Row>(
         `select a.id,to_char(a.occurred_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,a.actor,a.action,m.name,
            (select c.id from contacts c where c.workspace_id=a.workspace_id and c.id::text=a.subject) customer,
-           (select c.id from conversations c where c.workspace_id=a.workspace_id and c.id::text=a.subject) chat
+           (select c.id from conversations c where c.workspace_id=a.workspace_id and c.id::text=a.subject) chat,
+           ${handedOver} change
          from tenant_audit a left join memberships m on m.workspace_id=a.workspace_id and m.user_id=a.actor
          where a.workspace_id=$1 and ($2::text is null or ${topicOf}=$2::text) and ($3::text is null or a.actor=$3::text)
            and ($4::timestamptz is null or (a.occurred_at,a.id)<($4::timestamptz,$5::uuid))
@@ -158,7 +163,7 @@ export const readActivity = (actor: string, workspace: string, filters: z.infer<
       );
       const entries: Entry[] = rows
         .slice(0, pageSize)
-        .map(({ id, at, actor: who, action, name, customer, chat }) => ({
+        .map(({ id, at, actor: who, action, name, customer, chat, change }) => ({
           id,
           at,
           action,
@@ -174,6 +179,7 @@ export const readActivity = (actor: string, workspace: string, filters: z.infer<
                   ? 'service'
                   : 'support',
           link: customer ? { customer } : chat ? { chat } : null,
+          change,
         }));
       const last = entries.at(-1);
       return {

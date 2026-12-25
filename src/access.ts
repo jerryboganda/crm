@@ -61,12 +61,39 @@ export async function membership(tx: Transaction, workspace: string, actor: stri
   return visit;
 }
 
-/** Requires `membership()` earlier in the same transaction, which sets the readable scope. */
+/**
+ * A chat this person could have taken from the shared queue, until a colleague did. One that was somebody's from the
+ * start was never in that queue, so it stays hidden.
+ */
+export const outOfQueue = (conversation: string) => `(current_setting('crm.scope',true) in ('own','teams')
+  and ${conversation}.assignee is not null and ${conversation}.assigned_at is not null
+  and (${conversation}.team_id is null or ${ownTeam(conversation)}))`;
+
+export const nameOf = async (tx: Transaction, member: string) =>
+  (await tx.query<{ name: string }>('select name from memberships where user_id=$1', [member])).rows[0]?.name;
+
+/**
+ * Locks a chat for this person and says who has it now. Whoever comes second hears who was first, and that is not a
+ * refusal worth logging. Requires `membership()` earlier in the same transaction, which sets the readable scope.
+ */
 export async function requireConversation(tx: Transaction, id: string) {
-  const query = await tx.query(`select id from conversations c where id=$1 and ${inScope('c')} for update`, [
-    id,
-  ]);
-  if (!query.rows.length) throw new ClientError(404, 'missing', { subject: id });
+  const { rows } = await tx.query<{ assignee: string | null; closed: boolean; open: boolean }>(
+    `select c.assignee,c.resolved_at is not null closed,${inScope('c')} open from conversations c
+     where id=$1 and (${inScope('c')} or ${outOfQueue('c')}) for update`,
+    [id],
+  );
+  if (!rows[0]) throw new ClientError(404, 'missing', { subject: id });
+  const { assignee, closed, open } = rows[0];
+  if (!open) throw new ClientError(409, 'alreadyTaken', { owner: await nameOf(tx, assignee!) });
+  return { assignee, closed };
+}
+
+/** Requires a chat whose customer this person may write to. A colleague's chat has to be taken over first. */
+export async function requireOwnChat(tx: Transaction, id: string, actor: string) {
+  const chat = await requireConversation(tx, id);
+  if (chat.assignee && chat.assignee !== actor)
+    throw new ClientError(409, 'ownedByOther', { owner: await nameOf(tx, chat.assignee) });
+  return chat;
 }
 
 /** Writes at most one row an hour for the same person and subject, so a page that refreshes does not bury the log. */
@@ -98,6 +125,8 @@ export type AuditDetail = {
   before?: Record<string, string | number | boolean | null>;
   after?: Record<string, string | number | boolean | null>;
   reason?: string;
+  /** The private note that says why in a person's own words. */
+  note?: string;
 };
 
 export async function audit(
@@ -113,3 +142,17 @@ export async function audit(
     [workspace, crypto.randomUUID(), actor, action, subject, detail],
   );
 }
+
+/** One act that changed many records, with a line for each. */
+export const auditAll = (
+  tx: Transaction,
+  workspace: string,
+  actor: string,
+  action: string,
+  lines: { subject: string; detail: AuditDetail }[],
+) =>
+  tx.query(
+    `insert into tenant_audit (workspace_id,id,actor,action,subject,detail)
+     select $1,gen_random_uuid(),$2,$3,l.subject,l.detail from jsonb_to_recordset($4::jsonb) l(subject text,detail jsonb)`,
+    [workspace, actor, action, JSON.stringify(lines)],
+  );

@@ -1,27 +1,21 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Refused } from './refused';
 import { useWorkspace } from './session';
-
-/** Its message is the server's error code, which `app/language.ts` can put into words. */
-export class Refused extends Error {
-  readonly status: number;
-  constructor(status: number, code: unknown) {
-    super(typeof code === 'string' ? code : 'unavailable');
-    this.status = status;
-  }
-}
 
 export async function load<T>(path: string, workspace: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, { headers: { 'x-workspace': workspace }, cache: 'no-store', signal });
-  if (!response.ok) throw new Refused(response.status, (await response.json().catch(() => undefined))?.error);
+  if (!response.ok) throw new Refused(response.status, await response.json().catch(() => undefined));
   return response.json();
 }
 
 /** Shows the last known copy at once, then replaces it with a fresh one. */
 export function useRecord<T>(path: string) {
   const { active, version, cache } = useWorkspace();
-  const [state, setState] = useState<{ path: string; error?: 'missing' | 'failed' }>({ path });
+  const [state, setState] = useState<{ path: string; error?: 'missing' | 'failed'; owner?: string }>({
+    path,
+  });
   const [attempt, setAttempt] = useState(0);
   const value = cache.get(path) as T | undefined;
 
@@ -37,7 +31,7 @@ export function useRecord<T>(path: string) {
         if (controller.signal.aborted) return;
         const missing = error instanceof Refused && [400, 403, 404].includes(error.status);
         if (missing) cache.delete(path);
-        setState({ path, error: missing ? 'missing' : 'failed' });
+        setState({ path, error: missing ? 'missing' : 'failed', owner: missing ? error.owner : undefined });
       });
     return () => controller.abort();
   }, [path, active.id, version, attempt, cache]);
@@ -45,6 +39,8 @@ export function useRecord<T>(path: string) {
   return {
     value,
     error: state.path === path ? state.error : undefined,
+    /** The colleague who has a chat that this person can no longer open. */
+    owner: state.path === path ? state.owner : undefined,
     retry: () => setAttempt((count) => count + 1),
   };
 }

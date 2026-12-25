@@ -37,6 +37,43 @@ export function Handler({
   );
 }
 
+/** The name of the colleague who has this chat. Null for this person's own chat and for one that nobody has. */
+export function useHolder({ conversation: { assignee, assignee_name } }: ConversationRecord) {
+  const { snapshot } = useWorkspace();
+  return assignee && assignee !== snapshot.viewer ? (assignee_name ?? '') : null;
+}
+
+/** Only the person who has a chat writes to its customer, so a supervisor takes it over first. */
+export function TakeOver({
+  record: { conversation },
+  holder,
+}: {
+  record: ConversationRecord;
+  holder: string;
+}) {
+  const t = useText();
+  const { busy, run, write } = useWorkspace();
+  return (
+    <div className="row">
+      <p className="notice" role="status">
+        {fill(t.ownedByOther, { name: holder })}
+      </p>
+      <button
+        className="quiet"
+        type="button"
+        disabled={busy}
+        onClick={() =>
+          void run(() =>
+            write({ action: 'take', conversation: conversation.id, from: conversation.assignee }),
+          )
+        }
+      >
+        {t.takeOver}
+      </button>
+    </div>
+  );
+}
+
 export function HandOver({ record: { conversation }, back }: { record: ConversationRecord; back: string }) {
   const t = useText();
   const router = useRouter();
@@ -59,6 +96,7 @@ export function HandOver({ record: { conversation }, back }: { record: Conversat
             await post('/api/workspace', {
               action: 'assign',
               conversation: conversation.id,
+              owner: conversation.assignee,
               member,
               ...(supervises && teams.length > 0 && { team: fields.get('team') || null }),
               ...(note && { note }),

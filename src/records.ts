@@ -1,5 +1,14 @@
 import { z } from 'zod';
-import { audit, auditOnce, inScope, membership, readsInbox, worksInbox } from './access.ts';
+import {
+  audit,
+  auditOnce,
+  inScope,
+  membership,
+  nameOf,
+  outOfQueue,
+  readsInbox,
+  worksInbox,
+} from './access.ts';
 import { scoped, type Transaction } from './db.ts';
 import type { ChannelKind } from './channels.ts';
 import { ClientError, uuid } from './http.ts';
@@ -13,6 +22,7 @@ import { settingsOf } from './ai/gateway.ts';
 import type { Category } from './ai/judge.ts';
 import type { Transcript } from './ai/transcripts.ts';
 import { isLead, type Lead, leadJson, leadOf } from './leads.ts';
+import { eventsIn, type SenderKind, senderKind, type ThreadEvent } from './trail.ts';
 
 export type Delivery = 'queued' | 'sending' | 'sent' | 'delivered' | 'read' | 'failed' | 'unsure';
 export type MessageFile = {
@@ -31,8 +41,14 @@ type Message = {
   text: string;
   direction: 'incoming' | 'outgoing' | 'note';
   created_at: string;
-  /** Who wrote it here. Null on a reply means it came from elsewhere, such as the business phone. */
+  /** Null on what the customer wrote. */
+  sender: SenderKind | null;
+  /** Who wrote it, when anybody knows. A reply from the business phone names nobody. */
   author: string | null;
+  /** Its author planned it for later, and it left by itself. */
+  scheduled: boolean;
+  /** It began as a suggestion from AI, which its author sent as it was or changed first. */
+  drafted: 'unchanged' | 'edited' | null;
   automated: boolean;
   imported: boolean;
   sent_from: 'phone' | 'chatwoot' | null;
@@ -45,6 +61,8 @@ type Message = {
   score: number | null;
   /** Corrections a supervisor confirmed, shown to whoever wrote the reply and to supervisors. */
   corrections: { excerpt: string; correction: string | null; category: Category }[];
+  /** What happened to the chat between the message before this one and this one. */
+  events: ThreadEvent[];
 };
 type Opportunity = {
   id: string;
@@ -230,12 +248,17 @@ export type PlannedMessage = {
   reason: string | null;
   settled_at: string | null;
   opportunity_id: string | null;
+  /** Null on what follows a rule of the business. */
+  planned_by: string | null;
 };
 /** What is planned for this chat, then what recently went or did not go, so staff can see why. */
 const outreachIn = async (tx: Transaction, conversation: string) =>
   (
     await tx.query<PlannedMessage>(
-      `select id,workflow,text,due_at,state,reason,settled_at,opportunity_id from outreach where conversation_id=$1
+      `select id,workflow,text,due_at,state,reason,settled_at,opportunity_id,
+         case when workflow='manual' then (select s.name from memberships s
+           where (s.workspace_id,s.user_id)=(o.workspace_id,o.created_by)) end planned_by
+       from outreach o where conversation_id=$1
        order by state='scheduled' desc,case when state='scheduled' then due_at end,settled_at desc,id limit 12`,
       [conversation],
     )
@@ -283,11 +306,25 @@ export function readConversation(actor: string, workspace: string, id: string, b
           [id, windowed],
         )
       ).rows[0];
-      if (!conversation) throw new ClientError(404, 'missing', { subject: id });
+      if (!conversation) {
+        // A colleague took it a moment ago, which is no attempt to look where they may not.
+        const { rows } = await tx.query<{ assignee: string }>(
+          `select assignee from conversations c where id=$1 and ${outOfQueue('c')}`,
+          [id],
+        );
+        throw new ClientError(
+          404,
+          'missing',
+          rows[0] ? { owner: await nameOf(tx, rows[0].assignee) } : { subject: id },
+        );
+      }
       const found = (
         await tx.query<Message>(
-          `select id,text,direction,created_at,automated,imported,sent_from,state,failure,
-             (select s.name from memberships s where (s.workspace_id,s.user_id)=(m.workspace_id,m.actor)) author,
+          `select id,text,direction,created_at,automated,imported,sent_from,state,failure,${senderKind('m')} sender,
+             coalesce((select s.name from memberships s where (s.workspace_id,s.user_id)=(m.workspace_id,m.actor)),m.sender_name) author,
+             m.actor is not null and m.outreach_id is not null scheduled,
+             (select case when a.edited then 'edited' else 'unchanged' end from ai_drafts a
+               where (a.workspace_id,a.conversation_id,a.message_id)=(m.workspace_id,m.conversation_id,m.id) limit 1) drafted,
              coalesce((select array_agg(s.name order by s.name) from message_mentions n join memberships s
                on (s.workspace_id,s.user_id)=(n.workspace_id,n.user_id) where n.message_id=m.id),'{}') mentions,
              coalesce((select json_agg(json_build_object('id',f.id,'message_id',f.message_id,'name',f.name,
@@ -305,6 +342,15 @@ export function readConversation(actor: string, workspace: string, id: string, b
           [id, before ?? null, actor, member.role === 'owner' || member.role === 'manager'],
         )
       ).rows;
+      const messages = found.slice(0, messagePage).reverse();
+      const events = await eventsIn(
+        tx,
+        workspace,
+        id,
+        found[messagePage]?.id ?? null,
+        before ? (messages.at(-1)?.id ?? before) : null,
+      );
+      for (const message of messages) message.events = events.get(message.id) ?? [];
       const latest = (
         await tx.query<{ id: string }>(
           'select id from messages where conversation_id=$1 order by arrival desc limit 1',
@@ -329,7 +375,9 @@ export function readConversation(actor: string, workspace: string, id: string, b
         templates: conversation.channel_id ? await readyTemplates(tx, conversation.channel_id) : [],
         /** The newest message to reach this app, which a reply must have seen. */
         latest: latest?.id ?? null,
-        messages: found.slice(0, messagePage).reverse(),
+        messages,
+        /** What happened to the chat since its newest message. */
+        events: events.get(null) ?? [],
         earlier: found.length > messagePage,
         ...(await dealsIn(tx, [id], member.role === 'agent' ? actor : null)),
       };

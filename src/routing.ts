@@ -1,7 +1,8 @@
-import { audit } from './access.ts';
+import { auditAll } from './access.ts';
 import { closedSince } from './calendar.mjs';
 import { scoped, type Transaction } from './db.ts';
 import { enqueue, type Job } from './jobs.ts';
+import { stopOutreach } from './outreach-stop.ts';
 import type { EscalationPolicy } from './workspace.ts';
 import { planStops } from './platform/usage.ts';
 
@@ -25,24 +26,77 @@ export async function notify(
   );
 }
 
-/** Hands a chat to one person, or back to the shared queue. The caller has checked that this is allowed. */
-export async function giveTo(
+export type HandChange = {
+  chats: string[];
+  /** Null puts them back in the shared queue. */
+  to: string | null;
+  /** Left out, each chat stays in its team. */
+  team?: string | null;
+  /** The person who decided it, or `system`. */
+  by: string;
+  action: 'conversation.taken' | 'conversation.assigned' | 'conversation.routed';
+  /** The private note that was left with it. */
+  note?: string | null;
+};
+/**
+ * The one way a chat changes hands, whoever or whatever decides it. It tells the new person, stops the automatic
+ * follow-ups that would talk over them, and logs who had the chat before. How long the customer has waited stays as it
+ * is. The caller has checked that this is allowed. False when nothing changed.
+ */
+export async function changeHands(
   tx: Transaction,
   workspace: string,
-  conversation: string,
-  member: string | null,
-  by: string,
-  note: string | null = null,
+  { chats, to, team, by, action, note }: HandChange,
 ) {
-  await tx.query('update conversations set assignee=$2,assigned_at=now() where id=$1', [
-    conversation,
-    member,
-  ]);
-  await tx.query(
-    "update notifications set read_at=now() where conversation_id=$1 and read_at is null and kind in ('unassigned','assigned')",
-    [conversation],
+  const { rows } = await tx.query<{ id: string; assignee: string | null; team_id: string | null }>(
+    'select id,assignee,team_id from conversations where id=any($1::uuid[]) order by id for no key update',
+    [chats],
   );
-  if (member && member !== by) await notify(tx, workspace, [member], 'assigned', conversation, note);
+  const changes = rows
+    .map(({ id, assignee, team_id }) => {
+      const moves = team !== undefined && team_id !== team;
+      return {
+        subject: id,
+        given: assignee !== to,
+        moves,
+        detail: {
+          before: { assignee, ...(moves && { team: team_id }) },
+          after: { assignee: to, ...(moves && { team }) },
+          ...(note && { note }),
+        },
+      };
+    })
+    .filter(({ given, moves }) => given || moves);
+  if (!changes.length) return false;
+  if (team !== undefined)
+    await tx.query(
+      'update conversations set team_id=$2 where id=any($1::uuid[]) and team_id is distinct from $2',
+      [changes.map(({ subject }) => subject), team],
+    );
+  const given = changes.filter((change) => change.given).map(({ subject }) => subject);
+  if (given.length) {
+    await tx.query(
+      `update conversations set assignee=$2,assigned_at=case when $2::text is not null then now() end
+       where id=any($1::uuid[])`,
+      [given, to],
+    );
+    await tx.query(
+      "update notifications set read_at=now() where conversation_id=any($1::uuid[]) and read_at is null and kind in ('unassigned','assigned')",
+      [given],
+    );
+    if (to) {
+      await stopOutreach(tx, { conversations: given }, 'staffTook', { automaticOnly: true });
+      if (to !== by) for (const id of given) await notify(tx, workspace, [to], 'assigned', id, note);
+    }
+  }
+  await auditAll(
+    tx,
+    workspace,
+    by,
+    action,
+    changes.map(({ subject, detail }) => ({ subject, detail })),
+  );
+  return true;
 }
 
 export const supervisors = async (tx: Transaction, team: string | null) =>
@@ -102,8 +156,12 @@ export async function routeConversation(
   if (chat.assignee) return;
   const person = chat.auto_assign ? await nextPerson(tx, workspace, chat.team_id, chat.language) : null;
   if (!person) return notify(tx, workspace, await supervisors(tx, chat.team_id), 'unassigned', conversation);
-  await giveTo(tx, workspace, conversation, person, 'system');
-  await audit(tx, workspace, 'system', 'conversation.routed', conversation);
+  await changeHands(tx, workspace, {
+    chats: [conversation],
+    to: person,
+    by: 'system',
+    action: 'conversation.routed',
+  });
 }
 
 /** Runs when someone comes back or frees up. Each chat is its own transaction, so one stuck chat holds up nothing else. */
@@ -119,8 +177,12 @@ export async function drainQueue({ workspace_id: workspace }: Job) {
       if (!rows.length) return 'done';
       const person = await nextPerson(tx, workspace, rows[0].team_id, rows[0].language);
       if (!person) return 'nobody';
-      await giveTo(tx, workspace, rows[0].id, person, 'system');
-      await audit(tx, workspace, 'system', 'conversation.routed', rows[0].id);
+      await changeHands(tx, workspace, {
+        chats: [rows[0].id],
+        to: person,
+        by: 'system',
+        action: 'conversation.routed',
+      });
       return 'moved';
     });
     if (moved === 'done') return;

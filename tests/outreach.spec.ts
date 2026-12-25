@@ -198,7 +198,11 @@ test('3.04 · a planned message is previewed as it will read, goes once, and is 
   expect(row).toMatchObject({ state: 'sent', reason: null });
   expect(await state(at, row.message_id!)).toEqual({ state: 'sent', failure: null });
   const record = await only(at);
-  expect(record.messages.at(-1)).toMatchObject({ automated: true, author: null });
+  expect(record.messages.at(-1)).toMatchObject({
+    automated: true,
+    scheduled: true,
+    author: 'Preview shop owner',
+  });
   expect(record.outreach).toMatchObject([{ workflow: 'manual', state: 'sent' }]);
   const [{ first }] = await query<{ first: Date }>(
     at.workspace,

@@ -1,5 +1,6 @@
 import type { ChannelKind } from './channels.ts';
 import type { WireContact, WireMessage } from './chatwoot.ts';
+import { audit } from './access.ts';
 import type { Transaction } from './db.ts';
 import { uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
@@ -221,10 +222,15 @@ export async function applyMessage(
   const fresh = incoming && !imported;
   const automated = message.message_type === 'template' || message.sender?.type === 'agent_bot';
   const rating = fresh ? await ratingFor(tx, conversation, text) : null;
+  const outside = incoming ? null : message.content_attributes?.external_echo ? 'phone' : 'chatwoot';
+  const { rows: closed } = await tx.query(
+    'select 1 from conversations where id=$1 and resolved_at is not null for no key update',
+    [conversation],
+  );
   await tx.query(
     `insert into messages (workspace_id,id,conversation_id,direction,text,created_at,external_id,source_id,
-       automated,imported,sent_from,state,failure,needs_answer)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+       automated,imported,sent_from,state,failure,needs_answer,sender_name)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
     [
       workspace,
       id,
@@ -236,12 +242,20 @@ export async function applyMessage(
       source,
       automated,
       imported,
-      incoming ? null : message.content_attributes?.external_echo ? 'phone' : 'chatwoot',
+      outside,
       reported,
       failure,
       rating?.needsAnswer ?? true,
+      outside === 'chatwoot' && !automated ? message.sender?.name?.trim().slice(0, 200) || null : null,
     ],
   );
+  const { rows: opened } = closed.length
+    ? await tx.query('select 1 from conversations where id=$1 and resolved_at is null', [conversation])
+    : { rows: [] };
+  if (opened.length)
+    await audit(tx, workspace, 'system', 'conversation.reopened', conversation, {
+      reason: incoming ? 'customerWrote' : 'staffWrote',
+    });
   for (const part of message.attachments ?? []) {
     if (!files.includes(part.file_type ?? '')) continue;
     const file = crypto.randomUUID();

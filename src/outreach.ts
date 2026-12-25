@@ -97,8 +97,14 @@ export async function planOutreach(clock = Date.now()) {
   }
 }
 
-const planFields = `id,workflow,broadcast_id,test,conversation_id,opportunity_id,ref,anchor::text,text,template,first_due_at,due_at,state,message_id`;
-type Held = Plan & { id: string; due_at: Date; state: string; message_id: string | null };
+const planFields = `id,workflow,broadcast_id,test,conversation_id,opportunity_id,ref,anchor::text,text,template,first_due_at,due_at,state,message_id,created_by`;
+type Held = Plan & {
+  id: string;
+  due_at: Date;
+  state: string;
+  message_id: string | null;
+  created_by: string | null;
+};
 
 /** The deal comes after the chat, as it does when someone replies, so the two can never wait for each other. */
 async function lockPlan(tx: Transaction, id: string) {
@@ -218,9 +224,10 @@ export async function sendOutreach({ workspace_id: workspace, subject: id }: Job
       else if (verdict.do === 'task') await handOver(tx, workspace, plan, verdict.reason);
       else {
         const message = crypto.randomUUID();
+        // Whoever planned it wrote it, though it still answers nobody and counts for no one.
         await tx.query(
-          `insert into messages (workspace_id,id,conversation_id,direction,text,automated,state,outreach_id,template)
-           values ($1,$2,$3,'outgoing',$4,true,$5,$6,$7)`,
+          `insert into messages (workspace_id,id,conversation_id,direction,text,automated,state,outreach_id,template,actor)
+           values ($1,$2,$3,'outgoing',$4,true,$5,$6,$7,$8)`,
           [
             workspace,
             message,
@@ -229,6 +236,7 @@ export async function sendOutreach({ workspace_id: workspace, subject: id }: Job
             verdict.live ? 'queued' : null,
             id,
             verdict.template,
+            plan.workflow === 'manual' ? plan.created_by : null,
           ],
         );
         await tx.query(

@@ -8,7 +8,9 @@
 2. Press **Open conversation**. Everyone else waiting is under **Also waiting**.
 3. To look for someone, open **Inbox** and search by name, phone or verified email.
 
-A conversation in the **Shared queue** belongs to nobody yet. Press **Take this conversation** before you answer, so two people do not write at once.
+A conversation in the **Shared queue** belongs to nobody yet. Press **Take this conversation** before you answer, so two people do not write at once. If a colleague was faster, the screen says who has it.
+
+Lines between the messages show who took, handed over, closed or opened the conversation again, and when.
 
 ## Reply
 
@@ -37,7 +39,7 @@ Prices end at the time shown. After that, the app checks the offer again before 
 1. In the same place, open **Staff reminder** and choose **Later today**, **Tomorrow morning** or **Choose a time**.
 2. Write what should happen next and press **Schedule follow-up**.
 
-This reminds you. It sends the customer nothing. To write a message that goes out later, use **Messages for later**. It stops by itself when the customer replies or pays.
+This reminds you. It sends the customer nothing. To write a message that goes out later, use **Messages for later**. It stops by itself when the customer replies or pays. If the conversation moves to a colleague, your message stays planned and shows that you planned it.
 
 ## Check a payment
 

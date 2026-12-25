@@ -370,6 +370,17 @@ audio {
 .earlier {
   align-self: center;
 }
+.event {
+  align-self: center;
+  max-width: 88%;
+  color: var(--muted);
+  font-size: var(--meta);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.event time {
+  white-space: nowrap;
+}
 .composer {
   display: grid;
   gap: var(--s2);

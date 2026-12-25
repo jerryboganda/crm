@@ -102,6 +102,7 @@ test('3.06 · scoped consent preserves withdrawals and allows independent manual
   expect(stillWithdrawn.history).toHaveLength(3);
   expect(stillWithdrawn.history[0].status).toBe('opt-in');
 
+  await act({ action: 'take', conversation, from: agent.id });
   await act({
     action: 'reply',
     conversation,

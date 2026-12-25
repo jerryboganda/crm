@@ -6,7 +6,7 @@ import type { Did, Entry, Topic } from '../../src/activity';
 import type { en } from '../language';
 import { useList } from './data';
 import { Page } from './frame';
-import { usePreferences, useText } from './preferences';
+import { fill, usePreferences, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
@@ -25,6 +25,29 @@ const makers: Record<Exclude<Entry['by'], 'person'>, keyof typeof en> = {
   program: 'byProgram',
   service: 'byService',
 };
+
+/** Who had the chat and who has it now, and the same for its team when that changed. */
+function Change({ change: { from, to, team } }: { change: NonNullable<Entry['change']> }) {
+  const t = useText();
+  const line = (was: string, is: string) =>
+    fill(t.changedHands, { from: `\u2068${was}\u2069`, to: `\u2068${is}\u2069` });
+  return (
+    <span className="small muted">
+      {from !== to && (
+        <>
+          <br />
+          {line(from ?? t.sharedQueue, to ?? t.sharedQueue)}
+        </>
+      )}
+      {team && (
+        <>
+          <br />
+          {`${t.assignedTeam}: ${line(team.from ?? t.noTeam, team.to ?? t.noTeam)}`}
+        </>
+      )}
+    </span>
+  );
+}
 
 export function Activity() {
   const t = useText();
@@ -112,6 +135,7 @@ export function Activity() {
                       </>
                     )}
                   </span>
+                  {entry.change && <Change change={entry.change} />}
                 </span>
                 <time className="small muted" dateTime={entry.at}>
                   {time.format(new Date(entry.at))}

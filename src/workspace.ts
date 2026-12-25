@@ -17,7 +17,7 @@ import { chatwootPlatform, isProduction, signupOpen } from './config.ts';
 import { checkoutRef } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
 import { actConversation, conversationActions, noticesFor } from './conversation-actions.ts';
-import { type AwayReply, checkIn, freeUp, presentMinutes } from './routing.ts';
+import { type AwayReply, changeHands, checkIn, freeUp, presentMinutes } from './routing.ts';
 import { seedExample } from './fixtures.ts';
 import { ClientError, uuid } from './http.ts';
 import { countQueues } from './inbox.ts';
@@ -618,14 +618,18 @@ export async function actWorkspace(
             [workspace, action.member],
           );
           if (!revoked.rows.length) throw new ClientError(404, 'missing');
-          await tx.query(
-            'update conversations set assignee=null,assigned_at=null where assignee=$1 and channel_id is not null and waiting_since is not null',
+          const { rows: theirs } = await tx.query<{ id: string; waits: boolean }>(
+            'select id,channel_id is not null and waiting_since is not null waits from conversations where assignee=$1 order by id for no key update',
             [action.member],
           );
-          await tx.query('update conversations set assignee=$1,assigned_at=now() where assignee=$2', [
-            actor,
-            action.member,
-          ]);
+          // Customers who still wait go back to everyone. The rest stay with the owner, who can find them there.
+          for (const waits of [true, false])
+            await changeHands(tx, workspace, {
+              chats: theirs.filter((chat) => chat.waits === waits).map(({ id }) => id),
+              to: waits ? null : actor,
+              by: actor,
+              action: 'conversation.assigned',
+            });
           await freeUp(tx, workspace);
           await tx.query("update tasks set owner_id=$1 where owner_id=$2 and status='scheduled'", [
             actor,

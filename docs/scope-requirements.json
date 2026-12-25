@@ -107,9 +107,13 @@
   {
     "id": "PH-C2",
     "title": "Log the sender (human or AI) and time of every action.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "ownership.spec.ts",
+      "ownership-screens.spec.ts",
+      "activity.spec.ts"
+    ],
+    "note": "Replies of an agent that sends by itself already have a sender kind. Nothing sets it yet."
   },
   {
     "id": "PH-C7",
@@ -157,8 +161,12 @@
     "id": "PH-C13",
     "title": "Show typing status; prevent competing claims and competing replies (exactly one owner per conversation, enforced in the database).",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": [
+      "ownership.spec.ts",
+      "ownership-screens.spec.ts",
+      "postgres.spec.ts"
+    ],
+    "note": "Staff see each other typing. Customer typing is not shown."
   },
   {
     "id": "PH-C3",
@@ -717,8 +725,12 @@
     "id": "PH-H4",
     "title": "Two reps claiming the same chat: one succeeds; queued AI replies cancelled; waiting time preserved.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": [
+      "ownership.spec.ts",
+      "ownership-screens.spec.ts",
+      "postgres.spec.ts"
+    ],
+    "note": "No agent answers by itself yet. Its queued replies have to stop in changeHands too."
   },
   {
     "id": "PH-W6",

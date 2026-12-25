@@ -8,7 +8,12 @@ import { enqueue } from './jobs.ts';
  */
 export async function stopOutreach(
   tx: Transaction,
-  about: { conversation: string } | { opportunity: string } | { contact: string } | { id: string },
+  about:
+    | { conversation: string }
+    | { conversations: string[] }
+    | { opportunity: string }
+    | { contact: string }
+    | { id: string },
   reason: string,
   {
     by = null,
@@ -16,9 +21,10 @@ export async function stopOutreach(
     broadcasts = false,
   }: { by?: string | null; automaticOnly?: boolean; broadcasts?: boolean | 'only' } = {},
 ) {
-  const [field, value] = Object.entries(about)[0] as [string, string];
+  const [field, value] = Object.entries(about)[0] as [string, string | string[]];
   const where = {
     conversation: 'conversation_id=$1',
+    conversations: 'conversation_id=any($1::uuid[])',
     opportunity: 'opportunity_id=$1',
     contact: 'conversation_id in (select id from conversations where contact_id=$1)',
     id: 'id=$1',

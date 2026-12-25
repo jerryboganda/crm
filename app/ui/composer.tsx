@@ -7,6 +7,7 @@ import type { Presence } from '../../src/live';
 import type { ConversationRecord } from '../../src/records';
 import Attachments from './attachments';
 import { type FileSummary, useFileAddress, useUpload } from './files';
+import { TakeOver, useHolder } from './ownership';
 import { fill, useChannelName, usePreferences, useText } from './preferences';
 import { WhoIsReplying } from './presence';
 import { Recorder } from './recorder';
@@ -152,6 +153,8 @@ export function Composer({
   const off = kind && !live ? 'channelOff' : null;
   const closed = until && Date.parse(until) <= Date.now() ? 'windowClosed' : null;
   const blocked = draft.note ? null : (off ?? closed);
+  const holder = useHolder(record);
+  const theirs = !draft.note && holder !== null;
   const ready = draft.note ? !!draft.text.trim() : !!draft.text.trim() || draft.files.length > 0;
   const colleagues = snapshot.colleagues.filter(
     ({ user_id }) => user_id !== snapshot.viewer && !draft.mentions.some((person) => person.id === user_id),
@@ -322,6 +325,7 @@ export function Composer({
             </button>
           </div>
         )}
+        {theirs && <TakeOver record={record} holder={holder} />}
         {blocked && (
           <p className="notice warning" role="status">
             {t[blocked]} {t.noteStillWorks}
@@ -376,10 +380,10 @@ export function Composer({
                 )}
           </div>
           <div className="composer-send">
-            {until && !blocked && !draft.note && (
+            {until && !blocked && !theirs && !draft.note && (
               <span className="small muted">{fill(t.windowUntil, { time: date(until) })}</span>
             )}
-            <button disabled={busy || !ready || draft.stale || !!blocked} className="primary">
+            <button disabled={busy || !ready || draft.stale || !!blocked || theirs} className="primary">
               {draft.note ? t.saveNote : kind ? fill(t.sendOn, { channel: channelName(channel) }) : t.send}
             </button>
           </div>

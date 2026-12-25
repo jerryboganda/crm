@@ -8,7 +8,7 @@ import { CareBanner } from './care';
 import { Checkout } from './checkout';
 import { Icon, type IconName } from './icons';
 import { NewNotice } from './notices';
-import { usePreferences, useText } from './preferences';
+import { fill, usePreferences, useText } from './preferences';
 import { Rolling } from './rolling';
 import { inboxPlace, useWorkspace } from './session';
 import { SupportBanner } from './support';
@@ -178,7 +178,7 @@ function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
 
 function Toast() {
   const t = useText();
-  const { notice, bad, notify, undo, busy } = useWorkspace();
+  const { notice, owner = '', bad, notify, undo, busy } = useWorkspace();
   useEffect(() => {
     if (!notice || bad) return;
     const timer = window.setTimeout(() => notify(undefined), undo ? 20_000 : 6_000);
@@ -186,7 +186,7 @@ function Toast() {
   }, [notice, bad, undo, notify]);
   return (
     <div className={`toast ${notice ? 'is-shown' : ''} ${bad ? 'is-bad' : ''}`}>
-      <p role="status">{notice ? t[notice] : ''}</p>
+      <p role="status">{notice ? fill(t[notice], { name: owner }) : ''}</p>
       {undo && (
         <button className="text" disabled={busy} onClick={undo}>
           {t.undo}

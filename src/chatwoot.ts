@@ -50,7 +50,7 @@ export const wireMessage = record.extend({
     .partial()
     .nullish()
     .catch(null),
-  sender: z.looseObject({ id: number.optional(), type: text }).nullish().catch(null),
+  sender: z.looseObject({ id: number.optional(), type: text, name: text }).nullish().catch(null),
   attachments: z
     .array(
       z.looseObject({
