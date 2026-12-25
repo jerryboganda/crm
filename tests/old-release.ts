@@ -70,6 +70,15 @@ export const channelKinds = [
 ] as const;
 export type Kind = (typeof channelKinds)[number];
 
+/** Labels as people typed them. Some differ only in capitals and spaces, and some break the rules for new names. */
+export const typed = {
+  first: ['VIP', 'Hot, soon', 'Repair / waiting', 'عميل قديم', 'L'.repeat(60)],
+  second: ['vip', 'Hot,  soon', 'عميل  قديم'],
+  third: ['Vip'],
+  /** Only a saved audience could name one this long. */
+  long: `Came to the winter market and asked ${'again and '.repeat(5)}again`,
+};
+
 /** The numbers that the message server gave to things. A stand-in server can hand out its own. */
 export type Wire = {
   account: number;
@@ -323,7 +332,7 @@ export async function oldBusiness(db: Database, look: Look) {
   const sale = await chatOf(
     'whatsapp',
     words.customer,
-    { profession: cook, country: 'EG', language: look.locale, interests: ['city'], labels: ['vip'] },
+    { profession: cook, country: 'EG', language: look.locale, interests: ['city'], labels: typed.first },
     { assignee: staff.agent.id, assigned_at: daysAgo(90), team_id: teams.north, language: look.locale },
   );
   await say(sale, 'incoming', daysAgo(90));
@@ -369,7 +378,7 @@ export async function oldBusiness(db: Database, look: Look) {
   const south = await chatOf(
     'instagram',
     `${words.customer} 2`,
-    { profession: driver, country: 'JO' },
+    { profession: driver, country: 'JO', labels: typed.third },
     { assignee: staff.colleague.id, assigned_at: daysAgo(30), team_id: teams.south },
   );
   await say(south, 'incoming', daysAgo(30));
@@ -611,17 +620,28 @@ export async function oldBusiness(db: Database, look: Look) {
       recorded_at: at,
       recorded_by: staff.agent.id,
     });
-  const reader = await chatOf('whatsapp', `${words.customer} 8`, { profession: driver, language: 'en' });
+  const reader = await chatOf('whatsapp', `${words.customer} 8`, {
+    profession: driver,
+    language: 'en',
+    labels: typed.second,
+  });
   const stranger = await chatOf('whatsapp', `${words.customer} 9`, { language: 'en' });
   const refuser = await chatOf('whatsapp', `${words.customer} 10`, { profession: cook });
   for (const chat of [reader, stranger, refuser]) await say(chat, 'incoming', daysAgo(5));
   for (const chat of [sale, reader, stranger]) await agree(chat, 'opt-in', daysAgo(4));
   await agree(refuser, 'opt-in', daysAgo(4));
   await agree(refuser, 'opt-out', daysAgo(3));
-  const broadcasts = { chosen: id(), nobody: id(), everyone: id(), sent: id() };
-  const audience = (professions: string[]) => ({
+  const broadcasts = {
+    chosen: id(),
+    nobody: id(),
+    everyone: id(),
+    sent: id(),
+    labelled: id(),
+    strange: id(),
+  };
+  const audience = (professions: string[], labels: string[]) => ({
     language: 'any',
-    labels: [],
+    labels,
     interests: [],
     professions,
     countries: [],
@@ -635,17 +655,19 @@ export async function oldBusiness(db: Database, look: Look) {
     en: { name: 'spring_offer', values: { 1: 'name' } },
     ar: { name: 'spring_offer', values: { 1: 'name' } },
   };
-  for (const [key, professions] of [
-    ['chosen', [cook, driver]],
-    ['nobody', ['Nobody has this one']],
-    ['everyone', []],
-    ['sent', [driver]],
+  for (const [key, professions, labels] of [
+    ['chosen', [cook, driver], []],
+    ['nobody', ['Nobody has this one'], []],
+    ['everyone', [], []],
+    ['sent', [driver], []],
+    ['labelled', [], ['Hot, soon', 'عميل قديم', 'VIP', 'vip', 'Vip', 'Hot,  soon']],
+    ['strange', [], [typed.long]],
   ] as const)
     await own('broadcasts', {
       id: broadcasts[key],
       name: `Spring ${key}`,
       channel_id: channels.whatsapp,
-      audience: audience([...professions]),
+      audience: audience([...professions], [...labels]),
       templates,
       per_minute: 60,
       created_by: staff.manager.id,

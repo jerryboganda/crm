@@ -35,16 +35,19 @@ export const hasLabel = (contact: string, ids: string) =>
 const tidy = (name: string) => name.replace(/\s+/gu, ' ').trim();
 const key = (name: string) => tidy(name).toLowerCase();
 
-const name = z
-  .string()
-  .transform(tidy)
-  .pipe(
-    z
-      .string()
-      .min(1)
-      .max(60)
-      .refine((value) => !controls.test(value)),
-  );
+const longest = 60;
+const nameOf = (most: number) =>
+  z
+    .string()
+    .transform(tidy)
+    .pipe(
+      z
+        .string()
+        .min(1)
+        .max(most)
+        .refine((value) => !controls.test(value)),
+    );
+const name = nameOf(longest);
 const colour = z
   .string()
   .toLowerCase()
@@ -55,7 +58,8 @@ export const labelAction = z.discriminatedUnion('action', [
     action: z.literal('change'),
     id: uuid,
     revision: z.iso.datetime({ precision: 6 }),
-    name,
+    /** One from before the rules may be longer, and keeps its name when only the colour changes. */
+    name: nameOf(140),
     colour,
   }),
   z.strictObject({ action: z.literal('archive'), id: uuid }),
@@ -93,6 +97,7 @@ async function act(tx: Transaction, workspace: string, actor: string, action: La
   if ('id' in action && !label) throw new ClientError(404, 'missing', { subject: action.id });
   const twins = (name: string) => rows.filter((one) => one !== label && key(one.name) === key(name));
   const requireName = (name: string) => {
+    if (name.length > longest) throw new ClientError(400, 'invalid');
     if (separators.test(` ${name} `)) throw new ClientError(400, 'labelName');
     const [twin] = twins(name);
     if (twin) throw new ClientError(409, twin.archived ? 'labelArchived' : 'labelExists');

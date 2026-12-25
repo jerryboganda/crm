@@ -11,6 +11,7 @@ import {
   oldPerson,
   oldSchema,
   smallBusiness,
+  typed,
   type Kind,
   type Person,
   type Staff,
@@ -38,8 +39,10 @@ import { developers } from '../src/developers';
 import { digestFor } from '../src/digest';
 import { actExports, exportAction, openExport, readExports } from '../src/exports';
 import { inboxFilters, listInbox, readCounts } from '../src/inbox';
+import { uuid } from '../src/http';
 import { credentialsFor, integrations } from '../src/integrations';
 import { runJobs } from '../src/jobs';
+import { labelAction, labels } from '../src/labels';
 import { countWaiting } from '../src/live';
 import { migrate } from '../src/migrations';
 import { objectStore } from '../src/object-store';
@@ -85,7 +88,7 @@ let stuck: string;
 /** What the upgrade rewrites on purpose. Everything else that the last release stored must come out as it went in. */
 const rewritten: Record<string, string[]> = {
   broadcasts: ['audience'],
-  contacts: ['profession'],
+  contacts: ['profession', 'labels'],
   messages: ['actor'],
 };
 async function printed(db: Asks): Promise<Rows> {
@@ -286,6 +289,7 @@ test('PH-H8 · an upgrade loses no row and rewrites only what it says, and a sec
     (
       await db.query<{ all: string }>(`select md5(string_agg(x,'' order by x)) as all from (
     select 'f'||id||key x from custom_fields union all select 'v'||v::text from contact_field_values v
+    union all select 'l'||l::text from labels l union all select 'h'||h::text from contact_labels h
     union all select 's'||s::text from sales_stages s union all select 'c'||c::text from message_charges c
     union all select 'j'||j::text from jobs j union all select 'd'||o::text from opportunities o
     union all select 'm'||m::text from messages m union all select 'b'||b::text from broadcasts b) y`)
@@ -299,6 +303,26 @@ test('PH-H8 · an upgrade loses no row and rewrites only what it says, and a sec
     cycles.plans.sent,
   ]);
   expect(planned).toEqual([{ actor: cycles.staff.agent.id }]);
+});
+
+test('PH-H8 · every id that the upgrade made is one the app accepts', async () => {
+  const db = await open();
+  const { rows: tables } = await db.query<{ name: string }>(
+    "select relname as name from pg_class where relnamespace='public'::regnamespace and relkind='r' order by 1",
+  );
+  const refused = new Set<string>();
+  let seen = 0;
+  for (const { name } of tables) {
+    // Also those that a list in JSON or a job names.
+    const { rows } = await db.query<{ id: string }>(
+      `select distinct x.found[1] id from "${name}" r cross join lateral
+         regexp_matches(r::text,'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}','g') x(found)`,
+    );
+    seen += rows.length;
+    for (const { id } of rows) if (!uuid.safeParse(id).success) refused.add(`${name}: ${id}`);
+  }
+  expect(seen).toBeGreaterThan(1000);
+  expect([...refused]).toEqual([]);
 });
 
 test('PH-H8 · each kind of delivered message is counted once, and nothing else is', async () => {
@@ -377,6 +401,7 @@ test('PH-H8 · everyone still sees what they saw, on every page, and nobody sees
     ['customers', desk, (who) => listContacts(who, id, {})],
     ['customer', desk, (who) => readContact(who, id, chats.erased.contact)],
     ['fields', desk, (who) => customFields(who, id)],
+    ['labels', desk, (who) => labels(who, id)],
     ['stages', leads, (who) => salesStages(who, id)],
     ['sales', everyone, (who) => readSales(who, id, readSalesFilters(nothing))],
     ['report', leads, (who) => overview(who, id, period)],
@@ -505,7 +530,6 @@ test('PH-H8 · the old profession reads, changes and saves through the customer 
         country: was.country ?? '',
         language: was.language ?? '',
         interests: was.interests,
-        labels: was.labels,
         fields: { [field.id]: value },
       }),
     );
@@ -539,6 +563,78 @@ test('PH-H8 · the old profession reads, changes and saves through the customer 
 });
 const ownerOf = async (id: string) =>
   (await query<{ user_id: string }>(id, 'select user_id from memberships'))[0].user_id;
+
+test('PH-H8 · every label that people typed can be used like one made today', async () => {
+  for (const { id, staff, chats } of [cycles, school]) {
+    const { id: owner } = staff.owner;
+    const has = async (contact: string) =>
+      (await readContact(owner, id, contact)).contact.labels.map((label) => label.id).sort();
+    const define = (data: object) => labels(owner, id, labelAction.parse(data));
+    const tap = (action: string, label: string) =>
+      changeContact(staff.agent.id, id, chats.stranger.contact, contactChange.parse({ action, label }));
+    const { rows } = await labels(owner, id);
+    const plain = (text: string) => text.replace(/\s+/g, ' ').toLowerCase();
+    const wanted = [...typed.first, typed.long].map(plain);
+    expect(rows.map(({ name }) => plain(name)).sort()).toEqual([...wanted].sort());
+    const at = (names: string[]) =>
+      names.map((name) => rows.find((row) => plain(row.name) === plain(name))!.id).sort();
+    expect(await has(chats.sale.contact)).toEqual(at(typed.first));
+    expect(await has(chats.reader.contact)).toEqual(at(typed.second));
+    expect(await has(chats.south.contact)).toEqual(at(typed.third));
+    expect(await has(chats.erased.contact)).toEqual([]);
+
+    for (const { id: label, name } of rows) {
+      const now = async () => (await labels(owner, id)).rows.find((row) => row.id === label)!;
+      const holders = (await listContacts(owner, id, { label })).rows.map((row) => row.id).sort();
+      const people = [chats.sale, chats.reader, chats.south].map(({ contact }) => contact);
+      const expected = [];
+      for (const contact of people) if ((await has(contact)).includes(label)) expected.push(contact);
+      expect(holders, name).toEqual(expected.sort());
+      await tap('add-label', label);
+      expect(await has(chats.stranger.contact), name).toEqual([label]);
+      const chosen = await listInbox(owner, id, inboxFilters(new URLSearchParams({ label })));
+      expect(
+        chosen.rows.map(({ conversation }) => conversation),
+        name,
+      ).toContain(chats.stranger.conversation);
+      await tap('remove-label', label);
+      expect(await has(chats.stranger.contact), name).toEqual([]);
+      // Another colour leaves the name alone, whatever the rules for new names say now.
+      await define({
+        action: 'change',
+        id: label,
+        revision: (await now()).revision,
+        name,
+        colour: '#123456',
+      });
+      expect(await now(), name).toMatchObject({ name, colour: '#123456' });
+      await define({ action: 'archive', id: label });
+      await define({ action: 'restore', id: label });
+      const { revision, colour } = await now();
+      await define({ action: 'change', id: label, revision, name: `New ${label}`, colour });
+      expect(await now()).toMatchObject({ name: `New ${label}`, archived: false });
+      await define({
+        action: 'change',
+        id: label,
+        revision: (await now()).revision,
+        name: name.slice(0, 40).replace(/ \/|,/g, ''),
+        colour,
+      });
+      expect(holders, name).toEqual(
+        (await listContacts(owner, id, { label })).rows.map((row) => row.id).sort(),
+      );
+    }
+    // A new name keeps to the rules, also on a label that had a longer one.
+    const [{ id: label, revision, colour }] = (await labels(owner, id)).rows;
+    await expect(
+      define({ action: 'change', id: label, revision, name: `${typed.long} more`, colour }),
+    ).rejects.toMatchObject({ status: 400 });
+    // An agent puts labels on customers, and changes none.
+    await expect(
+      labels(staff.agent.id, id, labelAction.parse({ action: 'archive', id: rows[0].id })),
+    ).rejects.toMatchObject({ status: 403 });
+  }
+});
 
 test('PH-H8 · deals stand in the stage they stood in, and the figures are those of the last release', async () => {
   for (const { id, staff, deals } of [cycles, school]) {
@@ -629,7 +725,7 @@ test('PH-H8 · a saved broadcast still chooses the same people', async () => {
         }),
       )) as BroadcastPreview;
     };
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(6);
     // Of the five who are named by profession, two have a WhatsApp chat and agreed, one of them withdrew.
     const chosen = await preview('chosen');
     expect(chosen.reach).toBe(2);
@@ -637,6 +733,9 @@ test('PH-H8 · a saved broadcast still chooses the same people', async () => {
     expect((await preview('sent')).reach).toBe(1);
     expect((await preview('nobody')).matched).toBe(0);
     expect((await preview('everyone')).reach).toBe(3);
+    // It named each spelling, so joining them adds nobody. Two of the three write on this channel.
+    expect((await preview('labelled')).matched).toBe(2);
+    expect((await preview('strange')).matched).toBe(0);
     expect(chats.reader.contact).toBeTruthy();
   }
 });
@@ -747,7 +846,7 @@ test('PH-H8 · an owner whom the security rules bind upgrades just as well, and 
   const now = await printed(db);
   for (const table of Object.keys(before)) expect(now[table], table).toEqual(before[table]);
   const live = await open();
-  for (const table of ['custom_fields', 'sales_stages', 'message_charges']) {
+  for (const table of ['custom_fields', 'labels', 'contact_labels', 'sales_stages', 'message_charges']) {
     const n = `select count(*)::int n from ${table} where workspace_id=any($1)`;
     const ids = [[cycles.id, school.id, ...small.map(({ id }) => id)]];
     const { rows } = await db.query<{ n: number }>(n, ids);
@@ -765,11 +864,15 @@ test('PH-H8 · an owner whom the security rules bind upgrades just as well, and 
     await tx.exec('set local session_replication_role=replica');
     await tx.query('delete from contact_field_values where workspace_id=$1', [id]);
     await tx.query('delete from tasks where workspace_id=$1', [id]);
+    await tx.query('delete from contact_labels where workspace_id=$1', [id]);
   });
   await live.transaction((tx) => db.transaction((old) => restoreWorkspace(old, tx, { workspace: id })));
   expect((await readContact(school.staff.owner.id, id, contact)).contact.fields).toMatchObject([
     { value: school.words.professions[0] },
   ]);
   expect((await query<{ n: number }>(id, 'select count(*)::int n from tasks'))[0].n).toBe(2);
+  expect(
+    (await readContact(school.staff.owner.id, id, school.chats.reader.contact)).contact.labels,
+  ).toHaveLength(3);
   await db.close();
 });
