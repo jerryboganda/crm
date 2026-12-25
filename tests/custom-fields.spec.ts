@@ -26,6 +26,7 @@ import {
   readContact,
   readConversation,
 } from '../src/records';
+import { uuid } from '../src/http';
 import { likelyZone } from '../src/zones';
 
 takesTurns(test);
@@ -594,6 +595,8 @@ test('PH-D5 · the old fixed box becomes a field only where it was used, and no 
       'select workspace_id,id,key,label_en,label_ar,type,required from custom_fields',
     );
     expect(new Set(fields.map(({ workspace_id }) => workspace_id))).toEqual(new Set([used, named]));
+    // Every action that names the field reads its id with this.
+    for (const { id } of fields) expect(uuid.safeParse(id).success, String(id)).toBe(true);
     for (const one of fields)
       expect(one).toMatchObject({
         key: 'profession',
