@@ -1401,6 +1401,7 @@ details > .guide-head {
 }
 .line-field {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .line > .line-field:only-child {
   flex: 1;
