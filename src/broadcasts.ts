@@ -9,7 +9,7 @@ import { enqueue, type Job } from './jobs.ts';
 import { decide, type Plan, type Workflow } from './outreach-policy.ts';
 import type { Sample } from './outreach-settings.ts';
 import { fieldNames, fieldsFor, fieldsIn, type Language } from './outreach-text.ts';
-import { findTemplate, readyTemplates, suits, type Template } from './templates.ts';
+import { findTemplate, listTemplates, suits, type Template } from './templates.ts';
 
 const words = z.string().trim().min(1).max(140).array().max(20);
 const days = z.number().int().min(1).max(3650).nullable();
@@ -183,7 +183,7 @@ async function requireComplete(
       continue;
     }
     const choice = asked.templates[language];
-    const template = choice && (await findTemplate(tx, channel!, choice.name, language));
+    const template = choice && (await findTemplate(tx, 'broadcast', channel!, choice.name, language));
     if (!template) throw new ClientError(409, 'broadcastTemplate');
     if (!suits('broadcast', template)) throw new ClientError(409, 'why_wrongTemplate');
     if (template.fields.some((field) => !choice.values[field])) throw new ClientError(400, 'fieldMissing');
@@ -503,7 +503,7 @@ async function list(
     paused: paused[0] ?? null,
     channels,
     practice,
-    templates: await readyTemplates(tx),
+    templates: await listTemplates(tx),
     options,
   };
 }

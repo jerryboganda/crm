@@ -122,7 +122,8 @@ export async function passwordLink(operator: string, email: string, reason: stri
   await scoped(operator, '', async (tx) => {
     const { rows: opens } = await tx.query<Opens>('select * from businesses_of($1)', [person]);
     const { rows } = await tx.query<{ operator: boolean }>('select is_operator($1) operator', [person]);
-    if (!mayHandOver(opens, rows[0].operator)) throw new ClientError(409, 'passwordNotOwner');
+    if (!mayHandOver(opens, rows[0].operator))
+      throw new ClientError(409, opens.length ? 'passwordNotOwner' : 'passwordNowhere');
     await tellBusinesses(tx, operator, person, opens, reason);
   });
   return { url: await identity((tx) => makePasswordLink(tx, operator, reason, person, origin)) };

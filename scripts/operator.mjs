@@ -61,7 +61,11 @@ const commands = {
       );
       const { rows } = await tx.query('select is_operator($1) operator', [person]);
       if (!mayHandOver(opens, rows[0].operator))
-        return { problem: 'That person does not own a business. Its owner makes the link in Settings' };
+        return {
+          problem: opens.length
+            ? 'That person does not own a business. The owner of theirs makes the link in Settings'
+            : 'That account is in no business. The person can join or register with another address',
+        };
       await tellBusinesses(tx, 'console', person, opens);
       return { url: await makePasswordLink(tx, 'console', 'Made on the server', person, home) };
     });

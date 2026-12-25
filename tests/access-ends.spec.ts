@@ -125,9 +125,9 @@ test.describe('on a server without mail', () => {
     (await readActivity(who.id, workspace, {})).rows.filter(({ action }) => action.startsWith('operator.'));
 
   test('PH-W1 · a password link from support opens only an owner’s account, and every owner is told', async () => {
-    const [helper, owner, partner, staff, neighbour, stranger] = [
+    const [helper, owner, partner, staff, neighbour, stranger, unplaced] = [
       await operator('Link helper'),
-      ...(await Promise.all(['Rania', 'Partner', 'Staff', 'Neighbour', 'Stranger'].map(person))),
+      ...(await Promise.all(['Rania', 'Partner', 'Staff', 'Neighbour', 'Stranger', 'Unplaced'].map(person))),
     ];
     const [bikes, school, elsewhere] = [
       await shop(owner, 'Bicycle shop'),
@@ -148,6 +148,8 @@ test.describe('on a server without mail', () => {
     await school.join(staff, 'manager');
     await expect(link(helper, staff)).rejects.toMatchObject(refused);
     expect(await links(staff)).toBe(0);
+    // Nobody could be told about an account that is in no business, and it may join one within the day.
+    await expect(link(helper, unplaced)).rejects.toMatchObject({ status: 409, code: 'passwordNowhere' });
     expect(await logged(owner, bikes.id)).toEqual([]);
 
     const heard: LiveUpdate[] = [];

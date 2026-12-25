@@ -559,6 +559,70 @@ test('PH-AI15 · a template that WhatsApp moved out of marketing stops the messa
   expect(live.server.messages).toHaveLength(before);
 });
 
+test('PH-AI15 · a message that failed goes again only while its template may still carry it', async () => {
+  const { at, files } = await pastWindow('Second try shop', [template()]);
+  const [{ id }] = (await only(at)).templates;
+  await schedule(at, { text: undefined, template: { id, values: { 1: 'Mona', 2: 'us' } } });
+  await run(at);
+  const [{ message_id: message }] = await planned(at, 'manual');
+  await query(at.workspace, "update messages set state='failed',failure='refused' where id=$1", [message]);
+  Object.assign(live.server.messages.at(-1)!, { status: 'failed' });
+  const again = () => act(at.owner, at.workspace, { action: 'delivery', message, step: 'resend' });
+
+  await files([template({ category: 'UTILITY' })]);
+  await expect(again()).rejects.toMatchObject(wrong);
+  await files([]);
+  await expect(again()).rejects.toMatchObject({ status: 409, code: 'templateUnavailable' });
+  expect(await state(at, message!)).toEqual({ state: 'failed', failure: 'refused' });
+  await files([template()]);
+  await again();
+  await work();
+  expect(await state(at, message!)).toEqual({ state: 'sent', failure: null });
+});
+
+test('PH-AI15 · of two dialects the one that may be sent goes, and a planned wording never changes dialect', async () => {
+  const service = template({ category: 'UTILITY' });
+  const american = template({
+    language: 'en_US',
+    components: [{ type: 'BODY', text: 'Hi {{1}}, {{2}} kept it for you.' }],
+  });
+  const { at, files } = await pastWindow('Dialect shop', [service, american]);
+  await switchOn(at, 'interested', { templates: chosen('still_interested') });
+  await plan();
+  await run(at);
+  expect(await planned(at, 'interested')).toMatchObject([
+    { state: 'sent', text: 'Hi Mona, Dialect shop kept it for you.' },
+  ]);
+  expect(live.server.messages.at(-1)).toMatchObject({
+    template_params: { language: 'en_US', category: 'MARKETING' },
+  });
+
+  const [{ id }] = (await only(at)).templates;
+  await schedule(at, { text: undefined, template: { id, values: { 1: 'Mona', 2: 'us' } } });
+  await files([template()]);
+  const before = live.server.messages.length;
+  await run(at);
+  expect(await planned(at, 'manual')).toMatchObject([{ state: 'task', reason: 'noTemplate' }]);
+  expect(live.server.messages).toHaveLength(before);
+});
+
+test('PH-AI15 · a template that is not used never stops a follow-up from being saved', async () => {
+  const service = template({ name: 'order_update', category: 'UTILITY' });
+  const { at } = await pastWindow('Task shop', [service, template()]);
+  const asked = flow('interested', { templates: chosen('order_update') });
+  await set(at, { action: 'save-workflow', on: true, ...asked, acts: 'task' });
+
+  // Templates of a number that is no longer connected cannot be sent, so they are not offered either.
+  const names = async () =>
+    ((await outreachSettings(at.owner.id, at.workspace)) as OutreachSettings).templates.map(
+      ({ name }) => name,
+    );
+  expect(await names()).toEqual(['order_update', 'still_interested']);
+  await asOwner('update channels set archived_at=now() where workspace_id=$1', [at.workspace]);
+  expect(await names()).toEqual([]);
+  await set(at, { action: 'save-workflow', on: true, ...asked });
+});
+
 /** A business whose own website takes the money, with one customer who opened the checkout and left. */
 async function abandoned(name: string) {
   const at = await quiet(name);

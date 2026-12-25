@@ -14,7 +14,7 @@ import {
   type Values,
   type WorkflowKind,
 } from '../../src/outreach-text';
-import { fillTemplate, speaks, suits, type Template } from '../../src/templates';
+import { fillTemplate, ready, speaks, suits, type Template } from '../../src/templates';
 import { ar, en } from '../language';
 import { kinds } from './channels';
 import { useRecord } from './data';
@@ -350,8 +350,6 @@ function FlowForm({ flow, settings }: { flow: WorkflowView; settings: OutreachSe
     </form>
   );
 }
-
-const ready = ({ status, usable }: Template) => status === 'APPROVED' && usable;
 
 /** Which approved wording stands in when WhatsApp no longer takes free text, and what fills its gaps. */
 export function TemplateChoice({

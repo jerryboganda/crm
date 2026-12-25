@@ -85,7 +85,7 @@ WhatsApp accepts free text only within 24 hours of the customer's last message. 
 - A template is sent as `template_params` with `name`, `language`, `category` and `processed_params.body`, whose keys are the gaps in the wording. The message server matches name, language and the state `approved`, and drops empty values.
 - Templates with a picture, a changing header or a changing link are listed but cannot be used here.
 - Sales messages need a template in the category `MARKETING`: automatic follow-ups, messages planned by staff, and broadcasts. The rating question after a chat may use any category. The lists offer only what may be sent.
-- WhatsApp can move a template to another category at any time. The category is checked again just before a message leaves. If it no longer fits, a follow-up becomes a task that says why, and a broadcast skips that customer and counts the reason.
+- WhatsApp can move a template to another category at any time. The category is checked again just before a message leaves, and when staff press **Send again**. If it no longer fits, a follow-up becomes a task that says why, and a broadcast skips that customer and counts the reason.
 - Without a usable template, or on Instagram and Messenger after 24 hours, the follow-up becomes a task that says why.
 
 This follows the pinned Chatwoot source and Meta's public documents. No template has been sent on a real number.

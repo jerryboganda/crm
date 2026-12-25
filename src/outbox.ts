@@ -7,7 +7,8 @@ import { failureOf } from './inbound.ts';
 import { credentialsFor } from './integrations.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { objectStore } from './object-store.ts';
-import type { TemplateUse } from './templates.ts';
+import type { OutreachKind } from './outreach-text.ts';
+import { plannedTemplate, suits, type TemplateUse } from './templates.ts';
 
 /** A message that may have been created can still be on its way into the list, so a missing one is not resent sooner. */
 const settleSeconds = 30;
@@ -235,6 +236,18 @@ export async function requireOpenChannel(tx: Transaction, conversation: string, 
   return true;
 }
 
+/** Days can pass before someone presses again, and the first check looked at the template as it was then. */
+async function requireTemplate(tx: Transaction, { outreach_id, template }: Outgoing) {
+  if (!template) return;
+  const { rows } = await tx.query<{ workflow: OutreachKind; channel_id: string }>(
+    'select o.workflow,c.channel_id from outreach o join conversations c on c.id=o.conversation_id where o.id=$1',
+    [outreach_id],
+  );
+  const now = await plannedTemplate(tx, rows[0].channel_id, template);
+  if (!now) throw new ClientError(409, 'templateUnavailable');
+  if (!suits(rows[0].workflow, now)) throw new ClientError(409, 'why_wrongTemplate');
+}
+
 export type DeliveryStep = 'check' | 'arrived' | 'resend';
 
 /** A person settles a reply that failed or whose fate is unknown. Only `resend` can reach the customer again. */
@@ -257,6 +270,7 @@ export async function resolveDelivery(
   else if (step === 'arrived') await tx.query("update messages set state='sent' where id=$1", [id]);
   else {
     await requireOpenChannel(tx, message.conversation_id, !!message.template);
+    await requireTemplate(tx, message);
     const refusedByProvider = message.external_id !== null;
     await tx.query('update messages set state=$2,failure=null where id=$1', [
       id,

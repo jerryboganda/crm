@@ -62,7 +62,7 @@ Leave `CRM_SMTP_URL` and `CRM_MAIL_FROM` empty. Registration then stays closed, 
 | An owner who forgot a password | You, under **Forgotten passwords** | 24 hours, once |
 | Someone who lost an authenticator | Their owner at once, or you after a 24-hour wait | |
 
-You can make a password link only for someone who owns a business, for another operator, and for the staff of a business you own yourself. Every such link is written to the activity log of each business the person works in, and the owners of those businesses get a notice on Today with the reason you gave. Someone who works in two businesses and owns neither has one more step: one business removes them, the other owner makes the link, and the first invites them back. Their past work stays under their name.
+You can make a password link only for someone who owns a business, for another operator, and for the staff of a business you own yourself. Every such link is written to the activity log of each business the person works in, and the owners of those businesses get a notice on Today with the reason you gave. An account in no business gets no link: the person joins or registers with another email address. Someone who works in two businesses and owns neither has one more step: one business removes them, the other owner makes the link, and the first invites them back. Their past work stays under their name.
 
 If you are locked out yourself, `operator.mjs password <email>` in the keeper makes a password link. The same rule and the same notices apply.
 

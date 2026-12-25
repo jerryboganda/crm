@@ -523,6 +523,8 @@ export const en = {
   noAccount: 'No account has that email address.',
   passwordNotOwner:
     'This person does not own a business, so support cannot make a link. The owner makes it in Settings, under Team access.',
+  passwordNowhere:
+    'This account is in no business, so support cannot make a link for it. The person can join or register with another email address.',
   passwordElsewhere:
     'This person also works in another business. If they own that business, our support team can make the link. If not, that business removes them, you make the link, and it invites them back.',
   keepTitle: 'Keep your authenticator',
@@ -2995,6 +2997,8 @@ export const ar: typeof en = {
   noAccount: 'لا يوجد حساب بهذا البريد.',
   passwordNotOwner:
     'هذا الشخص لا يملك نشاطًا، لذلك لا يستطيع الدعم إنشاء رابط له. ينشئه المالك من الإعدادات، ضمن صلاحيات الفريق.',
+  passwordNowhere:
+    'لا ينتمي هذا الحساب إلى أي نشاط، لذلك لا يستطيع الدعم إنشاء رابط له. يمكن للشخص الانضمام أو التسجيل ببريد إلكتروني آخر.',
   passwordElsewhere:
     'يعمل هذا الشخص في نشاط آخر أيضًا. إن كان مالك ذلك النشاط، يستطيع فريق الدعم لدينا إنشاء الرابط. وإلا فيزيله ذلك النشاط، ثم تنشئ أنت الرابط، ثم يدعوه من جديد.',
   keepTitle: 'الاحتفاظ بتطبيق المصادقة',

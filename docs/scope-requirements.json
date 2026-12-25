@@ -546,7 +546,7 @@
       "access-ends.spec.ts",
       "links.spec.ts"
     ],
-    "note": "Built: support makes password links for owners only, each one logged and shown to the owners. Open: suspend and restore, plans, seats and channel limits."
+    "note": "Built: support makes password links only for owners and for its own colleagues, each one logged and shown to the owners. Open: suspend and restore, plans, seats and channel limits."
   },
   {
     "id": "PH-W2",
