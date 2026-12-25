@@ -161,7 +161,9 @@ export function ContactCard({ contact }: { contact: Contact }) {
             </div>
           ),
       )}
-      {!zone && contact.likely_zone && <LikelyZone contact={contact.id} zone={contact.likely_zone} />}
+      {!zone && contact.likely_zone && revision === undefined && (
+        <LikelyZone contact={contact.id} zone={contact.likely_zone} />
+      )}
       {readOnly ? null : revision === undefined ? (
         <button className="quiet" onClick={() => setRevision(contact.updated_at)}>
           {t.editProfile}

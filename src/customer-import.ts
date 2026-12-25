@@ -11,6 +11,7 @@ import {
   fieldsOf,
   ownColumns,
   readValue,
+  same,
   writeValues,
 } from './custom-fields.ts';
 import { scoped, type Transaction } from './db.ts';
@@ -67,10 +68,12 @@ type Held = Record<Detail, string | string[] | null> & {
 };
 const digits = (value: string) => value.replace(/\D/g, '').replace(/^00/, '');
 /** The file this app writes puts a quote before text that a spreadsheet would run. */
-const unquoted = (value: string) => (/^'(?=[=+@\-])/.test(value) ? value.slice(1) : value);
+const unquoted = (value: string) => (/^'(?=\s*[=+@\-＝＋＠－])/.test(value) ? value.slice(1) : value);
+/** How this app writes a list in one cell. */
+const joined = (value: string | string[] | null) => [value ?? []].flat().join(' / ');
 const parts = (value: string) =>
   value
-    .split(/\s*[/,،]\s*/)
+    .split(/\s+\/\s+|\s*[,،]\s*/)
     .map((part) => unquoted(part.trim()))
     .filter(Boolean);
 
@@ -110,6 +113,11 @@ function detailFrom(column: Detail, text: string): string | string[] | undefined
       return terms.safeParse(parts(text)).data;
   }
 }
+
+/** A sheet holds the names people read, so these come before the value that programs use. */
+const choiceOf = ({ options }: CustomField, text: string) =>
+  options.find(({ en, ar }) => same(en, text) || same(ar, text)) ??
+  options.find(({ value }) => same(value, text));
 
 async function findCustomers(tx: Transaction, rows: { cells: Record<string, string> }[]) {
   const ids = rows.flatMap(({ cells }) =>
@@ -206,7 +214,7 @@ export function importCustomers(
         const update: Record<string, unknown> = {};
         for (const column of details) {
           const text = cells[column];
-          if (!text) continue;
+          if (!text || unquoted(text) === joined(contact[column])) continue;
           const to = detailFrom(column, unquoted(text));
           if (column === 'name' && unsafeCell(text)) refuse('formula', mapping[column]);
           else if (to === undefined) refuse('value', mapping[column]);
@@ -219,8 +227,10 @@ export function importCustomers(
           const heading = mapping[`field:${field.id}`];
           const text = cells[`field:${field.id}`];
           if (!text) continue;
-          const value: FieldValue | undefined = readValue(field, unquoted(text));
-          const option = field.options.find((one) => one.value === value);
+          const plain = unquoted(text);
+          const option = field.type === 'choice' ? choiceOf(field, plain) : undefined;
+          const value: FieldValue | undefined =
+            field.type === 'choice' ? option?.value : readValue(field, plain);
           if (field.type === 'text' && unsafeCell(text)) refuse('formula', heading);
           else if (value === undefined || (option?.retired && value !== field.value))
             refuse('value', heading);

@@ -9,6 +9,7 @@ import { act, shop, type Shop } from './commerce';
 import { liveShops } from './live-shop';
 import { asOwner, operator, person, takesTurns } from './people';
 import { exported, withheld } from '../src/business-file';
+import { customFieldAction, customFields } from '../src/custom-fields';
 import { applyRetention, scheduleRetention, watchHealth } from '../src/care';
 import { businessData, dataAction } from '../src/closure';
 import { scoped } from '../src/db';
@@ -277,6 +278,18 @@ test('S2.08 · an owner takes the whole business away in files that open, withou
   await sold(at);
   const kept = await keepFile(at, 'A photo, in words');
   await keepFile(other, 'Somebody else’s photo');
+  for (const [shop, value] of [
+    [at, 'Harbour'],
+    [other, 'Old Town'],
+  ] as const) {
+    const area = { action: 'create', en: 'Area', ar: 'المنطقة', type: 'text', required: false, options: [] };
+    await customFields(shop.owner.id, shop.id, customFieldAction.parse(area));
+    await shop.query(
+      `insert into contact_field_values (workspace_id,contact_id,field_id,text_value)
+       select $1,$2,id,$3 from custom_fields`,
+      [shop.id, shop.contact, value],
+    );
+  }
   await developers(
     owner.id,
     at.id,
@@ -307,6 +320,12 @@ test('S2.08 · an owner takes the whole business away in files that open, withou
       .map((line) => JSON.parse(line) as Record<string, unknown>);
   expect(lines('workspaces.jsonl')).toMatchObject([{ id: at.id, name: 'Take away' }]);
   expect(lines('orders.jsonl')).toHaveLength(1);
+  expect(lines('custom_fields.jsonl')).toMatchObject([
+    { key: 'area', label_en: 'Area', label_ar: 'المنطقة' },
+  ]);
+  expect(lines('contact_field_values.jsonl')).toMatchObject([
+    { contact_id: at.contact, text_value: 'Harbour' },
+  ]);
   for (const [name, content] of Object.entries(files)) {
     expect(content.includes(other.id), name).toBe(false);
     if (name.endsWith('.jsonl') && name !== 'workspaces.jsonl')

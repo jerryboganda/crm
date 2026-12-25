@@ -19,6 +19,7 @@ create table custom_fields (
   check ((type='choice') = (jsonb_array_length(options)>0))
 );
 
+-- A row without a value says that somebody emptied the box, so an old backup does not fill it again.
 create table contact_field_values (
   workspace_id uuid not null,
   contact_id uuid not null,
@@ -31,10 +32,9 @@ create table contact_field_values (
   primary key (workspace_id,contact_id,field_id),
   foreign key (workspace_id,contact_id) references contacts(workspace_id,id),
   foreign key (workspace_id,field_id) references custom_fields(workspace_id,id),
-  check (num_nonnulls(text_value,number_value,date_value)=1)
+  check (num_nonnulls(text_value,number_value,date_value)<=1)
 );
 create index contact_field_dates on contact_field_values(workspace_id,field_id,date_value) where date_value is not null;
-create index contact_field_texts on contact_field_values(workspace_id,field_id,lower(text_value)) where text_value is not null;
 
 -- The zone this customer lives in, as an IANA name. Empty means that nobody has said.
 alter table contacts add column time_zone text check (time_zone ~ '^[A-Za-z][A-Za-z0-9_+/-]{0,63}$');
@@ -72,7 +72,6 @@ do $$ declare item text; begin
 end $$;
 grant update (label_en,label_ar,options,required,position,updated_at,archived_at) on custom_fields to crm_runtime;
 grant update (text_value,number_value,date_value,updated_at) on contact_field_values to crm_runtime;
-grant delete on contact_field_values to crm_runtime;
 select let_eraser_in();
 
 create or replace function forget_customer(who uuid) returns void

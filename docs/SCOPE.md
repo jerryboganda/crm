@@ -37,7 +37,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-D2** Each opportunity has owner, stage, source, next action date, or a recorded close reason. · partial
 - [ ] **PH-D3** Pipeline stages New enquiry, Offer sent, Payment due, Sale confirmed (check activation); admins can manage sales stages (W2 says admins manage sales stages). · partial
 - [ ] **PH-D4** Profile stores contact details, country, language, interests, consent, conversation history. · partial
-- [x] **PH-D5** Business-configurable custom customer fields without code. · implemented · custom-fields.spec.ts, field-screens.spec.ts, broadcasts.spec.ts, isolation.spec.ts · Text, number, date and choice, up to 30 for each business.
+- [x] **PH-D5** Business-configurable custom customer fields without code. · implemented · custom-fields.spec.ts, field-screens.spec.ts, broadcasts.spec.ts, isolation.spec.ts, restore.spec.ts, care.spec.ts · Text, number, date and choice, up to 30 for each business.
 - [ ] **PH-D6** Cross-channel identity: SUGGEST merges by verified phone or account, require rep review, allow reversal, never merge on name alone. · open
 - [ ] **PH-D7** Labels: admins set label names AND colours; labels cannot change payment status or create revenue. · partial
 - [ ] **PH-D8** Follow-up tasks record owner, reminder, local due time and OUTCOME; managers reassign overdue/unowned tasks at shift end; log old date and reason for every change. · partial

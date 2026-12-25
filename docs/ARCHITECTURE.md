@@ -142,7 +142,7 @@ A person with two chats gets one message. Two contacts who share a phone number 
 
 ### Customer fields and time zones
 
-A business defines its own customer fields in `custom_fields`: text, number, date or one choice. What staff enter is in `contact_field_values`, one row for each customer and field. The server reads every value with `readValue` in `src/custom-fields.ts`, whether it comes from a form, a file or a filter. A date is a day on a calendar, without a time zone.
+A business defines its own customer fields in `custom_fields`: text, number, date or one choice. What staff enter is in `contact_field_values`, one row for each customer and field. The server reads every value with `readValue` in `src/custom-fields.ts`, whether it comes from a form, a file or a filter. A choice is stored by a value that never changes, and a file names it the way people read it, so renaming a choice changes no customer. When somebody empties a box, its row stays without a value. A restore of one business then does not fill the box again from the backup. A date is a day on a calendar, without a time zone.
 
 - The key of a field and the value of a choice never change. A new name changes only what people read, so files, programs and saved broadcasts keep working.
 - An archived field leaves the forms, lists, files and the API. Its values stay and return with it. A saved broadcast that filters on it still does, so its audience never grows by itself.

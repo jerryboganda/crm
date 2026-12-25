@@ -47,7 +47,8 @@ export const ownColumns = [
 
 const fieldColumns = 'f.id,f.key,f.label_en en,f.label_ar ar,f.type,f.options,f.required';
 const fieldJson = `'id',f.id,'key',f.key,'en',f.label_en,'ar',f.label_ar,'type',f.type,'options',f.options,'required',f.required`;
-const valueJson = 'coalesce(to_jsonb(v.text_value),to_jsonb(v.number_value),to_jsonb(v.date_value))';
+const valueJson =
+  'coalesce(to_jsonb(v.text_value),to_jsonb(trim_scale(v.number_value)),to_jsonb(v.date_value))';
 
 /** Every field in use with what this contact has in it, as JSON for a query that reads contacts under this name. */
 export const fieldsOf = (contact: string) => `coalesce((select json_agg(json_build_object(${fieldJson},
@@ -59,29 +60,32 @@ export const valuesOf = (
   contact: string,
 ) => `coalesce((select json_object_agg(f.key,${valueJson} order by f.position,f.id)
     from contact_field_values v join custom_fields f on (f.workspace_id,f.id)=(v.workspace_id,v.field_id)
-    where v.contact_id=${contact}.id and f.archived_at is null),'{}'::json)`;
+    where (v.workspace_id,v.contact_id)=(${contact}.workspace_id,${contact}.id) and f.archived_at is null
+      and ${valueJson} is not null),'{}'::json)`;
 
 /** Whether what somebody typed appears in a field of this contact. A choice is found under both its names. */
 export const fieldsMatch = (
   contact: string,
   pattern: string,
 ) => `exists (select 1 from contact_field_values v join custom_fields f on (f.workspace_id,f.id)=(v.workspace_id,v.field_id)
-    where v.contact_id=${contact}.id and f.archived_at is null and (${valueJson}#>>'{}' ilike ${pattern}
-      or exists (select 1 from jsonb_array_elements(f.options) o where o->>'value'=v.text_value
-        and (o->>'en' ilike ${pattern} or o->>'ar' ilike ${pattern}))))`;
+    where (v.workspace_id,v.contact_id)=(${contact}.workspace_id,${contact}.id) and f.archived_at is null and case f.type
+      when 'text' then v.text_value ilike ${pattern}
+      when 'choice' then exists (select 1 from jsonb_array_elements(f.options) o where o->>'value'=v.text_value
+        and (o->>'en' ilike ${pattern} or o->>'ar' ilike ${pattern}))
+      else ${valueJson}#>>'{}' ilike translate(${pattern},'٠١٢٣٤٥٦٧٨٩٫','0123456789.') end)`;
 
 export const fieldFilters = z
   .strictObject({
     field: uuid,
     /** Any one of these, for text and choices. */
-    values: z.string().trim().min(1).max(500).array().max(20),
+    values: z.string().trim().min(1).max(500).array().max(optionLimit),
     /** Both ends count, for numbers and dates. */
     from: z.string().trim().min(1).max(20).nullable(),
     to: z.string().trim().min(1).max(20).nullable(),
   })
   .refine(({ values, from, to }) => values.length > 0 || from !== null || to !== null)
   .array()
-  .max(10);
+  .max(fieldLimit);
 export type FieldFilter = z.infer<typeof fieldFilters>[number];
 
 /** Whether a contact meets every filter in this JSON list. A field that was archived since keeps its say. */
@@ -89,16 +93,16 @@ export const meetsFilters = (
   contact: string,
   filters: string,
 ) => `not exists (select 1 from jsonb_array_elements(${filters}) x
-    where not exists (select 1 from contact_field_values v where v.contact_id=${contact}.id and v.field_id=(x->>'field')::uuid
-      and case when v.text_value is not null
-          then exists (select 1 from jsonb_array_elements_text(x->'values') w where lower(w)=lower(v.text_value))
+    where not exists (select 1 from contact_field_values v
+      where (v.workspace_id,v.contact_id,v.field_id)=(${contact}.workspace_id,${contact}.id,(x->>'field')::uuid)
+      and case when v.text_value is not null then x->'values' ? v.text_value
         when v.number_value is not null then v.number_value between coalesce((x->>'from')::numeric,v.number_value)
           and coalesce((x->>'to')::numeric,v.number_value)
         else v.date_value between coalesce((x->>'from')::date,v.date_value) and coalesce((x->>'to')::date,v.date_value) end))`;
 
-const same = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
+export const same = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
 
-/** Reads what a person or a sheet gave for a field. Undefined means that it does not fit. */
+/** Reads what somebody gave for a field. A choice is named by its value. Undefined means that it does not fit. */
 export function readValue(
   { type, options }: Pick<CustomField, 'type' | 'options'>,
   given: unknown,
@@ -108,11 +112,7 @@ export function readValue(
   const text = String(given).trim();
   if (!text) return null;
   if (type === 'text') return text.length <= 500 && !controls.test(text) ? text : undefined;
-  if (type === 'choice')
-    return (
-      options.find(({ value }) => value === text) ??
-      options.find(({ value, en, ar }) => [en, ar, value].some((name) => same(name, text)))
-    )?.value;
+  if (type === 'choice') return options.find(({ value }) => value === text)?.value;
   const plain = text
     .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (digit) => String(digit.charCodeAt(0) & 15))
     .replace('٫', '.');
@@ -146,26 +146,22 @@ export async function checkFilters(tx: Transaction, filters: FieldFilter[]): Pro
 export type FieldChange = { contact: string; field: Pick<CustomField, 'id' | 'type'>; value: FieldValue };
 export async function writeValues(tx: Transaction, workspace: string, changes: FieldChange[]) {
   if (!changes.length) return;
-  const rows = JSON.stringify(
-    changes.map(({ contact, field: { id, type }, value }) => ({
-      contact,
-      field: id,
-      [type === 'choice' ? 'text' : type]: value,
-      empty: value === null,
-    })),
-  );
-  const shape = 'x(contact uuid,field uuid,text text,number numeric,date date,empty boolean)';
-  await tx.query(
-    `delete from contact_field_values v using jsonb_to_recordset($1::jsonb) ${shape}
-     where x.empty and v.contact_id=x.contact and v.field_id=x.field`,
-    [rows],
-  );
   await tx.query(
     `insert into contact_field_values (workspace_id,contact_id,field_id,text_value,number_value,date_value)
-     select $2,x.contact,x.field,x.text,x.number,x.date from jsonb_to_recordset($1::jsonb) ${shape} where not x.empty
+     select $2,x.contact,x.field,x.text,x.number,x.date
+     from jsonb_to_recordset($1::jsonb) x(contact uuid,field uuid,text text,number numeric,date date)
      on conflict (workspace_id,contact_id,field_id) do update set text_value=excluded.text_value,
        number_value=excluded.number_value,date_value=excluded.date_value,updated_at=now()`,
-    [rows, workspace],
+    [
+      JSON.stringify(
+        changes.map(({ contact, field: { id, type }, value }) => ({
+          contact,
+          field: id,
+          [type === 'choice' ? 'text' : type]: value,
+        })),
+      ),
+      workspace,
+    ],
   );
 }
 
@@ -188,7 +184,9 @@ export async function saveFields(
   for (const field of fields) {
     // One that was archived while the form stood open has nowhere to show, so it is left alone.
     if (field.archived) continue;
-    const value = field.id in given ? readValue(field, given[field.id]) : field.value;
+    const asked = field.id in given ? given[field.id] : field.value;
+    // What it already holds may stay, even where the rules would not take it today.
+    const value = asked === field.value ? asked : readValue(field, asked);
     const retired = field.options.some((option) => option.retired && option.value === value);
     if (value === undefined || (retired && value !== field.value)) throw new ClientError(400, 'fieldValue');
     if (value === null && field.required) throw new ClientError(400, 'fieldRequired');
@@ -233,7 +231,8 @@ export const customFieldAction = z.discriminatedUnion('action', [
     ...labels,
     required: z.boolean(),
     options: z
-      .strictObject({ value: z.string().max(60).optional(), ...labels })
+      // A name of 60 letters that was taken before has a number after it.
+      .strictObject({ value: z.string().max(70).optional(), ...labels })
       .array()
       .max(optionLimit)
       .refine(distinct, 'optionRepeated'),
@@ -425,15 +424,18 @@ export function customFields(actor: string, workspace: string, action?: CustomFi
         await act(tx, workspace, actor, action);
       }
       const { rows } = await tx.query<FieldRow>(
-        `select ${fieldColumns},f.archived_at is not null archived,${stamp} revision,case when $1 then (select count(*)::int
-           from contact_field_values v where v.field_id=f.id) end used from custom_fields f order by f.position,f.id`,
+        `select ${fieldColumns},f.archived_at is not null archived,${stamp} revision,
+           case when $1 then coalesce(u.used,0) end used
+         from custom_fields f left join (select v.field_id,count(*)::int used from contact_field_values v
+           where $1 and ${valueJson} is not null group by 1) u on u.field_id=f.id order by f.position,f.id`,
         [mayEdit],
       );
       const { rows: known } = await tx.query<{ id: string; words: string[] }>(
         `select id,array_agg(word order by word) words from (select v.field_id id,v.text_value word,
              row_number() over (partition by v.field_id order by count(*) desc,v.text_value) place
            from contact_field_values v join custom_fields f on (f.workspace_id,f.id)=(v.workspace_id,v.field_id)
-           where f.type='text' and exists (select 1 from conversations c where c.contact_id=v.contact_id and ${inScope('c')})
+           where f.type='text' and v.text_value is not null
+             and exists (select 1 from conversations c where c.contact_id=v.contact_id and ${inScope('c')})
            group by 1,2) k where place<=60 group by id`,
       );
       return { rows, known: Object.fromEntries(known.map(({ id, words }) => [id, words])), mayEdit };

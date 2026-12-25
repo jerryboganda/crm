@@ -34,7 +34,7 @@ A note and a reply are two separate drafts. Switch between them whenever you lik
 
 Under **Customer details**, beside the conversation or on the customer's page, press **Edit details**. Fill in what you know and press **Save details**. The boxes your business added are there too. One marked **Required** must be filled in before you can save.
 
-If the country or phone number shows where the customer lives, press **Use this time zone**. Their time then stands above the conversation, and automatic messages wait for their morning.
+If the country or phone number shows where the customer lives, press **Use this time zone**. Their time then stands above the conversation, and automatic messages keep the quiet hours of your business by the customer's own clock.
 
 ## Send an offer
 

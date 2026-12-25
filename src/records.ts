@@ -549,10 +549,11 @@ export function changeContact(
         if (!saved.rows.length) throw new ClientError(409, 'contactChanged');
         await saveFields(tx, workspace, id, change.fields);
       } else if (change.action === 'time-zone') {
-        await tx.query(
-          'update contacts set time_zone=$2,updated_at=clock_timestamp() where id=$1 and time_zone is null',
+        const { rows } = await tx.query(
+          'update contacts set time_zone=$2,updated_at=clock_timestamp() where id=$1 and time_zone is null returning id',
           [id, change.value],
         );
+        if (!rows.length) return contactIn(tx, id);
       } else if (change.action === 'remove-identity') {
         const removed = await tx.query(
           'delete from contact_identities where id=$1 and contact_id=$2 and verified_at is null returning id',

@@ -189,7 +189,7 @@ test('PH-D5 · staff fill the fields in, and the server refuses what does not fi
       [frame.id]: '  WX-204 ',
       [height.id]: '١٧٢٫٥',
       [service.id]: '2027-03-09',
-      [bike.id]: 'دراجة مدينة',
+      [bike.id]: 'City bike',
     },
     {},
     agent,
@@ -218,6 +218,7 @@ test('PH-D5 · staff fill the fields in, and the server refuses what does not fi
     [service.id, '09/03/2027'],
     [service.id, '0027-03-09'],
     [bike.id, 'Unicycle'],
+    [bike.id, 'دراجة مدينة'],
     [frame.id, 'x'.repeat(501)],
     [frame.id, 'two\nlines'],
   ])
@@ -279,7 +280,7 @@ test('PH-D5 · the customer list is searched and narrowed by what the fields hol
     expect(await find({ q }), q).toEqual([at.contact]);
   const by = (...filters: Partial<FieldFilter>[]) =>
     find({ fields: JSON.stringify(filters.map((one) => ({ values: [], from: null, to: null, ...one }))) });
-  expect(await by({ field: area.id, values: ['old town', 'Nowhere'] })).toEqual([second]);
+  expect(await by({ field: area.id, values: ['Old Town', 'Nowhere'] })).toEqual([second]);
   expect(await by({ field: bike.id, values: ['City bike'] })).toEqual([at.contact]);
   expect(await by({ field: height.id, from: '172.5' })).toEqual([at.contact]);
   expect(await by({ field: height.id, from: '100', to: '172' })).toEqual([second]);
@@ -430,10 +431,132 @@ test('PH-D5 · a program reads the fields as keys and values, and a removed cust
     fields: { height_in_cm: 172.5, next_service: '2027-03-09' },
     profession: null,
   });
+  // An emptied box is left out everywhere, as if nobody had filled it in.
+  await fill(at, { [service.id]: '' });
+  expect((await ask()).fields).toEqual({ height_in_cm: 172.5 });
+  const { rows } = await customFields(at.owner.id, at.id);
+  expect(rows.map(({ key, used }) => [key, used])).toEqual([
+    ['profession', 1],
+    ['height_in_cm', 1],
+    ['next_service', 0],
+  ]);
 
   await at.query('select forget_customer($1)', [at.contact]);
   expect(await at.query('select 1 from contact_field_values')).toEqual([]);
   expect(await ask()).toMatchObject({ erased: true, fields: {}, timeZone: null });
+});
+
+test('PH-D5 · a choice is found by the name people read, in a file and in a search, and long names stay editable', async () => {
+  const at = await shop(await person('Naming owner'), 'Naming shop', 'retail');
+  const long = 'x'.repeat(60);
+  const [, city] = bikes;
+  const bike = await field(at, 'Bike type', 'نوع الدراجة', 'choice', {
+    options: [...bikes, { en: long, ar: 'طويل' }],
+  });
+  const change = async (options: object[]) => {
+    const { rows } = await customFields(at.owner.id, at.id);
+    const { id, revision, en, ar } = rows[0];
+    return (await define(at, { action: 'change', id, revision, en, ar, required: false, options })).rows[0];
+  };
+  // Two choices get new names, and new ones take the old names over.
+  const names = [
+    { value: 'Road bike', en: 'Gravel bike', ar: 'دراجة حصى' },
+    { value: 'City bike', ...city },
+    { value: long, en: 'Short', ar: 'قصير' },
+    { en: 'Road bike', ar: 'دراجة طريق' },
+    { en: long, ar: 'طويل جدًا' },
+  ];
+  const { options } = await change(names);
+  expect(new Set(options.map(({ value }) => value)).size).toBe(5);
+  expect((await change(options.map(({ value, en, ar }) => ({ value, en, ar })))).options).toEqual(options);
+
+  const [gravel, , , road] = options;
+  await fill(at, { [bike.id]: road.value });
+  const find = async (q: string) =>
+    (await listContacts(at.owner.id, at.id, contactFilters.parse({ q }))).rows.length;
+  expect([await find('road'), await find('gravel')]).toEqual([1, 0]);
+  await fill(at, { [bike.id]: gravel.value });
+  expect([await find('road'), await find('gravel')]).toEqual([0, 1]);
+  const read = (cell: string) =>
+    importCustomers(
+      at.owner.id,
+      at.id,
+      customerImportAction.parse({ action: 'preview', csv: `customer_id,bike_type\n${at.contact},${cell}` }),
+    );
+  // The customer file holds the names, so what it calls a road bike is the one called so now.
+  expect(await read('Gravel bike')).toMatchObject({ status: 'ready', rows: [] });
+  expect(await read('دراجة طريق')).toMatchObject({ rows: [{ changes: [{ to: 'Road bike' }] }] });
+  const taken = await read('Road bike');
+  expect(taken).toMatchObject({ rows: [{ changes: [{ to: 'Road bike' }] }] });
+});
+
+test('PH-D5 · a corrected customer file changes only what was corrected', async () => {
+  const at = await shop(await person('Round owner'), 'Round shop', 'retail');
+  const note = await field(at, 'Note', 'ملاحظة');
+  const height = await field(at, 'Height in cm', 'الطول بالسم', 'number');
+  const gears = await field(at, 'Gears', 'السرعات', 'choice', {
+    options: [
+      { en: '+10 gears', ar: 'أكثر من 10 سرعات' },
+      { en: 'One gear', ar: 'سرعة واحدة' },
+    ],
+  });
+  await fill(
+    at,
+    { [note.id]: '＋1 helmet', [height.id]: 172.5, [gears.id]: '+10 gears' },
+    { labels: ['24/7', 'Club'], interests: ['A/B'], country: 'EG' },
+  );
+  const { id } = await actExports(at.owner.id, at.id, {
+    ...{ action: 'request' as const, kind: 'customers' as const, filters: { grain: 'day' as const } },
+    fullContacts: false,
+  });
+  await runJobs({ 'export.build': buildExport });
+  const csv = Buffer.from((await openExport(at.owner.id, at.id, id)).bytes).toString();
+  const read = async (text: string) =>
+    importCustomers(at.owner.id, at.id, customerImportAction.parse({ action: 'preview', csv: text }));
+  expect(await read(csv)).toMatchObject({ status: 'ready', rows: [] });
+  expect(await read(csv.replace('172.5', '180'))).toMatchObject({
+    rows: [{ changes: [{ column: 'height_in_cm', to: '180' }] }],
+  });
+});
+
+test('PH-D5 · a number is found as people write it, and a filter takes every choice a field may have', async () => {
+  const at = await shop(await person('Number owner'), 'Number shop', 'retail');
+  const height = await field(at, 'Height in cm', 'الطول بالسم', 'number');
+  const area = await field(at, 'Area', 'المنطقة');
+  await fill(at, { [height.id]: 172.5, [area.id]: 'Harbour' });
+  const find = async (query: Record<string, string>) =>
+    (await listContacts(at.owner.id, at.id, contactFilters.parse(query))).rows.length;
+  for (const [q, found] of [
+    ['172.5', 1],
+    ['172.50', 0],
+    ['5000', 0],
+    ['٢٫٥', 1],
+  ] as const)
+    expect(await find({ q }), q).toBe(found);
+  // As with labels, a word means itself, so an audience holds nobody it did not name.
+  const by = (...filters: Partial<FieldFilter>[]) =>
+    find({ fields: JSON.stringify(filters.map((one) => ({ values: [], from: null, to: null, ...one }))) });
+  expect(await by({ field: area.id, values: ['harbour'] })).toBe(0);
+  const many = Array.from({ length: 49 }, (_, place) => `Area ${place}`);
+  expect(await by({ field: area.id, values: [...many, 'Harbour'] })).toBe(1);
+  const others = [];
+  for (let count = 0; count < 12; count++) others.push(await field(at, `Extra ${count}`, `إضافي ${count}`));
+  await fill(at, Object.fromEntries(others.map(({ id }) => [id, 'yes'])));
+  expect(await by(...others.map(({ id }) => ({ field: id, values: ['yes'] })))).toBe(1);
+});
+
+test('PH-D5 · a value from before the rules does not hold up other changes', async () => {
+  const at = await shop(await person('Older owner'), 'Older shop', 'retail');
+  const note = await field(at, 'Note', 'ملاحظة');
+  const height = await field(at, 'Height in cm', 'الطول بالسم', 'number');
+  await fill(at, { [note.id]: 'one' });
+  await at.query("update contact_field_values set text_value=E'one\\ttwo '");
+  const old = held(await contactOf(at));
+  expect(held(await fill(at, { [note.id]: old.note, [height.id]: 180 }))).toEqual({
+    ...old,
+    height_in_cm: 180,
+  });
+  await expect(fill(at, { [note.id]: 'one\tthree' })).rejects.toMatchObject({ code: 'fieldValue' });
 });
 
 test('PH-D5 · the old fixed box becomes a field only where it was used, and no saved audience grows', async () => {
@@ -579,4 +702,6 @@ test('PH-AI14 · quiet hours follow the zone of the customer, and of the busines
     changeContact(at.owner.id, at.id, at.contact, contactChange.parse({ action: 'time-zone', value }));
   expect(await accept('Africa/Cairo')).toMatchObject({ time_zone: 'Africa/Cairo', likely_zone: null });
   expect(await accept('Asia/Tokyo')).toMatchObject({ time_zone: 'Africa/Cairo' });
+  // The log holds what happened, not what was refused.
+  expect(await at.query("select 1 from tenant_audit where action='contact.time-zone'")).toHaveLength(1);
 });

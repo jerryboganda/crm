@@ -60,7 +60,16 @@ const good: Notice[] = [
   'forgetStarted',
 ];
 /** Refusals that mean this screen shows something old. */
-const outdated = ['changed', 'contactChanged', 'fieldChanged', 'alreadyTaken', 'ownedByOther'];
+const outdated = [
+  'changed',
+  'contactChanged',
+  'fieldChanged',
+  // The boxes check themselves, so these mean that the business changed a field meanwhile.
+  'fieldRequired',
+  'fieldValue',
+  'alreadyTaken',
+  'ownedByOther',
+];
 export const inboxPlace = 'crm:inbox';
 
 type Session = {

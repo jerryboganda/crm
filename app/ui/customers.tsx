@@ -76,7 +76,7 @@ function CustomerList() {
           onChange={(event) => setTyped(event.target.value)}
         />
       </label>
-      {fields?.rows.some(({ archived }) => !archived) && (
+      {(chosen.length > 0 || fields?.rows.some(({ archived }) => !archived)) && (
         <details>
           <summary>
             {t.customersNarrow}

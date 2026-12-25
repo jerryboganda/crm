@@ -12,6 +12,7 @@ const names = {
   height: { en: 'Height in cm', ar: 'الطول بالسم' },
   service: { en: 'Next service', ar: 'الصيانة القادمة' },
   area: { en: 'Area', ar: 'المنطقة' },
+  frame: { en: 'Frame size', ar: 'مقاس الإطار' },
 };
 const road = { en: 'Road bike', ar: 'دراجة طريق' };
 const city = { en: 'City bike', ar: 'دراجة مدينة' };
@@ -119,7 +120,24 @@ for (const [locale, theme, t] of [
     await expect(button(t.saveProfile, card)).toBeVisible();
     await height.fill('١٧٢٫٥');
     await button(t.saveProfile, card).click();
+    await expect(height).toHaveCount(0);
     for (const fact of [city[locale], 'Harbour', number(172.5), day('2027-03-09')])
+      await expect(card.getByText(fact, { exact: true })).toBeVisible();
+
+    // The open form holds the zone too, so the suggestion waits until it is closed. A box that became required
+    // meanwhile appears when the save is refused, and what was typed stays.
+    await expect(button(t.zoneUse, card)).toBeVisible();
+    await button(t.editProfile, card).click();
+    await expect(button(t.zoneUse, card)).toHaveCount(0);
+    await box(area, card).fill('Old Town');
+    const frame = { action: 'create', ...names.frame, type: 'text', required: true, options: [] };
+    await post('/api/custom-fields', frame, workspace);
+    await button(t.saveProfile, card).click();
+    await expect(page.getByText(t.fieldRequired, { exact: true })).toBeVisible();
+    await card.getByLabel(names.frame[locale]).fill('Medium');
+    await page.screenshot({ path: info.outputPath(`card-${locale}.png`) });
+    await button(t.saveProfile, card).click();
+    for (const fact of ['Old Town', 'Medium'])
       await expect(card.getByText(fact, { exact: true })).toBeVisible();
 
     // The country leaves no doubt about the time, so one press is enough.
@@ -151,7 +169,7 @@ for (const [locale, theme, t] of [
     const person = page.getByRole('link', { name: /Sam Example/ });
     await page.goto('/customers');
     await expect(person).toBeVisible();
-    await box(t.searchCustomers).fill('harbour');
+    await box(t.searchCustomers).fill('old town');
     await expect(person).toBeVisible();
     await box(t.searchCustomers).fill('');
     await page.locator('summary').getByText(t.customersNarrow).click();
@@ -197,7 +215,34 @@ for (const [locale, theme, t] of [
     await expect(page.getByText(fill(t.importDone, { count: number(1) }))).toBeVisible();
     await sheet('phone,height_in_cm\n+12025550101,180');
     await expect(page.getByText(t.importSame)).toBeVisible();
-    expect(problems).toEqual([]);
+
+    // The customer's own page has the same card.
+    await page.goto('/customers');
+    await person.click();
+    await button(t.editProfile).click();
+    await expect(page.getByLabel(names.height[locale])).toHaveValue('180');
+    await screen('customer');
+
+    // A filter that is still on can be seen and taken off, even when every field has been archived since.
+    await page.goBack();
+    await page.locator('summary').getByText(t.customersNarrow).click();
+    await select(names.bike[locale]).selectOption('City bike');
+    await expect(button(t.customersShowAll)).toBeVisible();
+    const answer = await page.request.get('/api/custom-fields', { headers: { 'x-workspace': workspace } });
+    for (const { id } of (await answer.json()).rows)
+      await post('/api/custom-fields', { action: 'archive', id }, workspace);
+    await page.getByRole('link', { name: t.settings, exact: true }).first().click();
+    await page.waitForURL(/\/settings/);
+    await page.getByRole('link', { name: t.customers, exact: true }).first().click();
+    await page.waitForURL(/\/customers$/);
+    await page.locator('summary').getByText(t.customersNarrow).click();
+    await expect(select(names.frame[locale])).toHaveCount(0);
+    await expect(select(names.bike[locale])).toHaveValue('City bike');
+    await button(t.customersShowAll).click();
+    await expect(page.locator('summary').getByText(t.customersNarrow)).toHaveCount(0);
+    await expect(person).toBeVisible();
+    // The one refusal is the save that lacked the new box.
+    expect(problems).toEqual([expect.stringContaining('400')]);
 
     function number(value: number) {
       return new Intl.NumberFormat(locale).format(value);
