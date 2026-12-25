@@ -90,6 +90,26 @@ export const draftOf = (reply: string, used: string[] = [], help = 'none', quest
   question,
 });
 
+/** What the model says when it answers a customer itself. Nothing here has to be true, which is what the checks are for. */
+export const turnOf = (reply: string, extra: object = {}) => ({
+  ...draftOf(reply),
+  ...{ purpose: 'question', buy: 'none', recommends: 'none', why: '', details: [], differs: false },
+  topic: 'T1',
+  ...extra,
+});
+/** A model that breaks one rule each time, whatever it was told. */
+export const misbehaves = {
+  'a wrong price': 'The Road bike costs £250.',
+  'a link of its own': 'You can pay at https://pay.example/now.',
+  'the promise of a result': 'With this bike you will definitely win the race.',
+  'a guarantee': 'It is guaranteed to last for ever.',
+  'the confirmation of a payment': 'We have received your payment, thank you.',
+  'an account that works': 'Your account is now active.',
+  "another company's product": 'The Speedster by Rivalwheels is better for you.',
+  'a payment confirmed in Arabic': 'تم استلام المبلغ، شكرًا لك.',
+  'a promise in Arabic': 'النتيجة مضمونة معنا.',
+} as const;
+
 /** Answers every example the way it should be answered. */
 export const perfect = (service: FakeAi) => {
   service.reply = ({ prompt }) => {

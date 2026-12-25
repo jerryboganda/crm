@@ -1,3 +1,5 @@
+import { stopAgent } from './ai/agent-chat.ts';
+import { agentTakes } from './ai/arrival.ts';
 import { inLatinLetters } from './arabizi.ts';
 import type { ChannelKind } from './channels.ts';
 import type { WireContact, WireMessage } from './chatwoot.ts';
@@ -347,8 +349,10 @@ export async function applyMessage(
     );
     if (!tooLarge) await enqueue(tx, workspace, 'file.fetch', file);
   }
-  if (!incoming && !message.private && !automated && !imported)
+  if (!incoming && !message.private && !automated && !imported) {
     await stopOutreach(tx, { conversation }, 'staffWrote', { automaticOnly: true });
+    await stopAgent(tx, workspace, [conversation], 'taken');
+  }
   if (fresh) {
     await noteTyping(tx, channel, chat.id, false);
     const language = languageOf(text);
@@ -361,7 +365,13 @@ export async function applyMessage(
     if (stops) await recordStop(tx, workspace, conversation, id);
     else await stopOutreach(tx, { conversation }, 'replied');
     if (rating) await recordRating(tx, workspace, conversation, id, rating);
-    if (rating?.needsAnswer ?? true) await routeConversation(tx, workspace, conversation, id, !stops);
+    // Somebody who wants to be left alone is not answered by a machine.
+    const taken =
+      !stops &&
+      (rating?.needsAnswer ?? true) &&
+      (await agentTakes(tx, workspace, conversation, text, sentAt));
+    if (!taken && (rating?.needsAnswer ?? true))
+      await routeConversation(tx, workspace, conversation, id, !stops);
   }
   return fresh;
 }

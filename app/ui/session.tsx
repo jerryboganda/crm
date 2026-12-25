@@ -55,6 +55,7 @@ const good: Notice[] = [
   'handedOver',
   'recGiven',
   'agentPublished',
+  'agentRestarted',
   'moved',
   'undone',
   'comparing',

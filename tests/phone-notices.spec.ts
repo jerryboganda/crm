@@ -325,12 +325,31 @@ test('PH-M6 · every kind of notice reaches a phone from one table, with words i
     );
     expect(Object.keys(noticeGroups)).toContain(group);
     // These stand for a state of the chat, and have tests of their own.
-    if (['message', 'task', 'reply-due', 'reply-overdue'].includes(kind)) continue;
+    if (['message', 'task', 'handover', 'reply-due', 'reply-overdue'].includes(kind)) continue;
     await act(agent, at.workspace, { action: 'read-notices' });
     await scoped('', at.workspace, (tx) => notify(tx, at.workspace, [agent.id], kind, conversation));
     await send(at);
     expect(push.on('Kinds shop').at(-1), kind).toMatchObject({ title: en[words], body: 'Kinds shop' });
   }
+});
+
+test('PH-AI16 · a chat that the agent gave up rings for its supervisor until somebody has it', async () => {
+  const at = await shop('Handover shop');
+  await phoneOf(at.owner, 'handover shop');
+  await query(at.workspace, 'update workspaces set auto_assign=false');
+  await say(at, 'Can somebody help me?');
+  const [conversation] = await chats(at);
+  const tell = () =>
+    scoped('', at.workspace, (tx) => notify(tx, at.workspace, [at.owner.id], 'handover', conversation));
+  await act(at.owner, at.workspace, { action: 'read-notices' });
+  await tell();
+  await send(at);
+  expect(push.on('handover shop').at(-1)).toMatchObject({ title: en.noticeHandover, body: 'Handover shop' });
+  const rang = push.on('handover shop').length;
+  await tell();
+  await act(await colleague(at, 'Handover helper'), at.workspace, { action: 'take', conversation });
+  await send(at);
+  expect(push.on('handover shop')).toHaveLength(rang);
 });
 
 test('PH-M6, PH-D9 and PH-AI11 · a reported payment and a case ring too, and open the page where the work is', async () => {

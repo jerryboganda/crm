@@ -1179,6 +1179,29 @@ details > .guide-head {
 .guide-body {
   padding-block: var(--s2) var(--s5);
 }
+.handover {
+  max-height: 40dvh;
+  overflow-y: auto;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-control);
+  background: var(--leaf-wash);
+  color: var(--ink);
+}
+.handover > summary {
+  font-weight: 550;
+}
+.handover-facts {
+  display: grid;
+  gap: var(--s2);
+}
+.handover-facts dt {
+  color: var(--muted);
+  font-size: var(--meta);
+}
+.handover-facts dd {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
 .guide-finish {
   max-width: 46rem;
   padding: clamp(16px, 3vw, 40px);

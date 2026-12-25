@@ -155,7 +155,7 @@ A change of a message's state can end a wait, so it locks the conversation. Take
 
 `requireConversation` locks the chat first, so two people who act at the same moment go one after the other. The second one gets 409 `alreadyTaken` with the name of the first. The attempt is logged once the chat has been the colleague's for 15 minutes, because until then an open screen explains it. A chat of another team stays a 404 and every attempt is logged. Only the assignee writes to the customer, and sending a failed reply again counts as writing. An owner or a manager gets 409 `ownedByOther` until they send `take` with `from`, the colleague their screen showed. `assign` accepts `owner` for the same reason: a decision made on an old screen is refused.
 
-Every message has one sender kind: `person`, `automation`, `ai`, `phone` or `external` (`senderKind` in `src/trail.ts`). `ai` is for an agent that answers by itself and sets `messages.by_ai`. The rules for it are in place, and nothing answers by itself yet. The lines between the messages are read from the audit log and are not stored twice.
+Every message has one sender kind: `person`, `automation`, `ai`, `phone` or `external` (`senderKind` in `src/trail.ts`). `ai` is for an agent that answers by itself and sets `messages.by_ai`. `agent.reply` below is what writes them. The lines between the messages are read from the audit log and are not stored twice.
 
 Staff see who else has a chat open and who is writing. The website chat also reports when its visitor is typing. The message server sends that as `conversation_typing_on` and `conversation_typing_off`. The app keeps only when it ends, 30 seconds later at most. No other channel reports it.
 
@@ -174,6 +174,24 @@ Automatic needs a topic that passed its test and that a manager approved after m
 `answersByItself` is asked again when a queued reply is about to leave, also after an attempt that the line refused, and when somebody presses send again. `holdBack` runs in the transaction that changes the mode or a topic, and it fails what is queued with `agentOff`. Messages from people are not touched.
 
 A topic with `sells` off is about something other than buying. Handing such a chat over, or using such a suggestion, holds its automatic messages through `holdOutreach`, and staff can release them.
+
+### The agent answers by itself
+
+`agentTakes` in `src/ai/arrival.ts` decides, in the transaction that stores a customer's WhatsApp message, whether the agent or a person takes it. It enqueues `agent.reply`, one job for each chat, a few seconds later, so further messages join the same answer. `agent_chats.busy_until` keeps the queue, the clock and automatic assignment from giving the chat to a person meanwhile. `agent.watch` hands the chat over when that time passes without an answer.
+
+`answerCustomer` in `src/ai/turn.ts` does one turn. The model says what the customer wants and writes prose. Code does everything that has a consequence:
+
+- The purpose decides first. Trouble opens a case and holds sales messages, and a topic of another team or a link goes there.
+- An offer is made with `prepareOffer`, and its name, price and link come from the stored quote. `claimsTooMuch` in `src/ai/claims.ts` refuses promises, confirmed payments and names that are in no source, and `src/ai/drafts.ts` refuses other prices and links. A refused draft gets one more try.
+- `agentStops` in `src/ai/last-check.ts` runs as the message leaves. It looks at the mode, the topic, who has the chat, newer messages, consent, open cases, the reply window, the daily cap and whether every source still counts.
+
+Text from customers, files and pages goes to the model as quoted data. It cannot reach a rule, because the rules are not in the prompt alone.
+
+`handOver` in `src/ai/handover.ts` is the only way from the agent to people. It stops what is queued, writes `agent_handovers`, gives the chat to a free person or tells the supervisors, and tells the customer. `stopAgent` marks the chat, and `changeHands` calls it too, so a claim cancels the agent's queued answer in the same transaction. Only `restartAgent` clears the mark. `messages.answers_id` names the question that an answer belongs to. A trigger ends the customer's wait when the answer has really left, and starts it again when it fails.
+
+In drafts mode the same turn ends in `ai_drafts` without `asked_by`, and nothing else happens: no case, no offer, no hold.
+
+Known limit: a company or product that no source names is recognised in Latin letters only. In Arabic letters nothing marks a name.
 
 ### Approved facts, links and pictures
 

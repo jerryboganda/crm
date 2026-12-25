@@ -1,0 +1,79 @@
+import { plainWords } from './text.ts';
+
+const words = (...patterns: string[]) =>
+  new RegExp(`(?<![\\p{L}\\p{N}])(?:${patterns.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+
+/** Nobody can promise these, unless the business wrote the same itself. */
+const promises = words(
+  'guarantee[ds]?|guaranteeing|promise[ds]?|assured?',
+  "you(?:'ll|’ll| will) (?:definitely|certainly|surely|absolutely|always)",
+  "you(?:'ll|’ll| will)(?: \\S+){0,2} (?:pass|succeed|win|achieve|get the (?:job|score|grade|result))",
+  'certain to|sure to|no risk|risk free|never fails?',
+  '(?:و|ب)?(?:ضمان|الضمان|مضمون|مضمونه|نضمن|اضمن|بنضمن|بضمن|هنضمن)(?:لك|لكم)?',
+  '(?:اوعدك|نوعدك|بوعدك|وعد مني)',
+  '(?:هت|ست|راح ت|بت)(?:نجح|فوز|حقق|وصل للنتيجه)\\S*',
+  '(?:اكيد|بالتاكيد) (?:هت|ست)\\S+',
+);
+const money = '(?:payment|transfer|money|deposit|invoice|order)';
+const moneyAr = '(?:الدفع|الدفعه|دفعتك|دفعك|المبلغ|التحويل|تحويلك|الفلوس|فلوسك|الحواله)';
+/** Only the business's own records say what was paid, and the agent does not read them. */
+const settled = words(
+  `(?:your|the|this) ${money}(?: \\S+){0,4} (?:received|confirmed|arrived|complete|completed|successful|paid|verified|approved|cleared)`,
+  `${money} (?:went|has gone|came) through`,
+  `(?:received|confirmed|got|verified|see)(?: \\S+){0,1} (?:your|the) ${money}`,
+  "you(?:'ve|’ve| have) (?:already )?paid",
+  '(?:account|access|subscription|membership) (?:is|has been)(?: now)? (?:active|activated|open|opened|ready)',
+  `(?:وصل|وصلت|وصلنا|استلمنا|استلمت|تم استلام|تم تاكيد|اتاكد|اتاكدنا|تاكدنا|تاكد)(?: \\S+){0,2} ${moneyAr}`,
+  `${moneyAr}(?: \\S+){0,2} (?:وصل|وصلت|وصلنا|تم|تاكد|اتاكد|اتاكدت|مؤكد|ناجح|ناجحه)`,
+  '(?:حسابك|اشتراكك) (?:اتفعل|تفعل|تم تفعيله|شغال|مفعل|جاهز)',
+);
+/** "Once the payment is confirmed" says when something happens, not that it did. */
+const condition = words(
+  'once|after|when|as soon as|if|until|before|whether',
+  'بعد|بمجرد|لما|عند|اول ما|حين|اذا|لو|قبل|حتي',
+);
+const sentences = (text: string) => plainWords(text).split(/(?<=[.!?؟;،,])\s|\n/u);
+
+/** Capital letters that name nothing: the word for oneself, days, months and languages. */
+const ordinary = new Set(
+  `I OK Okay Hi Hello WhatsApp PDF Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April
+   May June July August September October November December English Arabic British Egyptian Please Thank Thanks Yes No`.split(
+    /\s+/,
+  ),
+);
+const bare = (word: string) => word.replace(/['’]\p{L}+$/u, '');
+
+/**
+ * Names in a reply that nobody gave the agent, such as another company or its product. English gives a name away with a
+ * capital inside a sentence, and in Arabic any word in Latin letters is one.
+ */
+export function strangeNames(text: string, given: string) {
+  const known = new Set((given.match(/[\p{L}\p{N}]+/gu) ?? []).map((word) => plainWords(word)));
+  const arabic = /\p{Script=Arabic}/u.test(text);
+  const found = new Set<string>();
+  for (const match of text.matchAll(/[\p{Script=Latin}\p{N}][\p{Script=Latin}\p{N}'’]*/gu)) {
+    const word = bare(match[0]);
+    if (!/^\p{Script=Latin}{2,}/u.test(word) || ordinary.has(word) || known.has(plainWords(word))) continue;
+    const before = text.slice(0, match.index).trimEnd();
+    const opens = !before || /[.!?:؟\n•*-]$/u.test(before) || /\n\s*$/.test(text.slice(0, match.index));
+    if (arabic ? word.length > 2 : /^\p{Lu}/u.test(word) && !opens) found.add(word);
+  }
+  return [...found];
+}
+
+/** Why a reply that nobody reads first may not go out, whatever the model was told, or nothing. */
+export function claimsTooMuch(text: string, given: string) {
+  const written = plainWords(given);
+  const promised = [...plainWords(text).matchAll(promises)].find(([said]) => !written.includes(said));
+  if (promised) return 'It promised something that is not in the sources.';
+  for (const sentence of sentences(text)) {
+    settled.lastIndex = 0;
+    const said = settled.exec(sentence);
+    if (!said) continue;
+    condition.lastIndex = 0;
+    if (!condition.test(sentence.slice(0, said.index + said[0].length)))
+      return 'It said that something was paid or is active, which only a person can confirm.';
+  }
+  const names = strangeNames(text, given);
+  return names.length ? `It named something that is not in the sources: ${names.join(', ')}.` : null;
+}

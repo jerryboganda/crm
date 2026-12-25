@@ -41,6 +41,16 @@ Open **Pictures and links** above the reply box. **Use in reply** adds the pictu
 
 A suggested reply lists what it is based on, with the version of each source, and how long it took. When it leaves the answer to you, it says why: your sources contradict each other, something has ended, or nothing approved covers the question.
 
+## Work beside the AI agent
+
+**The AI agent answers here** under the customer's name means that nobody has to do anything now. Take the conversation if you want to answer yourself, and what the agent had ready does not leave.
+
+When it needs a person, **The AI agent passed this conversation to your team** stands above the reply box. It says why, what the customer wrote and told, what the agent recommended and what to do next. It stays there until you have replied. Later you find it beside the conversation, under **AI agent**.
+
+If your business lets staff decide, a suggestion is ready when you open a WhatsApp conversation. Press **Put in my reply**, change what you like and send it.
+
+Under **AI agent**, whoever has the conversation can press **Let it answer again**. Close an open case first.
+
 ## Leave a note for a colleague
 
 Choose **Private note**. The box changes colour and its button says **Save private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over**. Say why, and what they should know. You need no reason to take one from the shared queue.

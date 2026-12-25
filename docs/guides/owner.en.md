@@ -125,7 +125,7 @@ When a month is over, open **Compare with the invoice** and press **Enter the in
 
 Open **AI help** and connect your own provider with its key. You pay that provider directly, and your limit here stops its use for the month. A ChatGPT or Claude subscription cannot be used, because those plans do not allow it.
 
-AI suggests replies, writes down voice notes and checks what was sent. A person sends every reply. It only knows your catalogue and what you approve on these three pages, so keep them current:
+AI suggests replies, writes down voice notes and checks what was sent. A person sends every reply, unless you let the agent answer by itself as described below. It only knows your catalogue and what you approve on these three pages, so keep them current:
 
 - **Approved answers** are facts and rules in your own words. Under **Other words customers use (optional)**, add the words people type, in both languages. If an answer names a price, choose its item under **About one item (optional)**.
 - **Approved links** are the only addresses a suggestion can carry, apart from those of your topics. Add a level test, or the page that opens an account, and write what the customer needs for it.
@@ -151,6 +151,25 @@ Under **Topics**, name what customers ask about and who answers it: the agent, a
 Take the tick from **This is about buying** when a topic is about something else, such as homework or repairs. Sales reminders are then held in those chats.
 
 **Turn the agent off** and **Suggest replies** work at once, and the inbox carries on as before.
+
+### Let the agent answer on WhatsApp
+
+With **Suggest replies**, each WhatsApp message brings a suggestion that staff find ready in the conversation. Once a topic has passed its test and you have approved it, **Answer approved topics** lets the agent reply to that topic by itself.
+
+It finds out first what the customer wants. It answers only from your catalogue and what you approved. When someone wants to buy, it gives the reason, the price and the payment link, and asks the customer to check the total. It offers a comparison picture from your library and sends it after a yes.
+
+It passes the conversation to a person as soon as:
+
+- the customer asks for one, or sees another total
+- something is wrong. It opens a case, and sales messages wait
+- the topic belongs to another team, or nobody approved it
+- your sources do not cover the question, or it still does not understand after asking once
+- the customer sends a picture or a document, or a voice note with doubtful words
+- the AI service does not answer, or it has answered 20 times in that conversation on one day
+
+The conversation goes to somebody who is free. Otherwise it waits in the shared queue, and its supervisors are told. The customer hears that a colleague will answer, or that you are closed now. The agent stays silent there until the person who has the conversation, a manager or an owner presses **Let it answer again**.
+
+It never confirms a payment and never promises a result.
 
 ## Watch the business
 

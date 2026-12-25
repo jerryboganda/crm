@@ -40,6 +40,12 @@ const ours: Record<string, Label> = {
   mailDomain: 'mailDomain',
   mailReturned: 'mailReturned',
   agentOff: 'agentOff',
+  overtaken: 'sentOvertaken',
+  handedOver: 'sentHandedOver',
+  sourceOver: 'sentSourceOver',
+  caseOpen: 'sentCaseOpen',
+  customerLeft: 'sentCustomerLeft',
+  agentLimit: 'sentAgentLimit',
   imageOver: 'imageOver',
   linkOver: 'linkOver',
 };

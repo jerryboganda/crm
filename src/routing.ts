@@ -1,4 +1,5 @@
 import { auditAll, opensFor, teamOf } from './access.ts';
+import { agentHas, stopAgent } from './ai/agent-chat.ts';
 import { closedSince } from './calendar.mjs';
 import { scoped, type Transaction } from './db.ts';
 import type { Cause } from './handling.ts';
@@ -60,7 +61,7 @@ export type HandChange = {
   /** The private note that says why. A person who moves a chat that somebody has must leave one. */
   note?: string | null;
   /** Only when the change itself does not show it. */
-  cause?: 'replied' | 'staff_left' | 'topic' | 'overdue';
+  cause?: 'replied' | 'staff_left' | 'topic' | 'overdue' | 'agent';
 };
 /** What a change of owner amounts to, seen from who had the chat, who has it now and who decided. */
 function causeOf(had: string | null, { to, by, action }: HandChange): Cause {
@@ -117,11 +118,12 @@ export async function changeHands(tx: Transaction, workspace: string, change: Ha
       [given, to],
     );
     await tx.query(
-      "update notifications set read_at=now() where conversation_id=any($1::uuid[]) and read_at is null and kind in ('unassigned','assigned','message')",
+      "update notifications set read_at=now() where conversation_id=any($1::uuid[]) and read_at is null and kind in ('unassigned','assigned','message','handover')",
       [given],
     );
     if (to) {
       await stopOutreach(tx, { conversations: given }, 'staffTook', { automaticOnly: true });
+      await stopAgent(tx, workspace, given, 'taken');
       if (to !== by) for (const id of given) await notify(tx, workspace, [to], 'assigned', id, note);
     }
   }
@@ -227,7 +229,7 @@ export async function inCharge(tx: Transaction, conversation: string, people: (s
 }
 
 /** Team first, then a shared language, then whoever has the least waiting, then whoever was given a chat longest ago. */
-async function nextPerson(
+export async function nextPerson(
   tx: Transaction,
   workspace: string,
   team: string | null,
@@ -295,7 +297,7 @@ export async function passOnLate(tx: Transaction, workspace: string, conversatio
     language: string | null;
   }>(
     `select assignee,${teamOf('c')} team_id,language from conversations c
-     where id=$1 and waiting_since is not null for no key update`,
+     where id=$1 and waiting_since is not null and not ${agentHas('c')} for no key update`,
     [conversation],
   );
   const chat = rows[0];
@@ -318,7 +320,7 @@ export async function drainQueue({ workspace_id: workspace }: Job) {
     const moved = await scoped('', workspace, async (tx) => {
       const { rows } = await tx.query<{ id: string; team_id: string | null; language: string | null }>(
         `select id,${teamOf('c')} team_id,language from conversations c where assignee is null and waiting_since is not null
-           and (select auto_assign from workspaces where id=$1)
+           and (select auto_assign from workspaces where id=$1) and not ${agentHas('c')}
          order by waiting_since,id offset $2 limit 1 for no key update skip locked`,
         [workspace, turn],
       );

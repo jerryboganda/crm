@@ -43,7 +43,7 @@ export async function stopOutreach(
 }
 
 /** Keeps every planned message of one chat back until somebody lets it go on. */
-export async function holdOutreach(tx: Transaction, conversation: string, by: string) {
+export async function holdOutreach(tx: Transaction, conversation: string, by: string | null) {
   await tx.query(
     'update conversations set outreach_held_at=coalesce(outreach_held_at,now()),outreach_held_by=$2 where id=$1',
     [conversation, by],

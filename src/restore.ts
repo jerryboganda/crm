@@ -95,6 +95,9 @@ const asFound: Record<string, string> = {
     then jsonb_build_object('stopped_at',now()) else '{}' end`,
   outreach: `to_jsonb(r)||case when r.state='scheduled'
     then jsonb_build_object('state','stopped','reason','restored','settled_at',now()) else '{}' end`,
+  // Nobody knows what was said since, so a person looks before the agent answers there again.
+  agent_chats: `to_jsonb(r)||jsonb_build_object('busy_until',null,'stopped_at',coalesce(r.stopped_at,now()),
+    'stopped_why',coalesce(r.stopped_why,'restored'))`,
 };
 
 async function shape(tx: Transaction, table: string) {

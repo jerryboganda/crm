@@ -16,6 +16,8 @@ export type Cause =
   /** The business named a team for what the customer writes about. */
   | 'topic'
   | 'team'
+  /** The agent let go of it, or got it back. */
+  | 'agent'
   | 'carried_over';
 
 /** Part of one wait during which nothing about who had the chat changed. */

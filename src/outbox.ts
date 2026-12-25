@@ -1,3 +1,4 @@
+import { agentStops } from './ai/last-check.ts';
 import { answersByItself } from './ai/mode.ts';
 import { audit, membership, requireConversation, requireOwnChat, worksInbox } from './access.ts';
 import { messagesOf } from './channel-files.ts';
@@ -49,6 +50,8 @@ type Outgoing = {
   /** Written by the agent and read by nobody. */
   alone: boolean;
   introduces: boolean;
+  /** The customer's message that the agent answers with it. */
+  answers_id: string | null;
 };
 
 /** A new state of a reply can settle the chat's wait. Everything takes the chat first, so nobody waits in a circle. */
@@ -63,7 +66,7 @@ const outgoing = async (tx: Transaction, id: string) => {
   return (
     await tx.query<Outgoing>(
       `select m.id,m.conversation_id,m.external_id::text,m.text,m.direction,m.state,m.attempted_at,m.failure,m.outreach_id,m.template,
-         m.by_ai and m.automated alone,m.introduces,
+         m.by_ai and m.automated alone,m.introduces,m.answers_id,
          c.external_id::text chat,i.external_id account,h.kind,
          coalesce(h.archived_at is null and i.status='active',false) live,
          coalesce(m.email ? 'returned',false) returned
@@ -210,11 +213,12 @@ async function deliver(job: Job, allowed: Allowed): Promise<'waits' | void> {
       const held =
         message.alone && !(await answersByItself(tx))
           ? 'agentOff'
-          : await overSince(
+          : ((await overSince(
               tx,
               id,
               files.map((file) => file.id),
-            );
+            )) ??
+            (message.answers_id && (await agentStops(tx, workspace, message))));
       const { rows } = await tx.query<{ text: string }>(
         held
           ? "update messages set state='failed',failure=$2 where id=$1 and state in ('queued','sending') returning text"
@@ -261,15 +265,19 @@ export async function queueReply(
   workspace: string,
   conversation: string,
   text: string,
-  { byAi = false, introduces = false }: { byAi?: boolean; introduces?: boolean } = {},
+  {
+    byAi = false,
+    introduces = false,
+    joins = true,
+  }: { byAi?: boolean; introduces?: boolean; joins?: boolean } = {},
 ) {
   const { rows } = await tx.query<{ id: string }>(
     `update messages m set text=m.text||E'\n\n'||$2::text,introduces=m.introduces or $6::boolean
      where m.id=(select id from messages where conversation_id=$1 order by arrival desc limit 1)
        and m.direction='outgoing' and m.automated and m.by_ai=$3 and m.actor is null and m.outreach_id is null
        and m.state='queued' and m.attempted_at is null and m.created_at>now()-make_interval(secs=>$4)
-       and length(m.text)+length($2::text)+2<=$5 returning m.id`,
-    [conversation, text, byAi, joinSeconds, longest, introduces],
+       and m.answers_id is null and $7::boolean and length(m.text)+length($2::text)+2<=$5 returning m.id`,
+    [conversation, text, byAi, joinSeconds, longest, introduces, joins],
   );
   if (rows[0]) return rows[0].id;
   const id = crypto.randomUUID();
@@ -280,6 +288,42 @@ export async function queueReply(
   );
   await enqueue(tx, workspace, 'message.send', id, joinSeconds);
   return id;
+}
+
+/** Sends what the agent wrote to answer one message of the customer. Each file is a message of its own where the channel wants it. */
+export async function queueAnswer(
+  tx: Transaction,
+  workspace: string,
+  conversation: string,
+  {
+    answers,
+    text,
+    files,
+    introduces,
+  }: {
+    answers: string;
+    text: string;
+    files: { id: string; media_type: string; byte_count: number }[];
+    introduces: boolean;
+  },
+) {
+  const channel = await requireOpenChannel(tx, conversation);
+  const ids: string[] = [];
+  for (const part of messagesOf(channel, text, files)) {
+    const id = crypto.randomUUID();
+    await tx.query(
+      `insert into messages (workspace_id,id,conversation_id,direction,text,automated,by_ai,introduces,answers_id,state)
+       values ($1,$2,$3,'outgoing',$4,true,true,$5,$6,'queued')`,
+      [workspace, id, conversation, part.text, introduces && !ids.length, answers],
+    );
+    await tx.query('update attachments set message_id=$2 where id=any($1::uuid[])', [
+      part.files.map((file) => file.id),
+      id,
+    ]);
+    await enqueue(tx, workspace, 'message.send', id);
+    ids.push(id);
+  }
+  return ids;
 }
 
 /** Looks again for a message whose delivery is in doubt, and never sends. */
@@ -409,6 +453,8 @@ export async function resolveDelivery(
   if (message.failure === 'heldBack') throw new ClientError(409, 'heldBack');
   // It did leave once. The message server would answer yes and send nothing, and the address is still the wrong one.
   if (message.returned) throw new ClientError(409, 'cameBack');
+  if (message.failure === 'overtaken' || message.failure === 'handedOver')
+    throw new ClientError(409, 'overtaken');
   if (message.failure === 'agentOff' || (step === 'resend' && message.alone && !(await answersByItself(tx))))
     throw new ClientError(409, 'agentOff');
   if (step === 'resend') await requireFirstGreeting(tx, message);

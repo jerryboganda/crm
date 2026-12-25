@@ -25,6 +25,7 @@ import { enqueue } from './jobs.ts';
 import { carriesOldPicture } from './library.ts';
 import { carriesOldLink } from './approved-links.ts';
 import type { NoticeKind } from './notice-kinds.ts';
+import { refsIn, requireCurrent, sendOffer } from './offers.ts';
 import { requireOpenChannel, resolveDelivery } from './outbox.ts';
 import { actOutreach, outreachActions } from './outreach-manual.ts';
 import { stopOutreach } from './outreach-stop.ts';
@@ -34,6 +35,7 @@ import { refetchFile } from './attachments.ts';
 import { correctSource } from './deal-facts.ts';
 import { recordTouch, toldSources } from './touches.ts';
 import { useDraft } from './ai/drafts.ts';
+import { restartAgent } from './ai/restart.ts';
 import { priorities } from './leads.ts';
 
 const mostFiles = 10;
@@ -76,6 +78,7 @@ export const conversationActions = [
     /** Why, when a colleague has it. */
     note: text.min(1).optional(),
   }),
+  z.object({ action: z.literal('restart-agent'), conversation: uuid }),
   z.object({
     action: z.literal('delivery'),
     message: uuid,
@@ -167,21 +170,6 @@ export async function addNote(
   return id;
 }
 
-/** A price or stock count that moved after the offer was prepared must not reach the customer as if it still held. */
-async function requireCurrent(tx: Transaction, quote: string) {
-  const { rows } = await tx.query<{ changed: boolean; short: boolean }>(
-    `select bool_or(p.amount<>l.unit_amount or p.currency<>q.currency or not p.active) changed,
-       coalesce(bool_or(p.stock<l.quantity),false) short
-     from quotes q join orders o on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
-       join quote_lines l on (l.workspace_id,l.quote_id)=(q.workspace_id,q.id)
-       join products p on (p.workspace_id,p.id)=(l.workspace_id,l.product_id)
-     where q.id=$1 and q.source_id is null and o.sent_at is null`,
-    [quote],
-  );
-  if (rows[0]?.changed) throw new ClientError(409, 'priceChanged');
-  if (rows[0]?.short) throw new ClientError(409, 'outOfStock');
-}
-
 /** Every offer and checkout link in a reply must still be valid at the moment it is sent. */
 async function checkOffers(tx: Transaction, actor: string, reply: Reply) {
   for (const quote of new Set(reply.offers)) {
@@ -203,25 +191,7 @@ async function checkOffers(tx: Transaction, actor: string, reply: Reply) {
       [actor, match.opportunity_id],
     );
   }
-  const refs = new Set([...reply.text.matchAll(/\/pay\/([0-9a-f]{32})\b/g)].map((match) => match[1]));
-  for (const ref of refs) {
-    const match = (
-      await tx.query<{ opportunity_id: string; quote_id: string }>(
-        `select p.id opportunity_id,q.id quote_id from orders o join quotes q on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
-           join opportunities p on (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id)
-         where o.ref=$1 and p.conversation_id=$2 and o.status='awaiting' and q.expires_at>now()
-           and p.stage not in ('Lost','Paid','Active','Fulfilled') for update of p`,
-        [ref, reply.conversation],
-      )
-    ).rows[0];
-    if (!match) throw new ClientError(409, 'invalidQuote');
-    await requireCurrent(tx, match.quote_id);
-    await tx.query('update orders set sent_at=coalesce(sent_at,now()) where ref=$1', [ref]);
-    await tx.query(
-      "update opportunities set stage='Awaiting payment',sales_owner=coalesce(sales_owner,$1) where id=$2",
-      [actor, match.opportunity_id],
-    );
-  }
+  for (const ref of refsIn(reply.text)) await sendOffer(tx, reply.conversation, ref, actor);
 }
 
 /** One request can become several messages. Each gets a key that follows from it, so a repeat finds them all. */
@@ -468,6 +438,8 @@ export async function actConversation(
       // A reply that was started has seen everything before this note, so it can still go out.
       return { id: action.conversation, ...reason };
     }
+    case 'restart-agent':
+      return restartAgent(tx, member, actor, action.conversation);
     case 'delivery':
       return resolveDelivery(tx, workspace, actor, action.message, action.step);
     case 'fetch-file':
@@ -591,6 +563,7 @@ export const noticesFor = async (
            when 'assigned' then n.message_id is not null or not exists (select 1 from notifications later
              where later.user_id=$1 and later.conversation_id=c.id and later.kind='message' and later.read_at is null
                and c.waiting_since is not null)
+           when 'handover' then c.assignee is null and c.waiting_since is not null
            when 'reply-due' then (c.assignee=$1 or c.assignee is null) and exists (select 1 from inbox_escalations e
              where e.conversation_id=c.id and e.warned_at is not null)
            when 'reply-overdue' then exists (select 1 from inbox_escalations e

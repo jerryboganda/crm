@@ -287,7 +287,6 @@ export function Composer({
   const [sentId, setSentId] = useState('');
   const [over, setOver] = useState(false);
   const [recording, setRecording] = useState(false);
-  const suggesting = useSuggestion(id);
   const field = useRef<HTMLTextAreaElement>(null);
 
   const off = kind && !live ? 'channelOff' : null;
@@ -295,6 +294,7 @@ export function Composer({
   const blocked = draft.note ? null : (off ?? closed);
   const holder = useHolder(record);
   const theirs = !draft.note && holder !== null;
+  const suggesting = useSuggestion(id, holder === null ? (record.agent?.draft ?? null) : null);
   const ready = draft.note
     ? !!draft.aside.text.trim()
     : (!!draft.text.trim() || draft.files.length > 0) && !adding.length;

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ConversationRecord } from '../../src/records';
+import { AgentAnswers, AgentPart, HandedOver } from './agent-chat';
 import { LinkedAccounts } from './accounts';
 import { Composer, type Draft, useDraft } from './composer';
 import Consent from './consent';
@@ -124,6 +125,7 @@ function OpenConversation({
             {record.waiting && <ReplyDue {...record.waiting} />}
             <CustomerTime zone={contact.time_zone} />
             <Handler record={record} silent={readOnly} />
+            <AgentAnswers agent={record.agent} />
             <AlsoHere {...present} />
             {wide && !readOnly && <CloseConversation record={record} />}
           </div>
@@ -137,6 +139,7 @@ function OpenConversation({
         </header>
         <Timeline record={record} />
         <ClosedNote record={record} />
+        <HandedOver agent={record.agent} />
         {!readOnly && <Composer record={record} draft={draft} present={present} back={back} />}
       </section>
       {wide && (
@@ -368,6 +371,7 @@ function Context({
         about={{ conversation: record.conversation.id }}
         orders={record.orders}
       />
+      <AgentPart record={record} readOnly={readOnly} />
       <LeadPriority record={record} />
       <Planned record={record} onNoted={draft.passNote} />
       <ContactCard contact={record.contact} />

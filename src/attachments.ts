@@ -139,6 +139,47 @@ export async function uploadAttachment(
   });
 }
 
+/** Writes down the copy of an approved picture, which only counts once its bytes are in place. */
+async function copyOf(
+  tx: Transaction,
+  workspace: string,
+  conversation: string,
+  image: string,
+  id: string,
+  actor: string | null,
+) {
+  const found = await pictureNow(tx, image);
+  if (!found) return null;
+  const refused = refusalOf(await channelOf(tx, conversation), {
+    media_type: found.type,
+    byte_count: found.bytes,
+  });
+  if (refused) throw new ClientError(415, refused);
+  await assertRoom(tx, workspace, 'file');
+  const shown = found.products.map(({ name }) => name).join(' + ');
+  const name = `${shown
+    .replace(/[/\\:\p{C}]+/gu, ' ')
+    .trim()
+    .slice(0, 100)}.${found.type === 'image/png' ? 'png' : 'jpg'}`;
+  await tx.query(
+    `insert into attachments (workspace_id,id,conversation_id,uploaded_by,name,media_type,byte_count,image_id)
+     values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [workspace, id, conversation, actor, name, found.type, found.bytes, image],
+  );
+  return found;
+}
+
+/** The same for the agent, which sends it with its answer. Nothing when that version no longer counts. */
+export async function chatPicture(workspace: string, conversation: string, image: string) {
+  const id = crypto.randomUUID();
+  const picture = await scoped('', workspace, (tx) => copyOf(tx, workspace, conversation, image, id, null));
+  if (!picture) return null;
+  const bytes = await objectStore().get(pictureKey(workspace, picture.file), picture.bytes);
+  await objectStore().put(`${workspace}/${id}`, bytes, picture.type);
+  await scoped('', workspace, (tx) => tx.query('update attachments set ready_at=now() where id=$1', [id]));
+  return { id, media_type: picture.type, byte_count: picture.bytes, caption: picture.caption };
+}
+
 /** Puts a copy of an approved picture with a chat, ready for this person's next reply. */
 export async function attachImage(actor: string, workspace: string, conversation: string, image: string) {
   uuid.parse(workspace);
@@ -151,24 +192,8 @@ export async function attachImage(actor: string, workspace: string, conversation
     workspace,
     async (tx) => {
       await access(tx, actor, workspace, conversation);
-      const found = await pictureNow(tx, image);
+      const found = await copyOf(tx, workspace, conversation, image, id, actor);
       if (!found) throw new ClientError(409, 'imageOver');
-      const refused = refusalOf(await channelOf(tx, conversation), {
-        media_type: found.type,
-        byte_count: found.bytes,
-      });
-      if (refused) throw new ClientError(415, refused);
-      await assertRoom(tx, workspace, 'file');
-      const shown = found.products.map(({ name }) => name).join(' + ');
-      const name = `${shown
-        .replace(/[/\\:\p{C}]+/gu, ' ')
-        .trim()
-        .slice(0, 100)}.${found.type === 'image/png' ? 'png' : 'jpg'}`;
-      await tx.query(
-        `insert into attachments (workspace_id,id,conversation_id,uploaded_by,name,media_type,byte_count,image_id)
-         values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [workspace, id, conversation, actor, name, found.type, found.bytes, image],
-      );
       return found;
     },
     'attachment.upload',
