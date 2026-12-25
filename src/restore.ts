@@ -17,6 +17,9 @@ const passing = [
 /** The app deletes these on purpose, so a missing row usually means that someone took it away. */
 export const deliberate = [
   'team_members',
+  'subjects',
+  'member_subjects',
+  'subject_pointers',
   'channel_access',
   'workspace_addresses',
   'workspace_closures',

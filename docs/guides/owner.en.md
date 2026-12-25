@@ -56,6 +56,18 @@ A shift that somebody forgot to end is listed under **Shifts left open**. The pe
 
 **Active (estimate)** is a guess from use of this app. Never read it as hours worked. The app records no location, no screens and no keys pressed.
 
+## Share out conversations
+
+Open **Sharing out conversations**. Tick **Give new conversations to people who are here** and choose **In turn** or **To whoever has the most room**. Set how many open conversations each person may have. **What happens to a new conversation** tells you in words what your choices do.
+
+Tick **Pass on waiting customers of people who are away** and give the minutes. A customer who waits then moves to the next person when whoever has them is busy, on a break, off shift or out of the app. Only opening hours count. While it is off, the conversation stays where it is.
+
+Under **Subjects** you name what customers write about, and which channel, label or item points to it. Then open **Limit and subjects** under a person to say what they handle. People for the subject come first. If none of them can take it, others do. If nobody can, it waits in the shared queue and supervisors get an alert.
+
+**Who would get the next one** answers for a channel, a label, an item or a language, and says why others are passed over. Under **People**, **Set as busy** does it for somebody who forgot.
+
+A manager of the whole business can set limits and subjects. Only the owner or an admin changes the rules.
+
 ## Connect your channels
 
 Open **Channels**. The website chat works right away. WhatsApp, Instagram and Messenger need an account at Meta, and Meta has to approve it. **Approval and test account** shows what is missing.

@@ -12,6 +12,8 @@ A conversation in the **Shared queue** belongs to nobody yet. Press **Take this 
 
 Lines between the messages show who took, handed over, closed or opened the conversation again, and when.
 
+When you cannot take new conversations, press **Set me as busy** on **Today** or in the **Inbox**. Press **I am available** when you are back.
+
 ## Reply
 
 1. Read the latest messages, then write under **Write a reply**.
@@ -43,7 +45,7 @@ A suggested reply lists what it is based on, with the version of each source, an
 
 ## Leave a note for a colleague
 
-Choose **Private note**. The box changes colour and its button says **Save private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over**. Say why, and what they should know. You need no reason to take one from the shared queue.
+Choose **Private note**. The box changes colour and its button says **Save private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over**. Say why, and what they should know. You need no reason to take one from the shared queue. If you are away while a customer waits, the app may pass the conversation on by itself, and a line between the messages says so.
 
 Under each reply stands how long the customer had waited for it, in all and in opening hours. At the top of the conversation you see how much time is left for the reply that is due now. You are told shortly before it runs out, and the notice goes once your reply has left.
 

@@ -23,7 +23,7 @@ import type { Runner } from './postgres.ts';
 import { reconcile, scheduleReconcile } from './reconcile.ts';
 import { finishResets } from './recovery.ts';
 import { deliverInboxEscalations, deliverStaffReminders } from './reminders.ts';
-import { acknowledge, drainQueue } from './routing.ts';
+import { acknowledge, drainQueue, passOnWaiting, watchSharing } from './routing.ts';
 import { watchShifts } from './attendance.ts';
 import { notifyOwners } from './support.ts';
 import { syncJob } from './billing.ts';
@@ -45,6 +45,7 @@ export const handlers: Record<string, Handler> = {
   'file.fetch': fetchFile,
   'inbox.catch-up': catchUp,
   'queue.drain': drainQueue,
+  'queue.pass-on': (job) => passOnWaiting(job),
   'channel.remove': removeChannel,
   'channel.tell': tellRemoved,
   'meta.check': checkGrant,
@@ -91,6 +92,7 @@ const rounds: Record<string, () => Promise<unknown>> = {
   retention: () => scheduleRetention(),
   digests: scheduleDigests,
   shifts: () => watchShifts(),
+  sharing: () => watchSharing(),
   jobs: pool.fill,
   reminders: () => deliverStaffReminders(run),
   escalations: () => deliverInboxEscalations(run),

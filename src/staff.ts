@@ -279,6 +279,7 @@ async function saveTeam(
     before.filter((person) => !members.includes(person)),
   );
   await passOnTasks(tx, workspace, actor);
+  await freeUp(tx, workspace);
   return { id: team };
 }
 

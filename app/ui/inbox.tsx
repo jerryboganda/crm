@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
 import type { Queue } from '../../src/inbox';
+import { Availability } from './notices';
 import { usePreferences, useText } from './preferences';
 import { InboxQueue, isQueue, queueLabels } from './queue';
 import { inboxPlace, useWorkspace } from './session';
@@ -34,6 +35,7 @@ export function InboxFrame({ children }: { children: ReactNode }) {
     <div className={`inbox ${id ? 'has-open' : ''}`}>
       <section className="inbox-list" aria-label={t.inbox}>
         <h1>{t.inbox}</h1>
+        <Availability />
         <label>
           {t.queue}
           <select
