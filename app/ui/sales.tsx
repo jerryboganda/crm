@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import type { SalesOverview } from '../../src/sales';
+import { OrderName } from './claims';
 import { useRecord } from './data';
 import { MoneyThread } from './money-thread';
 import { useText } from './preferences';
@@ -37,7 +38,9 @@ export function Sales() {
               <span>
                 {order.name}
                 <br />
-                <span className="small muted">{date(String(order.settled_at))}</span>
+                <span className="small muted">
+                  {date(String(order.settled_at))} · <OrderName order={order} />
+                </span>
               </span>
               <bdi>{money(order.amount - order.refunded, order.currency)}</bdi>
             </li>

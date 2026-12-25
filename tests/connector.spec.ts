@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { act, sell, shop, type Shop } from './commerce';
 import { fakeSite } from './fake-site';
-import { person, takesTurns } from './people';
+import { asOwner, person, takesTurns } from './people';
 import { actAccount, accountAction } from '../src/accounts';
 import { merchantEvent, paymentLink, siteAddress } from '../src/connector';
 import { integrationAction, integrations } from '../src/integrations';
@@ -346,6 +346,8 @@ test('2.09 · the daily check picks up what never arrived, once, and names what 
   expect(await due()).toEqual([]);
   await business.query("update integrations set synced_at=now()-interval '25 hours' where kind='commerce'");
   await scheduleReconcile(Date.now() + 2e9);
+  // It is the turn of the shops of other tests too, and enough of them would take every place in one round.
+  await asOwner("delete from jobs where kind='sales.reconcile' and workspace_id<>$1", [business.id]);
   expect(await due()).toHaveLength(1);
   site.down = true;
   for (let attempt = 0; attempt < 3; attempt++) {

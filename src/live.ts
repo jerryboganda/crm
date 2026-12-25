@@ -1,6 +1,6 @@
 import { Client } from 'pg';
 import { z } from 'zod';
-import { inScope, membership, readsInbox, worksInbox } from './access.ts';
+import { inScope, type Membership, membership, readsInbox, worksInbox } from './access.ts';
 import { noticesFor } from './conversation-actions.ts';
 import { database, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
@@ -100,13 +100,13 @@ type Sight = { open: Set<string>; waiting?: number };
 const recounts = ({ k }: Change) => k === 'notice' || k === 'message' || k === 'conversation';
 
 /** The same number that a page shows in its title once it loads. */
-async function waitingFor(tx: Transaction, workspace: string, actor: string, role: string) {
-  const links = role === 'owner' ? await linkNotices(tx, workspace, actor) : [];
-  return (await noticesFor(tx, actor)).length + links.length;
+async function waitingFor(tx: Transaction, workspace: string, actor: string, member: Membership) {
+  const links = member.role === 'owner' ? await linkNotices(tx, workspace, actor) : [];
+  return (await noticesFor(tx, actor, member)).length + links.length;
 }
 export const countWaiting = (actor: string, workspace: string) =>
   scoped(actor, workspace, async (tx) =>
-    waitingFor(tx, workspace, actor, (await membership(tx, workspace, actor, false)).role),
+    waitingFor(tx, workspace, actor, await membership(tx, workspace, actor, false)),
   );
 
 async function sightOf(
@@ -117,8 +117,8 @@ async function sightOf(
   counts: boolean,
 ): Promise<Sight> {
   await tx.query("select set_config('crm.actor',$1,true)", [actor]);
-  const { role } = await membership(tx, workspace, actor, false);
-  if (!readsInbox(role)) throw new ClientError(403, 'denied');
+  const member = await membership(tx, workspace, actor, false);
+  if (!readsInbox(member.role)) throw new ClientError(403, 'denied');
   const { rows } = ids.length
     ? await tx.query<{ id: string }>(
         `select id from conversations c where id=any($1::uuid[]) and ${inScope('c')}`,
@@ -127,7 +127,7 @@ async function sightOf(
     : { rows: [] };
   return {
     open: new Set(rows.map(({ id }) => id)),
-    ...(counts && { waiting: await waitingFor(tx, workspace, actor, role) }),
+    ...(counts && { waiting: await waitingFor(tx, workspace, actor, member) }),
   };
 }
 

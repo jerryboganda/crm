@@ -36,6 +36,7 @@ import { actExports, readExports } from '../src/exports';
 import { savedReplies } from '../src/saved-replies';
 import { savedViews } from '../src/saved-views';
 import { salesStages } from '../src/stages';
+import { actCase, caseAction, caseCategories, caseFilters, readCases } from '../src/cases';
 import { notifyOwners, supportAccess } from '../src/support';
 import { actions, actWorkspace, readWorkspace } from '../src/workspace';
 
@@ -161,6 +162,7 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
   expect((await readConversation(staff.id, id, conversation)).messages.length).toBeGreaterThan(0);
   expect((await listContacts(staff.id, id, {})).rows).toHaveLength(1);
   await readContact(staff.id, id, contact.id);
+  expect((await readCases(staff.id, id, caseFilters.parse({}))).rows).toEqual([]);
   await expect(readWorkspace(staff.id, elsewhere)).rejects.toMatchObject(denied);
 
   const uuid = crypto.randomUUID();
@@ -260,6 +262,19 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     replies: () => savedReplies(staff.id, id),
     views: () => savedViews(staff.id, id),
     stages: () => salesStages(staff.id, id),
+    'case categories': () => caseCategories(staff.id, id),
+    'open a case': () =>
+      actCase(
+        staff.id,
+        id,
+        caseAction.parse({
+          action: 'open',
+          conversation,
+          category: uuid,
+          note: 'Bent wheel',
+          due: 'tomorrow',
+        }),
+      ),
     'follow-ups': () => outreachSettings(staff.id, id),
     broadcasts: () => broadcasts(staff.id, id),
     'follow-up history': () => outreachHistory(staff.id, id, historyFilters.parse({ view: 'history' })),

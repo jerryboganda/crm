@@ -36,6 +36,7 @@ export function Planned({ record, onNoted }: { record: ConversationRecord; onNot
           {fill(t.heldBy, { time: date(conversation.held_at!), by: conversation.held_by ?? '' })}
         </p>
       )}
+      {record.inCase && <p className="small unowned">{t.caseHolds}</p>}
       {waiting.length === 0 && !held && <p className="small muted">{t.nothingPlanned}</p>}
       {waiting.length > 0 && (
         <ul className="stack">

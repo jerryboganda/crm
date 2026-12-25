@@ -162,9 +162,7 @@ test('5.09, S2.09 · the server is lost and put back from a dump, with no messag
         text,
       ).toHaveLength(1);
     expect(record.orders).toMatchObject([{ ref: quote.ref, status: 'paid', amount: 4500 }]);
-    // The drill runs every waiting job at once, which also asks early about access.
-    const { issues } = await readRepairs(at.owner.id, at.workspace);
-    expect(issues.filter(({ kind }) => kind !== 'access')).toEqual([]);
+    expect((await readRepairs(at.owner.id, at.workspace)).issues).toEqual([]);
     expect(record.contact.name).toBe(contact.name);
     expect((await asOwner('select 1 from workspaces where id=$1', [closed.workspace])).rows).toHaveLength(0);
     expect(await live.query(at.workspace, 'select target from service_pauses')).toEqual([

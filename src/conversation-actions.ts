@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
   audit,
+  can,
+  inMoneyScope,
   inScope,
   inTurn,
   isColleague,
@@ -12,6 +14,7 @@ import {
   requireConversation,
   requireOwnChat,
   teamOf,
+  worksInbox,
 } from './access.ts';
 import { messagesOf, refusalOf, type Variant } from './channel-files.ts';
 import type { Transaction } from './db.ts';
@@ -103,6 +106,8 @@ export const conversationActions = [
   z.object({
     action: z.literal('read-notices'),
     conversation: uuid.optional(),
+    /** Whoever opens their cases has read about those, and about nothing else. */
+    kind: z.literal('case').optional(),
   }),
   z.object({
     action: z.literal('routing'),
@@ -521,8 +526,8 @@ export async function actConversation(
     case 'read-notices':
       await tx.query(
         `update notifications set read_at=now() where user_id=$1 and read_at is null
-           and ($2::uuid is null or conversation_id=$2)`,
-        [actor, action.conversation ?? null],
+           and ($2::uuid is null or conversation_id=$2) and ($3::text is null or kind=$3)`,
+        [actor, action.conversation ?? null, action.kind ?? null],
       );
       return { id: actor };
     case 'routing': {
@@ -545,27 +550,38 @@ export type Notice = {
   id: string;
   kind: NoticeKind;
   conversation: string;
-  name: string;
+  /** Null when this person checks payments and may not open the chat. */
+  name: string | null;
   by: string | null;
   /** The message or private note it is about. */
   message: string | null;
   at: string;
 };
 /**
- * What this person was told and has not read, about chats they can still open, newest first. A notice that stands for
- * how a chat is now counts only while that is still so: the customer waits for this person, or the follow-up is still
- * to be done.
+ * What this person was told and has not read, newest first: about chats they can still open, payments they may check and
+ * cases they have. A notice that stands for how a chat is now counts only while that is still so: the customer waits for
+ * this person, or the follow-up is still to be done.
  */
-export const noticesFor = async (tx: Transaction, actor: string, conversation: string | null = null) =>
+export const noticesFor = async (
+  tx: Transaction,
+  actor: string,
+  member: Membership,
+  conversation: string | null = null,
+) =>
   (
     await tx.query<Notice>(
-      `select n.id,n.kind,n.conversation_id conversation,p.name,b.name "by",n.created_at at,n.message_id message
+      `select n.id,n.kind,n.conversation_id conversation,
+         case when n.kind='case' or ($2::boolean and ${inScope('c')}) then p.name end "name",
+         b.name "by",n.created_at at,n.message_id message
        from notifications n
          join conversations c on (c.workspace_id,c.id)=(n.workspace_id,n.conversation_id)
          join contacts p on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id)
          left join messages m on (m.workspace_id,m.id)=(n.workspace_id,n.message_id)
          left join memberships b on (b.workspace_id,b.user_id)=(m.workspace_id,m.actor) and b.user_id<>$1
-       where n.user_id=$1 and n.read_at is null and ($2::uuid is null or n.conversation_id=$2) and ${inScope('c')}
+       where n.user_id=$1 and n.read_at is null and ($4::uuid is null or n.conversation_id=$4)
+         and (($2::boolean and ${inScope('c')}) or (n.kind='claim' and $3::boolean and ${inMoneyScope('c')})
+           or (n.kind='case' and exists (select 1 from customer_cases k
+             where k.conversation_id=c.id and k.owner_id=$1 and k.status<>'closed')))
          and case n.kind
            when 'message' then c.assignee=$1 and c.waiting_since is not null
            when 'task' then exists (select 1 from tasks t
@@ -577,6 +593,6 @@ export const noticesFor = async (tx: Transaction, actor: string, conversation: s
                and c.waiting_since is not null)
            else true end
        order by n.created_at desc,n.id limit 50`,
-      [actor, conversation],
+      [actor, worksInbox(member.role), can(member, 'verify_payments'), conversation],
     )
   ).rows;

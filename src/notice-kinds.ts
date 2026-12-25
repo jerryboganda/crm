@@ -13,8 +13,11 @@ export const noticeGroups = {
 } as const satisfies Record<string, Text>;
 export type NoticeGroup = keyof typeof noticeGroups;
 
-/** `named` is used when the person who caused it is known, and holds a gap for `by`. */
-type Kind = { words: Text; named?: Text; group: NoticeGroup };
+/**
+ * `named` is used when the person who caused it is known, and holds a gap for `by`. `page` is where its work is done, when
+ * that is not the chat.
+ */
+type Kind = { words: Text; named?: Text; group: NoticeGroup; page?: string };
 /**
  * Every kind of notice. Lists, the note at the top of the screen and phones all read this, so a new kind is one line
  * here and its words in `app/language.ts`.
@@ -29,6 +32,8 @@ export const noticeKinds = {
   correction: { words: 'noticeCorrection', group: 'mentions' },
   paid: { words: 'noticePaid', group: 'sales' },
   access: { words: 'noticeAccess', group: 'sales' },
+  claim: { words: 'noticeClaim', group: 'sales', page: '/sales/review' },
+  case: { words: 'noticeCase', group: 'chats', page: '/cases' },
   rating: { words: 'noticeRating', group: 'sales' },
   failed: { words: 'noticeFailed', group: 'trouble' },
 } as const satisfies Record<string, Kind>;

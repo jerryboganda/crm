@@ -337,23 +337,23 @@
   {
     "id": "PH-D9",
     "title": "\"Customer reports payment\": purchase reminders pause immediately; an authorised rep verifies in the payment system and records reference and result; screenshot alone never confirms.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["payment-claims.spec.ts", "case-screens.spec.ts", "team-scope.spec.ts", "postgres.spec.ts"],
+    "note": "One tap on the order or beside the reply passes on that the customer says they paid, with an optional screenshot. Reminders pause at once and the people who may verify payments are told. They record the method, reference and time, or say why nothing was found, which lets reminders go on. A picture never marks anything paid."
   },
   {
     "id": "PH-D10",
     "title": "Verified payment records order ID, product, amount, currency, payment time, deal owner; each reference counted once per company and payment source even if notified twice.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["payment-claims.spec.ts", "case-upgrade.spec.ts", "orders.spec.ts", "case-screens.spec.ts"],
+    "note": "The order keeps the owner it had when the payment was confirmed, whoever has the chat later. Card, sales list, reports and export show its number, payment reference and owner, and Sales finds it by either. The same reference from the same source counts once."
   },
   {
     "id": "PH-D11",
     "title": "Activation delay opens a LINKED SUPPORT TICKET; full/partial refunds recorded separately, deducted once, original sale kept.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["cases.spec.ts", "orders.spec.ts", "case-upgrade.spec.ts", "case-screens.spec.ts"],
+    "note": "A paid order that is not given in time opens one case by itself, linked to the order, the chat and the customer, for the person who sold it. Giving the order or a full refund closes it. Refunds are records of their own, are deducted once and leave the sale as it was."
   },
   {
     "id": "PH-D12",
@@ -761,8 +761,8 @@
     "id": "PH-AI11",
     "title": "\"I've paid\"/complaint: stop reminders; open support case (payment, sign-in, activation, refund); AI never verifies payment, grants discount or guarantees results.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["cases.spec.ts", "payment-claims.spec.ts", "case-screens.spec.ts", "team-scope.spec.ts", "postgres.spec.ts"],
+    "note": "The case is built: a category the business names, a person, a due time, notes and history, and a hold on every sales message to that customer until it closes. Still missing is the AI's part: noticing that a customer paid or complains, and checking its replies for promises about payment, discounts or results."
   },
   {
     "id": "PH-AI12",

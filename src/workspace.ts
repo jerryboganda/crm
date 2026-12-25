@@ -57,6 +57,8 @@ import { memberPasswordLink, resetMember } from './recovery.ts';
 import { readRemoval, removalNotices } from './meta-access.ts';
 import { linkNotices, readLinkNotice, supportState } from './support.ts';
 import { askedBroadcasts } from './broadcasts.ts';
+import { paidUnder } from './deal-facts.ts';
+import { listCategories, waitingCases } from './cases.ts';
 import { spendingNotice } from './charges/watch.ts';
 import { actSetup, readSetup, setupActions, usualWait } from './setup.ts';
 import { actStaff, isStaffAction, staffActions } from './staff.ts';
@@ -196,6 +198,9 @@ type Order = {
   refunded: number;
   expires_at: string;
   settled_at: string | null;
+  /** What it was paid under, and whose sale it is. */
+  reference: string | null;
+  owner: string | null;
 };
 type Staff = Pick<Membership, 'role' | 'deputy' | 'permissions'> & {
   user_id: string;
@@ -345,7 +350,9 @@ async function snapshotOf(
       join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)`;
     const orders = (
       await directory.query<Order>(
-        `select o.ref,q.id quote_id,q.opportunity_id,o.status,q.name,q.amount,q.currency,o.refunded,q.expires_at,o.settled_at
+        `select o.ref,q.id quote_id,q.opportunity_id,o.status,q.name,q.amount,q.currency,o.refunded,q.expires_at,o.settled_at,
+        case when o.settled_at is not null then ${paidUnder('o')} end reference,
+        (select m.name from memberships m where (m.workspace_id,m.user_id)=(o.workspace_id,o.owner_id)) "owner"
       ${orderJoin} where ${inScope('c')}
       order by coalesce(o.ref=$1,false) desc,q.created_at desc limit 100`,
         [order ?? null],
@@ -428,9 +435,12 @@ async function snapshotOf(
       : [];
     return {
       stages: await listStages(directory),
+      caseCategories: canReadInbox ? await listCategories(directory) : [],
+      /** Open cases that wait for this person, and how many of them are late. */
+      cases: works ? await waitingCases(directory, actor) : { count: 0, overdue: 0 },
       colleagues,
       routing,
-      notices: works ? await noticesFor(directory, actor) : [],
+      notices: await noticesFor(directory, actor, checked),
       invited,
       rights,
       viewer: actor,

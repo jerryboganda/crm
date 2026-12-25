@@ -9,6 +9,7 @@ import type { Presence } from '../../src/live';
 import type { ConversationRecord } from '../../src/records';
 import { ApprovedMaterial } from './approved-material';
 import Attachments from './attachments';
+import { SaysPaid } from './claims';
 import { load } from './data';
 import { type FileSummary, useFileAddress, useUpload } from './files';
 import { addressesIn, MailCopies } from './mail';
@@ -410,6 +411,7 @@ export function Composer({
             {t.suggestReply}
           </button>
         )}
+        {!draft.note && <SaysPaid record={record} />}
         {!draft.note && <SavedReplies onInsert={(reply) => draft.insert(reply)} />}
         {!draft.note && (
           <ApprovedMaterial

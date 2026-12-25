@@ -139,19 +139,25 @@ erDiagram
 
 ```mermaid
 erDiagram
+  attachments ||--o{ payment_claims : has
+  case_categories ||--o{ customer_cases : has
   contacts ||--o{ tasks : has
+  conversations ||--o{ customer_cases : has
   conversations ||--o{ offer_readings : has
   conversations ||--o{ opportunities : has
   conversations ||--o{ tasks : has
   custom_fields ||--o{ product_attributes : has
+  customer_cases ||--o{ case_entries : has
   integrations ||--o{ products : has
   integrations ||--o{ quotes : has
   merchant_events ||--o{ sales_issues : has
   opportunities ||--o{ opportunity_losses : has
   opportunities ||--o{ quotes : has
   opportunities ||--o{ tasks : has
+  orders ||--o{ customer_cases : has
   orders ||--o{ manual_payments : has
   orders ||--o{ opportunity_losses : has
+  orders ||--o{ payment_claims : has
   orders ||--o{ refunds : has
   orders ||--o{ sales_issues : has
   orders ||--o{ stock_moves : has
@@ -179,11 +185,15 @@ erDiagram
 | `quotes` | One business. In its copy | `workspace_id` uuid, `id` uuid, `opportunity_id` uuid, `name` text, `amount` integer, `currency` character(3), `created_at` timestamptz, `expires_at` timestamptz, `kind` text, `delivery_amount` integer, `deliver_to` text?, `regular_amount` integer?, `region` text?, `inclusions` text[], `checked_at` timestamptz, `source_id` uuid?, `checkout_url` text? |
 | `quote_lines` | One business. In its copy | `workspace_id` uuid, `quote_id` uuid, `position` smallint, `product_id` uuid?, `sku` text?, `name` text, `unit_amount` integer?, `quantity` integer, `needs_dispatch` boolean |
 | `offer_readings` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `account_id` uuid?, `offers` jsonb, `read_at` timestamptz, `same_until` timestamptz |
-| `orders` | One business. In its copy | `workspace_id` uuid, `ref` text, `quote_id` uuid, `status` text, `provider_ref` text?, `sent_at` timestamptz?, `settled_at` timestamptz?, `fulfilled_at` timestamptz?, `refunded` integer, `origin` text, `parent_ref` text?, `touch_id` uuid?, `opened_at` timestamptz?, `access_due_at` timestamptz?, `access_until` timestamptz?, `access_ended_at` timestamptz?, `dispatched_at` timestamptz?, `carrier` text?, `tracking` text? |
+| `orders` | One business. In its copy | `workspace_id` uuid, `ref` text, `quote_id` uuid, `status` text, `provider_ref` text?, `sent_at` timestamptz?, `settled_at` timestamptz?, `fulfilled_at` timestamptz?, `refunded` integer, `origin` text, `parent_ref` text?, `touch_id` uuid?, `opened_at` timestamptz?, `access_due_at` timestamptz?, `access_until` timestamptz?, `access_ended_at` timestamptz?, `dispatched_at` timestamptz?, `carrier` text?, `tracking` text?, `owner_id` text? |
 | `refunds` | One business. In its copy | `workspace_id` uuid, `ref` text, `refund_id` text, `amount` integer, `refunded_at` timestamptz |
 | `merchant_events` | One business. In its copy | `workspace_id` uuid, `event_id` text, `payload` jsonb, `received_at` timestamptz, `disposition` text |
 | `manual_payments` | One business. In its copy | `workspace_id` uuid, `id` uuid, `ref` text, `method` text, `reference` text, `paid_at` timestamptz, `note` text?, `recorded_by` text, `recorded_at` timestamptz, `state` text, `reviewed_by` text?, `reviewed_at` timestamptz?, `reason` text? |
+| `payment_claims` | One business. In its copy | `workspace_id` uuid, `id` uuid, `ref` text, `claimed_by` text, `claimed_at` timestamptz, `attachment_id` uuid?, `state` text, `reference` text?, `reason` text?, `closed_by` text?, `closed_at` timestamptz? |
 | `sales_issues` | One business. In its copy | `workspace_id` uuid, `id` uuid, `kind` text, `subject` text, `code` text, `ref` text?, `event_id` text?, `owner_id` text?, `opened_at` timestamptz, `resolved_at` timestamptz?, `resolved_by` text?, `resolution` text? |
+| `case_categories` | One business. In its copy | `workspace_id` uuid, `id` uuid, `kind` text?, `name_en` text, `name_ar` text, `position` integer, `hidden_at` timestamptz? |
+| `customer_cases` | One business. In its copy | `workspace_id` uuid, `id` uuid, `category_id` uuid, `conversation_id` uuid, `ref` text?, `status` text, `owner_id` text?, `due_at` timestamptz, `cause` text?, `opened_by` text?, `opened_at` timestamptz, `updated_at` timestamptz, `closed_at` timestamptz? |
+| `case_entries` | One business. In its copy | `workspace_id` uuid, `id` uuid, `case_id` uuid, `actor` text?, `at` timestamptz, `note` text?, `changes` jsonb |
 | `stock_moves` | One business. In its copy | `workspace_id` uuid, `id` uuid, `product_id` uuid, `change` integer, `reason` text, `ref` text?, `actor` text?, `moved_at` timestamptz |
 | `tasks` | One business. In its copy | `workspace_id` uuid, `id` uuid, `opportunity_id` uuid?, `owner_id` text?, `due_at` timestamptz, `note` text, `status` text, `reason` text?, `notified_at` timestamptz?, `conversation_id` uuid?, `contact_id` uuid?, `outcome` text?, `outcome_note` text?, `closed_at` timestamptz?, `closed_by` text? |
 | `task_changes` | One business. In its copy | `workspace_id` uuid, `id` uuid, `task_id` uuid, `actor` text?, `changed_at` timestamptz, `old_due_at` timestamptz, `new_due_at` timestamptz, `old_owner` text?, `new_owner` text?, `reason` text? |

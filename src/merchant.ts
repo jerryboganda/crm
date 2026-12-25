@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { claimAccount } from './accounts.ts';
 import { audit } from './access.ts';
+import { closeLateCase } from './case-hold.ts';
 import { type MerchantEvent, merchantEvent } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
@@ -251,7 +252,7 @@ async function applyRefund(
   );
   await tx.query('update orders set refunded=refunded+$1 where ref=$2', [event.amount, order.ref]);
   // Nobody waits for something they have been paid back for.
-  if (order.refunded + event.amount === order.amount) await settleIssues(tx, 'access', order.ref, 'Refunded');
+  if (order.refunded + event.amount === order.amount) await closeLateCase(tx, workspace, order.ref);
   await audit(tx, workspace, 'merchant', 'refund', order.ref, {
     before: { refunded: order.refunded },
     after: { refunded: order.refunded + event.amount },

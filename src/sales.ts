@@ -2,7 +2,15 @@ import { z } from 'zod';
 import { inScope, isColleague, membership } from './access.ts';
 import { scoped } from './db.ts';
 import { uuid } from './http.ts';
-import { type DealSource, isAbout, journeyOf, openDeals, ownerOf, sourceOf } from './deal-facts.ts';
+import {
+  type DealSource,
+  isAbout,
+  journeyOf,
+  openDeals,
+  ownerOf,
+  paidUnder,
+  sourceOf,
+} from './deal-facts.ts';
 import type { Exclusion } from './deals.ts';
 import { cursor, encodeCursor, inStage, stageFilter, type stages } from './inbox.ts';
 import { actPayment, paymentActions } from './payments.ts';
@@ -24,7 +32,7 @@ const salesFilters = z
     followup: z.enum(['none']).optional(),
     from: day.optional(),
     through: day.optional(),
-    /** Part of a deal or customer name. */
+    /** Part of a deal or customer name, the start of an order number, or a payment reference. */
     q: z.string().trim().min(1).max(140).optional(),
     view: z.enum(['list', 'board']).default('list'),
     cursor: cursor.optional(),
@@ -35,6 +43,8 @@ const salesFilters = z
 export const readSalesFilters = (search: URLSearchParams) =>
   salesFilters.parse(Object.fromEntries([...search].filter(([, value]) => value !== '')));
 
+/** What a paid order is known by, and whose sale it is. */
+export type PaidOrder = { ref: string; reference: string | null; owner: string | null };
 export type DealRow = {
   id: string;
   name: string;
@@ -46,6 +56,8 @@ export type DealRow = {
   conversation: string;
   customer: string | null;
   owner: string | null;
+  /** The newest order that was paid. */
+  order: PaidOrder | null;
   source: DealSource | null;
   /** The next thing to do. Finance does not see what was written about the customer. */
   followup: NextStep | null;
@@ -98,13 +110,16 @@ const chosen = `picked as (
     and ($3::uuid is null or ${isAbout('p', '$3')})
     and ($4::date is null or p.created_at>=$4::date::timestamp at time zone $6)
     and ($5::date is null or p.created_at<($5::date+1)::timestamp at time zone $6)
-    and ($7::text is null or strpos(lower(p.name),lower($7))>0 or (not $8::boolean and strpos(lower(n.name),lower($7))>0))
+    and ($7::text is null or strpos(lower(p.name),lower($7))>0 or (not $8::boolean and strpos(lower(n.name),lower($7))>0)
+      or exists (select 1 from quotes q join orders o on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
+        where (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id) and ((char_length($7)>=6 and starts_with(o.ref,lower($7)))
+          or (o.settled_at is not null and lower(${paidUnder('o')})=lower($7)))))
     and ($9::text is null or ${journeyOf('p')}=$9)
     and ($10::text is null or (p.stage in ${openDeals} and not exists (select 1 from tasks t
       where (t.workspace_id,t.opportunity_id)=(p.workspace_id,p.id) and t.status='scheduled')))
 ), sales as (
   select q.opportunity_id,q.name,q.amount,q.currency,q.kind,q.created_at,q.expires_at,o.ref,o.status,o.refunded,o.sent_at,
-    o.settled_at,o.access_ended_at from quotes q join orders o on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
+    o.settled_at,o.access_ended_at,o.owner_id,${paidUnder('o')} reference from quotes q join orders o on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
   where q.opportunity_id in (select id from picked)
 ), offers as (
   select distinct on (opportunity_id) * from sales where kind='initial' order by opportunity_id,settled_at is null,created_at desc,ref
@@ -168,8 +183,11 @@ export function readSales(actor: string, workspace: string, filters: z.infer<typ
            coalesce((select json_agg(json_build_object('currency',s.currency,'amount',s.net) order by s.currency) from
              (select currency,sum(amount-refunded)::float8 net from sales where opportunity_id=r.id and settled_at is not null
               group by currency) s),'[]'::json) paid,
-           exists (select 1 from sales s join sales_issues i on i.kind='access' and i.subject=s.ref and i.resolved_at is null
-             where s.opportunity_id=r.id) late,
+           (select json_build_object('ref',s.ref,'reference',s.reference,'owner',(select u.name from memberships u
+               where (u.workspace_id,u.user_id)=(r.workspace_id,s.owner_id))) from sales s
+             where s.opportunity_id=r.id and s.settled_at is not null order by s.settled_at desc,s.ref limit 1) "order",
+           exists (select 1 from sales s join customer_cases k on k.cause='late' and k.ref=s.ref and k.status<>'closed'
+             where s.opportunity_id=r.id and s.status='paid') late,
            greatest(r.total-${boardColumn},0) more
          from ranked r left join offers f on f.opportunity_id=r.id
            left join memberships m on (m.workspace_id,m.user_id)=(r.workspace_id,r.person)

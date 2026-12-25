@@ -21,7 +21,7 @@ const areas = {
   ],
   'Sales and payments': [
     'sales_stages opportunities product_attributes products product_versions quotes quote_lines offer_readings orders refunds merchant_events',
-    'manual_payments sales_issues stock_moves tasks task_changes reminder_jobs opportunity_losses',
+    'manual_payments payment_claims sales_issues case_categories customer_cases case_entries stock_moves tasks task_changes reminder_jobs opportunity_losses',
   ],
   'Follow-ups and broadcasts': [
     'outreach_workflows outreach_pauses outreach broadcasts message_templates survey_answers',

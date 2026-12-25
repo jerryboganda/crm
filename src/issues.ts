@@ -2,8 +2,7 @@ import { audit, can, inMoneyScope, membership } from './access.ts';
 import type { Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 
-export type IssueKind =
-  'payment' | 'refund' | 'duplicate' | 'access' | 'stock' | 'account' | 'missing' | 'connection';
+export type IssueKind = 'payment' | 'refund' | 'duplicate' | 'stock' | 'account' | 'missing' | 'connection';
 export type Issue = {
   id: string;
   kind: IssueKind;

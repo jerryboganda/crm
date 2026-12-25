@@ -44,7 +44,14 @@ export function Today() {
       <PlanPrompt />
       <CostPrompts />
       <SetupPrompt />
-      {finance ? <Sales /> : <Work />}
+      {finance ? (
+        <>
+          <ForYou />
+          <Sales />
+        </>
+      ) : (
+        <Work />
+      )}
     </Page>
   );
 }
@@ -52,7 +59,7 @@ export function Today() {
 function Work() {
   const t = useText();
   const { active, snapshot } = useWorkspace();
-  const { date } = useFormats(active.time_zone);
+  const { count, date } = useFormats(active.time_zone);
   const { counts, reviews, reminderAlerts, escalationAlerts } = snapshot;
   const { rows, failed, retry } = useInboxRows('unanswered');
   const [first, ...rest] = rows ?? [];
@@ -158,6 +165,26 @@ function Work() {
                     </Link>
                   </li>
                 ))}
+              {snapshot.cases.count > 0 && (
+                <li>
+                  <Link className="line" href="/cases">
+                    <span>
+                      {t.cases}
+                      {snapshot.cases.overdue > 0 && (
+                        <>
+                          <br />
+                          <span className="small is-late">
+                            {fill(t.casesLate, { count: count(snapshot.cases.overdue) })}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                    <span className="queue-count">
+                      <Rolling value={snapshot.cases.count} />
+                    </span>
+                  </Link>
+                </li>
+              )}
               {reviews > 0 && (
                 <li>
                   <Link className="line" href="/review">

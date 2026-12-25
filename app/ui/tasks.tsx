@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { ConversationRecord } from '../../src/records';
 import type { Outcome } from '../../src/tasks';
 import type { en } from '../language';
@@ -65,8 +65,16 @@ function Assignees({
   );
 }
 
-/** Asks when, and what should happen then. With `none` it may also stay unplanned. */
-export function FollowupFields({ label, none }: { label: string; none?: string }) {
+/** Asks when, and with `none` it may also stay unplanned. What is asked as well comes after it. */
+export function WhenFields({
+  label,
+  none,
+  children,
+}: {
+  label: string;
+  none?: string;
+  children?: ReactNode;
+}) {
   const t = useText();
   const { active } = useWorkspace();
   const [when, setWhen] = useState(none ? '' : 'tomorrow');
@@ -92,21 +100,32 @@ export function FollowupFields({ label, none }: { label: string; none?: string }
           <p className="small muted">
             <bdi>{active.time_zone}</bdi>
           </p>
-          <label>
-            {t.taskNote}
-            <input name="note" required maxLength={4000} dir="auto" />
-          </label>
+          {children}
         </>
       )}
     </>
   );
 }
 
-/** What `FollowupFields` asked for, or nothing when it stays unplanned. */
-export function followupIn(fields: FormData) {
-  const when = fields.get('when');
-  return when ? { due: when === 'specific' ? fields.get('due') : when, note: fields.get('note') } : undefined;
+export const whenIn = (fields: FormData) =>
+  fields.get('when') === 'specific' ? fields.get('due') : fields.get('when');
+
+/** Asks when, and what should happen then. */
+export function FollowupFields({ label, none }: { label: string; none?: string }) {
+  const t = useText();
+  return (
+    <WhenFields label={label} none={none}>
+      <label>
+        {t.taskNote}
+        <input name="note" required maxLength={4000} dir="auto" />
+      </label>
+    </WhenFields>
+  );
 }
+
+/** What `FollowupFields` asked for, or nothing when it stays unplanned. */
+export const followupIn = (fields: FormData) =>
+  fields.get('when') ? { due: whenIn(fields), note: fields.get('note') } : undefined;
 
 function TaskForm({ about, helpers, onAdded }: { about: About; helpers: string[]; onAdded: () => void }) {
   const t = useText();

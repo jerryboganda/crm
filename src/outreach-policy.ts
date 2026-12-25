@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { quietUntil } from './calendar.mjs';
+import { inCase } from './case-hold.ts';
 import type { ChannelKind } from './channels.ts';
 import { spendingStops } from './charges/tally.ts';
+import { claimed } from './claims.ts';
 import type { Transaction } from './db.ts';
 import { canSend, replyWindowHours, windowed } from './outbox.ts';
 import {
@@ -105,6 +107,8 @@ type Facts = {
   opted_in: boolean;
   paused: boolean;
   in_review: boolean;
+  /** Something is wrong for this customer, in this chat or another. */
+  in_case: boolean;
   workspace_id: string;
   /** Its own message already stands in the chat and in the count. */
   counted: boolean;
@@ -147,8 +151,9 @@ async function factsOf(tx: Transaction, plan: Plan, clock: Date) {
          and (a.id=c.id or ($8='marketing' and a.channel_id is not distinct from c.channel_id))) opted_in,
        exists (select 1 from outreach_pauses u where u.target in ('all','workflow:'||$5::text,'channel:'||c.channel_id)) paused,
        exists (select 1 from orders r join quotes z on (z.workspace_id,z.id)=(r.workspace_id,r.quote_id)
-         where z.opportunity_id=$2 and (exists (select 1 from manual_payments y where y.ref=r.ref and y.state='waiting')
+         where z.opportunity_id=$2 and (exists (select 1 from manual_payments y where y.ref=r.ref and y.state='waiting') or ${claimed('r.ref')}
            or exists (select 1 from sales_issues i where i.ref=r.ref and i.kind in ('payment','duplicate') and i.resolved_at is null))) in_review,
+       ${inCase('c.contact_id')} in_case,
        s.name offer,s.amount,s.currency,s.expires_at>$7::timestamptz offer_open,s.status order_status,
        s.opened_at is not null opened,
        (select count(*)::int from sent where about=coalesce($2::uuid,$1::uuid) and workflow not in ('manual','survey','broadcast')) deal_sent,
@@ -245,7 +250,10 @@ async function judge(
   const automatic = plan.workflow !== 'manual';
   const survey = plan.workflow === 'survey';
   const broadcast = plan.workflow === 'broadcast';
-  if (clock.getTime() - plan.first_due_at.getTime() > staleDays * 86_400_000) return stop('tooLate');
+  // A case or a payment somebody looks for can take days, and no follow-up is late because of that. News grows old.
+  const waits = !broadcast && (facts.in_case || facts.in_review);
+  if (!waits && clock.getTime() - plan.first_due_at.getTime() > staleDays * 86_400_000)
+    return stop('tooLate');
   if (
     automatic &&
     ((!rules?.enabled_at && !plan.test) ||
@@ -273,6 +281,7 @@ async function judge(
   }
 
   if (facts.held) return { do: 'wait', reason: 'held', until: minutes(clock, 60) };
+  if (facts.in_case) return { do: 'wait', reason: 'caseOpen', until: minutes(clock, 60) };
   if (facts.paused) return { do: 'wait', reason: 'paused', until: minutes(clock, 15) };
   const stopped = await planStops(tx, facts.workspace_id, 'messages', facts.counted ? 1 : 0);
   if (stopped) return { do: 'wait', reason: stopped, until: minutes(clock, 60) };

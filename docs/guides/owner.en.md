@@ -14,13 +14,13 @@
 
 Open **Team access** and press **Invite someone**. Give each person the smallest role that lets them work.
 
-| Role | Can do |
-| --- | --- |
-| **Agent** | Answer their own and shared conversations, send offers, record payments |
-| **Manager** | See the team's work, confirm payments, review replies, read reports |
-| **Finance viewer** | See sales, confirm payments recorded by hand. Cannot open conversations |
-| **Admin** | Everything the owner does, except closing the business and handing it over |
-| **Owner** | Everything, including settings, plan and data |
+| Role               | Can do                                                                     |
+| ------------------ | -------------------------------------------------------------------------- |
+| **Agent**          | Answer their own and shared conversations, send offers, record payments    |
+| **Manager**        | See the team's work, confirm payments, review replies, read reports        |
+| **Finance viewer** | See sales, confirm payments recorded by hand. Cannot open conversations    |
+| **Admin**          | Everything the owner does, except closing the business and handing it over |
+| **Owner**          | Everything, including settings, plan and data                              |
 
 You invite people as an agent, a manager or a finance viewer. To change that later, open **Change** under their name. There you choose their role and their teams, and whether a manager sees **The whole business** or **Only their own teams**. A manager of single teams sees the conversations, people and results of those teams. They cannot change approved answers, links, pictures, stock counts or ad spend.
 
@@ -146,7 +146,8 @@ Take the tick from **This is about buying** when a topic is about something else
 
 ## Watch the business
 
-- **Payments to review**: payments recorded by hand, and website reports that match no order or hold a detail that does not fit.
+- **Payments to review**: what customers say they paid, payments recorded by hand, and website reports that match no order. Look in your bank or payment page, then choose **I found the payment** or **Payment not found**.
+- **Cases**: problems customers wait on, who has them and which are late. Under **All open** you see every case, and **Case categories** in the settings holds your own names for them.
 - **Overview**: sales, waiting times and lost opportunities. Most counts open the records behind them. Currencies are not added together unless you enter **Exchange rates**. Conversion looks only at **Qualified opportunities**, the ones that moved on from a new enquiry. **Duplicates and support left out** opens those your team marked.
 - **Open deals**, a tab of the overview: how long deals have stood in each stage, and which are **Without a follow-up**. Press a number to see those deals.
 - **Lost deals**, beside it: the reasons by item, campaign, source, person, or the stage a deal was lost from.

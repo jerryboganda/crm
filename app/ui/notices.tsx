@@ -18,6 +18,9 @@ function useNoticeText() {
   };
 }
 
+/** Where the work that a notice asks for is done. */
+const placeOf = ({ kind, conversation }: Notice) => noticeKind(kind).page ?? conversationLink(conversation);
+
 /** What was addressed to this person and not opened yet. Due follow-ups have a list of their own beside this one. */
 export function ForYou() {
   const t = useText();
@@ -33,9 +36,9 @@ export function ForYou() {
         <AnimatePresence initial={false}>
           {notices.map((notice) => (
             <m.li key={notice.id} layout="position" exit={{ opacity: 0 }}>
-              <Link className="line" href={conversationLink(notice.conversation)} prefetch={false}>
+              <Link className="line" href={placeOf(notice)} prefetch={false}>
                 <span>
-                  <strong dir="auto">{notice.name}</strong>
+                  <strong dir="auto">{notice.name ?? t.someCustomer}</strong>
                   <br />
                   <span className="small muted">
                     {text(notice)} · <bdi>{date(notice.at)}</bdi>
@@ -46,7 +49,7 @@ export function ForYou() {
           ))}
         </AnimatePresence>
       </ul>
-      {notices.length > 1 && (
+      {notices.length > 1 && active.role !== 'finance' && (
         <div>
           <button
             className="text"
@@ -100,12 +103,8 @@ export function NewNotice({ open }: { open?: string }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -16 }}
           >
-            <Link
-              href={conversationLink(shown.conversation)}
-              prefetch={false}
-              onClick={() => setShown(undefined)}
-            >
-              <strong dir="auto">{shown.name}</strong>
+            <Link href={placeOf(shown)} prefetch={false} onClick={() => setShown(undefined)}>
+              <strong dir="auto">{shown.name ?? t.someCustomer}</strong>
               <span className="small">{text(shown)}</span>
             </Link>
             <button className="text" aria-label={t.dismiss} onClick={() => setShown(undefined)}>

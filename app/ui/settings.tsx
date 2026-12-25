@@ -38,6 +38,7 @@ const groups: { label: keyof typeof en; sections: Section[] }[] = [
       { slug: 'catalogue', label: 'catalogue' },
       { slug: 'attributes', label: 'attributes', for: ['owner', 'manager'] },
       { slug: 'stages', label: 'stagesTitle', for: ['owner', 'manager'] },
+      { slug: 'cases', label: 'categoriesTitle', for: ['owner', 'manager'] },
       { slug: 'fields', label: 'customerFields', for: ['owner', 'manager'] },
       { slug: 'labels', label: 'labels', for: ['owner', 'manager'] },
       { slug: 'rates', label: 'ratesTitle', for: ['owner', 'manager'] },

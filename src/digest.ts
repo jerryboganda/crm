@@ -1,3 +1,4 @@
+import { openClaims } from './claims.ts';
 import { can, inMoneyScope, inScope, membership, readsInbox } from './access.ts';
 import { scoped } from './db.ts';
 import { addressesOf } from './identity.ts';
@@ -44,7 +45,8 @@ export async function digestFor(person: string, workspace: string) {
           where $3 and r.state='open' and ${inScope('c')}) reviews,
         (select count(*)::int from manual_payments m join orders o on o.ref=m.ref join quotes q on q.id=o.quote_id
           join opportunities p on p.id=q.opportunity_id join conversations c on c.id=p.conversation_id
-          where $4 and m.state='waiting' and ${inMoneyScope('c')}) payments`,
+          where $4 and m.state='waiting' and ${inMoneyScope('c')})
+        +(select count(*)::int from ${openClaims} where $4 and ${inMoneyScope('c')}) payments`,
       [person, reads, leads, can(member, 'verify_payments')],
     );
     const { rows: sales } = await tx.query<{ currency: string; paid: number; count: number }>(

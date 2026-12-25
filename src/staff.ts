@@ -9,6 +9,7 @@ import { type Permission, permissions, usualPermissions } from './permissions.ts
 import { releaseDeals } from './deal-facts.ts';
 import { changeHands, freeUp, holdSharing } from './routing.ts';
 import { passOnTasks, releaseTasks } from './tasks.ts';
+import { releaseCases } from './cases.ts';
 
 const person = z.string().min(1).max(100);
 const scope = z.enum(['workspace', 'teams']);
@@ -75,6 +76,7 @@ async function handOff(tx: Transaction, workspace: string, actor: string, member
   // Deals before tasks, in the order that losing or paying for a deal locks them.
   await releaseDeals(tx, workspace, actor, member);
   await releaseTasks(tx, workspace, actor, member);
+  await releaseCases(tx, workspace, actor, member);
   // Nothing goes to a customer in the name of somebody who may no longer write to one.
   await tx.query(
     `update outreach set state='stopped',reason='cancelled',settled_at=now(),settled_by=$1

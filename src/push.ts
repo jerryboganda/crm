@@ -1,6 +1,6 @@
 import { generateRequestDetails } from 'web-push';
 import { ar, en } from '../app/language.ts';
-import { membership, worksInbox } from './access.ts';
+import { membership } from './access.ts';
 import { quietUntil } from './calendar.mjs';
 import { pushKeys } from './config.ts';
 import { local } from './connector.ts';
@@ -92,8 +92,7 @@ export async function sendNotice(job: Job, clock = new Date()) {
     );
     if (!works.length) return;
     const member = await membership(tx, workspace, person);
-    if (!worksInbox(member.role)) return;
-    const [notice] = (await noticesFor(tx, person, conversation)).filter(
+    const [notice] = (await noticesFor(tx, person, member, conversation)).filter(
       ({ kind }) => !choices.muted.includes(noticeKind(kind).group),
     );
     if (!notice) return;
@@ -107,19 +106,21 @@ export async function sendNotice(job: Job, clock = new Date()) {
     );
     if (open.length) return void (await later(tx, job, open[0].seconds + 1));
 
-    const words = language[locale][noticeKind(notice.kind).words] as string;
+    const { words: key, page } = noticeKind(notice.kind);
+    const words = language[locale][key] as string;
     const link = new URLSearchParams({
       workspace,
       ...(notice.message && { message: notice.message }),
     });
-    const target = { url: `/inbox/${conversation}?${link}`, tag: conversation };
+    const target = { url: `${page ?? `/inbox/${conversation}`}?${link}`, tag: conversation };
     const { rows } = await tx.query<{ names: boolean; text: string | null }>(
       `select w.names_in_notices names,(select text from messages where id=$2 and $3='message') text
        from workspaces w where w.id=$1`,
       [workspace, notice.message, notice.kind],
     );
     // A device whose sign-in ran out may be in anyone's hands by now.
-    if (!rows[0].names || !device.signed_in) return { title: words, body: member.name, ...target };
+    if (!rows[0].names || !notice.name || !device.signed_in)
+      return { title: words, body: member.name, ...target };
     return { title: cut(notice.name), body: cut(rows[0].text ?? '') || words, ...target };
   });
   if (shown) await deliver(job, id, device, shown);

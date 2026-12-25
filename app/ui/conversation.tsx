@@ -9,6 +9,7 @@ import { LinkedAccounts } from './accounts';
 import { Composer, type Draft, useDraft } from './composer';
 import Consent from './consent';
 import { ContactCard, CustomerTime } from './contact';
+import { Cases } from './cases';
 import { load, usePlace, useRecord } from './data';
 import { Deals } from './deals';
 import { HowTheyFoundUs } from './heard';
@@ -359,6 +360,12 @@ function Context({
         tasks={record.tasks}
         about={{ conversation: record.conversation.id }}
         helpers={record.helpers}
+      />
+      <Cases
+        cases={record.cases}
+        held={record.inCase}
+        about={{ conversation: record.conversation.id }}
+        orders={record.orders}
       />
       <LeadPriority record={record} />
       <Planned record={record} onNoted={draft.passNote} />

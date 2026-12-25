@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { audit, opensFor } from './access.ts';
+import { audit } from './access.ts';
+import { closeLateCase, openLateCase } from './case-hold.ts';
+import { closeClaim } from './claims.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
-import { openIssue, settleIssues } from './issues.ts';
+import { openIssue } from './issues.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { stopOutreach } from './outreach-stop.ts';
 import { inCharge, notify } from './routing.ts';
@@ -28,6 +30,7 @@ export type Order = {
   expires_at: Date;
   sent_at: Date | null;
   settled_at: Date | null;
+  access_due_at: Date | null;
   dispatched_at: Date | null;
 };
 
@@ -44,7 +47,7 @@ export async function lockOrder(tx: Transaction, ref: string) {
   const { rows } = await tx.query<Order>(
     `select o.ref,o.quote_id,q.opportunity_id,p.conversation_id,p.sales_owner,c.assignee,o.status,
        o.provider_ref,o.parent_ref,o.touch_id,q.kind,q.name,q.amount,q.currency,o.refunded,q.created_at,
-       q.expires_at,o.sent_at,o.settled_at,o.dispatched_at
+       q.expires_at,o.sent_at,o.settled_at,o.access_due_at,o.dispatched_at
      from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
      join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
      join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
@@ -89,23 +92,33 @@ async function takeStock(tx: Transaction, workspace: string, order: Order) {
   }
 }
 
-/** The one place where an order becomes a sale. */
+/** The one place where an order becomes a sale. Whose sale it is does not follow the chat from here on. */
 export async function settleOrder(
   tx: Transaction,
   workspace: string,
   order: Order,
   { provider, at, by, accessUntil }: { provider: string; at: Date; by: string; accessUntil?: string },
 ) {
-  const { rows } = await tx.query<{ access_due_at: Date; minutes: number }>(
-    `update orders o set status='paid',settled_at=$2,provider_ref=$3,access_until=coalesce($4,access_until),
+  const owner = order.sales_owner ?? order.assignee;
+  const { rows } = await tx.query<{ minutes: number }>(
+    `update orders o set status='paid',settled_at=$2,provider_ref=$3,access_until=coalesce($4,access_until),owner_id=$5,
        access_due_at=greatest(now(),$2::timestamptz)+make_interval(mins=>w.fulfil_minutes)
-     from workspaces w where o.ref=$1 and w.id=o.workspace_id returning access_due_at,w.fulfil_minutes minutes`,
-    [order.ref, at, provider, accessUntil ?? null],
+     from workspaces w where o.ref=$1 and w.id=o.workspace_id returning w.fulfil_minutes minutes`,
+    [order.ref, at, provider, accessUntil ?? null, owner],
   );
   await tx.query(
     "update opportunities set stage='Paid' where id=$1 and stage not in ('Active','Fulfilled')",
     [order.opportunity_id],
   );
+  await tx.query('update opportunities set sales_owner=$2 where id=$1 and sales_owner is null', [
+    order.opportunity_id,
+    owner,
+  ]);
+  const { rows: byHand } = await tx.query<{ reference: string }>(
+    "select reference from manual_payments where ref=$1 and state='approved'",
+    [order.ref],
+  );
+  await closeClaim(tx, order, { state: 'verified', reference: byHand[0]?.reference ?? provider }, by);
   await tx.query(
     `update opportunity_losses set recovered_order_ref=$1 where workspace_id=$2 and id=(
       select id from opportunity_losses where workspace_id=$2 and opportunity_id=$3 and lost_at<=$4
@@ -148,7 +161,7 @@ export async function fulfilOrder(
      where id=$1 and stage<>'Lost'`,
     [order.opportunity_id, workspace],
   );
-  await settleIssues(tx, 'access', order.ref, 'Completed');
+  await closeLateCase(tx, workspace, order.ref);
   await audit(tx, workspace, by, 'fulfilment', order.ref, {
     before: { status: order.status },
     after: { status: 'fulfilled' },
@@ -258,13 +271,7 @@ export async function checkOrder({ workspace_id: workspace, subject: ref }: Job)
     const order = await lockOrder(tx, ref);
     if (!order || order.status !== 'paid' || order.refunded >= order.amount) return;
     const people = await responsible(tx, order);
-    const opened = await openIssue(tx, workspace, {
-      kind: 'access',
-      subject: ref,
-      code: 'late',
-      ref,
-      owner: people[0] ?? null,
-    });
-    if (opened) await notify(tx, workspace, people, 'access', order.conversation_id);
+    if (await openLateCase(tx, workspace, order, people[0] ?? null))
+      await notify(tx, workspace, people, 'access', order.conversation_id);
   });
 }

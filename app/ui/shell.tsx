@@ -45,6 +45,7 @@ export function Shell({ children }: { children: ReactNode }) {
       ? ([
           { href: inbox, name: 'inbox', count: snapshot.counts?.unanswered },
           { href: '/customers', name: 'customers' },
+          { href: '/cases', name: 'cases', count: snapshot.cases.count },
         ] as const)
       : []),
     { href: '/sales', name: 'sales' },
@@ -112,7 +113,14 @@ export function Shell({ children }: { children: ReactNode }) {
                 {!!count && (
                   <span className="tab-count">
                     <span className="sr-only">
-                      {name === 'today' ? t.alerts : name === 'shift' ? t.shiftWaiting : t.unread}:{' '}
+                      {name === 'today'
+                        ? t.alerts
+                        : name === 'cases'
+                          ? t.casesMine
+                          : name === 'shift'
+                            ? t.shiftWaiting
+                            : t.unread}
+                      :{' '}
                     </span>
                     <Rolling value={count} />
                   </span>
@@ -129,7 +137,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {t.account}
         </button>
       </aside>
-      <Account switcher={!flags.place && switcher('account-workspace')} leads={leads} />
+      <Account switcher={!flags.place && switcher('account-workspace')} sells={sells} leads={leads} />
       <main id="main" tabIndex={-1} className="content">
         <div className="line-place" role="status">
           {line !== 'ok' && (
@@ -151,7 +159,7 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
+function Account({ switcher, sells, leads }: { switcher: ReactNode; sells: boolean; leads: boolean }) {
   const t = useText();
   const { locale, setLocale } = usePreferences();
   const { flags, snapshot, run, busy } = useWorkspace();
@@ -165,6 +173,11 @@ function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
         {snapshot.attendance && (
           <Link href="/sales" className="line-link" onClick={close}>
             {t.sales}
+          </Link>
+        )}
+        {sells && (
+          <Link href="/cases" className="line-link" onClick={close}>
+            {t.cases}
           </Link>
         )}
         {leads && (

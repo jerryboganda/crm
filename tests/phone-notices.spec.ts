@@ -9,6 +9,7 @@ import { paidShops } from './paid-shop';
 import { asOwner, operator, person, takesTurns, type User, withoutMail } from './people';
 import { ar, en } from '../app/language';
 import { watchHealth } from '../src/care';
+import { actCase, caseAction, caseCategories } from '../src/cases';
 import { productionProblems, pushKeys } from '../src/config';
 import { scoped } from '../src/db';
 import { actDevices, deviceAction, devicesOf } from '../src/devices';
@@ -330,6 +331,31 @@ test('PH-M6 · every kind of notice reaches a phone from one table, with words i
     await send(at);
     expect(push.on('Kinds shop').at(-1), kind).toMatchObject({ title: en[words], body: 'Kinds shop' });
   }
+});
+
+test('PH-M6, PH-D9 and PH-AI11 · a reported payment and a case ring too, and open the page where the work is', async () => {
+  const { at, agent, conversation } = await held('Desk shop');
+  await query(at.workspace, 'update workspaces set names_in_notices=true');
+  const finance = await colleague(at, 'Desk finance', 'finance');
+  const helper = await colleague(at, 'Desk helper');
+  await phoneOf(finance, 'desk finance');
+  await phoneOf(helper, 'desk helper');
+  const tell = (who: { id: string }, kind: NoticeKind) =>
+    scoped('', at.workspace, (tx) => notify(tx, at.workspace, [who.id], kind, conversation));
+  await tell(finance, 'claim');
+  await tell(finance, 'paid');
+  const [{ id: category }] = (await caseCategories(at.owner.id, at.workspace)).categories;
+  const problem = { category, note: 'The bell came loose', due: 'tomorrow', owner: helper.id };
+  await actCase(agent.id, at.workspace, caseAction.parse({ action: 'open', conversation, ...problem }));
+  await send(at);
+  const place = ({ url }: { url: string }) => new URL(url, 'https://crm.example.test').pathname;
+  // Whoever only checks payments may not open the chat, so the phone does not name the customer either.
+  const checks = push.on('desk finance');
+  expect(checks).toMatchObject([{ title: en.noticeClaim, body: 'Desk shop' }]);
+  expect(place(checks[0])).toBe('/sales/review');
+  const helps = push.on('desk helper');
+  expect(helps).toMatchObject([{ body: en.noticeCase }]);
+  expect(place(helps[0])).toBe('/cases');
 });
 
 test('PH-M7 · one line stands for each chat that waits for its holder, and goes when it is answered', async () => {

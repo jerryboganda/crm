@@ -89,9 +89,17 @@ This reminds you. It sends the customer nothing. To write a message that goes ou
 
 ## Check a payment
 
-The order shows where it is: **Waiting for payment until {time}**, **Paid {time}**, then **Access on since {time}** or **Delivered {time}**. Paid does not mean active. If access is late, the order says so.
+The order shows where it is: **Waiting for payment until {time}**, **Paid {time}**, then **Access on since {time}** or **Delivered {time}**. Paid does not mean active. If it is late, a case opens by itself for the person who sold it.
 
 For cash or a bank transfer, press **Record a payment** and enter its reference. A second person has to confirm it before it counts as a sale.
+
+If the customer only tells you that they paid, press **Customer says they paid**, beside your reply or on the order. Reminders to buy stop at once and the people who check payments are told. With **Add a screenshot** you can pass on the picture the customer sent. It helps them look, and proves nothing by itself. If the payment is not found, the order shows why and you can ask again.
+
+## Get a problem solved
+
+When a customer has a problem, press **Open a case** beside the conversation or on the customer's page. Say what is wrong, choose who works on it and until when. While a case is open, the customer gets no follow-ups, offer reminders or broadcasts.
+
+**Cases** shows what waits for you and what nobody has taken yet. Write what happened under **Update the case**. When it is solved, use **Close the case** and say how. **Open it again** if the problem comes back. Whoever you give a case to can work on it, even without the conversation.
 
 ## Get told on your phone
 

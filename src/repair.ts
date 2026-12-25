@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { inMoneyScope, inScope, readsInbox } from './access.ts';
+import { fileOf, openClaims, type ProofFile } from './claims.ts';
 import type { MerchantEvent } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
@@ -53,7 +54,27 @@ export type WaitingPayment = {
   settled: boolean;
   conversation: string;
   opportunity: string;
+  /** What the customer sent to show it. */
+  file: ProofFile | null;
   /** Whether this person may open the chat. Finance and an agent who only confirms the money may not. */
+  open: boolean;
+};
+
+/** The customer says they paid, and nobody has found the payment yet. */
+export type PaymentClaim = {
+  id: string;
+  ref: string;
+  claimed_at: string;
+  claimed_by: string;
+  /** Whether the reader passed it on, and so cannot be the one who confirms it. */
+  mine: boolean;
+  file: ProofFile | null;
+  name: string;
+  amount: number;
+  currency: string;
+  settled: boolean;
+  conversation: string;
+  customer: string | null;
   open: boolean;
 };
 
@@ -85,7 +106,8 @@ export const readRepairs = (actor: string, workspace: string) =>
       );
       const { rows: payments } = await tx.query<WaitingPayment>(
         `select y.id,y.ref,y.method,y.reference,y.paid_at,y.note,y.recorded_by,m.name recorder,y.recorded_at,q.name,
-           q.amount,q.currency,o.status<>'awaiting' settled,p.conversation_id conversation,p.id opportunity,${opens} open
+           q.amount,q.currency,o.status<>'awaiting' settled,p.conversation_id conversation,p.id opportunity,${opens} open,
+           (select ${fileOf('(k.workspace_id,k.attachment_id)')} from payment_claims k where k.ref=y.ref and k.state='open') file
          from manual_payments y join orders o on (o.workspace_id,o.ref)=(y.workspace_id,y.ref)
            join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
            join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
@@ -94,12 +116,22 @@ export const readRepairs = (actor: string, workspace: string) =>
          where y.state='waiting' and ${inMoneyScope('c')} order by y.recorded_at,y.id limit 100`,
         [readsInbox(role)],
       );
+      const { rows: claims } = await tx.query<PaymentClaim>(
+        `select k.id,k.ref,k.claimed_at,m.name claimed_by,k.claimed_by=$2 mine,${fileOf('(k.workspace_id,k.attachment_id)')} file,
+           q.name,q.amount,q.currency,o.status<>'awaiting' settled,c.id conversation,${opens} open,
+           case when ${opens} then n.name end customer
+         from ${openClaims} join contacts n on (n.workspace_id,n.id)=(c.workspace_id,c.contact_id)
+           join memberships m on (m.workspace_id,m.user_id)=(k.workspace_id,k.claimed_by)
+         where ${inMoneyScope('c')} order by k.claimed_at,k.id limit 100`,
+        [readsInbox(role), actor],
+      );
       const { rows: sites } = await tx.query<{ synced_at: string | null; sync_failure: string | null }>(
         "select synced_at,sync_failure from integrations where kind='commerce' and status='active' and endpoint is not null",
       );
       return {
         /** Absent when no website is connected, so there is nothing to compare with. */
         site: sites[0] ?? null,
+        claims,
         payments,
         issues: issues.map((issue): RepairItem => ({
           ...issue,
