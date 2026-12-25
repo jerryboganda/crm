@@ -6,6 +6,7 @@ import { type ReactNode, useRef, useState } from 'react';
 import type { Presence } from '../../src/live';
 import type { ConversationRecord } from '../../src/records';
 import Attachments from './attachments';
+import { load } from './data';
 import { type FileSummary, useFileAddress, useUpload } from './files';
 import { fill, useChannelName, usePreferences, useText } from './preferences';
 import { WhoIsReplying } from './presence';
@@ -123,12 +124,12 @@ export function useDraft(conversation: string, shown: string) {
       setSent({ after: shown, id });
       save({ text: '', base: null, offers: [], files: [], suggestion: null });
     },
-    /** A reply that had seen everything before this note does not wait for a look at the note. */
-    finishNote(id: string) {
+    /** A reply that had seen everything `before` this note does not wait for a look at the note. */
+    finishNote(id: string, before: string | null) {
       setSent({ after: shown, id });
       jot({ text: '', mentions: [] });
       const held = newest.current;
-      if (started(held) && (held.base ?? '') === latest) save({ ...held, base: id });
+      if (started(held) && (held.base || null) === before) save({ ...held, base: id });
     },
     /** False when the reply would grow past its limit. */
     insert(added: string, suggestion?: string) {
@@ -177,8 +178,10 @@ export function Composer({
   const address = useFileAddress();
   const [adding, setAdding] = useState('');
   const [over, setOver] = useState(false);
+  const [recording, setRecording] = useState(false);
   const suggesting = useSuggestion(id);
   const field = useRef<HTMLTextAreaElement>(null);
+  const noteRequest = useRef({ words: '', id: '' });
 
   const off = kind && !live ? 'channelOff' : null;
   const closed = until && Date.parse(until) <= Date.now() ? 'windowClosed' : null;
@@ -202,16 +205,28 @@ export function Composer({
   }
   const named = (files: FileList) => [...files].map((file) => ({ file, name: file.name }));
   async function saveNote() {
-    const saved = await write({
-      action: 'reply',
-      private: true,
-      conversation: id,
-      text: draft.aside.text,
-      mentions: draft.aside.mentions.map((person) => person.id),
-      lastMessage: draft.latest || null,
-      request: crypto.randomUUID(),
+    // The same words keep one request, so pressing again after a lost answer cannot save them twice.
+    const words = JSON.stringify(draft.aside);
+    if (noteRequest.current.words !== words) noteRequest.current = { words, id: crypto.randomUUID() };
+    let before = draft.latest || null;
+    const attempt = () =>
+      write({
+        action: 'reply',
+        private: true,
+        conversation: id,
+        text: draft.aside.text,
+        mentions: draft.aside.mentions.map((person) => person.id),
+        lastMessage: before,
+        request: noteRequest.current.id,
+      });
+    const saved = await attempt().catch(async (error: Error) => {
+      if (error.message !== 'changed') throw error;
+      // Someone wrote this very moment. A note does not wait until that has been read.
+      before = (await load<ConversationRecord>(`/api/conversations/${id}`, active.id)).latest;
+      return attempt();
     });
-    draft.finishNote(saved.id);
+    noteRequest.current = { words: '', id: '' };
+    draft.finishNote(saved.id, before);
   }
   async function sendReply() {
     if (draft.stale) throw new Error('changed');
@@ -303,7 +318,7 @@ export function Composer({
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
               event.preventDefault();
-              event.currentTarget.form?.requestSubmit();
+              if (!busy && ready) event.currentTarget.form?.requestSubmit();
             }}
             maxLength={longest}
             rows={3}
@@ -381,7 +396,11 @@ export function Composer({
               <input
                 type="checkbox"
                 checked={draft.note}
-                onChange={(event) => draft.setNote(event.target.checked)}
+                onChange={(event) => {
+                  if (recording) return notify('recordingFirst');
+                  draft.setNote(event.target.checked);
+                  if (notice === 'noteTextOnly' || notice === 'recordingFirst') notify(undefined);
+                }}
               />
               {t.note}
             </label>
@@ -419,7 +438,11 @@ export function Composer({
                       />
                       {t.attachFile}
                     </label>
-                    <Recorder kind={kind} onDone={(file, name) => attach([{ file, name, voice: true }])} />
+                    <Recorder
+                      kind={kind}
+                      onRunning={setRecording}
+                      onDone={(file, name) => attach([{ file, name, voice: true }])}
+                    />
                   </>
                 )}
           </div>

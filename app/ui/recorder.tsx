@@ -24,9 +24,11 @@ const never = () => () => {};
 
 export function Recorder({
   kind,
+  onRunning,
   onDone,
 }: {
   kind: ChannelKind | null;
+  onRunning: (running: boolean) => void;
   onDone: (sound: Blob, name: string) => void;
 }) {
   const t = useText();
@@ -39,19 +41,30 @@ export function Recorder({
   const [seconds, setSeconds] = useState<number>();
   const session = useRef<{ stop: (keep: boolean) => void }>(undefined);
   const level = useRef<HTMLSpanElement>(null);
+  const turn = useRef(0);
 
-  useEffect(() => () => session.current?.stop(false), []);
+  useEffect(
+    () => () => {
+      turn.current++;
+      session.current?.stop(false);
+    },
+    [],
+  );
   if (!able) return null;
 
   async function start() {
     const format = formatFor(kind)!;
+    const mine = ++turn.current;
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
+      if (mine !== turn.current) return;
       const missing = error instanceof DOMException && error.name === 'NotFoundError';
       return notify(missing ? 'microphoneMissing' : 'microphoneBlocked');
     }
+    // The person pressed again or went elsewhere while the browser was asking. Nobody could stop this one.
+    if (mine !== turn.current) return stream.getTracks().forEach((track) => track.stop());
     const recorder = new MediaRecorder(stream, { mimeType: format.type });
     const parts: Blob[] = [];
     let kept = false;
@@ -81,6 +94,7 @@ export function Recorder({
       void sound.close();
       session.current = undefined;
       setSeconds(undefined);
+      onRunning(false);
       if (kept && parts.length)
         onDone(new Blob(parts, { type: format.type.split(';')[0] }), `voice-note.${format.ending}`);
     };
@@ -91,6 +105,7 @@ export function Recorder({
       },
     };
     setSeconds(0);
+    onRunning(true);
     recorder.start();
     draw();
   }

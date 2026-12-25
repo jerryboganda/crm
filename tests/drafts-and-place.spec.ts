@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from '@playwright/test';
 import { ar, en } from '../app/language';
 import { checkScreen } from './screens';
 import { whole } from './whole';
@@ -264,6 +264,132 @@ test('PH-C11 · pasting, dropping, stored files and offers never turn a note int
   expect(messages.at(-1)).toMatchObject({ direction: 'note', text: 'Only for us.', files: [] });
 });
 
+test('PH-C11 · a note is saved once, whatever arrives or gets lost while it is on its way', async ({
+  page,
+}) => {
+  const { chat, talk, read } = await shop(page);
+  await page.goto(`/inbox/${chat}`);
+  await reply(page).fill('We open at nine.');
+  await mode(page).check();
+  const saves = async (meanwhile: (route: Route) => Promise<void>) => {
+    await page.unrouteAll({ behavior: 'wait' });
+    let first = true;
+    await page.route('**/api/workspace', async (route) => {
+      const { action } = route.request().method() === 'POST' ? route.request().postDataJSON() : {};
+      if (action !== 'reply' || !first) return route.continue();
+      first = false;
+      await meanwhile(route);
+    });
+  };
+  const notes = async () =>
+    (await read(chat)).messages
+      .filter(({ direction }: { direction: string }) => direction === 'note')
+      .map(({ text }: { text: string }) => text);
+  const toast = page.locator('.toast.is-shown');
+
+  // Someone writes in the moment between pressing and saving. The note does not wait, and the reply does.
+  await saves(async (route) => {
+    await talk(chat, 1, 1);
+    await route.continue();
+  });
+  await note(page).fill('Ask Sara about the lock.');
+  await button(composer(page), en.saveNote).click();
+  await expect(toast).toHaveText(new RegExp(en.saved));
+  await expect(note(page)).toHaveValue('');
+  expect(await notes()).toEqual(['Ask Sara about the lock.']);
+  await mode(page).uncheck();
+  await expect(composer(page).getByText(en.changed)).toBeVisible();
+  await expect(button(composer(page), en.send)).toBeDisabled();
+  await mode(page).check();
+
+  // Keys held a little too long.
+  await saves((route) => new Promise((done) => setTimeout(() => done(route.continue()), 500)));
+  await note(page).fill('She prefers the red one.');
+  await page.keyboard.down('Control');
+  for (let press = 0; press < 3; press++) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await page.keyboard.up('Control');
+  await expect(note(page)).toHaveValue('');
+  await expect(toast).toHaveText(new RegExp(en.saved));
+  expect(await notes()).toEqual(['Ask Sara about the lock.', 'She prefers the red one.']);
+
+  // The answer is lost after the note was saved, so the person presses again.
+  await saves(async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await note(page).fill('Call after five.');
+  await button(composer(page), en.saveNote).click();
+  await expect(toast).toContainText(en.noAnswer);
+  await expect(page.locator('.message.note').last()).toContainText('Call after five.');
+  await expect(note(page)).toHaveValue('Call after five.');
+  await button(composer(page), en.saveNote).click();
+  await expect(note(page)).toHaveValue('');
+  expect((await notes()).slice(2)).toEqual(['Call after five.']);
+  // The same words on purpose are a second note.
+  await note(page).fill('Call after five.');
+  await button(composer(page), en.saveNote).click();
+  await expect(note(page)).toHaveValue('');
+  expect((await notes()).slice(2)).toEqual(['Call after five.', 'Call after five.']);
+});
+
+test('PH-C11 · a recording is neither thrown away by a note nor left running behind it', async ({ page }) => {
+  // The microphone answers when the test says so, and its streams are kept to see whether they stopped.
+  await page.addInitScript(() => {
+    const mic = { streams: [] as MediaStream[], allow: () => {} };
+    Object.assign(window, { mic });
+    navigator.mediaDevices.getUserMedia = async () => {
+      await new Promise<void>((allowed) => (mic.allow = allowed));
+      const sound = new AudioContext();
+      const voice = new OscillatorNode(sound);
+      const microphone = new MediaStreamAudioDestinationNode(sound);
+      voice.connect(microphone);
+      voice.start();
+      const { stream } = microphone;
+      mic.streams.push(stream);
+      return stream;
+    };
+  });
+  const { chat } = await shop(page);
+  const allow = () => page.evaluate(() => (window as any).mic.allow());
+  const listening = () =>
+    page.evaluate(() =>
+      (window as any).mic.streams.map((stream: MediaStream) => stream.getTracks()[0].readyState),
+    );
+  await page.goto(`/inbox/${chat}`);
+  const record = button(composer(page), en.recordVoice);
+  const stop = button(composer(page), en.stopRecording);
+
+  await record.click();
+  await allow();
+  await expect(stop).toBeVisible();
+  await mode(page).click();
+  await expect(page.locator('.toast.is-shown')).toContainText(en.recordingFirst);
+  await expect(mode(page)).not.toBeChecked();
+  await expect(composer(page)).toContainText('0:01');
+  await stop.click();
+  await expect(composer(page).locator('.attached audio')).toHaveCount(1);
+  expect(await listening()).toEqual(['ended']);
+  await mode(page).check();
+  await hand(page, 'paste');
+  await expect(page.locator('.toast.is-shown')).toContainText(en.noteTextOnly);
+  // The message asked for this step, so it goes once the step is taken.
+  await mode(page).uncheck();
+  await expect(page.locator('.toast.is-shown')).toHaveCount(0);
+
+  // Turned to a note, or away from the chat, before the browser has asked about the microphone.
+  await record.click();
+  await mode(page).check();
+  await allow();
+  await expect.poll(listening).toEqual(['ended', 'ended']);
+  await mode(page).uncheck();
+  await record.click();
+  await page.getByRole('link', { name: en.customers, exact: true }).click();
+  await expect(page.getByRole('heading', { name: en.customers, exact: true })).toBeVisible();
+  await allow();
+  await expect.poll(listening).toEqual(['ended', 'ended', 'ended']);
+});
+
 for (const [locale, theme, t] of [
   ['en', 'light', en],
   ['ar', 'dark', ar],
@@ -482,4 +608,86 @@ test('PH-M9 · a phone returns to the same place in the list, after a chat, a re
   await page.getByRole('link', { name: new RegExp(`^${en.inbox}`) }).click();
   await expect(target).toBeVisible();
   await kept();
+});
+
+test('PH-M9 · a long list keeps its place past the first page, in each queue and for each search', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const { chat, workspace } = await shop(page);
+  for (let index = 1; index <= 70; index++) {
+    const { id } = await send(
+      page.request,
+      { action: 'opportunity', conversation: chat, name: `Order ${index}` },
+      workspace,
+    );
+    const due = new Date(Date.UTC(2040, 0, index, 10)).toISOString().slice(0, 16);
+    await send(page.request, { action: 'followup', opportunity: id, due, note: `Call ${index}.` }, workspace);
+  }
+  const target = page.locator('.thread-row').filter({ hasText: 'Call 64.' });
+  const list = page.locator('.inbox-scroll');
+  const phone = () => page.evaluate(() => window.scrollY);
+  const wide = () => list.evaluate((element) => element.scrollTop);
+  for (const [viewport, scrolled] of [
+    [{ width: 390, height: 844 }, phone],
+    [{ width: 1280, height: 720 }, wide],
+  ] as const) {
+    await page.setViewportSize(viewport);
+    await page.goto('/inbox?queue=scheduled');
+    await expect(page.locator('.thread-row').first()).toBeVisible();
+    if (!(await target.count())) await button(list, en.showMore).click();
+    await expect(target).toBeAttached();
+    await target.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    await expect.poll(scrolled).toBeGreaterThan(3000);
+    const at = await scrolled();
+    await page.reload();
+    await expect(target).toBeInViewport();
+    await expect.poll(scrolled).toBe(at);
+  }
+
+  // Another queue starts at its top, and the first one is where it was.
+  const at = await wide();
+  const queue = page.getByRole('combobox', { name: en.queue });
+  // The second turn finds both lists already loaded.
+  for (let turn = 0; turn < 2; turn++) {
+    await queue.selectOption('all');
+    await expect(target).toHaveCount(0);
+    await expect.poll(wide).toBe(0);
+    await queue.selectOption('scheduled');
+    await expect(target).toBeInViewport();
+    await expect.poll(wide).toBe(at);
+  }
+
+  // A search keeps its own place, and the next search starts at its best match.
+  const search = list.getByRole('searchbox');
+  await search.fill('Sam');
+  await expect.poll(() => page.locator('.thread-row').count()).toBe(50);
+  await expect.poll(wide).toBe(0);
+  const found = page.locator('.thread-row').filter({ hasText: 'Call 14.' });
+  await found.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await expect.poll(wide).toBeGreaterThan(900);
+  const searched = await wide();
+  await found.click();
+  await expect(reply(page)).toBeVisible();
+  expect(await wide()).toBe(searched);
+  await page.reload();
+  await expect(search).toHaveValue('');
+  await search.fill('Example');
+  await expect.poll(() => page.locator('.thread-row').count()).toBe(50);
+  await expect.poll(wide).toBe(0);
+
+  // Signing out leaves neither words nor places on the device.
+  await mode(page).check();
+  await note(page).fill('Only for us.');
+  const left = () =>
+    page.evaluate(() =>
+      [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((key) =>
+        /^crm:(draft|place):/.test(key),
+      ),
+    );
+  expect((await left()).length).toBeGreaterThan(3);
+  await button(page, en.account).click();
+  await button(page, en.signOut).click();
+  await expect(page.getByRole('button', { name: en.signIn }).first()).toBeVisible();
+  expect(await left()).toEqual([]);
 });
