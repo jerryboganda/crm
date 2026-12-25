@@ -104,7 +104,29 @@ test('PH-AI5 · the customer is heard in English, Arabic, a mix and Latin letter
     expect(asksLanguage(text), text).toBe('en');
   for (const text of ['Arabic please', 'مش بفهم انجليزي', 'kalemni bel 3araby', 'please reply in Arabic'])
     expect(asksLanguage(text), text).toBe('ar');
-  for (const text of ['Is the manual in English?', 'I teach English', 'الكتاب ده انجليزي ولا عربي', 'Hello'])
+  for (const text of [
+    'Can we continue in English?',
+    'Do you speak English?',
+    'كلمني انجليزي',
+    'ممكن ترد بالانجليزي',
+    'Please explain the course in English',
+  ])
+    expect(asksLanguage(text), text).toBe('en');
+  // A school sells languages, so naming one is not asking for it.
+  for (const text of [
+    'Is the manual in English?',
+    'I teach English',
+    'الكتاب ده انجليزي ولا عربي',
+    'Hello',
+    'Can you explain the English course?',
+    'I want to learn to speak English',
+    'I can not speak English well, which course is for me?',
+    'I prefer the Arabic course',
+    'I need to write English exams',
+    'اشرحلي كورس الانجليزي',
+    'عايز اتعلم اتكلم انجليزي',
+    'انا مش بفهم انجليزي كويس عايز كورس',
+  ])
     expect(asksLanguage(text), text).toBeNull();
 
   expect(languageFor([line('customer', 'عايز price العجلة')], null)).toBe('ar');
@@ -248,6 +270,38 @@ test('PH-AI5 · the picture that compares offers waits while the reply asks some
   expect(oneQuestion('الاتنين متاحين. تحب إيه؟ وإمتى؟')).toBe('الاتنين متاحين. تحب إيه؟');
 });
 
+test('PH-AI5 · a statement without a source never goes out beside a question or an agreed time', async () => {
+  const at = await open('Careful bikes');
+  at.service.reply = () =>
+    turnOf('Every bike of ours lasts ten times longer. Is it for the road?', {
+      ...{ purpose: 'purchase', asks: 'F1' },
+    });
+  await turn(at, 'Which bike lasts longest?');
+  expect(sent(at)[0]).toMatch(/Is it for the road\?$/);
+  expect(sent(at)[0]).not.toContain('ten times');
+
+  const day = ahead(4);
+  const said = `Remind me on ${day} at 17:00`;
+  at.service.reply = () =>
+    turnOf('Repairs are done in one hour. I will write to you at nine.', {
+      ...{ purpose: 'other', topic: 'none', followup: { agreed: true, said, date: day, time: '17:00' } },
+    });
+  await turn(at, said);
+  // The app names the time that was kept, whatever the model made of it.
+  expect(sent(at)[1]).toMatch(/^A colleague will write to you here on .*17:00/);
+});
+
+test('PH-AI5 · a reply stays short even when the model does not', async () => {
+  const at = await open('Brief bikes');
+  await answer(at, 'Opening hours', 'We are open from nine to five.');
+  at.service.reply = () => turnOf('We are open from nine to five. '.repeat(60), { used: ['A1'] });
+  await turn(at, 'When are you open?');
+  expect(sent(at)).toHaveLength(1);
+  // The greeting stands above it.
+  expect(sent(at)[0].length).toBeLessThanOrEqual(700);
+  expect(sent(at)[0]).toMatch(/five\.$/);
+});
+
 test('PH-AI6 · only what the customer wrote becomes a fact, or a yes to one named choice', () => {
   const option = (value: string, ar: string) => ({ value, en: value, ar });
   const field = (id: string, type: string, options: object[] = []) =>
@@ -273,6 +327,12 @@ test('PH-AI6 · only what the customer wrote becomes a fact, or a yes to one nam
   expect(says('I live in Leeds', 'F4', 'Leeds')).toBe('Leeds');
   expect(says('I live in Leeds', 'F4', 'York')).toBeUndefined();
   expect(says('I live in Leeds', 'F9', 'Leeds')).toBeUndefined();
+
+  // Naming a choice to say that it is wrong is no answer.
+  for (const text of ['I am not a beginner', 'أنا مش مبتدئ', 'Beginner or expert, I do not know'])
+    expect(says(text, 'F1', 'Beginner'), text).toBeUndefined();
+  expect(says('No, I am a beginner', 'F1', 'Beginner')).toBe('Beginner');
+  expect(says('Not a beginner, an expert', 'F1', 'Expert')).toBe('Expert');
 
   const asked = [line('business', 'So you are a Beginner?'), line('customer', 'Yes')];
   expect(read(asked, 'F1', 'Beginner', 'Yes')).toBe('Beginner');
@@ -400,6 +460,22 @@ test('PH-AI6 · an agreed time is kept with its message, as consent and as a tas
     );
   expect(await tasks()).toMatchObject([{ status: 'scheduled', owner: null }]);
 
+  // Putting the words right changes neither the time nor the task.
+  const shown = (await live.only(at)).notes!;
+  await act(at, {
+    ...{ action: 'agent-notes', conversation: conversation.id, version: shown.version },
+    ...{ intent: null, details: [], product: null },
+    followup: { said: 'Wants a call back', at: new Date(shown.followup!.at!).toISOString() },
+  });
+  expect((await live.only(at)).notes!.followup).toMatchObject({ at: shown.followup!.at, planned: true });
+  expect(await live.query(at.workspace, 'select count(*)::int moves from task_changes')).toEqual([
+    { moves: 0 },
+  ]);
+  await asOwner(
+    `update agent_chats set notes=notes||jsonb_build_object('followup',(notes->'followup')-'edited') where conversation_id=$1`,
+    [conversation.id],
+  );
+
   // Another time moves the same task, and taking the agreement out ends it.
   const later = `Better remind me on ${day} at 18:00`;
   at.service.reply = () =>
@@ -419,11 +495,39 @@ test('PH-AI6 · an agreed time is kept with its message, as consent and as a tas
   expect(await tasks()).toMatchObject([{ status: 'cancelled' }]);
 });
 
+test('PH-AI6 · the notes follow their task: it goes to whoever has the chat, and they say when it is done', async () => {
+  const at = await open('Handing bikes', { automatic: false });
+  at.service.reply = () => turnOf('Hello.', { purpose: 'other' });
+  await turn(at, 'Hello');
+  const { conversation, notes } = await live.only(at);
+  await act(at, { action: 'take', conversation: conversation.id });
+  const past = new Date(Date.now() - 86_400_000).toISOString();
+  const change = (version: number, said: string, when: string) =>
+    act(at, {
+      ...{ action: 'agent-notes', conversation: conversation.id, version, intent: null, details: [] },
+      ...{ product: null, followup: { said, at: when } },
+    });
+  await change(notes!.version, 'Friday', new Date(Date.now() + 86_400_000).toISOString());
+  expect(await live.query(at.workspace, 'select owner_id "owner",status from tasks')).toEqual([
+    { owner: at.owner.id, status: 'scheduled' },
+  ]);
+  // The time has come and gone. Whoever only corrects the words does not take the task away.
+  await asOwner(
+    `update agent_chats set notes=jsonb_set(notes,'{followup,at}',to_jsonb($2::text)) where conversation_id=$1`,
+    [conversation.id, past.replace(/\.\d+/, '')],
+  );
+  await change((await live.only(at)).notes!.version, 'Saturday', past);
+  expect(await live.query(at.workspace, 'select status from tasks')).toEqual([{ status: 'scheduled' }]);
+  expect((await live.only(at)).notes!.followup).toMatchObject({ said: 'Saturday', planned: true });
+  await asOwner("update tasks set status='done',closed_at=now() where workspace_id=$1", [at.workspace]);
+  expect((await live.only(at)).notes!.followup).toMatchObject({ planned: false });
+});
+
 test('PH-AI6 · nothing counts as an agreement that the customer did not make', () => {
   const day = ahead(3);
   const read = (lines: Line[], said: string, time = '17:00') =>
     followupFrom({ agreed: true, said, date: day, time }, 'UTC', lines);
-  const offer = line('business', 'Shall I write to you again tomorrow at 17:00?');
+  const offer = line('business', `Shall I write to you again on ${day} at 17:00?`);
   expect(read([offer, line('customer', 'Yes please')], 'Yes please')).toMatchObject({
     at: `${day}T17:00:00Z`,
   });
@@ -436,7 +540,30 @@ test('PH-AI6 · nothing counts as an agreement that the customer did not make', 
     at: null,
   });
   expect(read([line('customer', 'Remind me at 5')], 'Remind me at 5', '99:99')).toMatchObject({ at: null });
-  for (const text of ["Don't message me", 'متكلمنيش', 'Stop texting me'])
+  // The day has to be the one they named.
+  const weekday = (days: number) =>
+    new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(Date.parse(ahead(days)));
+  const named = (days: number) => `Remind me on ${weekday(days)} at 17:00`;
+  expect(read([line('customer', named(3))], named(3))).toMatchObject({ at: `${day}T17:00:00Z` });
+  expect(read([line('customer', named(4))], named(4))).toMatchObject({ at: null });
+  expect(
+    read([line('customer', 'Remind me tomorrow at 17:00')], 'Remind me tomorrow at 17:00'),
+  ).toMatchObject({
+    at: null,
+  });
+  expect(read([line('customer', 'Remind me at 17:00')], 'Remind me at 17:00')).toMatchObject({ at: null });
+  for (const text of [
+    "Don't message me",
+    'متكلمنيش',
+    'Stop texting me',
+    'I do not want you to contact me again',
+    'مش عايز حد يكلمني تاني',
+    // Asking for something now is no permission to write again later.
+    'Can you message me the price?',
+    'ابعتلي السعر',
+    'كلمني عن السعر',
+    'The contact us page is broken',
+  ])
     expect(agreesToContact(text), text).toBe(false);
   for (const text of ['Remind me on Friday', 'فكرني بكرة', 'كلمني الخميس'])
     expect(agreesToContact(text), text).toBe(true);
@@ -490,6 +617,7 @@ test('PH-AI11 · "I have paid" is heard in both languages, and not when it has n
     'تم التحويل',
     'أنا حولت المبلغ',
     'dafa3t',
+    'The payment went through',
   ])
     expect(saysPaid(text), text).toBe(true);
   for (const text of [
@@ -500,11 +628,26 @@ test('PH-AI11 · "I have paid" is heard in both languages, and not when it has n
     'لسه مدفعتش',
     'لو دفعت النهاردة هتوصل امتى؟',
     'بعد ما دفعت الرسوم؟',
+    'Have I paid?',
+    'How much have I paid?',
+    'I paid attention to the size',
   ])
     expect(saysPaid(text), text).toBe(false);
-  for (const text of ['I want to complain', 'This is unacceptable', 'عايز فلوسي'])
-    expect(complains(text), text).toBe(true);
-  expect(complains('Which one is better?')).toBe(false);
+  for (const text of [
+    'I want to complain',
+    'This is unacceptable',
+    'عايز فلوسي',
+    'Refund please',
+    'terrible service',
+  ])
+    expect(complains(text), text).toBeTruthy();
+  // Somebody who dislikes the bicycle they have wants to buy one.
+  for (const text of [
+    'Which one is better?',
+    'My old bike is terrible, I want a new one',
+    'بكام نصب الخيمة؟',
+  ])
+    expect(complains(text), text).toBeNull();
 });
 
 test('PH-AI11 · a customer who says they paid stops the reminders and is put before the people who check', async () => {
@@ -581,9 +724,21 @@ test('PH-AI11 · the agent gives no discount of its own and confirms nothing', a
     'It comes with free delivery.',
     'هعملك خصم خاص.',
     'التوصيل مجاني.',
+    'If you buy today you get a discount.',
+    'لو اشتريت النهارده هتاخد خصم.',
+    'لا تقلق هعملك خصم.',
+    'It does not cost much and you get a discount.',
+    'No discount now but we have free delivery.',
+    'Would you like a discount?',
   ])
     expect(claimsTooMuch(text, 'Road bike'), text).toMatch(/discount/);
-  for (const text of ['We have no discount now.', 'I cannot lower the price.', 'مفيش خصم حاليا.'])
+  for (const text of [
+    'We have no discount now.',
+    'I cannot lower the price.',
+    'مفيش خصم حاليا.',
+    'التوصيل المجاني غير متاح.',
+    'It has a lower price than the other one.',
+  ])
     expect(claimsTooMuch(text, 'Road bike'), text).toBeNull();
   expect(claimsTooMuch('It comes with free delivery.', 'All bikes have free delivery.')).toBeNull();
   // What the customer wants proves nothing about what the business gives.
@@ -622,4 +777,40 @@ test('PH-AI11 · an unhappy customer is not sold anything', async () => {
       "select k.kind from customer_cases c join case_categories k on k.id=c.category_id where c.cause='agent'",
     ),
   ).toEqual([{ kind: 'complaint' }]);
+});
+
+test('PH-AI11 · a customer who wants their money back gets a person, whatever the model made of it', async () => {
+  const at = await open('Refunding bikes');
+  await answer(at, 'Colours', 'Our bikes come in red.');
+  at.service.reply = () => turnOf('Our bikes come in red.', { used: ['A1'] });
+  await turn(at, 'I want a refund for my bike');
+  expect(sent(at).join()).not.toContain('red');
+  expect(
+    await live.query(
+      at.workspace,
+      "select k.kind from customer_cases c join case_categories k on k.id=c.category_id where c.cause='agent'",
+    ),
+  ).toEqual([{ kind: 'refund' }]);
+});
+
+test('PH-AI11 · a payment counts as well when it comes late or in words that only the model knows', async () => {
+  const claims = (at: LiveAgent) =>
+    live.query(at.workspace, "select state from payment_claims where claimed_by is null and state='open'");
+  const at = await open('Late paying bikes');
+  await product(at, 'Road bike');
+  await buys(at);
+  await asOwner("update channels set connected_at=now()-interval '1 day' where workspace_id=$1", [
+    at.workspace,
+  ]);
+  await turn(at, "I've paid", { created_at: new Date(Date.now() - 1_200_000) });
+  expect(await claims(at)).toHaveLength(1);
+  // Whoever wrote long ago does not get an answer from a machine now.
+  expect(sent(at).at(-1)).not.toContain('colleague will check');
+
+  const other = await open('Odd paying bikes');
+  await product(other, 'Road bike');
+  await buys(other);
+  other.service.reply = () => turnOf('Let me look.', { purpose: 'access', paid: true });
+  await turn(other, 'The money left my bank this morning and I still cannot log in');
+  expect(await claims(other)).toHaveLength(1);
 });

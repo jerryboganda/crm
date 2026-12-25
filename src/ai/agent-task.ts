@@ -93,7 +93,7 @@ const rules = [
   'Read the whole conversation and what is under customer first. Never ask for something that is already there.',
   'Ask one question at most in one reply. Before you recommend, ask only for the field in customer.ask_next, in your own words. When there is none, do not ask about the customer.',
   'Recommend one offer that customer.offers says suits, and say why in one sentence that uses what the customer told you. Never recommend one that does not suit.',
-  'Offer to write again later only when the customer wants to think about it. Ask for the day and the time, and say you will write only when both are clear.',
+  'Offer to write again later only when the customer wants to think about it. Ask for the day and the time. When both are clear, say that a colleague will write then.',
 ]
   .map((rule) => `\n- ${rule}`)
   .join('');
@@ -103,6 +103,13 @@ const mostAsked = 2;
 const longestReply = 600;
 const askingEnds = /[?؟]+(?=[\s)"»”]|$)/gu;
 export const questionsIn = (text: string) => [...text.matchAll(askingEnds)].length;
+
+/** The first question of a reply by itself. It states nothing, so it needs no source. */
+export const questionOf = (text: string) =>
+  text
+    .split(/(?<=[.!?؟][)"»”]?)\s|\n/u)
+    .find((part) => questionsIn(part))
+    ?.trim() ?? '';
 
 /** Leaves the first question of a reply and everything that asks nothing. */
 export function oneQuestion(text: string) {
@@ -117,6 +124,13 @@ export function oneQuestion(text: string) {
     })
     .join('')
     .trim();
+}
+
+/** One question and no more than fits on a phone screen, whatever the model wrote. Only whole sentences go. */
+export function shorten(text: string) {
+  const parts = oneQuestion(text).split(/(?<=[.!?؟][)"»”]?)(?=\s)|(?=\n)/u);
+  while (parts.length > 1 && parts.join('').length > longestReply) parts.pop();
+  return parts.join('').trim();
 }
 
 /** Whether a text already says most of these words. */
@@ -177,7 +191,10 @@ export function agentTask({ customer, notes, lines, offers, language, names }: A
   const said = {
     details: notes.details?.map(({ name, said }) => ({ name: safe(name), said: safe(said) })),
     recommended: notes.product && { name: notes.product.name, why: safe(notes.product.why) },
-    writes_again: notes.followup?.at && safe(notes.followup.said),
+    writes_again:
+      notes.followup?.at && Date.parse(notes.followup.at) > Date.now()
+        ? safe(notes.followup.said)
+        : undefined,
   };
   const attribute = (id: string) =>
     id === 'validFor'
@@ -209,7 +226,7 @@ export function agentTask({ customer, notes, lines, offers, language, names }: A
     adds,
     rules,
     refuses: (text, given) => claimsTooMuch(text, given, named),
-    cites: ({ buy }) => [buy],
+    cites: ({ buy, recommends }) => [buy, recommends],
     knows: { fields: known, already_known: said },
     gives: (made: Brief) => ({
       now: new Intl.DateTimeFormat('en-GB', {
@@ -249,7 +266,7 @@ export function agentTask({ customer, notes, lines, offers, language, names }: A
       if (value.reply.length > longestReply) return 'It was too long. Write three short sentences at most.';
       return null;
     },
-    tidies: oneQuestion,
+    tidies: shorten,
   };
   return {
     task,

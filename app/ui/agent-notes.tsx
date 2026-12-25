@@ -28,14 +28,15 @@ function Origin({
   edited,
   onShow,
 }: {
-  chat: string;
+  /** Null where the reader may not open it. */
+  chat: string | null;
   message?: string;
   edited?: boolean;
   onShow?: () => void;
 }) {
   const t = useText();
   if (edited) return <span className="small muted">{t.notesByPerson}</span>;
-  return message ? (
+  return message && chat ? (
     <Link
       className="small note-origin"
       href={`${conversationLink(chat)}?message=${message}`}
@@ -60,7 +61,8 @@ export function NotedFacts({
   onShow,
 }: {
   chat: string;
-  notes: Pick<HandoverSummary, 'intent' | 'details' | 'product' | 'followup' | 'links'> & {
+  notes: Pick<HandoverSummary, 'intent' | 'details' | 'product' | 'links'> & {
+    followup?: HandoverSummary['followup'] | NotesView['followup'];
     values?: NotesView['values'];
   };
   whole?: boolean;
@@ -92,7 +94,8 @@ export function NotedFacts({
       ))}
       {values.map((field) => (
         <Fact key={field.id} name={<bdi>{name(field)}</bdi>}>
-          <bdi>{show(field, field.value!)}</bdi> <Origin chat={field.chat} message={field.message} />
+          <bdi>{show(field, field.value!)}</bdi>{' '}
+          <Origin chat={field.chat} message={field.message} onShow={onShow} />
         </Fact>
       ))}
       {whole && !details.length && !values.length && <Fact name={t.notesDetails}>{unknown}</Fact>}
@@ -140,7 +143,9 @@ export function NotedFacts({
               {followup.at ? <time dateTime={followup.at}>{date(followup.at)}</time> : t.notesNoTime}
               <br />
               <bdi>{followup.said}</bdi> <Origin chat={chat} onShow={onShow} {...followup} />
-              {whole && followup.task && <span className="hint note-line">{t.notesFollowupTask}</span>}
+              {'planned' in followup && followup.planned && (
+                <span className="hint note-line">{t.notesFollowupTask}</span>
+              )}
             </>
           ) : (
             unknown

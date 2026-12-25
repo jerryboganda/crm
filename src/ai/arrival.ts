@@ -63,10 +63,12 @@ export async function agentTakes(
     await enqueue(tx, workspace, 'agent.reply', conversation, pauseSeconds);
     return false;
   }
-  if (Date.now() - sentAt.getTime() > lateMinutes * 60_000)
-    return handOver(tx, workspace, conversation, { reason: 'late', tells: false });
+  const late = Date.now() - sentAt.getTime() > lateMinutes * 60_000;
   if (saysPaid(text) && (await wasQuoted(tx, conversation)))
-    return handOver(tx, workspace, conversation, { reason: 'payment', trouble: 'payment', paid: true });
+    return handOver(tx, workspace, conversation, {
+      ...{ reason: 'payment', trouble: 'payment', paid: true, tells: !late },
+    });
+  if (late) return handOver(tx, workspace, conversation, { reason: 'late', tells: false });
   if (wantsPerson(text)) return handOver(tx, workspace, conversation, { reason: 'asked' });
   if (seesAnotherTotal(text) && (await wasQuoted(tx, conversation)))
     return handOver(tx, workspace, conversation, { reason: 'total' });

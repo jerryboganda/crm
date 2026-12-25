@@ -76,6 +76,9 @@ for (const [locale, theme, t, says, colour] of [
     await expect(card).toContainText(t.wantsPurchase);
     await expect(card).toContainText(t.notesUnknown);
     await checkScreen(page, 'notes', (file) => info.outputPath(`${file}-${locale}.png`));
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme === 'light' ? 'dark' : 'light' });
+    await checkScreen(page, 'notes-turned', (file) => info.outputPath(`${file}-${locale}.png`));
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
 
     await card.getByRole('link', { name: t.notesMessage }).first().focus();
     await page.keyboard.press('Enter');
@@ -119,6 +122,11 @@ for (const [locale, theme, t, says, colour] of [
     // On a phone the notes lie in a sheet over the chat, which lets go of it to show a message.
     await page.setViewportSize({ width: 360, height: 780 });
     await page.getByRole('button', { name: t.customerAndOffers, exact: true }).click();
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ reducedMotion: 'reduce', colorScheme });
+      await card.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath(`notes-sheet-360-${locale}-${colorScheme}.png`) });
+    }
     await card.getByRole('link', { name: t.notesMessage }).first().click();
     await expect(page.locator('.message.is-sought')).toBeInViewport();
     await expect(page.getByRole('dialog')).toBeHidden();

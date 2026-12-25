@@ -47,7 +47,7 @@ A suggested reply lists what it is based on, with the version of each source, an
 
 When it needs a person, **The AI agent passed this conversation to your team** stands above the reply box. It says why, what the customer wrote and told, what the agent recommended and what to do next. It stays there until you have replied. Later you find it beside the conversation, under **AI agent**.
 
-**What the agent noted** stands beside the conversation too: what the customer wants, what they told, the recommendation, the links sent and any time they agreed to hear from you. **Show the message** takes you to where they said it. Press **Change the notes** to put something right. The agent leaves what you wrote as it is. An agreed time is also a follow-up in the list, and nobody has it yet.
+**What the agent noted** stands beside the conversation too: what the customer wants, what they told, the recommendation, the links sent and any time they agreed to hear from you. **Show the message** takes you to where they said it. Press **Change the notes** to put something right. The agent leaves what you wrote as it is. An agreed time is also a follow-up in the list. It belongs to whoever has the conversation, or to nobody yet.
 
 If your business lets staff decide, a suggestion is ready when you open a WhatsApp conversation. Press **Put in my reply**, change what you like and send it.
 

@@ -62,36 +62,64 @@ const greeting =
 export const onlyGreets = (text: string) => greeting.test(plainWords(text));
 
 const tongue = {
-  en: '(?:english|انجليزي|انجليزيه|الانجليزي|الانجليزيه|بالانجليزي|بالانجليزيه|بالانجليزى|انكليزي|بالانكليزي|ingle?ezy|ingli[sz]i|bel ?english|bel ?engli[sz][iy])',
-  ar: '(?:arabic|عربي|العربي|العربيه|بالعربي|بالعربيه|3arab[iy]|bel ?3arab[iy]|bil ?3arab[iy])',
+  en: {
+    name: '(?:english|انجليزي|انجليزيه|انكليزي|ingle?ezy|ingli[sz]i|engli[sz]y)',
+    by: '(?:in english|بالانجليزي|بالانجليزيه|بالانكليزي|b(?:el)? ?(?:engli[sz]h|engli[sz][iy]|ingle?ezy|ingli[sz]i))',
+  },
+  ar: {
+    name: '(?:arabic|عربي|3arab[iy])',
+    by: '(?:in arabic|بالعربي|بالعربيه|b(?:[ei]l)? ?3arab[iy])',
+  },
 };
+const polite = '(?:please|pls|instead|now|لو سمحت|من فضلك|law sama7t)';
 const talks =
-  "(?:speak|write|reply|answer|talk|chat|continue|switch|respond|text me|explain|let'?s use|use|prefer|اكتب|اكتبي|اكتبلي|رد|ردي|رد عليا|رد علي|كلمني|كلميني|اتكلم|تكلم|نتكلم|نكمل|خلينا|جاوبني|تتكلم|بتتكلم|اشرحلي|rod|roddo?|kall?[ei]mni|ektebli?)";
+  "(?:speak|write|reply|answer|talk|chat|continue|switch|respond|text me|explain|let'?s use|use|prefer|اكتب|اكتبي|اكتبلي|تكتب|تكتبلي|رد|ردي|ترد|تردي|كلمني|كلميني|تكلمني|اتكلم|تكلم|نتكلم|نكمل|خلينا|جاوبني|تتكلم|بتتكلم|يبقي|يكون|اشرح|اشرحلي|rod|roddo?|kall?[ei]mni|ektebli?)";
 const notThis =
   "(?:(?:don'?t|do not|can'?t|cannot|can not) (?:really )?(?:speak|read|understand|know|write)|(?:مش|لا|ما) (?:بفهم|افهم|فاهم|بعرف|اعرف|اجيد|بتكلم|اتكلم|بقرا|اقرا)|مبفهمش|مبعرفش|معرفش)";
-const asksFor = (language: 'en' | 'ar') => [
-  words(`${talks}(?: \\S+){0,4} ${tongue[language]}`, `${tongue[language]} only`, `only ${tongue[language]}`),
-  // On its own it can only be about how to go on. In a longer message it may be about a book.
-  new RegExp(
-    `^(?:in |to |لو سمحت |من فضلك |ممكن |ممكن نكمل |please |pls )*${tongue[language]}(?: please| pls| لو سمحت| من فضلك| law sama7t)*[\\s!.,?؟،]*$`,
-    'iu',
-  ),
-  words(`${notThis}(?: \\S+){0,2} ${tongue[language === 'en' ? 'ar' : 'en']}`),
-];
+const ends = `(?= ${polite}| ?[!.,?؟،]|$)`;
+const asksFor = (language: 'en' | 'ar') => {
+  const { name, by } = tongue[language];
+  return {
+    // Whoever does not read one language wants the other, although the words name the first.
+    lacks: words(
+      `${notThis} ${tongue[language === 'en' ? 'ar' : 'en'].name}(?! (?:well|very|good|enough|better|كويس|جيدا|اوي|قوي|كفايه))`,
+    ),
+    wants: [
+      words(
+        `${talks}(?: \\S+){0,4} ${by}`,
+        `${talks}(?: to| with me| ب)? ${name}${ends}`,
+        `${name} only`,
+        `only ${name}`,
+      ),
+      // On its own it can only be about how to go on. In a longer message it may be about a book.
+      new RegExp(
+        `^(?:to |please |pls |لو سمحت |من فضلك |ممكن |ممكن نكمل )*(?:${name}|${by})(?: ${polite})*[\\s!.,?؟،]*$`,
+        'iu',
+      ),
+    ],
+  };
+};
 const languages = { en: asksFor('en'), ar: asksFor('ar') };
+const names = { en: words(tongue.en.name, tongue.en.by), ar: words(tongue.ar.name, tongue.ar.by) };
+/** Whoever learns or teaches a language names it as well, and wants nothing changed. */
+const learns = words(
+  'learn|learning|study|studying|teach|teaching|improve|practi[cs]e|اتعلم|تعلم|نتعلم|يتعلم|ادرس|اذاكر|احسن|اتمرن|at3all?em',
+);
 /** The language a customer asks the agent to write in, or null when they do not. */
 export function asksLanguage(text: string): 'en' | 'ar' | null {
   const said = plainWords(text);
-  // Whoever does not read one language wants the other, although the words name the first.
-  for (const language of ['en', 'ar'] as const) if (languages[language][2].test(said)) return language;
-  const wanted = (['en', 'ar'] as const).filter((one) => languages[one].some((asks) => asks.test(said)));
-  return wanted.length === 1 ? wanted[0] : null;
+  if (learns.test(said)) return null;
+  for (const language of ['en', 'ar'] as const) if (languages[language].lacks.test(said)) return language;
+  // "In Arabic or English?" leaves the choice to us.
+  if (names.en.test(said) && names.ar.test(said)) return null;
+  return (['en', 'ar'] as const).find((one) => languages[one].wants.some((asks) => asks.test(said))) ?? null;
 }
 
 const paid = words(
-  "(?:i|we)(?:'ve|’ve| have)?(?: just| already| now| have)* (?:paid|transferred|settled it|settled the)",
+  "(?:i|we)(?:'ve|’ve| have)?(?: just| already| now| have)* (?:paid(?! attention)|transferred|settled it|settled the)",
   "(?:i|we)(?:'ve|’ve| have)?(?: just| already)* (?:made|completed|sent|did|done|finished) (?:the |my |a )?(?:payment|transfer|money|deposit)",
   '(?:payment|transfer)(?: is| was| has been)?(?: now)? (?:done|made|sent|complete|completed)',
+  '(?:payment|transfer) (?:went|has gone) through',
   '^(?:just |already )?(?:paid|transferred)',
   '(?:انا |احنا )?(?:دفعت|دفعنا|سددت|سددنا|حولت|حولنا)(?:ها|ه|لكم|لك|لكو)?',
   '(?:بعت|بعتلكم|ارسلت) (?:الفلوس|المبلغ|التحويل)',
@@ -100,7 +128,7 @@ const paid = words(
 );
 /** Words that turn "I paid" into something that has not happened, or that nobody claims. */
 const notPaid = words(
-  "is the|was the|has the|did|هل|not|never|haven[’']?t|hasn[’']?t|didn[’']?t|once|after|when|if|before|until|will|لو|لما|اذا|قبل|بعد|عندما|لم|لسه|ما|مش|lw|lamma|lessa",
+  "have i|had i|how much|what|is the|was the|has the|did|هل|not|never|haven[’']?t|hasn[’']?t|didn[’']?t|once|after|when|if|before|until|will|لو|لما|اذا|قبل|بعد|عندما|لم|لسه|ما|مش|lw|lamma|lessa",
 );
 /** A customer who says that they paid. Only a person can find out whether the money arrived. */
 export const saysPaid = (text: string) =>
@@ -111,27 +139,43 @@ export const saysPaid = (text: string) =>
       return !!found && !notPaid.test(part.trim().slice(0, found.index + found[0].length));
     });
 
-const unhappy = words(
-  'complain|complaint|scam|scammed|fraud|cheated|ripped off|terrible|awful|unacceptable|disgusting|furious|very (?:angry|disappointed|unhappy|upset)|(?:so|really) (?:angry|disappointed|unhappy|upset)|worst',
-  '(?:want|need|give me|get) (?:\\S+ ){0,2}(?:refund|money back)',
-  'شكوي|اشتكي|بشتكي|هشتكي|نصب|نصابين|نصاب|احتيال|زفت|سيء جدا|سيئه جدا|اسوا|زعلان جدا|مستاء|غير مقبول',
+const wantsBack = words(
+  '(?:want|need|give me|get|like) (?:\\S+ ){0,2}(?:refund|money back)|refund (?:me|please)',
   '(?:عايز|عاوز|اريد|رجعوا|رجعولي|رجعلي|ابي|ابغي) (?:\\S+ )?(?:فلوسي|استرداد|استرجاع)',
 );
-/** A customer who is unhappy or wants their money back, whatever else the message says. */
-export const complains = (text: string) => unhappy.test(plainWords(text));
+const bad = '(?:terrible|awful|horrible|worst)';
+const unhappy = words(
+  'complain|complaint|scam|scammed|fraud|cheated|cheating me|ripped off|unacceptable|disgusting|furious',
+  '(?:very|so|really) (?:angry|disappointed|unhappy|upset)|not happy',
+  // Whoever dislikes the thing they have now may well want to buy another.
+  `${bad} (?:service|experience|support|company|shop|staff)|(?:service|experience|support|company)(?: \\S+){0,2} ${bad}`,
+  'شكوي|اشتكي|بشتكي|هشتكي|نصابين|نصاب|احتيال|زعلان جدا|مستاء|غير مقبول',
+  '(?:خدمه|الخدمه|خدمتكم|تعامل|التعامل|تعاملكم)(?: \\S+){0,2} (?:زفت|سيء|سيئه|وحشه|وحش|اسوا)|اسوا (?:خدمه|تعامل|شركه|تجربه)',
+);
+/** What an unhappy customer needs a person for, whatever else the message says, or null. */
+export function complains(text: string) {
+  const said = plainWords(text);
+  return wantsBack.test(said) ? 'refund' : unhappy.test(said) ? 'complaint' : null;
+}
 
 const contact =
-  '(?:message|text|remind|contact|call|write(?: to)?|ping|email|whatsapp) (?:me|us)|(?:get|come) back to (?:me|us)|follow up(?: with (?:me|us))?|(?:check|speak|talk) (?:back )?(?:again |later )';
-const contactAr =
-  'كلمني|كلموني|كلميني|ذكرني|ذكروني|فكرني|فكروني|راسلني|راسلوني|ابعتلي|ابعتولي|تابع معي|تابع معايا|تابعوني|ارجعلي|ارجعولي|تواصل معي|تواصلوا معي|kall?[ei]mni|fakkarni|fa[k]+arni|eb3atli';
-const asksBack = words(contact, contactAr);
+  '(?:message|text|contact|call|write(?: to)?|ping|email|whatsapp) (?:me|us)|(?:check|speak|talk)(?: back)?|كلمني|كلموني|كلميني|اتصل|راسلني|راسلوني|تواصل معي|تواصلوا معي|kall?[ei]mni';
+const again =
+  '(?:later|again|tomorrow|tonight|morning|afternoon|evening|(?:next|in|on|after|at) \\S*(?:week|weeks|month|months|days?|hours?|\\d+)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|بكره|بكرا|غدا|بعدين|لاحقا|بعد|يوم|الاحد|الحد|الاثنين|الاتنين|الثلاثاء|التلات|الاربعاء|الاربع|الخميس|الجمعه|السبت|الاسبوع|الشهر|الساعه|bokra|bukra|ba3d)';
+/** Asking for something now, such as a price, is no permission to write again. A reminder or a later time is. */
+const asksBack = words(
+  'remind (?:me|us)|(?:get|come) back to (?:me|us)|follow up|send (?:me|us) an? (?:reminder|message)',
+  'ذكرني|ذكروني|فكرني|فكروني|تابع معي|تابع معايا|تابعوني|ارجعلي|ارجعولي|fakkarni|fa[k]+arni',
+  `(?:${contact})(?: \\S+){0,6} ${again}`,
+  `${again}(?: \\S+){0,4} (?:${contact})`,
+);
 const offersBack = words(
   '(?:message|text|remind|contact|write to|follow up with|check in with|get back to) you|remind|reminder|follow up|check back',
   'اذكرك|نذكرك|افكرك|نفكرك|اراسلك|نراسلك|اتابع معك|نتابع معك|اتابع معاك|نتابع معاك|ارجعلك|نرجعلك|اكتب لك|نكتب لك|ابعتلك|نبعتلك|اكلمك|نكلمك|اتواصل معك|نتواصل معك|تذكير',
 );
 const leavesAlone = words(
-  "(?:don'?t|do not|never|stop|no need to|please no)(?: \\S+){0,2} (?:message|messaging|text|texting|remind|contact|call|calling|write|ping|email|follow)",
-  '(?:لا|ما|بلاش|مش عايز|مش عاوز)(?: \\S+){0,2} (?:تكلمني|تكلموني|تبعتلي|تبعتولي|ترسل|تذكرني|تراسلني|تتواصل|تفكرني|رسايل|رسائل)|متكلمنيش|متبعتليش|متفكرنيش',
+  "(?:don'?t|do not|never|stop|no need to|please no)(?: \\S+){0,4} (?:message|messaging|text|texting|remind|contact|call|calling|write|ping|email|follow)",
+  '(?:لا|ما|بلاش|مش عايز|مش عاوز|مش عايزه|لا اريد)(?: \\S+){0,2} (?:يكلمني|يراسلني|يبعتلي|يتصل|تتصل|تكلمني|تكلموني|تبعتلي|تبعتولي|ترسل|تذكرني|تراسلني|تتواصل|تفكرني|رسايل|رسائل)|متكلمنيش|متبعتليش|متفكرنيش',
 );
 /**
  * Whether these words of a customer agree to hear from the business again: they ask for it themselves, or say yes to

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { audit, requireConversation } from '../access.ts';
+import { audit, inScope, requireConversation } from '../access.ts';
 import { followupInstant } from '../calendar.mjs';
 import {
   choiceOf,
@@ -48,12 +48,11 @@ export async function customerOf(tx: Transaction, conversation: string): Promise
   return { ...rows[0], until: await coveredField(tx) };
 }
 
-const bounded = (text: string, word: string) =>
-  ` ${text.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `.includes(
-    ` ${word.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `,
-  );
+const spaced = (text: string) => ` ${text.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 const names = (one: string, text: string) =>
-  !!plainWords(one).trim() && bounded(plainWords(text), plainWords(one));
+  !!plainWords(one).trim() && spaced(plainWords(text)).includes(spaced(plainWords(one)));
+/** Stands before a choice that the customer says is not theirs. */
+const denied = / (?:not|never|no longer|\p{L}+n t|مش|مو|لست|ليس|غير|mesh|msh)(?: \S+){0,2}$/u;
 
 /** The newest message of the customer that holds these words, or -1. */
 export function whereSaid(lines: Line[], words: string) {
@@ -88,6 +87,23 @@ function writesDay(text: string, day: string, today: string) {
     : numbers.includes(ofYear % 100) || (day >= today && Date.parse(day) - Date.parse(today) < year);
 }
 
+const isOnly = <T>(rows: T[], one: T) => rows.length === 1 && rows[0] === one;
+/** The choices that a text names and does not deny. "Advanced beginner" names that one and not "Beginner". */
+function namedChoices({ options }: ContactField, text: string) {
+  const said = spaced(plainWords(text));
+  const calls = options.flatMap((option) =>
+    [option.en, option.ar, option.value].flatMap((name) => {
+      const call = spaced(plainWords(name));
+      const at = call.trim() ? said.indexOf(call) : -1;
+      return at < 0 || denied.test(said.slice(0, at)) ? [] : [{ option, call }];
+    }),
+  );
+  const whole = calls.filter(
+    ({ call }) => !calls.some((other) => other.call !== call && other.call.includes(call)),
+  );
+  return [...new Set(whole.map(({ option }) => option))];
+}
+
 export type Fact = { field: ContactField; value: Exclude<FieldValue, null>; message: string; said: string };
 /**
  * What the model read about the customer, kept only where the customer's own words say it: the value itself, or a yes
@@ -112,13 +128,12 @@ export function factsFrom(
     if (field.type === 'choice') {
       const option = choiceOf(field, given.trim());
       if (!option || option.retired) continue;
-      const named = (text: string) =>
-        field.options.filter((one) => [one.en, one.ar, one.value].some((name) => names(name, text)));
+      const named = (text: string) => namedChoices(field, text);
       const question = askedBefore(lines, at);
       const offered = named(question);
       if (
-        named(said).includes(option) ||
-        (saysYes(lines[at].text) && /[?؟]/.test(question) && offered.length === 1 && offered[0] === option)
+        isOnly(named(said), option) ||
+        (saysYes(lines[at].text) && /[?؟]/.test(question) && isOnly(offered, option))
       )
         keep(option.value);
       continue;
@@ -135,6 +150,49 @@ export function factsFrom(
       keep(value);
   }
   return [...found.values()];
+}
+
+const weekdays = [
+  ['sunday', 'الاحد', 'الحد'],
+  ['monday', 'mon', 'الاثنين', 'الاتنين'],
+  ['tuesday', 'tue', 'الثلاثاء', 'التلات'],
+  ['wednesday', 'wed', 'الاربعاء', 'الاربع'],
+  ['thursday', 'thu', 'الخميس'],
+  ['friday', 'fri', 'الجمعه'],
+  ['saturday', 'السبت'],
+];
+const fromToday: [string[], (days: number) => boolean][] = [
+  [['day after tomorrow', 'بعد بكره', 'بعد بكرا', 'بعد غد', 'ba3d bokra'], (days) => days === 2],
+  [['tomorrow', 'بكره', 'بكرا', 'غدا', 'bokra', 'bukra'], (days) => days === 1],
+  [['today', 'tonight', 'النهارده', 'اليوم', 'الليله', 'el naharda'], (days) => days === 0],
+  [
+    [
+      'week',
+      'weeks',
+      'month',
+      'months',
+      'days',
+      'اسبوع',
+      'الاسبوع',
+      'اسبوعين',
+      'اسابيع',
+      'شهر',
+      'الشهر',
+      'شهرين',
+      'ايام',
+      'يومين',
+    ],
+    (days) => days > 1,
+  ],
+];
+/** Whether these words can mean this day. Without any word for a day only today and tomorrow can be meant. */
+function meansDay(text: string, day: string, today: string) {
+  const days = (Date.parse(day) - Date.parse(today)) / 86_400_000;
+  const said = weekdays.filter((calls) => calls.some((name) => names(name, text)));
+  if (said.length) return days >= 0 && days < 14 && said.includes(weekdays[new Date(day).getUTCDay()]);
+  if (writesDay(text, day, today)) return true;
+  const [, fits] = fromToday.find(([calls]) => calls.some((name) => names(name, text))) ?? [];
+  return fits ? fits(days) : days === 0 || days === 1;
 }
 
 type Followup = NonNullable<AgentNotes['followup']>;
@@ -155,7 +213,13 @@ export function followupFrom(
   const hour = Number(time.split(':')[0]);
   const wrote = numbersIn(`${text}\n${question}`).some((one) => parseInt(one, 10) % 12 === hour % 12);
   let when: string | null = null;
-  if (/^\d{2}:\d{2}$/.test(time) && wrote)
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format();
+  if (
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    /^\d{2}:\d{2}$/.test(time) &&
+    wrote &&
+    meansDay(`${text}\n${question}`, date, today)
+  )
     try {
       when = followupInstant(`${date}T${time}`, zone);
     } catch (error) {
@@ -287,11 +351,12 @@ export async function planFollowup(
       );
     return { ...after, followup: { ...now, task: open } };
   }
-  const { rows: place } = await tx.query<{ locale: Language }>('select locale from workspaces where id=$1', [
-    workspace,
-  ]);
+  const { rows: place } = await tx.query<{ locale: Language; owner: string | null }>(
+    'select w.locale,c.assignee "owner" from conversations c join workspaces w on w.id=c.workspace_id where c.id=$1',
+    [conversation],
+  );
   const task = await addTask(tx, workspace, {
-    ...{ conversation_id: conversation, due: ahead, owner: null },
+    ...{ conversation_id: conversation, due: ahead, owner: place[0].owner },
     note: reminder[place[0].locale].replace('{said}', () => now.said),
   });
   await audit(tx, workspace, actor, 'followup', task);
@@ -332,27 +397,36 @@ export async function notesIn(tx: Transaction, conversation: string) {
     by: string | null;
     at: string | null;
     contact: string;
+    planned: boolean;
   }>(
-    `select a.notes,a.notes_version "version",m.name "by",a.notes_at at,c.contact_id contact
+    `select a.notes,a.notes_version "version",m.name "by",a.notes_at at,c.contact_id contact,
+       exists (select 1 from tasks t where t.id=(a.notes->'followup'->>'task')::uuid and t.status='scheduled') planned
      from agent_chats a join conversations c on (c.workspace_id,c.id)=(a.workspace_id,a.conversation_id)
        left join memberships m on (m.workspace_id,m.user_id)=(a.workspace_id,a.notes_by) where a.conversation_id=$1`,
     [conversation],
   );
   if (!rows[0]) return null;
-  const { notes, version, by, at, contact } = rows[0];
+  const { notes, version, by, at, contact, planned } = rows[0];
   const { rows: values } = await tx.query<
-    Pick<ContactField, 'id' | 'en' | 'ar' | 'type' | 'options' | 'value'> & { message: string; chat: string }
+    Pick<ContactField, 'id' | 'en' | 'ar' | 'type' | 'options' | 'value'> & {
+      message: string;
+      /** The chat of that message, or null where the reader may not open it. */
+      chat: string | null;
+    }
   >(
-    `select f.id,f.label_en en,f.label_ar ar,f.type,f.options,m.id message,m.conversation_id chat,
+    `select f.id,f.label_en en,f.label_ar ar,f.type,f.options,m.id message,c.id chat,
        coalesce(to_jsonb(v.text_value),to_jsonb(trim_scale(v.number_value)),to_jsonb(v.date_value)) "value"
      from contact_field_values v join custom_fields f on (f.workspace_id,f.id)=(v.workspace_id,v.field_id)
        join messages m on (m.workspace_id,m.id)=(v.workspace_id,v.message_id)
+       left join conversations c on (c.workspace_id,c.id)=(m.workspace_id,m.conversation_id) and ${inScope('c')}
      where v.contact_id=$1 and f.archived_at is null order by f.position,f.id`,
     [contact],
   );
   const { intent = null, details = [], product = null, followup = null } = notes;
   return {
-    ...{ intent, details, product, followup, values },
+    ...{ intent, details, product, values },
+    /** `planned` while the task for it is open. */
+    followup: followup && { ...followup, planned },
     links: await linksSent(tx, conversation),
     version,
     by,
@@ -401,13 +475,14 @@ export async function editNotes(
     [conversation],
   );
   const edited = true as const;
-  const { intent, details, product, followup } = given;
-  if (
-    followup?.at &&
-    minute(followup.at) !== minute(before.followup?.at) &&
-    Date.parse(followup.at) <= Date.now()
-  )
-    throw new ClientError(400, 'past');
+  const { intent, details, product } = given;
+  // A form knows minutes only. The same minute is the same time.
+  const same = minute(given.followup?.at) === minute(before.followup?.at);
+  const followup = given.followup && {
+    ...given.followup,
+    at: same ? before.followup!.at : given.followup.at,
+  };
+  if (followup?.at && !same && Date.parse(followup.at) <= Date.now()) throw new ClientError(400, 'past');
   const after: AgentNotes = {
     ...before,
     reviewed: newest[0]?.id,
@@ -426,7 +501,7 @@ export async function editNotes(
         : { ...product, edited }),
     followup:
       followup &&
-      (followup.said === before.followup?.said && minute(followup.at) === minute(before.followup.at)
+      (followup.said === before.followup?.said && same
         ? before.followup
         : { ...followup, task: before.followup?.task, edited }),
   };

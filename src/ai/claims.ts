@@ -42,29 +42,36 @@ const claims = (text: string, said: string) => {
 };
 /** Something for less than the catalogue says. The figure itself can only come from there, and the words must as well. */
 const favours = words(
-  'discount(?:ed|s)?|price cuts?|money off',
-  '(?:special|better|lower|reduced|cheaper) (?:price|rate|deal|offer)s?',
-  '(?:lower|reduce|drop|cut|waive|beat|match) (?:the |your |this |that )?(?:price|cost|fee|total)s?',
+  'discount(?:ed|s)?|price cuts?|(?:money|something|a bit|a little) off',
+  '(?:special|better|lower|reduced|cheaper) (?:price|rate|deal|offer)s?(?! than)',
+  '(?:lower|reduce|drop|cut|waive|beat|match) (?:the |your |this |that )?(?:price|cost|fee|total)s?(?! than)',
   '(?:for|completely|totally) free|free (?:of charge|delivery|shipping|trial|month|gift|extra|upgrade)',
-  '(?:خصم|الخصم|خصومات|تخفيض|تخفيضات|مخفض|مخفضه|مجانا|مجاني|مجانيه|ببلاش|هديه)(?:ات)?',
+  'خصم|الخصم|خصومات|تخفيض|تخفيضات|مخفض|مخفضه|مجانا|(?:ال)?مجاني(?:ه)?|ببلاش|هديه',
   '(?:سعر|عرض) (?:خاص|احسن|اقل|ارخص)',
 );
 const declines = words(
   "no|not|never|cannot|without|unable|\\p{L}+n['’]t",
   'لا|لن|لم|ما|مش|مفيش|مافيش|ليس|ليست|لايوجد|بدون|من غير|غير متاح|غير متوفر',
 );
+/** "No worries" refuses nothing. */
+const soothes = words(
+  "no (?:worries|problem)|(?:don'?t|do not) worry|لا تقلق|متقلقش|ما تقلق|لا مشكله|مش مشكله|مفيش مشكله",
+);
+const refusedAfter =
+  /^(?: \S+){0,2} (?:(?:is|are) not|(?:is|are)n['’]t|not available|مش متاح|غير متاح|غير متوفر|مش متوفر|مش موجود)/u;
 const lowered = /^(?:discount|reduced|lower|special|الخصم|خصم|خصومات|تخفيض|مخفض)/u;
-/** Whether some sentence gives a discount, and which word says so. A question, a condition and a refusal give none. */
-function favoursIn(text: string) {
-  return sentences(text).flatMap((sentence) => {
-    const [found] = [...sentence.matchAll(favours)];
-    if (!found || /[?؟]/.test(sentence)) return [];
-    const before = sentence.slice(0, found.index);
-    declines.lastIndex = 0;
-    condition.lastIndex = 0;
-    return declines.test(before) || condition.test(before) ? [] : [found[0]];
-  });
-}
+/** The words that offer a discount. A condition or a question offers one as well, and only a refusal does not. */
+const favoursIn = (text: string) =>
+  sentences(plainWords(text).replace(soothes, ' '))
+    .flatMap((sentence) => sentence.split(/ (?:and|but|بس|لكن|ولكن) /u))
+    .flatMap((part) =>
+      [...part.matchAll(favours)].flatMap(({ 0: found, index }) => {
+        declines.lastIndex = 0;
+        return declines.test(part.slice(0, index)) || refusedAfter.test(part.slice(index + found.length))
+          ? []
+          : [found];
+      }),
+    );
 
 /** "Once the payment is confirmed" says when something happens, not that it did. */
 const condition = words(

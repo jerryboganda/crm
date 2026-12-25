@@ -2125,7 +2125,7 @@ export const en = {
   aiOutputPrice: '1 million tokens out',
   aiMinutePrice: '1 minute of audio',
   aiAgreement:
-    'I agree to send customer messages and recordings to this provider, and I have checked that its terms allow it.',
+    'I agree to send customer messages, recordings and what is in their customer fields to this provider, and I have checked that its terms allow it.',
   aiConnectNow: 'Test and connect',
   aiConnected: 'The service answered and is connected.',
   aiOpenRouterButton: 'Sign in to OpenRouter',
@@ -6029,7 +6029,8 @@ export const ar: typeof en = {
   aiInputPrice: 'مليون وحدة داخلة',
   aiOutputPrice: 'مليون وحدة خارجة',
   aiMinutePrice: 'دقيقة صوت',
-  aiAgreement: 'أوافق على إرسال رسائل العملاء وتسجيلاتهم إلى هذا المزود، وراجعت شروطه وتأكدت أنها تسمح بذلك.',
+  aiAgreement:
+    'أوافق على إرسال رسائل العملاء وتسجيلاتهم وما في حقول العملاء إلى هذا المزود، وراجعت شروطه وتأكدت أنها تسمح بذلك.',
   aiConnectNow: 'اختبار وربط',
   aiConnected: 'أجابت الخدمة وتم ربطها.',
   aiOpenRouterButton: 'تسجيل الدخول إلى OpenRouter',

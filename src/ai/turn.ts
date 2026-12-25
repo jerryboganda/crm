@@ -13,7 +13,7 @@ import { type Language, priced } from '../outreach-text.ts';
 import { planStops } from '../platform/usage.ts';
 import { asksToStop } from '../stop-words.ts';
 import { agentChat, type AgentChat, answersADay, answersToday } from './agent-chat.ts';
-import { agentTask, questionsIn, saysAlready } from './agent-task.ts';
+import { agentTask, questionOf, questionsIn, saysAlready, shorten } from './agent-task.ts';
 import { agentWords } from './agent-words.ts';
 import { modeIn, wasQuoted } from './arrival.ts';
 import { compose, type DraftSource, factsIn, keepDraft } from './drafts.ts';
@@ -356,7 +356,7 @@ async function write(
   const found = factsOf(value);
   const followup = followupFrom(value.followup, customer.zone, lines);
   const product = offerOf(value.buy) ?? offerOf(value.recommends);
-  const why = finish(value.why).text ?? '';
+  const why = shorten(finish(value.why).text ?? '');
   const asks = asksFor(value);
   const news = {
     ...{ purpose: value.purpose, message: asked.id, details: value.details, followup, asks },
@@ -379,10 +379,12 @@ async function write(
     return lets({
       reason: purpose === 'payment' ? 'payment' : 'trouble',
       trouble: troubles[purpose as keyof typeof troubles],
-      paid: purpose === 'payment' && (value.paid || saysPaid(asked.said)),
+      paid: value.paid || saysPaid(asked.said),
     });
   // Whoever is unhappy is not sold anything, whatever the model made of it.
-  if (product && complains(asked.said)) return lets({ reason: 'trouble', trouble: 'complaint' });
+  const unhappy = complains(asked.said);
+  if (unhappy) return lets({ reason: 'trouble', trouble: unhappy });
+  if (value.paid && facts.quotes.length) return lets({ reason: 'payment', trouble: 'payment', paid: true });
   // A colleague settled when to write, and the customer now says another time.
   const agreed = before.followup;
   if (agreed?.edited && followup?.at && Date.parse(followup.at) !== Date.parse(agreed.at ?? ''))
@@ -401,16 +403,22 @@ async function write(
     !topic &&
     purpose === 'other' &&
     (asked.said.split('\n').every(onlyGreets) || !asksAboutSomething(asked.said));
-  // An offer to buy is a source by itself, and the words around it come from the app. A question says nothing that
-  // would need one, and an agreed time comes from the customer.
+  // An offer to buy is a source by itself, and the words around it come from the app.
   const wanted = offerOf(value.buy);
   if (wanted && unsuited(wanted.id, found)) return lets({ reason: 'unsuited' });
-  const only = /^[^.!?؟\n]+[?؟]$/u.test(written.text);
-  const founded =
-    value.help === 'none' && (wanted || (written.text && (chats || only || asks || followup?.at)));
+  // Without a source only what states nothing may go: the question by itself, or the time that the customer agreed to.
+  const unsourced = value.help === 'none' && written.help === 'policy' && !!written.text;
+  const plain = wanted
+    ? ''
+    : followup?.at && value.help === 'none' && (unsourced || !topic)
+      ? agentWords[language].again.replace('{time}', timeIn(followup.at, customer.zone, language))
+      : unsourced && !chats
+        ? questionOf(written.text)
+        : '';
+  const founded = value.help === 'none' && (wanted || plain || (written.text && chats));
   if (written.help && !(written.help === 'policy' && founded))
     return lets({ reason: reasonOf(written.help) });
-  if (mode === 'automatic' && !chats && !followup?.at && !(topic && approved.has(topic.id)))
+  if (mode === 'automatic' && !chats && !(followup?.at && !topic) && !(topic && approved.has(topic.id)))
     return lets({ reason: 'notApproved' });
   if (wanted && mode === 'automatic') {
     if (!why) return lets({ reason: 'draftRefused' });
@@ -431,6 +439,7 @@ async function write(
     }
   }
 
+  if (plain) return { ...base, lets: null, text: plain, sources: [], image: null };
   if (!written.text) return lets({ reason: 'policy' });
   // One question at a time, so the picture waits when the reply already asks something.
   const offered =
@@ -450,6 +459,12 @@ async function write(
     text: offered ? `${text}\n\n${agentWords[facts.language].compare}` : text,
   };
 }
+
+const timeIn = (at: string, zone: string, language: Language) =>
+  new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+    ...{ weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' },
+    ...{ timeZone: zone, timeZoneName: 'longGeneric' },
+  }).format(new Date(at));
 
 /** The approved picture that compares the offers of a reply, unless this customer was asked about it or has it. */
 const comparisonOf = (
