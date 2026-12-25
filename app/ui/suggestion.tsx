@@ -95,7 +95,6 @@ export function Suggestion({
   const t = useText();
   const fault = useFault();
   const { busy } = useWorkspace();
-  const picture = usePictureAddress();
   const [long, setLong] = useState(false);
   const { working, draft, open } = suggesting;
   const { locale } = usePreferences();
@@ -138,12 +137,7 @@ export function Suggestion({
               </p>
             )}
           </div>
-          {draft?.image && (
-            <figure className="library-picture">
-              <img src={picture(draft.image.id)} alt={draft.image.caption} width={280} height={200} />
-              <figcaption className="small">{t.suggestPicture}</figcaption>
-            </figure>
-          )}
+          {draft?.image && <SuggestedPicture {...draft.image} />}
           {topic && helper && (
             <p>{fill(t.suggestTopic, { topic: locale === 'ar' ? topic.nameAr : topic.nameEn, helper })}</p>
           )}
@@ -186,6 +180,18 @@ export function Suggestion({
         </m.section>
       )}
     </AnimatePresence>
+  );
+}
+
+/** The approved picture that goes out with a suggested reply. */
+export function SuggestedPicture({ id, caption }: { id: string; caption: string }) {
+  const t = useText();
+  const address = usePictureAddress();
+  return (
+    <figure className="library-picture">
+      <img src={address(id)} alt={caption} width={280} height={200} />
+      <figcaption className="small">{t.suggestPicture}</figcaption>
+    </figure>
   );
 }
 

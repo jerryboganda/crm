@@ -13,6 +13,7 @@ import {
   requireOrder,
   requireProducts,
   requireSpace,
+  retire,
   takeTurn,
   words,
   writtenIn,
@@ -74,7 +75,7 @@ export type AnswerList = Awaited<ReturnType<typeof approvedAnswers>>;
 async function act(tx: Transaction, workspace: string, actor: string, action: z.infer<typeof answerAction>) {
   await takeTurn(tx, workspace);
   if (action.action === 'retire') {
-    await endVersion(tx, 'approved_answers', action.answer);
+    await retire(tx, 'approved_answers', action.answer);
     return audit(tx, workspace, actor, 'answer.retired', action.answer);
   }
   requireOrder(action);

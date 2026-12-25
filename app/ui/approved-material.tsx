@@ -7,7 +7,7 @@ import { isNow, LoadFault, usePictureAddress } from './approval';
 import { linksPath } from './approved-links';
 import { useRecord } from './data';
 import { libraryPath, useShown } from './picture-library';
-import { useText } from './preferences';
+import { fill, useText } from './preferences';
 import { useWorkspace } from './session';
 
 type Uses = {
@@ -60,7 +60,9 @@ function Material({ onLink, onPicture }: Uses) {
           <span className="library-choice">
             <img src={address(image.id)} alt="" width={64} height={64} loading="lazy" />
             <span className="stack tight">
-              <span dir="auto">{image.caption}</span>
+              <span>
+                <bdi>{image.caption}</bdi>
+              </span>
               <span className="small muted">{shown(image)}</span>
             </span>
           </span>
@@ -78,16 +80,23 @@ function Material({ onLink, onPicture }: Uses) {
       {current.map((link) => (
         <li className="line line-wraps" key={link.id}>
           <span className="stack tight">
-            <span dir="auto">{link.title}</span>
+            <span>
+              <bdi>{link.title}</bdi>
+            </span>
             <bdi className="small muted address" dir="ltr">
               {link.url}
             </bdi>
+            {link.needs && (
+              <span className="small muted" dir="auto">
+                {fill(t.linkNeedsShown, { needs: link.needs })}
+              </span>
+            )}
           </span>
           <button
             type="button"
             className="quiet"
             aria-label={`${t.approvedPickLink}: ${link.title}`}
-            onClick={() => onLink(`${link.title}: ${link.url}`)}
+            onClick={() => onLink([`${link.title}: ${link.url}`, link.needs].filter(Boolean).join('\n'))}
           >
             {t.approvedPickLink}
           </button>

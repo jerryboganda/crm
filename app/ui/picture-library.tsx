@@ -94,6 +94,7 @@ export function PictureLibrary() {
                       </summary>
                       <PictureForm image={image}>
                         <RetireButton
+                          item={image}
                           name={image.caption}
                           detail="imageRetireConfirm"
                           onRetire={() => approve({ action: 'retire', image: image.asset_id })}

@@ -848,9 +848,9 @@
   {
     "id": "PH-B01",
     "title": "RAG: before every factual AI reply retrieve current approved info for the right business; check prices, discounts, eligibility against current catalogue; log source and version, retrieval time and total reply time; hand over if missing, expired or conflicting.",
-    "status": "implemented",
+    "status": "partial",
     "tests": ["knowledge.spec.ts", "knowledge-screens.spec.ts", "ai.spec.ts"],
-    "note": ""
+    "note": "Every suggestion does this. Automatic replies are not built yet and must use the same lookup"
   },
   {
     "id": "PH-B02",

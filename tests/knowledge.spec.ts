@@ -3,6 +3,7 @@ import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { generateText } from 'ai';
 import { act, shop, type Shop } from './commerce';
 import { draftOf, type FakeAi, fakeAi, noFindings } from './fake-ai';
+import { fakeSite } from './fake-site';
 import { liveShops } from './live-shop';
 import { asOwner, person, takesTurns } from './people';
 import { answerAction, approvedAnswers } from '../src/ai/answers';
@@ -16,6 +17,7 @@ import { approvedLinks, linkAction } from '../src/approved-links';
 import { attachImage } from '../src/attachments';
 import { storedBytes } from '../src/platform/usage';
 import { scoped } from '../src/db';
+import { integrationAction, integrations } from '../src/integrations';
 import { runJobs } from '../src/jobs';
 import { actWorkspace } from '../src/workspace';
 import { imageLibrary, largestPicture, libraryAction, uploadImage, viewImage } from '../src/library';
@@ -105,7 +107,13 @@ const quotes = (name: string) => () => {
   return draftOf(`${name}: ${offer.price}`, [offer.id]);
 };
 const ended = '2020-01-01T00:00:00Z';
-const soon = () => new Date(Date.now() + 3_600_000).toISOString();
+const soon = (hours = 1) => new Date(Date.now() + hours * 3_600_000).toISOString();
+/** What the app makes of one more question, once the ones before it have been answered. */
+const asking = async (at: Shop, text: string) => {
+  await at.say('One moment');
+  await hears(at, text);
+  return draft(at);
+};
 
 test('PH-Q4 · an approved answer keeps its source, dates, language and approver, and a change makes a new version', async () => {
   const [owner, manager, agent] = await Promise.all(
@@ -369,11 +377,7 @@ test('PH-AI4 · the app picks the picture for the products asked about, else the
   await upload(at, { caption: 'Road bike in blue', products: [road] });
   await upload(at, { caption: 'Road bike £400, City bike £300', products: [road, city], language: 'en' });
   service.reply = () => draftOf('Here you go.', []);
-  const asked = async (text: string) => {
-    await at.say('One moment');
-    await hears(at, text);
-    return draft(at);
-  };
+  const asked = (text: string) => asking(at, text);
   const one = await asked('Can you send a photo of the road bike?');
   expect(one).toMatchObject({ help: null, image: { caption: 'Road bike in blue' } });
   expect(one.text).toBe('Here you go.\n\nRoad bike in blue');
@@ -436,7 +440,7 @@ test('PH-AI8 · someone unsure of their level gets the approved test in their la
     return draftOf(`Open it here: ${link.link}`, [link.id]);
   };
   const account = await draft(at);
-  expect(account.text).toBe('Open it here: https://school.example/join');
+  expect(account.text).toBe('Open it here: https://school.example/join\n\nYou need an email address.');
   service.reply = () => draftOf('Go to https://school.example/other', []);
   expect(await draft(at)).toMatchObject({ help: 'draftRefused', text: '' });
   service.reply = () => draftOf('Go to [[L9]]', []);
@@ -505,6 +509,257 @@ test('PH-B01 · the search returns one business only, whoever asks and whatever 
     await draft(mine);
     expect(JSON.stringify(given())).not.toContain(`${theirs.id} answer`);
   }
+});
+
+test('PH-Q4 · versions planned for later never overlap, and one that will not begin leaves the list', async () => {
+  const at = await shop(await person('Plan owner'), 'Plan shop');
+  await says(at, 'Delivery', 'Two days.');
+  const read = async () =>
+    (await approvedAnswers(at.owner.id, at.id)).answers.map(({ body, version }) => [version, body]);
+  const [{ answer_id: answer }] = (await approvedAnswers(at.owner.id, at.id)).answers;
+  const plan = (body: string, hours: number) =>
+    answers(at, {
+      ...{ action: 'save', answer, kind: 'faq', title: 'Delivery', body },
+      validFrom: soon(hours),
+    });
+  await plan('Next week.', 48);
+  await plan('Tomorrow.', 24);
+  expect(await read(), 'the second plan takes the place of the first').toEqual([
+    [1, 'Two days.'],
+    [3, 'Tomorrow.'],
+  ]);
+  await plan('In three days.', 72);
+  expect(await read(), 'a later start keeps the present version longer').toEqual([
+    [1, 'Two days.'],
+    [4, 'In three days.'],
+  ]);
+  const until = await at.query<{ same: boolean }>(
+    'select a.retired_at=b.valid_from same from approved_answers a join approved_answers b on b.version=4 where a.version=1',
+  );
+  expect(until).toEqual([{ same: true }]);
+
+  const level = { action: 'save', purpose: 'level', title: 'Level test', language: 'en' };
+  await links(at, { ...level, url: 'https://school.example/one' });
+  const [{ link_id: link }] = (await approvedLinks(at.owner.id, at.id)).links;
+  await links(at, { ...level, link, url: 'https://school.example/two', validFrom: soon(24) });
+  // The first address is still in use until tomorrow, so a second one today would leave two to choose from.
+  await links(at, {
+    ...level,
+    link,
+    purpose: 'other',
+    url: 'https://school.example/two',
+    validFrom: soon(24),
+  });
+  await expect(
+    links(at, { ...level, title: 'Second test', url: 'https://school.example/three' }),
+  ).rejects.toMatchObject({ code: 'linkTaken' });
+  await links(at, {
+    ...{ ...level, title: 'Second test', url: 'https://school.example/three' },
+    validFrom: soon(25),
+  });
+});
+
+test('PH-Q4 · dropping a planned change leaves the version in use, for answers, links and pictures', async () => {
+  const at = await shop(await person('Drop owner'), 'Drop shop');
+  const bike = await product(at, 'Road bike', 40000);
+  await says(at, 'Delivery', 'Two days.');
+  const [{ answer_id: answer }] = (await approvedAnswers(at.owner.id, at.id)).answers;
+  const plan = { action: 'save', answer, kind: 'faq', title: 'Delivery', body: 'One day.' };
+  await answers(at, { ...plan, validFrom: soon() });
+  const kept = await answers(at, { action: 'retire', answer });
+  expect(kept.answers).toMatchObject([{ body: 'Two days.', version: 1, retired_at: null }]);
+  await answers(at, { ...plan, validFrom: soon() });
+  expect((await approvedAnswers(at.owner.id, at.id)).answers.map(({ version }) => version)).toEqual([1, 3]);
+  await answers(at, { action: 'retire', answer });
+  expect((await answers(at, { action: 'retire', answer })).answers).toEqual([]);
+
+  await upload(at, { caption: 'Road bike', products: [bike] });
+  const [{ asset_id: image }] = (await imageLibrary(at.owner.id, at.id)).images;
+  await library(at, { action: 'save', image, caption: 'New bike', products: [bike], validFrom: soon() });
+  expect((await library(at, { action: 'retire', image })).images).toMatchObject([
+    { caption: 'Road bike', retired_at: null },
+  ]);
+
+  const level = { action: 'save', purpose: 'level', title: 'Level test', language: 'en' };
+  await links(at, { ...level, url: 'https://school.example/one' });
+  const [{ link_id: link }] = (await approvedLinks(at.owner.id, at.id)).links;
+  await links(at, {
+    ...{ ...level, link, purpose: 'other', url: 'https://school.example/one' },
+    validFrom: soon(24),
+  });
+  await links(at, { ...level, title: 'Next test', url: 'https://school.example/two', validFrom: soon(25) });
+  // Going on with the first would leave two level tests from tomorrow.
+  await expect(links(at, { action: 'retire', link })).rejects.toMatchObject({ code: 'linkTaken' });
+  expect((await approvedLinks(at.owner.id, at.id)).links).toHaveLength(3);
+});
+
+test('PH-AI8 · the link of a topic goes out although the same address once stood in the approved links', async () => {
+  const at = await shop(await person('Topic link owner'), 'Topic link shop');
+  const url = 'https://school.example/lessons';
+  await links(at, { action: 'save', purpose: 'other', title: 'Lessons', url });
+  const [{ link_id: link }] = (await approvedLinks(at.owner.id, at.id)).links;
+  await links(at, { action: 'retire', link });
+  await expect(at.say(`Look here: ${url}`)).rejects.toMatchObject({ code: 'linkOver' });
+  const topic = { nameEn: 'Lessons', nameAr: 'دروس', about: 'Lessons', route: 'link', link: url };
+  const list = await agentTopics(
+    at.owner.id,
+    at.id,
+    topicAction.parse({ action: 'topic', ...topic, helperEn: 'Lesson page', helperAr: 'صفحة الدروس' }),
+  );
+  expect(list).toBeTruthy();
+  await at.say(`Look here: ${url}`);
+});
+
+test('PH-B01 · something that has ended says so, also a picture, a price in a picture or a planned successor', async () => {
+  const at = await helped('Ended shop');
+  const [road, city] = [
+    await product(at, 'Road bike', 40000),
+    await product(at, 'City bike', 30000, { priceUntil: soon() }),
+  ];
+  service.reply = () => draftOf('Here you go.', []);
+  await upload(at, { caption: 'Road bike in blue', products: [road], validUntil: soon() });
+  await upload(at, { caption: 'City bike £300', products: [city] });
+  expect(await asking(at, 'Can you send a photo of the city bike?')).toMatchObject({
+    help: null,
+    image: { caption: 'City bike £300' },
+  });
+  await asOwner('update media_assets set valid_until=now() where workspace_id=$1 and caption=$2', [
+    ...[at.id, 'Road bike in blue'],
+  ]);
+  await asOwner('update products set price_until=now() where workspace_id=$1 and id=$2', [at.id, city]);
+  expect(await asking(at, 'Can you send a photo of the road bike?')).toMatchObject({
+    ...{ help: 'expired', question: 'Road bike in blue', image: null },
+  });
+  expect(await asking(at, 'Can you send a photo of the city bike?')).toMatchObject({
+    ...{ help: 'expired', question: 'City bike', image: null },
+  });
+
+  await says(at, 'Summer discount', '20% off every bike.', { validUntil: soon() });
+  const { answers: known } = await approvedAnswers(at.owner.id, at.id);
+  await answers(at, {
+    ...{ action: 'save', answer: known[0].answer_id, kind: 'faq', title: 'Summer discount' },
+    ...{ body: '10% off.', validFrom: soon(48) },
+  });
+  await asOwner('update approved_answers set valid_until=now() where workspace_id=$1 and version=1', [at.id]);
+  expect(await asking(at, 'Is there still a summer discount?')).toMatchObject({
+    ...{ help: 'expired', question: 'Summer discount' },
+  });
+});
+
+test('PH-AI4 · a silent website is the reason when a price in a picture cannot be checked, and never a missing picture', async () => {
+  const at = await helped('Silent shop');
+  const site = await fakeSite();
+  try {
+    site.key = at.key!;
+    site.offers = [
+      { id: 'ROAD', name: 'Road bike', amount: 40000, currency: 'GBP' },
+      { id: 'CITY', name: 'City bike', amount: 30000, currency: 'GBP' },
+    ];
+    await integrations(
+      at.owner.id,
+      at.id,
+      integrationAction.parse({ action: 'commerce-site', endpoint: site.address, paymentLink: null }),
+    );
+    service.reply = () => draftOf('Here you go.', []);
+    await hears(at, 'Hello');
+    await draft(at);
+    const ids = await at.query<{ id: string; name: string }>('select id,name from products where active');
+    const of = (name: string) => ids.find((item) => item.name === name)!.id;
+    await upload(at, { caption: 'Road bike in blue', products: [of('Road bike')] });
+    await upload(at, { caption: 'City bike £300', products: [of('City bike')] });
+    site.down = true;
+    expect(await asking(at, 'Can you send a photo of the road bike?')).toMatchObject({
+      ...{ help: null, image: { caption: 'Road bike in blue' } },
+    });
+    expect(await asking(at, 'Can you send a photo of the city bike?')).toMatchObject({
+      ...{ help: 'pricesUnavailable', image: null },
+    });
+  } finally {
+    await site.stop();
+  }
+});
+
+test('PH-AI4 · asking for a picture is heard after other words about sending', async () => {
+  const at = await helped('Heard shop');
+  const bike = await product(at, 'Road bike', 40000);
+  await upload(at, { caption: 'Road bike', products: [bike], language: 'both' });
+  service.reply = () => draftOf('Here you go.', []);
+  for (const text of [
+    'I got your message, can you send photos of the road bike',
+    'I have time now, any pictures of the road bike',
+    'بعتلك رسالة امبارح ممكن صورة road bike',
+    'عندي سؤال ممكن صورة road bike',
+  ])
+    expect(await asking(at, text), text).toMatchObject({ image: { caption: 'Road bike' } });
+});
+
+test('PH-B01 · a question without a question mark needs a source too, and a customer’s own picture is no request', async () => {
+  const at = await helped('Unmarked shop');
+  service.reply = () => draftOf('Of course.', []);
+  for (const text of [
+    'I want to know when the evening classes start',
+    'عايز اعرف مواعيد الورش',
+    'محتاج تفاصيل عن الورش',
+  ])
+    expect(await asking(at, text), text).toMatchObject({ help: 'policy' });
+  for (const text of [
+    'ok see you tomorrow',
+    'تمام شكرا',
+    'ممكن ابعتلك صورة التحويل',
+    'I can send you a photo',
+  ])
+    expect(await asking(at, text), text).toMatchObject({ help: null });
+});
+
+test('PH-AI8 · every way of being unsure gets the test, and what an account needs always goes with its link', async () => {
+  const at = await helped('Unsure shop');
+  const save = (title: string, extra: object) =>
+    links(at, { action: 'save', title, url: 'https://school.example/', ...extra });
+  await save('Level test', { purpose: 'level', url: 'https://school.example/level', language: 'en' });
+  await save('اختبار المستوى', { purpose: 'level', url: 'https://school.example/ar', language: 'ar' });
+  await save('Open an account', {
+    ...{ purpose: 'account', url: 'https://school.example/join', language: 'en' },
+    needs: 'You need an email address and a phone number.',
+  });
+  await save('افتح حسابك', {
+    ...{ purpose: 'account', url: 'https://school.example/join-ar', language: 'ar' },
+    needs: 'محتاج حساب Gmail ورقم موبايل.',
+  });
+  service.reply = () => draftOf('Of course.', []);
+  for (const text of [
+    "I don't know which level to choose",
+    'Not sure about my level',
+    'Which level is right for me',
+  ])
+    expect((await asking(at, text)).text, text).toContain('https://school.example/level');
+  for (const text of ['مش عارف انا مستوى كام', 'محتارة في المستوى المناسب ليا', 'مش متأكد من مستوايا'])
+    expect((await asking(at, text)).text, text).toContain('https://school.example/ar');
+
+  // Arabic with a name in Latin letters is still Arabic.
+  expect((await asking(at, 'ازاي افتح حساب')).text).toContain('محتاج حساب Gmail ورقم موبايل.');
+  const placed = (words: string) => () => {
+    const link = given().links.find((item: any) => item.title === 'Open an account');
+    return draftOf(`${words} ${link.link}`, [link.id]);
+  };
+  service.reply = placed('Open it here:');
+  expect((await asking(at, 'How do I open an account?')).text).toBe(
+    'Open it here: https://school.example/join\n\nYou need an email address and a phone number.',
+  );
+  service.reply = placed('With your email address and phone number, open it here:');
+  expect((await asking(at, 'How do I open an account?')).text).toBe(
+    'With your email address and phone number, open it here: https://school.example/join',
+  );
+
+  // One address can be the start of another, and a long list still gives the model the link that was chosen.
+  for (let index = 0; index < 45; index++)
+    await save(`Page ${index}`, { purpose: 'other', url: `https://school.example/join/${index}` });
+  service.reply = () => {
+    const link = given().links.find((item: any) => item.title === 'Page 44');
+    return draftOf(`See also ${link.link}`, [link.id]);
+  };
+  const long = await asking(at, 'How do I open an account? And where is page 44?');
+  expect(long.text).toMatch(/https:\/\/school\.example\/join\n/);
+  expect(long.sources.map(({ title }) => title).sort()).toEqual(['Open an account', 'Page 44']);
 });
 
 test('PH-Q4 · a reply that somebody typed is stored with the versions it was compared with', async () => {

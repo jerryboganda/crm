@@ -360,13 +360,17 @@ a.line:hover {
   gap: var(--s3) var(--s4);
   margin: 0;
 }
-.library-picture > img {
+/* A comparison is read to its edges, so no picture is cut to fit. */
+.library-picture img {
   width: auto;
   max-width: min(280px, 100%);
-  height: auto;
-  max-height: 140px;
+  height: 200px;
   border-radius: var(--r-control);
   object-fit: contain;
+}
+.library-picture > img {
+  height: auto;
+  max-height: 140px;
 }
 .library-picture > figcaption {
   flex: 1 1 16rem;

@@ -1,21 +1,31 @@
 import { type KnownLink, linksNow, type LinkPurpose } from '../approved-links.ts';
 import type { Transaction } from '../db.ts';
-import { imagesNow, type KnownImage, pictureFor } from '../library.ts';
+import { listed } from '../knowledge.ts';
+import { imagesEnded, imagesNow, type KnownImage, pictureFor } from '../library.ts';
 import type { Offer } from '../offers.ts';
 import type { Language } from '../outreach-text.ts';
 import { answersAt, type KnownAnswer } from './answers.ts';
 import { figuresIn, plainWords, sameMoney, speaksOfPrice } from './text.ts';
 
+type Item = Pick<Offer, 'product' | 'name'>;
 type Ended = { title: string; keywords: string[]; purpose: LinkPurpose | null };
 /** What one business says about itself now, and what it said until a date that has passed. */
-export type Knowledge = { answers: KnownAnswer[]; links: KnownLink[]; images: KnownImage[]; ended: Ended[] };
+export type Knowledge = {
+  answers: KnownAnswer[];
+  links: KnownLink[];
+  images: KnownImage[];
+  ended: Ended[];
+  endedImages: Pick<KnownImage, 'caption' | 'products'>[];
+  /** What is for sale, by name, for when nobody can say what it costs. */
+  sold: Item[];
+};
 
 /** Reads only the workspace that the transaction belongs to, like every other query. */
 export async function lookUp(tx: Transaction, language: Language): Promise<Knowledge> {
   const { rows: ended } = await tx.query<Ended>(
-    `select title,keywords,null purpose from approved_answers where retired_at is null and valid_until<=now()
-     union all select title,'{}',purpose from approved_links
-       where retired_at is null and valid_until<=now() and language in ($1,'both')`,
+    `select a.title,a.keywords,null purpose from approved_answers a where ${listed('a')} and a.valid_until<=now()
+     union all select l.title,'{}',l.purpose from approved_links l
+       where ${listed('l')} and l.valid_until<=now() and l.language in ($1,'both')`,
     [language],
   );
   return {
@@ -23,6 +33,8 @@ export async function lookUp(tx: Transaction, language: Language): Promise<Knowl
     links: await linksNow(tx, language),
     images: await imagesNow(tx, language),
     ended,
+    endedImages: await imagesEnded(tx, language),
+    sold: (await tx.query<Item>('select id product,name from products where active order by id')).rows,
   };
 }
 
@@ -52,9 +64,9 @@ export const callsIt = (product: string, name: string, answers: KnownAnswer[]) =
     .filter(({ product_id }) => product_id === product)
     .flatMap(({ title, keywords = [] }) => [title, ...keywords]),
 ];
-const namedIn = (text: string, offers: Offer[], answers: KnownAnswer[]) => {
+const namedIn = (text: string, items: Item[], answers: KnownAnswer[]) => {
   const said = meaning(text);
-  return offers.filter(({ product, name }) =>
+  return items.filter(({ product, name }) =>
     callsIt(product, name, answers).some((call) => within(meaning(call), said)),
   );
 };
@@ -90,39 +102,47 @@ export function disputedAnswers(answers: KnownAnswer[], offers: Offer[]) {
   return disputed;
 }
 
-/** Asking for a picture, not telling about one. */
+/** The customer has a picture to show, such as a receipt. Words of asking in between start another thought. */
+const showsPicture =
+  /(?:\b(?:can|could|may|shall|should) (?:i|we) (?:send|share|attach)|(?<!\b(?:can|could|may) )\b(?:i|we)(?:['’](?:ll|ve)| will| can| could| have| just)? (?:send|sent|share|shared|attach|attached|have|got))\b(?:(?!\b(?:(?:can|could|will|would|do) you|any|see|show)\b)[^.?!\n]){0,30}\b(?:pictures?|photos?|images?|pics?)\b|(?:ممكن\s)?(?<!\p{L})[هحس]?[اأ]?(?:بعت|رسل)ت?\s?ل?(?:ك|كم|كو)(?!\p{L})(?:(?!ممكن|عايز|عاوز|[اأ]ريد|وريني|[اأ]شوف)[^.?؟!\n]){0,30}صور\p{L}*|(?<!\p{L})عندي(?:(?!ممكن|عايز|عاوز|[اأ]ريد|وريني|[اأ]شوف)[^.?؟!\n]){0,15}صور\p{L}*/giu;
 const wantsPicture =
   /\b(?:send|show|see|share|have|got|want|any|can i|could i|do you)\b.{0,40}\b(?:pictures?|photos?|images?|pics?)\b|(?:ابعت|ارسل|أرسل|وريني|ورينى|اشوف|أشوف|عايز|عاوز|اريد|أريد|ممكن|عندك|فيه).{0,40}(?:صور)/isu;
 const wantsComparison =
   /\bcompar(?:e|ison)\b|\bdifferences? between\b|\bversus\b|\bvs\b|مقارن|قارن|الفرق بين/iu;
 const wants: Record<'level' | 'account', RegExp> = {
   level:
-    /\b(?:level|placement) test\b|\b(?:know|sure|find out|check|what(?:'s| is)|test)\b.{0,20}\bmy level\b|\bwhich level (?:am|suits|should|do i)\b|(?:مستواي|مستوايا|تحديد (?:ال)?مستو|اختبار (?:ال)?مستو)/iu,
+    /\b(?:level|placement) test\b|\b(?:(?<!(?:^|[.,!?]\s*|\bbut )i )know|sure|find out|check|what(?:'s| is)|test)\b.{0,20}\bmy level\b|\bwhich level\b|\b(?:not sure|unsure|don['’]?t know|no idea)\b.{0,30}\blevels?\b|مستواي|(?:تحديد|اختبار|[أا]ي|[إا]نهي|[إا]يه) (?:ال)?مستو|(?:مش|مو|ما|لا|لست|غير) ?(?:عارف|مت[أا]كد|واثق|[أا]عرف).{0,30}مستو|محتار.{0,30}مستو/iu,
   account:
     /\b(?:open|create|make|set up|register|sign up)\b.{0,20}\baccount\b|(?:افتح|فتح|اعمل|أعمل|انشاء|إنشاء|انشئ|أنشئ|اسجل|أسجل).{0,20}حساب/iu,
 };
 
 export type Reason = 'conflict' | 'expired' | 'noPicture' | 'noLink';
 export type Fault = { reason: Reason; about: string[] };
-type Given = { knowledge: Knowledge; offers: Offer[]; question: string; earlier: string[] };
+/** `offers` is null when the prices cannot be read, or differ between the accounts of one customer. */
+type Given = { knowledge: Knowledge; offers: Offer[] | null; question: string; earlier: string[] };
+
+/** A picture cannot be corrected like a sentence, so a price in its caption has to be the price of today. */
+function doubtIn({ caption, products }: KnownImage, offers: Offer[] | null) {
+  const prices = moneyIn(caption);
+  if (!prices.length) return null;
+  if (!offers) return 'unknown';
+  const shown = offers.filter(({ product }) => products.includes(product));
+  const right = (those: Offer[]) => prices.every((price) => those.some((offer) => priceIsOne(offer)(price)));
+  if (!right(shown)) return 'wrong';
+  return right(shown.filter(({ blocked }) => blocked !== 'priceExpired')) ? null : 'ended';
+}
 
 /** The picture and the links that a question calls for. The app chooses them, never the model. */
-export function choose({ knowledge: { answers, links, images }, offers, question, earlier }: Given) {
+export function choose({ knowledge, offers, question, earlier }: Given) {
+  const { answers, links, images, endedImages, sold } = knowledge;
   const named = [question, ...earlier.toReversed()]
-    .map((text) => namedIn(text, offers, answers))
+    .map((text) => namedIn(text, offers ?? sold, answers))
     .find((found) => found.length);
   const products = (named ?? []).map(({ product }) => product);
   const compares = wantsComparison.test(question) && products.length > 1;
-  const picture = wantsPicture.test(question);
+  const picture = wantsPicture.test(question.replace(showsPicture, ' '));
   const found = picture || compares ? pictureFor(images, products) : undefined;
-  // A picture cannot be corrected like a sentence, so a price in its caption has to be the price of today.
-  const stale =
-    !!found &&
-    moneyIn(found.caption).some(
-      (figure) =>
-        !offers.some((offer) => found.products.includes(offer.product) && priceIsOne(offer)(figure)),
-    );
-  const image = stale ? undefined : found;
+  const doubt = found ? doubtIn(found, offers) : null;
   const purposes = (['level', 'account'] as const).filter((purpose) => wants[purpose].test(question));
   const linkFor = (fits: (link: KnownLink) => boolean) =>
     links.find((link) => fits(link) && link.product_id !== null && products.includes(link.product_id));
@@ -133,12 +153,15 @@ export function choose({ knowledge: { answers, links, images }, offers, question
       links.find((link) => link.purpose === purpose && link.product_id === null),
   }));
   // Without a picture, the page of the product is the next best thing.
-  const instead = picture && !image && !stale ? linkFor(({ purpose }) => purpose === 'other') : undefined;
+  const instead = picture && !found ? linkFor(({ purpose }) => purpose === 'other') : undefined;
+  const noPicture = picture && !found && !instead;
   return {
-    image,
+    image: doubt ? undefined : found,
     links: [...chosen.flatMap(({ link }) => link ?? []), ...(instead ? [instead] : [])],
-    stale: stale ? found : undefined,
-    noPicture: picture && !image && !instead,
+    /** The picture that fits, held back because of the price in its caption. */
+    heldBack: doubt && found ? { image: found, doubt } : null,
+    noPicture,
+    endedPicture: noPicture ? pictureFor(endedImages, products) : undefined,
     noLink: chosen.filter(({ link }) => !link).map(({ purpose }) => purpose),
   };
 }
@@ -149,12 +172,15 @@ export type Choice = ReturnType<typeof choose>;
  * until a date that has passed, or the picture or link that was asked for is missing.
  */
 export function faultIn(
-  { knowledge: { answers, links, ended }, offers, question }: Given,
+  { knowledge: { answers, links, ended, sold }, offers: known, question }: Given,
   choice: Choice,
   used: { answers: string[]; products: string[]; disputedPrices: Set<string> },
 ): Fault | null {
+  const offers = known ?? [];
+  const { heldBack, endedPicture } = choice;
   const asked = meaning(question);
-  const named = namedIn(question, offers, answers).map(({ product }) => product);
+  const items = namedIn(question, known ?? sold, answers);
+  const named = items.map(({ product }) => product);
   const inPlay = offers.filter(({ product }) => named.includes(product) || used.products.includes(product));
   const about = (title: string, keywords: string[] = []) =>
     [title, ...keywords].some((call) => within(meaning(call), asked)) ||
@@ -172,7 +198,7 @@ export function faultIn(
       )
       .map(({ title }) => title),
     ...inPlay.filter(({ product }) => used.disputedPrices.has(product)).map(({ name }) => name),
-    ...(choice.stale ? [choice.stale.caption] : []),
+    ...(heldBack?.doubt === 'wrong' ? [heldBack.image.caption] : []),
   ];
   if (contradicting.length) return { reason: 'conflict', about: [...new Set(contradicting)] };
 
@@ -191,13 +217,27 @@ export function faultIn(
   });
   const over = [
     ...past.map(({ title }) => title),
-    ...inPlay.filter(({ blocked }) => blocked === 'priceExpired').map(({ name }) => name),
+    ...(endedPicture ? [endedPicture.caption] : []),
+    ...offers
+      .filter(
+        (offer) =>
+          offer.blocked === 'priceExpired' &&
+          (inPlay.includes(offer) ||
+            (heldBack?.doubt === 'ended' && heldBack.image.products.includes(offer.product))),
+      )
+      .map(({ name }) => name),
   ];
   if (over.length) return { reason: 'expired', about: [...new Set(over)] };
-  if (choice.noPicture) return { reason: 'noPicture', about: inPlay.map(({ name }) => name) };
+  if (choice.noPicture) return { reason: 'noPicture', about: items.map(({ name }) => name) };
   if (choice.noLink.length && !used.answers.length) return { reason: 'noLink', about: [] };
   return null;
 }
 
+/** People often leave out the question mark. */
+const asks =
+  /[?؟]|\b(?:what|when|where|which|who|how|why|(?:can|could|may) (?:i|we|you)|do you|does|(?:is|are) there|tell me|(?:want|like|need) to know|interested in|details|information|info)\b|(?<!\p{L})(?:متى|[إا]?متى|فين|[أا]ين|كيف|[إا]زاي|ب?كام|هل|[إا]يه|عا[يو]ز\p{L}*|[أا]ريد|محتاج\p{L}*|ممكن|[أا]عرف|تفاصيل|مواعيد|معاد|موعد)(?!\p{L})/iu;
 /** Whether a customer's words ask about something, so that a reply without any source deserves a look. */
-export const asksAboutSomething = (question: string) => /[?؟]/.test(question) && meaning(question).size > 0;
+export function asksAboutSomething(question: string) {
+  const rest = question.replace(showsPicture, ' ');
+  return asks.test(rest) && meaning(rest).size > 0;
+}

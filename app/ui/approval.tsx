@@ -85,8 +85,12 @@ export function ApprovalFields({ item }: { item?: Approved }) {
   );
 }
 
+/** Which customers get it. A language alone decides that for links and pictures, but any answer can be translated. */
+const served = { en: 'approvalFor', ar: 'approvalFor', both: 'approvalForBoth' } as const;
+const written = { en: 'approvalIn', ar: 'approvalIn', both: 'approvalInBoth' } as const;
+
 /** Whether it counts now, who approved it and where it comes from. */
-export function ApprovalLines({ item }: { item: Approved }) {
+export function ApprovalLines({ item, translated }: { item: Approved; translated?: boolean }) {
   const t = useText();
   const { active } = useWorkspace();
   const { date, count } = useFormats(active.time_zone);
@@ -113,9 +117,9 @@ export function ApprovalLines({ item }: { item: Approved }) {
           by: item.approved_by,
           time: date(item.approved_at),
         })}{' '}
-        {item.language === 'both'
-          ? t.approvalForBoth
-          : fill(t.approvalFor, { language: item.language === 'en' ? t.english : t.arabic })}{' '}
+        {fill(t[(translated ? written : served)[item.language]], {
+          language: item.language === 'en' ? t.english : t.arabic,
+        })}{' '}
         {item.source && fill(t.approvalCameFrom, { source: item.source })}
       </p>
     </>
@@ -138,10 +142,12 @@ export function ApprovedRow({ children }: { children: ReactNode }) {
 }
 
 export function RetireButton({
+  item,
   name,
   detail,
   onRetire,
 }: {
+  item: Approved;
   name: string;
   detail: Label;
   onRetire: () => Promise<void>;
@@ -154,7 +160,11 @@ export function RetireButton({
       className="danger"
       disabled={busy}
       onClick={() =>
-        void ask({ title: name, detail: t[detail], confirm: t.answerRetire }).then((agreed) => {
+        void ask({
+          title: `\u2068${name}\u2069`,
+          detail: t[Date.parse(item.valid_from) > serverNow() ? 'approvalDrop' : detail],
+          confirm: t.answerRetire,
+        }).then((agreed) => {
           if (agreed) void run(onRetire);
         })
       }

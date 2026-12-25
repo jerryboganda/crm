@@ -76,6 +76,7 @@ export function ApprovedLinks() {
                       </summary>
                       <LinkForm link={link}>
                         <RetireButton
+                          item={link}
                           name={link.title}
                           detail="linkRetireConfirm"
                           onRetire={() => approve({ action: 'retire', link: link.link_id })}

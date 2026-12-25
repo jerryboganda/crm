@@ -13,6 +13,7 @@ import {
   requireOrder,
   requireProducts,
   requireSpace,
+  retire,
   takeTurn,
   words,
   writtenIn,
@@ -84,7 +85,7 @@ export function imageLibrary(
       const mayEdit = await enter(tx, workspace, actor, !!action);
       if (action) await takeTurn(tx, workspace);
       if (action?.action === 'retire') {
-        await endVersion(tx, 'media_assets', action.image);
+        await retire(tx, 'media_assets', action.image);
         await audit(tx, workspace, actor, 'image.retired', action.image);
       }
       if (action?.action === 'save') await approve(tx, workspace, actor, action);
@@ -206,25 +207,36 @@ export async function viewImage(actor: string, workspace: string, id: string) {
   });
 }
 
-export type KnownImage = Pick<
-  LibraryImage,
-  'id' | 'version' | 'caption' | 'language' | 'valid_until' | 'approved_at'
-> & { products: string[] };
+export type KnownImage = Pick<LibraryImage, 'id' | 'version' | 'caption' | 'valid_until' | 'approved_at'> & {
+  products: string[];
+};
+const shownBy = `(select array_agg(q.product_id::text) from media_asset_products q
+  where (q.workspace_id,q.image_id)=(i.workspace_id,i.id))`;
 /** The pictures that count now for customers who write in one language. */
 export const imagesNow = async (tx: Transaction, language: 'en' | 'ar') =>
   (
     await tx.query<KnownImage>(
-      `select i.id,i.version,i.caption,i.language,i.valid_until,i.approved_at,
-         (select array_agg(q.product_id::text) from media_asset_products q
-          where (q.workspace_id,q.image_id)=(i.workspace_id,i.id)) products
-       from media_assets i where ${inForce('i')} and i.language in ($1,'both')
+      `select i.id,i.version,i.caption,i.valid_until,i.approved_at,${shownBy} products from media_assets i where ${inForce('i')} and i.language in ($1,'both')
        order by i.language='both',i.approved_at desc,i.id`,
       [language],
     )
   ).rows;
 
+/** The pictures whose date has passed without a version to follow them. */
+export const imagesEnded = async (tx: Transaction, language: 'en' | 'ar') =>
+  (
+    await tx.query<Pick<KnownImage, 'caption' | 'products'>>(
+      `select i.caption,${shownBy} products from media_assets i
+       where ${listed('i')} and i.valid_until<=now() and i.language in ($1,'both')`,
+      [language],
+    )
+  ).rows;
+
 /** The picture of exactly these products, or else the smallest comparison that shows them all. */
-export const pictureFor = (images: KnownImage[], products: string[]): KnownImage | undefined =>
+export const pictureFor = <T extends { products: string[] }>(
+  images: T[],
+  products: string[],
+): T | undefined =>
   products.length
     ? images
         .filter((image) => products.every((product) => image.products.includes(product)))

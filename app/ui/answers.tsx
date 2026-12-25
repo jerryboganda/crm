@@ -83,7 +83,7 @@ function Answer({ answer, mayEdit }: { answer: ApprovedAnswer; mayEdit: boolean 
       <p className="reply-body" dir="auto">
         {answer.body}
       </p>
-      <ApprovalLines item={answer} />
+      <ApprovalLines item={answer} translated />
       {mayEdit && !answer.retired_at && (
         <details key={answer.version}>
           <summary>
@@ -92,6 +92,7 @@ function Answer({ answer, mayEdit }: { answer: ApprovedAnswer; mayEdit: boolean 
           </summary>
           <AnswerForm answer={answer}>
             <RetireButton
+              item={answer}
               name={answer.title}
               detail="answerRetireConfirm"
               onRetire={() => approve({ action: 'retire', answer: answer.answer_id })}

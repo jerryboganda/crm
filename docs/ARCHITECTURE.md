@@ -156,15 +156,16 @@ A topic with `sells` off is about something other than buying. Handing such a ch
 
 ### Approved facts, links and pictures
 
-`approved_answers`, `approved_links` and `media_assets` keep one row for each version, with its source, language, dates and who approved it. A change writes a new row and ends the old one at the moment the new one starts, which can be in the future. `inForce` in `src/knowledge.ts` is the one rule for what counts at a moment. `product_versions` gets a row from a trigger whenever the name, price, contents or website link of an item changes. A picture belongs to one item, or to several that it compares. Its file is stored once under `library-<file id>` and never overwritten, and a chat gets a copy of its own.
+`approved_answers`, `approved_links` and `media_assets` keep one row for each version, with its source, language, dates and who approved it. A change writes a new row and ends the old one at the moment the new one starts, which can be in the future. A version that has not begun is replaced by the next change, so there are never more than two. Retiring one that has not begun leaves the present one in use. `inForce` in `src/knowledge.ts` is the one rule for what counts at a moment. `product_versions` gets a row from a trigger whenever the name, price, contents or website link of an item changes. A picture belongs to one item, or to several that it compares. Its file is stored once under `library-<file id>` and never overwritten, and a chat gets a copy of its own.
 
 `lookUp` in `src/ai/lookup.ts` reads what counts now inside the transaction of the business that asks, so row security decides what it can find. It runs before every suggestion, the trial in the agent profile and any draft that code makes through `compose`. `choose` picks the picture and the links from the customer's words. The model never picks or writes an address. `faultIn` compares the sources and hands over to a person with one of these reasons:
 
 | Reason | When |
 | --- | --- |
 | `conflict` | Two answers give different figures, or an answer or a caption gives another price than the catalogue |
-| `expired` | What covered the question has ended, and nothing current covers it |
+| `expired` | What covered the question has ended, and nothing current covers it. Also a picture, or the price in its caption |
 | `noPicture`, `noLink` | The customer asked for one, and none is approved in that language |
+| `pricesUnavailable`, `chooseAccount` | The website does not answer, or the customer has several accounts, and a price was needed. A picture without a price still goes |
 
 A sold-out item or an account that may not buy is something the catalogue states, so the reply says it and nobody has to take over for it.
 

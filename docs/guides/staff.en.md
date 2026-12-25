@@ -29,7 +29,7 @@ If **Reconnecting. New messages may show late.** appears at the top, keep workin
 
 ## Send an approved picture or link
 
-Open **Pictures and links** above the reply box. **Use in reply** adds the picture and its caption, and **Put in reply** adds the link. You only see what your business approved and what still counts.
+Open **Pictures and links** above the reply box. **Use in reply** adds the picture and its caption, and **Put in reply** adds the link with what the customer needs for it. You only see what your business approved and what still counts.
 
 A suggested reply lists what it is based on, with the version of each source, and how long it took. When it leaves the answer to you, it says why: your sources contradict each other, something has ended, or nothing approved covers the question.
 

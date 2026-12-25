@@ -94,10 +94,10 @@ Open **AI help** and connect your own provider with its key. You pay that provid
 AI suggests replies, writes down voice notes and checks what was sent. A person sends every reply. It only knows your catalogue and what you approve on these three pages, so keep them current:
 
 - **Approved answers** are facts and rules in your own words. Under **Other words customers use (optional)**, add the words people type, in both languages. If an answer names a price, choose its item under **About one item (optional)**.
-- **Approved links** are the only addresses a suggestion can carry, such as a level test or the page that opens an account. Write what the customer needs for it.
+- **Approved links** are the only addresses a suggestion can carry, apart from those of your topics. Add a level test, or the page that opens an account, and write what the customer needs for it.
 - **Picture library** holds pictures of one item, or a comparison of several, each with a caption.
 
-Every change makes a new version with your name on it. Set **Use from (optional)** to let it start later. The present version stays in use until then. When your sources contradict each other, have ended or say nothing, the suggestion names that reason and leaves the reply to a person.
+Every change makes a new version with your name on it. Set **Use from (optional)** to let it start later. The present version stays in use until then, and a new date moves that moment. Retire a version that has not begun, and the present one simply stays. When your sources contradict each other, have ended or say nothing, the suggestion names that reason and leaves the reply to a person.
 
 Before you connect a provider, read what it says about training its models on what you send. The line stands under its name on **AI help**, with a link to its terms. This app trains no model on customer chats.
 

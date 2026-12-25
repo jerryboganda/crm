@@ -22,6 +22,7 @@ import {
   faultIn,
   type Knowledge,
   lookUp,
+  meaning,
 } from './lookup.ts';
 import {
   asksWho,
@@ -91,6 +92,8 @@ export type Facts = {
   links?: Knowledge['links'];
   images?: Knowledge['images'];
   ended?: Knowledge['ended'];
+  endedImages?: Knowledge['endedImages'];
+  sold?: Knowledge['sold'];
   quotes: Quoted[];
   arabic: Dialect;
   language: Language;
@@ -243,7 +246,8 @@ export function brief(facts: Facts, offers: OfferList | null, unclearAccount: bo
     };
     return { id, title: cover(item.title), answer: cover(item.body) };
   });
-  const links = (facts.links ?? []).slice(0, 40).map((link, index) => {
+  const near = closest(facts.links ?? [], about, ({ title, needs }) => `${title}\n${needs ?? ''}`, 8000);
+  const links = [...new Set([...(choice?.links ?? []), ...near])].slice(0, 40).map((link, index) => {
     const id = `L${index + 1}`;
     values.set(id, link.url);
     sources.set(id, {
@@ -463,9 +467,13 @@ const idsIn = (text: string) => [...text.matchAll(/\[\[\s*([AOQL]\d+)/g)].map((m
 const unanswered = (lines: Line[]) =>
   lines.slice(lines.findLastIndex(({ from }) => from === 'business') + 1).map(({ text }) => text);
 
-/** The needs of a link go along only in the customer's own language. */
-const wordsFor = ({ title, url, needs }: Knowledge['links'][number], language: Language) =>
-  [`${title}: ${url}`, needs && writtenIn(needs) === language && needs].filter(Boolean).join('\n');
+type Link = Knowledge['links'][number];
+/** What the customer needs for a link, in the customer's own language and unless the reply says most of it already. */
+function needsOf({ needs }: Link, language: Language, written = '') {
+  if (!needs || (writtenIn(needs) === 'en') !== (language === 'en')) return null;
+  const [wanted, said] = [[...meaning(needs)], meaning(written)];
+  return wanted.filter((word) => said.has(word)).length * 2 > wanted.length ? null : needs;
+}
 
 /** Asks for the words of one reply and puts the figures in. It writes nothing down, so a trial can use it too. */
 export async function compose(
@@ -476,11 +484,20 @@ export async function compose(
 ) {
   const unclear = !!offers && offers.accounts.length > 1 && !offers.account;
   const known = unclear ? null : offers;
-  const { language, voice, answers, links = [], images = [], ended = [] } = facts;
+  const {
+    language,
+    voice,
+    answers,
+    links = [],
+    images = [],
+    ended = [],
+    endedImages = [],
+    sold = [],
+  } = facts;
   const open = unanswered(facts.lines);
   const given = {
-    knowledge: { answers, links, images, ended },
-    offers: known?.offers ?? [],
+    knowledge: { answers, links, images, ended, endedImages, sold },
+    offers: known?.offers ?? null,
     question: (open.length
       ? open
       : facts.lines
@@ -508,11 +525,15 @@ export async function compose(
   // Whoever asks gets an honest answer, also when the model forgot about it.
   const owed = voice && open.some(asksWho) && !/\[\[\s*identity\s*\]\]/.test(value.reply);
   const written = result.text ?? '';
-  const added = choice.links.filter(({ url }) => !written.includes(url));
+  const placed = new Set(idsIn(value.reply).map((id) => made.sources.get(id)?.id));
+  const added = choice.links.filter(({ id }) => !placed.has(id));
   const text = [
     owed && identify(voice),
     written,
-    ...added.map((link) => wordsFor(link, language)),
+    ...links.filter(({ id }) => placed.has(id)).map((link) => needsOf(link, language, written)),
+    ...added.map((link) =>
+      [`${link.title}: ${link.url}`, needsOf(link, language)].filter(Boolean).join('\n'),
+    ),
     // Words above the picture alone would read as a reply that was never written.
     written && choice.image?.caption,
   ]
@@ -543,19 +564,20 @@ export async function compose(
     disputedPrices: made.conflicts,
   });
   const unfounded = !sources.length && !owed && topic?.route !== 'team' && topic?.route !== 'link';
+  const uncertain = unclear ? 'chooseAccount' : 'pricesUnavailable';
   // Sources that disagree often lead to a refused text, and then they are the reason worth reading.
   const help = fault
     ? fault.reason
     : result.fault
       ? 'draftRefused'
-      : value.help === 'none'
-        ? text && !(unfounded && asksAboutSomething(given.question))
-          ? null
-          : 'policy'
-        : value.help === 'price' && unclear
-          ? 'chooseAccount'
-          : value.help === 'price' && !offers
-            ? 'pricesUnavailable'
+      : choice.heldBack
+        ? uncertain
+        : value.help === 'none'
+          ? text && !(unfounded && asksAboutSomething(given.question))
+            ? null
+            : 'policy'
+          : value.help === 'price' && !known
+            ? uncertain
             : value.help;
   const toSettle = result.fault ? '' : plainDigits(value.question).trim();
   const note = (toSettle || (fault?.about.join(', ') ?? '')).slice(0, 500);

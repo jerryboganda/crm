@@ -19,6 +19,8 @@ Evidence comes from `knowledge-screens.spec.ts`. The spec walks an owner through
 | One accent | PASS | Saffron marks nothing new |
 | R-19 | PASS | Lines move with the motion of the other lists, and not at all when motion is reduced |
 
+Looked at again after a review, with the themes the other way round and at 360px as well.
+
 Found by this gate and fixed:
 
 - An English title on the Arabic page stood at the far left, away from its own details. It now starts with them.

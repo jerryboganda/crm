@@ -1,4 +1,4 @@
--- The only web addresses a suggested reply may carry. Every version stays, as with approved answers.
+-- Beside the address of a topic, the only ones a suggested reply may carry. Every version stays, as with approved answers.
 create table approved_links (
   workspace_id uuid not null references workspaces(id),
   id uuid not null,

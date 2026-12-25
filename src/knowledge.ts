@@ -58,20 +58,39 @@ export const takeTurn = (tx: Transaction, workspace: string) =>
 
 /**
  * Ends the version in force when the next one begins, and says which number that one gets. A version that starts
- * later leaves the present one in use until then.
+ * later leaves the present one in use until then, and takes the place of one that has not begun.
  */
 export async function endVersion(tx: Transaction, table: Table, id: string, next: string | null = null) {
+  // A dropped version keeps its number, so the next one counts on from the highest.
   const { rows } = await tx.query<{ version: number }>(
-    `select version from ${table} where ${tables[table]}=$1 and retired_at is null`,
+    `select max(version) version from ${table} where ${tables[table]}=$1 having bool_or(retired_at is null)`,
     [id],
   );
   if (!rows[0]) throw new ClientError(404, 'missing', { subject: id });
   await tx.query(
-    `update ${table} set retired_at=greatest(clock_timestamp(),$2::timestamptz)
-     where ${tables[table]}=$1 and (retired_at is null or retired_at>greatest(clock_timestamp(),$2::timestamptz))`,
+    `update ${table} set retired_at=case when valid_from>clock_timestamp() then clock_timestamp()
+         else greatest(clock_timestamp(),$2::timestamptz) end
+     where ${tables[table]}=$1 and (retired_at is null or retired_at>clock_timestamp())`,
     [id, next],
   );
   return rows[0].version + 1;
+}
+
+/**
+ * Takes the newest version out of use. One that has not begun is only dropped, so the version before it, which would
+ * have ended then, stays.
+ */
+export async function retire(tx: Transaction, table: Table, id: string) {
+  const { rows: dropped } = await tx.query(
+    `update ${table} set retired_at=clock_timestamp()
+     where ${tables[table]}=$1 and retired_at is null and valid_from>clock_timestamp() returning id`,
+    [id],
+  );
+  if (!dropped.length) return void (await endVersion(tx, table, id));
+  await tx.query(
+    `update ${table} set retired_at=null where ${tables[table]}=$1 and retired_at>clock_timestamp()`,
+    [id],
+  );
 }
 
 export async function requireSpace(tx: Transaction, table: Table, most: number, code: string) {

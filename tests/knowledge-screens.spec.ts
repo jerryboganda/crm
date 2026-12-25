@@ -162,6 +162,7 @@ async function visit(
       const link = { action: 'save', language: 'both', needs: null };
       await post('/api/links', {
         ...{ ...link, purpose: 'account', title: 'Open an account', url: 'https://bikes.example/join' },
+        needs: 'An email address',
       });
       await post('/api/links', {
         ...{ ...link, purpose: 'other', title: 'Old offer page', url: 'https://bikes.example/old' },
@@ -256,7 +257,7 @@ for (const [locale, theme] of languages) {
     await sees(new RegExp(t.approvalStarts.split('{time}')[0].replace(/[\u2066-\u2069]/g, '')), later);
     await crm.screen('links');
     await later.locator('summary').click();
-    await press(button(t.answerRetire, later), () => sees(t.linkRetireConfirm));
+    await press(button(t.answerRetire, later), () => sees(t.approvalDrop));
     await crm.agree(t.answerRetire, () => expect(later).toHaveCount(0));
 
     // The version in force stays on the page beside the one that takes over later.
@@ -268,6 +269,8 @@ for (const [locale, theme] of languages) {
     await field(t.approvalSource).fill('Shop handbook');
     await press(button(t.saveAnswer), () => sees('Yes, within 14 days.'));
     await sees(fill(t.approvalCameFrom, { source: 'Shop handbook' }));
+    // An answer serves customers in both languages, whichever it is written in.
+    await sees(fill(t.approvalIn, { language: t.english }));
     const { answers } = await crm.read('/api/answers');
     expect(answers).toMatchObject([
       { keywords: ['return', 'refund', 'استرجاع'], product: 'City bike', source: 'Shop handbook' },
@@ -280,6 +283,14 @@ for (const [locale, theme] of languages) {
     await sees(new RegExp(t.approvalReplaced.split('{time}')[0].replace(/[\u2066-\u2069]/g, '')), now);
     await expect(now.locator('summary')).toHaveCount(0);
     await crm.screen('answers-versions');
+    // Dropping the plan leaves the version that customers get today.
+    const next = rows.filter({ hasText: 'within 30 days' });
+    await next.locator('summary').click();
+    await press(button(t.answerRetire, next), () => sees(t.approvalDrop));
+    await crm.screen('answers-drop');
+    await crm.agree(t.answerRetire, () => expect(rows).toHaveCount(1));
+    await sees('Yes, within 14 days.');
+    await expect(rows.locator('summary')).toHaveCount(1);
 
     await page.goto('/settings/catalogue');
     await sees(new RegExp(t.answerVersion.split('{version}')[0] + '1.*Lina Owner'));
@@ -373,7 +384,7 @@ for (const [locale, theme] of languages) {
     await press(summary(t.approvedPick), () => sees('Open an account'));
     await expect(page.getByText('Old offer page')).toHaveCount(0);
     await press(button(`${t.approvedPickLink}: Open an account`), () =>
-      expect(reply).toHaveValue(/https:\/\/bikes\.example\/join/),
+      expect(reply).toHaveValue(/https:\/\/bikes\.example\/join\nAn email address/),
     );
     await press(button(`${t.useInReply}: City bike in blue`), () =>
       expect(page.locator('.attached')).toHaveCount(1),
@@ -413,6 +424,27 @@ for (const [locale, theme] of languages) {
     await add.getByLabel(t.topicSells).uncheck();
     await crm.screen('topic-not-sales');
     await press(button(t.topicAdd, add), () => sees(t.topicNoSales, section));
+
+    // Trying the agent shows the picture that a customer would get, too.
+    const who = page.getByRole('region', { name: t.agentWho, exact: true });
+    for (const [label, value] of [
+      [t.stageNameEn, 'Robin'],
+      [t.stageNameAr, 'روبن'],
+      [t.agentRoleEn, 'bike advisor'],
+      [t.agentRoleAr, 'مستشار الدراجات'],
+      [t.agentBrandAr, 'دراجات الركن'],
+    ])
+      await field(label, who).fill(value);
+    const trial = page.getByRole('region', { name: t.agentTry, exact: true });
+    service.reply = () => ({ ...draftOf('City bike.', []), topic: 'none' });
+    await trial
+      .getByLabel(t.agentQuestion)
+      .fill(locale === 'en' ? 'Can you send a photo of the City bike?' : 'ممكن صورة City bike');
+    await press(button(t.agentAsk, trial), () => sees(t.suggestPicture, trial));
+    await expect
+      .poll(() => trial.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBe(280);
+    await crm.screen('trial-picture');
     crm.finish();
     await service.stop();
   });
