@@ -62,7 +62,7 @@ export function MessageCosts() {
           <Limits costs={value} save={save} />
           <Prices costs={value} save={save} onSaved={retry} />
           <FreeReplies costs={value} save={save} />
-          <AiUse costs={value} />
+          {value.ai && <AiUse ai={value.ai} />}
         </>
       )}
     </Page>
@@ -580,7 +580,7 @@ function FreeReplies({ costs: { allowances, thisMonth, mayEdit }, save }: Part) 
   );
 }
 
-function AiUse({ costs: { ai } }: { costs: Costs }) {
+function AiUse({ ai }: { ai: NonNullable<Costs['ai']> }) {
   const t = useText();
   const { active } = useWorkspace();
   const { count, money } = useFormats(active.time_zone);

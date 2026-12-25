@@ -8,6 +8,7 @@ import {
   memberFields,
   membership,
   type Membership,
+  opensFor,
   readsInbox,
   requireConversation,
   supportedWorkspaces,
@@ -793,12 +794,15 @@ export async function actWorkspace(
           allowOpen(opportunity.stage);
           if (action.assignedTo && action.assignedTo !== actor) {
             if (member.role === 'agent') throw new ClientError(403, 'denied');
-            const candidate = await tx.query(
-              `select user_id from memberships m where workspace_id=$1 and user_id=$2 and ${isColleague('m')}
-            and revoked_at is null and (role in ('manager','owner') or (role='agent' and user_id=$3)) for share`,
-              [workspace, action.assignedTo, opportunity.assignee],
+            const { rows: candidates } = await tx.query<{ opens: boolean }>(
+              `select ${opensFor('m', 'c')} opens from memberships m
+                 join conversations c on c.workspace_id=m.workspace_id and c.id=$4
+               where m.workspace_id=$1 and m.user_id=$2 and ${isColleague('m')} and m.revoked_at is null
+                 and (m.role in ('manager','owner') or (m.role='agent' and m.user_id=$3)) for share of m`,
+              [workspace, action.assignedTo, opportunity.assignee, opportunity.conversation_id],
             );
-            if (!candidate.rows.length) throw new ClientError(404, 'missing');
+            if (!candidates.length) throw new ClientError(404, 'missing');
+            if (!candidates[0].opens) throw new ClientError(409, 'cannotOpen');
           }
           let due: string;
           try {

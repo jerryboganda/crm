@@ -5,6 +5,8 @@ import { answerAction, approvedAnswers } from '../src/ai/answers';
 import { aiSettings } from '../src/ai/settings';
 import { readReviews, reviewFilters } from '../src/ai/reviews';
 import { listAttachments } from '../src/attachments';
+import { type Broadcasts, broadcasts } from '../src/broadcasts';
+import { readCosts } from '../src/charges/costs';
 import { conversationConsent } from '../src/consent';
 import { digestFor } from '../src/digest';
 import { actExports, buildExport, exportAction, openExport } from '../src/exports';
@@ -256,6 +258,52 @@ test('PH-W3 · assigning stays inside the supervisor’s teams', async () => {
   expect((await readWorkspace(south.id, id)).notices!.map(({ kind }) => kind)).toContain('mention');
 });
 
+test('PH-W3 · a task never stays with somebody who can no longer open its chat', async () => {
+  const { id, owner, north, south, nick, teams, chats, chat } = await twoTeams();
+  const plan = async (by: User, conversation: string, assignedTo?: User) => {
+    const { id: deal } = await act(by, id, { action: 'opportunity', conversation, name: 'Tandem' });
+    const { id: task } = await act(by, id, {
+      action: 'followup',
+      opportunity: deal,
+      due: '2040-01-01T10:00:00Z',
+      note: 'Call',
+      ...(assignedTo && { assignedTo: assignedTo.id }),
+    });
+    return async () =>
+      (
+        await scoped('', id, (tx) =>
+          tx.query<{ owner_id: string }>('select owner_id from tasks where id=$1', [task]),
+        )
+      ).rows[0].owner_id;
+  };
+  // Somebody who could never open the chat is not given a task in it.
+  await expect(plan(owner, chats.northTeam.conversation, south)).rejects.toMatchObject({
+    status: 409,
+    code: 'cannotOpen',
+  });
+  const [open, moved] = [await chat('Waits too', { team: teams.north }), chats.northWaits.conversation];
+  const [waits, held, idle] = [
+    await plan(north, moved),
+    await plan(north, chats.northTeam.conversation),
+    await plan(north, open.conversation),
+  ];
+  // To another team, with nobody named: whoever decided it can open it and takes the task.
+  await act(owner, id, { action: 'assign', conversation: moved, member: null, team: teams.south });
+  expect(await waits()).toBe(owner.id);
+  // A supervisor's reach shrinks: the holder of the chat goes on with it.
+  await act(owner, id, { action: 'team', team: teams.north, name: 'North', members: [nick.id] });
+  expect([await held(), await idle()]).toEqual([nick.id, owner.id]);
+
+  await act(owner, id, { action: 'member', member: north.id, scope: 'workspace' });
+  const wide = await plan(north, chats.northRep.conversation);
+  await act(owner, id, { action: 'member', member: north.id, scope: 'teams' });
+  expect(await wide()).toBe(nick.id);
+
+  const lies = await plan(south, chats.lent.conversation);
+  await act(owner, id, { action: 'archive-team', team: teams.south });
+  expect(await lies()).toBe(nick.id);
+});
+
 test('PH-W3 · performance, sales, payments and files hold the supervisor’s own teams and nothing else', async () => {
   const { id, owner, north, south, nick, sara, nobody, teams, chats, chat, sold } = await twoTeams();
   await chat('Waits for anyone');
@@ -491,5 +539,27 @@ test('PH-W3 · answers, stock and ad spend for the whole company need the whole 
     return workflows.reduce((total, workflow) => total + workflow.waiting, 0);
   };
   expect([await waiting(owner), await waiting(north)]).toEqual([3, 1]);
+  await asOwner(
+    `with s as (insert into ai_services (workspace_id,id,purpose,provider,model,secret,key_hint,input_price,output_price,connected_by)
+         values ($1,gen_random_uuid(),'text','openai','small','sealed','1234',10,20,$2) returning workspace_id,id)
+     insert into ai_usage (workspace_id,service_id,operation,state,input_tokens,output_tokens,finished_at)
+       select workspace_id,id,'draft','done',1000000,1000000,now() from s`,
+    [id, owner.id],
+  );
   expect(await aiSettings(north.id, id)).toMatchObject({ mayEdit: false, used: null, spending: [] });
+  expect(await readCosts(north.id, id)).toMatchObject({ mayEdit: false, ai: null });
+  expect((await readCosts(owner.id, id)).ai).toMatchObject([{ operation: 'draft', calls: 1, cost: 30 }]);
+
+  // So are the words written on everyone's customers.
+  await asOwner(
+    "update contacts set labels='{Secret refund}',interests='{Secret bike}',country='QA' where id=$1",
+    [chats.southRep.contact],
+  );
+  const { options } = (await broadcasts(north.id, id)) as Broadcasts;
+  expect(options).toMatchObject({ labels: [], interests: [], countries: [] });
+  expect(((await broadcasts(owner.id, id)) as Broadcasts).options).toMatchObject({
+    labels: ['Secret refund'],
+    interests: ['Secret bike'],
+    countries: ['QA'],
+  });
 });

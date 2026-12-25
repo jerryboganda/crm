@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { audit } from './access.ts';
+import { audit, opensFor } from './access.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 import { openIssue, settleIssues } from './issues.ts';
@@ -57,12 +57,13 @@ export async function lockOrder(tx: Transaction, ref: string) {
 export const orderRefOf = async (tx: Transaction, provider: string) =>
   (await tx.query<{ ref: string }>('select ref from orders where provider_ref=$1', [provider])).rows[0]?.ref;
 
-/** Whoever made the offer, then whoever has the chat, then the people who supervise it. */
+/** Whoever made the offer, then whoever has the chat, then the people who supervise it. All of them can open it. */
 async function responsible(tx: Transaction, order: Order) {
   const { rows } = await tx.query<{ user_id: string }>(
-    `select user_id from memberships where user_id=any($1::text[]) and revoked_at is null and role<>'finance'
-     order by array_position($1::text[],user_id) limit 1`,
-    [[order.sales_owner, order.assignee].filter(Boolean)],
+    `select m.user_id from memberships m join conversations c on c.workspace_id=m.workspace_id and c.id=$2
+     where m.user_id=any($1::text[]) and m.revoked_at is null and ${opensFor('m', 'c')}
+     order by array_position($1::text[],m.user_id) limit 1`,
+    [[order.sales_owner, order.assignee].filter(Boolean), order.conversation_id],
   );
   return rows[0] ? [rows[0].user_id] : supervisors(tx, order.conversation_id);
 }

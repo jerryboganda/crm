@@ -1857,7 +1857,7 @@ export const en = {
   correctedWas: 'Written: “{excerpt}”',
   correctedNow: 'Correct: {correction}',
   correctedHelp: 'The customer has not been told. Write to them if it matters to them.',
-  noticeCorrection: 'A supervisor corrected a reply of yours',
+  noticeCorrection: 'A supervisor corrected a reply in this chat',
 
   reviewTitle: 'Replies to review',
   reviewHelp: 'What staff wrote, beside what was true when they sent it.',
@@ -2942,6 +2942,7 @@ export const en = {
   did_broadcastChanged: 'Wrote, tested or started a broadcast',
   did_broadcastApproved: 'Approved a broadcast',
   did_broadcastStopped: 'Stopped a broadcast',
+  did_broadcastReturned: 'Put a broadcast back to wait for approval',
   did_aiDraft: 'Asked AI for a suggested reply',
   did_aiChanged: 'Changed AI settings',
   did_answer: 'Changed an approved answer',
@@ -4832,7 +4833,7 @@ export const ar: typeof en = {
   correctedWas: 'المكتوب: «\u2068{excerpt}\u2069»',
   correctedNow: 'الصحيح: {correction}',
   correctedHelp: 'لم يُبلَّغ العميل. اكتب له إذا كان الأمر يهمه.',
-  noticeCorrection: 'صحّح أحد المشرفين ردًا كتبته',
+  noticeCorrection: 'صحّح أحد المشرفين ردًا في هذه المحادثة',
 
   reviewTitle: 'ردود للمراجعة',
   reviewHelp: 'ما كتبه الموظف بجانب ما كان صحيحًا وقت إرساله.',
@@ -5903,6 +5904,7 @@ export const ar: typeof en = {
   did_broadcastChanged: 'كتابة رسالة جماعية أو تجربتها أو بدؤها',
   did_broadcastApproved: 'الموافقة على رسالة جماعية',
   did_broadcastStopped: 'إيقاف رسالة جماعية',
+  did_broadcastReturned: 'إعادة رسالة جماعية إلى انتظار الموافقة',
   did_aiDraft: 'طلب رد مقترح من الذكاء الاصطناعي',
   did_aiChanged: 'تغيير إعدادات الذكاء الاصطناعي',
   did_answer: 'تغيير إجابة معتمدة',

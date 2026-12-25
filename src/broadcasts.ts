@@ -497,11 +497,13 @@ async function list(
   const { rows: channels } = await tx.query<Broadcasts['channels'][number]>(
     "select id,kind,name from channels where archived_at is null and kind<>'test' order by kind,name,id",
   );
+  // These come from every team's customers. Only somebody who may write a broadcast chooses from them.
+  const whole = "current_setting('crm.scope',true)='all'";
   const { rows: found } = await tx.query<Broadcasts['options'] & { practice: boolean }>(
     `select exists (select 1 from conversations where channel_id is null) practice,
-       array(select x from (select unnest(labels) x,count(*) n from contacts group by 1 order by n desc,x limit ${optionLimit}) l order by x) labels,
-       array(select x from (select unnest(interests) x,count(*) n from contacts group by 1 order by n desc,x limit ${optionLimit}) l order by x) interests,
-       array(select distinct country from contacts where country is not null order by country) countries,
+       array(select x from (select unnest(labels) x,count(*) n from contacts where ${whole} group by 1 order by n desc,x limit ${optionLimit}) l order by x) labels,
+       array(select x from (select unnest(interests) x,count(*) n from contacts where ${whole} group by 1 order by n desc,x limit ${optionLimit}) l order by x) interests,
+       array(select distinct country from contacts where country is not null and ${whole} order by country) countries,
        coalesce((select json_agg(json_build_object('id',p.id,'name',p.name) order by p.name,p.id) from (
          select id,name from products where active order by name,id limit 200) p),'[]'::json) products`,
   );

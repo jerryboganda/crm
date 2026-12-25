@@ -85,6 +85,7 @@ const names = [
   ['outreach.', 'outreachChanged', 'automatic'],
   ['broadcast.approved', 'broadcastApproved', 'automatic'],
   ['broadcast.stopped', 'broadcastStopped', 'automatic'],
+  ['broadcast.returned', 'broadcastReturned', 'automatic'],
   ['broadcast.', 'broadcastChanged', 'automatic'],
   ['ai.drafted', 'aiDraft', 'automatic'],
   ['ai.', 'aiChanged', 'automatic'],
