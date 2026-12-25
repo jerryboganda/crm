@@ -76,7 +76,6 @@ test('1.06 · a customer record joins channels, sales and profile without showin
     country: 'EG',
     language: 'ar',
     interests: ['Evening classes', 'Evening classes'],
-    labels: ['Priority'],
   };
   const saved = await change(agent, workspace, contact, profile);
   expect(saved).toMatchObject({ country: 'EG', language: 'ar', interests: ['Evening classes'] });

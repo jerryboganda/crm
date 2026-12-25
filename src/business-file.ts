@@ -14,6 +14,8 @@ export const exported = [
   'contact_identities',
   'custom_fields',
   'contact_field_values',
+  'labels',
+  'contact_labels',
   'conversations',
   'messages',
   'message_mentions',

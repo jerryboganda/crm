@@ -8,6 +8,22 @@ export const pageOf = {
   light: { '--canvas': grounds.light[0], '--ink': '#0b2a24' },
   dark: { '--canvas': grounds.dark[0], '--ink': '#e8f3ed' },
 };
+/** What a new label starts with, in turn. The person who makes one may choose any other colour. */
+export const labelColours = [
+  '#1f6f8b',
+  '#b5651d',
+  '#6a4c93',
+  '#2e7d32',
+  '#c2185b',
+  '#33691e',
+  '#5d4037',
+  '#3949ab',
+];
+/** The first colour that the fewest labels have. */
+export const nextColour = (taken: string[]) => {
+  const uses = (colour: string) => taken.filter((one) => one === colour).length;
+  return labelColours.reduce((best, colour) => (uses(colour) < uses(best) ? colour : best));
+};
 const wash = { light: 0.14, dark: 0.22 };
 const quietText = { light: '#4a615a', dark: '#a3bdb2' };
 const readable = 4.5;

@@ -332,7 +332,12 @@ test('B.028 · the published description of the client API matches what it reall
     orderId: 'D-1',
     ...(await mine.query<{ amount: number; currency: string }>('select amount,currency from quotes'))[0],
   });
-  await mine.query("update contacts set country='EG',labels='{Regular}'");
+  await mine.query("update contacts set country='EG'");
+  await mine.query(
+    `with l as (insert into labels (workspace_id,name,colour) values ($1,'Regular','#1f6f8b') returning id)
+     insert into contact_labels (workspace_id,contact_id,label_id) select $1,$2,id from l`,
+    [mine.id, mine.contact],
+  );
   const key = (
     await change(owner, mine.id, {
       action: 'new-key',

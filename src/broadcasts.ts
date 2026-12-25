@@ -8,6 +8,7 @@ import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { cursor, encodeCursor, stageFilter } from './inbox.ts';
 import { enqueue, type Job } from './jobs.ts';
+import { hasLabel } from './labels.ts';
 import { decide, type Plan, type Workflow } from './outreach-policy.ts';
 import type { Sample } from './outreach-settings.ts';
 import { fieldNames, fieldsFor, fieldsIn, type Language } from './outreach-text.ts';
@@ -19,7 +20,8 @@ const days = z.number().int().min(1).max(3650).nullable();
 const audience = z
   .object({
     language: z.enum(['any', 'en', 'ar']),
-    labels: words,
+    /** By id, so a new name changes nobody's audience. */
+    labels: uuid.array().max(20),
     interests: words,
     /** The business's own fields. A person has to fit every one of them. */
     fields: fieldFilters,
@@ -89,7 +91,7 @@ const spoken = ({ audience: { language } }: Pick<Draft, 'audience'>): Language[]
  */
 const people = `asked as (select $2::jsonb a),
   words as (select a->>'language' language,a->>'bought' bought,(a->>'product')::uuid product,(a->>'wroteWithin')::int wrote,
-      (a->>'silentFor')::int silent,a->'fields' fields,array(select jsonb_array_elements_text(a->'labels')) labels,
+      (a->>'silentFor')::int silent,a->'fields' fields,array(select jsonb_array_elements_text(a->'labels'))::uuid[] labels,
       array(select jsonb_array_elements_text(a->'interests')) interests,
       array(select jsonb_array_elements_text(a->'countries')) countries,
       array(select jsonb_array_elements_text(a->'stages')) stages from asked),
@@ -103,7 +105,7 @@ const people = `asked as (select $2::jsonb a),
     from words f cross join conversations c join contacts p on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id)
       join workspaces w on w.id=c.workspace_id
     where c.channel_id is not distinct from $1::uuid and c.erased_at is null and p.erased_at is null
-      and (cardinality(f.labels)=0 or p.labels && f.labels)
+      and (cardinality(f.labels)=0 or ${hasLabel('p', 'f.labels')})
       and (cardinality(f.interests)=0 or p.interests && f.interests)
       and ${meetsFilters('p', 'f.fields')}
       and (cardinality(f.countries)=0 or p.country=any(f.countries))
@@ -193,6 +195,16 @@ async function requireComplete(
   }
 }
 
+/** Refuses a label or a field that this business does not have, and writes what is left the way the database reads it. */
+async function checkAudience(tx: Transaction, asked: Audience): Promise<Audience> {
+  const { rows } = await tx.query<{ id: string }>(
+    'select x.id from unnest($1::uuid[]) x(id) where not exists (select 1 from labels l where l.id=x.id) limit 1',
+    [asked.labels],
+  );
+  if (rows[0]) throw new ClientError(404, 'missing', { subject: rows[0].id });
+  return { ...asked, fields: await checkFilters(tx, asked.fields) };
+}
+
 function instant(due: string | null, zone: string) {
   if (!due) return null;
   try {
@@ -229,7 +241,7 @@ const sampleSize = 5;
 /** Counts the people and runs the real check on the first few. Nothing is saved or sent. */
 async function preview(tx: Transaction, asked: Draft, zone: string): Promise<BroadcastPreview> {
   await requireComplete(tx, asked);
-  const audience = { ...asked.audience, fields: await checkFilters(tx, asked.audience.fields) };
+  const audience = await checkAudience(tx, asked.audience);
   const now = new Date();
   const due = instant(asked.due, zone) ?? now;
   const args = [asked.channel, audience];
@@ -310,9 +322,8 @@ async function act(
         action.name,
         action.channel,
         {
-          ...action.audience,
+          ...(await checkAudience(tx, action.audience)),
           product: action.audience.bought === 'any' ? null : action.audience.product,
-          fields: await checkFilters(tx, action.audience.fields),
         },
         action.en,
         action.ar,
@@ -437,7 +448,7 @@ export type Broadcasts = {
   practice: boolean;
   templates: Template[];
   options: {
-    labels: string[];
+    labels: { id: string; name: string; archived: boolean }[];
     interests: string[];
     countries: string[];
     products: { id: string; name: string }[];
@@ -505,7 +516,8 @@ async function list(
   const whole = "current_setting('crm.scope',true)='all'";
   const { rows: found } = await tx.query<Broadcasts['options'] & { practice: boolean }>(
     `select exists (select 1 from conversations where channel_id is null) practice,
-       array(select x from (select unnest(labels) x,count(*) n from contacts where ${whole} group by 1 order by n desc,x limit ${optionLimit}) l order by x) labels,
+       coalesce((select json_agg(json_build_object('id',l.id,'name',l.name,'archived',l.archived_at is not null)
+         order by lower(l.name),l.id) from labels l),'[]'::json) labels,
        array(select x from (select unnest(interests) x,count(*) n from contacts where ${whole} group by 1 order by n desc,x limit ${optionLimit}) l order by x) interests,
        array(select distinct country from contacts where country is not null and ${whole} order by country) countries,
        coalesce((select json_agg(json_build_object('id',p.id,'name',p.name) order by p.name,p.id) from (

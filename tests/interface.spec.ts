@@ -187,6 +187,11 @@ test('0.06 and 1.06 · direct links open for permitted staff on desktop and phon
     },
   });
   const [{ id: colour }] = (await defined.json()).rows;
+  const label = await page.request.post('/api/labels', {
+    headers: { origin: origin(), 'x-workspace': workspace },
+    data: { action: 'create', name: 'Returning', colour: '#1f6f8b' },
+  });
+  expect(label.ok()).toBeTruthy();
 
   await page.goto(`/customers/${contact}`);
   await page.getByRole('button', { name: 'Edit details' }).click();
@@ -194,12 +199,18 @@ test('0.06 and 1.06 · direct links open for permitted staff on desktop and phon
   await page.getByLabel('Country').selectOption('EG');
   await page.getByLabel('Preferred language').selectOption('ar');
   await page.getByLabel('Interests').fill('Totes, Gifts');
-  await page.getByLabel('Labels').fill('Returning');
   await page.getByRole('button', { name: 'Save details' }).click();
+  await expect(page.getByRole('button', { name: 'Save details' })).toHaveCount(0);
+  const tapped = page.waitForResponse(
+    (answer) => answer.request().method() === 'POST' && answer.url().endsWith(`/api/contacts/${contact}`),
+  );
+  await page.getByRole('button', { name: 'Returning', pressed: false }).click();
+  expect((await tapped).ok()).toBeTruthy();
   await page.goto(`/inbox/${conversation}`);
   const details = page.getByRole('region', { name: 'Customer details' });
-  for (const fact of ['Green', 'Egypt', 'Arabic', 'Totes', 'Gifts', 'Returning', '+12025550101'])
+  for (const fact of ['Green', 'Egypt', 'Arabic', 'Totes', 'Gifts', '+12025550101'])
     await expect(details.getByText(fact, { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Returning', pressed: true })).toBeVisible();
 
   // Someone else saves first, so this person sees the new values before theirs go in.
   await details.getByRole('button', { name: 'Edit details' }).click();
@@ -217,7 +228,6 @@ test('0.06 and 1.06 · direct links open for permitted staff on desktop and phon
       country: 'EG',
       language: 'ar',
       interests: [],
-      labels: [],
     },
   });
   expect(rival.ok()).toBeTruthy();

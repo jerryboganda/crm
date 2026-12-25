@@ -102,6 +102,7 @@ const names = [
   ['saved_view.', 'savedView', 'settings'],
   ['field.', 'field', 'settings'],
   ['channel.access-removed', 'channelEnded', 'settings'],
+  ['label.', 'label', 'settings'],
   ['channel.', 'channel', 'settings'],
   ['integration.', 'connection', 'settings'],
   ['developer.', 'developer', 'settings'],

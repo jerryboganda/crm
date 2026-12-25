@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { inScope, membership, type Membership, readsInbox } from './access.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
+import { hasLabel } from './labels.ts';
 import { isLead, type Lead, leadJson, leadOf, rankOf } from './leads.ts';
 
 const queues = ['new', 'unanswered', 'overdue', 'due', 'scheduled', 'awaiting'] as const;
@@ -30,6 +31,7 @@ export const viewFilters = z
     channel: z.string().trim().min(1).max(128).optional(),
     stage: stageFilter.optional(),
     product: uuid.optional(),
+    label: uuid.optional(),
     pending: z.literal('1').optional(),
   })
   .strict();
@@ -80,7 +82,7 @@ export type InboxRow = {
 const pageSize = 50;
 
 const filterValues = `f as (select $1::text zone,$2::text task_owner,$3::text owner,$4::text channel,$5::text stage,
-  $6::uuid product,$7::boolean pending,$8::text pattern,$9::text digits)`;
+  $6::uuid product,$7::boolean pending,$8::text pattern,$9::text digits,$10::uuid label)`;
 
 export function searchPatterns(q = '') {
   const latin = q.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (digit) => String(digit.charCodeAt(0) & 15));
@@ -104,6 +106,7 @@ function values(member: Membership, actor: string, filters: ViewFilters) {
     filters.pending === '1',
     pattern,
     digits,
+    filters.label ?? null,
   ];
 }
 
@@ -118,6 +121,7 @@ function source(queue: Queue) {
   const people = `from conversations c join contacts person on (person.workspace_id,person.id)=(c.workspace_id,c.contact_id)`;
   const common = `${inScope('c')} and (f.owner is null or c.assignee=f.owner or (f.owner='none' and c.assignee is null))
     and (f.channel is null or c.channel=f.channel) and (not f.pending or c.waiting_since is not null)
+    and (f.label is null or ${hasLabel('person', 'array[f.label]')})
     and (f.pattern is null or person.name ilike f.pattern or exists (
       select 1 from contact_identities i where (i.workspace_id,i.contact_id)=(c.workspace_id,c.contact_id)
       and ((i.kind='email' and i.value ilike f.pattern and (i.verified_at is not null or ${byEmail}))
@@ -199,7 +203,7 @@ export function listInbox(actor: string, workspace: string, filters: z.infer<typ
       const { rows } = await tx.query<InboxRow & { rank: number | null }>(
         `with ${filterValues}, page as (
         select s.* from (${source(queue)}) s
-        where $10::${type} is null or (s.${column},s.key)${compare}($10::${type},$11::uuid)
+        where $11::${type} is null or (s.${column},s.key)${compare}($11::${type},$12::uuid)
         order by s.${column} ${direction},s.key ${direction} limit ${pageSize + 1}
       ) select key,conversation,opportunity,name,channel,assignee,closed,
         (select i.value from conversations c join contact_identities i

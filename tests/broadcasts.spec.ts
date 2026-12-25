@@ -14,6 +14,7 @@ import {
 } from '../src/outreach-settings';
 import { stopLine } from '../src/outreach-text';
 import { customFieldAction, customFields } from '../src/custom-fields';
+import { labelAction, labels } from '../src/labels';
 import { changeContact, readContact } from '../src/records';
 import { asksToStop } from '../src/stop-words';
 import { readWorkspace } from '../src/workspace';
@@ -210,19 +211,24 @@ test('B.064 · a segment follows language, labels, interests, sales and how long
     country: 'EG',
     language: null,
     interests: ['Leather'],
-    labels: ['VIP'],
     fields: { [size.id]: '42', [bike.id]: 'City bike' },
   });
+  const label = async (name: string) => {
+    const action = labelAction.parse({ action: 'create', name, colour: '#1f6f8b' });
+    return (await labels(at.owner.id, at.workspace, action)).rows.find((row) => row.name === name)!.id;
+  };
+  const [vip, fresh, nobody] = [await label('VIP'), await label('New'), await label('Nobody')];
+  await changeContact(at.owner.id, at.workspace, contact.id, { action: 'add-label', label: vip });
   expect(await reach({ language: 'ar' })).toEqual(['Omar Said']);
   for (const one of [
-    { labels: ['VIP', 'New'] },
+    { labels: [vip, fresh] },
     { interests: ['Leather'] },
     { fields: [{ field: bike.id, values: ['City bike', 'Road bike'], from: null, to: null }] },
     { fields: [{ field: size.id, values: [], from: '40', to: '٤٢' }] },
     { countries: ['EG', 'GB'] },
   ])
     expect(await reach(one), JSON.stringify(one)).toEqual(['Mona Adel']);
-  expect(await reach({ labels: ['Nobody'] })).toEqual([]);
+  expect(await reach({ labels: [nobody] })).toEqual([]);
   // An audience never grows by itself: a field that was archived since still counts.
   const tall = { fields: [{ field: size.id, values: [], from: '43', to: null }] };
   await customFields(at.owner.id, at.workspace, { action: 'archive', id: size.id });
