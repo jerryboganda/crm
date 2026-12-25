@@ -233,7 +233,11 @@ function Claim({ claim }: { claim: PaymentClaim }) {
         <bdi className="money-sum">{money(claim.amount, claim.currency)}</bdi>
       </div>
       <p className="small muted">
-        {claim.customer && <>\u2068{claim.customer}\u2069 · </>}
+        {claim.customer && (
+          <>
+            <bdi>{claim.customer}</bdi> ·{' '}
+          </>
+        )}
         <OrderName order={{ ref: claim.ref, reference: null, owner: null }} />
       </p>
       <p>{fill(t.claimBy, { name: claim.claimed_by, time: date(claim.claimed_at) })}</p>

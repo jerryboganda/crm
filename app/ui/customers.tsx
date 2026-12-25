@@ -264,7 +264,11 @@ export function Customer({ id }: { id: string }) {
                     {value.orders
                       .filter((order) => order.opportunity_id === deal.id)
                       .map((order) => (
-                        <OrderCard key={order.ref} order={order} conversation={deal.conversation_id} />
+                        <OrderCard
+                          key={order.ref}
+                          order={order}
+                          conversation={value.contact.erased ? null : deal.conversation_id}
+                        />
                       ))}
                   </article>
                 ))}

@@ -226,6 +226,31 @@ test('PH-AI11 · an open case holds every follow-up to that customer, and the la
   expect(await at.reminder(after)).toEqual({ state: 'scheduled', reason: 'caseOpen' });
 });
 
+test('PH-AI11 · a follow-up that a long case held goes on when the case closes', async () => {
+  const at = await school();
+  const reminder = await at.remind();
+  const id = await at.open(at.sam);
+  await asOwner(
+    "update outreach set due_at=now()-interval '5 days',first_due_at=now()-interval '5 days' where id=$1",
+    [reminder],
+  );
+  await sendOutreach({ workspace_id: at.id, subject: reminder } as never);
+  expect(await at.reminder(reminder)).toEqual({ state: 'scheduled', reason: 'caseOpen' });
+  await at.update(at.sam, id, { status: 'closed', note: 'Solved' });
+  await sendOutreach({ workspace_id: at.id, subject: reminder } as never);
+  expect(await at.reminder(reminder)).toMatchObject({ state: 'sent' });
+});
+
+test('PH-AI11 · closing one of two cases of a chat leaves the news of the other', async () => {
+  const at = await school();
+  const [first] = [
+    await at.open(at.sam, { owner: at.tess.id }),
+    await at.open(at.sam, { owner: at.tess.id }),
+  ];
+  await at.update(at.sam, first, { status: 'closed', note: 'Solved' });
+  expect(await at.told(at.tess)).not.toEqual([]);
+});
+
 test('PH-AI11 · a broadcast waits for a customer with an open case', async () => {
   const at = await school();
   await asOwner(
@@ -322,6 +347,17 @@ test('PH-D11 · a paid order nobody gave opens one case, and giving it or paying
     conversation: at.conversation,
   });
   expect(theirs.find(({ id }) => id === known)).toMatchObject({ order: null, owner: null });
+});
+
+test('PH-D11 · a paid order of a customer who was erased opens no case that nobody could close', async () => {
+  const at = await school();
+  const [item] = (await readWorkspace(at.owner.id, at.id)).products!;
+  const { ref } = await at.offer(await at.deal('Evening class', at.sam), { product: item.id }, at.sam);
+  await at.event({ event: 'payment', ref, orderId: 'o-1', amount: item.amount, currency: item.currency });
+  await forgetCustomer({ workspace_id: at.id, subject: at.contact } as never);
+  await at.query("update jobs set run_at=now() where kind='order.check'");
+  await runJobs({ 'order.check': checkOrder });
+  expect(await at.query('select 1 from customer_cases')).toEqual([]);
 });
 
 test('PH-AI11 · the business names its own categories, and one always stays', async () => {

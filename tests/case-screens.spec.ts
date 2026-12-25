@@ -149,6 +149,8 @@ for (const [locale, theme, t] of [
     await page.goto('/sales');
     await page.locator('a[href="/sales/review"]').click();
     await summary(t.claimFound, page).click();
+    await expect(page.getByText('\\u', { exact: false })).toHaveCount(0);
+    await screen('review-claim-owner', page);
     await page.getByLabel(t.paymentMethod).selectOption('bank');
     await page.getByLabel(t.paymentReference).fill('TRANSFER-88');
     await button(t.confirmPayment, page).click();
@@ -189,13 +191,19 @@ for (const [locale, theme, t] of [
     await one.getByLabel(t.caseNew).fill('Asked for a photo');
     // A colleague adds something meanwhile. It shows at once, and what is being written stays.
     const [{ id }] = (await get('/api/cases')).rows;
-    await post('/api/cases', { action: 'update', case: id, note: 'Rang the customer' }, rep);
+    await post(
+      '/api/cases',
+      { action: 'update', case: id, note: 'Rang the customer', due: '2040-03-01T10:00:00Z' },
+      rep,
+    );
     await sees('Rang the customer', one);
     await expect(one.getByLabel(t.caseNew)).toHaveValue('Asked for a photo');
     await one.getByLabel(t.caseStatus).selectOption('waiting');
     await button(t.caseSave, one).click();
     await sees('Asked for a photo', one);
     await sees(t.caseIsWaiting, one);
+    // What the colleague changed meanwhile stands, though the form was opened before that.
+    expect((await get('/api/cases')).rows[0].due_at).toMatch(/^2040-03-01T10:00/);
     await screen('cases', page);
     await summary(t.caseClose, one).focus();
     await page.keyboard.press('Enter');
@@ -232,6 +240,8 @@ for (const [locale, theme, t] of [
     await summary(t.saysPaid, tools).click();
     const which = tools.getByRole('group', { name: t.saysPaidWhich }).getByRole('button');
     await expect(which).toHaveCount(2);
+    // Both offers are for the same thing at the same price, so only the order number tells them apart.
+    expect(new Set(await which.allTextContents()).size).toBe(2);
     await which.last().focus();
     await rep.keyboard.press('Enter');
     await sees(t.claimSent, rep);

@@ -91,7 +91,7 @@ export const facts = `bounds as (
   from opportunities p join chats c on (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id)
   where p.stage in ${openDeals} and p.excluded_as is null and ${by(owner)} and ${sells('p')}
 ), sale as (
-  select o.ref id,p.conversation_id,p.id deal_id,q.name label,o.settled_at at,coalesce(o.owner_id,${owner}) staff,${paidUnder('o')} reference,q.amount,o.refunded,q.currency,
+  select o.ref id,p.conversation_id,p.id deal_id,q.name label,o.settled_at at,o.owner_id staff,${paidUnder('o')} reference,q.amount,o.refunded,q.currency,
     q.kind,o.origin,coalesce(paid.journey,came.journey) journey,paid.journey is not null advertised,
     coalesce(paid.family,came.family) family,
     case when paid.journey is null then came.campaign_id else paid.campaign_id end campaign_id,
@@ -114,7 +114,7 @@ export const facts = `bounds as (
     left join lateral (${visit('v.workspace_id=o.workspace_id and v.conversation_id=c.id', 'v.occurred_at,v.id')}) came on true
     left join lateral (select case when q.currency=w.currency then 1 else (select x.rate from fx_rates x where x.workspace_id=$1
       and x.home=w.currency and x.currency=q.currency and x.day<=(o.settled_at at time zone $2)::date order by x.day desc limit 1) end rate) r on true
-  where o.settled_at>=b.start_at and o.settled_at<b.end_at and o.settled_at<=b.as_at and ${by(`coalesce(o.owner_id,${owner})`)}
+  where o.settled_at>=b.start_at and o.settled_at<b.end_at and o.settled_at<=b.as_at and ${by('o.owner_id')}
     and ${about('coalesce(paid.journey,came.journey)', 'case when paid.journey is null then came.campaign_id else paid.campaign_id end')}
     and ($8::uuid is null or exists (select 1 from quote_lines l where (l.workspace_id,l.quote_id)=(q.workspace_id,q.id) and l.product_id=$8))
 ), task as (

@@ -96,7 +96,7 @@ A sale belongs to whoever owned the opportunity when the money was confirmed. `s
 
 ### What a customer reports
 
-"I have paid" is a row in `payment_claims`, never a payment. While it is open, no purchase reminder leaves for that customer, and the people with the right to verify payments see it in **Payments to review**. It ends as verified, with a reference, or as not found, with a reason. Whoever passed it on cannot confirm it, unless nobody else can. A signed event or a payment recorded by hand for the same order ends it too. The screenshot is a file beside it that no rule reads.
+"I have paid" is a row in `payment_claims`, never a payment. While it is open, no reminder about that opportunity leaves, and the people with the right to verify payments see it in **Payments to review**. It ends as verified, with a reference, or as not found, with a reason. Whoever passed it on cannot confirm it, unless nobody else can. A signed event or a payment recorded by hand for the same order ends it too. The screenshot is a file beside it that no rule reads.
 
 A case in `customer_cases` is anything else that is wrong: a category the business names, a person, a due time and a history in `case_entries` that is only added to. `src/case-hold.ts` holds every follow-up, offer reminder and broadcast to that customer while one of their cases is open, in any of their chats, with the reason `caseOpen`. The last case to close lets them go on. Whoever has a case sees it and can work on it, also without the chat. `sales_issues` stays for money that does not add up, which only those who check payments can settle.
 

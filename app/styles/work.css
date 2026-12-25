@@ -625,6 +625,9 @@ aside.context {
   display: grid;
   gap: var(--s2);
 }
+.case .lines > li {
+  padding-block: var(--s2);
+}
 .context .case + .case {
   padding-top: var(--s3);
   border-top: 1px solid var(--hairline);

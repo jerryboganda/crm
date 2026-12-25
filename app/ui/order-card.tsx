@@ -69,8 +69,8 @@ function useOrderFacts() {
   };
 }
 
-/** One order: what was sold, how far it got, and the next thing a person can do about it. */
-export function OrderCard({ order, conversation }: { order: Order; conversation: string }) {
+/** One order: what was sold, how far it got, and the next thing a person can do about it. An erased customer has no chat. */
+export function OrderCard({ order, conversation }: { order: Order; conversation: string | null }) {
   const t = useText();
   const { active, busy } = useWorkspace();
   const { money } = useFormats(active.time_zone);

@@ -236,11 +236,12 @@ const ahead = (due: string) => {
   return due;
 };
 
-/** Nobody is told any longer about a case that is over or that somebody else has now. */
+/** Somebody whose last open case in this chat is over, or is somebody else's now, has no news of it to read. */
 const settleNotices = (tx: Transaction, conversation: string, person: string | null) =>
   tx.query(
     `update notifications n set read_at=now() where n.conversation_id=$1 and n.kind='case' and n.read_at is null
-       and n.user_id=$2`,
+       and n.user_id=$2 and not exists (select 1 from customer_cases k
+         where k.conversation_id=$1 and k.owner_id=$2 and k.status<>'closed')`,
     [conversation, person],
   );
 

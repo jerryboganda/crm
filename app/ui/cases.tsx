@@ -256,63 +256,68 @@ function CaseCard({ one, listed }: { one: CustomerCase; listed?: boolean }) {
 
 function Steps({ one }: { one: CustomerCase }) {
   const t = useText();
-  const { active, busy, submit } = useWorkspace();
-  const change = useCaseChange();
   return (
     <>
-      {/* Saved, it closes. News from a colleague leaves the words somebody is writing alone. */}
-      <Closing label={t.caseUpdate}>
-        {(done) => (
-          <form
-            className="stack"
-            onSubmit={(event) =>
-              submit(event, async (fields) => {
-                const due = String(fields.get('due'));
-                await change({
-                  action: 'update',
-                  case: one.id,
-                  note: filled(fields, 'note'),
-                  status: fields.get('status'),
-                  category: fields.get('category'),
-                  owner: fields.get('owner') || null,
-                  ...(due !== localOf(one.due_at, active.time_zone) && { due }),
-                });
-                done();
-              })
-            }
-          >
-            <label>
-              {t.caseNew}
-              <textarea name="note" rows={3} maxLength={4000} dir="auto" />
-            </label>
-            <label>
-              {t.caseStatus}
-              <select name="status" defaultValue={one.status}>
-                <option value="open">{t.caseIsOpen}</option>
-                <option value="waiting">{t.caseIsWaiting}</option>
-              </select>
-            </label>
-            <OwnerField chosen={one.owner_id} name={one.owner} />
-            <label>
-              {t.caseWhen}
-              <input
-                name="due"
-                type="datetime-local"
-                required
-                defaultValue={localOf(one.due_at, active.time_zone)}
-              />
-            </label>
-            <CategoryField chosen={one.category} />
-            <div>
-              <button className="primary" disabled={busy}>
-                {t.caseSave}
-              </button>
-            </div>
-          </form>
-        )}
-      </Closing>
+      <Closing label={t.caseUpdate}>{(done) => <UpdateForm one={one} onSaved={done} />}</Closing>
       <NoteForm one={one} status="closed" label={t.caseClose} question={t.caseHow} />
     </>
+  );
+}
+
+/** Sends only what was changed here, so what a colleague changed since the form opened stands. */
+function UpdateForm({ one, onSaved }: { one: CustomerCase; onSaved: () => void }) {
+  const t = useText();
+  const { active, busy, submit } = useWorkspace();
+  const change = useCaseChange();
+  const [was] = useState(one);
+  const due = localOf(was.due_at, active.time_zone);
+  const before: Record<string, string> = {
+    status: was.status,
+    category: was.category,
+    owner: was.owner_id ?? '',
+    due,
+  };
+  return (
+    <form
+      className="stack"
+      onSubmit={(event) =>
+        submit(event, async (fields) => {
+          const changed = Object.keys(before)
+            .filter((name) => fields.get(name) !== before[name])
+            .map((name) => [name, fields.get(name) || null]);
+          await change({
+            action: 'update',
+            case: one.id,
+            note: filled(fields, 'note'),
+            ...Object.fromEntries(changed),
+          });
+          onSaved();
+        })
+      }
+    >
+      <label>
+        {t.caseNew}
+        <textarea name="note" rows={3} maxLength={4000} dir="auto" />
+      </label>
+      <label>
+        {t.caseStatus}
+        <select name="status" defaultValue={was.status}>
+          <option value="open">{t.caseIsOpen}</option>
+          <option value="waiting">{t.caseIsWaiting}</option>
+        </select>
+      </label>
+      <OwnerField chosen={was.owner_id} name={was.owner} />
+      <label>
+        {t.caseWhen}
+        <input name="due" type="datetime-local" required defaultValue={due} />
+      </label>
+      <CategoryField chosen={was.category} />
+      <div>
+        <button className="primary" disabled={busy}>
+          {t.caseSave}
+        </button>
+      </div>
+    </form>
   );
 }
 

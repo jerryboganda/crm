@@ -1344,7 +1344,7 @@ export const en = {
   categoriesTitle: 'Case categories',
   categoriesHelp:
     'What customers need help with, in your own words. Your team picks one when they open a case.',
-  categoriesLate: 'A paid order that nobody gave in time opens a case here by itself.',
+  categoriesLate: 'A paid order that is not delivered or activated in time opens a case here by itself.',
   categoriesLead: 'Only the owner or a manager of the whole business can change categories.',
   categoriesLoadError: 'The categories did not load.',
   categoriesUsed: 'In use',
@@ -4373,7 +4373,7 @@ export const ar: typeof en = {
   caseOpen: 'فتح حالة',
   caseAbout: 'ما الذي يحتاج العميل إلى المساعدة فيه؟',
   caseWrong: 'ما المشكلة؟',
-  caseOrder: 'أي طلب يخص؟',
+  caseOrder: 'ما الطلب الذي تخصه؟',
   caseNoOrder: 'لا يخص طلبًا',
   caseOwner: 'من يتولاها؟',
   caseWhen: 'متى يجب حلها؟',

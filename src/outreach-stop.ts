@@ -42,7 +42,10 @@ export async function stopOutreach(
   return rows.length;
 }
 
-/** Undoes a stop or a hold, so what was planned is looked at again now. The check before sending still decides. */
+/**
+ * Undoes a stop or a hold, so what was planned is looked at again now. The check before sending still decides. The days
+ * that a case or the search for a payment took do not make a follow-up late.
+ */
 export async function resumeOutreach(
   tx: Transaction,
   workspace: string,
@@ -58,7 +61,9 @@ export async function resumeOutreach(
     reason: 'reason=$1',
   }[field]!;
   const { rows } = await tx.query<{ id: string; wait: number }>(
-    `update outreach set state='scheduled',reason=null,settled_at=null,settled_by=null,due_at=greatest(first_due_at,now())
+    `update outreach set state='scheduled',reason=null,settled_at=null,settled_by=null,due_at=greatest(first_due_at,now()),
+       first_due_at=case when workflow<>'broadcast' and reason in ('caseOpen','paymentInReview')
+         then greatest(first_due_at,now()) else first_due_at end
      where ${where} and reason=$2 and (state='scheduled'
        or (state='stopped' and settled_by=$3 and settled_at>now()-interval '10 minutes'))
      returning id,greatest(0,ceil(extract(epoch from due_at-now())))::int wait`,

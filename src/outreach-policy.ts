@@ -246,7 +246,10 @@ async function judge(
   const automatic = plan.workflow !== 'manual';
   const survey = plan.workflow === 'survey';
   const broadcast = plan.workflow === 'broadcast';
-  if (clock.getTime() - plan.first_due_at.getTime() > staleDays * 86_400_000) return stop('tooLate');
+  // A case or a payment somebody looks for can take days, and no follow-up is late because of that. News grows old.
+  const waits = !broadcast && (facts.in_case || facts.in_review);
+  if (!waits && clock.getTime() - plan.first_due_at.getTime() > staleDays * 86_400_000)
+    return stop('tooLate');
   if (
     automatic &&
     ((!rules?.enabled_at && !plan.test) ||

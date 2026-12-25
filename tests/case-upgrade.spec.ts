@@ -31,11 +31,20 @@ async function older() {
     "insert into conversations (workspace_id,id,contact_id,channel,assignee) values ($1,$2,$3,'Inbox','keeper-of-chat')",
     [home, chat, contact],
   );
-  const order = async (ref: string, owner: string | null, paid = true) => {
+  const [gone, silent] = [crypto.randomUUID(), crypto.randomUUID()];
+  await db.query(
+    "insert into contacts (workspace_id,id,name,erased_at) values ($1,$2,'Removed customer',now())",
+    [home, gone],
+  );
+  await db.query(
+    "insert into conversations (workspace_id,id,contact_id,channel,erased_at) values ($1,$2,$3,'Inbox',now())",
+    [home, silent, gone],
+  );
+  const order = async (ref: string, owner: string | null, paid = true, from = chat) => {
     const [deal, quote] = [crypto.randomUUID(), crypto.randomUUID()];
     await db.query(
       "insert into opportunities (workspace_id,id,conversation_id,name,stage,sales_owner) values ($1,$2,$3,'Bike',$4,$5)",
-      [home, deal, chat, paid ? 'Paid' : 'Awaiting payment', owner],
+      [home, deal, from, paid ? 'Paid' : 'Awaiting payment', owner],
     );
     await db.query(
       "insert into quotes (workspace_id,id,opportunity_id,name,amount,currency) values ($1,$2,$3,'Bike',100,'GBP')",
@@ -56,17 +65,19 @@ async function older() {
     );
     return id;
   };
-  return { db, home, chat, order, issue };
+  return { db, home, chat, silent, order, issue };
 }
 const ref = (letter: string) => letter.repeat(32);
 
 test('PH-D10, PH-D11 · sales made before this keep their owner, and late ones become cases', async () => {
-  const { db, home, chat, order, issue } = await older();
+  const { db, home, chat, silent, order, issue } = await older();
   try {
     await order(ref('a'), 'seller');
     await order(ref('b'), null);
     await order(ref('c'), 'seller', false);
+    await order(ref('d'), 'seller', true, silent);
     const late = await issue('access', ref('a'));
+    await issue('access', ref('d'));
     await issue('access', ref('b'), '2026-01-03');
     const money = await issue('duplicate', ref('b'));
     const jobs = async () => (await db.query('select count(*)::int total from jobs')).rows;
@@ -83,10 +94,12 @@ test('PH-D10, PH-D11 · sales made before this keep their owner, and late ones b
       { ref: ref('a'), owner_id: 'seller' },
       { ref: ref('b'), owner_id: 'keeper-of-chat' },
       { ref: ref('c'), owner_id: null },
+      { ref: ref('d'), owner_id: 'seller' },
     ]);
     const cases = await db.query(
       `select k.id,g.kind,k.conversation_id,k.ref,k.owner_id,k.status,k.cause,k.opened_by,k.due_at
-       from customer_cases k join case_categories g on (g.workspace_id,g.id)=(k.workspace_id,k.category_id)`,
+       from customer_cases k join case_categories g on (g.workspace_id,g.id)=(k.workspace_id,k.category_id)
+       where k.status<>'closed'`,
     );
     expect(cases.rows).toEqual([
       {
@@ -101,6 +114,15 @@ test('PH-D10, PH-D11 · sales made before this keep their owner, and late ones b
         due_at: expect.any(Date),
       },
     ]);
+    // Nobody can work on a case of a customer who was erased, and every other one has a history from its start.
+    expect(
+      (
+        await db.query(
+          'select e.case_id,e.actor,e.at=k.opened_at first from case_entries e join customer_cases k on k.id=e.case_id where k.id=$1',
+          [late],
+        )
+      ).rows,
+    ).toEqual([{ case_id: late, actor: null, first: true }]);
     // Reports about money stay where they were.
     expect((await db.query('select id from sales_issues where resolved_at is null')).rows).toEqual([
       { id: money },

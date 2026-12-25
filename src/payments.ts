@@ -141,6 +141,10 @@ async function claimPayment(
   { ref, attachment }: Extract<PaymentAction, { action: 'claim-payment' }>,
 ) {
   const order = await requireOrder(tx, ref);
+  const { rows: here } = await tx.query('select 1 from conversations where id=$1 and erased_at is null', [
+    order.conversation_id,
+  ]);
+  if (!here.length) throw new ClientError(404, 'missing', { subject: ref });
   if (order.status !== 'awaiting') throw new ClientError(409, 'alreadyPaid');
   if (attachment) {
     const { rows } = await tx.query<{ media_type: string }>(
@@ -162,10 +166,6 @@ async function claimPayment(
     'insert into payment_claims (workspace_id,ref,claimed_by,attachment_id) values ($1,$2,$3,$4) returning id',
     [workspace, ref, actor, attachment ?? null],
   );
-  await tx.query('update opportunities set sales_owner=coalesce(sales_owner,$2) where id=$1', [
-    order.opportunity_id,
-    actor,
-  ]);
   await tx.query(
     "update outreach set reason='paymentInReview' where opportunity_id=$1 and state='scheduled' and workflow<>'broadcast'",
     [order.opportunity_id],
@@ -178,14 +178,9 @@ async function claimPayment(
   return { id: rows[0].id };
 }
 
-/** No payment was found, so reminders go on. The days it took to look do not make them late. */
+/** No payment was found, so reminders go on. */
 async function denyClaim(tx: Transaction, workspace: string, actor: string, order: Order, reason: string) {
   await closeClaim(tx, order, { state: 'not_found', reason }, actor);
-  await tx.query(
-    `update outreach set first_due_at=greatest(first_due_at,now())
-     where opportunity_id=$1 and state='scheduled' and reason='paymentInReview'`,
-    [order.opportunity_id],
-  );
   await resumeOutreach(tx, workspace, { opportunity: order.opportunity_id }, 'paymentInReview');
 }
 

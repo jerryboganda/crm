@@ -2,7 +2,7 @@
 
 Scoped report. Covers "Customer says they paid" on the order and beside the reply, the claims at the top of Payments to review, the order's number, reference and owner on the card and in Sales, the cases in the side panel, on the customer's page and on their own page, and the settings for case categories. Mode: during. Direction: `DESIGN.md`, ENERGY 3 / RHYTHM 2 / MOTION 3.
 
-Evidence comes from `case-screens.spec.ts`. The spec walks an agent, a finance user and an owner through the new controls in Arabic with the dark theme and in English with the light theme. The screens were then looked at in both languages and both themes at 390 and 1440px.
+Evidence comes from `case-screens.spec.ts`. The spec walks an agent, a finance user and an owner through the new controls in Arabic with the dark theme and in English with the light theme. The screens were then looked at in both languages and both themes at 360, 390 and 1440px, with their forms open.
 
 | Rule | Result | Evidence |
 | --- | --- | --- |
@@ -23,6 +23,9 @@ Found by this gate and fixed:
 
 - The field for a case's owner lists the people a supervisor may choose. A case held by somebody outside the team showed "Nobody", and saving it would have taken it away from them. The field now keeps that person.
 - The search field of finance in English no longer said "Opportunity name", the words people knew it by. It starts with them again.
+- Checking a claim, somebody who may open the chat saw the codes for invisible characters around the customer's name.
+- Two unpaid offers for the same thing at the same price had the same button. The button now has the order number.
+- Saving an update put back what a colleague had changed since the form was opened. It now sends only what was changed.
 - The first pictures of the customer's page showed it while it was still loading, so nothing on it had been measured. The spec now waits for the page, and it was checked again.
 
 Decided while building:

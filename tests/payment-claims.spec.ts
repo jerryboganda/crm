@@ -168,10 +168,7 @@ test('PH-D9 · a payment that is not found closes with a reason and lets reminde
   expect(() => sell(at.finn, at.id, { action: 'settle-claim', claim: id })).toThrow();
   // The check took days, and the reminder was not late through any fault of its own.
   await at.due(reminder, '5 days');
-  await asOwner(
-    "update outreach set reason='paymentInReview',state='scheduled',settled_at=null where id=$1",
-    [reminder],
-  );
+  expect(await at.reminder(reminder)).toEqual({ state: 'scheduled', reason: 'paymentInReview' });
   await at.notFound(id);
   expect(await at.order(ref)).toMatchObject({
     status: 'awaiting',
@@ -280,21 +277,28 @@ test('PH-D9 · erasing the customer removes the screenshot and the words, and ke
   const [shut, open] = [await at.offered(), await at.offered('Folding bike')];
   await at.notFound((await at.claim(shut.ref)).id);
   await at.claim(open.ref, at.sam, { attachment: await at.file() });
+  const paid = await at.offered('Tandem');
+  await at.found((await at.claim(paid.ref)).id, at.finn, 'JANE DOE 12');
   await forgetCustomer({ workspace_id: at.id, subject: at.contact } as never);
-  expect(await at.query('select state,reason,attachment_id from payment_claims order by claimed_at')).toEqual(
-    [
-      { state: 'not_found', reason: '[erased]', attachment_id: null },
-      { state: 'not_found', reason: null, attachment_id: null },
-    ],
-  );
+  expect(
+    await at.query('select state,reference,reason,attachment_id from payment_claims order by claimed_at'),
+  ).toEqual([
+    { state: 'not_found', reference: null, reason: '[erased]', attachment_id: null },
+    { state: 'not_found', reference: null, reason: null, attachment_id: null },
+    // What was typed for a bank transfer often names the customer.
+    { state: 'verified', reference: '[erased]', reason: null, attachment_id: null },
+  ]);
+  // A new claim could bring back a picture and words that nothing would remove again.
+  await expect(at.claim(open.ref, at.owner)).rejects.toMatchObject(missing);
 });
 
 test('PH-D10 · an order keeps its owner from the payment on, in the card, the list, the report and the file', async () => {
   const at = await bicycles();
   const { ref, deal } = await at.offered();
-  // Nobody was named for the deal, so the sale belongs to whoever has the chat when the money is confirmed.
+  // Nobody was named for the deal, so the sale belongs to whoever has the chat when the money is confirmed. Passing on
+  // what the customer said earns nobody a sale.
   await asOwner('update opportunities set sales_owner=null where id=$1', [deal]);
-  await at.found((await at.claim(ref)).id);
+  await at.found((await at.claim(ref, at.owner)).id);
   await act(at.owner, at.id, { action: 'assign', conversation: at.conversation, member: at.kit.id });
   await asOwner('update opportunities set sales_owner=$2 where id=$1', [deal, at.kit.id]);
 
@@ -320,6 +324,18 @@ test('PH-D10 · an order keeps its owner from the payment on, in the card, the l
     .map((line) => line.split(','));
   const cell = (name: string) => lines[1][lines[0].indexOf(name)];
   expect([cell('order'), cell('reference'), cell('credited_to')]).toEqual([ref, 'BANK-1', 'Sam Rep']);
+});
+
+test('PH-D10 · a sale that nobody owned at the payment is not credited to whoever gets the chat later', async () => {
+  const at = await bicycles();
+  const { ref, deal } = await at.offered();
+  await asOwner('update opportunities set sales_owner=null where id=$1', [deal]);
+  await asOwner('update conversations set assignee=null where id=$1', [at.conversation]);
+  await at.found((await at.claim(ref, at.owner)).id);
+  await act(at.owner, at.id, { action: 'assign', conversation: at.conversation, member: at.kit.id });
+  expect(await at.order(ref)).toMatchObject({ status: 'paid', owner: null });
+  const kit = await overview(at.owner.id, at.id, reportFilters(new URLSearchParams({ staff: at.kit.id })));
+  expect(kit.receipts).toEqual([]);
 });
 
 test('PH-D10 · a sale is found by its order number or its payment reference', async () => {

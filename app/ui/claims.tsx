@@ -78,7 +78,7 @@ export function SaysPaid({ record }: { record: ConversationRecord }) {
           <SaysPaidButton
             key={order.ref}
             order={order}
-            label={`\u2068${order.name}\u2069 · ${money(order.amount, order.currency)}`}
+            label={`\u2068${order.name}\u2069 · ${orderNumber(order.ref)} · ${money(order.amount, order.currency)}`}
           />
         ))}
       </div>
@@ -87,7 +87,7 @@ export function SaysPaid({ record }: { record: ConversationRecord }) {
 }
 
 /** What the customer said about paying, how it ended, and the way to pass it on. */
-export function ClaimState({ order, conversation }: { order: Order; conversation: string }) {
+export function ClaimState({ order, conversation }: { order: Order; conversation: string | null }) {
   const t = useText();
   const { active } = useWorkspace();
   const { date } = useFormats(active.time_zone);
@@ -100,7 +100,7 @@ export function ClaimState({ order, conversation }: { order: Order; conversation
       <div className="stack tight">
         <p className="small unowned">{fill(t.claimOpen, { by: claim.by, time: date(claim.at) })}</p>
         {claim.file && <ProofLink file={claim.file} />}
-        {!readOnly && (
+        {!readOnly && conversation && (
           <ProofForm
             key={claim.file?.id}
             order={order.ref}
@@ -117,7 +117,7 @@ export function ClaimState({ order, conversation }: { order: Order; conversation
           {fill(t.claimMissed, { by: claim.closed_by ?? t.nobody, reason: claim.reason ?? '' })}
         </p>
       )}
-      {!readOnly && unclaimed(order) && (
+      {!readOnly && conversation && unclaimed(order) && (
         <div>
           <SaysPaidButton order={order} label={t.saysPaid} />
         </div>
