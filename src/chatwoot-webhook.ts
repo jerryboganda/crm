@@ -32,7 +32,7 @@ const typingEvent = z.object({
 async function signedBody(request: Request) {
   const reader = request.body?.getReader();
   if (!reader) throw new ClientError(400, 'invalid');
-  // shortcut: reject bodies over 2 MiB, revisit the limit before enabling larger channel payloads.
+  // shortcut: reject bodies over 2 MiB. A longer email comes with the next catch-up, within about a minute.
   const max = 2 * 1024 * 1024;
   const chunks: Uint8Array[] = [];
   let size = 0;

@@ -1,3 +1,5 @@
+import { byMachine } from './trail.ts';
+
 export const priorities = ['high', 'normal', 'low'] as const;
 export type Priority = (typeof priorities)[number];
 export type LeadReason =
@@ -47,8 +49,9 @@ export const leadOf = `cross join lateral (
     exists (select 1 from opportunities p where (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) and p.stage='Offer sent') offer,
     exists (select 1 from opportunities p where (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) and p.stage='Interested') interested,
     exists (select 1 from messages m where (m.workspace_id,m.conversation_id)=(c.workspace_id,c.id) and m.direction='incoming'
-      and m.created_at>now()-interval '14 days' and m.text ~* '${buying}') asked,
-    (select max(m.created_at) from messages m where (m.workspace_id,m.conversation_id)=(c.workspace_id,c.id) and m.direction='incoming') wrote
+      and not ${byMachine('m')} and m.created_at>now()-interval '14 days' and m.text ~* '${buying}') asked,
+    (select max(m.created_at) from messages m where (m.workspace_id,m.conversation_id)=(c.workspace_id,c.id) and m.direction='incoming'
+      and not ${byMachine('m')}) wrote
   ) f) lead`;
 
 /** Chats that could still become a sale. Anyone waiting for an answer is always among them. */

@@ -4,6 +4,20 @@ import type { AddressInfo } from 'node:net';
 type Row = Record<string, any> & { id: number };
 export type Fault = 'refuse' | 'lose-answer' | 'reject';
 type Person = { id: number; name?: string; phone_number?: string; email?: string };
+/** One email as somebody's mail program wrote it. */
+export type Mail = {
+  subject?: string;
+  from?: string;
+  to?: string[];
+  cc?: string[];
+  text?: string;
+  html?: string;
+  id?: string;
+  answers?: string[];
+  auto?: boolean;
+  files?: object[];
+  at?: Date;
+};
 
 /** Follows the create and list behaviour of the pinned Chatwoot v4.21.0 source, including what it does not deduplicate. */
 export async function fakeChatwoot(platformToken: string, port = 0) {
@@ -23,6 +37,8 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
   const relayed: { url: string; body: any }[] = [];
   /** What the customer's phone got, which is less than the message holds on some channels. */
   const reached: { chat: number; text: string; file: string | null }[] = [];
+  /** What left by email, as the customer's mail program would show it. */
+  const letters: Row[] = [];
   const downloads = new Map<string, Buffer>();
   /** Codes Meta gave out, and the number each one stands for. A code works once. */
   const signIns = new Map<string, string>();
@@ -39,11 +55,13 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     email: 'Channel::Email',
     whatsapp: 'Channel::Whatsapp',
   };
-  function inboxFields({ name, channel }: any) {
+  function inboxFields({ name, channel, sender_name_type = 'friendly', business_name = null }: any) {
     if (!channel) return { name };
     const { type, bot_token, ...fields } = channel;
     return {
       name,
+      sender_name_type,
+      business_name,
       channel_type: channelTypes[type] ?? 'Channel::Api',
       ...fields,
       ...(bot_token && { bot_name: `bot_${bot_token.split(':')[0]}` }),
@@ -84,6 +102,47 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     chat.updated_at = Date.now();
     return message;
   }
+  const addressForm = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*$/;
+  /**
+   * `message_builder.rb` keeps the copies as a list and refuses a wrong address. `conversation_reply_mailer.rb` writes
+   * the letter: its own user stands in front of the business unless the inbox names the business alone.
+   */
+  function mailOut(chat: Row, { cc_emails, subject, email_html_content: html, ...input }: Row) {
+    const inbox = items.inboxes.find(({ id }) => id === chat.inbox_id);
+    if (inbox?.channel_type !== 'Channel::Email') return addMessage(chat, input);
+    const cc = String(cc_emails ?? '')
+      .split(',')
+      .map((one) => one.trim())
+      .filter(Boolean);
+    if (!cc.every((one) => addressForm.test(one))) return null;
+    // `should_process_email_content?` looks at no code of a letter that has no words beside it.
+    const written = input.content?.trim() ? html : undefined;
+    const attributes = {
+      ...input.content_attributes,
+      ...(cc.length && { cc_emails: cc }),
+      ...((written || subject) && {
+        email: { subject, ...(written && { html_content: { full: written, reply: written } }) },
+      }),
+    };
+    const message = addMessage(chat, { ...input, content_attributes: attributes });
+    if (message.private) return message;
+    const business = inbox.business_name || inbox.name;
+    message.source_id = `<conversation/${chat.id}/messages/${message.id}@mail.example.test>`;
+    letters.push({
+      id: message.id,
+      from: `${inbox.sender_name_type === 'professional' ? business : `CRM service from ${business}`} <${inbox.email}>`,
+      to: chat.contact.email,
+      cc,
+      subject:
+        subject ??
+        (chat.mail_subject ? `Re: ${chat.mail_subject}` : `[#${chat.id}] New messages on this conversation`),
+      html: written ?? (message.content ? `<p>${message.content}</p>` : ''),
+      files: (message.attachments ?? []).map(({ name }: Row) => name),
+      answers: messages.findLast((one) => one.conversation_id === chat.id && one.message_type === 'incoming')
+        ?.source_id,
+    });
+    return message;
+  }
   function inConversation(method: string, path: string, account: number, input: any): [number, unknown] {
     const url = new URL(path, 'http://local');
     const list = /\/conversations$/.exec(url.pathname);
@@ -116,9 +175,10 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
         : mine.filter(({ id }) => id < before).slice(-20);
       return [200, { payload: page.map(wire) }];
     }
-    const sent = addMessage(chat, { ...input, sender: { id: 1, type: 'user' } });
+    const sent = mailOut(chat, { ...input, sender: { id: 1, type: 'user' } });
+    if (!sent) return [422, {}];
     if (sent.message_type === 'outgoing' && !sent.private) carry(chat, sent);
-    return [200, wire(sent)];
+    return [200, wire({ ...sent, source_id: null })];
   }
 
   const body = async (request: IncomingMessage) => {
@@ -135,6 +195,11 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
       private: form.get('private') === 'true',
       content_attributes: JSON.parse(String(form.get('content_attributes'))),
       voice: form.get('is_voice_message') === 'true',
+      ...Object.fromEntries(
+        ['cc_emails', 'subject', 'email_html_content'].flatMap((key) =>
+          form.has(key) ? [[key, form.get(key)]] : [],
+        ),
+      ),
       attachments: await Promise.all(
         files.map(async (file) => ({
           id: nextId++,
@@ -200,6 +265,15 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
       );
       return at < 0 ? [404, {}] : [200, items.inboxes.splice(at, 1)[0]];
     }
+    if (gone && method === 'PATCH') {
+      const mine = users.find(({ access_token }) => access_token === token)?.accounts.has(Number(gone[1]));
+      const row = items.inboxes.find(
+        ({ id, account_id }) => id === Number(gone[2]) && account_id === Number(gone[1]),
+      );
+      if (!row || !mine) return [404, {}];
+      if (input.channel?.type) return [422, {}];
+      return [200, Object.assign(row, input, input.channel && { reauthorization_required: false })];
+    }
     const joining = /^\/api\/v1\/accounts\/(\d+)\/whatsapp\/authorization$/.exec(path);
     if (joining) {
       const account = Number(joining[1]);
@@ -243,6 +317,8 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     const mine = items[kind].filter(({ account_id }) => account_id === account);
     const phone = kind === 'inboxes' && method === 'POST' && input.channel?.phone_number;
     if (phone && items.inboxes.some(({ phone_number }) => phone_number === phone)) return [422, {}];
+    const mailbox = kind === 'inboxes' && method === 'POST' && input.channel?.email;
+    if (mailbox && items.inboxes.some(({ email }) => email === mailbox)) return [422, {}];
     if (method === 'GET')
       return [
         200,
@@ -303,10 +379,15 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     relayed,
     reached,
     unreadable,
+    letters,
     /** What the customer or the business phone does outside this app. */
-    chat(account: number, inbox: number, contact: Person) {
+    chat(account: number, inbox: number, contact: Person, thread = '') {
       const existing = conversations.find(
-        (chat) => chat.account_id === account && chat.inbox_id === inbox && chat.contact.id === contact.id,
+        (chat) =>
+          chat.account_id === account &&
+          chat.inbox_id === inbox &&
+          chat.contact.id === contact.id &&
+          (chat.thread ?? '') === thread,
       );
       if (existing) return existing;
       conversations.push({
@@ -314,6 +395,7 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
         account_id: account,
         inbox_id: inbox,
         contact,
+        thread,
         updated_at: Date.now(),
       });
       return conversations.at(-1)!;
@@ -326,9 +408,52 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     },
     /** The address redirects, as the real server's file links do. */
     addFile(name: string, bytes: Buffer) {
-      const path = `/files/${nextId++}/${name}`;
+      const path = `/files/${nextId++}/${encodeURIComponent(name)}`;
       downloads.set(path, bytes);
       return { id: nextId++, data_url: `${url}/redirect${path}`, file_size: bytes.length };
+    },
+    /** `imap/base_fetch_email_service.rb` puts the address of its own copy where the letter showed a picture. */
+    addPicture(name: string, bytes: Buffer) {
+      const path = `/rails/active_storage/blobs/redirect/${nextId++}/${name}`;
+      downloads.set(path, bytes);
+      return `${url}${path}`;
+    },
+    /**
+     * A letter as `mail_presenter.rb` hands it on: the whole text part with everything quoted in it, and the names of
+     * other letters without their brackets. Everybody's letters carry the contact who began the chat as their sender.
+     */
+    addLetter(chat: Row, { text, html, files = [], at, ...mail }: Mail) {
+      const id = mail.id ?? `letter-${nextId++}@customer.example.test`;
+      chat.mail_subject ??= mail.subject;
+      const part = (full?: string) => (full === undefined ? {} : { full, reply: full, quoted: full });
+      return addMessage(chat, {
+        content: text ?? html?.replace(/<[^>]*>/g, ''),
+        content_type: 'incoming_email',
+        source_id: id,
+        sender: { ...chat.contact, type: 'contact' },
+        attachments: files,
+        ...(at && { created_at: at }),
+        content_attributes: {
+          email: {
+            subject: mail.subject ?? null,
+            from: [mail.from ?? chat.contact.email],
+            to: mail.to ?? [items.inboxes.find(({ id }) => id === chat.inbox_id)?.email],
+            cc: mail.cc ?? null,
+            bcc: null,
+            date: new Date().toISOString(),
+            message_id: id,
+            in_reply_to: mail.answers?.at(-1)?.replace(/[<>]/g, '') ?? null,
+            references: mail.answers?.map((one) => one.replace(/[<>]/g, '')) ?? null,
+            multipart: html !== undefined,
+            number_of_attachments: files.length,
+            auto_reply: mail.auto ?? false,
+            text_content: part(text),
+            html_content: part(html),
+          },
+          cc_email: mail.cc ?? null,
+          bcc_email: null,
+        },
+      });
     },
     event(name: 'message_created' | 'message_updated', chat: Row, message: Row) {
       return {

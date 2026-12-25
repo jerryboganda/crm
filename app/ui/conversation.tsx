@@ -123,6 +123,12 @@ function OpenConversation({
             {wide && !readOnly && <CloseConversation record={record} />}
           </div>
           {!wide && <Sheet label={t.customerAndOffers}>{(close) => context(close)}</Sheet>}
+          {conversation.subject && (
+            <p className="thread-subject">
+              <span className="sr-only">{t.mailSubject}: </span>
+              <bdi>{conversation.subject}</bdi>
+            </p>
+          )}
         </header>
         <Timeline record={record} />
         <ClosedNote record={record} />
@@ -352,7 +358,7 @@ function Context({
                     <strong>{channelName(row.channel)}</strong>
                     <span className="muted small" dir="auto">
                       {' '}
-                      {row.preview}
+                      {row.subject ?? row.preview}
                     </span>
                   </span>
                 </Link>

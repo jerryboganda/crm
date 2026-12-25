@@ -30,6 +30,15 @@ const ours: Record<string, Label> = {
   heldBack: 'heldBack',
   neverLeft: 'neverLeft',
   writeAgain: 'writeAgain',
+  mailLimit: 'mailLimit',
+  mailSignIn: 'mailSignIn',
+  mailNoAnswer: 'mailNoAnswer',
+  mailTooBig: 'mailTooBig',
+  mailNobody: 'mailNobody',
+  mailBlocked: 'mailBlocked',
+  mailFull: 'mailFull',
+  mailDomain: 'mailDomain',
+  mailReturned: 'mailReturned',
 };
 
 /** Why a message did not go out: a text to show, and the provider's code when that is all there is to report. */

@@ -5,6 +5,7 @@ import type { ConversationRecord, Delivery } from '../../src/records';
 import type { en } from '../language';
 import { categoryLabels } from './categories';
 import { SentFile } from './files';
+import { MailCameBack, MailFacts, MailMessage, MailText } from './mail';
 import { useHolder } from './ownership';
 import { fill, usePreferences, useText } from './preferences';
 import { reasonFor } from './reasons';
@@ -46,9 +47,10 @@ export function MessageContent({ message, record }: { message: Message; record: 
   const { locale } = usePreferences();
   const { active } = useWorkspace();
   const { date } = useFormats(active.time_zone);
-  const { direction, state } = message;
+  const { direction, state, mail } = message;
   const origin = useOrigin()(message);
   const names = new Intl.ListFormat(locale, { type: 'conjunction' }).format(message.mentions);
+  const files = message.files.map((file) => <SentFile file={file} helped={record.ai.voice} key={file.id} />);
   return (
     <>
       {direction === 'note' && (
@@ -57,10 +59,17 @@ export function MessageContent({ message, record }: { message: Message; record: 
           {message.mentions.length > 0 && ` · ${fill(t.mentioned, { names })}`}
         </strong>
       )}
-      {message.text && <p dir="auto">{message.text}</p>}
-      {message.files.map((file) => (
-        <SentFile file={file} helped={record.ai.voice} key={file.id} />
-      ))}
+      {mail ? (
+        <MailMessage mail={mail}>
+          {message.text && <MailText text={message.text} />}
+          {files}
+        </MailMessage>
+      ) : (
+        <>
+          {message.text && <p dir="auto">{message.text}</p>}
+          {files}
+        </>
+      )}
       <span className="meta">
         <time dateTime={message.created_at}>{date(message.created_at)}</time>
         {origin && (
@@ -69,6 +78,7 @@ export function MessageContent({ message, record }: { message: Message; record: 
             <bdi>{origin}</bdi>
           </>
         )}
+        {mail && <MailFacts mail={mail} />}
         {message.drafted && ` · ${message.drafted === 'edited' ? t.aiDraftEdited : t.aiDraft}`}
         {message.imported && ` · ${t.pastMessage}`}
         {message.score !== null && (
@@ -130,19 +140,26 @@ function Undelivered({ message, record }: { message: Message; record: Conversati
   const unsure = message.state === 'unsure';
   const { live, window_until: until } = record.conversation;
   const open = !useMinutesLeft(until)?.ended && live;
+  const returned = message.mail?.returned ? message.mail : null;
   const { label, code } = reasonFor(message.failure);
   const step = (name: 'check' | 'arrived' | 'resend') =>
     void run(() => write({ action: 'delivery', message: message.id, step: name }));
   return (
     <div className="undelivered stack tight">
       <p>
-        <strong>{t[stateLabels[message.state!]]}</strong>
+        <strong>{returned ? t.mailCameBack : t[stateLabels[message.state!]]}</strong>
         <br />
         {unsure ? t.unsureHelp : fill(t[label], { code: code ?? '' })}
         {!unsure && code && label !== 'refusedCode' && (
           <>
             {' '}
             <span className="small muted">{fill(t.codeTag, { code })}</span>
+          </>
+        )}
+        {returned && (
+          <>
+            {' '}
+            <MailCameBack mail={returned} />
           </>
         )}
       </p>
@@ -158,23 +175,26 @@ function Undelivered({ message, record }: { message: Message; record: Conversati
               </button>
             </>
           )}
-          {open && holder === null && !['heldBack', 'writeAgain'].includes(message.failure ?? '') && (
-            <button
-              className="quiet"
-              disabled={busy}
-              onClick={() =>
-                unsure
-                  ? void ask({ title: t.sendAgain, detail: t.sendAgainConfirm, confirm: t.sendAgain }).then(
-                      (agreed) => {
-                        if (agreed) step('resend');
-                      },
-                    )
-                  : step('resend')
-              }
-            >
-              {t.sendAgain}
-            </button>
-          )}
+          {open &&
+            holder === null &&
+            !returned &&
+            !['heldBack', 'writeAgain'].includes(message.failure ?? '') && (
+              <button
+                className="quiet"
+                disabled={busy}
+                onClick={() =>
+                  unsure
+                    ? void ask({ title: t.sendAgain, detail: t.sendAgainConfirm, confirm: t.sendAgain }).then(
+                        (agreed) => {
+                          if (agreed) step('resend');
+                        },
+                      )
+                    : step('resend')
+                }
+              >
+                {t.sendAgain}
+              </button>
+            )}
         </div>
       )}
     </div>

@@ -287,6 +287,25 @@ for (const [locale, theme, t] of [
     await press(button(page, t.saveAccess), seen(page.getByText(t.channelWaiting)));
     await screen(owner, 'channels');
 
+    // The shop is closed today and tomorrow, so the answer for closed hours goes out at any time this runs.
+    const closed = [0, 1].map((ahead) =>
+      new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10),
+    );
+    await post(
+      owner,
+      '/api/workspace',
+      {
+        action: 'escalation-policy',
+        policy: {
+          hours: [{ day: 1, opens: '09:00', closes: '17:00' }],
+          holidays: closed,
+          warningMinutes: 5,
+          escalationMinutes: 10,
+        },
+      },
+      workspace,
+    );
+
     // Who receives a new chat
     await owner.getByRole('link', { name: t.routingSettings }).click();
     await owner.getByLabel(t.autoAssign).uncheck();

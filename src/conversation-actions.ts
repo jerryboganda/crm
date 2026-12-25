@@ -15,6 +15,8 @@ import {
 } from './access.ts';
 import { messagesOf, refusalOf, type Variant } from './channel-files.ts';
 import type { Transaction } from './db.ts';
+import { copiesOf } from './email.ts';
+import { mostCopies } from './email-text.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
 import type { NoticeKind } from './notice-kinds.ts';
@@ -42,6 +44,8 @@ export const conversationActions = [
       offers: uuid.array().max(10).optional(),
       files: uuid.array().max(mostFiles).optional(),
       mentions: person.array().max(10).optional(),
+      /** Who gets a copy, in a chat by email. Left out, nobody does. */
+      cc: z.string().trim().toLowerCase().pipe(z.email().max(254)).array().max(mostCopies).optional(),
       /** The suggestion this reply started from. */
       draft: uuid.optional(),
     })
@@ -226,8 +230,9 @@ async function sentBefore(tx: Transaction, actor: string, action: Reply, keys: s
     text: string;
     direction: string;
     files: string[];
+    cc: string[];
   }>(
-    `select id,conversation_id,actor,text,direction,
+    `select id,conversation_id,actor,text,direction,coalesce(email->'cc','[]') cc,
        array(select f.id::text from attachments f where f.message_id=m.id) files
      from messages m where request_id=any($1::uuid[]) order by arrival`,
     [keys],
@@ -242,7 +247,8 @@ async function sentBefore(tx: Transaction, actor: string, action: Reply, keys: s
     first.text !== action.text ||
     first.direction !== (action.private ? 'note' : 'outgoing') ||
     attached.length !== files.size ||
-    !attached.every((file) => files.has(file))
+    !attached.every((file) => files.has(file)) ||
+    (!action.private && String(first.cc) !== String(await copiesOf(tx, action.conversation, action.cc ?? [])))
   )
     throw new ClientError(409, 'changed');
   return rows.at(-1)!.id;
@@ -297,6 +303,7 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
   const files = await chosenFiles(tx, actor, action);
   const refused = files.map((file) => refusalOf(channel, file)).find(Boolean);
   if (refused) throw new ClientError(409, refused);
+  const copies = await copiesOf(tx, conversation, action.cc ?? []);
   await checkOffers(tx, actor, action);
   await stopOutreach(tx, { conversation }, 'staffWrote', { automaticOnly: true });
   const ids: string[] = [];
@@ -314,6 +321,12 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
     ]);
     if (channel) await enqueue(tx, workspace, 'message.send', id);
   }
+  // An email is one message, whatever it carries.
+  if (copies.length)
+    await tx.query("update messages set email=jsonb_build_object('cc',$2::text[]) where id=$1", [
+      ids[0],
+      copies,
+    ]);
   if (action.draft) await useDraft(tx, action.draft, conversation, ids[0], action.text);
   // The message itself opened the chat again.
   if (chat.closed) await audit(tx, workspace, actor, 'conversation.reopened', conversation);

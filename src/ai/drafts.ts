@@ -55,7 +55,7 @@ export const recentLines = async (tx: Transaction, conversation: string, limitTo
   (
     await tx.query<{ incoming: boolean; text: string }>(
       `select * from (select m.direction='incoming' incoming,m.created_at,m.arrival,
-           concat_ws(E'\\n',nullif(m.text,''),(select string_agg('(voice note) '||t.text,E'\\n' order by a.created_at,a.id)
+           concat_ws(E'\\n','Subject: '||(m.email->>'subject'),nullif(m.text,''),(select string_agg('(voice note) '||t.text,E'\\n' order by a.created_at,a.id)
              from attachments a join transcripts t on (t.workspace_id,t.attachment_id)=(a.workspace_id,a.id)
              where a.message_id=m.id and t.text is not null)) text
          from messages m where m.conversation_id=$1 and m.direction<>'note' and m.state is distinct from 'failed'

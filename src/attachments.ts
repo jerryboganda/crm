@@ -5,6 +5,7 @@ import type { ChannelKind } from './channels.ts';
 import { Chatwoot } from './chatwoot.ts';
 import { chatwootPublic, chatwootServer } from './config.ts';
 import { database, scoped, type Transaction } from './db.ts';
+import { readLetter } from './email.ts';
 import { ClientError, uuid } from './http.ts';
 import { credentialsFor } from './integrations.ts';
 import { enqueue, type Job } from './jobs.ts';
@@ -254,10 +255,13 @@ export async function fetchFile({ workspace_id: workspace, subject: id, attempts
       Number(file.chat),
       Number(file.message) + 1,
     );
-    const part = page
-      .find((message) => message.id === Number(file.message))
-      ?.attachments?.find((entry) => entry.id === Number(file.part));
-    const address = part?.data_url || part?.external_url;
+    const found = page.find((message) => message.id === Number(file.message));
+    const part = found?.attachments?.find((entry) => entry.id === Number(file.part));
+    // A picture that stood between the words of an email is counted from -1 down.
+    const address =
+      part?.data_url ||
+      part?.external_url ||
+      (found && Number(file.part) < 0 && readLetter(found)?.pictures[-1 - Number(file.part)]);
     if (!address) return void (await give('fileUnavailable'));
     const bytes = await download(address, {
       trusted: server,

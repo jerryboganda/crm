@@ -45,7 +45,7 @@ To update, read the release notes and licence of the new Community tag, then com
 | Messenger | No. Waits for Meta app review | `pages_messaging`, `pages_show_list`, `pages_manage_metadata`, `pages_read_engagement`, `business_management` | App review and a test Page |
 | Website chat | Yes. The app shows the code to paste | None | A test site |
 | Telegram | Yes | None | A test bot |
-| Email | Yes | None | A test mailbox |
+| Email | Yes | None | A test mailbox at a provider that lets programs sign in with a password |
 
 One number, page or mailbox belongs to one business. A second business that tries to connect it is refused, and removing it from one business leaves every other connection alone.
 
@@ -79,6 +79,32 @@ Limits that the app applies before a file is queued. Its own limit for any file 
 The words for each refusal code are in `app/ui/reasons.ts`. The codes come from [WhatsApp](https://developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes), [Messenger and Instagram](https://developers.facebook.com/docs/messenger-platform/error-codes), [Twilio](https://www.twilio.com/docs/api/errors) and [Telegram](https://core.telegram.org/bots/api#making-requests). A code without its own words is shown as it is, so staff can pass it on.
 
 When the message server is updated, read those files again. No file has been sent through a real channel yet.
+
+### What email can and cannot do
+
+The app reads and sends email through the pinned message server. This is what its source does, tried here against the stand-in only. No real mailbox has been connected yet.
+
+| Subject | What happens |
+| --- | --- |
+| Threads | A letter that names an earlier one in `In-Reply-To` or `References` joins its chat. Any other letter starts a new chat with the same customer. A reply carries both headers, and the subject with one `Re:` |
+| Sender | The message server offers two forms of the name in **From**: its own user in front of the business, or the business alone. All replies leave through one service user, so the app sets the business alone (`sender_name_type: professional`). It cannot put the name of each colleague in **From**. Their name stands under the letter instead, above the signature of the business |
+| Recipients | A reply goes to the customer's address as the message server knows it. The server would accept another one (`to_emails`), but the app does not use that. Copies go only to the addresses sent with that reply (`cc_emails`). The app offers everybody from the customer's last letter, and staff can remove or add up to 10. When that letter went to more people, the screen says so |
+| Body | The app sends its own HTML (`email_html_content`), made from the typed text with every character escaped. Without it, the message server would read the text as Markdown and as a Liquid template. It ignores the HTML when no text stands beside it, so a reply with files alone sends the name and signature as its text |
+| Incoming HTML | Turned into plain text here. Nothing in it runs. A link shows the address it really opens. Pictures from other servers are never fetched, because that would tell the sender who opened the letter |
+| Files | Both ways. The message server attaches up to 20 MB in total and turns the rest into links. Pictures inside a letter arrive as files |
+| Quoted letters | Taken off the message and kept behind **Quoted earlier emails**. When it is not clear where a quote begins, nothing is hidden |
+| Not sent | An error from the outgoing server marks the message **Not sent** with its reason, and staff can send it again |
+| Came back | A bounce is just another incoming letter for the message server. The app matches it by its references, or by the address it names, marks the message **Came back** and says why. It creates no customer. When some copies came back and others did not, the screen says which. Outside the usual senders of bounces, a letter counts as one only when it is automatic and gives a refusal code such as 5.1.1, so a courier's note about a parcel stays a normal letter. A letter that came back cannot be sent again, because the message server repeats only what never left |
+| Read state | Email has none. A letter shows **Sent** and nothing further |
+| Automatic answers | Marked, and nobody waits because of them. A note of absence does not stop a planned follow-up, and it does not count as an answer or an enquiry in lists and reports |
+
+Limits to know:
+
+- Sign-in is by password over IMAP and SMTP. Gmail needs an app password. Microsoft 365 no longer accepts passwords for IMAP, so its mailboxes cannot be connected. The message server can sign in to Google and Microsoft with their own apps, but that needs an app approved by each of them and is not built here.
+- A reply written in the mailbox itself, outside this app, is not seen here. Only the **Inbox** folder is read.
+- The message server cuts a body at 150,000 characters and takes up to 15 files from one letter.
+- The webhook accepts 2 MiB. A longer letter arrives with the next catch-up, within about a minute.
+- To change the password of a mailbox, connect the same address again. Its chats stay.
 
 ### What stays on the WhatsApp phone
 

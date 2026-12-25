@@ -16,6 +16,7 @@ Each client business decides what it does with its customers' data. The operator
 | Messages, private notes, files and voice notes with their words, and the name of whoever answered outside this app | Customers and staff | The same. Files can have a shorter rule |
 | Unsent replies and private notes | Customers and staff | Only in the writer's browser, until they are sent or the writer signs out |
 | Inbox searches and reading places | Customers and staff | Only in that browser tab, until it closes or the person signs out |
+| Emails: the subject, the addresses in copy and the earlier letters quoted below them | Customers, and people they put in copy | With the messages. Removing a customer removes them too |
 | Offers, orders, payments, refunds, delivery address | Customers | With the customer. Sales figures stay without a name |
 | Opportunities: the stage, what the customer wants, and why one is left out of conversion | Customers | With the customer. After the customer is removed, figures without the reason stay |
 | Agreement to marketing and follow-ups | Customers | With the customer |
@@ -41,7 +42,7 @@ Card numbers never reach this product. Clients' keys are encrypted with a key th
 | The operator's mail provider | Staff names, emails and the subject of an alert | Invitations, sign-in help and alerts |
 | The push service of the browser's maker, such as Google, Apple or Mozilla | A notification that only the device can open, and the time it was sent. It names the business and what happened. The customer's name and first words are in it only when the owner allows that | Only for a device where the person turned notifications on |
 | Meta | The access key of a connected account, to ask whose it is and whether it still works | Once a day for accounts connected with Facebook sign-in, and when Meta reports a removal |
-| Meta, Telegram or the client's mail server | Messages and files of that channel | Only for channels the client connects |
+| Meta, Telegram or the client's mail server | Messages and files of that channel. By email also the name of the colleague who answers, and a copy to the addresses that colleague chose | Only for channels the client connects |
 | Facebook sign-in | Meta's script sees the visit of the owner who opens the WhatsApp sign-in page | Only on that page, which shows no customer data |
 | The client's AI provider | Recent messages with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded | Only after the client connects one |
 | Stripe | The client's billing name and email | Only when the client chooses a paid plan |

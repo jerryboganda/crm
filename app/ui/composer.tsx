@@ -3,11 +3,13 @@
 import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { mostCopies } from '../../src/email-text';
 import type { Presence } from '../../src/live';
 import type { ConversationRecord } from '../../src/records';
 import Attachments from './attachments';
 import { load } from './data';
 import { type FileSummary, useFileAddress, useUpload } from './files';
+import { addressesIn, MailCopies } from './mail';
 import { TakeOver, useHolder } from './ownership';
 import { fill, useChannelName, usePreferences, useText } from './preferences';
 import { WhoIsWriting } from './presence';
@@ -38,6 +40,8 @@ type Stored = {
   /** The suggestion this reply grew from. */
   suggestion: string | null;
   tried: Tried[];
+  /** Who gets a copy of an email, once somebody changed it. Until then it goes to whom the customer copied. */
+  cc: string[] | null;
 };
 type Note = { text: string; mentions: Attached[]; tried: Tried[] };
 
@@ -83,6 +87,7 @@ export function useDraft(conversation: string, shown: string, messages: Conversa
     files: list('files'),
     suggestion: localStorage.getItem(`${key}:suggestion`),
     tried: list('tried'),
+    cc: localStorage.getItem(`${key}:cc`) && list('cc'),
   }));
   const [aside, setAside] = useState<Note>(() => ({
     text: localStorage.getItem(`${key}:note`) ?? '',
@@ -102,6 +107,7 @@ export function useDraft(conversation: string, shown: string, messages: Conversa
       [`${key}:files`]: asList(next.files),
       [`${key}:suggestion`]: next.suggestion,
       [`${key}:tried`]: asList(next.tried),
+      [`${key}:cc`]: next.cc && JSON.stringify(next.cc),
     });
     newest.current = next;
     setStored(next);
@@ -144,8 +150,11 @@ export function useDraft(conversation: string, shown: string, messages: Conversa
       files: left(held.files) as AttachedFile[],
       suggestion: null,
       tried: held.tried.filter((tried) => tried !== one),
+      cc: held.cc,
     };
-    save({ ...next, base: started({ ...next, base: null }) ? id : null });
+    const more = started({ ...next, base: null });
+    // The copies were chosen for that letter. Only words that are still here keep them.
+    save({ ...next, cc: more ? held.cc : null, base: more ? id : null });
   }
   function sentNote(request: string) {
     const held = newestNote.current;
@@ -184,10 +193,11 @@ export function useDraft(conversation: string, shown: string, messages: Conversa
     /** Someone wrote after this draft was started. */
     stale: started(stored) && (stored.base ?? '') !== latest,
     review: () => save({ ...newest.current, base: latest }),
-    /** The name of this attempt. Exactly the same reply, or note, keeps it. */
-    attemptOf() {
+    /** The name of this attempt. Exactly the same reply, or note, to the same people keeps it. */
+    attemptOf(copies: string[] = []) {
       const held = note ? newestNote.current : newest.current;
-      const parts = 'mentions' in held ? partsOf(held.mentions) : partsOf(held.offers, held.files);
+      const parts =
+        'mentions' in held ? partsOf(held.mentions) : [...partsOf(held.offers, held.files), ...copies];
       const same = held.tried.find((one) => one.text === held.text && one.parts.join() === parts.join());
       if (same) return same.request;
       const request = crypto.randomUUID();
@@ -219,6 +229,7 @@ export function useDraft(conversation: string, shown: string, messages: Conversa
     addFile: ({ id, name, media_type }: FileSummary) =>
       change(({ files }) => ({ files: [...without(files, id), { id, name, type: media_type }] })),
     dropFile: (id: string) => change(({ files }) => ({ files: without(files, id) })),
+    copyTo: (cc: string[]) => change(() => ({ cc })),
     call: (person: Attached) => jot({ mentions: [...without(aside.mentions, person.id), person] }),
     uncall: (id: string) => jot({ mentions: without(aside.mentions, id) }),
     useOffer({ id, offer }: Quote, link?: string) {
@@ -254,6 +265,8 @@ export function Composer({
   // An upload can take minutes on a slow line, so it holds back this reply and nothing else in the app.
   const [adding, setAdding] = useState<string[]>([]);
   const [refused, setRefused] = useState<string[]>([]);
+  const [copy, setCopy] = useState('');
+  const [sentId, setSentId] = useState('');
   const [over, setOver] = useState(false);
   const [recording, setRecording] = useState(false);
   const suggesting = useSuggestion(id);
@@ -318,7 +331,12 @@ export function Composer({
   }
   async function sendReply() {
     if (draft.stale) throw new Error('changed');
-    const request = draft.attemptOf();
+    // An address that was typed and not yet added counts, or its owner would miss the letter unnoticed.
+    const typed = addressesIn(copy);
+    if (!typed) throw new Error('copyInvalid');
+    const cc = [...new Set([...(draft.cc ?? record.mail?.copies ?? []), ...typed])];
+    if (cc.length > mostCopies) throw new Error('tooManyCopies');
+    const request = draft.attemptOf(record.mail ? cc : []);
     const sent = await write({
       action: 'reply',
       private: false,
@@ -327,11 +345,15 @@ export function Composer({
       offers: draft.offers.map((offer) => offer.id),
       files: draft.files.map((file) => file.id),
       ...(draft.suggestion && { draft: draft.suggestion }),
+      ...(record.mail && { cc }),
       lastMessage: draft.base || null,
       request,
     });
     draft.finish(sent.id, request);
     setRefused([]);
+    // What was typed while this one was on its way belongs to the next letter.
+    setCopy((now) => (now === copy ? '' : now));
+    setSentId(sent.id);
   }
 
   return (
@@ -390,6 +412,10 @@ export function Composer({
         />
       )}
       <form className="stack tight" onSubmit={(event) => submit(event, draft.note ? saveNote : sendReply)}>
+        {record.mail && !draft.note && (
+          // Sending closes the list, so the thread has its room back.
+          <MailCopies key={sentId} mail={record.mail} draft={draft} typed={copy} onTyped={setCopy} />
+        )}
         {/* Each has a box of its own, so undo cannot bring the words of one into the other. */}
         <label key={draft.note ? 'note' : 'reply'}>
           {draft.note ? t.note : t.compose}

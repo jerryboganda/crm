@@ -46,6 +46,8 @@ Before you connect a WhatsApp number, read **What stays on the phone**. Groups a
 
 A connection can also end at Meta, for example when someone removes the app there or asks Meta to delete their data. You then get an email and a notice on **Today** that names the channel and the reason. New messages stop arriving, and everything earlier stays. Press **Connect it again** to start over, or **I have read this** to close the notice.
 
+To answer email here, open the form under **Email** and enter what your mail provider gives you for IMAP and SMTP. Gmail asks for an app password. Mailboxes at Microsoft 365 cannot be connected. Then open **Change this channel** and write your **Signature**. Every email shows the name of the colleague who answered above it. From then on answer in this app only, because an email sent from the mailbox itself does not appear here.
+
 ## Connect your website
 
 Open **Connections** and press **Create a signing key**. Give the key and the address on that page to the person who runs your website. Payments, access and refunds then arrive by themselves. Without a website, staff record payments by hand and a second person confirms them.

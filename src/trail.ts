@@ -7,6 +7,9 @@ export const senderKind = (message: string) => `case when ${message}.direction='
   when ${message}.by_ai then 'ai' when ${message}.actor is not null then 'person'
   when ${message}.sent_from='phone' then 'phone' when ${message}.automated then 'automation' else 'external' end`;
 
+/** True for a message that a program wrote by itself, such as a note of absence. Its sender said nothing yet. */
+export const byMachine = (message: string) => `coalesce(${message}.email ? 'auto',false)`;
+
 export type HandedOver = {
   /** Null is the shared queue. */
   from: string | null;

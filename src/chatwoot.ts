@@ -46,6 +46,9 @@ export const wireMessage = record.extend({
   content_attributes: z
     .looseObject({
       crm_message: z.unknown(),
+      /** On a customer's email: its subject, everybody on it and its words, as `src/email.ts` reads them. */
+      email: z.unknown(),
+      cc_emails: z.unknown(),
       external_echo: z.unknown(),
       external_error: z.unknown(),
       is_unsupported: z.unknown(),
@@ -102,6 +105,8 @@ const inboxDetail = named.extend({
   reauthorization_required: z.boolean().nullish(),
   provider_config: z.looseObject({}).nullish().catch(null),
   message_templates: z.array(z.unknown()).nullish().catch(null),
+  sender_name_type: text,
+  business_name: text,
 });
 export type Inbox = z.infer<typeof inboxDetail>;
 
@@ -262,10 +267,11 @@ export class Chatwoot {
     token: string,
     name: string,
     channel: { type: string } & Record<string, unknown>,
+    details: Record<string, string> = {},
   ) {
     return this.#request(inboxDetail, `/api/v1/accounts/${number.parse(account)}/inboxes`, {
       token,
-      body: { name, enable_auto_assignment: false, channel },
+      body: { name, enable_auto_assignment: false, ...details, channel },
     });
   }
 
@@ -288,6 +294,14 @@ export class Chatwoot {
       z.unknown(),
       `/api/v1/accounts/${number.parse(account)}/inboxes/${number.parse(inbox)}`,
       { token, method: 'DELETE' },
+    );
+  }
+
+  async updateInbox(account: number, token: string, inbox: number, fields: object) {
+    await this.#request(
+      z.unknown(),
+      `/api/v1/accounts/${number.parse(account)}/inboxes/${number.parse(inbox)}`,
+      { token, method: 'PATCH', body: fields },
     );
   }
 
@@ -347,15 +361,27 @@ export class Chatwoot {
       private: note = false,
       files = [],
       template,
+      mail,
     }: {
       content: string;
       private?: boolean;
       template?: TemplateUse | null;
+      /** Only on an email. Without `html` the server would read the words as marked up text of its own kind. */
+      mail?: { cc: string[]; subject: string | null; html: string };
       files?: { name: string; type: string; bytes: Uint8Array; voice?: boolean }[];
     },
   ) {
     const path = `/api/v1/accounts/${number.parse(account)}/conversations/${number.parse(conversation)}/messages`;
-    const fields = { content, message_type: 'outgoing', private: note };
+    const fields = {
+      content,
+      message_type: 'outgoing',
+      private: note,
+      ...(mail && {
+        email_html_content: mail.html,
+        ...(mail.cc.length && { cc_emails: mail.cc.join(',') }),
+        ...(mail.subject && { subject: mail.subject }),
+      }),
+    };
     const attributes = { crm_message: marker };
     if (!files.length)
       return this.#request(wireMessage, path, {

@@ -1,4 +1,5 @@
 import { inScope, teamOf } from '../access.ts';
+import { byMachine } from '../trail.ts';
 
 /** A paid visit counts towards a sale for this many days, and a deal is judged after the same number. */
 export const windowDays = 30;
@@ -42,7 +43,7 @@ export const facts = `bounds as (
     and ($8::uuid is null or exists (select 1 from opportunities d where (d.workspace_id,d.conversation_id)=(s.workspace_id,s.id) and ${sells('d')}))
 ), arrivals as (
   select m.conversation_id,min(m.created_at) at from messages m join chats c on (m.workspace_id,m.conversation_id)=(c.workspace_id,c.id)
-  where m.direction='incoming' and not m.imported and m.created_at<=now() group by m.conversation_id
+  where m.direction='incoming' and not m.imported and not ${byMachine('m')} and m.created_at<=now() group by m.conversation_id
 ), enquiry as (
   -- A reply from the business phone answers the customer, but nobody can say who wrote it, so it stays unattributed.
   select a.conversation_id::text id,a.conversation_id,a.at,h.created_at answered_at,h.actor,c.journey,c.campaign_id,
