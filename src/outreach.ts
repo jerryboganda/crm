@@ -5,10 +5,11 @@ import { scoped, type Transaction } from './db.ts';
 import { openIssue, settleIssues } from './issues.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { mark } from './outbox.ts';
-import { decide, type Plan, type Verdict, type Workflow } from './outreach-policy.ts';
+import { decide, type Plan, taskNote, type Verdict, type Workflow } from './outreach-policy.ts';
 import { stopOutreach } from './outreach-stop.ts';
-import { taskNotes, type WorkflowKind } from './outreach-text.ts';
+import type { Language, WorkflowKind } from './outreach-text.ts';
 import { readChanges } from './reconcile.ts';
+import { planReminders, reviewReminders } from './reminder-rules.ts';
 import { inCharge, notify } from './routing.ts';
 import { commerceOf } from './site.ts';
 import { byMachine } from './trail.ts';
@@ -62,6 +63,8 @@ async function planFor(tx: Transaction, workspace: string) {
   );
   for (const { id } of stranded) await enqueue(tx, workspace, 'outreach.send', id);
   await resumeBroadcasts(tx, workspace);
+  await planReminders(tx, workspace);
+  await reviewReminders(tx, workspace);
   const { rows: workflows } = await tx.query<Workflow & { kind: WorkflowKind }>(
     "select * from outreach_workflows where enabled_at is not null and kind<>'survey'",
   );
@@ -71,8 +74,10 @@ async function planFor(tx: Transaction, workspace: string) {
        select $1,$2,f.conversation_id,f.opportunity_id,f.ref,f.anchor::bigint,f.send_key,f.due,f.due from (
          select x.*,x.at+make_interval(mins=>$4) due from (${candidatesFor(kind, '(cardinality($5::uuid[])=0 or c.channel_id=any($5::uuid[]))')}) x
          where x.at>=$3 and not exists (select 1 from outreach o where o.send_key=x.send_key)
+           and not exists (select 1 from outreach o join conversations h on h.id=o.conversation_id join conversations k on k.id=x.conversation_id
+             where o.workflow='agreed' and o.state='scheduled' and h.contact_id=k.contact_id)
            and (select count(*) from outreach o where coalesce(o.opportunity_id,o.conversation_id)=coalesce(x.opportunity_id,x.conversation_id)
-             and o.state='sent' and o.workflow not in ('manual','survey','broadcast'))
+             and o.state='sent' and o.workflow not in ('manual','survey','broadcast','rule','agreed'))
              <(select (outreach_policy->>'perDeal')::int from workspaces where id=$1)
          order by x.at limit 200) f
        on conflict do nothing returning id,greatest(0,extract(epoch from due_at-now()))::int wait`,
@@ -99,7 +104,8 @@ export async function planOutreach(clock = Date.now()) {
   }
 }
 
-const planFields = `id,workflow,broadcast_id,test,conversation_id,opportunity_id,ref,anchor::text,text,template,first_due_at,due_at,state,message_id,created_by`;
+const planFields = `id,workflow,broadcast_id,test,conversation_id,opportunity_id,ref,anchor::text,text,template,first_due_at,due_at,state,message_id,
+  created_by,step_id,agreed_message_id,case when step_id is not null then substring(send_key from '\\d{4}-\\d{2}-\\d{2}$') end "day"`;
 type Held = Plan & {
   id: string;
   due_at: Date;
@@ -190,11 +196,11 @@ async function wait(
 }
 
 /** Hands a follow-up to a person, with the reason written where they will read it. */
-async function handOver(tx: Transaction, workspace: string, plan: Held, reason: string) {
+async function handOver(tx: Transaction, workspace: string, plan: Held, reason: string, clock: Date) {
   const { rows } = await tx.query<{
     sales_owner: string | null;
     assignee: string | null;
-    locale: 'en' | 'ar';
+    locale: Language;
   }>(
     `select d.sales_owner,c.assignee,w.locale
      from conversations c join workspaces w on w.id=c.workspace_id left join opportunities d on d.id=$2 where c.id=$1`,
@@ -203,11 +209,21 @@ async function handOver(tx: Transaction, workspace: string, plan: Held, reason: 
   const [{ sales_owner, assignee, locale }] = rows;
   const people = await inCharge(tx, plan.conversation_id, [sales_owner, assignee]);
   let task: string | null = null;
-  if (plan.opportunity_id && people[0]) {
+  // Nobody would miss a silent chat, but a date that passes unseen is a promise forgotten.
+  const promised = plan.workflow === 'rule' || plan.workflow === 'agreed';
+  if (promised || (plan.opportunity_id && people[0])) {
     task = crypto.randomUUID();
     await tx.query(
-      'insert into tasks (workspace_id,id,opportunity_id,owner_id,due_at,note) values ($1,$2,$3,$4,now(),$5)',
-      [workspace, task, plan.opportunity_id, people[0], taskNotes[locale][reason]],
+      `insert into tasks (workspace_id,id,opportunity_id,conversation_id,owner_id,due_at,note)
+       values ($1,$2,$3,$4,$5,now(),$6)`,
+      [
+        workspace,
+        task,
+        plan.opportunity_id,
+        plan.opportunity_id ? null : plan.conversation_id,
+        people[0] ?? null,
+        await taskNote(tx, plan, reason, clock, locale),
+      ],
     );
   } else await notify(tx, workspace, people, 'followup', plan.conversation_id);
   await tx.query(
@@ -226,7 +242,7 @@ export async function sendOutreach({ workspace_id: workspace, subject: id }: Job
     async (tx, plan, verdict) => {
       if (verdict.do === 'wait') return wait(tx, workspace, id, verdict);
       if (verdict.do === 'stop') await stopOutreach(tx, { id }, verdict.reason);
-      else if (verdict.do === 'task') await handOver(tx, workspace, plan, verdict.reason);
+      else if (verdict.do === 'task') await handOver(tx, workspace, plan, verdict.reason, clock);
       else {
         const message = crypto.randomUUID();
         // Whoever planned it wrote it, though it still answers nobody and counts for no one.
@@ -241,7 +257,7 @@ export async function sendOutreach({ workspace_id: workspace, subject: id }: Job
             verdict.live ? 'queued' : null,
             id,
             verdict.template,
-            plan.workflow === 'manual' ? plan.created_by : null,
+            ['manual', 'agreed'].includes(plan.workflow) ? plan.created_by : null,
           ],
         );
         await tx.query(
@@ -279,7 +295,7 @@ export async function clearToSend(workspace: string, message: string, clock = ne
           plan.id,
         ]);
         await wait(tx, workspace, plan.id, verdict);
-      } else if (verdict.do === 'task') await handOver(tx, workspace, plan, verdict.reason);
+      } else if (verdict.do === 'task') await handOver(tx, workspace, plan, verdict.reason, clock);
       else
         await tx.query("update outreach set state='stopped',reason=$2,settled_at=now() where id=$1", [
           plan.id,

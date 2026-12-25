@@ -83,6 +83,15 @@ async function handOff(tx: Transaction, workspace: string, actor: string, member
      where workflow='manual' and state='scheduled' and created_by=$2`,
     [actor, member],
   );
+  // What was agreed with a customer still has to happen, so somebody else finds it among the follow-ups.
+  await tx.query(
+    `with promised as (select id,conversation_id,purpose,due_at,gen_random_uuid() task from outreach
+         where workflow='agreed' and state='scheduled' and created_by=$2 for update),
+       left_behind as (insert into tasks (workspace_id,id,conversation_id,due_at,note)
+         select $3,task,conversation_id,due_at,purpose from promised)
+     update outreach o set state='task',reason='staffLeft',task_id=p.task,settled_at=now(),settled_by=$1 from promised p where p.id=o.id`,
+    [actor, member, workspace],
+  );
 }
 
 /**

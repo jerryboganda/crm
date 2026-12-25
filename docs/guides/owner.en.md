@@ -98,6 +98,17 @@ Nothing is sent automatically until you turn it on. Open **Automatic follow-ups*
 
 **No messages from** and **Until** set your quiet hours. They follow the customer's own time zone when it is known.
 
+### Remind by date
+
+**Reminders by date** count days from something you know: a date in the customer's details, the last day of their access, or an order that was not paid. Give each step a number of days, a time and an action. It sends a message or leaves a task for your team.
+
+1. Open **Add a reminder**, name it and choose what it counts from.
+2. Add as many steps as you need, up to ten.
+3. Press **See who would get it**. You see who comes next, and why others are left out. Nothing is sent.
+4. Press **Turn it on**.
+
+When the date changes, the reminder moves with it. It stops when the customer pays, renews or asks for no more messages, and while they have an open case. If a message may not go for another reason, your team gets a task that names the reason.
+
 ## Decide what you keep about each customer
 
 Open **Customer fields** and press **Add a field**. Give it a name in both languages and choose what goes in it: words, a number, a date or one choice from a list. Your team then fills it in on the customer's page and beside the conversation. You can also find customers and choose who gets a broadcast by it.

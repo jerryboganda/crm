@@ -4,8 +4,9 @@ import type { ContactField, FieldValue } from './custom-fields.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
-import { stopOutreach } from './outreach-stop.ts';
+import { agreedLater, stopOutreach } from './outreach-stop.ts';
 import { type Contact, contactIn } from './records.ts';
+import { followDates } from './reminder-rules.ts';
 
 /** Why two profiles may be one person. A name is never among the reasons. */
 export type MatchReason = {
@@ -369,6 +370,7 @@ async function merge(
     `insert into contact_merges (workspace_id,kept_id,merged_id,reasons,moved,merged_by) values ($1,$2,$3,$4,$5,$6) returning id`,
     [workspace, to, from, [...new Set(reasons.map(({ kind }) => kind))], JSON.stringify(moved), actor],
   );
+  await followDates(tx, workspace, [to]);
   for (const subject of [to, from])
     await audit(tx, workspace, actor, 'contact.merged', subject, {
       after: {
@@ -390,7 +392,10 @@ const refusals = `select distinct purpose from (select distinct on (e.conversati
 const refused = async (tx: Transaction, contact: string) =>
   (await tx.query<{ purpose: string }>(refusals, [contact])).rows.map(({ purpose }) => purpose);
 
-/** A no on either side counts for the whole person now. Says which planned messages it took away. */
+/**
+ * A no on either side counts for the whole person now, and of two agreed times only the later agreement stands. Says
+ * which planned messages this took away.
+ */
 async function quieten(tx: Transaction, contact: string) {
   const { rows: planned } = await tx.query<{ id: string }>(
     "select id from outreach where state='scheduled' and conversation_id in (select id from conversations where contact_id=$1)",
@@ -398,6 +403,13 @@ async function quieten(tx: Transaction, contact: string) {
   );
   for (const purpose of await refused(tx, contact))
     await stopOutreach(tx, { contact }, 'optedOut', { broadcasts: purpose === 'marketing' ? 'only' : false });
+  await tx.query(
+    `update outreach o set state='stopped',reason='replaced',settled_at=now() where o.workflow='agreed' and o.state='scheduled'
+       and o.conversation_id in (select id from conversations where contact_id=$1) and exists (select 1 from outreach n
+         join conversations c on c.id=n.conversation_id where n.workflow='agreed' and n.state='scheduled' and c.contact_id=$1
+           and (n.created_at,n.id)>(o.created_at,o.id))`,
+    [contact],
+  );
   const { rows } = await tx.query<{ id: string }>(
     "select id from outreach where id=any($1::uuid[]) and state='stopped'",
     [planned.map(({ id }) => id)],
@@ -504,6 +516,7 @@ async function undo(tx: Transaction, workspace: string, actor: string, contact: 
   await tx.query('update contact_merges set undone_at=now(),undone_by=$2 where id=$1', [found, actor]);
   const chats = await part(tx, { kept, merged, moved });
   await resume(tx, workspace, found, [kept, merged], moved.stopped);
+  await followDates(tx, workspace, [kept, merged]);
   for (const subject of [kept, merged])
     await audit(tx, workspace, actor, 'contact.unmerged', subject, {
       after: { merge: found, kept, merged, chats },
@@ -523,9 +536,9 @@ async function resume(
     const no = await refused(tx, contact);
     const { rows } = await tx.query<{ id: string; wait: number }>(
       `update outreach o set state='scheduled',reason=null,settled_at=null,settled_by=null from contact_merges g
-       where g.id=$1 and o.id=any($2::uuid[]) and o.state='stopped' and o.reason='optedOut' and o.settled_at=g.merged_at and o.due_at>now()
+       where g.id=$1 and o.id=any($2::uuid[]) and o.state='stopped' and o.reason in ('optedOut','replaced') and o.settled_at=g.merged_at and o.due_at>now()
          and o.conversation_id in (select id from conversations where contact_id=$3)
-         and not (case when o.workflow='broadcast' then 'marketing' else 'sales-followup' end=any($4::text[]))
+         and o.workflow<>'rule' and not (o.workflow='agreed' and ${agreedLater('o')}) and not (case when o.workflow='broadcast' then 'marketing' else 'sales-followup' end=any($4::text[]))
        returning o.id,ceil(extract(epoch from o.due_at-now()))::int wait`,
       [merge, stopped, contact, no],
     );

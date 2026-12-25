@@ -9,9 +9,9 @@ import { uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
 import { maximumFile } from './media.ts';
 import { recordStop } from './consent.ts';
-import { stopOutreach } from './outreach-stop.ts';
+import { stopAgreed, stopOutreach } from './outreach-stop.ts';
 import { routeConversation } from './routing.ts';
-import { asksToStop } from './stop-words.ts';
+import { asksToStop, refuses } from './stop-words.ts';
 import { ratingFor, recordRating } from './surveys.ts';
 import { recordTouch, touchFromAddress, touchFromReferral } from './touches.ts';
 
@@ -360,7 +360,10 @@ export async function applyMessage(
       ]);
     const stops = asksToStop(text);
     if (stops) await recordStop(tx, workspace, conversation, id);
-    else await stopOutreach(tx, { conversation }, 'replied');
+    else {
+      await stopAgreed(tx, conversation, refuses(text) ? 'refused' : 'replied');
+      await stopOutreach(tx, { conversation }, 'replied');
+    }
     if (rating) await recordRating(tx, workspace, conversation, id, rating);
     if (rating?.needsAnswer ?? true) await routeConversation(tx, workspace, conversation, id, !stops);
   }

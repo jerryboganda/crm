@@ -157,6 +157,8 @@ export const tenantTables = [
   'outreach_pauses',
   'broadcasts',
   'message_templates',
+  'reminder_rules',
+  'reminder_steps',
   'outreach',
   'survey_answers',
   'ai_settings',

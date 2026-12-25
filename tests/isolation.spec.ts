@@ -379,6 +379,10 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
       const message = { conversation: theirs.conversation, due: 'tomorrow', text: 'Hello' };
       for (const action of [
         { action: 'plan-message', request: crypto.randomUUID(), ...message },
+        {
+          ...{ action: 'agree-followup', request: crypto.randomUUID(), ...message, due: '2040-01-01T10:00' },
+          ...{ timeZone: 'UTC', purpose: 'Any', message: crypto.randomUUID(), replaces: null },
+        },
         { action: 'cancel-message', id: theirs.planned },
         { action: 'resolve', conversation: theirs.conversation },
         { action: 'reopen', conversation: theirs.conversation },

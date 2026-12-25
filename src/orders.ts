@@ -6,7 +6,8 @@ import { scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 import { openIssue } from './issues.ts';
 import { enqueue, type Job } from './jobs.ts';
-import { stopOutreach } from './outreach-stop.ts';
+import { stopPaid } from './outreach-stop.ts';
+import { reviewDeal } from './reminder-rules.ts';
 import { inCharge, notify } from './routing.ts';
 
 export type SaleKind = 'initial' | 'renewal' | 'top_up';
@@ -129,7 +130,8 @@ export async function settleOrder(
     "update tasks set status='cancelled',reason='Payment confirmed',closed_at=now() where opportunity_id=$1 and status='scheduled'",
     [order.opportunity_id],
   );
-  await stopOutreach(tx, { opportunity: order.opportunity_id }, 'paid');
+  await stopPaid(tx, { opportunity: order.opportunity_id, conversation: order.conversation_id });
+  await reviewDeal(tx, workspace, order.conversation_id);
   await takeStock(tx, workspace, order);
   await enqueue(tx, workspace, 'order.check', order.ref, rows[0].minutes * 60);
   await notify(
@@ -162,6 +164,7 @@ export async function fulfilOrder(
     [order.opportunity_id, workspace],
   );
   await closeLateCase(tx, workspace, order.ref);
+  await reviewDeal(tx, workspace, order.conversation_id);
   await audit(tx, workspace, by, 'fulfilment', order.ref, {
     before: { status: order.status },
     after: { status: 'fulfilled' },

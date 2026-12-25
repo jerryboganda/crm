@@ -274,30 +274,11 @@ function FlowForm({ flow, settings }: { flow: WorkflowView; settings: OutreachSe
           </label>
         )}
       </div>
-      {settings.channels.length > 1 && (
-        <fieldset className="stack tight">
-          <legend>{t.onlyChannels}</legend>
-          <div className="row">
-            {settings.channels.map((channel) => (
-              <label className="toggle" key={channel.id}>
-                <input
-                  type="checkbox"
-                  checked={draft.channels.includes(channel.id)}
-                  onChange={(event) =>
-                    change({
-                      channels: event.target.checked
-                        ? [...draft.channels, channel.id]
-                        : draft.channels.filter((id) => id !== channel.id),
-                    })
-                  }
-                />
-                {channel.name ?? t[kinds[channel.kind]]}
-              </label>
-            ))}
-          </div>
-          <p className="hint">{t.onlyChannelsHelp}</p>
-        </fieldset>
-      )}
+      <OnlyChannels
+        channels={settings.channels}
+        chosen={draft.channels}
+        onChange={(channels) => change({ channels })}
+      />
       {draft.acts === 'send' &&
         (['en', 'ar'] as const).map((language) => (
           <div className="stack" key={language}>
@@ -357,6 +338,39 @@ function FlowForm({ flow, settings }: { flow: WorkflowView; settings: OutreachSe
         )}
       </div>
     </form>
+  );
+}
+
+export function OnlyChannels({
+  channels,
+  chosen,
+  onChange,
+}: {
+  channels: OutreachSettings['channels'];
+  chosen: string[];
+  onChange: (chosen: string[]) => void;
+}) {
+  const t = useText();
+  if (channels.length < 2) return null;
+  return (
+    <fieldset className="stack tight">
+      <legend>{t.onlyChannels}</legend>
+      <div className="row">
+        {channels.map(({ id, kind, name }) => (
+          <label className="toggle" key={id}>
+            <input
+              type="checkbox"
+              checked={chosen.includes(id)}
+              onChange={(event) =>
+                onChange(event.target.checked ? [...chosen, id] : chosen.filter((one) => one !== id))
+              }
+            />
+            {name ?? t[kinds[kind]]}
+          </label>
+        ))}
+      </div>
+      <p className="hint">{t.onlyChannelsHelp}</p>
+    </fieldset>
   );
 }
 
@@ -624,6 +638,7 @@ function Sources({ settings }: { settings: OutreachSettings }) {
   const send = useSend();
   const sources = [
     { target: 'workflow:manual', name: t.flowManual },
+    { target: 'workflow:rule', name: t.flowRule },
     ...settings.channels.map(({ id, kind, name }) => ({
       target: `channel:${id}`,
       name: name ?? t[kinds[kind]],

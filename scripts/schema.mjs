@@ -25,7 +25,7 @@ const areas = {
     'manual_payments payment_claims sales_issues case_categories customer_cases case_entries stock_moves tasks task_changes reminder_jobs opportunity_losses',
   ],
   'Follow-ups and broadcasts': [
-    'outreach_workflows outreach_pauses outreach broadcasts message_templates survey_answers',
+    'outreach_workflows outreach_pauses reminder_rules reminder_steps outreach broadcasts message_templates survey_answers',
   ],
   'Message costs': [
     'message_charges message_prices message_allowances message_spending message_months message_invoices',

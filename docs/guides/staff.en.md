@@ -103,6 +103,16 @@ You can plan the first one while you add the opportunity, under **First follow-u
 
 This reminds you. It sends the customer nothing. To write a message that goes out later, use **Messages for later**. It stops by itself when the customer replies or pays. If the conversation moves to a colleague, your message stays planned and shows that you planned it. If your business has switched off follow-ups that cost money, WhatsApp messages of that kind come back to you as work to do. At the monthly limit they wait for room, and after three days they are dropped. Your replies always go.
 
+### When the customer names a time
+
+Some customers say when they want to hear from you. Open **Record an agreed follow-up** under **Messages for later**. Write what it is about, choose the message in which they agreed, and set the day and time on the customer's clock. Press **Check it** to see the weekday, the time zone and the message, then **Save it**.
+
+Each customer has one agreed follow-up. If a colleague already agreed one, you see it before yours replaces it. A new reply cancels it, so read the reply and agree a time again. A payment, a refusal or a request to stop ends it, and the reason stays under **What happened to earlier ones**.
+
+### When access ends
+
+If you turn access on by hand, fill in **Last day of access (optional)** before you press **Mark access as on**. Reminders about renewing go by that day. **Change the last day of access** corrects it later.
+
 ## Check a payment
 
 The order shows where it is: **Waiting for payment until {time}**, **Paid {time}**, then **Access on since {time}** or **Delivered {time}**. Paid does not mean active. If it is late, a case opens by itself for the person who sold it.

@@ -107,6 +107,9 @@ const outdated = [
   'shiftsOff',
   'correctionWaiting',
   'alreadyDecided',
+  'agreedExists',
+  'zoneChanged',
+  'reminderField',
 ];
 export const inboxPlace = 'crm:inbox';
 

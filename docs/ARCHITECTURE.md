@@ -100,6 +100,22 @@ A sale belongs to whoever owned the opportunity when the money was confirmed. `s
 
 A case in `customer_cases` is anything else that is wrong: a category the business names, a person, a due time and a history in `case_entries` that is only added to. `src/case-hold.ts` holds every follow-up, offer reminder and broadcast to that customer while one of their cases is open, in any of their chats, with the reason `caseOpen`. The last case to close lets them go on. Whoever has a case sees it and can work on it, also without the chat. `sales_issues` stays for money that does not add up, which only those who check payments can settle.
 
+### Reminders by date
+
+A rule in `reminder_rules` counts from a date field of the customer, from `orders.access_until` or from the day a checkout link was sent. Each of its `reminder_steps` is a number of days, a local time and an action: a message, or a task for staff. The day of a date field is a plain day. The time is on the customer's clock, or the business's when nobody recorded one.
+
+1. `planReminders` in `src/reminder-rules.ts` writes what comes up in the next 30 days as rows of `outreach`. The name of a row holds the step, the customer and the date, so the same date never brings it twice, and one that was withdrawn comes back when the date does. What a person cancelled stays cancelled.
+2. `reviewReminders` moves or withdraws rows that no longer fit: another date, a renewal, a payment, a merge, a rule that was turned off. The planner calls both each minute. A change of a customer's date, a payment, a new last day and a merge call them at once.
+3. When a row is due, `decide` reads the records again. A payment, an opt-out, an open case or another date stops it. Quiet hours and a payment under review make it wait. Every other obstacle, such as no agreement, a missing template or a pause, turns it into a task that says why.
+
+The preview in **Settings → Reminders by date** asks the same query and the same `decide`, for a rule that need not be saved.
+
+### A follow-up agreed with a customer
+
+One row of `outreach` with workflow `agreed`, and a unique index allows one that waits per chat. It holds the purpose, the message in which the customer agreed, and the time zone the time was chosen in. That message is the permission for this one time, so no general opt-in is needed or recorded. While it waits, nothing automatic is planned for that customer.
+
+A second one is refused until it names the first, which the preview shows. Any reply stops it with `replied`, so that somebody looks again. A refusal (`refuses` in `src/stop-words.ts`), a payment and an opt-out stop it with a reason of their own. Closing the chat does not. When the colleague who agreed it leaves, it becomes a task without an owner.
+
 ## Messages
 
 Chatwoot is the only sender. No other part of the product can write to a customer.

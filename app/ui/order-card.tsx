@@ -80,7 +80,9 @@ export function OrderCard({ order, conversation }: { order: Order; conversation:
   const readOnly = useReadOnly();
   const awaiting = order.status === 'awaiting';
   const reviews = can(active, 'verify_payments');
-  const hands = order.status === 'paid' && !order.managed && order.refunded < order.amount && !readOnly;
+  const ours = !order.managed && order.refunded < order.amount && !readOnly;
+  const hands = order.status === 'paid' && ours;
+  const access = active.completion_stage === 'Active' && !order.needs_dispatch;
   return (
     <section className="order" aria-label={order.name}>
       <div className="deal-head">
@@ -112,16 +114,22 @@ export function OrderCard({ order, conversation }: { order: Order; conversation:
             {t.showCheckout}
           </button>
         )}
-        {hands && (!order.needs_dispatch || order.dispatched_at) && (
+        {hands && !access && (!order.needs_dispatch || order.dispatched_at) && (
           <button
             className="quiet"
             disabled={busy}
             onClick={() => void sell({ action: 'complete-order', ref: order.ref })}
           >
-            {order.needs_dispatch || active.completion_stage === 'Fulfilled' ? t.markDelivered : t.markActive}
+            {t.markDelivered}
           </button>
         )}
       </div>
+      {hands && access && <AccessForm order={order} />}
+      {order.status === 'fulfilled' && access && ours && (
+        <Step key={order.access_until} label={t.accessChangeEnd}>
+          <AccessForm order={order} />
+        </Step>
+      )}
       {hands && order.needs_dispatch && !order.dispatched_at && (
         <Step label={t.markSent}>
           <DispatchForm order={order} />
@@ -149,6 +157,48 @@ const Step = ({ label, children }: { label: string; children: ReactNode }) => (
 );
 
 const filled = (fields: FormData, name: string) => String(fields.get(name) ?? '').trim() || undefined;
+
+/** Turns access on, or moves the day it ends. A website that gives the access reports both by itself. */
+function AccessForm({ order }: { order: Order }) {
+  const t = useText();
+  const { active, busy } = useWorkspace();
+  const sell = useSell();
+  const on = order.status === 'fulfilled';
+  const dayOf = (at: string | number) => localOf(at, active.time_zone).slice(0, 10);
+  const [today] = useState(() => dayOf(Date.now()));
+  return (
+    <form
+      className="stack"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const accessUntil = filled(new FormData(event.currentTarget), 'accessUntil');
+        void sell(
+          on
+            ? { action: 'access-end', ref: order.ref, accessUntil: accessUntil ?? null }
+            : { action: 'complete-order', ref: order.ref, accessUntil },
+        );
+      }}
+    >
+      <label>
+        {t.accessLastDay}
+        <input
+          name="accessUntil"
+          type="date"
+          min={today}
+          defaultValue={order.access_until ? dayOf(order.access_until) : ''}
+        />
+        <span className="hint">
+          {t.accessLastDayHelp} {on && t.accessNoEnd}
+        </span>
+      </label>
+      <div>
+        <button className={on ? 'primary' : 'quiet'} disabled={busy}>
+          {on ? t.accessSaveEnd : t.markActive}
+        </button>
+      </div>
+    </form>
+  );
+}
 
 function DispatchForm({ order }: { order: Order }) {
   const t = useText();

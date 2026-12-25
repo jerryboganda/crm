@@ -8,6 +8,7 @@ import { closeLateCase } from './case-hold.ts';
 import { requireReviewer } from './issues.ts';
 import { dispatchOrder, fulfilOrder, lockOrder, type Order, settleOrder } from './orders.ts';
 import { resumeOutreach } from './outreach-stop.ts';
+import { reviewDeal } from './reminder-rules.ts';
 import { notify } from './routing.ts';
 import { commerceOf } from './site.ts';
 
@@ -76,7 +77,18 @@ export const paymentActions = [
       tracking: words(200).optional(),
     })
     .strict(),
-  z.object({ action: z.literal('complete-order'), ref: checkoutRef }).strict(),
+  z
+    .object({
+      action: z.literal('complete-order'),
+      ref: checkoutRef,
+      /** The last day the customer has what they paid for. Nothing is said about sales without an end. */
+      accessUntil: z.iso.date().optional(),
+    })
+    .strict(),
+  /** Corrects the last day, or takes it away. */
+  z
+    .object({ action: z.literal('access-end'), ref: checkoutRef, accessUntil: z.iso.date().nullable() })
+    .strict(),
   z
     .object({
       action: z.literal('count-stock'),
@@ -129,6 +141,26 @@ const duplicateReference = (error: unknown) => {
 const requirePast = (paidAt: string) => {
   if (Date.parse(paidAt) > Date.now() + 300_000) throw new ClientError(400, 'inFuture');
 };
+/** The very end of that day in the zone of the business, whose days staff and customers go by. */
+async function endOfDay(tx: Transaction, workspace: string, day: string) {
+  const { rows } = await tx.query<{ at: Date; past: boolean }>(
+    `select x.at,x.at<=now() past from workspaces w cross join lateral (
+       select ($2::date+time '23:59:59') at time zone w.time_zone "at") x where w.id=$1`,
+    [workspace, day],
+  );
+  if (rows[0].past) throw new ClientError(400, 'past');
+  return rows[0].at.toISOString();
+}
+
+/** The website gives access or ships the goods, so only it can say when that has happened and when it ends. */
+async function requireByHand(tx: Transaction, workspace: string, order: Order) {
+  const { rows } = await tx.query<{ source_id: string | null }>('select source_id from quotes where id=$1', [
+    order.quote_id,
+  ]);
+  if (rows[0].source_id && (await commerceOf(tx, workspace))?.site)
+    throw new ClientError(409, 'managedOnSite');
+}
+
 /** An order cannot be paid before it was made, whatever the date on the receipt says. */
 const settledAt = (order: Order, paidAt: Date) =>
   new Date(Math.max(paidAt.getTime(), order.created_at.getTime()));
@@ -352,16 +384,38 @@ export async function actPayment(tx: Transaction, workspace: string, actor: stri
       const order = await requireOrder(tx, action.ref);
       if (order.status === 'awaiting') throw new ClientError(409, 'notPaid');
       if (order.status === 'fulfilled') throw new ClientError(409, 'closed');
-      const { rows } = await tx.query<{ source_id: string | null }>(
-        'select source_id from quotes where id=$1',
-        [order.quote_id],
-      );
-      // The website gives access or ships the goods, so only it can say when that has happened.
-      if (rows[0].source_id && (await commerceOf(tx, workspace))?.site)
-        throw new ClientError(409, 'managedOnSite');
+      await requireByHand(tx, workspace, order);
       const now = { at: new Date(), by: actor };
       if (action.action === 'dispatch') await dispatchOrder(tx, workspace, order, { ...action, ...now });
-      else await fulfilOrder(tx, workspace, order, now);
+      else {
+        const { accessUntil } = action;
+        await fulfilOrder(tx, workspace, order, {
+          ...now,
+          ...(accessUntil && { accessUntil: await endOfDay(tx, workspace, accessUntil) }),
+        });
+      }
+      return { id: action.ref };
+    }
+    case 'access-end': {
+      if (!worksInbox(member.role)) throw new ClientError(403, 'denied');
+      const order = await requireOrder(tx, action.ref);
+      if (order.status !== 'fulfilled' || order.refunded >= order.amount)
+        throw new ClientError(409, 'closed');
+      await requireByHand(tx, workspace, order);
+      const { rows } = await tx.query<{ was: Date | null }>(
+        'select access_until was from orders where ref=$1',
+        [action.ref],
+      );
+      const until = action.accessUntil && (await endOfDay(tx, workspace, action.accessUntil));
+      await tx.query('update orders set access_until=$2,access_ended_at=null where ref=$1', [
+        action.ref,
+        until,
+      ]);
+      await reviewDeal(tx, workspace, order.conversation_id);
+      await audit(tx, workspace, actor, 'fulfilment.end', action.ref, {
+        before: { accessUntil: rows[0].was?.toISOString() ?? null },
+        after: { accessUntil: until },
+      });
       return { id: action.ref };
     }
     case 'count-stock': {

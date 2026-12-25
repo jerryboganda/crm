@@ -223,11 +223,14 @@ erDiagram
   channels ||--o{ message_templates : has
   conversations ||--o{ outreach : has
   conversations ||--o{ survey_answers : has
+  custom_fields ||--o{ reminder_rules : has
   messages ||--o{ outreach : has
   messages ||--o{ survey_answers : has
   opportunities ||--o{ outreach : has
   orders ||--o{ outreach : has
   outreach ||--o{ survey_answers : has
+  reminder_rules ||--o{ reminder_steps : has
+  reminder_steps ||--o{ outreach : has
   tasks ||--o{ outreach : has
 ```
 
@@ -235,7 +238,9 @@ erDiagram
 | --- | --- | --- |
 | `outreach_workflows` | One business. In its copy | `workspace_id` uuid, `kind` text, `enabled_at` timestamptz?, `delay_minutes` integer, `acts` text, `channels` uuid[], `text_en` text, `text_ar` text, `templates` jsonb, `updated_by` text, `updated_at` timestamptz |
 | `outreach_pauses` | One business. In its copy | `workspace_id` uuid, `target` text, `paused_by` text, `paused_at` timestamptz |
-| `outreach` | One business. In its copy | `workspace_id` uuid, `id` uuid, `workflow` text, `conversation_id` uuid, `opportunity_id` uuid?, `ref` text?, `send_key` text, `anchor` bigint, `text` text?, `template` jsonb?, `due_at` timestamptz, `first_due_at` timestamptz, `state` text, `reason` text?, `message_id` uuid?, `task_id` uuid?, `created_by` text?, `created_at` timestamptz, `settled_at` timestamptz?, `settled_by` text?, `broadcast_id` uuid?, `test` boolean |
+| `reminder_rules` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `trigger` text, `field_id` uuid?, `until_paid` boolean, `channels` uuid[], `enabled_at` timestamptz?, `updated_by` text, `created_at` timestamptz, `updated_at` timestamptz, `removed_at` timestamptz? |
+| `reminder_steps` | One business. In its copy | `workspace_id` uuid, `id` uuid, `rule_id` uuid, `days` integer, `at` time without time zone, `acts` text, `text_en` text, `text_ar` text, `templates` jsonb, `removed_at` timestamptz? |
+| `outreach` | One business. In its copy | `workspace_id` uuid, `id` uuid, `workflow` text, `conversation_id` uuid, `opportunity_id` uuid?, `ref` text?, `send_key` text, `anchor` bigint, `text` text?, `template` jsonb?, `due_at` timestamptz, `first_due_at` timestamptz, `state` text, `reason` text?, `message_id` uuid?, `task_id` uuid?, `created_by` text?, `created_at` timestamptz, `settled_at` timestamptz?, `settled_by` text?, `broadcast_id` uuid?, `test` boolean, `step_id` uuid?, `purpose` text?, `agreed_message_id` uuid?, `time_zone` text? |
 | `broadcasts` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `channel_id` uuid?, `audience` jsonb, `text_en` text?, `text_ar` text?, `templates` jsonb, `due_at` timestamptz?, `per_minute` integer, `created_by` text, `created_at` timestamptz, `updated_at` timestamptz, `asked_by` text?, `approved_by` text?, `approved_at` timestamptz?, `started_at` timestamptz?, `planned_at` timestamptz?, `stopped_by` text?, `stopped_at` timestamptz? |
 | `message_templates` | One business. In its copy | `workspace_id` uuid, `id` uuid, `channel_id` uuid, `name` text, `language` text, `category` text, `status` text, `body` text, `fields` text[], `usable` boolean, `gone_at` timestamptz? |
 | `survey_answers` | One business. In its copy | `workspace_id` uuid, `outreach_id` uuid, `conversation_id` uuid, `message_id` uuid, `staff_id` text?, `score` smallint, `answered_at` timestamptz |

@@ -23,6 +23,7 @@ Each client business decides what it does with its customers' data. The operator
 | Opportunities: the stage, the owner, where the customer came from, what the customer wants, and why one is left out of conversion | Customers | With the customer. After the customer is removed, figures without the reason stay |
 | Follow-ups for the team: what to do, when, who does it, what came of it, and why a date or a person changed | Customers and staff | With the customer. After the customer is removed, the dates and the people stay without the words |
 | Agreement to marketing and follow-ups | Customers | With the customer |
+| Follow-ups agreed with a customer and reminders by date: when, what about, the message in which they agreed, and why one stopped | Customers and staff | With the customer. After the customer is removed, the time and the reason stay without the words or the date |
 | The advert or link that brought someone, with its click ID | Customers | With the customer |
 | The number of a connected account at Meta, and the number Meta uses for the person who connected it | Staff and the client | The person's number until the channel is disconnected, the account's number while the business exists |
 | Deletion requests and removed permissions that Meta reports: a code, the kind and the time. No name and no Meta number | People who connected an account | With the service, so the status page keeps working |

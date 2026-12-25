@@ -63,6 +63,7 @@ const groups: { label: keyof typeof en; sections: Section[] }[] = [
       { slug: 'links', label: 'linksTitle', for: ['owner', 'manager', 'agent'] },
       { slug: 'library', label: 'libraryTitle', for: ['owner', 'manager', 'agent'] },
       { slug: 'followups', label: 'autoFollowups', for: ['owner', 'manager'] },
+      { slug: 'reminders', label: 'reminders', for: ['owner', 'manager'] },
       { slug: 'broadcasts', label: 'broadcasts', for: ['owner', 'manager'] },
       { slug: 'history', label: 'outreachHistory', for: ['owner', 'manager'] },
       { slug: 'costs', label: 'costsTitle', for: ['owner', 'manager'] },

@@ -1,14 +1,13 @@
 'use client';
 
 import { flushSync } from 'react-dom';
-import type { Field, Language, WorkflowKind } from '../../src/outreach-text';
+import type { Field, Language, OutreachKind } from '../../src/outreach-text';
 import type { en } from '../language';
 import { useText } from './preferences';
 
 type Label = keyof typeof en;
-type AnyFlow = WorkflowKind | 'manual' | 'broadcast';
 
-export const flowNames: Record<AnyFlow, Label> = {
+export const flowNames: Record<OutreachKind, Label> = {
   unanswered: 'flowUnanswered',
   interested: 'flowInterested',
   'offer-sent': 'flowOfferSent',
@@ -17,6 +16,8 @@ export const flowNames: Record<AnyFlow, Label> = {
   survey: 'flowSurvey',
   manual: 'flowManual',
   broadcast: 'broadcasts',
+  rule: 'flowRule',
+  agreed: 'flowAgreed',
 };
 export const fieldLabels: Record<Field, Label> = {
   name: 'fieldName',
@@ -24,13 +25,15 @@ export const fieldLabels: Record<Field, Label> = {
   offer: 'fieldOffer',
   amount: 'fieldAmount',
   link: 'fieldLink',
+  date: 'wordDate',
 };
 
 /** Puts a reason code from the server into words. */
 export function useReason() {
   const t = useText();
-  return (code: string | null) => {
-    const key = `why_${code}`;
+  return (code: string | null, workflow?: OutreachKind) => {
+    // A day that somebody counts to goes stale sooner than a silence.
+    const key = `why_${code}${code === 'tooLate' && workflow === 'rule' ? 'Rule' : ''}`;
     return code && key in t ? t[key as Label] : '';
   };
 }

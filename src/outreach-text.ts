@@ -9,12 +9,15 @@ export const workflowKinds = [
   'survey',
 ] as const;
 export type WorkflowKind = (typeof workflowKinds)[number];
-/** Everything that can put an automatic message in a chat. */
-export const outreachKinds = [...workflowKinds, 'manual', 'broadcast'] as const;
+/**
+ * Everything that can put an automatic message in a chat. A `rule` counts days from a date of the customer, and an
+ * `agreed` one is a time the customer said yes to.
+ */
+export const outreachKinds = [...workflowKinds, 'manual', 'broadcast', 'rule', 'agreed'] as const;
 export type OutreachKind = (typeof outreachKinds)[number];
 export type Language = 'en' | 'ar';
 
-export const fieldNames = ['name', 'business', 'offer', 'amount', 'link'] as const;
+export const fieldNames = ['name', 'business', 'offer', 'amount', 'link', 'date'] as const;
 export type Field = (typeof fieldNames)[number];
 const person: Field[] = ['name', 'business'];
 const offer: Field[] = [...person, 'offer', 'amount'];
@@ -28,6 +31,32 @@ export const fieldsFor: Record<OutreachKind, readonly Field[]> = {
   survey: person,
   manual: [...offer, 'link'],
   broadcast: person,
+  rule: [...offer, 'link', 'date'],
+  agreed: [...offer, 'link'],
+};
+
+/** What starts a reminder rule, and what its messages can speak about. */
+export const reminderTriggers = ['date', 'access-end', 'unpaid'] as const;
+export type ReminderTrigger = (typeof reminderTriggers)[number];
+export const reminderFields: Record<ReminderTrigger, readonly Field[]> = {
+  date: [...person, 'date'],
+  'access-end': [...person, 'offer', 'date'],
+  unpaid: [...offer, 'link'],
+};
+
+export const usualReminder: Record<ReminderTrigger, { en: string; ar: string }> = {
+  date: {
+    en: 'Hi {name}, a short reminder from {business} about {date}. Is there anything you need from us before then?',
+    ar: 'أهلًا {name}، تذكير من {business} بخصوص {date}. محتاج مننا أي حاجة قبلها؟',
+  },
+  'access-end': {
+    en: 'Hi {name}, {offer} ends on {date}. Would you like to renew it?',
+    ar: 'أهلًا {name}، {offer} بينتهي يوم {date}. تحب تجدده؟',
+  },
+  unpaid: {
+    en: 'Hi {name}, {offer} is still waiting for you at {amount}. You can pay here: {link}',
+    ar: 'أهلًا {name}، {offer} لسه مستنيك بسعر {amount}. تقدر تدفع من هنا: {link}',
+  },
 };
 
 export const usual: Record<WorkflowKind, { delay: number; en: string; ar: string }> = {
@@ -104,6 +133,13 @@ export const priced = (amount: number, currency: string, language: Language) =>
     }),
   }).format(amount / 10 ** currencyDigits(currency));
 
+/** A plain day such as `2027-03-01`, as the customer reads it. */
+export const spokenDate = (day: string, language: Language) =>
+  new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+
 /** Written into a task for staff when a message could not go out by itself. */
 export const taskNotes: Record<Language, Record<string, string>> = {
   en: {
@@ -116,6 +152,18 @@ export const taskNotes: Record<Language, Record<string, string>> = {
     wrongTemplate:
       'Follow up by hand. The template for this message is not a marketing template in WhatsApp, so it cannot carry a sales message.',
     paidOff: 'Follow up by hand. Follow-ups that cost money are switched off in this business.',
+    tooLate: 'This reminder was not sent, because its time passed more than a day ago.',
+    held: 'This reminder was not sent, because follow-ups to this customer are on hold.',
+    agreed: 'This reminder was not sent, because a time was agreed with this customer. Do not write twice.',
+    paused: 'This reminder was not sent, because follow-ups were paused at that moment.',
+    planMessages: 'This reminder was not sent, because the plan has no messages left for this period.',
+    planEnded: 'This reminder was not sent, because the business needs a plan for automatic messages.',
+    noConsent: 'This reminder was not sent, because nobody recorded that this customer agrees to follow-ups.',
+    enoughThisWeek: 'This reminder was not sent, because the customer had enough messages this week.',
+    enoughToday: 'This reminder was not sent, because the customer had enough messages that day.',
+    offerExpired: 'This reminder was not sent, because the offer has ended. Send a new one if it still fits.',
+    spendCap: 'This reminder was not sent, because the WhatsApp limit for this month is reached.',
+    noPrice: 'This reminder was not sent, because the price list has no price for it.',
   },
   ar: {
     byHand: 'تابع مع العميل.',
@@ -126,5 +174,17 @@ export const taskNotes: Record<Language, Record<string, string>> = {
     wrongTemplate:
       'تابع مع العميل بنفسك. قالب هذه الرسالة ليس قالبًا تسويقيًا في واتساب، لذلك لا يصلح لرسالة بيع.',
     paidOff: 'تابع مع العميل بنفسك. المتابعات المدفوعة متوقفة في هذا النشاط.',
+    tooLate: 'لم يُرسل هذا التذكير لأن موعده مر عليه أكثر من يوم.',
+    held: 'لم يُرسل هذا التذكير لأن المتابعة مع هذا العميل معلّقة.',
+    agreed: 'لم يُرسل هذا التذكير لأن هناك موعدًا متفقًا عليه مع هذا العميل. لا تراسله مرتين.',
+    paused: 'لم يُرسل هذا التذكير لأن المتابعات كانت متوقفة مؤقتًا في ذلك الوقت.',
+    planMessages: 'لم يُرسل هذا التذكير لأن رسائل الخطة نفدت لهذه الفترة.',
+    planEnded: 'لم يُرسل هذا التذكير لأن النشاط يحتاج إلى خطة للرسائل التلقائية.',
+    noConsent: 'لم يُرسل هذا التذكير لأن موافقة العميل على المتابعة غير مسجلة.',
+    enoughThisWeek: 'لم يُرسل هذا التذكير لأن العميل وصله ما يكفي من الرسائل هذا الأسبوع.',
+    enoughToday: 'لم يُرسل هذا التذكير لأن العميل وصله ما يكفي من الرسائل في ذلك اليوم.',
+    offerExpired: 'لم يُرسل هذا التذكير لأن العرض انتهى. أرسل عرضًا جديدًا إن كان ما زال مناسبًا.',
+    spendCap: 'لم يُرسل هذا التذكير لأن الإنفاق على واتساب بلغ حد هذا الشهر.',
+    noPrice: 'لم يُرسل هذا التذكير لأن قائمة الأسعار ليس فيها سعر له.',
   },
 };

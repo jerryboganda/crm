@@ -26,6 +26,19 @@ export function timeIn(timeZone: string, locale: string, at: string | number = D
   }
 }
 
+/** A day with its weekday and time on the clock of somebody else, and the name of that clock. */
+export function whenIn(timeZone: string, locale: string, at: string | number) {
+  try {
+    const time = new Intl.DateTimeFormat(locale, {
+      ...{ timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' },
+      ...{ hour: 'numeric', minute: '2-digit' },
+    }).format(new Date(at));
+    return `${time} (${zoneName(timeZone, locale)})`;
+  } catch {
+    return `${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  }
+}
+
 /** What people call a zone, such as Egypt Time, instead of the name of its file. */
 export function zoneName(timeZone: string, locale: string) {
   const called = (timeZoneName: 'shortGeneric' | 'longGeneric') =>
