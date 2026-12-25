@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Mail } from './fake-chatwoot';
 import { act } from './commerce';
-import { liveShops, type LiveShop } from './live-shop';
+import { cairoToday, liveShops, type LiveShop } from './live-shop';
 import { asOwner, person, takesTurns } from './people';
 import { readAll } from './records-of';
 import { uploadAttachment } from '../src/attachments';
@@ -659,7 +659,7 @@ test('PH-B05a · an absence note is no answer, so a follow-up still leaves, and 
   const report = await overview(
     at.owner.id,
     at.workspace,
-    reportFilters(new URLSearchParams({ from: day(-2), through: day(0), channel: 'Shop mail' })),
+    reportFilters(new URLSearchParams({ from: day(-2), through: cairoToday(), channel: 'Shop mail' })),
   );
   expect(report.enquiries).toBe(1);
 });

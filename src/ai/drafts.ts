@@ -423,6 +423,8 @@ export type Task<T extends z.ZodRawShape> = {
   rules: string;
   /** Why the words may not go to a customer whom nobody else reads them to, or null. */
   refuses: (text: string, given: string) => string | null;
+  /** The sources it relies on besides the ones in the reply. */
+  cites: (value: z.infer<z.ZodObject<T>>) => string[];
 };
 const instructions = (
   made: Brief,
@@ -612,7 +614,9 @@ export async function compose<T extends z.ZodRawShape = Record<never, never>>(
     .filter(Boolean)
     .join('\n\n')
     .slice(0, 4000);
-  const cited = new Set([...value.used.map((id) => id.trim()), ...idsIn(value.reply)]);
+  const cited = new Set(
+    [...value.used, ...(task?.cites(value) ?? []), ...idsIn(value.reply)].map((id) => id.trim()),
+  );
   const sources = [...cited].flatMap((id) => made.sources.get(id) ?? []);
   for (const link of added) {
     const source = [...made.sources.values()].find(({ id }) => id === link.id);

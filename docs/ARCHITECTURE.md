@@ -182,16 +182,16 @@ A topic with `sells` off is about something other than buying. Handing such a ch
 `answerCustomer` in `src/ai/turn.ts` does one turn. The model says what the customer wants and writes prose. Code does everything that has a consequence:
 
 - The purpose decides first. Trouble opens a case and holds sales messages, and a topic of another team or a link goes there.
-- An offer is made with `prepareOffer`, and its name, price and link come from the stored quote. `claimsTooMuch` in `src/ai/claims.ts` refuses promises, confirmed payments and names that are in no source, and `src/ai/drafts.ts` refuses other prices and links. A refused draft gets one more try.
+- An offer is made with `prepareOffer`, and its name, price and link come from the stored quote. An offer that can still be paid at the price of today keeps its link (`standingOffer`), so asking twice makes no second order. `claimsTooMuch` in `src/ai/claims.ts` refuses promises, confirmed payments and names that are in no source, and `src/ai/drafts.ts` refuses other prices and links. A refused draft gets one more try.
 - `agentStops` in `src/ai/last-check.ts` runs as the message leaves. It looks at the mode, the topic, who has the chat, newer messages, consent, open cases, the reply window, the daily cap and whether every source still counts.
 
 Text from customers, files and pages goes to the model as quoted data. It cannot reach a rule, because the rules are not in the prompt alone.
 
-`handOver` in `src/ai/handover.ts` is the only way from the agent to people. It stops what is queued, writes `agent_handovers`, gives the chat to a free person or tells the supervisors, and tells the customer. `stopAgent` marks the chat, and `changeHands` calls it too, so a claim cancels the agent's queued answer in the same transaction. Only `restartAgent` clears the mark. `messages.answers_id` names the question that an answer belongs to. A trigger ends the customer's wait when the answer has really left, and starts it again when it fails.
+`handOver` in `src/ai/handover.ts` is the only way from the agent to people. It stops what is queued, writes `agent_handovers`, gives the chat to a free person or tells the supervisors, and tells the customer. `stopAgent` marks the chat, and `changeHands` calls it too, so a claim cancels the agent's queued answer in the same transaction. Only `restartAgent` clears the mark. `messages.answers_id` names the question that an answer belongs to. A trigger ends the customer's wait when the answer has really left, and starts it again when it fails. Nobody can send a failed answer of the agent again, because the person who has the chat then writes their own.
 
 In drafts mode the same turn ends in `ai_drafts` without `asked_by`, and nothing else happens: no case, no offer, no hold.
 
-Known limit: a company or product that no source names is recognised in Latin letters only. In Arabic letters nothing marks a name.
+Known limits: promises, confirmed payments, requests for a person and a total that differs are found by patterns in English and Arabic, so unusual wording can slip through. A company or product that no source names is recognised in Latin letters only, and in English not as the first word of a sentence, unless a capital stands inside the word. In Arabic letters nothing marks a name.
 
 ### Approved facts, links and pictures
 

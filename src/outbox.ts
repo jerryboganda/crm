@@ -453,8 +453,8 @@ export async function resolveDelivery(
   if (message.failure === 'heldBack') throw new ClientError(409, 'heldBack');
   // It did leave once. The message server would answer yes and send nothing, and the address is still the wrong one.
   if (message.returned) throw new ClientError(409, 'cameBack');
-  if (message.failure === 'overtaken' || message.failure === 'handedOver')
-    throw new ClientError(409, 'overtaken');
+  // Whoever has the chat now writes the answer. The agent's own words are not checked again for them.
+  if (step === 'resend' && message.answers_id) throw new ClientError(409, 'agentOff');
   if (message.failure === 'agentOff' || (step === 'resend' && message.alone && !(await answersByItself(tx))))
     throw new ClientError(409, 'agentOff');
   if (step === 'resend') await requireFirstGreeting(tx, message);

@@ -91,6 +91,8 @@ for (const [locale, theme, t] of [
     await expect(card).toContainText(asks);
     await expect(card).toContainText('long rides, 40 km');
     await expect(card).toContainText('Road bike');
+    // What to do comes first, so a small screen shows it without scrolling.
+    await expect(card.locator('dt').first()).toHaveText(t.agentNext);
     await expect(card).toContainText(t.nextAnswer);
     await expect(thread.getByText(t.agentAnswers, { exact: true })).toHaveCount(0);
     await checkScreen(page, 'handed-over', (file) => info.outputPath(`${file}-${locale}.png`));

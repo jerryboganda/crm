@@ -145,7 +145,7 @@ export async function answerFailed({ workspace_id: workspace, subject: id }: Job
     const { rows } = await tx.query<{ conversation: string; failure: string | null }>(
       `select m.conversation_id conversation,m.failure from messages m where m.id=$1 and m.state='failed' and m.answers_id is not null
          and not exists (select 1 from messages n where n.conversation_id=m.conversation_id and n.answers_id is not null
-           and n.arrival>m.arrival and n.state is distinct from 'failed')`,
+           and n.answers_id<>m.answers_id and n.arrival>m.arrival and n.state is distinct from 'failed')`,
       [id],
     );
     if (!rows[0]) return;

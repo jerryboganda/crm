@@ -75,6 +75,8 @@ type Message = {
   /** It began as a suggestion from AI, which its author sent as it was or changed first. */
   drafted: 'unchanged' | 'edited' | null;
   automated: boolean;
+  /** The agent wrote it by itself to answer the customer, so nobody sends it again. */
+  answers: boolean;
   imported: boolean;
   sent_from: 'phone' | 'chatwoot' | null;
   /** Null on a demo message, which never leaves this app. */
@@ -481,7 +483,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
       if (!conversation) throw new ClientError(404, 'missing', await outOfReach(tx, id));
       const found = (
         await tx.query<Omit<Message, 'mail'> & { email: MailFields | null }>(
-          `select id,text,email,direction,created_at,automated,imported,sent_from,state,failure,${senderKind('m')} sender,
+          `select id,text,email,direction,created_at,automated,answers_id is not null answers,imported,sent_from,state,failure,${senderKind('m')} sender,
              case when m.actor=$3 then m.request_id end request,
              coalesce((select s.name from memberships s where (s.workspace_id,s.user_id)=(m.workspace_id,m.actor)),m.sender_name) author,
              m.actor is not null and m.outreach_id is not null scheduled,

@@ -268,6 +268,10 @@ test('PH-AI10 · it asks before it sends the comparison, and sends it after a ye
   expect(at.service.asked).toHaveLength(asked);
   expect(sent(at)[1]).toBe('Road bike and City bike side by side');
   expect((await live.only(at)).messages.at(-1)!.files).toHaveLength(1);
+  // A second run of the same turn finds its answer and stays quiet.
+  await answerCustomer({ workspace_id: at.workspace, subject: (await chat(at)).id } as never);
+  await settle(at);
+  expect(sent(at)).toHaveLength(2);
   // It does not ask about the same picture again.
   await turn(at, 'And which one is lighter?');
   expect(sent(at)[2]).toBe('The Road bike is faster and the City bike is calmer.');
@@ -569,6 +573,168 @@ test('PH-H4 · taking a chat cancels what the agent had ready, and the customer 
     await live.query(at.workspace, 'select state,failure from messages where answers_id is not null'),
   ).toEqual([{ state: 'failed', failure: 'handedOver' }]);
   expect(await since()).toEqual(before);
+});
+
+test('PH-AI10 · asking again for the same offer gives the same payment link, and never a second order', async () => {
+  const at = await open('Repeating bikes');
+  const bike = await product(at, 'Road bike');
+  at.service.reply = ({ prompt }) =>
+    turnOf('Good choice.', {
+      ...{ purpose: 'purchase', buy: idOf(prompt, 'Road bike'), why: 'It suits you.' },
+    });
+  await turn(at, 'I want to buy the Road bike');
+  await turn(at, 'I lost the link. I want to buy the Road bike');
+  const links = sent(at).map((text) => /\/pay\/[0-9a-f]{32}/.exec(text)?.[0]);
+  expect(links[0]).toBeTruthy();
+  expect(links).toEqual([links[0], links[0]]);
+  expect(await live.query(at.workspace, 'select ref from orders')).toHaveLength(1);
+
+  // The customer was told another price, so a person settles which one applies.
+  await asOwner('update products set amount=45000 where id=$1', [bike]);
+  await turn(at, 'I want to buy the Road bike now');
+  expect(await handovers(at)).toMatchObject([{ reason: 'conflict' }]);
+  expect(await live.query(at.workspace, 'select ref from orders')).toHaveLength(1);
+});
+
+test('PH-AI10 · a yes sends the comparison only when the customer has read the question', async () => {
+  const at = await open('Hasty bikes');
+  const both = [await product(at, 'Road bike'), await product(at, 'City bike', 30000)];
+  await picture(at, 'Road bike and City bike side by side', both);
+  at.service.reply = ({ prompt }) =>
+    turnOf('The Road bike is faster.', {
+      ...{ purpose: 'purchase', used: ['Road bike', 'City bike'].map((name) => idOf(prompt, name)) },
+    });
+  await hears(at, 'Which of your bikes suits me?');
+  await answerCustomer({ workspace_id: at.workspace, subject: (await chat(at)).id } as never);
+  await hears(at, 'ok');
+  await settle(at);
+  // The question never left, so it is asked now.
+  expect(sent(at)).toEqual([expect.stringContaining('Would you like a picture that compares them?')]);
+});
+
+test('PH-AI12 · a picture that cannot go along leaves the chat with a person at once', async () => {
+  const at = await open('Full bikes');
+  const both = [await product(at, 'Road bike'), await product(at, 'City bike', 30000)];
+  await picture(at, 'Road bike and City bike side by side', both);
+  at.service.reply = ({ prompt }) =>
+    turnOf('The Road bike is faster.', {
+      ...{ purpose: 'purchase', used: ['Road bike', 'City bike'].map((name) => idOf(prompt, name)) },
+    });
+  await turn(at, 'Which of your bikes suits me?');
+  // The business has filled the storage of its plan since.
+  await asOwner(
+    `insert into platform_plans (id,price_id,name,currency,seat_minor,every,live,storage_mb,offered,saved_by)
+     values ($1,'price_agent_small','Small','USD',100,'month',false,1,false,'test')`,
+    [crypto.randomUUID()],
+  );
+  await asOwner(
+    `insert into subscriptions (workspace_id,customer_id,price_id,status,live,period_start,period_end)
+     values ($1,'cus_agent_small','price_agent_small','active',false,now()-interval '1 day',now()+interval '9 days')`,
+    [at.workspace],
+  );
+  await asOwner(
+    `insert into attachments (workspace_id,id,conversation_id,name,media_type,byte_count,ready_at)
+     values ($1,gen_random_uuid(),$2,'old.pdf','application/pdf',2000000,now())`,
+    [at.workspace, (await chat(at)).id],
+  );
+  await turn(at, 'Yes please');
+  expect(await handovers(at)).toMatchObject([{ reason: 'notSent' }]);
+});
+
+test('PH-AI12 · switching the agent off while it thinks leaves nobody without an answer', async () => {
+  const at = await simple('Switched bikes');
+  at.service.reply = async () => {
+    await mode(at, false);
+    return turnOf(hours, { used: ['A1'] });
+  };
+  await turn(at, 'When are you open?');
+  expect(sent(at)).toEqual([]);
+  expect(await handovers(at)).toMatchObject([{ reason: 'off' }]);
+});
+
+test('PH-AI12 · when the words fail and the picture arrives, a person still hears of it', async () => {
+  const at = await simple('Halved bikes');
+  await turn(at, 'When are you open?');
+  const [{ answers }] = await live.query<{ answers: string }>(
+    at.workspace,
+    'select answers_id answers from messages where answers_id is not null',
+  );
+  await asOwner(
+    `insert into messages (workspace_id,id,conversation_id,direction,text,automated,by_ai,answers_id,state)
+     select workspace_id,gen_random_uuid(),conversation_id,'outgoing','',true,true,id,'sent' from messages where id=$1`,
+    [answers],
+  );
+  await live.query(
+    at.workspace,
+    "update messages set state='failed',failure='expired' where answers_id is not null and text<>''",
+  );
+  await settle(at);
+  expect(await handovers(at)).toMatchObject([{ reason: 'notSent' }]);
+  expect(await chat(at)).toMatchObject({ waits: true });
+});
+
+test('PH-AI16 · staff write their own reply and never send an old answer of the agent again', async () => {
+  const at = await simple('Resending bikes');
+  await turn(at, 'When are you open?');
+  await live.query(
+    at.workspace,
+    "update messages set state='failed',failure='refused' where answers_id is not null",
+  );
+  await settle(at);
+  const { id: conversation } = await chat(at);
+  await act(at, { action: 'take', conversation });
+  const [{ id: message }] = await live.query<{ id: string }>(
+    at.workspace,
+    'select id from messages where answers_id is not null',
+  );
+  await expect(act(at, { action: 'delivery', message, step: 'resend' })).rejects.toMatchObject({
+    code: 'agentOff',
+  });
+});
+
+test('PH-AI16 · an answer that was waiting does not bring a removed customer back into the queue', async () => {
+  const at = await simple('Vanishing bikes');
+  await hears(at, 'When are you open?');
+  const { id } = await chat(at);
+  await answerCustomer({ workspace_id: at.workspace, subject: id } as never);
+  await live.query(at.workspace, 'select forget_customer(contact_id) from conversations where id=$1', [id]);
+  await live.now(at.workspace);
+  await live.work(4);
+  expect(sent(at)).toEqual([]);
+  expect(await handovers(at)).toEqual([]);
+  expect(
+    await live.query(
+      at.workspace,
+      'select waiting_since,resolved_at is not null closed from conversations where id=$1',
+      [id],
+    ),
+  ).toEqual([{ waiting_since: null, closed: true }]);
+});
+
+test('PH-AI10 · a disclaimer in the sources is no licence to promise, and an honest no is no promise', () => {
+  const given = JSON.stringify({ answer: 'We do not guarantee a result. Your payment is safe.' });
+  const refused = [
+    'We guarantee a result.',
+    'Payment received, thank you!',
+    'Payment confirmed.',
+    'I have activated your account.',
+    'We got paid, thanks.',
+    'You are going to pass easily.',
+    'تم الدفع بنجاح.',
+    'تم تفعيل حسابك.',
+    'وصلني التحويل، شكرًا.',
+  ];
+  for (const text of refused) expect(claimsTooMuch(text, given), text).not.toBeNull();
+  for (const text of [
+    'We cannot guarantee a result.',
+    'لا نضمن النتيجة.',
+    'Once payment is received, we send it.',
+    'بعد ما يتم الدفع نفعّل حسابك.',
+  ])
+    expect(claimsTooMuch(text, given), text).toBeNull();
+  expect(
+    claimsTooMuch('It has a guarantee of two years.', 'Every bike has a guarantee of two years.'),
+  ).toBeNull();
 });
 
 test('PH-AI7 · words that ask for a person, name another total or agree are understood in both languages', () => {

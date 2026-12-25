@@ -729,9 +729,9 @@
   {
     "id": "PH-AI7",
     "title": "Identifies purpose first; resolves access problems before selling; routes study questions to education team.",
-    "status": "implemented",
+    "status": "partial",
     "tests": ["agent.spec.ts"],
-    "note": "Trouble opens a case and holds sales messages. A topic of another team goes there without sales messages. An unclear purpose is asked about once. It runs in a business once a topic can pass its test (PH-Q2)."
+    "note": "Trouble opens a case and holds sales messages. A topic of another team goes there without sales messages. An unclear purpose is asked about once. Built and tested, but no business can switch automatic answers on until topics can pass a test (PH-Q2)."
   },
   {
     "id": "PH-AI8",
@@ -754,9 +754,9 @@
   {
     "id": "PH-AI10",
     "title": "Ready to register: name, reason, price, currency and the correct link; ask the customer to check the total; escalate a mismatch.",
-    "status": "implemented",
+    "status": "partial",
     "tests": ["agent.spec.ts"],
-    "note": "Name, price and link come from the stored offer, never from the model. A total that differs goes to a person. It runs in a business once a topic can pass its test (PH-Q2)."
+    "note": "Name, price and link come from the stored offer, never from the model. A total that differs goes to a person. Built and tested, but no business can switch automatic answers on until topics can pass a test (PH-Q2)."
   },
   {
     "id": "PH-AI11",
@@ -775,9 +775,9 @@
   {
     "id": "PH-AI12",
     "title": "Missing info / voice note: clarify or transfer with a reason when approved source missing, audio needs review, or AI service fails.",
-    "status": "implemented",
+    "status": "partial",
     "tests": ["agent.spec.ts", "handover-screens.spec.ts"],
-    "note": "Every turn ends in an answer, one question or a handover with its reason. It runs in a business once a topic can pass its test (PH-Q2)."
+    "note": "Every turn ends in an answer, one question or a handover with its reason. Built and tested, but no business can switch automatic answers on until topics can pass a test (PH-Q2)."
   },
   {
     "id": "PH-AI13",
@@ -807,9 +807,9 @@
   {
     "id": "PH-AI16",
     "title": "Handover takes priority: stop queued messages; send summary, last question, next action to available rep, else queue and alert supervisor; only authorised rep restarts the AI.",
-    "status": "implemented",
+    "status": "partial",
     "tests": ["agent.spec.ts", "handover-screens.spec.ts"],
-    "note": "The assignee, a manager or an owner starts the agent again. It runs in a business once a topic can pass its test (PH-Q2)."
+    "note": "The assignee, a manager or an owner starts the agent again. Built and tested, but no business can switch automatic answers on until topics can pass a test (PH-Q2)."
   },
   {
     "id": "PH-H4",

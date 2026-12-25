@@ -538,6 +538,26 @@ export async function prepareOffer(
   );
 }
 
+/** The offer of one such item that this sale already has, while it can still be paid at the price of today. */
+export async function standingOffer(tx: Transaction, opportunity: string, now: Offer) {
+  const { rows } = await tx.query<{ id: string; ref: string; name: string }>(
+    `select q.id,o.ref,q.name from quotes q join orders o on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
+     where q.opportunity_id=$1 and o.status='awaiting' and q.expires_at>now()+interval '10 minutes'
+       and q.delivery_amount=0 and q.amount=$3 and q.currency=$4
+       and (select array_agg(l.product_id) from quote_lines l
+         where (l.workspace_id,l.quote_id)=(q.workspace_id,q.id) and l.quantity=1)=array[$2::uuid]
+       and (select count(*) from quote_lines l where (l.workspace_id,l.quote_id)=(q.workspace_id,q.id))=1
+     order by o.sent_at desc nulls last,q.expires_at desc limit 1`,
+    [opportunity, now.product, now.amount, now.currency],
+  );
+  if (!rows[0]) return null;
+  const { id, ref, name } = rows[0];
+  return {
+    ...{ id, ref, url: `${await homeOf(tx)}/pay/${ref}` },
+    offer: { name, amount: now.amount, currency: now.currency },
+  };
+}
+
 /** A price or stock count that moved after the offer was prepared must not reach the customer as if it still held. */
 export async function requireCurrent(tx: Transaction, quote: string) {
   const { rows } = await tx.query<{ changed: boolean; short: boolean }>(

@@ -57,4 +57,5 @@ export const agentTask: Task<typeof adds> = {
     .map((rule) => `\n- ${rule}`)
     .join(''),
   refuses: claimsTooMuch,
+  cites: ({ buy }) => [buy],
 };

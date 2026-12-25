@@ -124,6 +124,12 @@ function Summary({ handover: { reason, at, summary } }: { handover: NonNullable<
         </time>
       </p>
       <dl className="handover-facts">
+        <div>
+          <dt>{t.agentNext}</dt>
+          <dd>
+            <bdi>{toSettle || t[next ?? 'nextAnswer']}</bdi>
+          </dd>
+        </div>
         {asked && (
           <div>
             <dt>{t.agentAsked}</dt>
@@ -156,12 +162,6 @@ function Summary({ handover: { reason, at, summary } }: { handover: NonNullable<
             </dd>
           </div>
         )}
-        <div>
-          <dt>{t.agentNext}</dt>
-          <dd>
-            <bdi>{toSettle || t[next ?? 'nextAnswer']}</bdi>
-          </dd>
-        </div>
       </dl>
     </div>
   );

@@ -7,7 +7,7 @@ const words = (...patterns: string[]) =>
 const promises = words(
   'guarantee[ds]?|guaranteeing|promise[ds]?|assured?',
   "you(?:'ll|’ll| will) (?:definitely|certainly|surely|absolutely|always)",
-  "you(?:'ll|’ll| will)(?: \\S+){0,2} (?:pass|succeed|win|achieve|get the (?:job|score|grade|result))",
+  "you(?:'ll|’ll| will|'re going to|’re going to| are going to)(?: \\S+){0,2} (?:pass|succeed|win|achieve|get the (?:job|score|grade|result))",
   'certain to|sure to|no risk|risk free|never fails?',
   '(?:و|ب)?(?:ضمان|الضمان|مضمون|مضمونه|نضمن|اضمن|بنضمن|بضمن|هنضمن)(?:لك|لكم)?',
   '(?:اوعدك|نوعدك|بوعدك|وعد مني)',
@@ -19,14 +19,27 @@ const moneyAr = '(?:الدفع|الدفعه|دفعتك|دفعك|المبلغ|ا�
 /** Only the business's own records say what was paid, and the agent does not read them. */
 const settled = words(
   `(?:your|the|this) ${money}(?: \\S+){0,4} (?:received|confirmed|arrived|complete|completed|successful|paid|verified|approved|cleared)`,
+  `${money}(?: (?:is|was|has been))?(?: now)? (?:received|confirmed|verified|approved|cleared|successful)`,
   `${money} (?:went|has gone|came) through`,
   `(?:received|confirmed|got|verified|see)(?: \\S+){0,1} (?:your|the) ${money}`,
   "you(?:'ve|’ve| have) (?:already )?paid",
+  "we(?:'ve| have)? (?:got|been) paid",
+  '(?:activated|opened|unlocked|enabled) (?:your|the) (?:account|access|subscription|membership)',
   '(?:account|access|subscription|membership) (?:is|has been)(?: now)? (?:active|activated|open|opened|ready)',
-  `(?:وصل|وصلت|وصلنا|استلمنا|استلمت|تم استلام|تم تاكيد|اتاكد|اتاكدنا|تاكدنا|تاكد)(?: \\S+){0,2} ${moneyAr}`,
-  `${moneyAr}(?: \\S+){0,2} (?:وصل|وصلت|وصلنا|تم|تاكد|اتاكد|اتاكدت|مؤكد|ناجح|ناجحه)`,
+  `(?:وصل|وصلت|وصلنا|وصلني|وصلتني|وصلتنا|استلمنا|استلمت|تم استلام|تم تاكيد|اتاكد|اتاكدنا|تاكدنا|تاكد)(?: \\S+){0,2} ${moneyAr}`,
+  `${moneyAr}(?: \\S+){0,2} (?:وصل|وصلت|وصلنا|وصلني|وصلتني|وصلتنا|تم|تاكد|اتاكد|اتاكدت|مؤكد|ناجح|ناجحه)`,
+  `تم ${moneyAr}`,
+  '(?:تم (?:تفعيل|فتح)|فعلت|فعلنا|فتحنا) (?:حسابك|اشتراكك|الحساب|الاشتراك)',
   '(?:حسابك|اشتراكك) (?:اتفعل|تفعل|تم تفعيله|شغال|مفعل|جاهز)',
 );
+/** "We cannot guarantee" is honest. "Do not worry, you will pass" is not, so only what stands right before it counts. */
+const denied =
+  /(?:^|[^\p{L}])(?:no|not|never|cannot|\p{L}+n['’]t|nobody can)(?: (?:really|ever|able to|a|any))?$|(?:^|[^\p{L}])(?:لا|لن|لم|ما|مش|بدون|من غير)(?: (?:نقدر|اقدر|يمكن|يمكننا|يمكنني|نستطيع|استطيع|احد|حد))?$/iu;
+const claims = (text: string, said: string) => {
+  for (let at = text.indexOf(said); at >= 0; at = text.indexOf(said, at + 1))
+    if (!denied.test(text.slice(0, at).trimEnd())) return true;
+  return false;
+};
 /** "Once the payment is confirmed" says when something happens, not that it did. */
 const condition = words(
   'once|after|when|as soon as|if|until|before|whether',
@@ -45,7 +58,7 @@ const bare = (word: string) => word.replace(/['’]\p{L}+$/u, '');
 
 /**
  * Names in a reply that nobody gave the agent, such as another company or its product. English gives a name away with a
- * capital inside a sentence, and in Arabic any word in Latin letters is one.
+ * capital inside a sentence or within the word, and in Arabic any word in Latin letters is one.
  */
 export function strangeNames(text: string, given: string) {
   const known = new Set((given.match(/[\p{L}\p{N}]+/gu) ?? []).map((word) => plainWords(word)));
@@ -56,7 +69,8 @@ export function strangeNames(text: string, given: string) {
     if (!/^\p{Script=Latin}{2,}/u.test(word) || ordinary.has(word) || known.has(plainWords(word))) continue;
     const before = text.slice(0, match.index).trimEnd();
     const opens = !before || /[.!?:؟\n•*-]$/u.test(before) || /\n\s*$/.test(text.slice(0, match.index));
-    if (arabic ? word.length > 2 : /^\p{Lu}/u.test(word) && !opens) found.add(word);
+    if (arabic ? word.length > 2 : /^\p{Lu}/u.test(word) && (!opens || /\p{Ll}\p{Lu}/u.test(word)))
+      found.add(word);
   }
   return [...found];
 }
@@ -64,7 +78,10 @@ export function strangeNames(text: string, given: string) {
 /** Why a reply that nobody reads first may not go out, whatever the model was told, or nothing. */
 export function claimsTooMuch(text: string, given: string) {
   const written = plainWords(given);
-  const promised = [...plainWords(text).matchAll(promises)].find(([said]) => !written.includes(said));
+  const plain = plainWords(text);
+  const promised = [...plain.matchAll(promises)].some(
+    ({ 0: said, index }) => !denied.test(plain.slice(0, index).trimEnd()) && !claims(written, said),
+  );
   if (promised) return 'It promised something that is not in the sources.';
   for (const sentence of sentences(text)) {
     settled.lastIndex = 0;

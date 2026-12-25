@@ -2,7 +2,7 @@
 
 Scoped report. Covers what a conversation shows about the agent: the line that says it answers, the summary above the reply box when it passes a chat on, its section beside the conversation with the way to start it again, and the suggestion that is ready when staff open a chat. Mode: during. Direction: `DESIGN.md`, ENERGY 3 / RHYTHM 2 / MOTION 3.
 
-Evidence comes from `handover-screens.spec.ts` and `live-agent.spec.ts`. Both run in English with the light theme and in Arabic with the dark theme. The screens were looked at in both languages at 390 and 1440px.
+Evidence comes from `handover-screens.spec.ts` and `live-agent.spec.ts`. Both run in English with the light theme and in Arabic with the dark theme. The screens were looked at in both languages and both themes at 360 and 1440px.
 
 | Rule | Result | Evidence |
 | --- | --- | --- |
@@ -23,3 +23,4 @@ Found by this gate and fixed:
 
 - An English detail stood at the far side of the summary on the Arabic screen, away from its label. It now starts under the label.
 - A long last message could push the reply box off a phone. The summary now takes two fifths of the height at most and scrolls.
+- The next step stood last in the summary and was cut off on every width. It now comes first.

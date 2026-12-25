@@ -6,7 +6,7 @@ import { scoped, type Transaction } from '../db.ts';
 import { ClientError } from '../http.ts';
 import { enqueue, type Job } from '../jobs.ts';
 import { imagesNow, pictureFor } from '../library.ts';
-import { offersNow, prepareOffer } from '../offers.ts';
+import { type Offer, offersNow, prepareOffer, standingOffer } from '../offers.ts';
 import { queueAnswer } from '../outbox.ts';
 import { holdOutreach } from '../outreach-stop.ts';
 import { type Language, priced } from '../outreach-text.ts';
@@ -43,10 +43,24 @@ const openQuestion = async (tx: Transaction, conversation: string) =>
            and not o.automated and o.state is distinct from 'failed' and o.arrival>m.arrival)
          and not exists (select 1 from ai_drafts d left join messages s on s.id=d.message_id
            where d.answers_id=m.id and d.state<>'discarded' and s.state is distinct from 'failed')
+         and not exists (select 1 from messages o where o.answers_id=m.id and o.state is distinct from 'failed')
        order by m.arrival desc limit 1`,
       [conversation],
     )
   ).rows[0];
+
+/** A picture was only offered once the question about it left. An answer that was overtaken never asked. */
+async function heard(tx: Transaction, conversation: string, chat: AgentChat | undefined) {
+  if (!chat?.offered_image) return chat;
+  const { rows } = await tx.query<{ left: boolean }>(
+    `select state<>'failed' and (state<>'queued' or attempted_at is not null) "left" from messages
+     where conversation_id=$1 and answers_id is not null order by arrival desc limit 1`,
+    [conversation],
+  );
+  if (rows[0]?.left) return chat;
+  const compared = chat.notes.compared?.filter((image) => image !== chat.offered_image);
+  return { ...chat, offered_image: null, notes: { ...chat.notes, compared } };
+}
 
 type Part = {
   text: string;
@@ -123,14 +137,15 @@ async function standsInTheWay(
 export async function answerCustomer({ workspace_id: workspace, subject: conversation }: Job) {
   const began = performance.now();
   const work = await scoped('', workspace, async (tx): Promise<Work | null> => {
-    const chat = await agentChat(tx, conversation);
+    const chat = await heard(tx, conversation, await agentChat(tx, conversation));
     const mode = await modeIn(tx, conversation);
     const asked = await openQuestion(tx, conversation);
-    if (mode === 'off') {
-      // It was called and may not answer any more. The customer must not wait for something that will not come.
-      if (chat?.busy_until && asked) await handOver(tx, workspace, conversation, { reason: 'off' });
+    // It was called and may not answer any more. The customer must not wait for something that will not come.
+    if (mode !== 'automatic' && chat?.busy_until && asked) {
+      await handOver(tx, workspace, conversation, { reason: 'off' });
       return null;
     }
+    if (mode === 'off') return null;
     if (!asked) return null;
     const read = await readQuestion(tx, conversation, !!(await settingsOf(tx))?.voice);
     if (read.waits) {
@@ -152,8 +167,10 @@ export async function answerCustomer({ workspace_id: workspace, subject: convers
       ? scoped('', workspace, (tx) => letGo(tx, workspace, conversation, asked, letting))
       : null;
   if (mode === 'automatic' && chat?.offered_image && saysYes(asked.said)) {
-    const sent = await sendPicture(workspace, conversation, asked, chat.offered_image);
-    return sent ? undefined : void (await lets({ reason: 'expired' }));
+    const copy = await copyOf(workspace, conversation, chat.offered_image);
+    if ('reason' in copy) await lets(copy);
+    else await sendPicture(workspace, conversation, asked, copy);
+    return;
   }
 
   let turn: Awaited<ReturnType<typeof write>>;
@@ -164,7 +181,12 @@ export async function answerCustomer({ workspace_id: workspace, subject: convers
     await lets({ reason: 'service' });
     return;
   }
-  const { lets: letting, notes, text, image, offered, facts, written, unclear } = turn;
+  const { notes, text, image, offered, facts, written, unclear } = turn;
+  const picture =
+    mode === 'automatic' && image && !turn.lets ? await copyOf(workspace, conversation, image) : null;
+  // The words speak of the picture, so they do not go without it.
+  const letting = picture && 'reason' in picture ? picture : turn.lets;
+  const files = picture && 'id' in picture ? [picture] : [];
   const lookupMs = turn.lookupMs - Math.round(began);
   const totalMs = Math.max(lookupMs, Math.round(performance.now() - began));
   const greets = !!text && !!facts.voice && !!facts.greets;
@@ -183,10 +205,8 @@ export async function answerCustomer({ workspace_id: workspace, subject: convers
     await audit(tx, workspace, 'system', 'ai.drafted', kept.id);
   };
 
-  const copy =
-    mode === 'automatic' && image && !letting ? await chatPicture(workspace, conversation, image) : null;
   await scoped('', workspace, async (tx) => {
-    if (!(await stillOpen(tx, conversation, asked, mode))) return;
+    if (!(await stillOpen(tx, workspace, conversation, asked, mode))) return;
     if (mode === 'drafts') return suggest(tx);
     await tx.query(
       `update agent_chats set notes=$2::jsonb,unclear=$3,offered_image=$4 where conversation_id=$1`,
@@ -204,7 +224,7 @@ export async function answerCustomer({ workspace_id: workspace, subject: convers
     }
     if (written.topic && !written.topic.sells) await holdOutreach(tx, conversation, null);
     const [message] = await queueAnswer(tx, workspace, conversation, {
-      ...{ answers: asked.id, text: whole, files: copy ? [copy] : [], introduces: greets },
+      ...{ answers: asked.id, text: whole, files, introduces: greets },
     });
     await keepDraft(tx, workspace, { ...kept, message });
     await audit(tx, workspace, 'system', 'agent.answered', conversation);
@@ -215,9 +235,13 @@ export async function answerCustomer({ workspace_id: workspace, subject: convers
 }
 
 /** Whether the answer is still wanted: nobody took the chat, nobody answered and the customer wrote nothing more. */
-async function stillOpen(tx: Transaction, conversation: string, asked: Asked, mode: Mode) {
+async function stillOpen(tx: Transaction, workspace: string, conversation: string, asked: Asked, mode: Mode) {
   await tx.query('select 1 from conversations where id=$1 for no key update', [conversation]);
-  return (await modeIn(tx, conversation)) === mode && (await openQuestion(tx, conversation))?.id === asked.id;
+  if ((await openQuestion(tx, conversation))?.id !== asked.id) return false;
+  if ((await modeIn(tx, conversation)) === mode) return true;
+  // Somebody turned the switch meanwhile, so this turn starts again as the switch stands now.
+  await enqueue(tx, workspace, 'agent.reply', conversation);
+  return false;
 }
 
 async function letGo(
@@ -227,25 +251,32 @@ async function letGo(
   asked: Asked,
   letting: Letting,
 ) {
-  if (await stillOpen(tx, conversation, asked, 'automatic'))
+  if (await stillOpen(tx, workspace, conversation, asked, 'automatic'))
     await handOver(tx, workspace, conversation, letting);
 }
 
-async function sendPicture(workspace: string, conversation: string, asked: Asked, image: string) {
-  const copy = await chatPicture(workspace, conversation, image);
-  if (!copy) return false;
+type Copy = NonNullable<Awaited<ReturnType<typeof chatPicture>>>;
+/** The picture to send, or why a person has to: it has ended, or it cannot go to this chat. */
+async function copyOf(workspace: string, conversation: string, image: string): Promise<Copy | Letting> {
+  try {
+    return (await chatPicture(workspace, conversation, image)) ?? { reason: 'expired' };
+  } catch (error) {
+    if (!(error instanceof ClientError)) throw error;
+    return { reason: 'notSent' };
+  }
+}
+
+async function sendPicture(workspace: string, conversation: string, asked: Asked, copy: Copy) {
   await scoped('', workspace, async (tx) => {
-    if (!(await stillOpen(tx, conversation, asked, 'automatic'))) return;
+    if (!(await stillOpen(tx, workspace, conversation, asked, 'automatic'))) return;
     await tx.query('update agent_chats set offered_image=null,unclear=0 where conversation_id=$1', [
       conversation,
     ]);
-    const files = [copy];
     await queueAnswer(tx, workspace, conversation, {
-      ...{ answers: asked.id, text: copy.caption, files, introduces: false },
+      ...{ answers: asked.id, text: copy.caption, files: [copy], introduces: false },
     });
     await audit(tx, workspace, 'system', 'agent.answered', conversation);
   });
-  return true;
 }
 
 const troubles = {
@@ -330,7 +361,7 @@ async function write(
     const why = finish(value.why);
     if (!why.text) return lets({ reason: 'draftRefused' });
     try {
-      const quote = await quoteFor(workspace, conversation, wanted);
+      const quote = await quoteFor(workspace, conversation, wanted, offers?.offers);
       const { name, amount, currency } = quote.offer;
       const text = [
         why.text,
@@ -349,7 +380,7 @@ async function write(
   if (!written.text) return lets({ reason: 'policy' });
   const offered = written.image
     ? null
-    : await comparisonOf(workspace, conversation, facts.language, written.sources);
+    : await comparisonOf(workspace, conversation, facts.language, written.sources, notes.compared);
   return {
     ...{ ...base, lets: null, sources: written.sources, image: written.image?.id ?? null },
     offered: mode === 'automatic' ? offered : null,
@@ -358,30 +389,48 @@ async function write(
 }
 
 /** The approved picture that compares the offers of a reply, unless this customer was asked about it or has it. */
-const comparisonOf = (workspace: string, conversation: string, language: Language, sources: DraftSource[]) =>
+const comparisonOf = (
+  workspace: string,
+  conversation: string,
+  language: Language,
+  sources: DraftSource[],
+  compared: string[] = [],
+) =>
   scoped('', workspace, async (tx) => {
     const products = sources.flatMap(({ kind, id }) => (kind === 'offer' ? id : []));
     if (products.length < 2) return null;
     const image = pictureFor(await imagesNow(tx, language), products);
-    if (!image) return null;
+    if (!image || compared.includes(image.id)) return null;
     const { rows } = await tx.query(
-      `select 1 from agent_chats where conversation_id=$1 and notes->'compared' ? $2::text
-       union all select 1 from attachments where conversation_id=$1 and image_id=$2::uuid and message_id is not null`,
+      'select 1 from attachments where conversation_id=$1 and image_id=$2 and message_id is not null',
       [conversation, image.id],
     );
     return rows.length ? null : image.id;
   });
 
-/** Opens a sale that belongs to nobody yet, or goes on with the one this chat has, and has the offer priced. */
-async function quoteFor(workspace: string, conversation: string, { id: product, title }: DraftSource) {
-  const opportunity = await scoped('', workspace, async (tx) => {
+/**
+ * Opens a sale that belongs to nobody yet, or goes on with the one this chat has, and has the offer priced. An offer that
+ * still stands at this price keeps its payment link, so asking twice never makes a second order.
+ */
+async function quoteFor(
+  workspace: string,
+  conversation: string,
+  { id: product, title }: DraftSource,
+  offers: Offer[] = [],
+) {
+  const now = offers.find((offer) => offer.product === product);
+  const { opportunity, standing } = await scoped('', workspace, async (tx) => {
     await tx.query('select 1 from conversations where id=$1 for no key update', [conversation]);
     const { rows } = await tx.query<{ id: string }>(
       `select id from opportunities where conversation_id=$1 and excluded_as is null
          and stage not in ('Lost','Paid','Active','Fulfilled') order by created_at desc,id limit 1`,
       [conversation],
     );
-    if (rows[0]) return rows[0].id;
+    if (rows[0])
+      return {
+        opportunity: rows[0].id,
+        standing: now && !now.blocked ? await standingOffer(tx, rows[0].id, now) : null,
+      };
     const id = crypto.randomUUID();
     await tx.query(
       `insert into opportunities (workspace_id,id,conversation_id,name,intent,source_touch_id)
@@ -390,9 +439,9 @@ async function quoteFor(workspace: string, conversation: string, { id: product, 
       [workspace, id, conversation, title.slice(0, 140)],
     );
     await audit(tx, workspace, 'system', 'opportunity', id);
-    return id;
+    return { opportunity: id, standing: null };
   });
-  return prepareOffer('', workspace, { action: 'quote', opportunity, product });
+  return standing ?? prepareOffer('', workspace, { action: 'quote', opportunity, product });
 }
 
 type Said = { recommends: string; buy: string; why: string; details: { name: string; said: string }[] };
