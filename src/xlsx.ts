@@ -107,7 +107,10 @@ export function workbook({ title, locale, zone, names: titles, about, sheets }: 
         `#,##0${digits ? `.${'0'.repeat(digits)}` : ''}\\ [$${value.currency}]`,
       );
     }
+    if ('micros' in value) return number(value.micros / 1_000_000, `#,##0.00####\\ [$${value.currency}]`);
     if ('at' in value) return number(serial(wallTime(value.at, zone)), 'yyyy\\-mm\\-dd\\ hh:mm');
+    // A workbook believes in a 29 February 1900, so every date before it would show the wrong day.
+    if ('day' in value && value.day < '1900-03-01') return text(at, value.day, look);
     if ('day' in value) return number(serial(`${value.day} 00:00:00`), 'yyyy\\-mm\\-dd');
     if ('seconds' in value) return number(Math.round(value.seconds) / 86_400, '[h]:mm:ss');
     if ('share' in value) return number(shareOf(value.share), '0.0%');

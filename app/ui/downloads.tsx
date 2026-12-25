@@ -7,6 +7,7 @@ import type { Format } from '../../src/reports/files';
 import type { Measure } from '../../src/reports/records';
 import { measureLabels } from '../../src/reports/words';
 import type { en } from '../language';
+import { useChargeWords } from './charges';
 import { localOf } from './clock';
 import { useRecord } from './data';
 import { Page } from './frame';
@@ -28,6 +29,8 @@ const labels: Record<ExportRow['kind'], Label> = {
   records: 'overview',
   deals: 'offers',
   targets: 'targetsTitle',
+  attendance: 'shiftTeamTitle',
+  costs: 'costsTitle',
 };
 const helps: Record<ExportKind, Label> = {
   sales: 'fileSalesHelp',
@@ -228,6 +231,7 @@ export function File({ row, onChange }: { row: ExportRow; onChange: () => void }
   const { active, busy, run, post } = useWorkspace();
   const { date, count } = useFormats(active.time_zone);
   const day = useDays();
+  const { month } = useChargeWords();
   const { from, through, measure } = row.filters;
   const written = formats.find(({ format }) => format === row.format);
   const name = [
@@ -235,6 +239,8 @@ export function File({ row, onChange }: { row: ExportRow; onChange: () => void }
     row.kind === 'business' &&
       (row.part === 1 ? t.fileRecords : fill(t.filePart, { part: String(row.part - 1) })),
     from && through && fill(t.repSpan, { from: day(from), through: day(through) }),
+    row.kind === 'attendance' && row.filters.day && day(row.filters.day),
+    row.filters.month && month(row.filters.month),
     row.kind !== 'business' && row.format !== 'csv' && written && t[written.label],
   ]
     .filter(Boolean)

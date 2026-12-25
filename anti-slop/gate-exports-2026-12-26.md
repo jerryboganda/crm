@@ -1,6 +1,6 @@
 # Delivery Gate, exports and pages to print, 2026-12-26
 
-Scoped report. Covers the Export control on the reports, the lists behind their numbers, customers, deals and targets, the choices on Downloads, the page to print with its paper version, and the list of lost deals. Mode: during. Direction: `DESIGN.md`, ENERGY 3 / RHYTHM 2 / MOTION 3.
+Scoped report. Covers the Export control on the reports, the lists behind their numbers, customers, deals, targets, the attendance of a team and message costs, the choices on Downloads, the page to print with its paper version, and the list of lost deals. Mode: during. Direction: `DESIGN.md`, ENERGY 3 / RHYTHM 2 / MOTION 3.
 
 Evidence comes from `export-screens.spec.ts` and `report-screens.spec.ts`. They ask for files, open the workbook again, and open the page to print, in English with the dark theme and in Arabic with the light one. The screens were then looked at in both languages at 390 and 1440px, and the PDFs page by page.
 

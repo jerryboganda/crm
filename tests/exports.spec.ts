@@ -5,6 +5,7 @@ import { openWorkbook, values } from './workbook';
 import { parse } from 'csv-parse/sync';
 import { cell, tableIn, unquoted } from '../src/csv';
 import { actExports, buildExport, expireExport, exportAction, openExport, readExports } from '../src/exports';
+import { readTeamAttendance } from '../src/attendance';
 import { runJobs } from '../src/jobs';
 import { campaignReport } from '../src/reports/campaigns';
 import { reportFilters } from '../src/reports/filters';
@@ -116,14 +117,18 @@ const report = (rows: string[], locale: 'en' | 'ar' = 'en'): Report => ({
         { key: 'net', label: 'Net' },
         { key: 'at', label: 'At' },
         { key: 'share', label: 'Share' },
+        { key: 'born', label: 'Born' },
+        { key: 'each', label: 'Each' },
       ],
       rows: rows.map((text) => [
         text,
         { money: 123_456, currency: 'KWD' },
         { at: '2026-03-09T22:30:00.000Z' },
         { share: [1, 8] },
+        { day: '1900-01-15' },
+        { micros: 20_100, currency: 'USD' },
       ]),
-      totals: [['Total', { money: 123_456 * rows.length, currency: 'KWD' }, null, null]],
+      totals: [['Total', { money: 123_456 * rows.length, currency: 'KWD' }, null, null, null, null]],
     },
   ],
 });
@@ -167,6 +172,11 @@ test('PH-R10 · a workbook keeps numbers, money and dates as such, and a sheet i
   );
   expect(first[2].format).toContain('yyyy');
   expect(first[3]).toMatchObject({ value: 0.125, format: '0.0%' });
+  // A workbook believes in a 29 February 1900, so a day before that is written out.
+  expect(first[4].value).toBe('1900-01-15');
+  // One message can cost less than the smallest coin.
+  expect(first[5]).toMatchObject({ value: 0.0201, format: '#,##0.00####\\ [$USD]' });
+  expect(csvFile(report(['One'])).toString()).toContain(',1900-01-15,0.020100');
   expect(total[1].value).toBe(246.912);
   expect(openWorkbook(workbook(report(['One']))).sheets.some(({ rightToLeft }) => rightToLeft)).toBe(false);
 });
@@ -479,6 +489,85 @@ test('PH-R10 · a file stays inside what its reader may see, whatever the format
     false,
   );
   expect(exportAction.safeParse({ action: 'request', kind: 'records', filters: {} }).success).toBe(false);
+});
+
+test('PH-R10 · the attendance of a day leaves as the table of its screen, for whoever leads and only about their team', async () => {
+  const [owner, sam, kit, lead] = await Promise.all(
+    ['Olive Owner', 'Sam Rep', 'Kit Rep', 'Lee Lead'].map(person),
+  );
+  const business = await shop(owner, 'Bicycle shop', 'retail');
+  await business.join(sam, 'agent');
+  await business.join(kit, 'agent');
+  await business.join(lead, 'manager');
+  const north = crypto.randomUUID();
+  await asOwner("insert into teams (workspace_id,id,name) values ($1,$2,'North')", [business.id, north]);
+  for (const one of [sam, lead])
+    await asOwner('insert into team_members (workspace_id,team_id,user_id) values ($1,$2,$3)', [
+      business.id,
+      north,
+      one.id,
+    ]);
+  await asOwner("update memberships set scope='teams' where workspace_id=$1 and user_id=$2", [
+    business.id,
+    lead.id,
+  ]);
+  const policy = { shifts: true, idleMinutes: 5, silenceMinutes: 3, longestHours: 14 };
+  await act(owner, business.id, { action: 'attendance-policy', policy });
+  for (const user of [sam, kit]) await act(user, business.id, { action: 'start-shift' });
+  const day = date(1);
+  // Yesterday from nine to five, with half an hour of break.
+  await asOwner(
+    `update shifts set started_at=$2::timestamptz,ended_at=$2::timestamptz+interval '8 hours',connected_until=$2::timestamptz+interval '8 hours',
+       breaks=jsonb_build_array(jsonb_build_object('from',$2::timestamptz+interval '4 hours','until',$2::timestamptz+interval '270 minutes'))
+     where workspace_id=$1`,
+    [business.id, `${day}T09:00:00Z`],
+  );
+  const screen = await readTeamAttendance(owner.id, business.id, { day });
+  const worked = screen.people.flatMap(({ shifts }) => shifts.map(({ summary }) => summary.netSeconds));
+  expect(worked).toEqual([27_000, 27_000]);
+  const file = await book(owner, business.id, { kind: 'attendance', filters: { day } });
+  const rows = table(values(file.sheets[1].rows));
+  expect(rows.map((row) => row[en.repPerson])).toEqual(['Kit Rep', 'Sam Rep', en.payTotal]);
+  expect(rows.map((row) => Math.round(Number(row[en.shiftNet]) * 86_400))).toEqual([27_000, 27_000, 54_000]);
+  expect(Math.round(Number(rows[0][en.shiftBreaks]) * 86_400)).toBe(1800);
+  expect(rows[0][en.shiftStarts]).toBeCloseTo(Date.parse(`${day}T09:00:00Z`) / 86_400_000 + 25_569);
+  expect(values(file.sheets[0].rows).some(([label]) => label === en.shiftDay)).toBe(true);
+  // On paper the hours of a person are told to the minute, as on the screen.
+  const paper = await made(owner, business.id, { kind: 'attendance', filters: { day }, format: 'page' });
+  const [hours] = (JSON.parse(Buffer.from(paper.bytes).toString()) as PageFile).sheets;
+  expect(hours.rows[0]).toContainEqual({ seconds: 27_000, exact: true });
+  // Somebody who leads one team gets that team, and an agent gets nothing even with the right to export.
+  const held = Object.values((await book(lead, business.id, { kind: 'attendance', filters: { day } })).files);
+  expect(held.join('')).toContain('Sam Rep');
+  expect(held.join('')).not.toContain('Kit Rep');
+  await asOwner(
+    "update memberships set permissions=array['export_data'] where workspace_id=$1 and user_id=$2",
+    [business.id, sam.id],
+  );
+  await expect(ask(sam, business.id, { kind: 'attendance', filters: { day } })).rejects.toMatchObject({
+    status: 403,
+  });
+});
+
+test('PH-R10 · what somebody searched for does not outlive the making of the file', async () => {
+  const owner = await person('Olive Owner');
+  const business = await shop(owner, 'Bicycle shop', 'retail');
+  await customer(business, arabicName);
+  const kept = () =>
+    business.query<{ state: string; filters: object }>(
+      'select state,filters from exports order by created_at',
+    );
+  const id = await ask(owner, business.id, { kind: 'customers', filters: { ...range, q: arabicName } });
+  expect((await kept())[0].filters).toHaveProperty('q');
+  // One that nobody waited for is emptied as well.
+  const dropped = await ask(owner, business.id, { kind: 'deals', filters: { q: arabicName } });
+  await actExports(owner.id, business.id, { action: 'discard', export: dropped });
+  await build();
+  expect(await kept()).toEqual([
+    { state: 'ready', filters: range },
+    { state: 'gone', filters: {} },
+  ]);
+  expect(Buffer.from((await open(owner, business.id, id)).bytes).toString()).toContain(arabicName);
 });
 
 test('PH-R10 · a page to print holds the name, the filters and the totals, and says when a list is too long for paper', async () => {

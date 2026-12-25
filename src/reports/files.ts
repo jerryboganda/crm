@@ -3,6 +3,10 @@ import { fill } from '../../app/fill.ts';
 import { ar, en } from '../../app/language.ts';
 import { stageLabels } from '../../app/stages.ts';
 import { inScope, isColleague, isOwnTeam, membership, type Membership, nameOf, teamOf } from '../access.ts';
+import { readTeamAttendance, type TeamMemberDay, teamQuery } from '../attendance.ts';
+import { costFilters, readCosts } from '../charges/costs.ts';
+import { marketName } from '../charges/markets.ts';
+import type { Tally } from '../charges/tally.ts';
 import { marketingIn } from '../consent.ts';
 import {
   checkFilters,
@@ -53,6 +57,8 @@ export const reportKinds = [
   'records',
   'deals',
   'targets',
+  'attendance',
+  'costs',
 ] as const;
 export type ReportKind = (typeof reportKinds)[number];
 export type Format = 'csv' | 'xlsx' | 'page';
@@ -94,6 +100,8 @@ export const filtersFor = {
   records: recordFilters,
   deals: salesFilters,
   targets: targetFilters,
+  attendance: teamQuery.strict(),
+  costs: costFilters,
 } satisfies Record<ReportKind, z.ZodType>;
 
 type Text = typeof en;
@@ -1070,6 +1078,138 @@ async function targets(set: Setting, filters: Asked<'targets'>): Promise<Built> 
   };
 }
 
+/** One day of everyone the reader leads, as the table on the screen has it. */
+async function attendance(set: Setting, filters: Asked<'attendance'>): Promise<Built> {
+  const { t, actor, workspace } = set;
+  const { day, today, people } = await readTeamAttendance(actor, workspace, filters);
+  const now = day === today;
+  const shown = now ? people : people.filter(({ shifts }) => shifts.length);
+  type Part = 'netSeconds' | 'breakSeconds' | 'disconnectedSeconds' | 'activeSeconds';
+  const length = (rows: TeamMemberDay[], part: Part): Value => {
+    const shifts = rows.flatMap((row) => row.shifts);
+    return shifts.length ? { seconds: add(shifts, ({ summary }) => summary[part]), exact: true } : null;
+  };
+  const parts: [key: string, label: string, part: Part][] = [
+    ['worked_seconds', t.shiftNet, 'netSeconds'],
+    ['break_seconds', t.shiftBreaks, 'breakSeconds'],
+    ['disconnected_seconds', t.shiftLost, 'disconnectedSeconds'],
+    ['active_seconds_estimate', t.shiftActive, 'activeSeconds'],
+  ];
+  const fields: Field<TeamMemberDay>[] = [
+    field('person', t.repPerson, ({ name }) => name),
+    ...(now
+      ? [
+          field<TeamMemberDay>('now', t.shiftNow, ({ state }) => ({
+            code: state,
+            word: t[`shiftIs_${state}`],
+          })),
+        ]
+      : []),
+    field('shifts', t.fileShifts, ({ shifts }) => shifts.length),
+    field('started_at', t.shiftStarts, ({ shifts }) => when(shifts[0]?.summary.startedAt)),
+    field('ended_at', t.shiftEnds, ({ shifts }) => {
+      const last = shifts.at(-1);
+      return last?.flaggedAt && !last.summary.endedAt
+        ? { code: 'left open', word: t.shiftDid_shift_flagged }
+        : when(last?.summary.endedAt);
+    }),
+    ...parts.map(([key, label, part]) => field<TeamMemberDay>(key, label, (row) => length([row], part))),
+  ];
+  return {
+    title: t.shiftTeamTitle,
+    about: [[t.shiftDay, set.day(day)]],
+    counted: shown.length,
+    sheets: [
+      sheetOf(
+        t.shiftTeamTitle,
+        fields,
+        shown,
+        shown.length
+          ? [
+              totalLine(fields, t.payTotal, {
+                shifts: add(shown, ({ shifts }) => shifts.length),
+                ...Object.fromEntries(parts.map(([key, , part]) => [key, length(shown, part)])),
+              }),
+            ]
+          : [],
+      ),
+    ],
+  };
+}
+
+const freeWords: Record<string, keyof Text> = {
+  advert: 'freeAdvert',
+  phone: 'freePhone',
+  allowance: 'freeAllowance',
+  'no price': 'costsNoPrice',
+};
+/** What was delivered in one month, and what it cost by the price list of the business. */
+async function costs(set: Setting, filters: Asked<'costs'>): Promise<Built> {
+  const { t, actor, workspace, locale } = set;
+  const { month, rows, numbers, amounts, unpriced } = await readCosts(actor, workspace, filters);
+  const micros = (value: number, currency: string): Value => ({ micros: value, currency });
+  const priced = ({ free, price, currency }: Tally) => !free && price !== null && currency !== null;
+  const fields: Field<Tally>[] = [
+    field('country', t.fileCountry, ({ country }) => ({
+      code: country ?? 'unknown',
+      word: marketName(country ?? 'unknown', locale),
+    })),
+    field('kind', t.costsKind, ({ category }) => ({ code: category, word: t[`kind_${category}`] })),
+    field('sent_as', t.fileSentAs, ({ followup }) =>
+      followup ? { code: 'follow-up', word: t.costsFollowup } : { code: 'in a chat', word: t.costsInChat },
+    ),
+    ...(numbers.length > 1
+      ? [
+          field<Tally>('number', t.fileNumber, ({ channel }) => {
+            const found = numbers.find(({ id }) => id === channel);
+            return found?.name ?? found?.address ?? null;
+          }),
+        ]
+      : []),
+    field('messages', t.costsCount, ({ count }) => count),
+    field('currency', t.currency, (row) => (priced(row) ? row.currency : null), true),
+    field('price_of_one', t.costsEach, (row) => (priced(row) ? micros(row.price!, row.currency!) : null)),
+    field('cost', t.costsCost, (row) => (priced(row) ? micros(row.price! * row.count, row.currency!) : null)),
+    field('not_charged', t.fileNotCharged, (row) =>
+      priced(row) ? null : coded(t, row.free ? (row.exempt ?? 'allowance') : 'no price', freeWords),
+    ),
+  ];
+  const messages = add(rows, ({ count }) => count);
+  return {
+    title: t.costsTitle,
+    about: [
+      [
+        t.costsMonth,
+        new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+          new Date(`${month}-01T00:00:00Z`),
+        ),
+      ],
+      ...(unpriced ? [[t.costsNoPrice, String(unpriced)] as Line] : []),
+    ],
+    counted: rows.length,
+    sheets: [
+      sheetOf(
+        t.costsTable,
+        fields,
+        rows,
+        rows.length
+          ? [
+              // The messages count once, so they stand beside the money only where there is one kind of it.
+              ...(amounts.length === 1 ? [] : [totalLine(fields, t.payTotal, { messages })]),
+              ...amounts.map(({ currency, amount }) =>
+                totalLine(fields, t.payTotal, {
+                  ...(amounts.length === 1 && { messages }),
+                  currency,
+                  cost: micros(amount, currency),
+                }),
+              ),
+            ]
+          : [],
+      ),
+    ],
+  };
+}
+
 type Narrowed = Partial<Record<string, unknown>>;
 /** What the file was narrowed to, in names. One that this person could not see on the screen stays without its name. */
 async function narrowedTo(
@@ -1201,6 +1341,8 @@ async function narrowedTo(
 
 /** An empty line ends the words above the table of a CSV file, so none of them may bring one. */
 const oneLine = (text: string) => text.replace(/\s+/g, ' ');
+/** Their builders say themselves which days they cover. */
+const ownPeriod = new Set<ReportKind>(['targets', 'attendance', 'costs']);
 const timeless = (kind: ReportKind, asked: Narrowed) =>
   kind === 'stalled' || (kind === 'records' && countedNow.includes(asked.measure as Measure));
 
@@ -1272,7 +1414,11 @@ export async function buildReport(
                 ? await records(set, asked as Asked<'records'>)
                 : kind === 'deals'
                   ? await deals(set, asked as Asked<'deals'>)
-                  : await targets(set, asked as Asked<'targets'>));
+                  : kind === 'targets'
+                    ? await targets(set, asked as Asked<'targets'>)
+                    : kind === 'attendance'
+                      ? await attendance(set, asked as Asked<'attendance'>)
+                      : await costs(set, asked as Asked<'costs'>));
   const rows = add(built.sheets, (sheet) => sheet.rows.length);
   if (built.sheets.some((sheet) => sheet.rows.length > rowLimit)) throw new PermanentFailure('tooLarge');
   if (ask.format === 'page' && rows > pageLimit) throw new PermanentFailure('tooLong');
@@ -1287,7 +1433,7 @@ export async function buildReport(
     if (asked.through) period.push([t.openedUntil, day(asked.through as string)]);
   } else if (kind === 'customers') {
     if (asked.from) period.push([t.fileFirstSeen, span(asked.from as string, asked.through as string)]);
-  } else if (kind !== 'targets') {
+  } else if (!ownPeriod.has(kind)) {
     const covered = periodOf(asked as Asked<'sales'>, zone);
     period.push([t.repPeriod, span(covered.from, covered.through)]);
     if (asked.compare && (kind === 'overview' || kind === 'losses')) {

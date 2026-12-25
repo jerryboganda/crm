@@ -544,7 +544,7 @@
     "id": "PH-R10",
     "title": "Authorised users export CSV and PDF reports showing filters and export time.",
     "status": "implemented",
-    "tests": ["exports.spec.ts", "export-screens.spec.ts"],
+    "tests": ["exports.spec.ts", "export-screens.spec.ts", "message-charges.spec.ts"],
     "note": "A PDF is the page to print, saved from the browser. It has at most 5,000 rows, and a file 100,000."
   },
   {

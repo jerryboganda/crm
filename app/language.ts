@@ -3508,6 +3508,11 @@ export const en = {
   fileNow: 'Now',
   fileLostList: 'The lost deals',
   fileAllLost: 'See every lost deal',
+  fileShifts: 'Shifts',
+  fileCountry: 'Country',
+  fileSentAs: 'Sent as',
+  fileNumber: 'Number it was sent from',
+  fileNotCharged: 'Why there is no cost',
   filesError: 'The downloads did not load.',
 
   planTest: 'Test mode. No card is charged.',
@@ -7627,6 +7632,11 @@ export const ar: typeof en = {
   fileNow: 'الآن',
   fileLostList: 'الصفقات الخاسرة',
   fileAllLost: 'عرض كل الصفقات الخاسرة',
+  fileShifts: 'عدد الورديات',
+  fileCountry: 'الدولة',
+  fileSentAs: 'طريقة الإرسال',
+  fileNumber: 'الرقم المرسِل',
+  fileNotCharged: 'سبب عدم احتساب تكلفة',
   filesError: 'تعذّر تحميل التنزيلات.',
 
   planTest: 'وضع تجريبي. لن تُخصم أي مبالغ من أي بطاقة.',

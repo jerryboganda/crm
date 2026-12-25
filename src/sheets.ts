@@ -8,9 +8,12 @@ export type Value =
   | null
   /** In the smallest unit of the currency. */
   | { money: number; currency: string }
+  /** In millionths of the currency, for what costs less than its smallest coin. */
+  | { micros: number; currency: string }
   | { at: string }
   | { day: string }
-  | { seconds: number }
+  /** `exact` is told in hours and minutes, and any other length is rounded to be read at a glance. */
+  | { seconds: number; exact?: true }
   /** Rounded down to a tenth of a percent, as on the screen, so that 99.96% never reads as all of them. */
   | { share: [part: number, whole: number] }
   /** What a program reads, and what a person reads. */
@@ -55,6 +58,7 @@ export const wallTime = (at: string, zone: string) =>
 const plain = (value: Value, zone: string) => {
   if (value === null || typeof value !== 'object') return cell(value);
   if ('money' in value) return major(value.money, value.currency);
+  if ('micros' in value) return (value.micros / 1_000_000).toFixed(6);
   if ('at' in value) return wallTime(value.at, zone);
   if ('day' in value) return value.day;
   if ('seconds' in value) return String(Math.round(value.seconds));
@@ -75,7 +79,7 @@ export function csvFile({ locale, zone, names, about, sheets }: Report) {
               line([
                 [several && title, name, columns[index + 1].label].filter(Boolean).join(' · '),
                 value,
-                ...(typeof value === 'object' && 'money' in value ? [value.currency] : []),
+                ...(typeof value === 'object' && 'currency' in value ? [value.currency] : []),
               ]),
             ],
       ),

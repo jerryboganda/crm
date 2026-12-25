@@ -40,7 +40,7 @@ Each client business decides what it does with its customers' data. The operator
 | When the app was last looked at and last open behind another window, whether somebody is busy, and the languages, subjects and limit that decide which conversations they get | Staff | Only the latest, while the business exists |
 | Who had each conversation, when it moved and why | Staff | While the business exists. The reason is a private note and is removed with the customer |
 | Sales targets, commission rules, and the commission of each closed month | Staff | While the business exists |
-| Files that somebody prepared to take away or print: what the report or list held on that day, with who asked | Customers and staff | 24 hours. The line that says who asked and who opened it stays with the record of who did what |
+| Files that somebody prepared to take away or print: what the report or list held on that day, with who asked | Customers and staff | 24 hours. What somebody searched for goes once the file is made. The line that says who asked and who opened it stays with the record of who did what |
 | Plan and invoices of the client | The client | After closing: the date, an anonymous number and what was paid |
 
 Card numbers never reach this product. Clients' keys are encrypted with a key that is not in the database.

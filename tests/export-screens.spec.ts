@@ -67,6 +67,11 @@ for (const [locale, theme, t] of [
     ])
       await act({ action: 'stage', opportunity: await deal(name), stage: 'Lost', reason });
     await deal('Touring bike');
+    await act({
+      action: 'attendance-policy',
+      policy: { shifts: true, idleMinutes: 5, silenceMinutes: 3, longestHours: 14 },
+    });
+    await act({ action: 'start-shift' });
 
     // The list of lost deals says what was lost and where it came from, and is one step from the report.
     await page.goto('/overview/losses');
@@ -144,6 +149,18 @@ for (const [locale, theme, t] of [
       await screen('paper-overview');
       await page.emulateMedia({ media: null, colorScheme: theme });
       await page.pdf({ path: info.outputPath(`paper-overview-${locale}.pdf`), preferCSSPageSize: true });
+
+      // The day of the team, which names itself among the downloads as well.
+      await page.goto('/shift/team');
+      await summary.click();
+      await button(`${t.filePrepare}: ${t.filePage}`).click();
+      await expect(open).toBeVisible();
+      await screen('export-attendance');
+      await open.click();
+      await expect(paper.getByRole('heading', { level: 1, name: t.shiftTeamTitle })).toBeVisible();
+      await expect(paper.getByRole('row').nth(1)).toContainText('Olive Owner');
+      await expect(paper.getByRole('row').nth(1)).toContainText(t.shiftIs_available);
+      await screen('paper-attendance');
     }
 
     // Every place that shows a report or a list offers the three files.
@@ -154,6 +171,8 @@ for (const [locale, theme, t] of [
       '/overview/stalled',
       '/customers',
       '/sales',
+      '/shift/team',
+      '/settings/costs',
       '/sales/targets',
     ]) {
       await page.goto(path);
@@ -163,6 +182,9 @@ for (const [locale, theme, t] of [
       await expect(page.getByText(t.fileShortened)).toHaveCount(path === '/customers' ? 1 : 0);
     }
     await screen('export-targets');
+    await page.goto('/settings/costs');
+    await summary.click();
+    await screen('export-costs');
     await page.goto('/downloads');
     await page.locator('summary').getByText(t.repMore, { exact: true }).click();
     await screen('downloads-filters');

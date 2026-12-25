@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PageFile, Value } from '../../src/sheets';
 import { ar, en } from '../language';
 import { useText } from './preferences';
-import { formatsFor, useWorkspace } from './session';
+import { formatsFor, joinMoney, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
 
 /** More columns than this need the long side of the paper. */
@@ -81,9 +81,19 @@ function Sheets({ page: { business, title, locale, zone, about, sheets } }: { pa
     if (value === null || typeof value === 'string') return value;
     if (typeof value === 'number') return formats.count(value);
     if ('money' in value) return formats.money(value.money, value.currency);
+    if ('micros' in value)
+      return joinMoney(
+        new Intl.NumberFormat(locale, {
+          style: 'currency',
+          currency: value.currency,
+          maximumFractionDigits: 6,
+        }).formatToParts(value.micros / 1_000_000),
+        locale,
+      );
     if ('at' in value) return formats.date(value.at);
     if ('day' in value) return day.format(new Date(`${value.day}T00:00:00Z`));
-    if ('seconds' in value) return formats.wait(value.seconds);
+    if ('seconds' in value)
+      return value.exact ? formats.left(Math.round(value.seconds / 60)) : formats.wait(value.seconds);
     if ('share' in value) return share.format(Math.floor((value.share[0] * 1000) / value.share[1]) / 1000);
     return value.word;
   };
