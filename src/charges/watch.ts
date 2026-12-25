@@ -1,9 +1,12 @@
+import { ar, en } from '../../app/language.ts';
 import { audit } from '../access.ts';
+import { pushKeys } from '../config.ts';
 import { scoped, type Transaction } from '../db.ts';
 import { addressesOf } from '../identity.ts';
 import { enqueue, type Job } from '../jobs.ts';
 import { sendMail } from '../mail.ts';
 import { homeOf } from '../places.ts';
+import { queueAlerts, ringAbout } from '../push.ts';
 import {
   costOf,
   freeReplies,
@@ -121,8 +124,10 @@ export async function watchCharges({ workspace_id: workspace }: Job) {
 
 const purposes = { near: 'spending-near', full: 'spending-full', invoice: 'invoice-compare' } as const;
 
+const mayLimit = "revoked_at is null and (role='owner' or (role='manager' and scope<>'teams'))";
+
 /** Everyone who may change the limit hears about it: owners, and managers of the whole business. */
-export async function tellSpending({ workspace_id: workspace, subject }: Job) {
+export async function tellSpending({ workspace_id: workspace, subject, attempts }: Job) {
   const [about, month] = subject.split(':') as [keyof typeof purposes, string];
   const found = await scoped('', workspace, async (tx) => {
     // A limit raised while this waited needs no warning.
@@ -131,17 +136,50 @@ export async function tellSpending({ workspace_id: workspace, subject }: Job) {
       if (now.month !== month || now.level < (about === 'full' ? 2 : 1)) return;
     }
     const { rows } = await tx.query<{ name: string; people: string[] }>(
-      `select w.name,array(select user_id from memberships where workspace_id=w.id and revoked_at is null
-         and (role='owner' or (role='manager' and scope<>'teams'))) people from workspaces w where w.id=$1`,
+      `select w.name,array(select user_id from memberships where workspace_id=w.id and ${mayLimit}) people from workspaces w where w.id=$1`,
       [workspace],
     );
-    await audit(tx, workspace, 'system', 'spending.told', subject);
+    // Phones once, because a mail server in trouble would make this run again. An invoice to compare can wait for Today.
+    const rings = about !== 'invoice' && attempts === 1 && !!pushKeys();
     return {
       ...rows[0],
+      phones: rings ? await queueAlerts(tx, workspace, subject, rows[0].people, 'push.spending') : 0,
       url: `${await homeOf(tx)}/settings/${about === 'invoice' ? `invoices?month=${month.slice(0, 7)}` : 'costs'}`,
     };
   });
   if (!found) return;
-  for (const email of await addressesOf(found.people))
-    await sendMail(purposes[about], email, found.url, found.name, '');
+  let told = found.phones > 0;
+  try {
+    for (const email of await addressesOf(found.people))
+      told = (await sendMail(purposes[about], email, found.url, found.name, '')) || told;
+  } finally {
+    if (told) await scoped('', workspace, (tx) => audit(tx, workspace, 'system', 'spending.told', subject));
+  }
 }
+
+export const sendSpending = (job: Job, clock?: Date) =>
+  ringAbout(
+    job,
+    async (tx, code, { user_id: person, locale }) => {
+      const { workspace_id: workspace } = job;
+      const [about, month] = code.split(':');
+      const now = await standingOf(tx, workspace);
+      // The limit was raised meanwhile, or it is reached and the other notice says so.
+      if (now.month !== month || now.level !== (about === 'full' ? 2 : 1)) return;
+      const { rows } = await tx.query<{ name: string }>(
+        `select w.name from workspaces w where w.id=$1
+           and exists (select 1 from memberships where workspace_id=w.id and user_id=$2 and ${mayLimit})`,
+        [workspace, person],
+      );
+      const t = { en, ar }[locale];
+      return (
+        rows[0] && {
+          title: rows[0].name,
+          body: about === 'full' ? t.spendingFull : t.spendingNear,
+          url: `/settings/costs?workspace=${workspace}`,
+          tag: `${workspace} spending`,
+        }
+      );
+    },
+    clock,
+  );

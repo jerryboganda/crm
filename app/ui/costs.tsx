@@ -201,7 +201,7 @@ function Delivered({ costs: { rows, numbers } }: { costs: Costs }) {
 
 function Limits({ costs: { rules, prices, currency, mayEdit }, save }: Part) {
   const t = useText();
-  const { active, busy, submit, notify } = useWorkspace();
+  const { active, flags, busy, submit, notify } = useWorkspace();
   const { date } = useFormats(active.time_zone);
   const own = rules.currency ?? prices[0]?.currency ?? currency;
   const digits = rules.currency ? currencyDigits(rules.currency) : 2;
@@ -257,7 +257,7 @@ function Limits({ costs: { rules, prices, currency, mayEdit }, save }: Part) {
             <label>
               {t.costsWarn}
               <input name="warn" type="number" min={1} max={99} required defaultValue={rules.warnShare} />
-              <span className="hint">{t.costsWarnHelp}</span>
+              <span className="hint">{flags.links ? t.costsWarnHelpNoMail : t.costsWarnHelp}</span>
             </label>
           </div>
           {mayEdit && (

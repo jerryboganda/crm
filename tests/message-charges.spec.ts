@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { cairoToday, type LiveShop, liveShops } from './live-shop';
 import { paidShops } from './paid-shop';
-import { asOwner, operator, person, takesTurns } from './people';
+import { asOwner, operator, person, takesTurns, withMail } from './people';
 import { ar, en } from '../app/language';
 import { type Broadcasts, broadcasts } from '../src/broadcasts';
 import { catchUp } from '../src/catch-up';
@@ -656,7 +656,9 @@ test('PH-Q7 · once a month managers are asked for the invoice, until it is sett
       "insert into jobs (workspace_id,kind,subject) values ($1::uuid,'charges.watch',$1::text) on conflict do nothing",
       [at.workspace],
     );
-    for (let round = 0; round < 3; round++) await runJobs(handlers, 64);
+    await withMail(async () => {
+      for (let round = 0; round < 3; round++) await runJobs(handlers, 64);
+    });
   };
   const asked = async () =>
     (

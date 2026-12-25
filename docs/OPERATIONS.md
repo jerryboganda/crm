@@ -70,7 +70,7 @@ You can make a password link only for someone who owns a business, for another o
 
 If you are locked out yourself, `operator.mjs password <email>` in the keeper makes a password link. The same rule and the same notices apply.
 
-A link works only for the address typed when it was made, and nobody checks that address. Send it to the right person. What you lose without mail: the morning email, warnings to owners who have no phone with notifications on, every warning about the plan and about updates that stopped, and the keeper's letters to you. Today shows the last two to owners all the same. The keeper writes its warnings to `./do.sh production logs keeper` instead, so look there every day, or let an outside monitor watch `/api/health/work`.
+A link works only for the address typed when it was made, and nobody checks that address. Send it to the right person. What you lose without mail: the morning email, warnings to people who have no phone with notifications on, every warning about the plan and about updates that stopped, and the keeper's letters to you. Today shows the last two to owners all the same. The keeper writes its warnings to `./do.sh production logs keeper` instead, so look there every day, or let an outside monitor watch `/api/health/work`.
 
 ## Notifications on phones
 

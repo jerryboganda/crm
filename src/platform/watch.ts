@@ -77,11 +77,17 @@ export async function tellOwners({ workspace_id: workspace, subject }: Job) {
        from workspaces w where w.id=$1`,
       [workspace, subject],
     );
-    if (rows[0] && !rows[0].fine) await audit(tx, workspace, 'system', 'billing.owners_told', subject);
     return rows[0] && { ...rows[0], url: `${await homeOf(tx)}/settings/plan` };
   });
   // A payment that went through while this waited needs no warning.
   if (!found || found.fine) return;
-  for (const email of await addressesOf(found.owners))
-    await sendMail(purpose, email, found.url, found.name, '');
+  let told = false;
+  try {
+    for (const email of await addressesOf(found.owners))
+      told = (await sendMail(purpose, email, found.url, found.name, '')) || told;
+  } finally {
+    // Without a mail account Today says it instead, and the log must not claim a warning that never left.
+    if (told)
+      await scoped('', workspace, (tx) => audit(tx, workspace, 'system', 'billing.owners_told', subject));
+  }
 }

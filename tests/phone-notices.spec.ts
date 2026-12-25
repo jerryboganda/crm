@@ -4,8 +4,9 @@ import { expect, test } from '@playwright/test';
 import { generateVAPIDKeys } from 'web-push';
 import { act } from './commerce';
 import { fakePush } from './fake-push';
-import { liveShops, type LiveShop } from './live-shop';
-import { asOwner, operator, person, takesTurns, type User } from './people';
+import { cairoToday, liveShops, type LiveShop } from './live-shop';
+import { paidShops } from './paid-shop';
+import { asOwner, operator, person, takesTurns, type User, withoutMail } from './people';
 import { ar, en } from '../app/language';
 import { watchHealth } from '../src/care';
 import { productionProblems, pushKeys } from '../src/config';
@@ -14,6 +15,7 @@ import { actDevices, deviceAction, devicesOf } from '../src/devices';
 import { runJobs } from '../src/jobs';
 import { follow, present } from '../src/live';
 import { noticeGroups, noticeKinds, type NoticeKind } from '../src/notice-kinds';
+import { queueAlerts } from '../src/push';
 import { deliverStaffReminders } from '../src/reminders';
 import { notify } from '../src/routing';
 import { digestOf } from '../src/tokens';
@@ -23,6 +25,7 @@ import { readWorkspace } from '../src/workspace';
 takesTurns(test);
 const live = liveShops(test);
 const { shop, query, colleague, only } = live;
+const { market, price, limits, counts } = paidShops(live);
 
 let push: Awaited<ReturnType<typeof fakePush>>;
 const keys = generateVAPIDKeys();
@@ -454,6 +457,64 @@ test('PH-M6 · trouble rings for the service operator, and for an owner who can 
   expect(push.on('agent phone')).toEqual([]);
   expect(push.on('operator at client').filter(({ title }) => title === 'Broken shop')).toEqual([]);
   expect(await phones(phone)).toHaveLength(2);
+});
+
+test('PH-Q6 · without mail the phones of everyone who may change the limit ring about costs, and the log says it only then', async () => {
+  const at = await market('Costly shop', ['+201000000043']);
+  const [lead, muted, narrow] = [
+    await colleague(at, 'Whole lead', 'manager'),
+    await colleague(at, 'Muted lead', 'manager'),
+    await colleague(at, 'Narrow lead', 'manager'),
+  ];
+  await asOwner("update memberships set scope='teams' where workspace_id=$1 and user_id=$2", [
+    at.workspace,
+    narrow.id,
+  ]);
+  const day = cairoToday();
+  const look = () =>
+    withoutMail(async () => {
+      await asOwner(
+        "insert into jobs (workspace_id,kind,subject) values ($1::uuid,'charges.watch',$1::text) on conflict do nothing",
+        [at.workspace],
+      );
+      for (let round = 0; round < 3; round++) await runJobs(handlers, 64);
+    });
+  const logged = async () =>
+    (
+      await query<{ subject: string }>(
+        at.workspace,
+        "select subject from tenant_audit where action='spending.told' order by occurred_at",
+      )
+    ).map(({ subject }) => subject.split(':')[0]);
+  await price(at, 'EG', 'marketing', '0.6');
+  await limits(at, { cap: 100, currency: 'USD', warnShare: 50 });
+  await counts(at, [{ day, country: 'EG', category: 'marketing' }]);
+  await look();
+  // Nobody has a phone, and no mail leaves, so nobody was told outside the app. Today still says it.
+  expect(await logged()).toEqual([]);
+  expect((await readWorkspace(lead.id, at.workspace)).spending).toMatchObject({ level: 1 });
+
+  await phoneOf(at.owner, 'costly owner');
+  await phoneOf(lead, 'costly lead', { locale: 'ar' });
+  const quiet = await phoneOf(muted, 'costly muted');
+  await ask(quiet, { action: 'choose', muted: ['trouble'], quiet: null });
+  await phoneOf(narrow, 'costly narrow');
+  await counts(at, [{ day, country: 'EG', category: 'marketing' }]);
+  await look();
+  const url = `/settings/costs?workspace=${at.workspace}`;
+  expect(push.on('costly owner')).toMatchObject([{ title: 'Costly shop', body: en.spendingFull, url }]);
+  expect(push.on('costly lead')).toMatchObject([{ title: 'Costly shop', body: ar.spendingFull, url }]);
+  expect([...push.on('costly muted'), ...push.on('costly narrow')]).toEqual([]);
+  expect(await logged()).toEqual(['full']);
+
+  // The job waits through quiet hours. By then the limit may be higher, or the person may have left.
+  await limits(at, { cap: 1000, currency: 'USD', warnShare: 50 });
+  const month = `${day.slice(0, 7)}-01`;
+  await scoped('', at.workspace, (tx) =>
+    queueAlerts(tx, at.workspace, `full:${month}`, [at.owner.id, lead.id], 'push.spending'),
+  );
+  await send(at);
+  expect(push.on('costly owner')).toHaveLength(1);
 });
 
 test('PH-M6 · a phone belongs to one person: the next one to sign in there starts without it', async () => {

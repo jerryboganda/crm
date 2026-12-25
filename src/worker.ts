@@ -30,7 +30,7 @@ import { eraseWorkspace, finishClosing } from './closure.ts';
 import { scheduleDigests, sendDigests } from './digest.ts';
 import { deliverWebhook, tellStopped } from './webhooks.ts';
 import { measureUse, scheduleBilling, tellOwners } from './platform/watch.ts';
-import { scheduleCharges, tellSpending, watchCharges } from './charges/watch.ts';
+import { scheduleCharges, sendSpending, tellSpending, watchCharges } from './charges/watch.ts';
 
 export const handlers: Record<string, Handler> = {
   'invitation.send': sendInvitation,
@@ -58,6 +58,7 @@ export const handlers: Record<string, Handler> = {
   'away.reply': (job) => acknowledge(job),
   'push.send': (job) => sendNotice(job),
   'push.alert': (job) => sendAlert(job),
+  'push.spending': (job) => sendSpending(job),
   'webhook.send': deliverWebhook,
   'webhook.stopped': tellStopped,
   'health.tell': tellHealth,
