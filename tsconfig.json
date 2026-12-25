@@ -40,7 +40,9 @@
     ".next-production/types/**/*.ts",
     ".next-production/dev/types/**/*.ts",
     ".next-fixture-live/types/**/*.ts",
-    ".next-fixture-live/dev/types/**/*.ts"
+    ".next-fixture-live/dev/types/**/*.ts",
+    ".next-fixture-links/types/**/*.ts",
+    ".next-fixture-links/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

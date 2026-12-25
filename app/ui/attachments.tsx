@@ -88,7 +88,7 @@ export default function Attachments({
               if (!(file instanceof File) || !file.size) return;
               void run(async () => {
                 const added = await upload(file, file.name);
-                setFiles((shown) => [{ ...added, sendable: true }, ...(shown ?? [])]);
+                setFiles((shown) => [added, ...(shown ?? [])]);
                 form.reset();
                 notify('saved');
               });

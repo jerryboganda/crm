@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { audit, inScope, type Membership, requireConversation } from './access.ts';
+import { messagesOf, refusalOf, type Variant } from './channel-files.ts';
 import type { Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
@@ -12,6 +14,7 @@ import { recordTouch, toldSources } from './touches.ts';
 import { useDraft } from './ai/drafts.ts';
 import { priorities } from './leads.ts';
 
+const mostFiles = 10;
 const person = z.string().min(1).max(100);
 const text = z.string().trim().max(4000);
 export const conversationActions = [
@@ -24,7 +27,7 @@ export const conversationActions = [
       request: uuid,
       private: z.boolean().optional(),
       offers: uuid.array().max(10).optional(),
-      files: uuid.array().max(10).optional(),
+      files: uuid.array().max(mostFiles).optional(),
       mentions: person.array().max(10).optional(),
       /** The suggestion this reply started from. */
       draft: uuid.optional(),
@@ -185,26 +188,72 @@ async function checkOffers(tx: Transaction, actor: string, reply: Reply) {
   }
 }
 
+/** One request can become several messages. Each gets a key that follows from it, so a repeat finds them all. */
+const partKeys = (request: string) =>
+  Array.from({ length: mostFiles + 1 }, (_, part) =>
+    part
+      ? createHash('sha256')
+          .update(`${request}:${part}`)
+          .digest('hex')
+          .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, '$1-$2-$3-$4-$5')
+      : request,
+  );
+
+/** The newest message of a reply that was already taken, when the same reply is sent again after a lost answer. */
+async function sentBefore(tx: Transaction, actor: string, action: Reply, keys: string[]) {
+  const { rows } = await tx.query<{
+    id: string;
+    conversation_id: string;
+    actor: string;
+    text: string;
+    direction: string;
+    files: string[];
+  }>(
+    `select id,conversation_id,actor,text,direction,
+       array(select f.id::text from attachments f where f.message_id=m.id) files
+     from messages m where request_id=any($1::uuid[]) order by arrival`,
+    [keys],
+  );
+  if (!rows.length) return null;
+  const [first] = rows;
+  const files = new Set(action.private ? [] : action.files);
+  const attached = rows.flatMap((message) => message.files);
+  if (
+    first.conversation_id !== action.conversation ||
+    first.actor !== actor ||
+    first.text !== action.text ||
+    first.direction !== (action.private ? 'note' : 'outgoing') ||
+    attached.length !== files.size ||
+    !attached.every((file) => files.has(file))
+  )
+    throw new ClientError(409, 'changed');
+  return rows.at(-1)!.id;
+}
+
+/** This person's own unsent files, in the order they chose. */
+async function chosenFiles(tx: Transaction, actor: string, { conversation, files = [] }: Reply) {
+  const wanted = [...new Set(files)];
+  if (!wanted.length) return [];
+  const { rows } = await tx.query<{
+    id: string;
+    media_type: string;
+    byte_count: number;
+    variant: Variant | null;
+  }>(
+    `select id,media_type,byte_count,variant from attachments where id=any($1::uuid[]) and conversation_id=$2
+       and uploaded_by=$3 and message_id is null and ready_at is not null for update`,
+    [wanted, conversation, actor],
+  );
+  if (rows.length !== wanted.length) throw new ClientError(409, 'fileUnavailable');
+  return wanted.map((id) => rows.find((file) => file.id === id)!);
+}
+
 async function reply(tx: Transaction, workspace: string, actor: string, action: Reply) {
   const { conversation, request } = action;
   await requireConversation(tx, conversation);
-  const direction = action.private ? 'note' : 'outgoing';
-  const existing = (
-    await tx.query<{ id: string; conversation_id: string; actor: string; text: string; direction: string }>(
-      'select id,conversation_id,actor,text,direction from messages where request_id=$1',
-      [request],
-    )
-  ).rows[0];
-  if (existing) {
-    if (
-      existing.conversation_id !== conversation ||
-      existing.actor !== actor ||
-      existing.text !== action.text ||
-      existing.direction !== direction
-    )
-      throw new ClientError(409, 'changed');
-    return { id: existing.id };
-  }
+  const keys = partKeys(request);
+  const before = await sentBefore(tx, actor, action, keys);
+  if (before) return { id: before };
   // Arrival, not the written time, decides what is new. A phone reply can reach this app late with an earlier time.
   const last = (
     await tx.query<{ id: string }>(
@@ -213,33 +262,36 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
     )
   ).rows[0];
   if ((last?.id ?? null) !== action.lastMessage) throw new ClientError(409, 'changed');
-  const id = crypto.randomUUID();
   if (action.private) {
+    const id = crypto.randomUUID();
     const mentions = [...new Set(action.mentions)];
     if (mentions.length) await requireReaders(tx, conversation, mentions);
     await addNote(tx, workspace, conversation, actor, action.text, mentions, id, request);
     await audit(tx, workspace, actor, 'reply', id);
     return { id };
   }
-  const live = await requireOpenChannel(tx, conversation);
+  const channel = await requireOpenChannel(tx, conversation);
+  const files = await chosenFiles(tx, actor, action);
+  const refused = files.map((file) => refusalOf(channel, file)).find(Boolean);
+  if (refused) throw new ClientError(409, refused);
   await checkOffers(tx, actor, action);
   await stopOutreach(tx, { conversation }, 'staffWrote', { automaticOnly: true });
-  await tx.query(
-    `insert into messages (workspace_id,id,conversation_id,direction,actor,text,request_id,state)
-     values ($1,$2,$3,'outgoing',$4,$5,$6,$7)`,
-    [workspace, id, conversation, actor, action.text, request, live ? 'queued' : null],
-  );
-  const files = [...new Set(action.files)];
-  if (files.length) {
-    const { rows } = await tx.query(
-      `update attachments set message_id=$2 where id=any($1::uuid[]) and conversation_id=$3 and uploaded_by=$4
-         and message_id is null and ready_at is not null returning id`,
-      [files, id, conversation, actor],
+  const ids: string[] = [];
+  for (const [part, message] of messagesOf(channel, action.text, files).entries()) {
+    const id = crypto.randomUUID();
+    ids.push(id);
+    await tx.query(
+      `insert into messages (workspace_id,id,conversation_id,direction,actor,text,request_id,state)
+       values ($1,$2,$3,'outgoing',$4,$5,$6,$7)`,
+      [workspace, id, conversation, actor, message.text, keys[part], channel && 'queued'],
     );
-    if (rows.length !== files.length) throw new ClientError(409, 'fileUnavailable');
+    await tx.query('update attachments set message_id=$2 where id=any($1::uuid[])', [
+      message.files.map((file) => file.id),
+      id,
+    ]);
+    if (channel) await enqueue(tx, workspace, 'message.send', id);
   }
-  if (action.draft) await useDraft(tx, action.draft, conversation, id, action.text);
-  if (live) await enqueue(tx, workspace, 'message.send', id);
+  if (action.draft) await useDraft(tx, action.draft, conversation, ids[0], action.text);
   const owner = await tx.query<{ assignee: string | null }>(
     'select assignee from conversations where id=$1',
     [conversation],
@@ -250,8 +302,9 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
     actor,
   ]);
   await freeUp(tx, workspace);
-  await audit(tx, workspace, actor, 'reply', id);
-  return { id };
+  await audit(tx, workspace, actor, 'reply', ids[0]);
+  // The next reply names the newest message it has seen, which is the last of these.
+  return { id: ids.at(-1)! };
 }
 
 async function assign(tx: Transaction, { id: workspace, role }: Membership, actor: string, action: Assign) {

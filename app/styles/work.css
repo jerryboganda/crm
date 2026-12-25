@@ -141,8 +141,11 @@ a.line:hover {
   display: grid;
   grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr);
   gap: var(--s4);
-  height: calc(100dvh - 2 * var(--s5) - 2rem);
+  height: calc(100dvh - 2 * var(--s5) - 2rem - var(--line-room, 0rem));
   min-height: 32rem;
+}
+.content:has(.line-state) {
+  --line-room: 3.5rem;
 }
 .inbox-list {
   display: flex;
@@ -412,7 +415,7 @@ audio {
   min-width: 0;
 }
 .composer-send .primary {
-  flex: 0 1 auto;
+  flex: none;
   max-width: 60%;
 }
 .composer textarea {
@@ -1886,6 +1889,10 @@ a.figure:hover {
     height: auto;
     min-height: 0;
   }
+  .content:has(.inbox.has-open) .line-state {
+    margin: 0;
+    border-radius: 0;
+  }
   .inbox.has-open > .inbox-list,
   .inbox:not(.has-open) > .inbox-main {
     display: none;
@@ -1965,6 +1972,9 @@ a.figure:hover {
   }
   .shell:has(.inbox.has-open) .toast.is-shown {
     transform: none;
+  }
+  .shell:has(.inbox.has-open):has(.line-state) .toast {
+    inset-block-start: 4rem;
   }
   .composer :is(.quiet, .toggle, .call) {
     padding-inline: 0.7rem;

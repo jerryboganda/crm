@@ -19,6 +19,20 @@ export function postgresUrl(value: string) {
   return url;
 }
 
+/**
+ * The most database connections one process opens. Fifty people whose screens load at the same moment wait for each
+ * other when there are too few. All processes together have to stay under the server's own limit.
+ */
+export function poolSizes(env: Record<string, string | undefined> = process.env) {
+  const size = (name: string, usual: number) => {
+    const wanted = env[name] ? Number(env[name]) : usual;
+    if (!Number.isInteger(wanted) || wanted < 2 || wanted > 500)
+      throw new Error(`${name} must be a whole number from 2 to 500`);
+    return wanted;
+  };
+  return { data: size('CRM_DATABASE_POOL', 20), identity: size('CRM_AUTH_DATABASE_POOL', 10) };
+}
+
 export function poolFor(connectionString: string, max = 5) {
   const pool = new Pool({
     connectionString,
@@ -177,8 +191,9 @@ export async function openPostgres(dataUrl: string, identityUrl: string) {
   if (data.host !== identity.host || data.pathname !== identity.pathname) {
     throw new Error('Product and identity pools must use the same PostgreSQL database');
   }
-  const db = await openWorkspacePool(dataUrl);
-  const identityDb = poolFor(identityUrl);
+  const sizes = poolSizes();
+  const db = await openWorkspacePool(dataUrl, sizes.data);
+  const identityDb = poolFor(identityUrl, sizes.identity);
   try {
     await verifyLogin(identityDb, 'crm_identity');
     return { db, identityDb };
@@ -188,8 +203,8 @@ export async function openPostgres(dataUrl: string, identityUrl: string) {
   }
 }
 
-export async function openWorkspacePool(url: string) {
-  const db = poolFor(postgresUrl(url).href);
+export async function openWorkspacePool(url: string, max = 5) {
+  const db = poolFor(postgresUrl(url).href, max);
   try {
     await verifyLogin(db, 'crm_runtime');
     const { rows } = await db.query<{ valid: boolean }>(

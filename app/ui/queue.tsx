@@ -2,7 +2,7 @@
 
 import * as m from 'motion/react-m';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { InboxRow, Queue as QueueName, ViewFilters } from '../../src/inbox';
 import type { SavedView } from '../../src/saved-views';
 import type { en } from '../language';
@@ -11,6 +11,7 @@ import { useList } from './data';
 import { Person } from './frame';
 import { priorityLabels, useLeadReasons } from './lead';
 import { useChannelName, usePreferences, useText } from './preferences';
+import { useSeen } from './seen';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
 
@@ -39,9 +40,10 @@ export function conversationLink(conversation: string, queue: QueueName = 'all',
 export function useInboxRows(queue: QueueName, filters: Filters & { q?: string } = {}) {
   const { cache } = useWorkspace();
   const params = new URLSearchParams({ queue, ...filters });
-  const list = useList<InboxRow>(`/api/inbox?${params}`);
+  const path = `/api/inbox?${params}`;
+  const list = useList<InboxRow>(path, true);
   for (const row of list.rows ?? []) cache.set(`name:${row.conversation}`, row.name);
-  return list;
+  return { ...list, path };
 }
 
 export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: string; deal?: string | null }) {
@@ -52,7 +54,12 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
   const [typed, setTyped] = useState(saved?.typed ?? '');
   const [q, setQ] = useState(saved?.typed.trim() ?? '');
   const [filters, setFilters] = useState<Filters>(saved?.filters ?? {});
-  const { rows, more, busy, failed, retry, showMore } = useInboxRows(queue, { ...(q && { q }), ...filters });
+  const { rows, more, busy, failed, retry, showMore, path, began } = useInboxRows(queue, {
+    ...(q && { q }),
+    ...filters,
+  });
+  const place = useRef<HTMLUListElement>(null);
+  useSeen(place, { path, began, ids: rows?.map(({ message }) => message) ?? [] });
   const narrowed = !!q || Object.keys(filters).length > 0;
   const reasons = useLeadReasons();
 
@@ -88,7 +95,7 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
         </p>
       )}
       {rows && rows.length > 0 && (
-        <ul className="rows" aria-label={t[queueLabels[queue]]}>
+        <ul className="rows" aria-label={t[queueLabels[queue]]} ref={place}>
           {rows.map((row) => {
             const here = row.conversation === open && (!row.opportunity || !deal || row.opportunity === deal);
             return (

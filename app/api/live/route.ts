@@ -7,7 +7,7 @@ import { requireInbox } from '../../../src/records';
 export const dynamic = 'force-dynamic';
 
 const beat = 20_000;
-/** The browser connects again by itself, which also proves the person is still signed in. */
+/** The screen connects again, which also proves the person is still signed in. */
 const longest = 10 * 60_000;
 
 export function GET(request: Request) {
@@ -38,7 +38,6 @@ export function GET(request: Request) {
           } catch {}
         };
         request.signal.addEventListener('abort', () => close());
-        write('retry: 3000\n\n');
         unfollow = await follow(
           actor,
           workspace,
@@ -48,7 +47,7 @@ export function GET(request: Request) {
         if (!open) return unfollow();
         write('event: ready\ndata: {}\n\n');
         timers.push(
-          setInterval(() => write(': beat\n\n'), beat),
+          setInterval(() => write('event: beat\ndata: {}\n\n'), beat),
           setTimeout(() => close(), longest),
         );
       },

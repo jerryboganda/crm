@@ -1,5 +1,5 @@
 import { BlockList, isIP } from 'node:net';
-import { postgresUrl } from './postgres.ts';
+import { poolSizes, postgresUrl } from './postgres.ts';
 import { parseVaultKeys } from './vault-keys.ts';
 
 type Env = Record<string, string | undefined>;
@@ -158,6 +158,11 @@ export function productionProblems(env: Env) {
   check('CRM_S3_ENDPOINT', storageUrl);
   for (const name of ['CRM_S3_BUCKET', 'CRM_S3_ACCESS_KEY', 'CRM_S3_SECRET_KEY']) check(name, Boolean);
   check('CRM_TRUSTED_PROXIES', proxyList);
+  try {
+    poolSizes(env);
+  } catch (error) {
+    problems.push((error as Error).message.split(' ')[0]);
+  }
   try {
     chatwootPlatform(env);
   } catch {

@@ -16,13 +16,14 @@ import type { Snapshot } from '../../src/workspace';
 import type { en } from '../language';
 import { ConfirmDialog, type Question } from './dialog';
 import { Gate } from './gate';
-import { useLive } from './live';
+import { type Heard, type Line, useLive } from './live';
 import { usePreferences, useText } from './preferences';
 import { Shell } from './shell';
 import { ThreadLoader } from './thread-line';
 import { type Business, Wordmark } from './wordmark';
 
 type Notice = keyof typeof en;
+type News = { lists: number; anyChat: number; chats: Record<string, number> };
 export type Ready = Snapshot & { active: NonNullable<Snapshot['active']> };
 export type Flags = {
   /** The service sends mail, so people confirm an address and recover a password alone. */
@@ -65,6 +66,10 @@ type Session = {
   snapshot: Snapshot | null;
   /** Changes after every write, so open records know to load again. */
   version: number;
+  /** Rises when chats change, so only the lists and the chat on the screen load again. */
+  news: News;
+  /** Whether news arrives by itself at this moment. */
+  line: Line;
   busy: boolean;
   notice?: Notice;
   bad: boolean;
@@ -127,6 +132,21 @@ export function useFormats(timeZone: string) {
           new Date(iso),
         ),
       count: (value: number) => new Intl.NumberFormat(locale).format(value),
+      /** Hours and minutes, for a time that is running out. */
+      left(minutes: number) {
+        const part = (value: number, unit: 'hour' | 'minute') =>
+          new Intl.NumberFormat(locale, {
+            style: 'unit',
+            unit,
+            // Arabic has no short form that keeps the number and the word in agreement.
+            unitDisplay: locale === 'ar' ? 'long' : 'short',
+          }).format(value);
+        const hours = Math.floor(minutes / 60);
+        return new Intl.ListFormat(locale, { type: 'unit', style: 'narrow' }).format([
+          ...(hours ? [part(hours, 'hour')] : []),
+          part(minutes % 60, 'minute'),
+        ]);
+      },
       /** A measured wait, to one decimal once it runs into hours. */
       wait: (seconds: number) =>
         seconds < 60
@@ -164,6 +184,7 @@ export function SessionProvider({
   const path = usePathname();
   const [snapshot, setSnapshot] = useState<Snapshot | null>();
   const [version, setVersion] = useState(0);
+  const [news, setNews] = useState<News>({ lists: 0, anyChat: 0, chats: {} });
   const [busy, setBusy] = useState(false);
   const [{ notice, undo }, setMessage] = useState<{ notice?: Notice; undo?: () => void }>({});
   const setNotice = useCallback(
@@ -174,7 +195,7 @@ export function SessionProvider({
   const [question, setQuestion] = useState<Question>();
   const [cache] = useState(() => new Map<string, unknown>());
   const current = useRef('');
-  const turns = useRef({ asked: 0, shown: 0 });
+  const turns = useRef({ asked: 0, shown: 0, counted: 0 });
   const texts = useRef(t);
   texts.current = t;
 
@@ -208,12 +229,36 @@ export function SessionProvider({
       if (id !== current.current) cache.clear();
       current.current = id;
       if (id) localStorage.setItem('crm:active', id);
-      setSnapshot(loaded);
+      const counted = turn < turns.current.counted;
+      setSnapshot((held) =>
+        counted && held?.active?.id === id ? ({ ...loaded, counts: held.counts } as Snapshot) : loaded,
+      );
       setVersion((count) => count + 1);
       return loaded;
     },
     [cache],
   );
+
+  /** New messages change the lists, the counts and their own chat. The rest of the screen can wait a few seconds. */
+  const lookAt = useCallback(async (chats: string[] | null) => {
+    const workspace = current.current;
+    const turn = ++turns.current.asked;
+    setNews((held) => ({
+      lists: held.lists + 1,
+      anyChat: held.anyChat + (chats ? 0 : 1),
+      chats: { ...held.chats, ...Object.fromEntries((chats ?? []).map((id) => [id, turn])) },
+    }));
+    const response = await fetch('/api/live/counts', {
+      headers: { 'x-workspace': workspace },
+      cache: 'no-store',
+    });
+    if (!response.ok) return false;
+    const counts: Snapshot['counts'] = await response.json();
+    if (turn < Math.max(turns.current.shown, turns.current.counted)) return true;
+    turns.current.counted = turn;
+    setSnapshot((held) => (held?.active?.id === workspace ? ({ ...held, counts } as Snapshot) : held));
+    return true;
+  }, []);
 
   const load = useCallback(async () => {
     setNotice(undefined);
@@ -224,15 +269,24 @@ export function SessionProvider({
 
   useEffect(() => void load(), [load]);
 
-  useLive({
+  const line = useLive({
     workspace: snapshot?.active?.id ?? '',
     streams: snapshot?.active?.role !== 'finance',
     busy,
-    // Access that ended takes its open records off the screen. A lost connection keeps them.
-    look: () =>
-      void refresh().catch((error) => {
-        if (error instanceof Error && error.message === 'denied') void refresh('').catch(() => {});
-      }),
+    async look({ all, chats }: Heard) {
+      try {
+        if (!all && (await lookAt(chats))) return true;
+        await refresh();
+        return true;
+      } catch (error) {
+        // Access that ended takes its open records off the screen. A lost connection keeps them.
+        if (!(error instanceof Error) || error.message !== 'denied') return false;
+        return refresh('').then(
+          () => true,
+          () => false,
+        );
+      }
+    },
   });
 
   const run = useCallback(
@@ -301,6 +355,8 @@ export function SessionProvider({
     flags,
     snapshot: snapshot ?? null,
     version,
+    news,
+    line,
     busy,
     notice,
     bad: !!notice && !good.includes(notice),

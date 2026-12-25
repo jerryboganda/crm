@@ -55,11 +55,19 @@ function fileName(url: string | null | undefined, extension: string | null | und
   return name.length <= 120 ? name : `${name.slice(0, 100)}${/\.[a-z0-9]{1,10}$/i.exec(name)?.[0] ?? ''}`;
 }
 
+/** A refusal at the moment of sending reaches us in words alone, so the ones with a cure are known by them. */
+const wordings = [
+  [/access token|oauth|authentication error|session has (expired|been invalidated)/i, '190'],
+  [/template not found|invalid template name/i, '132001'],
+] as const;
+
 /** The provider's reason, kept as a short code so no outside text reaches a screen. */
 export function failureOf(message: WireMessage) {
   const detail = String(message.content_attributes?.external_error ?? '');
-  const code = /^\s*(\d{1,10})\b/.exec(detail)?.[1];
-  if (code === '131047' || /24.?hour|outside.*window|re-?engagement/i.test(detail)) return 'windowClosed';
+  const found = /^\s*(\d{1,10})\b|\(#(\d{1,10})\)/.exec(detail);
+  const code = found?.[1] ?? found?.[2] ?? wordings.find(([words]) => words.test(detail))?.[1];
+  if (['131047', '63016'].includes(code ?? '') || /24.?hour|outside.*window|re-?engagement/i.test(detail))
+    return 'windowClosed';
   return code ? `refused:${code}` : 'refused';
 }
 
@@ -166,7 +174,8 @@ async function conversationFor(
 
 /**
  * Takes one message from the message server, whether a webhook brought it or a later read found it.
- * Applying the same message again changes nothing except to move its delivery state forward.
+ * Applying the same message again changes nothing except to move its delivery state forward. True for a customer's
+ * message that is new here.
  */
 export async function applyMessage(
   tx: Transaction,
@@ -175,7 +184,7 @@ export async function applyMessage(
   chat: { id: number; contact: WireContact | null; page?: unknown },
   message: WireMessage,
 ) {
-  if (message.message_type === 'activity') return;
+  if (message.message_type === 'activity') return false;
   const incoming = message.message_type === 'incoming';
   const reported = incoming || message.private ? null : (message.status ?? 'sent');
   const failure = reported === 'failed' ? failureOf(message) : null;
@@ -190,7 +199,7 @@ export async function applyMessage(
          and c.channel_id=$6 and c.external_id=$7 and (m.external_id is null or m.external_id=$2) returning m.id`,
       [marker.data, message.id, message.source_id || null, reported ?? 'sent', failure, channel.id, chat.id],
     );
-    if (own.rows.length) return;
+    if (own.rows.length) return false;
   }
 
   // The list API drops fractions of a second. Rounding a customer's message down could place it before a reply it never got.
@@ -207,7 +216,7 @@ export async function applyMessage(
      where conversation_id=$1 and (external_id=$2 or (external_id is null and source_id=$3)) returning id`,
     [conversation, message.id, source, reported ?? 'sent', failure, imported],
   );
-  if (known.rows.length) return;
+  if (known.rows.length) return false;
 
   const touch =
     incoming && !imported
@@ -277,4 +286,5 @@ export async function applyMessage(
     if (rating) await recordRating(tx, workspace, conversation, id, rating);
     if (rating?.needsAnswer ?? true) await routeConversation(tx, workspace, conversation, !stops);
   }
+  return fresh;
 }

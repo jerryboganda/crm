@@ -5,6 +5,8 @@ const number = z.number().int().positive();
 const record = z.object({ id: number });
 const named = record.extend({ name: z.string() });
 const message = record.extend({ content: z.string().nullable(), private: z.boolean() });
+/** Messages in one page read forwards, fixed by the pinned version. */
+export const forwardPage = 100;
 export const chatwootMessageEvents = ['message_created', 'message_updated'] as const;
 
 /** `refused` means the server answered and did nothing. Any other failure may have happened after the work was done. */
@@ -284,17 +286,25 @@ export class Chatwoot {
 
   /** Every conversation touched in the last `seconds`, unpaged. */
   async conversationsSince(account: number, token: string, seconds: number) {
+    // After a long break this can be every chat of the business in one answer.
     const path = `/api/v1/accounts/${number.parse(account)}/conversations?status=all&assignee_type=all&updated_within=${Math.ceil(seconds)}`;
     const shape = z.object({ data: z.object({ payload: z.array(wireConversation) }) });
-    return (await this.#request(shape, path, { token })).data.payload;
+    return (await this.#request(shape, path, { token, patience: 60_000 })).data.payload;
+  }
+
+  async #messageList(account: number, token: string, conversation: number, query = '') {
+    const path = `/api/v1/accounts/${number.parse(account)}/conversations/${number.parse(conversation)}/messages${query}`;
+    return (await this.#request(z.object({ payload: z.array(wireMessage) }), path, { token })).payload;
   }
 
   /** The newest 20 messages, or the 20 just before one message. */
-  async messagePage(account: number, token: string, conversation: number, before?: number) {
-    const path = `/api/v1/accounts/${number.parse(account)}/conversations/${number.parse(conversation)}/messages${
-      before ? `?before=${number.parse(before)}` : ''
-    }`;
-    return (await this.#request(z.object({ payload: z.array(wireMessage) }), path, { token })).payload;
+  messagePage(account: number, token: string, conversation: number, before?: number) {
+    return this.#messageList(account, token, conversation, before ? `?before=${number.parse(before)}` : '');
+  }
+
+  /** The first messages written after one message, oldest first. A shorter page than `forwardPage` is the last. */
+  messagesAfter(account: number, token: string, conversation: number, after: number) {
+    return this.#messageList(account, token, conversation, `?after=${Math.max(0, after)}`);
   }
 
   /**

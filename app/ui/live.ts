@@ -1,14 +1,34 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { LiveUpdate } from '../../src/live';
+import { watching } from './seen';
 
 export const presenceChanged = 'crm:presence';
 const mark = '● ';
 
+export type Line = 'ok' | 'reconnecting' | 'offline';
+/** What to load: the whole screen, or the lists and the chats named here. Null stands for any open chat. */
+export type Heard = { all: boolean; chats: string[] | null };
+const everything: Heard = { all: true, chats: null };
+const both = (one: Heard | null, other: Heard): Heard =>
+  one
+    ? {
+        all: one.all || other.all,
+        chats: one.chats && other.chats && [...new Set([...one.chats, ...other.chats])],
+      }
+    : other;
+
+/** Two missed beats mean the line is dead, even when the browser has not noticed. */
+const silence = 50_000;
+/** Shorter breaks heal before anyone could act on the news. */
+const grace = 3_000;
+const wholeEvery = 10_000;
+
 /**
- * Loads again when the server says something changed. If the stream is down it asks every 15 seconds instead,
- * and once a minute while the stream is up, because deadlines pass without anyone writing.
+ * Loads again when the server says something changed: the lists and the chats named at once, the rest of the screen
+ * at most every ten seconds. If the stream is down it asks every 15 seconds instead, and once a minute while the
+ * stream is up, because deadlines pass without anyone writing. `look` answers false when nothing could be loaded.
  */
 export function useLive({
   workspace,
@@ -19,77 +39,166 @@ export function useLive({
   workspace: string;
   streams: boolean;
   busy: boolean;
-  look: () => void;
+  look: (heard: Heard) => Promise<boolean>;
 }) {
+  const [line, setLine] = useState<Line>('ok');
   const saving = useRef(busy);
-  const missed = useRef(false);
+  const resume = useRef(() => {});
   const act = useRef(look);
   act.current = look;
 
   useEffect(() => {
     saving.current = busy;
-    if (busy || !missed.current) return;
-    missed.current = false;
-    act.current();
+    if (!busy) resume.current();
   }, [busy]);
 
   useEffect(() => {
     if (!workspace) return;
+    let over = false;
     let source: EventSource | undefined;
     let connected = false;
-    let opened = 0;
+    let tries = 0;
+    let beat = Date.now();
+    let waiting: Heard | null = null;
     let last = Date.now();
+    let loading = 0;
+    let whole = Date.now();
     let timer: number | undefined;
+    let later: number | undefined;
+    let again: number | undefined;
+    let doubt: number | undefined;
 
-    const check = () => {
+    const show = (state: Line) => {
+      window.clearTimeout(doubt);
+      doubt = undefined;
+      setLine(state);
+    };
+    const check = async () => {
       window.clearTimeout(timer);
       timer = undefined;
       last = Date.now();
-      if (saving.current || document.visibilityState !== 'visible') missed.current = true;
-      else act.current();
+      if (!waiting || saving.current || document.visibilityState !== 'visible') return;
+      // One load at a time, or a slow service gets more to do the slower it is. A dead one is not waited for.
+      if (last - loading < 15_000) return;
+      const heard = waiting;
+      const mine = (loading = last);
+      waiting = null;
+      if (heard.all) {
+        whole = last;
+        window.clearTimeout(later);
+        later = undefined;
+      } else
+        // Spread out, so that fifty screens that heard the same news do not all load everything in the same moment.
+        later ??= window.setTimeout(
+          () => {
+            later = undefined;
+            soon(everything);
+          },
+          Math.max(1500, whole + wholeEvery - last) + Math.random() * 2000,
+        );
+      const loaded = await act.current(heard);
+      if (loading === mine) loading = 0;
+      if (over) return;
+      if (!loaded) waiting = both(waiting, heard);
+      else if (waiting) soon(waiting);
+      if (!streams) show(loaded ? 'ok' : navigator.onLine ? 'reconnecting' : 'offline');
+      // Some computers call themselves offline while the line works.
+      else if (loaded && !connected && !source && again === undefined) open();
     };
-    const soon = () => {
-      timer ??= window.setTimeout(check, Math.max(0, 1000 - (Date.now() - last)));
+    const soon = (heard: Heard) => {
+      waiting = both(waiting, heard);
+      timer ??= window.setTimeout(() => void check(), Math.max(0, 1000 - (Date.now() - last)));
     };
-    const connect = () => {
-      opened = Date.now();
+
+    const drop = () => {
       source?.close();
+      source = undefined;
+      connected = false;
+      watching(false);
+      window.clearTimeout(again);
+      again = undefined;
+    };
+    const lost = () => {
+      if (!navigator.onLine) return offline();
+      drop();
+      doubt ??= window.setTimeout(() => show('reconnecting'), grace);
+      // The server ends every stream after ten minutes, so the first try is quick. The rest must not storm it.
+      const pause = tries ? Math.min(30_000, 1000 * 2 ** tries) : 1000;
+      tries++;
+      again = window.setTimeout(open, pause * (0.3 + Math.random() * 0.7));
+    };
+    function open() {
+      drop();
+      beat = Date.now();
+      doubt ??= window.setTimeout(() => show('reconnecting'), grace);
       source = new EventSource(`/api/live?workspace=${encodeURIComponent(workspace)}`);
       source.addEventListener('ready', () => {
-        // Anything that happened since the last load, or between two connections, was announced to nobody.
-        soon();
         connected = true;
+        tries = 0;
+        beat = Date.now();
+        watching(document.visibilityState === 'visible');
+        show('ok');
+        // Anything that happened since the last load, or between two connections, was announced to nobody.
+        soon(everything);
       });
-      source.addEventListener('error', () => {
-        connected = false;
-      });
+      source.addEventListener('beat', () => void (beat = Date.now()));
+      source.addEventListener('error', lost);
       source.addEventListener('message', ({ data }) => {
+        beat = Date.now();
         const update: LiveUpdate = JSON.parse(data);
-        if (update.lists || update.messages.length) soon();
+        if (update.lists || update.messages.length)
+          soon({ all: !!update.all, chats: update.messages.length ? update.messages : null });
         if (update.presence.length)
           window.dispatchEvent(new CustomEvent(presenceChanged, { detail: update.presence }));
         if (update.notices && document.visibilityState === 'hidden' && !document.title.startsWith(mark))
           document.title = mark + document.title;
       });
-    };
+    }
+
     const seen = () => {
-      if (document.visibilityState !== 'visible') return;
+      const visible = document.visibilityState === 'visible';
+      watching(visible && connected);
+      if (!visible) return;
       if (document.title.startsWith(mark)) document.title = document.title.slice(mark.length);
-      missed.current = false;
-      check();
+      waiting = everything;
+      void check();
+    };
+    function offline() {
+      drop();
+      show('offline');
+    }
+    const online = () => {
+      tries = 0;
+      soon(everything);
+      if (!streams) return;
+      setLine('reconnecting');
+      open();
+    };
+    resume.current = () => {
+      if (waiting && timer === undefined) void check();
     };
 
-    if (streams) connect();
+    setLine('ok');
+    if (!navigator.onLine) offline();
+    else if (streams) open();
     const poll = window.setInterval(() => {
-      if (Date.now() - last >= (connected ? 60_000 : 15_000)) check();
-      if (streams && source?.readyState === EventSource.CLOSED && Date.now() - opened > 60_000) connect();
+      if (Date.now() - last >= (connected && !waiting ? 60_000 : 15_000)) soon(everything);
+      if (source && Date.now() - beat > silence) lost();
     }, 3_000);
     document.addEventListener('visibilitychange', seen);
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', online);
     return () => {
-      source?.close();
+      over = true;
+      drop();
+      resume.current = () => {};
       window.clearInterval(poll);
-      window.clearTimeout(timer);
+      for (const pending of [timer, later, doubt]) window.clearTimeout(pending);
       document.removeEventListener('visibilitychange', seen);
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('online', online);
     };
   }, [workspace, streams]);
+
+  return line;
 }

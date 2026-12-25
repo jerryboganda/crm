@@ -50,6 +50,10 @@ Only `app` and `chat` join the network of the reverse proxy. No container opens 
 
 `./up.sh staging <commit>` starts a private rehearsal instead. It has its own volumes, certificate and mailbox, and one port on the server's own loopback. `deployed.spec.ts` checks it end to end, and stops parts of it to see that nothing is lost. The first lines of that file name its settings.
 
+## Message delay
+
+The service console shows under **Message delay** how long customers' messages take from this server to an open screen. The goal is 2 seconds for 95 in 100. The time outside this service is a separate row: it runs from the message server to here. If the inside row grows, look at the processor and the database. If the outside row grows, look at `chat-jobs`. A rising number of messages found late means that notices from the message server do not reach the app, so check the address of its webhook and the proxy.
+
 ## Without a mail account
 
 Leave `CRM_SMTP_URL` and `CRM_MAIL_FROM` empty. Registration then stays closed, and every account starts from a link that someone passes on by hand:

@@ -2,7 +2,7 @@
 
 import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Presence } from '../../src/live';
 import type { ConversationRecord } from '../../src/records';
 import Attachments from './attachments';
@@ -13,6 +13,7 @@ import { Recorder } from './recorder';
 import SavedReplies from './saved-replies';
 import { useFormats, useWorkspace } from './session';
 import { Suggestion, useSuggestion } from './suggestion';
+import { TimeLeft, useMinutesLeft } from './time-left';
 
 export type Quote = {
   id: string;
@@ -30,6 +31,17 @@ type Stored = {
   mentions: Attached[];
   /** The suggestion this reply grew from. */
   suggestion: string | null;
+  /** Names the attempt to send exactly this, so trying again after a lost answer sends nothing twice. */
+  attempt: { request: string; note: boolean } | null;
+};
+const nothing: Stored = {
+  text: '',
+  base: null,
+  offers: [],
+  files: [],
+  mentions: [],
+  suggestion: null,
+  attempt: null,
 };
 
 const longest = 4000;
@@ -38,12 +50,12 @@ const without = <T extends Attached>(items: T[], id: string) => items.filter((it
 const started = ({ text, files }: Stored) => !!text || files.length > 0;
 
 /** Drafts live on this device, one for each person, workspace and conversation. */
-export function useDraft(conversation: string, shown: string) {
+export function useDraft(conversation: string, shown: string, messages: ConversationRecord['messages']) {
   const t = useText();
   // The next draft can start before the message just sent has loaded back.
   const [sent, setSent] = useState<{ after: string; id: string }>();
   const latest = sent?.after === shown ? sent.id : shown;
-  const { active, snapshot } = useWorkspace();
+  const { active, snapshot, busy } = useWorkspace();
   const { money } = useFormats(active.time_zone);
   const key = `crm:draft:${snapshot.viewer}:${active.id}:${conversation}`;
   const [stored, setStored] = useState<Stored>(() => {
@@ -55,6 +67,7 @@ export function useDraft(conversation: string, shown: string) {
       files: list('files'),
       mentions: list('mentions'),
       suggestion: localStorage.getItem(`${key}:suggestion`),
+      attempt: JSON.parse(localStorage.getItem(`${key}:attempt`) ?? 'null'),
     };
   });
   const [note, setNote] = useState(false);
@@ -70,6 +83,7 @@ export function useDraft(conversation: string, shown: string) {
       [`${key}:files`]: list(next.files),
       [`${key}:mentions`]: list(next.mentions),
       [`${key}:suggestion`]: next.suggestion,
+      [`${key}:attempt`]: next.attempt && JSON.stringify(next.attempt),
     };
     for (const [name, value] of Object.entries(values))
       if (value) localStorage.setItem(name, value);
@@ -79,12 +93,20 @@ export function useDraft(conversation: string, shown: string) {
   }
   function change(part: (held: Stored) => Partial<Stored>) {
     const held = newest.current;
-    const next = { ...held, ...part(held) };
+    const next = { ...held, attempt: null, ...part(held) };
     next.offers = next.offers.filter(({ name }) => next.text.includes(name));
     if (!next.text.trim()) next.suggestion = null;
     next.base = started(next) ? (started(held) ? held.base : latest) : null;
     save(next);
   }
+
+  // The service took this draft although its answer got lost on the way back.
+  const taken = !busy && messages.some(({ request }) => request && request === stored.attempt?.request);
+  const clear = useRef(() => {});
+  clear.current = () => save(nothing);
+  useEffect(() => {
+    if (taken) clear.current();
+  }, [taken]);
 
   return {
     ...stored,
@@ -94,9 +116,17 @@ export function useDraft(conversation: string, shown: string) {
     /** Someone wrote after this draft was started. */
     stale: started(stored) && (stored.base ?? '') !== latest,
     review: () => save({ ...newest.current, base: latest }),
+    /** The name of this attempt. It stays the same until the draft changes. */
+    attemptOf() {
+      const held = newest.current.attempt;
+      if (held?.note === note) return held.request;
+      const request = crypto.randomUUID();
+      save({ ...newest.current, attempt: { request, note } });
+      return request;
+    },
     finish(id: string) {
       setSent({ after: shown, id });
-      save({ text: '', base: null, offers: [], files: [], mentions: [], suggestion: null });
+      save(nothing);
     },
     /** False when the reply would grow past its limit. */
     insert(added: string, suggestion?: string) {
@@ -139,7 +169,6 @@ export function Composer({
   const t = useText();
   const { locale } = usePreferences();
   const { active, snapshot, busy, notice, run, submit, write, notify } = useWorkspace();
-  const { date } = useFormats(active.time_zone);
   const channelName = useChannelName();
   const { id, kind, live, channel, window_until: until } = record.conversation;
   const upload = useUpload(id);
@@ -150,7 +179,7 @@ export function Composer({
   const field = useRef<HTMLTextAreaElement>(null);
 
   const off = kind && !live ? 'channelOff' : null;
-  const closed = until && Date.parse(until) <= Date.now() ? 'windowClosed' : null;
+  const closed = useMinutesLeft(until)?.ended ? 'windowClosed' : null;
   const blocked = draft.note ? null : (off ?? closed);
   const ready = draft.note ? !!draft.text.trim() : !!draft.text.trim() || draft.files.length > 0;
   const colleagues = snapshot.colleagues.filter(
@@ -162,10 +191,17 @@ export function Composer({
     if (draft.files.length + chosen.length > mostFiles) return notify('tooManyFiles');
     draft.setNote(false);
     void run(async () => {
+      let refused: unknown;
       for (const { file, name, voice } of chosen) {
         setAdding(name);
-        draft.addFile(await upload(file, name, voice));
+        try {
+          draft.addFile(await upload(file, name, { voice, reply: true }));
+        } catch (error) {
+          // One file the channel does not carry must not keep the others back.
+          refused ??= error;
+        }
       }
+      if (refused) throw refused;
     }).finally(() => setAdding(''));
   }
   const named = (files: FileList) => [...files].map((file) => ({ file, name: file.name }));
@@ -231,7 +267,7 @@ export function Composer({
               conversation: id,
               text: draft.text,
               lastMessage: draft.base || null,
-              request: crypto.randomUUID(),
+              request: draft.attemptOf(),
               private: draft.note,
               ...(draft.note
                 ? { mentions: draft.mentions.map((person) => person.id) }
@@ -376,9 +412,7 @@ export function Composer({
                 )}
           </div>
           <div className="composer-send">
-            {until && !blocked && !draft.note && (
-              <span className="small muted">{fill(t.windowUntil, { time: date(until) })}</span>
-            )}
+            {!off && !closed && <TimeLeft until={until} />}
             <button disabled={busy || !ready || draft.stale || !!blocked} className="primary">
               {draft.note ? t.saveNote : kind ? fill(t.sendOn, { channel: channelName(channel) }) : t.send}
             </button>

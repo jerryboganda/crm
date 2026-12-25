@@ -17,7 +17,7 @@ import { useAccent, Wordmark } from './wordmark';
 
 export function Shell({ children }: { children: ReactNode }) {
   const t = useText();
-  const { active, snapshot, flags, run, refresh, notify } = useWorkspace();
+  const { active, snapshot, flags, line, run, refresh, notify } = useWorkspace();
   const path = usePathname();
   const router = useRouter();
   const [inbox, setInbox] = useState('/inbox');
@@ -113,6 +113,11 @@ export function Shell({ children }: { children: ReactNode }) {
       </aside>
       <Account switcher={!flags.place && switcher('account-workspace')} leads={leads} />
       <main id="main" tabIndex={-1} className="content">
+        <div className="line-place" role="status">
+          {line !== 'ok' && (
+            <p className="line-state">{line === 'offline' ? t.lineOffline : t.lineReconnecting}</p>
+          )}
+        </div>
         <SupportBanner />
         <CareBanner />
         {flags.demo && <span className="demo">{t.demo}</span>}

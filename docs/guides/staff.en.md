@@ -14,11 +14,14 @@ A conversation in the **Shared queue** belongs to nobody yet. Press **Take this 
 
 1. Read the latest messages, then write under **Write a reply**.
 2. Check the button. It names where the reply goes, for example **Send on {channel}**.
-3. If the button is off, the reason is written beside it. On WhatsApp, a normal reply is possible for 24 hours after the customer's last message.
+3. If the button is off, the reason is written beside it. On WhatsApp, a normal reply is possible for 24 hours after the customer's last message. The time that is left counts down beside the button.
+4. To send several files, add them all at once. Each one goes as its own message and has its own state. A file that the channel does not take is refused at once, with the types that work.
 
 If the customer writes while you type, press **I reviewed the latest messages** and send again. Your draft is kept.
 
 A failed message stays in the conversation with its reason. **Send again** warns you when the first one may have arrived.
+
+If **Reconnecting. New messages may show late.** appears at the top, keep working. What you missed shows by itself when the connection is back.
 
 ## Leave a note for a colleague
 

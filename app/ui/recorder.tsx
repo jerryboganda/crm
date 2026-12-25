@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { refusalOf } from '../../src/channel-files';
 import type { ChannelKind } from '../../src/channels';
 import { fill, useText } from './preferences';
 import { useWorkspace } from './session';
@@ -12,13 +13,14 @@ const formats = [
 ];
 const longest = 5 * 60;
 
-/** WhatsApp plays AAC and Ogg but refuses WebM, so a browser that records only WebM offers no recorder there. */
+/** WhatsApp refuses WebM, so a browser that records only WebM offers no recorder there. */
 const formatFor = (kind: ChannelKind | null) =>
   typeof MediaRecorder === 'undefined'
     ? undefined
     : formats.find(
-        ({ type, ending }) =>
-          MediaRecorder.isTypeSupported(type) && !(kind === 'whatsapp' && ending === 'weba'),
+        ({ type }) =>
+          MediaRecorder.isTypeSupported(type) &&
+          !refusalOf(kind, { media_type: type.split(';')[0], byte_count: 0 }),
       );
 const never = () => () => {};
 

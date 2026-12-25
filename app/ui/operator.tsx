@@ -99,6 +99,7 @@ export function OperatorConsole() {
         <>
           <p className="muted">{t.operatorHelp}</p>
           <Health health={seen.health} />
+          <Delays spans={seen.delays} />
           <Attention alerts={seen.alerts} />
           <Stopped jobs={seen.failed} act={act} />
           <Holds seen={seen} act={act} />
@@ -218,6 +219,74 @@ function Health({ health }: { health: Console['health'] }) {
         {backup_at ? fill(unsaved ? t.backupLate : t.backupGood, { time: date(backup_at) }) : t.backupNever}
       </p>
     </div>
+  );
+}
+
+/** How long messages take, with the part inside this service apart from the part before it. */
+function Delays({ spans }: { spans: Console['delays'] }) {
+  const t = useText();
+  const { locale } = usePreferences();
+  const { count, wait } = useFormats(zone);
+  const seconds = new Intl.NumberFormat(locale, {
+    style: 'unit',
+    unit: 'second',
+    unitDisplay: locale === 'ar' ? 'long' : 'short',
+    maximumFractionDigits: 1,
+  });
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
+  // Whole minutes would hide much of a delay between one and two of them.
+  const length = (value: number) => (value < 120 ? seconds.format(value) : wait(value));
+  return (
+    <section className="section" aria-label={t.delaysTitle}>
+      <h2>{t.delaysTitle}</h2>
+      <p className="muted">{t.delaysHelp}</p>
+      <p className="muted">{t.delaysOutsideHelp}</p>
+      {spans.map((span) => {
+        const title = span.hours === 24 ? t.delaysDay : t.delaysWeek;
+        const share = span.quick / span.seen;
+        const rows = [
+          { name: t.delaysInside, half: span.seen_half, most: span.seen_most, messages: span.seen },
+          { name: t.delaysOutside, half: span.outside_half, most: span.outside_most, messages: span.arrived },
+        ].filter(({ messages }) => messages > 0);
+        return (
+          <div className="stack tight" key={span.hours}>
+            <h3>{title}</h3>
+            <p>
+              {span.seen
+                ? fill(share >= 0.95 ? t.delaysMet : t.delaysMissed, { share: percent.format(share) })
+                : t.delaysNone}
+            </p>
+            {rows.length > 0 && (
+              <div className="scroll-x" role="region" aria-label={title} tabIndex={0}>
+                <table className="numbers">
+                  <thead>
+                    <tr>
+                      <th scope="col">{t.delaysPart}</th>
+                      <th scope="col">{t.delaysHalf}</th>
+                      <th scope="col">{t.delaysMost}</th>
+                      <th scope="col">{t.delaysMessages}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map(({ name, half, most, messages }) => (
+                      <tr key={name}>
+                        <th scope="row">{name}</th>
+                        <td>{length(half!)}</td>
+                        <td>{length(most!)}</td>
+                        <td>{count(messages)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {span.recovered > 0 && (
+              <p className="small">{fill(t.delaysRecovered, { count: count(span.recovered) })}</p>
+            )}
+          </div>
+        );
+      })}
+    </section>
   );
 }
 

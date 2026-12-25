@@ -49,6 +49,35 @@ To update, read the release notes and licence of the new Community tag, then com
 
 One number, page or mailbox belongs to one business. A second business that tries to connect it is refused, and removing it from one business leaves every other connection alone.
 
+### Files and refusals
+
+Read on 2026-12-25 in the public source of the pinned build, `v4.21.0`, because no real number is connected yet.
+
+| Channel | What the message server does with one message that has text and several files | Where |
+| --- | --- | --- |
+| WhatsApp Cloud API | Sends **only the first file** and drops the others without an error. The text becomes its caption, except beside sound or a sticker, where the text is dropped | `app/services/whatsapp/providers/whatsapp_cloud_service.rb`, `send_attachment_message` |
+| Instagram | Sends every file, then the text as another message | `app/services/instagram/base_send_service.rb` |
+| Messenger | Sends the text, then every file | `app/services/facebook/send_on_facebook_service.rb` |
+| Telegram | Sends the text, then the files | `app/services/telegram/send_attachments_service.rb` and the Telegram channel |
+| SMS through Twilio | Sends the text and all files together | `app/services/twilio/send_on_twilio_service.rb` |
+
+One state cannot describe several files either, so this app sends one message for each file on every channel but email. It never passes text beside sound to WhatsApp.
+
+A refusal arrives as `code: title` from a WhatsApp status report, `code - message` from Instagram and Twilio, and `code, description` from Telegram. A refusal at the moment of sending on WhatsApp arrives as Meta's words alone, without the code. The app then looks for a number such as `(#131053)` and for the wording of an ended sign-in or a missing template. Anything else shows as a plain refusal.
+
+Limits that the app applies before a file is queued. Its own limit for any file is 16 MB.
+
+| Channel | Types | Pictures up to | Source |
+| --- | --- | --- | --- |
+| WhatsApp | JPEG, PNG, still WebP. AAC, AMR, MP3, M4A, Ogg with Opus. MP4, 3GP. PDF, Office, plain text | 5 MB | [Media](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/media) |
+| Instagram | JPEG, PNG. AAC, M4A, WAV. MP4, MOV, WebM. PDF | 8 MB | [Sending on Instagram](https://developers.facebook.com/docs/messenger-platform/instagram/features/send-message) |
+| Messenger | Any type this app accepts | 8 MB | [Send API](https://developers.facebook.com/docs/messenger-platform/reference/send-api/) |
+| Telegram | Any type this app accepts | 10 MB | [Bot API](https://core.telegram.org/bots/api#sendphoto) |
+
+The words for each refusal code are in `app/ui/reasons.ts`. The codes come from [WhatsApp](https://developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes), [Messenger and Instagram](https://developers.facebook.com/docs/messenger-platform/error-codes), [Twilio](https://www.twilio.com/docs/api/errors) and [Telegram](https://core.telegram.org/bots/api#making-requests). A code without its own words is shown as it is, so staff can pass it on.
+
+When the message server is updated, read those files again. No file has been sent through a real channel yet.
+
 ### What stays on the WhatsApp phone
 
 A number can keep using the WhatsApp Business app beside the Cloud API. Meta documents these limits. None has been tried on a real number here.

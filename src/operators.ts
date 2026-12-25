@@ -58,12 +58,28 @@ type Health = {
   oldest_overdue: string | null;
   backup_at: string | null;
 };
+/** Seconds for half of the messages and for 95 in 100, over the last `hours`. Null while there is nothing to measure. */
+export type Delays = {
+  hours: number;
+  /** Shown on a screen that was open and online, and how many of those within two seconds. */
+  seen: number;
+  quick: number;
+  seen_half: number | null;
+  seen_most: number | null;
+  /** Everything a webhook brought, with the time each took to reach this server. */
+  arrived: number;
+  outside_half: number | null;
+  outside_most: number | null;
+  /** Found by reading the chats again, because no webhook brought them. */
+  recovered: number;
+};
 
 export async function readConsole(operator: string) {
   const [resets, totals] = await Promise.all([
     waitingResets(),
     scoped(operator, '', async (tx) => ({
       health: (await tx.query<Health>('select * from operator_health()')).rows[0],
+      delays: (await tx.query<Delays>('select * from operator_delays()')).rows,
       clients: (await tx.query<Client>('select * from operator_workspaces()')).rows,
       failed: (await tx.query<FailedJob>('select * from operator_failed_jobs()')).rows,
       owners: (
