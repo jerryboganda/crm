@@ -182,6 +182,21 @@ for (const [locale, theme, t] of [
       timeZone: 'UTC',
       template: 'retail',
     });
+    // Closed today and tomorrow, so the closed-hours answer goes out at whatever hour this runs.
+    await post(
+      owner,
+      '/api/workspace',
+      {
+        action: 'escalation-policy',
+        policy: {
+          hours: [{ day: ((new Date().getUTCDay() + 2) % 7) + 1, opens: '09:00', closes: '17:00' }],
+          holidays: [],
+          warningMinutes: 5,
+          escalationMinutes: 10,
+        },
+      },
+      workspace,
+    );
     const { url } = await post(
       owner,
       '/api/workspace',
