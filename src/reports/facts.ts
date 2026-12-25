@@ -33,11 +33,14 @@ export const campaignOf = (visit: string) => `select campaign_id,proof,key from 
 /** An advert that somebody paid for, by what a platform or a link says. What a customer remembers proves no click. */
 export const isPaid = (visit: string) => `(${visit}.evidence<>'told' and touch_paid(${visit}.medium))`;
 export const kindOf = (visit: string) => `touch_kind(${visit}.source,${visit}.medium,${visit}.evidence)`;
+/** What to call a campaign. Without a name, the id that stands closest to the campaign. */
+const nameIn = (visit: string) =>
+  `coalesce(${visit}.campaign,${visit}.ad_campaign_id,${visit}.campaign_ref,${visit}.adset_id,${visit}.ad_id)`;
 const visit = (
   where: string,
   order: string,
 ) => `select v.id touch_id,v.occurred_at,${kindOf('v')} journey,${isPaid('v')} paid,
-    touch_family(v.source) family,v.campaign campaign_name,v.campaign_ref,k.campaign_id,k.proof
+    touch_family(v.source) family,${nameIn('v')} campaign_name,k.campaign_id,k.proof
   from touches v left join lateral (${campaignOf('v')}) k on true
   where ${where} order by ${order} limit 1`;
 /** Every visit of the customer behind a sale, in whichever chat, that can have led to it. */
@@ -65,7 +68,7 @@ export const facts = `bounds as (
     and (current_setting('crm.scope',true)<>'teams' or c.assignee is not null or ${teamOf('c')} is not null)
     and ($6::text is null or c.team_id::text=$6 or ($6='none' and ${teamOf('c')} is null))
 ), chats as (
-  select s.*,f.journey,f.campaign_id,coalesce(f.campaign_name,f.campaign_ref) campaign_name,f.family,
+  select s.*,f.journey,f.campaign_id,f.campaign_name,f.family,
     case when f.paid then f.occurred_at end ad_at
   from scope s left join lateral (
     ${visit('v.workspace_id=s.workspace_id and v.conversation_id=s.id', `${naming},v.occurred_at,v.id`)}) f on true
@@ -98,15 +101,17 @@ export const facts = `bounds as (
   -- A deal that was given to nobody belongs to whoever holds the chat, or nobody would answer for losing it.
   select p.id::text id,p.conversation_id,p.id deal_id,p.name label,p.created_at at,${owner} staff,
     c.journey,c.campaign_id,
-    -- An advert opened after the deal proved real did not bring it.
-    exists (select 1 from touches v where (v.workspace_id,v.conversation_id)=(p.workspace_id,p.conversation_id)
-      and ${isPaid('v')} and v.occurred_at<=coalesce(p.qualified_at,p.created_at)+interval '1 hour') by_ad,
+    -- As for a sale: a paid click in any chat of the customer, not too old. One after the deal proved real did not bring it.
+    exists (select 1 from touches v where v.workspace_id=p.workspace_id and ${isPaid('v')}
+      and ${visitsBefore('v', 'c.contact_id', "p.qualified_at+interval '1 hour'")}
+      and v.occurred_at>p.qualified_at-make_interval(days=>w.attribution_days)) by_ad,
     p.excluded_as,p.qualified_at is not null and p.excluded_as is null qualified,
     p.excluded_as is null and p.created_at+interval '${windowDays * 24} hours'>b.as_at provisional,
     p.qualified_at is not null and p.excluded_as is null and exists (select 1 from quotes q join orders o on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
       where (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id) and o.settled_at>=p.created_at
         and o.settled_at<=p.created_at+interval '${windowDays * 24} hours' and o.settled_at<=b.as_at) converted
   from opportunities p join chats c on (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) cross join bounds b
+    join workspaces w on w.id=p.workspace_id
   where p.created_at>=b.start_at and p.created_at<b.end_at and p.created_at<=b.as_at and not c.imported
     and ${by(owner)} and ${sells('p')}
 ), standing as (
@@ -125,7 +130,8 @@ export const facts = `bounds as (
       join opportunities ep on (ep.workspace_id,ep.id)=(eq.workspace_id,eq.opportunity_id)
       join conversations ec on (ec.workspace_id,ec.id)=(ep.workspace_id,ep.conversation_id)
       where e.workspace_id=$1 and ec.contact_id=c.contact_id and (e.settled_at,e.ref)<(o.settled_at,o.ref)) repeat,
-    r.rate::float8 rate
+    r.rate::float8 rate,
+    coalesce(credit.campaign_id::text,'name:'||credit.family||':'||lower(coalesce(credit.campaign_name,''))) campaign_key
   from orders o join quotes q on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
     join opportunities p on (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id)
     join scope c on (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) cross join bounds b
@@ -145,10 +151,12 @@ export const facts = `bounds as (
       select 'ad' verdict,touch_kind(hand.family,'ad','link') journey,hand.family,hand.campaign_id,hand.name campaign_name,'person' proof
         where hand.choice='campaign'
       union all select hand.choice,hand.choice,null,null,null,null where hand.choice in ('organic','unknown')
-      union all select 'ad',paid.journey,paid.family,paid.campaign_id,coalesce(paid.campaign_name,paid.campaign_ref),paid.proof
+      union all select 'ad',paid.journey,paid.family,paid.campaign_id,paid.campaign_name,paid.proof
         where hand.choice is null and paid.touch_id is not null
       union all select case when exists (select 1 from touches v where ${beforeSale} and ${isPaid('v')}) then 'late'
-          when came.journey='organic' then 'organic' when coalesce(came.journey,'unknown')='unknown' then 'unknown' else 'other' end,
+          when came.journey='organic' then 'organic'
+          -- An address without a tag does not say how somebody found it.
+          when coalesce(came.journey,'unknown') in ('unknown','direct') then 'unknown' else 'other' end,
         came.journey,came.family,came.campaign_id,came.campaign_name,came.proof
         where hand.choice is null and paid.touch_id is null
     ) credit

@@ -29,3 +29,10 @@ Decided while building:
 - "Unknown source" and "Proven without an ad" are separate counts. A link without tags proves neither.
 - The evidence says what is missing at each step instead of leaving the step out.
 - What a platform claims has its own table with the reasons below it, and is never added to the counts here.
+
+Second look, same day, in both languages and both themes at 360 and 1440px. Found and fixed:
+
+- The orders of a campaign that nobody has claimed could not be opened from the table.
+- The evidence did not say whether an id, a name or a person joins a visit to its campaign.
+- A campaign on another platform than Meta, Google or TikTok could not be named by hand.
+- A website opened without any tag counted as a known source.

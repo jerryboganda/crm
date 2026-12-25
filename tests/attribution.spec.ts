@@ -270,11 +270,11 @@ test('PH-T1, PH-T3 · conversations, qualified deals and paid orders are counted
   const seen = await report(owner, business);
   expect(seen).toMatchObject({
     started: 4,
-    qualifiedByAd: 2,
+    qualifiedByAd: 1,
     proof: { ad: 1, late: 1, organic: 2, other: 1, unknown: 3 },
   });
   expect(await rows(business, 'started')).toHaveLength(4);
-  expect(await rows(business, 'qualifiedByAd')).toHaveLength(2);
+  expect(await rows(business, 'qualifiedByAd')).toHaveLength(1);
   const of = async (measure: Measure) => (await rows(business, measure)).sort();
   expect(await of('advertised')).toEqual([orders.ad]);
   expect(await of('late')).toEqual([orders.late]);
@@ -476,4 +476,130 @@ test('PH-T7 · the platform’s own numbers stand beside ours, with what explain
     status: 'invalid',
     issues: [{ field: 'conversations' }, { field: 'purchases' }, { field: 'purchase_value' }],
   });
+});
+
+test('PH-T1 · orders of a campaign that nobody has claimed can be opened, also when a link names it by id only', async () => {
+  const owner = await person('Unclaimed owner');
+  const business = await shop(owner, 'Unclaimed');
+  const orders: string[] = [];
+  for (const [name, touch] of [
+    ['Spring one', paidAd],
+    ['Spring two', { ...paidAd, campaign: 'spring' }],
+    ['Google spring', { ...paidAd, source: 'google' }],
+    ['By id', touchFromAddress('https://shop.example.test/?gclid=G-9&gad_campaignid=901')!],
+    ['No name', touchFromAddress('https://shop.example.test/?gclid=G-10')!],
+  ] as [string, Touch][]) {
+    const { conversation } = await customer(business, name, 12);
+    await visit(business, conversation, 12, touch);
+    orders.push((await sold(business, conversation, 10)).ref);
+  }
+  const { campaigns } = await report(owner, business);
+  expect(
+    campaigns.map(({ family, name, orders: count }) => `${family} ${name.toLowerCase()} ${count}`).sort(),
+  ).toEqual(['google  1', 'google 901 1', 'google spring 1', 'meta spring 2']);
+  const behind = async (family: string, name: string) =>
+    rows(business, 'advertised', {
+      came: campaigns.find((row) => row.family === family && row.name.toLowerCase() === name)!.key,
+    });
+  expect((await behind('meta', 'spring')).sort()).toEqual([orders[0], orders[1]].sort());
+  expect(await behind('google', 'spring')).toEqual([orders[2]]);
+  expect(await behind('google', '901')).toEqual([orders[3]]);
+  expect(await behind('google', '')).toEqual([orders[4]]);
+});
+
+test('PH-T1, PH-T7 · a qualified deal and its paid order follow the same rule about the ad', async () => {
+  const owner = await person('Same rule owner');
+  const business = await shop(owner, 'Same rule');
+  // The ad was opened in another chat of the same customer.
+  const one = await customer(business, 'Sam', 12);
+  const other = await customer(business, 'Sam', 11, one.contact);
+  await visit(business, one.conversation, 12, paidAd);
+  const { deal } = await sold(business, other.conversation, 10);
+  // This click was too old before the deal was there.
+  const late = await customer(business, 'Mona', 55);
+  await visit(business, late.conversation, 55, paidAd);
+  await sold(business, late.conversation, 10);
+  expect(await report(owner, business)).toMatchObject({ qualifiedByAd: 1, proof: { ad: 1, late: 1 } });
+  expect(await rows(business, 'qualifiedByAd')).toEqual([deal]);
+});
+
+test('PH-T3 · a website opened without any tag proves no source', async () => {
+  const owner = await person('Untagged owner');
+  const business = await shop(owner, 'Untagged');
+  const { conversation } = await customer(business, 'Sam', 12);
+  await visit(business, conversation, 12, touchFromAddress('https://shop.example.test/')!);
+  const { ref } = await sold(business, conversation, 10);
+  expect(await evidence(business, ref)).toMatchObject({ verdict: 'unknown', journey: 'direct' });
+  expect(await rows(business, 'unknownSource')).toEqual([ref]);
+});
+
+test('PH-T2 · a visit counts when its event comes late, or from a website whose clock is slow', async () => {
+  const owner = await person('Clock owner');
+  const business = await shop(owner, 'Clocks');
+  const sell = async () => {
+    const deal = await business.deal('City bicycle');
+    const [product] = await business.query<{ id: string; amount: number }>('select id,amount from products');
+    const { ref, offer } = await business.offer(deal, { product: product.id });
+    return {
+      ref,
+      paid: { event: 'payment', ref, orderId: `shop-${ref}`, amount: offer.amount, currency: 'GBP' },
+    };
+  };
+  const tagged = (click: string) => ({
+    address: `https://shop.example.test/?utm_source=google&utm_medium=cpc&gclid=${click}`,
+  });
+  const clicks = async (ref: string) =>
+    (await evidence(business, ref)).visits.map(({ click_id }) => click_id);
+
+  const first = await sell();
+  const before = new Date().toISOString();
+  expect(await business.event(first.paid as never)).toBe('applied');
+  await business.event({ event: 'checkout', ref: first.ref, occurredAt: before, visit: tagged('G-1') });
+  expect(await clicks(first.ref)).toEqual(['G-1']);
+
+  const second = await sell();
+  // Half a minute behind the time at which this app sent the offer.
+  const slow = new Date(Date.now() - 30_000).toISOString();
+  expect(await business.event({ ...second.paid, occurredAt: slow, visit: tagged('G-2') } as never)).toBe(
+    'applied',
+  );
+  expect(await evidence(business, second.ref)).toMatchObject({ verdict: 'ad' });
+});
+
+test('PH-T2 · erasing a customer takes the click out of the stored events of a renewal too', async () => {
+  const owner = await person('Forget owner');
+  const business = await shop(owner, 'Forget');
+  const { conversation, contact } = await customer(business, 'Mona', 12);
+  const { ref } = await sold(business, conversation, 10);
+  const renewal = {
+    ...{ event: 'payment', kind: 'renewal', orderId: 'renewal-1', parentOrderId: `shop-${ref}` },
+    ...{ amount: 5000, currency: 'GBP' },
+    visit: { address: 'https://shop.example.test/?utm_source=google&gclid=G-renewal' },
+  };
+  expect(await business.event(renewal as never)).toBe('applied');
+  const stored = async () => JSON.stringify(await business.query('select payload from merchant_events'));
+  expect(await stored()).toContain('G-renewal');
+  await scoped(owner.id, business.id, (tx) => tx.query('select forget_customer($1)', [contact]));
+  expect(await stored()).not.toContain('G-renewal');
+});
+
+test('PH-T1 · the evidence of a customer with very many visits still shows the ones that decide', async () => {
+  const owner = await person('Many owner');
+  const business = await shop(owner, 'Many');
+  const { conversation } = await customer(business, 'Sam', 40);
+  await visit(business, conversation, 40, { source: 'instagram', medium: 'post', evidence: 'platform' });
+  await visit(business, conversation, 39, paidAd);
+  await asOwner(
+    `insert into touches (workspace_id,conversation_id,source,medium,campaign,evidence,occurred_at)
+     select $1,$2,'newsletter','email','Issue '||n,'link',now()-interval '39 days'+n*interval '1 hour' from generate_series(1,230) n`,
+    [business.id, conversation],
+  );
+  const { ref } = await sold(business, conversation, 10);
+  const { visits, first, last, credited, verdict } = await evidence(business, ref);
+  expect(verdict).toBe('ad');
+  const shown = visits.map(({ id }) => id);
+  expect(shown).toHaveLength(200);
+  expect(shown[0]).toBe(first);
+  expect(shown).toContain(credited);
+  expect(shown.at(-1)).toBe(last);
 });

@@ -51,6 +51,8 @@ Rules that keep the figures right:
   `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`), click ids (`gclid`, `fbclid`, `ttclid`) and ad ids
   (`campaign_id`, `adset_id`, `ad_id`), and send it unchanged. Only these are stored, never the rest of the query. The
   reports use it to follow an order back to its ad. A visit that cannot be read is left out and stops nothing.
+  Send `occurredAt` whenever you know it. Without it the same address counts once for a customer, on the day it was
+  first reported, so a second click on the same link months later is not seen.
 - When a customer comes from an offer page of this app, its link tags are passed on in the address of the checkout.
 
 Valid examples of every event are in [connector-events.json](connector-events.json). A test checks them.

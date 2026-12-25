@@ -154,7 +154,7 @@ export function orderEvidence(actor: string, workspace: string, ref: string) {
       const member = await requireReader(tx, workspace, actor);
       const sale = await saleOf(tx, workspace, member.time_zone, ref);
       const { rows: visits } = await tx.query<EvidenceVisit>(
-        `select v.id,v.occurred_at at,${kindOf('v')} journey,${isPaid('v')} paid,v.evidence,v.source,v.medium,v.campaign,
+        `select * from (select v.id,v.occurred_at at,${kindOf('v')} journey,${isPaid('v')} paid,v.evidence,v.source,v.medium,v.campaign,
            g.name joined,k.proof joined_by,v.campaign_ref,v.ad_id,v.adset_id,v.ad_campaign_id,v.utm_term,v.utm_content,
            v.headline,v.source_url,v.landing,v.click_kind,v.click_id,m.name recorded_by,
            case when ${inScope('c')} then c.id end conversation
@@ -163,8 +163,14 @@ export function orderEvidence(actor: string, workspace: string, ref: string) {
            left join campaigns g on (g.workspace_id,g.id)=(v.workspace_id,k.campaign_id)
            left join memberships m on (m.workspace_id,m.user_id)=(v.workspace_id,v.recorded_by)
          where v.workspace_id=$1 and ${visitsBefore('v', '$2::uuid', '$3::timestamptz')}
-         order by v.occurred_at,v.id limit 200`,
-        [workspace, sale.contact_id, sale.at],
+         order by coalesce(v.id=any($4::uuid[]),false) desc,v.occurred_at desc,v.id limit 200) newest order by at,id`,
+        [
+          workspace,
+          sale.contact_id,
+          sale.at,
+          // However long the list is, it holds the visits that decide.
+          [sale.first_touch, sale.last_touch, sale.credited_touch],
+        ],
       );
       const { rows: registrations } = await tx.query<{ sentAt: string; usedAt: string | null }>(
         `select created_at "sentAt",used_at "usedAt" from account_requests

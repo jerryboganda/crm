@@ -68,13 +68,14 @@ const extra: Record<(typeof measures)[Measure][0], string> = {
 const exact: Partial<Record<(typeof measures)[Measure][0], string>> = {
   lost: 'item,campaign_key,stage_id::text,null::text',
   standing: 'null::text,null::text,stage_id::text,age',
+  sale: 'null::text,campaign_key,null::text,null::text',
 };
 /** What people call that item and campaign, for the heading of the list. */
-const names: typeof exact = { lost: 'product,campaign' };
+const names: typeof exact = { lost: 'product,campaign', sale: 'null::text,campaign_name' };
 /** Where the customer of a sale came from the first time and the last time. */
 const ends: typeof exact = { sale: 'first_source,last_source' };
 /** `none` asks for the rows that have no value. */
-const key = z.string().min(1).max(260).optional();
+const key = z.string().min(1).max(280).optional();
 
 export const recordFilters = z
   .object({

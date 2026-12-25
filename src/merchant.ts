@@ -120,8 +120,9 @@ async function apply(tx: Transaction, workspace: string, event: MerchantEvent): 
   }
   if (event.event === 'checkout') {
     const order = event.ref ? await lockOrder(tx, event.ref) : undefined;
-    if (!order || order.status !== 'awaiting') return ignored;
-    await noteVisit(tx, workspace, order.conversation_id, event);
+    // The payment may have been reported first. How the customer came is still true then.
+    if (order) await noteVisit(tx, workspace, order.conversation_id, event);
+    if (order?.status !== 'awaiting') return ignored;
     await tx.query('update orders set opened_at=coalesce(opened_at,$2) where ref=$1', [
       order.ref,
       event.occurredAt,

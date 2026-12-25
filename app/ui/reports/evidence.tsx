@@ -45,7 +45,13 @@ const recorded: [keyof EvidenceVisit, Label][] = [
   ['click_id', 'eviClick'],
   ['recorded_by', 'eviNotedBy'],
 ];
-const platforms = ['meta', 'google', 'tiktok'] as const;
+const platforms = ['meta', 'google', 'tiktok'];
+/** How sure it is that a visit belongs to its campaign. */
+const joins = {
+  id: 'eviJoinId',
+  name: 'eviJoinName',
+  person: 'eviJoinPerson',
+} as const satisfies Record<NonNullable<EvidenceVisit['joined_by']>, Label>;
 
 export function Evidence() {
   const t = useText();
@@ -94,7 +100,7 @@ function Order({ order }: { order: string }) {
   const { payment, customer, verdict, byHand, journey, campaign, decisions } = value;
   // An unknown source, or one without an ad, is already said in full by the verdict.
   const where = [
-    !['unknown', 'organic'].includes(journey) && t[journeyLabels[journey]],
+    !['unknown', 'direct', 'organic'].includes(journey) && t[journeyLabels[journey]],
     campaign,
     value.proof === 'name' && t.repLikely,
   ].filter((part) => part);
@@ -287,6 +293,7 @@ function Visit({ visit, evidence }: { visit: EvidenceVisit; evidence: OrderEvide
           {t[wayKnown[visit.evidence]]}
           {visit.paid && ` · ${t.eviPaid}`}
         </span>
+        {visit.joined_by && <span>{t[joins[visit.joined_by]]}</span>}
         {!visit.conversation && <span className="small muted">{t.eviOtherTeam}</span>}
         {details.length > 0 && (
           <details>
@@ -319,6 +326,7 @@ function Match({ evidence }: { evidence: OrderEvidence }) {
   const [campaign, setCampaign] = useState('');
   const { decisions, byHand, mayName, ref } = evidence;
   const named = campaign === 'new';
+  const families = new Set([...platforms, ...(value?.campaigns.map((known) => known.family) ?? []), 'other']);
   return (
     <details className="section">
       <summary>{t.eviMatch}</summary>
@@ -376,7 +384,7 @@ function Match({ evidence }: { evidence: OrderEvidence }) {
               <label>
                 {t.attPlatform}
                 <select name="platform">
-                  {platforms.map((name) => (
+                  {[...families].map((name) => (
                     <option key={name} value={name}>
                       {family(name)}
                     </option>

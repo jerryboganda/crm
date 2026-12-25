@@ -119,12 +119,12 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
   const times = useTimes();
   const { campaigns, companySpend, spendCompares } = report;
   const counted = (
-    id: string | null,
+    { id, key }: Report['campaigns'][number],
     measure: 'enquiries' | 'qualified' | 'converted' | 'advertised',
     value: number,
   ) =>
-    id && value ? (
-      <Link href={records(measure, { campaign: id })} prefetch={false}>
+    value ? (
+      <Link href={records(measure, id ? { campaign: id } : { came: key })} prefetch={false}>
         {count(value)}
       </Link>
     ) : (
@@ -158,7 +158,7 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
             </thead>
             <tbody>
               {campaigns.map((row) => (
-                <tr key={row.id ?? `${row.family} ${row.name}`}>
+                <tr key={row.key}>
                   <th scope="row">
                     <bdi>{row.name || t.repUnnamed}</bdi>
                     <span className="hint">
@@ -193,10 +193,10 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
                   <td>
                     <bdi>{money(row.receipts.netMinor, row.receipts.currency)}</bdi>
                   </td>
-                  <td>{counted(row.id, 'advertised', row.orders)}</td>
-                  <td>{counted(row.id, 'converted', row.converted)}</td>
-                  <td>{counted(row.id, 'qualified', row.qualified)}</td>
-                  <td>{counted(row.id, 'enquiries', row.enquiries)}</td>
+                  <td>{counted(row, 'advertised', row.orders)}</td>
+                  <td>{counted(row, 'converted', row.converted)}</td>
+                  <td>{counted(row, 'qualified', row.qualified)}</td>
+                  <td>{counted(row, 'enquiries', row.enquiries)}</td>
                 </tr>
               ))}
             </tbody>

@@ -17,6 +17,8 @@ export type JourneyRow = {
 export type CampaignRow = {
   /** Missing when a link names a campaign that no spend or person has claimed. */
   id: string | null;
+  /** Finds the orders behind the row. */
+  key: string;
   family: string;
   name: string;
   /** An id or a person joined the sale to the campaign, or only a matching name did. */
@@ -100,6 +102,7 @@ type Raw = {
     journey: Journey | null;
     advertised: boolean;
     campaign_id: string | null;
+    campaign_key: string;
     family: string | null;
     name: string | null;
     proof: 'id' | 'name' | 'person' | null;
@@ -199,9 +202,10 @@ export async function campaignReport(actor: string, workspace: string, filters: 
              sum(d)::int opportunities,sum(q)::int qualified,sum(v)::int converted from (
                select journey,1 e,0 d,0 q,0 v from enquiry
                union all select journey,0,1,qualified::int,converted::int from deal) y group by 1) x),'[]'),
-           'sales',coalesce((select json_agg(x) from (select journey,advertised,campaign_id,family,
-             case when campaign_id is null then campaign_name end name,proof,currency,rate,count(*)::int orders,
-             sum(amount)::float8 gross,sum(refunded)::float8 refunds from sale group by 1,2,3,4,5,6,7,8) x),'[]'),
+           'sales',coalesce((select json_agg(x) from (select journey,advertised,campaign_id,campaign_key,family,
+             min(campaign_name) filter (where campaign_id is null) name,proof,currency,rate,count(*)::int orders,
+             sum(amount)::float8 gross,sum(refunded)::float8 refunds
+             from sale group by journey,advertised,campaign_id,campaign_key,family,proof,currency,rate) x),'[]'),
            'known',coalesce((select json_agg(x order by x.family,x.name) from (select c.id,c.family,c.name,
              coalesce((select json_agg(json_build_object('key',k.key,'proof',k.proof) order by k.proof,k.key) from campaign_keys k
                where (k.workspace_id,k.campaign_id)=(c.workspace_id,c.id)),'[]'::json) keys,
@@ -233,7 +237,15 @@ export async function campaignReport(actor: string, workspace: string, filters: 
       const rowOf = (
         base: Pick<
           CampaignRow,
-          'id' | 'family' | 'name' | 'keys' | 'enquiries' | 'opportunities' | 'qualified' | 'converted'
+          | 'id'
+          | 'key'
+          | 'family'
+          | 'name'
+          | 'keys'
+          | 'enquiries'
+          | 'opportunities'
+          | 'qualified'
+          | 'converted'
         >,
         piles: Raw['sales'],
         spend: Raw['known'][number]['spend'],
@@ -280,22 +292,20 @@ export async function campaignReport(actor: string, workspace: string, filters: 
       };
       const claimed = known.map(({ spend, ...base }) =>
         rowOf(
-          base,
+          { ...base, key: base.id },
           credited.filter(({ campaign_id }) => campaign_id === base.id),
           spend,
         ),
       );
       const strays = new Map<string, Raw['sales']>();
       for (const sale of credited)
-        if (!sale.campaign_id) {
-          const key = `${sale.family}\n${sale.name ?? ''}`;
-          strays.set(key, [...(strays.get(key) ?? []), sale]);
-        }
+        if (!sale.campaign_id)
+          strays.set(sale.campaign_key, [...(strays.get(sale.campaign_key) ?? []), sale]);
       const campaigns = [
         ...claimed.filter((row) => row.orders || row.enquiries || row.opportunities || row.spend.length),
-        ...[...strays.values()].map((piles) =>
+        ...[...strays].map(([key, piles]) =>
           rowOf(
-            { id: null, family: piles[0].family ?? '', name: piles[0].name ?? '', keys: [], ...blank },
+            { id: null, key, family: piles[0].family ?? '', name: piles[0].name ?? '', keys: [], ...blank },
             piles,
             [],
           ),

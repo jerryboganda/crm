@@ -98,6 +98,17 @@ for (const [locale, theme, t] of [
       });
       expect(told.ok(), await told.text()).toBeTruthy();
 
+      // A campaign that nobody has claimed yet opens its orders as well.
+      await page.goto('/overview/campaigns');
+      await region(t.repCampaigns)
+        .getByRole('row')
+        .nth(1)
+        .getByRole('link', { name: '1', exact: true })
+        .click();
+      await expect(page.getByRole('heading', { name: t.recAdvertised, exact: true })).toBeVisible();
+      await sees('Spring');
+      await expect(page.getByText(t.eviOpen, { exact: true })).toHaveCount(1);
+
       // The numbers of the platform come in with its costs, and stand beside ours with the reasons.
       const day = new Date().toISOString().slice(0, 10);
       await page.goto('/overview/campaigns');
@@ -171,6 +182,7 @@ for (const [locale, theme, t] of [
       await sees('1203');
       await sees('https://shop.example.test/bicycles');
       await sees(t.eviByWebsite);
+      await sees(t.eviJoinId);
       await screen('evidence-ad');
       await page.goto(`/overview/evidence?order=${'0'.repeat(32)}`);
       await sees(t.eviGone);
