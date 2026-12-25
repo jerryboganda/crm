@@ -24,7 +24,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [x] **PH-C10** Reps play incoming audio and send voice notes where the channel supports it. · implemented · Already met when audited on 2026-12-25.
 - [ ] **PH-C11** Internal notes have a distinct colour and a separate save action. · partial
 - [ ] **PH-C12** Route new messages by rotation or capacity, workload and expertise; skip absent reps and those on breaks. · partial
-- [ ] **PH-C13** Show typing status; prevent competing claims and competing replies (exactly one owner per conversation, enforced in the database). · partial · ownership.spec.ts, ownership-screens.spec.ts, postgres.spec.ts · Staff see each other typing. Customer typing is not shown.
+- [x] **PH-C13** Show typing status; prevent competing claims and competing replies (exactly one owner per conversation, enforced in the database). · implemented · ownership.spec.ts, ownership-screens.spec.ts, postgres.spec.ts, provisioning.spec.ts, live-screens.spec.ts · Only the website chat reports that its customer is typing.
 - [ ] **PH-C3** WhatsApp Business via Cloud API: attachments, delivery status, time LEFT in the 24h reply window shown to the rep, clear failure reason. · partial
 - [ ] **PH-C4** Facebook Messenger: Page messages, Page name, referral details, reply eligibility, reply in same thread. · partial
 - [ ] **PH-C5** Instagram DM to professional account incl. story or referral context. · partial

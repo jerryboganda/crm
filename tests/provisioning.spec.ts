@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { fakeChatwoot, type Fault } from './fake-chatwoot';
-import { person, takesTurns } from './people';
+import { asOwner, person, takesTurns } from './people';
 import { productionProblems } from '../src/config';
 import { scoped } from '../src/db';
 import { credentialsFor, integrations } from '../src/integrations';
@@ -165,6 +166,28 @@ test('S1.02 · disconnecting stops work under way, and the owner can connect the
   expect(await status(owner, workspace)).toBe('connected');
   expect(owned(workspace).accounts).toHaveLength(1);
   expect((await integrations(owner.id, workspace)).connected[0].external_id).toBe(connected[0].external_id);
+});
+
+test('PH-C13 · a business connected earlier starts to hear when a visitor is typing, with the same secret', async () => {
+  const owner = await person('Earlier owner');
+  const workspace = await create(owner, 'Earlier shop');
+  await work();
+  const [hook] = owned(workspace).webhooks;
+  const { secret, subscriptions } = hook;
+  expect(subscriptions).toContain('conversation_typing_on');
+  hook.subscriptions = ['message_created', 'message_updated'];
+  const upgrade = readFileSync('migrations/036-customer-typing.sql', 'utf8');
+  const from = upgrade.indexOf('alter table jobs no force');
+  expect(from).toBeGreaterThan(0);
+  for (const step of upgrade.slice(from).split(';')) if (step.trim()) await asOwner(step);
+  // The old app may still be running, so the new one gets time to start.
+  await work();
+  expect(owned(workspace).webhooks[0].subscriptions).toHaveLength(2);
+  await retry(workspace);
+  await work();
+  expect(owned(workspace).webhooks).toHaveLength(1);
+  expect(owned(workspace).webhooks[0]).toMatchObject({ id: hook.id, secret, subscriptions });
+  expect(await lastError(workspace)).toEqual([]);
 });
 
 test('S1.02 · half a message service configuration is reported before the app starts', () => {

@@ -9,10 +9,6 @@ const looks = [
   ['ar', 'dark', ar],
 ] as const;
 
-/** Names inside a sentence keep their own direction. */
-const apart = (values: Record<string, string>) =>
-  Object.fromEntries(Object.entries(values).map(([gap, name]) => [gap, `\u2068${name}\u2069`]));
-
 for (const [locale, theme, t] of looks)
   test(`PH-C13 · staff see who has a chat, take it over and follow its trail in ${locale}, ${theme} theme`, async ({
     browser,
@@ -99,7 +95,7 @@ for (const [locale, theme, t] of looks)
     const thread = page.locator('.timeline');
     await expect(thread.getByText('It is ready to collect.')).toBeVisible();
     await expect(
-      thread.getByText(fill(t.threadTakenOver, apart({ by: 'Omar Lead', from: 'Rana One' }))),
+      thread.getByText(fill(t.threadTakenOver, { by: 'Omar Lead', from: 'Rana One' })),
     ).toBeVisible();
     await expect(
       rana.page.locator('.timeline').getByText(fill(t.alreadyTaken, { name: 'Omar Lead' }), { exact: true }),
@@ -107,18 +103,18 @@ for (const [locale, theme, t] of looks)
 
     // Closing it and opening it again leave their marks in the thread as well.
     await button(page, t.closeConversation).first().click();
-    await expect(thread.getByText(fill(t.threadClosed, apart({ by: 'Omar Lead' })))).toBeVisible();
+    await expect(thread.getByText(fill(t.threadClosed, { by: 'Omar Lead' }))).toBeVisible();
     await button(page, t.openAgain).click();
-    await expect(thread.getByText(fill(t.threadReopened, apart({ by: 'Omar Lead' })))).toBeVisible();
+    await expect(thread.getByText(fill(t.threadReopened, { by: 'Omar Lead' }))).toBeVisible();
     await checkScreen(page, 'thread-trail', shot);
 
     await owner.page.goto('/settings');
     await owner.page.getByRole('link', { name: t.activityTitle, exact: true }).click();
     await expect(
-      owner.page.getByText(fill(t.changedHands, apart({ from: 'Rana One', to: 'Omar Lead' }))),
+      owner.page.getByText(fill(t.changedHands, { from: 'Rana One', to: 'Omar Lead' })),
     ).toBeVisible();
     await expect(
-      owner.page.getByText(fill(t.changedHands, apart({ from: t.sharedQueue, to: 'Rana One' }))),
+      owner.page.getByText(fill(t.changedHands, { from: t.sharedQueue, to: 'Rana One' })),
     ).toBeVisible();
     await checkScreen(owner.page, 'owner-changes', shot);
     expect(faults).toEqual([]);

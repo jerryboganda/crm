@@ -160,13 +160,15 @@
   {
     "id": "PH-C13",
     "title": "Show typing status; prevent competing claims and competing replies (exactly one owner per conversation, enforced in the database).",
-    "status": "partial",
+    "status": "implemented",
     "tests": [
       "ownership.spec.ts",
       "ownership-screens.spec.ts",
-      "postgres.spec.ts"
+      "postgres.spec.ts",
+      "provisioning.spec.ts",
+      "live-screens.spec.ts"
     ],
-    "note": "Staff see each other typing. Customer typing is not shown."
+    "note": "Only the website chat reports that its customer is typing."
   },
   {
     "id": "PH-C3",

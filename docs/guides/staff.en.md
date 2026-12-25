@@ -18,6 +18,8 @@ Lines between the messages show who took, handed over, closed or opened the conv
 2. Check the button. It names where the reply goes, for example **Send on {channel}**.
 3. If the button is off, the reason is written beside it. On WhatsApp, a normal reply is possible for 24 hours after the customer's last message.
 
+Above your draft you see when a colleague is writing in the same conversation. On the website chat you also see when the customer is typing. Other channels do not report it.
+
 If the customer writes while you type, press **I reviewed the latest messages** and send again. Your draft is kept.
 
 A failed message stays in the conversation with its reason. **Send again** warns you when the first one may have arrived.

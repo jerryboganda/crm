@@ -238,7 +238,7 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
     const mentions = [...new Set(action.mentions)];
     if (mentions.length) await requireReaders(tx, conversation, mentions);
     await addNote(tx, workspace, conversation, actor, action.text, mentions, id, request);
-    await audit(tx, workspace, actor, 'reply', id);
+    await audit(tx, workspace, actor, 'note', id);
     return { id };
   }
   const live = await requireOpenChannel(tx, conversation);
@@ -321,7 +321,7 @@ async function assign(tx: Transaction, { id: workspace, role }: Membership, acto
     action: 'conversation.assigned',
     note,
   });
-  if (note && !moved) await audit(tx, workspace, actor, 'reply', note);
+  if (note && !moved) await audit(tx, workspace, actor, 'note', note);
   if (action.member === null) await freeUp(tx, workspace);
   return { id: action.conversation };
 }

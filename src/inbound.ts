@@ -165,6 +165,16 @@ async function conversationFor(
   return id;
 }
 
+/** The message server's own screens stop showing it after this long too, because a visitor who leaves says nothing. */
+const typingSeconds = 30;
+
+export const noteTyping = (tx: Transaction, channel: Channel, chat: number, typing: boolean) =>
+  tx.query(
+    `update conversations set customer_typing_until=case when $3::boolean then now()+make_interval(secs=>${typingSeconds}) end
+     where channel_id=$1 and external_id=$2 and ($3::boolean or customer_typing_until is not null)`,
+    [channel.id, chat, typing],
+  );
+
 /**
  * Takes one message from the message server, whether a webhook brought it or a later read found it.
  * Applying the same message again changes nothing except to move its delivery state forward.
@@ -279,6 +289,7 @@ export async function applyMessage(
   if (!incoming && !message.private && !automated && !imported)
     await stopOutreach(tx, { conversation }, 'staffWrote', { automaticOnly: true });
   if (fresh) {
+    await noteTyping(tx, channel, chat.id, false);
     const language = languageOf(text);
     if (language)
       await tx.query('update conversations set language=$2 where id=$1 and language is distinct from $2', [

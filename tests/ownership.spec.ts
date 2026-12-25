@@ -4,6 +4,8 @@ import { act } from './commerce';
 import { liveShops, planNow, type LiveShop } from './live-shop';
 import { asOwner, takesTurns, type User } from './people';
 import { activityFilters, readActivity } from '../src/activity';
+import { catchUp } from '../src/catch-up';
+import { follow, present } from '../src/live';
 import { sendOutreach } from '../src/outreach';
 import { previewManual, previewMessage } from '../src/outreach-manual';
 import { usual } from '../src/outreach-text';
@@ -430,6 +432,65 @@ test('PH-H4 · an automatic follow-up that is already on its way out is held bac
   expect(live.server.messages).toHaveLength(outside);
 });
 
+test('PH-C13 · staff see that a website visitor is typing, until the message comes or the typing stops', async () => {
+  const at = await shop('Typing shop');
+  const seller = await colleague(at, 'Rana Seller');
+  const inbox = live.server.addInbox(at.account, { name: 'Website', channel_type: 'Channel::WebWidget' });
+  await catchUp({ workspace_id: at.workspace } as never);
+  const chat = live.server.chat(at.account, inbox.id, at.customer);
+  // Someone who has not written yet is nobody's customer, so typing alone opens no chat.
+  await at.deliver(live.server.typing(true, chat));
+  expect(await query(at.workspace, 'select 1 from conversations where external_id=$1', [chat.id])).toEqual(
+    [],
+  );
+  const writes = (content: string) =>
+    at.deliver(live.server.event('message_created', chat, live.server.addMessage(chat, { content })));
+  await writes('Hello');
+  const [{ id }] = await query<{ id: string }>(
+    at.workspace,
+    'select id from conversations where external_id=$1',
+    [chat.id],
+  );
+  const seen = async () => (await present(seller.id, at.workspace, id, false)).customer;
+  const heard: string[] = [];
+  const stop = await follow(
+    seller.id,
+    at.workspace,
+    ({ presence }) => heard.push(...presence),
+    () => {},
+    10,
+  );
+  try {
+    expect(await seen()).toBe(false);
+    await at.deliver(live.server.typing(true, chat));
+    expect(await seen()).toBe(true);
+    await expect.poll(() => heard).toEqual([id]);
+    await at.deliver(live.server.typing(false, chat));
+    expect(await seen()).toBe(false);
+    // Staff and bots who type in the message server are not the customer.
+    for (const type of ['user', 'agent_bot'])
+      await at.deliver(live.server.typing(true, chat, { ...at.customer, type }));
+    expect(await seen()).toBe(false);
+    await at.deliver(live.server.typing(true, chat));
+    await writes('Do you open on Friday?');
+    expect(await seen()).toBe(false);
+    // A visitor who closes the page never says that the typing stopped.
+    await at.deliver(live.server.typing(true, chat));
+    await query(
+      at.workspace,
+      "update conversations set customer_typing_until=customer_typing_until-interval '30 seconds'",
+    );
+    expect(await seen()).toBe(false);
+    expect(await query(at.workspace, "select 1 from chatwoot_events where event_name ~ 'typing'")).toEqual(
+      [],
+    );
+  } finally {
+    stop();
+  }
+  const other = await shop('Other typing shop');
+  await expect(other.deliver(live.server.typing(true, chat))).rejects.toMatchObject({ status: 403 });
+});
+
 test('PH-C13 · when someone leaves, each of their chats keeps a record of who had it and who has it now', async () => {
   const at = await shop('Leaving shop');
   const seller = await colleague(at, 'Leaving Person');
@@ -633,6 +694,27 @@ test('PH-C2 · older pages of a long chat bring their own events, each exactly o
     ['First answer', ['taken']],
   ]);
   expect(older.events).toEqual([]);
+});
+
+test('PH-C2 · the activity log tells a private note from a reply to the customer', async () => {
+  const at = await shop('Noted shop');
+  await say(at, 'Hello');
+  const conversation = await chatOf(at);
+  await by(at, at.owner, { action: 'take', conversation });
+  await written(at, at.owner, conversation, 'Ask about the size', { private: true });
+  await by(at, at.owner, {
+    action: 'assign',
+    conversation,
+    member: at.owner.id,
+    note: 'Mine until Friday',
+  });
+  await written(at, at.owner, conversation, 'Which size?');
+  const { rows } = await readActivity(
+    at.owner.id,
+    at.workspace,
+    activityFilters.parse({ topic: 'customers' }),
+  );
+  expect(rows.map(({ did }) => did)).toEqual(['reply', 'note', 'note', 'assigned']);
 });
 
 test('PH-C2 · the activity log says who had a chat and who has it now', async () => {

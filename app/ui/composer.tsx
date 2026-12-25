@@ -9,7 +9,7 @@ import Attachments from './attachments';
 import { type FileSummary, useFileAddress, useUpload } from './files';
 import { TakeOver, useHolder } from './ownership';
 import { fill, useChannelName, usePreferences, useText } from './preferences';
-import { WhoIsReplying } from './presence';
+import { WhoIsWriting } from './presence';
 import { Recorder } from './recorder';
 import SavedReplies from './saved-replies';
 import { useFormats, useWorkspace } from './session';
@@ -131,11 +131,11 @@ export type Draft = ReturnType<typeof useDraft>;
 export function Composer({
   record,
   draft,
-  people,
+  present,
 }: {
   record: ConversationRecord;
   draft: Draft;
-  people: Presence[];
+  present: Presence;
 }) {
   const t = useText();
   const { locale } = usePreferences();
@@ -191,7 +191,7 @@ export function Composer({
         attach(named(event.dataTransfer.files));
       }}
     >
-      <WhoIsReplying people={people} />
+      <WhoIsWriting {...present} />
       <div className="composer-tools">
         {record.ai.drafts && (
           <button

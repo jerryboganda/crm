@@ -29,8 +29,7 @@ const makers: Record<Exclude<Entry['by'], 'person'>, keyof typeof en> = {
 /** Who had the chat and who has it now, and the same for its team when that changed. */
 function Change({ change: { from, to, team } }: { change: NonNullable<Entry['change']> }) {
   const t = useText();
-  const line = (was: string, is: string) =>
-    fill(t.changedHands, { from: `\u2068${was}\u2069`, to: `\u2068${is}\u2069` });
+  const line = (from: string, to: string) => fill(t.changedHands, { from, to });
   return (
     <span className="small muted">
       {from !== to && (

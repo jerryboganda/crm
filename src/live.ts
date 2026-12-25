@@ -125,19 +125,24 @@ export async function follow(
   return () => void leave();
 }
 
-export type Presence = { user_id: string; name: string; replying: boolean };
+export type Presence = {
+  /** Colleagues who have this chat open. */
+  people: { user_id: string; name: string; replying: boolean }[];
+  /** Whether the customer is typing. Only the website chat reports it. */
+  customer: boolean;
+};
 const hereSeconds = 40;
 const replyingSeconds = 12;
 
-/** Notes who has this chat open and who is writing, then says who else does. */
+/** Notes who has this chat open and who is writing, then says who else does and whether the customer is typing. */
 export function present(actor: string, workspace: string, conversation: string, replying: boolean | null) {
   return scoped(
     actor,
     workspace,
-    async (tx) => {
+    async (tx): Promise<Presence> => {
       if (!readsInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
-      const { rows: found } = await tx.query(
-        `select id from conversations c where id=$1 and ${inScope('c')}`,
+      const { rows: found } = await tx.query<{ customer: boolean }>(
+        `select coalesce(customer_typing_until>now(),false) customer from conversations c where id=$1 and ${inScope('c')}`,
         [conversation],
       );
       if (!found.length) throw new ClientError(404, 'missing', { subject: conversation });
@@ -152,14 +157,14 @@ export function present(actor: string, workspace: string, conversation: string, 
              set here_until=excluded.here_until,replying_until=excluded.replying_until`,
           [workspace, conversation, actor, replying],
         );
-      const { rows } = await tx.query<Presence>(
+      const { rows: people } = await tx.query<Presence['people'][number]>(
         `select p.user_id,m.name,coalesce(p.replying_until>now(),false) replying from conversation_presence p
            join memberships m on (m.workspace_id,m.user_id)=(p.workspace_id,p.user_id)
          where p.conversation_id=$1 and p.user_id<>$2 and p.here_until>now() and m.revoked_at is null
          order by replying desc,m.name`,
         [conversation, actor],
       );
-      return rows;
+      return { people, customer: found[0].customer };
     },
     'conversation.read',
   );
@@ -172,6 +177,6 @@ export function leave(actor: string, workspace: string, conversation: string) {
       conversation,
       actor,
     ]);
-    return [];
+    return {};
   });
 }

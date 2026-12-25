@@ -6,6 +6,8 @@ const record = z.object({ id: number });
 const named = record.extend({ name: z.string() });
 const message = record.extend({ content: z.string().nullable(), private: z.boolean() });
 export const chatwootMessageEvents = ['message_created', 'message_updated'] as const;
+export const chatwootTypingEvents = ['conversation_typing_on', 'conversation_typing_off'] as const;
+const subscriptions: string[] = [...chatwootMessageEvents, ...chatwootTypingEvents];
 
 /** `refused` means the server answered and did nothing. Any other failure may have happened after the work was done. */
 export class ChatwootError extends Error {
@@ -193,9 +195,31 @@ export class Chatwoot {
   async webhooks(account: number, token: string) {
     const path = `/api/v1/accounts/${number.parse(account)}/webhooks`;
     const shape = z.object({
-      payload: z.object({ webhooks: z.array(record.extend({ url: z.string(), secret: z.string() })) }),
+      payload: z.object({
+        webhooks: z.array(
+          record.extend({ url: z.string(), secret: z.string(), subscriptions: z.array(z.string()) }),
+        ),
+      }),
     });
     return (await this.#request(shape, path, { token })).payload.webhooks;
+  }
+
+  /** Asks an existing webhook for every event this app reads. Its secret stays the same. */
+  async completeSubscription(
+    account: number,
+    token: string,
+    { id, subscriptions: held }: { id: number; subscriptions: string[] },
+  ) {
+    if (subscriptions.every((event) => held.includes(event))) return;
+    await this.#request(
+      z.unknown(),
+      `/api/v1/accounts/${number.parse(account)}/webhooks/${number.parse(id)}`,
+      {
+        token,
+        method: 'PATCH',
+        body: { webhook: { subscriptions } },
+      },
+    );
   }
 
   createTestInbox(account: number, token: string, name: string) {
@@ -209,7 +233,7 @@ export class Chatwoot {
     );
   }
 
-  async subscribeMessageEvents(account: number, token: string, callback: string) {
+  async subscribeEvents(account: number, token: string, callback: string) {
     const accountId = number.parse(account);
     const url = new URL(callback);
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash) {
@@ -222,7 +246,7 @@ export class Chatwoot {
       {
         token,
         body: {
-          webhook: { name: 'Conversation Sales', url: url.href, subscriptions: chatwootMessageEvents },
+          webhook: { name: 'Conversation Sales', url: url.href, subscriptions },
         },
       },
     );

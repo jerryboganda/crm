@@ -78,9 +78,9 @@ export async function provisionChatwoot({ workspace_id: workspace, id: job }: Jo
     (await chatwoot.inboxes(account, token)).find(({ name }) => name === testInbox) ??
     (await chatwoot.createTestInbox(account, token, testInbox));
   const callback = `${origin}/api/webhooks/chatwoot/${workspace}`;
-  const webhook =
-    (await chatwoot.webhooks(account, token)).find(({ url }) => url === callback) ??
-    (await chatwoot.subscribeMessageEvents(account, token, callback));
+  const earlier = (await chatwoot.webhooks(account, token)).find(({ url }) => url === callback);
+  if (earlier) await chatwoot.completeSubscription(account, token, earlier);
+  const webhook = earlier ?? (await chatwoot.subscribeEvents(account, token, callback));
 
   await scoped('', workspace, async (tx) => {
     // Disconnecting removes the job, so work already under way must not connect the business again.

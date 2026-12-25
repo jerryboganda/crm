@@ -5,6 +5,7 @@ import type { ConversationRecord, Delivery } from '../../src/records';
 import type { en } from '../language';
 import { categoryLabels } from './categories';
 import { SentFile } from './files';
+import { useHolder } from './ownership';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
@@ -134,6 +135,7 @@ function Undelivered({ message, record }: { message: Message; record: Conversati
   const t = useText();
   const { busy, run, write, ask } = useWorkspace();
   const readOnly = useReadOnly();
+  const holder = useHolder(record);
   const unsure = message.state === 'unsure';
   const { live, window_until: until } = record.conversation;
   const open = live && (!until || Date.parse(until) > Date.now());
@@ -160,7 +162,7 @@ function Undelivered({ message, record }: { message: Message; record: Conversati
               </button>
             </>
           )}
-          {open && message.failure !== 'heldBack' && (
+          {open && holder === null && message.failure !== 'heldBack' && (
             <button
               className="quiet"
               disabled={busy}

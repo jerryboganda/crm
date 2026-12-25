@@ -28,14 +28,12 @@ export function EventLine({ event }: { event: ThreadEvent }) {
   const { date } = useFormats(active.time_zone);
   const line = event.because ? openings[event.because] : lines[event.kind];
   const team = event.team && (event.team.to ?? t.noTeam);
-  const values = { by: event.by, from: event.from, to: event.to, team };
+  const names = { by: event.by, from: event.from, to: event.to, team };
+  const values = Object.fromEntries(Object.entries(names).map(([gap, name]) => [gap, name ?? '']));
   return (
     <li className="event">
-      {fill(
-        t[line],
-        Object.fromEntries(Object.entries(values).map(([gap, name]) => [gap, `\u2068${name ?? ''}\u2069`])),
-      )}
-      {team && event.kind !== 'moved' && ` · ${fill(t.threadTeam, { team: `\u2068${team}\u2069` })}`}
+      {fill(t[line], values)}
+      {team && event.kind !== 'moved' && ` · ${fill(t.threadTeam, { team })}`}
       {' · '}
       <time dateTime={event.at}>{date(event.at)}</time>
     </li>

@@ -35,6 +35,7 @@ const names = [
   ['account.', 'account', 'customers'],
   ['consent.', 'consent', 'customers'],
   ['reply', 'reply', 'customers'],
+  ['note', 'note', 'customers'],
   ['attachment.', 'fileAdded', 'customers'],
   ['delivery.', 'delivery', 'customers'],
   ['conversation.routed', 'routed', 'customers'],

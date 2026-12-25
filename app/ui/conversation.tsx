@@ -84,7 +84,7 @@ function OpenConversation({ record, back }: { record: ConversationRecord; back: 
   const readOnly = useReadOnly();
   const wide = useMedia('(min-width: 1100px)');
   const draft = useDraft(conversation.id, record.latest ?? '');
-  const people = usePresence(conversation.id, useWriting(draft.text) && !draft.note, readOnly);
+  const present = usePresence(conversation.id, useWriting(draft.text) && !draft.note, readOnly);
   useReadNotices(conversation.id);
   const context = (close?: () => void) => (
     <>
@@ -103,14 +103,14 @@ function OpenConversation({ record, back }: { record: ConversationRecord; back: 
           <div className="thread-facts">
             <span className="muted small">{channelName(conversation.channel)}</span>
             <Handler record={record} silent={readOnly} />
-            <AlsoHere people={people} />
+            <AlsoHere {...present} />
             {wide && !readOnly && <CloseConversation record={record} />}
           </div>
           {!wide && <Sheet label={t.customerAndOffers}>{(close) => context(close)}</Sheet>}
         </header>
         <Timeline record={record} />
         <ClosedNote record={record} />
-        {!readOnly && <Composer record={record} draft={draft} people={people} />}
+        {!readOnly && <Composer record={record} draft={draft} present={present} />}
       </section>
       {wide && (
         <aside className="context" aria-label={t.customerAndOffers}>
