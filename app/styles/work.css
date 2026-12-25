@@ -1107,9 +1107,12 @@ details > .guide-head {
 .rehearsal .bubble {
   background: var(--surface);
 }
-.lines > .rehearsal-row {
+.lines > :is(.rehearsal-row, .transfer) {
   display: grid;
   padding-block: var(--s3);
+}
+.transfer > * {
+  overflow-wrap: anywhere;
 }
 .closed-note {
   display: flex;

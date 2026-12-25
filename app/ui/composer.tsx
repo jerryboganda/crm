@@ -123,6 +123,13 @@ export function useDraft(conversation: string, shown: string, messages: Conversa
     setAside(next);
   }
 
+  /** A reply that had seen everything `before` this person's own note does not wait for a look at the note. */
+  function passNote(id: string, before: string | null) {
+    setSent({ after: shown, id });
+    const held = newest.current;
+    if (started(held) && (held.base || null) === before) save({ ...held, base: id });
+  }
+
   // The service took this draft although its answer got lost on the way back.
   const taken = (attempt: string | null) =>
     !busy && !!attempt && messages.some(({ request }) => request === attempt);
@@ -163,12 +170,10 @@ export function useDraft(conversation: string, shown: string, messages: Conversa
       setSent({ after: shown, id });
       save(nothing);
     },
-    /** A reply that had seen everything `before` this note does not wait for a look at the note. */
+    passNote,
     finishNote(id: string, before: string | null) {
-      setSent({ after: shown, id });
+      passNote(id, before);
       jot({ text: '', mentions: [] });
-      const held = newest.current;
-      if (started(held) && (held.base || null) === before) save({ ...held, base: id });
     },
     /** False when the reply would grow past its limit. */
     insert(added: string, suggestion?: string) {
@@ -439,7 +444,7 @@ export function Composer({
             </button>
           </div>
         )}
-        {theirs && <TakeOver record={record} holder={holder} />}
+        {theirs && <TakeOver record={record} holder={holder} onNoted={draft.passNote} />}
         {blocked && (
           <p className="notice warning" role="status">
             {t[blocked]} {t.noteStillWorks}

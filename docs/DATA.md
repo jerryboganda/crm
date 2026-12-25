@@ -21,6 +21,7 @@ Each client business decides what it does with its customers' data. The operator
 | WhatsApp prices, monthly limits and the provider's invoices with their reasons | The client | While the business exists |
 | Name, email, password hash, authenticator secret, sessions | Staff | Until the account is removed |
 | Who did what | Staff | While the business exists |
+| Who had each conversation, when it moved and why | Staff | While the business exists. The reason is a private note and is removed with the customer |
 | Plan and invoices of the client | The client | After closing: the date, an anonymous number and what was paid |
 
 Card numbers never reach this product. Clients' keys are encrypted with a key that is not in the database.

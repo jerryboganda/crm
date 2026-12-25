@@ -64,7 +64,12 @@ test('PH-W2 · a member gets another role, other teams and another reach in plac
     await team(owner, business.id, 'North', [sam]),
     await team(owner, business.id, 'South', []),
   ];
-  await act(owner, business.id, { action: 'assign', conversation: business.conversation, member: sam.id });
+  await act(owner, business.id, {
+    action: 'assign',
+    conversation: business.conversation,
+    member: sam.id,
+    note: 'Better placed to help',
+  });
   const deal = await business.deal('Tandem', sam);
   await act(sam, business.id, {
     action: 'followup',
@@ -131,7 +136,12 @@ test('PH-W2 · somebody who moves to finance hands their customers over first', 
   const business = await shop(owner, 'Bicycle shop');
   await business.join(sam, 'agent');
   await team(owner, business.id, 'North', [sam]);
-  await act(owner, business.id, { action: 'assign', conversation: business.conversation, member: sam.id });
+  await act(owner, business.id, {
+    action: 'assign',
+    conversation: business.conversation,
+    member: sam.id,
+    note: 'Better placed to help',
+  });
   const deal = await business.deal('Tandem', sam);
   await act(sam, business.id, {
     action: 'followup',
@@ -328,7 +338,13 @@ test('PH-W2 · a team that is archived lets go of its chats, and restoring it br
     (await overview(owner.id, business.id, reportFilters(new URLSearchParams({ team: which })))).enquiries;
   expect(await inTeam('none')).toBe(3);
   await expect(
-    act(owner, business.id, { action: 'assign', conversation: waits, member: nick.id, team: north }),
+    act(owner, business.id, {
+      action: 'assign',
+      conversation: waits,
+      member: nick.id,
+      team: north,
+      note: 'Better placed to help',
+    }),
   ).rejects.toMatchObject(missing);
   await expect(change(owner, business.id, sara, { teams: [north] })).rejects.toMatchObject(missing);
   await expect(act(owner, business.id, { action: 'archive-team', team: north })).rejects.toMatchObject(
@@ -379,6 +395,7 @@ test('PH-W2 · handing over a chat or saving a channel while its team is archive
     owner: sam.id,
     member: owner.id,
     team: null,
+    note: 'Better placed to help',
   });
   await channelSettings(
     owner.id,
@@ -394,7 +411,13 @@ test('PH-W2 · handing over a chat or saving a channel while its team is archive
     { name: 'Web', team_id: north },
   ]);
   // Taken out of a team that counts, a chat has none.
-  await act(owner, business.id, { action: 'assign', conversation: held, member: owner.id, team: null });
+  await act(owner, business.id, {
+    action: 'assign',
+    conversation: held,
+    member: owner.id,
+    team: null,
+    note: 'Better placed to help',
+  });
   expect(await business.query('select team_id from conversations where id=$1', [held])).toEqual([
     { team_id: null },
   ]);

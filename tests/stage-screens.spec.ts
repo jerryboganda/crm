@@ -66,7 +66,7 @@ for (const [locale, theme, t] of [
     );
     const start = await whole(page.request, workspace);
     const conversation = start.conversations[0].id as string;
-    await act({ action: 'assign', conversation, member: rana.id });
+    await act({ action: 'assign', conversation, member: rana.id, note: 'Better placed to help' });
 
     const button = (name: string | RegExp, within: Page | Locator = page) =>
       within.getByRole('button', { name, exact: true });
@@ -270,7 +270,7 @@ for (const [locale, theme, t] of [
 
     // A paid sale is confirmed, and says what is left to check.
     const quote = await act({ action: 'quote', opportunity: filled.id, product: start.products[0].id });
-    await act({ action: 'assign', conversation, member: owner.id });
+    await act({ action: 'assign', conversation, member: owner.id, note: 'Better placed to help' });
     const record = await (
       await page.request.get(`/api/conversations/${conversation}`, { headers: { 'x-workspace': workspace } })
     ).json();

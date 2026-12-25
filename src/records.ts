@@ -24,6 +24,7 @@ import { settingsOf } from './ai/gateway.ts';
 import type { Category } from './ai/judge.ts';
 import type { Transcript } from './ai/transcripts.ts';
 import { isLead, type Lead, leadJson, leadOf } from './leads.ts';
+import { handlingIn } from './handling.ts';
 import { eventsIn, type SenderKind, senderKind, type ThreadEvent } from './trail.ts';
 
 export type Delivery = 'queued' | 'sending' | 'sent' | 'delivered' | 'read' | 'failed' | 'unsure';
@@ -384,6 +385,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
         site,
         heard: await touchesIn(tx, [id]),
         outreach: await outreachIn(tx, id),
+        handling: await handlingIn(tx, workspace, id),
         /** Which kinds of help are switched on here, so a screen offers only what works. */
         ai: await helpIn(tx),
         /** Approved wording for writing to this customer after the reply window has closed. */

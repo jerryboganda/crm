@@ -20,7 +20,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [x] **PH-C2** Log the sender (human or AI) and time of every action. · implemented · ownership.spec.ts, ownership-screens.spec.ts, activity.spec.ts · Replies of an agent that sends by itself already have a sender kind. Nothing sets it yet.
 - [ ] **PH-C7** Find a contact by name, phone, or ORDER REFERENCE. · partial
 - [ ] **PH-C8** Filter by channel, label, owner and reply status; include views Mine, Unassigned, Overdue, Follow-ups due today. · partial
-- [ ] **PH-C9** Edit saved replies; send text, images and files; transfer ownership (with reason). · partial
+- [x] **PH-C9** Edit saved replies; send text, images and files; transfer ownership (with reason). · implemented · saved-replies.spec.ts, saved-reply-screens.spec.ts, delivery.spec.ts, transfers.spec.ts, transfer-screens.spec.ts
 - [x] **PH-C10** Reps play incoming audio and send voice notes where the channel supports it. · implemented · Already met when audited on 2026-12-25.
 - [x] **PH-C11** Internal notes have a distinct colour and a separate save action. · implemented · drafts-and-place.spec.ts, live-screens.spec.ts, ai-screens.spec.ts
 - [ ] **PH-C12** Route new messages by rotation or capacity, workload and expertise; skip absent reps and those on breaks. · partial
@@ -53,7 +53,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-S4** Active-time estimate from in-app activity with configurable idle threshold; merge overlapping periods across devices; shown separately from attendance. · open
 - [ ] **PH-S5** First human reply time: working time from first message requiring a person OR handover request to first successful human reply; also total elapsed from first customer message; exclude AI replies and internal notes. · partial
 - [ ] **PH-S6** Subsequent reply timers: new timer at first customer message after each human reply; consecutive customer messages grouped; show elapsed time and responding rep for EVERY reply in the thread. · partial
-- [ ] **PH-S7** Transfers keep customer clock running; unassigned queue time separate from time each rep held; log every transfer and its reason. · partial
+- [x] **PH-S7** Transfers keep customer clock running; unassigned queue time separate from time each rep held; log every transfer and its reason. · implemented · transfers.spec.ts, transfer-screens.spec.ts, transfer-upgrade.spec.ts, ownership.spec.ts, postgres.spec.ts · Time before the upgrade that added the log is shown apart, because nothing says who had the chat then.
 - [ ] **PH-S8** Missed clock-out: shift flagged; rep requests correction; manager approves with reason; old and new values kept with who changed. · open
 - [ ] **PH-S9** Response alerts: target five working minutes, per-business thresholds; warn assigned rep BEFORE deadline; escalate overdue to manager or auto reassign. · partial
 - [x] **PH-S10** No biometric or location data collected. · implemented · Already met when audited on 2026-12-25.

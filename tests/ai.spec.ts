@@ -626,7 +626,12 @@ test('4.06, 4.07 · a supervisor settles each finding with a reason, and only se
   await sells(business, 'Speaking Plus', 10000);
   await save(business, { checks: 'silent' });
   await business.query("update ai_settings set checks='on'");
-  await act(owner, business.id, { action: 'assign', conversation: business.conversation, member: agent.id });
+  await act(owner, business.id, {
+    action: 'assign',
+    conversation: business.conversation,
+    member: agent.id,
+    note: 'Better placed to help',
+  });
   service.reply = () => noFindings;
   await hears(business, 'How much is it?');
   for (const text of ['Speaking Plus is £70.', 'Speaking Plus is £80.', 'Speaking Plus is £100.'])

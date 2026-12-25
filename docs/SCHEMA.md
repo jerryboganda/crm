@@ -57,6 +57,7 @@ erDiagram
   conversations ||--o{ attachments : has
   conversations ||--o{ conversation_consent_events : has
   conversations ||--o{ conversation_presence : has
+  conversations ||--o{ conversation_transfers : has
   conversations ||--o{ inbox_escalations : has
   conversations ||--o{ messages : has
   conversations ||--o{ notifications : has
@@ -64,9 +65,11 @@ erDiagram
   integrations ||--o{ contact_sources : has
   messages ||--o{ attachments : has
   messages ||--o{ conversation_consent_events : has
+  messages ||--o{ conversation_transfers : has
   messages ||--o{ message_mentions : has
   messages ||--o{ notifications : has
   outreach ||--o{ messages : has
+  teams ||--o{ conversation_transfers : has
   teams ||--o{ conversations : has
 ```
 
@@ -82,6 +85,7 @@ erDiagram
 | `message_mentions` | One business. In its copy | `workspace_id` uuid, `message_id` uuid, `user_id` text |
 | `attachments` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `uploaded_by` text?, `name` text, `media_type` text?, `byte_count` integer?, `created_at` timestamptz, `ready_at` timestamptz?, `message_id` uuid?, `external_id` bigint?, `voice` boolean, `failure` text?, `variant` text? |
 | `conversation_consent_events` | One business. In its copy | `workspace_id` uuid, `conversation_id` uuid, `id` uuid, `purpose` text, `status` text, `source` text, `verified_at` timestamptz, `recorded_at` timestamptz, `recorded_by` text?, `message_id` uuid? |
+| `conversation_transfers` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `at` timestamptz, `from_user` text?, `to_user` text?, `from_team` uuid?, `to_team` uuid?, `by_user` text?, `cause` text, `note_id` uuid? |
 | `conversation_presence` | One business. Left out of its copy | `workspace_id` uuid, `conversation_id` uuid, `user_id` text, `replying_until` timestamptz?, `here_until` timestamptz |
 | `notifications` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `user_id` text, `kind` text, `conversation_id` uuid, `message_id` uuid?, `created_at` timestamptz, `read_at` timestamptz? |
 | `inbox_escalations` | One business. Left out of its copy | `workspace_id` uuid, `conversation_id` uuid, `waiting_since` timestamptz, `due_at` timestamptz?, `warned_at` timestamptz?, `escalated_at` timestamptz? |

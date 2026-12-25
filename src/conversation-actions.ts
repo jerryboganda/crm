@@ -51,6 +51,7 @@ export const conversationActions = [
     /** Null puts the chat back in the shared queue. */
     member: person.nullable(),
     team: uuid.nullable().optional(),
+    /** Why, which is needed as soon as somebody has the chat and it goes to another person or to the queue. */
     note: text.min(1).optional(),
     /** Who had the chat on the screen where this was decided. An old screen is refused. */
     owner: person.nullable().optional(),
@@ -60,6 +61,8 @@ export const conversationActions = [
     conversation: uuid,
     /** The colleague it is taken over from. Without it only a chat in the shared queue can be taken. */
     from: person.optional(),
+    /** Why, when a colleague has it. */
+    note: text.min(1).optional(),
   }),
   z.object({
     action: z.literal('delivery'),
@@ -277,13 +280,7 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
     ? await requireConversation(tx, conversation)
     : await requireOwnChat(tx, conversation, actor);
   // Arrival, not the written time, decides what is new. A phone reply can reach this app late with an earlier time.
-  const last = (
-    await tx.query<{ id: string }>(
-      'select id from messages where conversation_id=$1 order by arrival desc limit 1',
-      [conversation],
-    )
-  ).rows[0];
-  if ((last?.id ?? null) !== action.lastMessage) throw new ClientError(409, 'changed');
+  if ((await latestIn(tx, conversation)) !== action.lastMessage) throw new ClientError(409, 'changed');
   if (action.private) {
     const id = crypto.randomUUID();
     const mentions = [...new Set(action.mentions)];
@@ -321,6 +318,7 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
     to: actor,
     by: actor,
     action: 'conversation.taken',
+    cause: 'replied',
   });
   await tx.query('delete from conversation_presence where conversation_id=$1 and user_id=$2', [
     conversation,
@@ -330,6 +328,27 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
   await audit(tx, workspace, actor, 'reply', ids[0]);
   // The next reply names the newest message it has seen, which is the last of these.
   return { id: ids.at(-1)! };
+}
+
+async function latestIn(tx: Transaction, conversation: string) {
+  const { rows } = await tx.query<{ id: string }>(
+    'select id from messages where conversation_id=$1 order by arrival desc limit 1',
+    [conversation],
+  );
+  return rows[0]?.id ?? null;
+}
+
+/** The private note that says why a chat moves, and the message it follows. */
+async function leaveReason(
+  tx: Transaction,
+  workspace: string,
+  actor: string,
+  conversation: string,
+  text?: string,
+) {
+  if (!text) return null;
+  const after = await latestIn(tx, conversation);
+  return { note: await addNote(tx, workspace, conversation, actor, text), after };
 }
 
 async function assign(
@@ -372,11 +391,11 @@ async function assign(
   }
   // Taking a chat out of every team would hand it to people this supervisor does not lead.
   if (action.team === null && scope === 'teams' && held[0]?.team) throw new ClientError(403, 'outsideTeams');
-  const note = action.note ? await addNote(tx, workspace, action.conversation, actor, action.note) : null;
-  if (note && action.member)
+  const reason = await leaveReason(tx, workspace, actor, action.conversation, action.note);
+  if (reason && action.member)
     await tx.query('insert into message_mentions (workspace_id,message_id,user_id) values ($1,$2,$3)', [
       workspace,
-      note,
+      reason.note,
       action.member,
     ]);
   const moved = await changeHands(tx, workspace, {
@@ -386,11 +405,11 @@ async function assign(
     team: action.team === null && !held[0]?.team ? undefined : action.team,
     by: actor,
     action: 'conversation.assigned',
-    note,
+    note: reason?.note,
   });
-  if (note && !moved) await audit(tx, workspace, actor, 'note', note);
+  if (reason && !moved) await audit(tx, workspace, actor, 'note', reason.note);
   if (action.member === null) await freeUp(tx, workspace);
-  return { id: action.conversation };
+  return { id: action.conversation, ...reason };
 }
 
 export async function actConversation(
@@ -409,13 +428,17 @@ export async function actConversation(
       const { assignee } = await requireConversation(tx, action.conversation);
       if (assignee && assignee !== actor && assignee !== action.from)
         throw new ClientError(409, 'alreadyTaken', { owner: await nameOf(tx, assignee) });
-      await changeHands(tx, workspace, {
+      const reason = await leaveReason(tx, workspace, actor, action.conversation, action.note);
+      const moved = await changeHands(tx, workspace, {
         chats: [action.conversation],
         to: actor,
         by: actor,
         action: 'conversation.taken',
+        note: reason?.note,
       });
-      return { id: action.conversation };
+      if (reason && !moved) await audit(tx, workspace, actor, 'note', reason.note);
+      // A reply that was started has seen everything before this note, so it can still go out.
+      return { id: action.conversation, ...reason };
     }
     case 'delivery':
       return resolveDelivery(tx, workspace, actor, action.message, action.step);

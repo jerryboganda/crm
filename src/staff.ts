@@ -62,6 +62,7 @@ async function handOff(tx: Transaction, workspace: string, actor: string, member
       to: waits ? null : actor,
       by: actor,
       action: 'conversation.assigned',
+      cause: 'staff_left',
     });
   await tx.query("update tasks set owner_id=$1 where owner_id=$2 and status='scheduled'", [actor, member]);
 }

@@ -79,7 +79,7 @@ test('3.06 · scoped consent preserves withdrawals and allows independent manual
     (await record(finance.client, { purpose: 'marketing', status: 'opt-out', source: 'Fixture' })).status(),
   ).toBe(403);
   expect((await agent.client.get(path, { headers })).status()).toBe(404);
-  await act({ action: 'assign', conversation, member: agent.id });
+  await act({ action: 'assign', conversation, member: agent.id, note: 'Better placed to help' });
   const withdrawn = await record(agent.client, {
     purpose: 'marketing',
     status: 'opt-out',
@@ -102,12 +102,17 @@ test('3.06 · scoped consent preserves withdrawals and allows independent manual
   expect(stillWithdrawn.history).toHaveLength(3);
   expect(stillWithdrawn.history[0].status).toBe('opt-in');
 
-  await act({ action: 'take', conversation, from: agent.id });
+  const taken = await act({
+    action: 'take',
+    conversation,
+    from: agent.id,
+    note: 'Better placed to help',
+  });
   await act({
     action: 'reply',
     conversation,
     text: 'Support reply in the demo inbox',
-    lastMessage: snapshot.messages[0].id,
+    lastMessage: taken.note,
     request: crypto.randomUUID(),
   });
   const confirmed = await record(owner.client, {

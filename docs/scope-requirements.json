@@ -132,8 +132,14 @@
   {
     "id": "PH-C9",
     "title": "Edit saved replies; send text, images and files; transfer ownership (with reason).",
-    "status": "partial",
-    "tests": [],
+    "status": "implemented",
+    "tests": [
+      "saved-replies.spec.ts",
+      "saved-reply-screens.spec.ts",
+      "delivery.spec.ts",
+      "transfers.spec.ts",
+      "transfer-screens.spec.ts"
+    ],
     "note": ""
   },
   {
@@ -386,9 +392,15 @@
   {
     "id": "PH-S7",
     "title": "Transfers keep customer clock running; unassigned queue time separate from time each rep held; log every transfer and its reason.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "transfers.spec.ts",
+      "transfer-screens.spec.ts",
+      "transfer-upgrade.spec.ts",
+      "ownership.spec.ts",
+      "postgres.spec.ts"
+    ],
+    "note": "Time before the upgrade that added the log is shown apart, because nothing says who had the chat then."
   },
   {
     "id": "PH-S8",

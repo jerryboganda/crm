@@ -88,7 +88,7 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
     assignedTo: agentMember.user_id,
   };
   await act(reschedule, 404);
-  await act({ action: 'assign', conversation, member: agentMember.user_id });
+  await act({ action: 'assign', conversation, member: agentMember.user_id, note: 'Better placed to help' });
   await act(reschedule);
   const assigned = await read(agent, eduId);
   expect(assigned.conversations[0].id).toBe(conversation);
@@ -102,7 +102,8 @@ test('0.10 · an edited reply and a verified payment credit one sale and suppres
   await act({ action: 'sandbox-payment', ref: quote.ref });
   await act({ action: 'sandbox-payment', ref: quote.ref });
   const after = await read(edu, eduId);
-  expect(after.messages.at(-1).text).toContain('I checked the offer');
+  const sent = after.messages.filter((row: { direction: string }) => row.direction === 'outgoing');
+  expect(sent.at(-1).text).toContain('I checked the offer');
   expect(after.received).toMatchObject({ sales: 1, net: [{ currency: 'GBP', amount: 10000 }] });
   expect(after.orders).toHaveLength(1);
   expect(after.opportunities.find((row: { id: string }) => row.id === one.id).stage).toBe('Paid');

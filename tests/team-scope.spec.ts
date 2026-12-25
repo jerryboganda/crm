@@ -199,7 +199,7 @@ test('PH-W3 · assigning stays inside the supervisor’s teams', async () => {
   const { id, owner, north, south, nick, sara, teams, chats, chat } = await twoTeams();
   const outside = { status: 403, code: 'outsideTeams' };
   const give = (who: User, conversation: string, data: object) =>
-    act(who, id, { action: 'assign', conversation, ...data });
+    act(who, id, { action: 'assign', conversation, note: 'Better placed to help', ...data });
   const { conversation: mine } = chats.northTeam;
   await expect(give(north, mine, { member: sara.id })).rejects.toMatchObject(outside);
   await expect(give(north, mine, { member: owner.id })).rejects.toMatchObject(outside);

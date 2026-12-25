@@ -110,6 +110,7 @@ test('1.08 · approved bilingual saved replies are scoped and inserted into edit
             action: 'assign',
             conversation: initial.conversations[0].id,
             member: agent.id,
+            note: 'Better placed to help',
           },
         })
       ).ok(),

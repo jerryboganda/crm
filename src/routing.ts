@@ -1,6 +1,8 @@
 import { auditAll, opensFor, teamOf } from './access.ts';
 import { closedSince } from './calendar.mjs';
 import { scoped, type Transaction } from './db.ts';
+import type { Cause } from './handling.ts';
+import { ClientError } from './http.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { queueReply } from './outbox.ts';
 import { stopOutreach } from './outreach-stop.ts';
@@ -36,19 +38,28 @@ export type HandChange = {
   /** The person who decided it, or `system`. */
   by: string;
   action: 'conversation.taken' | 'conversation.assigned' | 'conversation.routed';
-  /** The private note that was left with it. */
+  /** The private note that says why. A person who moves a chat that somebody has must leave one. */
   note?: string | null;
+  /** Only when the change itself does not show it. */
+  cause?: 'replied' | 'staff_left';
 };
+/** What a change of owner amounts to, seen from who had the chat, who has it now and who decided. */
+function causeOf(had: string | null, { to, by, action }: HandChange): Cause {
+  if (had === to) return 'team';
+  if (action === 'conversation.routed') return 'routed';
+  if (!to) return 'returned';
+  if (to === by) return had ? 'taken_over' : 'taken';
+  return had ? 'handed_over' : 'assigned';
+}
+const needReason: Cause[] = ['taken_over', 'handed_over', 'returned'];
+
 /**
  * The one way a chat changes hands, whoever or whatever decides it. It tells the new person, stops the automatic
- * follow-ups that would talk over them, and logs who had the chat before. How long the customer has waited stays as it
- * is. The caller has checked that this is allowed. False when nothing changed.
+ * follow-ups that would talk over them, and logs who had the chat before and why it moved. How long the customer has
+ * waited stays as it is. The caller has checked that this is allowed. False when nothing changed.
  */
-export async function changeHands(
-  tx: Transaction,
-  workspace: string,
-  { chats, to, team, by, action, note }: HandChange,
-) {
+export async function changeHands(tx: Transaction, workspace: string, change: HandChange) {
+  const { chats, to, team, by, action, note } = change;
   const { rows } = await tx.query<{ id: string; assignee: string | null; team_id: string | null }>(
     'select id,assignee,team_id from conversations where id=any($1::uuid[]) order by id for no key update',
     [chats],
@@ -60,6 +71,9 @@ export async function changeHands(
         subject: id,
         given: assignee !== to,
         moves,
+        cause: change.cause ?? causeOf(assignee, change),
+        had: assignee,
+        teams: { from: team_id, to: moves ? team : team_id },
         detail: {
           before: { assignee, ...(moves && { team: team_id }) },
           after: { assignee: to, ...(moves && { team }) },
@@ -69,6 +83,8 @@ export async function changeHands(
     })
     .filter(({ given, moves }) => given || moves);
   if (!changes.length) return false;
+  if (!note && changes.some(({ cause }) => needReason.includes(cause)))
+    throw new ClientError(409, 'reasonNeeded');
   if (team !== undefined)
     await tx.query(
       'update conversations set team_id=$2 where id=any($1::uuid[]) and team_id is distinct from $2',
@@ -90,6 +106,29 @@ export async function changeHands(
       if (to !== by) for (const id of given) await notify(tx, workspace, [to], 'assigned', id, note);
     }
   }
+  await tx.query(
+    `insert into conversation_transfers
+       (workspace_id,conversation_id,from_user,to_user,from_team,to_team,by_user,cause,note_id,at)
+     select $1,c.chat,c.had,$2,c.from_team,c.to_team,$3,c.cause,$4,
+       greatest(clock_timestamp(),(select max(l.at)+interval '1 microsecond' from conversation_transfers l
+         where l.workspace_id=$1 and l.conversation_id=c.chat))
+     from jsonb_to_recordset($5::jsonb) c(chat uuid,had text,from_team uuid,to_team uuid,cause text)`,
+    [
+      workspace,
+      to,
+      by === 'system' ? null : by,
+      note ?? null,
+      JSON.stringify(
+        changes.map(({ subject, had, teams, cause }) => ({
+          chat: subject,
+          had,
+          from_team: teams.from,
+          to_team: teams.to,
+          cause,
+        })),
+      ),
+    ],
+  );
   await auditAll(
     tx,
     workspace,

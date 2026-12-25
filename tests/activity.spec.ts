@@ -34,7 +34,12 @@ test('B.044 · an owner sees who did what, by topic and person, and nobody else 
   const [one, two] = [await shop(owner, 'Watched'), await shop(other, 'Next door')];
   await one.join(agent, 'agent');
   await two.say('Next door says hello', other);
-  await act(owner, one.id, { action: 'assign', conversation: one.conversation, member: agent.id });
+  await act(owner, one.id, {
+    action: 'assign',
+    conversation: one.conversation,
+    member: agent.id,
+    note: 'Better placed to help',
+  });
   await one.say('Hello from the agent', agent);
   await readContact(agent.id, one.id, one.contact);
   await expect(

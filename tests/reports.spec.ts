@@ -325,7 +325,12 @@ test('5.01, 5.02, 5.03 · every number opens the rows it was counted from, and p
   const product = await item(business, 'TEN', 1000);
 
   const give = (conversation: string, member: User) =>
-    act(owner, business.id, { action: 'assign', conversation, member: member.id });
+    act(owner, business.id, {
+      action: 'assign',
+      conversation,
+      member: member.id,
+      note: 'Better placed to help',
+    });
   const mine = await customer(business, 'First buyer', 9);
   const theirs = await customer(business, 'Second buyer', 9);
   const imported = await customer(business, 'From the old system', 9);

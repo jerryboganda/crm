@@ -56,7 +56,11 @@ for (const [locale, theme, t] of looks)
     const conversation = (await whole(owner.page.request, id)).conversations[0].id;
     const awayReply = { on: false, en: '', ar: '' };
     await owner.post('/api/workspace', { action: 'routing', autoAssign: false, awayReply }, id);
-    await owner.post('/api/workspace', { action: 'assign', conversation, member: null }, id);
+    await owner.post(
+      '/api/workspace',
+      { action: 'assign', conversation, member: null, note: 'Better placed to help' },
+      id,
+    );
     const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
     const said = (page: Page, text: string) => page.locator('.toast').getByText(text, { exact: true });
     const shot = (file: string) => info.outputPath(`${file}-${locale}.png`);
@@ -93,6 +97,7 @@ for (const [locale, theme, t] of looks)
     await note.fill('Ask him about the frame.');
     await expect(button(page, t.saveNote)).toBeEnabled();
     await composer.getByRole('checkbox').uncheck();
+    await composer.getByLabel(t.takeOverReason).fill('Rana is at lunch');
     await composer.getByRole('button', { name: t.takeOver, exact: true }).click();
     await expect(page.getByLabel(t.compose)).toHaveValue('It is ready to collect.');
     await button(page, t.send).click();

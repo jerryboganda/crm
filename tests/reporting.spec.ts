@@ -103,6 +103,7 @@ test('5.01–5.03 · overview counts manual first replies and distinct converted
       action: 'assign',
       conversation,
       member: staffAfterInvite.find(({ role }: { role: string }) => role === 'agent').user_id,
+      note: 'Better placed to help',
     },
     headers,
   );

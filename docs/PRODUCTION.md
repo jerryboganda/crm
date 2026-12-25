@@ -127,6 +127,7 @@ Migrations run forward only. Take a dump before upgrading.
 | `048-customer-fields` | Restore the dump, or fix forward. It moves each customer's profession into a field of the business and drops the old column, so the earlier app cannot open a customer. It also rewrites the people chosen in saved broadcasts |
 | `053-sales-stages` | Additive. The earlier app shows the usual stage names and writes only the kind of a stage. A trigger then picks the stage of the business, so nothing has to be put right after going forward again |
 | `054-qualified-deals` | Additive. Its triggers keep noting when a deal qualifies, also under the earlier app. That app divides paid deals by all deals and counts the ones left out, so conversion looks lower there |
+| `056-conversation-transfers` | Additive. The earlier app moves chats without writing them down and asks for no reason. After going forward again, time counts for whoever had a chat last in the log, until it moves once more |
 | `139-message-charges`, `140-message-spending`, `141-message-invoices` | Additive. Their triggers keep counting under the earlier app, and prices, limits and invoices stay stored. The earlier app shows none of them, holds no follow-up back at the limit and ignores the switch for paid follow-ups. Pause broadcasts and automatic follow-ups first in a business that relies on either |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

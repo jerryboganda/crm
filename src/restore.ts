@@ -41,6 +41,7 @@ const settled = [
   'channels',
   'ai_services',
   'conversation_consent_events',
+  'conversation_transfers',
   'tenant_audit',
   'subscriptions',
   'platform_invoices',

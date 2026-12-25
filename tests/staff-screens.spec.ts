@@ -202,7 +202,13 @@ for (const [locale, theme, t] of looks) {
     const all = await whole(owner.page.request, id);
     const conversation = all.conversations[0].id;
     const product = all.products[0].id;
-    await act({ action: 'assign', conversation, member: await idOf('Nick Rep'), team: teams.north });
+    await act({
+      action: 'assign',
+      conversation,
+      member: await idOf('Nick Rep'),
+      team: teams.north,
+      note: 'Better placed to help',
+    });
 
     // Handing over: the people and teams of North, and no way out of it.
     const { page } = lead;
@@ -224,7 +230,12 @@ for (const [locale, theme, t] of looks) {
         await refusal(await lead.send('/api/workspace', { action: 'assign', conversation, ...data }, id)),
       ).toEqual([403, 'outsideTeams']);
     // Lent to somebody of another team, it can still be read here, and the form says who has it.
-    await act({ action: 'assign', conversation, member: await idOf('Sara Rep') });
+    await act({
+      action: 'assign',
+      conversation,
+      member: await idOf('Sara Rep'),
+      note: 'Better placed to help',
+    });
     await page.reload();
     await expect(to.locator('option:checked')).toHaveText('Sara Rep');
     await checkScreen(page, 'team-hand-over', shot);
@@ -263,7 +274,12 @@ for (const [locale, theme, t] of looks) {
       expect((await lead.send(path, data, id)).status(), path).toBe(403);
 
     // The staff report and its filters name North and nobody else.
-    await act({ action: 'assign', conversation, member: await idOf('Nick Rep') });
+    await act({
+      action: 'assign',
+      conversation,
+      member: await idOf('Nick Rep'),
+      note: 'Better placed to help',
+    });
     await page.goto('/overview/team');
     await expect(page.getByRole('rowheader', { name: 'Nick Rep' }).first()).toBeVisible();
     await expect(page.getByText('Sara Rep')).toHaveCount(0);
@@ -286,7 +302,12 @@ for (const [locale, theme, t] of looks) {
     // The owner sells something and writes down that it was paid.
     const all = await whole(owner.page.request, id);
     const conversation = all.conversations[0].id;
-    await act({ action: 'assign', conversation, member: await idOf('Nour Owner') });
+    await act({
+      action: 'assign',
+      conversation,
+      member: await idOf('Nour Owner'),
+      note: 'Better placed to help',
+    });
     const deal = await act({ action: 'opportunity', conversation, name: 'City bicycle' });
     const quote = await act({ action: 'quote', opportunity: deal.id, product: all.products[0].id });
     const { latest } = await (

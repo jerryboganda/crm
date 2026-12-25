@@ -7,13 +7,14 @@ import { type Field } from '../../src/outreach-text';
 import type { ConversationRecord } from '../../src/records';
 import { fillTemplate } from '../../src/templates';
 import { Bubble, flowNames, useReason, WordingField } from './outreach-words';
+import type { Draft } from './composer';
 import { TakeOver, useHolder } from './ownership';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
 
 /** What will go to this customer by itself, what already did, and a way to plan one more message. */
-export function Planned({ record }: { record: ConversationRecord }) {
+export function Planned({ record, onNoted }: { record: ConversationRecord; onNoted: Draft['passNote'] }) {
   const t = useText();
   const { active, busy, run, write } = useWorkspace();
   const { date } = useFormats(active.time_zone);
@@ -74,7 +75,11 @@ export function Planned({ record }: { record: ConversationRecord }) {
         <>
           <details key={waiting.map(({ id }) => id).join()}>
             <summary>{t.writeLater}</summary>
-            {holder === null ? <PlanForm record={record} /> : <TakeOver record={record} holder={holder} />}
+            {holder === null ? (
+              <PlanForm record={record} />
+            ) : (
+              <TakeOver record={record} holder={holder} onNoted={onNoted} />
+            )}
           </details>
           <div>
             <button className="quiet" disabled={busy} onClick={() => hold(!held)}>
