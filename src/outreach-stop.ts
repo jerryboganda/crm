@@ -2,6 +2,13 @@ import type { Transaction } from './db.ts';
 import { enqueue } from './jobs.ts';
 
 const ofContact = 'conversation_id in (select id from conversations where contact_id=$1)';
+/**
+ * A reminder of a rule goes by its date, so neither an answer nor a closed chat ends it. `reminder-rules.ts` says when it
+ * no longer fits. A refusal ends everything.
+ */
+const endsRules = ['optedOut'];
+/** The customer asked for this one at that time, so a chat that is closed meanwhile does not take it away. */
+const sparesAgreed = ['resolved', 'reopened'];
 
 /**
  * Withdraws what is still planned and keeps the reason. The check before each send would refuse it anyway, but staff
@@ -35,12 +42,57 @@ export async function stopOutreach(
   }[field]!;
   const { rows } = await tx.query<{ id: string }>(
     `update outreach set state='stopped',reason=$2,settled_at=now(),settled_by=$3
-     where state='scheduled' and ${where} and (not $4::boolean or workflow not in ('manual','survey'))
-       and ($5::text='all' or (workflow='broadcast')=($5::text='only')) returning id`,
-    [value, reason, by, automaticOnly, 'id' in about || broadcasts === true ? 'all' : broadcasts || 'none'],
+     where state='scheduled' and ${where} and (not $4::boolean or workflow not in ('manual','survey','agreed'))
+       and ($5::text='all' or (workflow='broadcast')=($5::text='only')) and not (workflow=any($6::text[])) returning id`,
+    [
+      value,
+      reason,
+      by,
+      automaticOnly,
+      'id' in about || broadcasts === true ? 'all' : broadcasts || 'none',
+      'id' in about
+        ? []
+        : [
+            ...(endsRules.includes(reason) ? [] : ['rule']),
+            ...(sparesAgreed.includes(reason) ? ['agreed'] : []),
+          ],
+    ],
   );
   return rows.length;
 }
+
+/** The time agreed with a customer ends with whatever they say next, in any of their chats. */
+export const stopAgreed = (
+  tx: Transaction,
+  conversation: string,
+  reason: 'replied' | 'refused' | 'replaced',
+  by: string | null = null,
+) =>
+  tx.query(
+    `update outreach set state='stopped',reason=$2,settled_at=now(),settled_by=$3 where workflow='agreed' and state='scheduled'
+       and conversation_id in (select id from conversations where contact_id=(select contact_id from conversations where id=$1))`,
+    [conversation, reason, by],
+  );
+
+/** Whoever pays needs no more asking: about this deal, about no deal in particular, or at the time they agreed to. */
+export async function stopPaid(
+  tx: Transaction,
+  { opportunity, conversation }: Record<'opportunity' | 'conversation', string>,
+) {
+  await stopOutreach(tx, { opportunity }, 'paid');
+  await tx.query(
+    `update outreach set state='stopped',reason='paid',settled_at=now() where state='scheduled'
+       and (workflow='agreed' or (opportunity_id is null and workflow not in ('survey','broadcast','rule')))
+       and conversation_id in (select id from conversations where contact_id=(select contact_id from conversations where id=$1))`,
+    [conversation],
+  );
+}
+
+/** An agreed time gives way to one agreed later with the same customer. `o` is the older one. */
+export const agreedLater = (
+  o: string,
+) => `exists (select 1 from outreach n join conversations nc on nc.id=n.conversation_id
+  where n.workflow='agreed' and n.state='scheduled' and n.id<>${o}.id and nc.contact_id=(select contact_id from conversations where id=${o}.conversation_id))`;
 
 /** Keeps every planned message of one chat back until somebody lets it go on. */
 export async function holdOutreach(tx: Transaction, conversation: string, by: string) {
@@ -73,9 +125,9 @@ export async function resumeOutreach(
   }[field]!;
   const { rows } = await tx.query<{ id: string; wait: number }>(
     `update outreach set state='scheduled',reason=null,settled_at=null,settled_by=null,due_at=greatest(first_due_at,now()),
-       first_due_at=case when workflow<>'broadcast' and reason in ('caseOpen','paymentInReview')
+       first_due_at=case when workflow not in ('broadcast','rule') and reason in ('caseOpen','paymentInReview')
          then greatest(first_due_at,now()) else first_due_at end
-     where ${where} and reason=$2 and (state='scheduled'
+     where ${where} and reason=$2 and not (workflow='agreed' and state='stopped' and ${agreedLater('outreach')}) and (state='scheduled'
        or (state='stopped' and settled_by=$3 and settled_at>now()-interval '10 minutes'))
      returning id,greatest(0,ceil(extract(epoch from due_at-now())))::int wait`,
     [value, reason, by],

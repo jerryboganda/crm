@@ -13,10 +13,12 @@ import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
 import { decide, type Plan } from './outreach-policy.ts';
-import { holdOutreach, resumeOutreach, stopOutreach } from './outreach-stop.ts';
+import { holdOutreach, resumeOutreach, stopAgreed, stopOutreach } from './outreach-stop.ts';
 import { fieldsFor, fieldsIn } from './outreach-text.ts';
 import { freeUp } from './routing.ts';
+import { asksToStop, refuses } from './stop-words.ts';
 import { fillTemplate, readyTemplates, suits } from './templates.ts';
+import { byMachine } from './trail.ts';
 
 const written = z.string().trim().min(1).max(1000);
 const planned = z.object({
@@ -37,9 +39,30 @@ const planned = z.object({
 });
 const oneMessage = ({ text, template }: z.infer<typeof planned>) => !text !== !template;
 
-export const previewMessage = planned.extend({ action: z.literal('preview-message') }).refine(oneMessage);
+/** One time that the customer said yes to, on the clock of the customer. */
+const agreed = planned.extend({
+  due: z.iso.datetime({ local: true, precision: -1 }),
+  /** The clock that the person who planned it saw. */
+  timeZone: z.string().max(64),
+  purpose: z.string().trim().min(1).max(200),
+  /** The message in which the customer agreed. */
+  message: uuid,
+});
+
+export const previewMessage = z.union([
+  planned.extend({ action: z.literal('preview-message') }).refine(oneMessage),
+  agreed.extend({ action: z.literal('preview-agreed') }).refine(oneMessage),
+]);
 export const outreachActions = [
   planned.extend({ action: z.literal('plan-message'), request: uuid }).refine(oneMessage),
+  agreed
+    .extend({
+      action: z.literal('agree-followup'),
+      request: uuid,
+      /** The one the preview said this takes the place of. */
+      replaces: uuid.nullable(),
+    })
+    .refine(oneMessage),
   z.object({ action: z.literal('cancel-message'), id: uuid }),
   z.object({ action: z.literal('resolve'), conversation: uuid }),
   z.object({ action: z.literal('reopen'), conversation: uuid }),
@@ -48,11 +71,17 @@ export const outreachActions = [
 type OutreachAction = z.infer<(typeof outreachActions)[number]>;
 
 /** Turns what someone wants to send later into a plan, or says what is missing. */
-async function prepare(tx: Transaction, member: Membership, actor: string, asked: z.infer<typeof planned>) {
-  await requireOwnChat(tx, asked.conversation, actor);
+async function prepare(
+  tx: Transaction,
+  member: Membership,
+  actor: string,
+  asked: z.infer<typeof planned>,
+  agreement?: { message: string; zone: string },
+) {
+  if (!agreement) await requireOwnChat(tx, asked.conversation, actor);
   let due: Date;
   try {
-    due = new Date(followupInstant(asked.due, member.time_zone));
+    due = new Date(followupInstant(asked.due, agreement?.zone ?? member.time_zone));
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     throw new ClientError(400, 'invalidTime');
@@ -64,19 +93,21 @@ async function prepare(tx: Transaction, member: Membership, actor: string, asked
     deal: string | null;
     offers: boolean;
   }>(
-    `select coalesce((select max(m.arrival) from messages m where m.conversation_id=c.id),0)::text anchor,c.channel_id,d.id deal,
+    `select coalesce((select max(m.arrival) from messages m where m.conversation_id=c.id or ($4::boolean and m.conversation_id in (
+         select a.id from conversations a where a.contact_id=c.contact_id))),0)::text anchor,c.channel_id,d.id deal,
        exists (select 1 from quotes q join orders o on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
          where q.opportunity_id=d.id and ($3::text is null or (o.ref=$3 and o.status='awaiting' and o.sent_at is not null))) offers
      from conversations c left join opportunities d on d.conversation_id=c.id and d.id=coalesce($2::uuid,(
        select q.opportunity_id from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id) where o.ref=$3))
      where c.id=$1`,
-    [asked.conversation, asked.opportunity ?? null, asked.ref ?? null],
+    [asked.conversation, asked.opportunity ?? null, asked.ref ?? null, !!agreement],
   );
   const [{ anchor, channel_id, deal, offers }] = rows;
   if ((asked.opportunity && !deal) || (asked.ref && !offers)) throw new ClientError(404, 'missing');
   const plan: Plan = {
     id: null,
-    workflow: 'manual',
+    workflow: agreement ? 'agreed' : 'manual',
+    agreed_message_id: agreement?.message ?? null,
     conversation_id: asked.conversation,
     opportunity_id: deal,
     ref: asked.ref ?? null,
@@ -109,6 +140,40 @@ async function prepare(tx: Transaction, member: Membership, actor: string, asked
   return { plan, due, verdict: await decide(tx, plan, due) };
 }
 
+type Agreement = z.infer<typeof agreed>;
+
+/** Checks that the customer really said yes, and reads the clock they live by. Holds the chat, then the customer. */
+async function agreementOf(tx: Transaction, actor: string, asked: Agreement) {
+  await requireOwnChat(tx, asked.conversation, actor);
+  await tx.query('select 1 from conversations where id=$1 for no key update', [asked.conversation]);
+  await tx.query(
+    'select pg_advisory_xact_lock(hashtextextended(contact_id::text,260001)) from conversations where id=$1',
+    [asked.conversation],
+  );
+  const { rows } = await tx.query<{ zone: string; own: boolean }>(
+    `select coalesce(p.time_zone,w.time_zone) "zone",p.time_zone is not null own from conversations c
+       join contacts p on p.id=c.contact_id join workspaces w on w.id=c.workspace_id where c.id=$1`,
+    [asked.conversation],
+  );
+  if (rows[0].zone !== asked.timeZone) throw new ClientError(409, 'zoneChanged');
+  const { rows: said } = await tx.query<{ id: string; text: string }>(
+    `select m.id,m.text from messages m where m.conversation_id=$1 and m.direction='incoming' and not ${byMachine('m')}
+       and m.arrival>=(select a.arrival from messages a where a.id=$2 and a.conversation_id=$1) order by m.arrival`,
+    [asked.conversation, asked.message],
+  );
+  if (said[0]?.id !== asked.message) throw new ClientError(404, 'missing');
+  if (said.some(({ text }) => asksToStop(text) || refuses(text))) throw new ClientError(409, 'notAgreed');
+  const { rows: open } = await tx.query<OpenAgreement>(
+    `select o.id,o.purpose,o.due_at,o.time_zone,(select s.name from memberships s
+         where (s.workspace_id,s.user_id)=(o.workspace_id,o.created_by)) "by" from outreach o
+       where o.workflow='agreed' and o.state='scheduled' and o.conversation_id in (select a.id from conversations a
+         join conversations c on c.contact_id=a.contact_id where c.id=$1) order by o.created_at desc,o.id desc limit 1`,
+    [asked.conversation],
+  );
+  return { ...rows[0], message: asked.message, said: said[0].text, open: open[0] ?? null };
+}
+export type OpenAgreement = { id: string; purpose: string; due_at: Date; time_zone: string; by: string };
+
 /** Shows exactly what would go out and when, without planning it. */
 export function previewManual(actor: string, workspace: string, asked: z.infer<typeof previewMessage>) {
   uuid.parse(workspace);
@@ -118,8 +183,17 @@ export function previewManual(actor: string, workspace: string, asked: z.infer<t
     async (tx) => {
       const member = await membership(tx, workspace, actor);
       if (!worksInbox(member.role)) throw new ClientError(403, 'denied');
-      const { due, verdict } = await prepare(tx, member, actor, asked);
+      const agreement = asked.action === 'preview-agreed' ? await agreementOf(tx, actor, asked) : undefined;
+      const { due, verdict } = await prepare(tx, member, actor, asked, agreement);
       return {
+        agreed: agreement && {
+          purpose: (asked as Agreement).purpose,
+          said: agreement.said,
+          zone: agreement.zone,
+          /** False when nobody has said where the customer lives, so the clock of the business counts. */
+          ownZone: agreement.own,
+          replaces: agreement.open && { ...agreement.open, due_at: agreement.open.due_at.toISOString() },
+        },
         at: due.toISOString(),
         do: verdict.do,
         text: verdict.do === 'send' ? verdict.text : null,
@@ -187,6 +261,54 @@ export async function actOutreach(
       const wait = Math.ceil((due.getTime() - Date.now()) / 1000);
       await enqueue(tx, workspace, 'outreach.send', action.request, Math.max(1, wait));
       await audit(tx, workspace, actor, 'outreach.planned', action.request);
+      return { id: action.request };
+    }
+    case 'agree-followup': {
+      await inTurn(tx, action.request);
+      const earlier = await tx.query<{ same: boolean }>(
+        'select conversation_id=$2 and created_by=$3 same from outreach where send_key=$1',
+        [`agreed:${action.request}`, action.conversation, actor],
+      );
+      if (earlier.rows[0]?.same) return { id: action.request };
+      if (earlier.rows[0]) throw new ClientError(409, 'changed');
+      const agreement = await agreementOf(tx, actor, action);
+      // Nobody replaces what a colleague agreed without having seen it.
+      if ((agreement.open?.id ?? null) !== action.replaces) throw new ClientError(409, 'agreedExists');
+      const { plan, due, verdict } = await prepare(tx, member, actor, action, agreement);
+      if (verdict.do === 'stop') throw new ClientError(409, `why_${verdict.reason}`);
+      await stopAgreed(tx, action.conversation, 'replaced', actor);
+      await tx.query(
+        `insert into outreach (workspace_id,id,workflow,conversation_id,opportunity_id,ref,anchor,send_key,text,template,
+           due_at,first_due_at,created_by,purpose,agreed_message_id,time_zone)
+         values ($1,$2,'agreed',$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12,$13,$14)`,
+        [
+          workspace,
+          action.request,
+          plan.conversation_id,
+          plan.opportunity_id,
+          plan.ref,
+          plan.anchor,
+          `agreed:${action.request}`,
+          plan.text,
+          plan.template,
+          due.toISOString(),
+          actor,
+          action.purpose,
+          action.message,
+          agreement.zone,
+        ],
+      );
+      // The customer has a time now, so nothing automatic writes before it.
+      const { rows } = await tx.query<{ contact_id: string }>(
+        'select contact_id from conversations where id=$1',
+        [action.conversation],
+      );
+      await stopOutreach(tx, { contact: rows[0].contact_id }, 'agreed', { automaticOnly: true });
+      const wait = Math.ceil((due.getTime() - Date.now()) / 1000);
+      await enqueue(tx, workspace, 'outreach.send', action.request, Math.max(1, wait));
+      await audit(tx, workspace, actor, 'outreach.agreed', action.request, {
+        after: { due: due.toISOString(), message: action.message, replaces: action.replaces },
+      });
       return { id: action.request };
     }
     case 'cancel-message': {

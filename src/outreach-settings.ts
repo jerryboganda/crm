@@ -22,7 +22,7 @@ import { listTemplates, pick, ready, suits, type Template } from './templates.ts
 
 const kind = z.enum(workflowKinds);
 const wording = z.string().trim().min(1).max(1000);
-const templateChoice = z.object({
+export const templateChoice = z.object({
   name: z.string().min(1).max(512),
   values: z.record(z.string().max(64), z.enum(fieldNames)),
 });
@@ -80,7 +80,7 @@ export type OutreachSettings = {
 };
 
 /** A number that was disconnected sends nothing, so its templates are not offered. */
-async function connectedTemplates(tx: Transaction) {
+export async function connectedTemplates(tx: Transaction) {
   const { rows } = await tx.query<{ id: string }>('select id from channels where archived_at is null');
   return (await listTemplates(tx)).filter(({ channel_id }) => rows.some(({ id }) => id === channel_id));
 }
@@ -144,7 +144,7 @@ async function settingsOf(tx: Transaction, mayEdit: boolean): Promise<OutreachSe
   };
 }
 
-async function requireChannels(tx: Transaction, channels: string[]) {
+export async function requireChannels(tx: Transaction, channels: string[]) {
   const { rows } = await tx.query(
     'select id from channels where id=any($1::uuid[]) and archived_at is null',
     [channels],
@@ -347,7 +347,7 @@ export const outreachHistory = (actor: string, workspace: string, filters: z.inf
       const { rows } = await tx.query<OutreachRow>(
         `select o.id,o.workflow,o.conversation_id conversation,p.name,c.channel,o.text,o.state,o.reason,m.state delivery,
            (select s.name from memberships s where s.workspace_id=o.workspace_id
-             and s.user_id=coalesce(o.settled_by,case when o.workflow='manual' then o.created_by end)) "by",a.score,
+             and s.user_id=coalesce(o.settled_by,case when o.workflow in ('manual','agreed') then o.created_by end)) "by",a.score,
            to_char(${at} at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at
          from outreach o join conversations c on (c.workspace_id,c.id)=(o.workspace_id,o.conversation_id)
            join contacts p on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id)

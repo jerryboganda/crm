@@ -1,15 +1,16 @@
 'use client';
 
 import * as m from 'motion/react-m';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { ManualPreview } from '../../src/outreach-manual';
-import { type Field } from '../../src/outreach-text';
+import type { Field } from '../../src/outreach-text';
 import type { ConversationRecord } from '../../src/records';
 import { fillTemplate } from '../../src/templates';
+import { localOf, whenIn, zoneName } from './clock';
 import { Bubble, flowNames, useReason, WordingField } from './outreach-words';
 import type { Draft } from './composer';
 import { TakeOver, useHolder } from './ownership';
-import { fill, useText } from './preferences';
+import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
 
@@ -17,16 +18,41 @@ import { useReadOnly } from './support';
 export function Planned({ record, onNoted }: { record: ConversationRecord; onNoted: Draft['passNote'] }) {
   const t = useText();
   const { active, busy, run, write } = useWorkspace();
+  const { locale } = usePreferences();
   const { date } = useFormats(active.time_zone);
   const reason = useReason();
   const readOnly = useReadOnly();
   const { conversation, outreach } = record;
   const waiting = outreach.filter(({ state }) => state === 'scheduled');
   const past = outreach.filter(({ state }) => state !== 'scheduled');
+  const said = record.messages
+    .filter(
+      ({ direction, automated, text, files }) =>
+        direction === 'incoming' && !automated && (text.trim() || files.some(({ voice }) => voice)),
+    )
+    .map(({ files, ...one }) => ({
+      ...one,
+      // A yes is often spoken. What was written down of it says more than its name.
+      text: one.text.trim() || files.find(({ voice }) => voice)!.transcript?.text || t.voiceNote,
+    }))
+    .slice(-10)
+    .reverse();
   const held = !!conversation.held_at;
   const holder = useHolder(record);
-  const source = ({ workflow, planned_by: name }: (typeof outreach)[number]) =>
-    name ? fill(t.scheduledBy, { name }) : t[flowNames[workflow]];
+  const source = ({ workflow, planned_by: name, rule }: (typeof outreach)[number]) =>
+    workflow === 'agreed'
+      ? fill(t.agreedBy, { name: name ?? '' })
+      : name
+        ? fill(t.scheduledBy, { name })
+        : (rule ?? t[flowNames[workflow]]);
+  const when = (plan: (typeof outreach)[number]) =>
+    plan.time_zone ? whenIn(plan.time_zone, locale, plan.due_at) : date(plan.due_at);
+  const form = (agreedIn?: typeof said) =>
+    holder === null ? (
+      <PlanForm record={record} said={agreedIn} />
+    ) : (
+      <TakeOver record={record} holder={holder} onNoted={onNoted} />
+    );
   const hold = (on: boolean) => void run(() => write({ action: 'hold', conversation: conversation.id, on }));
   return (
     <section aria-label={t.followupsHere}>
@@ -47,11 +73,12 @@ export function Planned({ record, onNoted }: { record: ConversationRecord; onNot
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
             >
-              <strong>{fill(t.goesAt, { time: date(plan.due_at) })}</strong>
+              <strong>{fill(t.goesAt, { time: when(plan) })}</strong>
               <span className="small muted">
                 {source(plan)}
-                {plan.reason && ` · ${reason(plan.reason)}`}
+                {plan.reason && ` · ${reason(plan.reason, plan.workflow)}`}
               </span>
+              <Agreed plan={plan} />
               {plan.text && (
                 <p className="reply-body" dir="auto">
                   {plan.text}
@@ -74,14 +101,13 @@ export function Planned({ record, onNoted }: { record: ConversationRecord; onNot
       )}
       {!readOnly && (
         <>
-          <details key={waiting.map(({ id }) => id).join()}>
+          <details key={`later:${waiting.map(({ id }) => id).join()}`}>
             <summary>{t.writeLater}</summary>
-            {holder === null ? (
-              <PlanForm record={record} />
-            ) : (
-              <TakeOver record={record} holder={holder} onNoted={onNoted} />
-            )}
+            {form()}
           </details>
+          {said.length > 0 && (
+            <Agreeing key={`agreed:${waiting.map(({ id }) => id).join()}`}>{() => form(said)}</Agreeing>
+          )}
           <div>
             <button className="quiet" disabled={busy} onClick={() => hold(!held)}>
               {held ? t.releaseAll : t.holdAll}
@@ -104,9 +130,10 @@ export function Planned({ record, onNoted }: { record: ConversationRecord; onNot
                         : t.stoppedState}
                   </strong>
                   {` · ${source(plan)}`}
-                  {plan.reason && ` · ${reason(plan.reason)}`}
+                  {plan.reason && ` · ${reason(plan.reason, plan.workflow)}`}
                   {plan.settled_at && <span className="muted">{` · ${date(plan.settled_at)}`}</span>}
                 </p>
+                <Agreed plan={plan} />
               </li>
             ))}
           </ul>
@@ -116,12 +143,55 @@ export function Planned({ record, onNoted }: { record: ConversationRecord; onNot
   );
 }
 
-function PlanForm({ record }: { record: ConversationRecord }) {
+/** Builds its form when somebody opens it, because most chats never need one. */
+function Agreeing({ children }: { children: () => ReactNode }) {
   const t = useText();
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>{t.agreeFollowup}</summary>
+      {open && children()}
+    </details>
+  );
+}
+
+/** What a customer said yes to, and the words in which they did. */
+function Agreed({ plan: { purpose, agreed_in } }: { plan: ConversationRecord['outreach'][number] }) {
+  const t = useText();
+  const { active } = useWorkspace();
+  const { date } = useFormats(active.time_zone);
+  if (!purpose) return null;
+  return (
+    <>
+      <p className="small" dir="auto">
+        {fill(t.agreedPurpose, { purpose })}
+      </p>
+      {agreed_in && (
+        <p className="small muted breaks" dir="auto">
+          {fill(t.agreedSaid, { time: date(agreed_in.at), text: agreed_in.text || t.voiceNote })}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** One message for later. With `said`, one that the customer agreed to in one of those messages. */
+function PlanForm({
+  record,
+  said,
+}: {
+  record: ConversationRecord;
+  said?: Pick<ConversationRecord['messages'][number], 'id' | 'text' | 'created_at'>[];
+}) {
+  const t = useText();
+  const { locale } = usePreferences();
   const { active, busy, submit, run, post, write } = useWorkspace();
   const { date } = useFormats(active.time_zone);
   const reason = useReason();
-  const { conversation, opportunities, orders, templates } = record;
+  const { conversation, contact, opportunities, orders, templates } = record;
+  const zone = contact.time_zone ?? active.time_zone;
+  const [purpose, setPurpose] = useState('');
+  const [message, setMessage] = useState(said?.[0].id ?? '');
   const [about, setAbout] = useState('');
   const [when, setWhen] = useState('tomorrow');
   const [due, setDue] = useState('');
@@ -129,6 +199,8 @@ function PlanForm({ record }: { record: ConversationRecord }) {
   const [text, setText] = useState('');
   const [values, setValues] = useState<Record<string, string>>({});
   const [checked, setChecked] = useState<{ asked: object; result: ManualPreview }>();
+  const [earliest] = useState(() => localOf(Date.now(), zone));
+  const instead = checked?.result.agreed?.replaces;
   const template = templates.find(({ id }) => id === wording);
   const unpaid = orders.filter(
     (order) => order.status === 'awaiting' && order.sent_at && Date.parse(order.expires_at) > Date.now(),
@@ -153,15 +225,59 @@ function PlanForm({ record }: { record: ConversationRecord }) {
         submit(event, async () => {
           const asked = {
             conversation: conversation.id,
-            due: when === 'specific' ? due : when,
+            due: said || when === 'specific' ? due : when,
+            ...(said && { purpose, message, timeZone: zone }),
             ...(order ? { ref: order.ref } : about && { opportunity: about }),
             ...(template ? { template: { id: template.id, values } } : { text }),
           };
-          const result = await post('/api/outreach', { action: 'preview-message', ...asked });
-          setChecked({ asked: { ...asked, request: crypto.randomUUID() }, result });
+          const result: ManualPreview = await post('/api/outreach', {
+            action: said ? 'preview-agreed' : 'preview-message',
+            ...asked,
+          });
+          const replaces = said && { replaces: result.agreed?.replaces?.id ?? null };
+          setChecked({ asked: { ...asked, ...replaces, request: crypto.randomUUID() }, result });
         })
       }
     >
+      {said && (
+        <>
+          <p className="hint">{t.agreeHelp}</p>
+          <label>
+            {t.agreePurpose}
+            <input
+              required
+              maxLength={200}
+              dir="auto"
+              autoComplete="off"
+              value={purpose}
+              onChange={(event) => edit(() => setPurpose(event.target.value))}
+            />
+          </label>
+          <label>
+            {t.agreeMessage}
+            <select value={message} onChange={(event) => edit(() => setMessage(event.target.value))}>
+              {said.map(({ id, text, created_at }) => (
+                <option key={id} value={id}>
+                  {`\u2068${text.length > 60 ? `${text.slice(0, 60)}…` : text}\u2069 · ${date(created_at)}`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t.agreeWhen}
+            <input
+              type="datetime-local"
+              required
+              min={earliest}
+              value={due}
+              onChange={(event) => edit(() => setDue(event.target.value))}
+            />
+            <span className="hint">
+              {fill(contact.time_zone ? t.agreeOwnZone : t.agreeOurZone, { zone: zoneName(zone, locale) })}
+            </span>
+          </label>
+        </>
+      )}
       {opportunities.length > 0 && (
         <label>
           {t.about}
@@ -180,15 +296,17 @@ function PlanForm({ record }: { record: ConversationRecord }) {
           </select>
         </label>
       )}
-      <label>
-        {t.sendWhen}
-        <select value={when} onChange={(event) => edit(() => setWhen(event.target.value))}>
-          <option value="later-today">{t.laterToday}</option>
-          <option value="tomorrow">{t.tomorrow}</option>
-          <option value="specific">{t.specificTime}</option>
-        </select>
-      </label>
-      {when === 'specific' && (
+      {!said && (
+        <label>
+          {t.sendWhen}
+          <select value={when} onChange={(event) => edit(() => setWhen(event.target.value))}>
+            <option value="later-today">{t.laterToday}</option>
+            <option value="tomorrow">{t.tomorrow}</option>
+            <option value="specific">{t.specificTime}</option>
+          </select>
+        </label>
+      )}
+      {!said && when === 'specific' && (
         <label>
           {t.time}
           <input
@@ -248,7 +366,9 @@ function PlanForm({ record }: { record: ConversationRecord }) {
         <div className="stack tight" role="status">
           <p className={checked.result.do === 'stop' ? 'notice warning' : 'small'}>
             {checked.result.do === 'send'
-              ? fill(t.wouldGo, { time: date(checked.result.at) })
+              ? fill(t.wouldGo, {
+                  time: said ? whenIn(zone, locale, checked.result.at) : date(checked.result.at),
+                })
               : fill(
                   checked.result.do === 'wait'
                     ? t.wouldWait
@@ -259,6 +379,25 @@ function PlanForm({ record }: { record: ConversationRecord }) {
                 )}
           </p>
           {checked.result.text && <Bubble text={checked.result.text} />}
+          {checked.result.agreed && (
+            <>
+              <p className="small" dir="auto">
+                {fill(t.agreedPurpose, { purpose: checked.result.agreed.purpose })}
+              </p>
+              <p className="small breaks" dir="auto">
+                {t.agreeMessage}: {`\u2068${said!.find(({ id }) => id === message)?.text ?? ''}\u2069`}
+              </p>
+            </>
+          )}
+          {instead && (
+            <p className="notice warning">
+              {fill(t.agreeReplaces, {
+                by: instead.by,
+                time: whenIn(instead.time_zone, locale, instead.due_at),
+                purpose: instead.purpose,
+              })}
+            </p>
+          )}
         </div>
       )}
       <div className="row">
@@ -267,9 +406,15 @@ function PlanForm({ record }: { record: ConversationRecord }) {
             type="button"
             className="primary"
             disabled={busy}
-            onClick={() => void run(() => write({ action: 'plan-message', ...checked.asked }))}
+            onClick={async () => {
+              const saved = await run(() =>
+                write({ action: said ? 'agree-followup' : 'plan-message', ...checked.asked }),
+              );
+              // What was refused is looked at again before it can be saved.
+              if (!saved && said) setChecked(undefined);
+            }}
           >
-            {t.planMessage}
+            {!said ? t.planMessage : instead ? t.agreeSaveInstead : t.agreeSave}
           </button>
         ) : (
           <button className="primary" disabled={busy}>

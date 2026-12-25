@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Mail } from './fake-chatwoot';
 import { act } from './commerce';
-import { liveShops, type LiveShop } from './live-shop';
+import { cairoToday, liveShops, type LiveShop } from './live-shop';
 import { asOwner, person, takesTurns } from './people';
 import { readAll } from './records-of';
 import { uploadAttachment } from '../src/attachments';
@@ -655,17 +655,13 @@ test('PH-B05a · an absence note is no answer, so a follow-up still leaves, and 
 
   const daemon = { id: 77006, name: 'Mail server', email: 'mailer-daemon@example.test' };
   await at.writes({ subject: 'Welcome to your mailbox', text: 'It is ready.' }, 'hello', daemon);
-  // A report counts the days of the business, which begin before those of UTC.
-  const [{ zone }] = await live.query<{ zone: string }>(
-    at.workspace,
-    'select time_zone zone from workspaces',
-  );
-  const day = (from: number) =>
-    new Date(Date.now() + from * 86_400_000).toLocaleDateString('en-CA', { timeZone: zone });
+  const today = cairoToday();
   const report = await overview(
     at.owner.id,
     at.workspace,
-    reportFilters(new URLSearchParams({ from: day(-2), through: day(0), channel: 'Shop mail' })),
+    reportFilters(
+      new URLSearchParams({ from: today.slice(0, 8) + '01', through: today, channel: 'Shop mail' }),
+    ),
   );
   expect(report.enquiries).toBe(1);
 });

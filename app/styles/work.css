@@ -993,6 +993,10 @@ aside.context {
   align-content: start;
   min-width: 0;
 }
+/* Without the line above it, the first group brings no space of its own below its name. */
+:not(.section) + .section > legend + .fields {
+  margin-top: var(--s2);
+}
 .section + .section {
   padding-top: var(--s5);
   border-top: 1px solid var(--hairline);

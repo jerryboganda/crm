@@ -106,7 +106,7 @@ function Entry({ row }: { row: OutreachRow }) {
       )}
       <p className="small">
         <strong className={row.delivery === 'failed' ? 'channel-bad' : undefined}>{label}</strong>
-        {row.reason && ` · ${reason(row.reason)}`}
+        {row.reason && ` · ${reason(row.reason, row.workflow)}`}
         {row.score !== null && ` · ${fill(t.rated, { score: String(row.score) })}`}
         <span className="muted">
           {row.state !== 'scheduled' && ` · ${date(row.at)}`}

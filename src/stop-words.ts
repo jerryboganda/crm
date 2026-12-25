@@ -119,6 +119,45 @@ export function asksToStop(text: string) {
   });
 }
 
+const declines = list(`not interested
+  no longer interested
+  not interested anymore
+  no thanks
+  no thank you
+  dont want it
+  do not want it
+  dont want it anymore
+  do not want it anymore
+  لا شكرا
+  غير مهتم
+  غير مهتمة
+  لست مهتما
+  لست مهتمة
+  مش مهتم
+  مش مهتمة
+  مش عايز
+  مش عايزة
+  مش عاوز
+  مش عاوزة
+  مش عايز حاجة
+  مش عايزة حاجة
+  لا أريد
+  لا أريد شيئا
+  مش محتاج
+  مش محتاجة
+  صرفت نظر`);
+
+/**
+ * True for a customer who says no to what is on offer. It has to be how the message ends: "not interested in the red
+ * one" is about the red one. This is no request to be left alone for good, which `asksToStop` finds.
+ */
+export function refuses(text: string) {
+  const said = plain(text);
+  if (said.split(' ').length > longest) return false;
+  const bare = said.replace(courtesy, ' ').replace(/\s+/g, ' ').trim();
+  return declines.some((phrase) => [said, bare].some((one) => ` ${one}`.endsWith(` ${phrase}`)));
+}
+
 /** A rating is one number from 1 to 5, alone or set apart from a comment. "2 bags please" is an order. */
 export function ratingIn(text: string) {
   const latin = text

@@ -380,9 +380,9 @@
   {
     "id": "PH-B03",
     "title": "Business-configurable reminder rules on custom date fields, pending payment and renewals; check permission and template before sending; reschedule or cancel; a message that cannot be sent becomes a task with the reason.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["reminder-rules.spec.ts", "reminder-screens.spec.ts"],
+    "note": "Settings has reminders that count days from a date in the customer's details, the last day of access or an unpaid order, in several steps with a local time and a message or a task. A preview names who comes next and why others are left out. A changed date moves them, payment, renewal, opt-out, a case or a merge stops them, and any other obstacle, also a message the channel does not deliver, becomes a task with the reason. Access recorded by hand takes a last day."
   },
   {
     "id": "PH-B05c",
@@ -797,15 +797,15 @@
     "id": "PH-AI13",
     "title": "One consented follow-up with purpose, permission and local time; reassess after new reply; cancel on payment, refusal, opt-out.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["agreed-followup.spec.ts", "reminder-screens.spec.ts"],
+    "note": "Staff record one agreed follow-up per customer with its purpose and the message in which the customer agreed. A second one replaces it knowingly, a reply cancels it for another look, and payment, refusal and opt-out end it with the reason. The AI agent asking for it by itself is still open."
   },
   {
     "id": "PH-AI14",
     "title": "Confirm day, time and customer's time zone.",
     "status": "partial",
-    "tests": ["custom-fields.spec.ts", "field-screens.spec.ts"],
-    "note": "The customer's time zone is stored, shown and used for quiet hours. Agreeing a day and time with the customer is still open."
+    "tests": ["agreed-followup.spec.ts", "reminder-screens.spec.ts", "custom-fields.spec.ts", "field-screens.spec.ts"],
+    "note": "The weekday, date, time and time zone of the customer are shown before an agreed follow-up is saved and in the chat's panel afterwards. The AI agent confirming them with the customer in the chat is still open."
   },
   {
     "id": "PH-AI15",

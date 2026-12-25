@@ -71,6 +71,8 @@ export const exported = [
   'outreach_workflows',
   'outreach_pauses',
   'broadcasts',
+  'reminder_rules',
+  'reminder_steps',
   'outreach',
   'survey_answers',
   'message_charges',

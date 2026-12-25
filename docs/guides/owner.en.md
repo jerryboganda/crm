@@ -14,13 +14,13 @@
 
 Open **Team access** and press **Invite someone**. Give each person the smallest role that lets them work.
 
-| Role               | Can do                                                                     |
-| ------------------ | -------------------------------------------------------------------------- |
-| **Agent**          | Answer their own and shared conversations, send offers, record payments    |
-| **Manager**        | See the team's work, confirm payments, review replies, read reports        |
-| **Finance viewer** | See sales, confirm payments recorded by hand. Cannot open conversations    |
-| **Admin**          | Everything the owner does, except closing the business and handing it over |
-| **Owner**          | Everything, including settings, plan and data                              |
+| Role | Can do |
+| --- | --- |
+| **Agent** | Answer their own and shared conversations, send offers, record payments |
+| **Manager** | See the team's work, confirm payments, review replies, read reports |
+| **Finance viewer** | See sales, confirm payments recorded by hand. Cannot open conversations |
+| **Admin** | Everything the owner does, except closing the business and handing it over |
+| **Owner** | Everything, including settings, plan and data |
 
 You invite people as an agent, a manager or a finance viewer. To change that later, open **Change** under their name. There you choose their role and their teams, and whether a manager sees **The whole business** or **Only their own teams**. A manager of single teams sees the conversations, people and results of those teams. They cannot change approved answers, links, pictures, stock counts or ad spend.
 
@@ -103,6 +103,17 @@ Nothing is sent automatically until you turn it on. Open **Automatic follow-ups*
 **Pause everything** stops all of them at once. Your team can still write to customers.
 
 **No messages from** and **Until** set your quiet hours. They follow the customer's own time zone when it is known.
+
+### Remind by date
+
+**Reminders by date** count days from something you know: a date in the customer's details, the last day of their access, or an order that was not paid. Give each step a number of days, a time and an action. It sends a message or leaves a task for your team.
+
+1. Open **Add a reminder**, name it and choose what it counts from.
+2. Add as many steps as you need, up to ten.
+3. Press **See who would get it**. You see who comes next, and why others are left out. Nothing is sent.
+4. Press **Turn it on**.
+
+When the date changes, the reminder moves with it. It stops when the customer pays, renews or asks for no more messages, and while they have an open case. If a message may not go for another reason, or is not delivered, your team gets a task that names the reason.
 
 ## Answer comments on Facebook and Instagram
 

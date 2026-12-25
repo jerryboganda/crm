@@ -115,6 +115,7 @@ create or replace function outreach_workspaces() returns table (workspace_id uui
   language sql stable security definer set search_path=pg_catalog,public,pg_temp as $$
     select x.workspace_id from (
       select w.workspace_id from public.outreach_workflows w where w.enabled_at is not null and w.kind<>'survey'
+      union select r.workspace_id from public.reminder_rules r where r.enabled_at is not null
       union select o.workspace_id from public.outreach o where o.state='scheduled' and o.due_at<now()-interval '10 minutes'
       union select b.workspace_id from public.broadcasts b where b.approved_at is not null and b.planned_at is null
         and b.stopped_at is null and greatest(b.due_at,b.approved_at)<now()-interval '10 minutes') x

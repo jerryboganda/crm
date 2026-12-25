@@ -24,6 +24,7 @@ Each client business decides what it does with its customers' data. The operator
 | Opportunities: the stage, the owner, where the customer came from, what the customer wants, and why one is left out of conversion | Customers | With the customer. After the customer is removed, figures without the reason stay |
 | Follow-ups for the team: what to do, when, who does it, what came of it, and why a date or a person changed | Customers and staff | With the customer. After the customer is removed, the dates and the people stay without the words |
 | Agreement to marketing and follow-ups | Customers | With the customer |
+| Follow-ups agreed with a customer and reminders by date: when, what about, the message in which they agreed, and why one stopped | Customers and staff | With the customer. After the customer is removed, the time and the reason stay without the words or the date |
 | The advert or link that brought someone, with its click ID | Customers | With the customer |
 | The story, advert or link that a message answers, with its address | Customers | With the message. Removing the customer removes it too |
 | What Meta reports about an advert, a link or a story before the message is here, with Meta's number for the person | Customers | Emptied when the message arrives, or deleted after 7 days |

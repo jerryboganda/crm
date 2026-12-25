@@ -38,6 +38,7 @@ import {
 import { hasLabel, type Label, labelContact, labelsOf } from './labels.ts';
 import { isZone, likelyZone } from './zones.ts';
 import { readyTemplates, suits } from './templates.ts';
+import { followDates } from './reminder-rules.ts';
 import { settingsOf } from './ai/gateway.ts';
 import type { Category } from './ai/judge.ts';
 import type { Transcript } from './ai/transcripts.ts';
@@ -399,13 +400,21 @@ export type PlannedMessage = {
   opportunity_id: string | null;
   /** Null on what follows a rule of the business. */
   planned_by: string | null;
+  /** The name of the reminder rule, for one that goes by a date. */
+  rule: string | null;
+  /** What the customer agreed to, the words in which they did, and the clock the time was chosen on. */
+  purpose: string | null;
+  agreed_in: { text: string; at: string } | null;
+  time_zone: string | null;
 };
 /** What is planned for this chat, then what recently went or did not go, so staff can see why. */
 const outreachIn = async (tx: Transaction, conversation: string) =>
   (
     await tx.query<PlannedMessage>(
-      `select id,workflow,text,due_at,state,reason,settled_at,opportunity_id,
-         case when workflow='manual' then (select s.name from memberships s
+      `select id,workflow,text,due_at,state,reason,settled_at,opportunity_id,purpose,time_zone,
+         (select r.name from reminder_steps t join reminder_rules r on r.id=t.rule_id where t.id=o.step_id) rule,
+         (select json_build_object('text',left(m.text,300),'at',m.created_at) from messages m where m.id=o.agreed_message_id) agreed_in,
+         case when workflow in ('manual','agreed') then (select s.name from memberships s
            where (s.workspace_id,s.user_id)=(o.workspace_id,o.created_by)) end planned_by
        from outreach o where conversation_id=$1
        order by state='scheduled' desc,case when state='scheduled' then due_at end,settled_at desc,id limit 12`,
@@ -725,12 +734,14 @@ export function changeContact(
         );
         if (!saved.rows.length) throw new ClientError(409, 'contactChanged');
         await saveFields(tx, workspace, id, change.fields);
+        await followDates(tx, workspace, [id]);
       } else if (change.action === 'time-zone') {
         const { rows } = await tx.query(
           'update contacts set time_zone=$2,updated_at=clock_timestamp() where id=$1 and time_zone is null returning id',
           [id, change.value],
         );
         if (!rows.length) return contactIn(tx, id);
+        await followDates(tx, workspace, [id]);
       } else if (change.action === 'add-label' || change.action === 'remove-label') {
         // The form of this customer goes by `updated_at`, which stays, so a tap never spoils an edit.
         const changed = await labelContact(tx, workspace, id, {
