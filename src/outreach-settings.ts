@@ -18,7 +18,7 @@ import {
   type WorkflowKind,
   workflowKinds,
 } from './outreach-text.ts';
-import { readyTemplates, type Template } from './templates.ts';
+import { readyTemplates, speaks, suits, type Template } from './templates.ts';
 
 const kind = z.enum(workflowKinds);
 const wording = z.string().trim().min(1).max(1000);
@@ -152,10 +152,26 @@ async function requireChannels(tx: Transaction, channels: string[]) {
   if (rows.length !== new Set(channels).size) throw new ClientError(404, 'missing');
 }
 
+/** A sales follow-up may not be switched on with a template that would never be sent. */
+async function requireSuitable(tx: Transaction, { kind, channels, templates }: Draft) {
+  const known = await readyTemplates(tx);
+  for (const language of ['en', 'ar'] as const) {
+    const named = known.filter(
+      (one) =>
+        one.name === templates[language]?.name &&
+        speaks(one, language) &&
+        (!channels.length || channels.includes(one.channel_id)),
+    );
+    if (named.length && !named.some((one) => suits(kind, one)))
+      throw new ClientError(409, 'why_wrongTemplate');
+  }
+}
+
 async function save(tx: Transaction, workspace: string, actor: string, action: SettingsAction) {
   switch (action.action) {
     case 'save-workflow': {
       await requireChannels(tx, action.channels);
+      if (action.on) await requireSuitable(tx, action);
       const { rows } = await tx.query<{ was: boolean }>(
         `with before as (select enabled_at is not null was from outreach_workflows where kind=$2)
          insert into outreach_workflows as w (workspace_id,kind,enabled_at,delay_minutes,acts,channels,text_en,text_ar,templates,updated_by)

@@ -125,7 +125,7 @@ A broadcast is one message to many customers. It goes through the same policy ch
 
 1. An owner or manager writes it and chooses people by language, label, interest, stage, purchases or activity. The check counts who would get it and who is left out, and why. It sends nothing.
 2. An owner approves one exact version. An edit after that needs a new approval.
-3. The worker creates one message for each person, in groups, at the chosen pace. Each one is checked again just before it leaves: marketing consent, stop requests, quiet hours, limits, the 24-hour window and an approved template.
+3. The worker creates one message for each person, in groups, at the chosen pace. Each one is checked again just before it leaves: marketing consent, stop requests, quiet hours, limits, the 24-hour window and an approved marketing template.
 4. **Pause all broadcasts** holds everything that has not left. **Stop for good** ends one broadcast.
 
 A person with two chats gets one message. Two contacts who share a phone number share its stop request.

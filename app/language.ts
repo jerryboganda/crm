@@ -1026,6 +1026,8 @@ export const en = {
   why_channelOff: 'The channel is not connected.',
   why_windowClosed: 'This channel allows no message 24 hours after the customer last wrote.',
   why_noTemplate: 'WhatsApp needs an approved template 24 hours after the customer last wrote.',
+  why_wrongTemplate:
+    'This template is not a marketing template in WhatsApp, so it cannot carry sales messages. Choose a marketing one.',
   why_cancelled: 'Someone on your team cancelled it.',
   why_byHand: 'This follow-up is set to leave a task.',
   why_held: 'Follow-ups to this customer are on hold.',
@@ -1106,6 +1108,9 @@ export const en = {
   noTemplateChosen: 'None. Leave a task instead.',
   noTemplateYet:
     'No approved template is ready in this language. Make one in WhatsApp Manager and it appears here within a few minutes.',
+  noMarketingTemplate:
+    'No approved marketing template is ready in this language. Make one in WhatsApp Manager with Marketing as its category, and it appears here within a few minutes.',
+  templateGone: 'This template cannot be sent here. Choose another one.',
   templatePart: 'Part {part} of the template',
   chooseWord: 'Choose what goes here',
   checkFirst: 'See who would get it',
@@ -1143,6 +1148,7 @@ export const en = {
   templatesTitle: 'WhatsApp templates',
   templatesHelp: 'Copied from WhatsApp every few minutes. You write and submit them in WhatsApp Manager.',
   templateReady: 'Ready to use',
+  templateService: 'Approved, but not for marketing. Only the rating question can use it',
   templateUnusable: 'Needs a picture or a changing button, so it cannot be used here',
   templatePending: 'Waiting for WhatsApp to approve it',
   templateRefused: 'Not approved by WhatsApp',
@@ -1180,7 +1186,7 @@ export const en = {
   broadcastSays: 'What it says',
   broadcastStopLine: 'The last line tells the customer how to stop. It is always added.',
   broadcastTemplateHelp:
-    'WhatsApp sends its approved template to everyone in a broadcast. Put the way to stop in the template itself. A customer who writes “stop” gets no more either way.',
+    'WhatsApp sends its approved marketing template to everyone in a broadcast. Put the way to stop in the template itself. A customer who writes “stop” gets no more either way.',
   broadcastTemplateFor: 'WhatsApp template ({language})',
   broadcastTemplateNone: 'Choose a template',
   broadcastWhen: 'When it goes',
@@ -1251,7 +1257,8 @@ export const en = {
   broadcastWaitingOwner: 'Broadcasts waiting for your approval: {count}',
   broadcastReview: 'Read and decide',
   broadcastWording: 'Write the message in every language your readers use.',
-  broadcastTemplate: 'Choose an approved WhatsApp template for every language your readers use.',
+  broadcastTemplate:
+    'Choose an approved marketing template from WhatsApp for every language your readers use.',
   broadcastSettled: 'This broadcast was already approved or stopped, so it cannot be changed.',
   noChatHere: 'That person has no conversation on this channel.',
 
@@ -3467,6 +3474,7 @@ export const ar: typeof en = {
   why_channelOff: 'القناة غير متصلة.',
   why_windowClosed: 'لا تسمح هذه القناة برسالة بعد 24 ساعة من آخر رسالة للعميل.',
   why_noTemplate: 'يطلب واتساب قالبًا معتمدًا بعد 24 ساعة من آخر رسالة للعميل.',
+  why_wrongTemplate: 'هذا القالب ليس قالبًا تسويقيًا في واتساب، لذلك لا يصلح لرسائل البيع. اختر قالبًا تسويقيًا.',
   why_cancelled: 'ألغاها شخص من فريقك.',
   why_byHand: 'هذه المتابعة مضبوطة لتترك مهمة.',
   why_held: 'المتابعة مع هذا العميل معلّقة.',
@@ -3545,6 +3553,9 @@ export const ar: typeof en = {
   templateFor: 'قالب واتساب بعد 24 ساعة ({language})',
   noTemplateChosen: 'بدون قالب. اترك مهمة بدلًا منه.',
   noTemplateYet: 'لا يوجد قالب معتمد جاهز بهذه اللغة. أنشئه في مدير واتساب وسيظهر هنا خلال دقائق.',
+  noMarketingTemplate:
+    'لا يوجد قالب تسويقي معتمد جاهز بهذه اللغة. أنشئه في مدير واتساب واختر له فئة التسويق، وسيظهر هنا خلال دقائق.',
+  templateGone: 'لا يمكن إرسال هذا القالب هنا. اختر قالبًا آخر.',
   templatePart: 'الجزء {part} من القالب',
   chooseWord: 'اختر ما يوضع هنا',
   checkFirst: 'اعرض من ستصله',
@@ -3582,6 +3593,7 @@ export const ar: typeof en = {
   templatesTitle: 'قوالب واتساب',
   templatesHelp: 'ننسخها من واتساب كل بضع دقائق. تكتبها وتقدمها للاعتماد في مدير واتساب.',
   templateReady: 'جاهز للاستخدام',
+  templateService: 'معتمد، لكنه ليس تسويقيًا. يصلح لسؤال التقييم فقط',
   templateUnusable: 'يحتاج صورة أو زرًا متغيرًا، لذلك لا يمكن استخدامه هنا',
   templatePending: 'ينتظر اعتماد واتساب',
   templateRefused: 'لم يعتمده واتساب',
@@ -3616,7 +3628,7 @@ export const ar: typeof en = {
   broadcastSays: 'نص الرسالة',
   broadcastStopLine: 'السطر الأخير يشرح للعميل كيف يوقف الرسائل، ويُضاف دائمًا.',
   broadcastTemplateHelp:
-    'يرسل واتساب القالب المعتمد لكل من تشمله الرسالة الجماعية. اكتب طريقة الإيقاف داخل القالب نفسه. ومن يكتب «إلغاء الاشتراك» لن تصله رسائل أخرى في كل الأحوال.',
+    'يرسل واتساب القالب التسويقي المعتمد لكل من تشمله الرسالة الجماعية. اكتب طريقة الإيقاف داخل القالب نفسه. ومن يكتب «إلغاء الاشتراك» لن تصله رسائل أخرى في كل الأحوال.',
   broadcastTemplateFor: 'قالب واتساب ({language})',
   broadcastTemplateNone: 'اختر قالبًا',
   broadcastWhen: 'موعد الإرسال',
@@ -3686,7 +3698,7 @@ export const ar: typeof en = {
   broadcastWaitingOwner: 'رسائل جماعية تنتظر موافقتك: {count}',
   broadcastReview: 'اقرأ وقرر',
   broadcastWording: 'اكتب الرسالة بكل لغة يستخدمها من ستصلهم.',
-  broadcastTemplate: 'اختر قالب واتساب معتمدًا لكل لغة يستخدمها من ستصلهم.',
+  broadcastTemplate: 'اختر قالبًا تسويقيًا معتمدًا من واتساب لكل لغة يستخدمها من ستصلهم.',
   broadcastSettled: 'سبقت الموافقة على هذه الرسالة أو إيقافها، فلا يمكن تعديلها.',
   noChatHere: 'ليس لهذا الشخص محادثة على هذه القناة.',
 

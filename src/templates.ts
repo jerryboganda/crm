@@ -1,5 +1,6 @@
 import type { Inbox } from './chatwoot.ts';
 import type { Transaction } from './db.ts';
+import type { Language, OutreachKind } from './outreach-text.ts';
 
 export type Template = {
   id: string;
@@ -49,6 +50,14 @@ export function describeTemplate(raw: unknown) {
   };
 }
 
+/** WhatsApp files each template by purpose and may move it later. Selling needs a marketing one; asking how it went does not. */
+export const suits = (workflow: OutreachKind, { category }: Pick<Template, 'category'>) =>
+  workflow === 'survey' || category === 'MARKETING';
+
+/** Dialects count as their language: `en_GB` serves an English reader. */
+export const speaks = ({ language }: Pick<Template, 'language'>, wanted: Language) =>
+  language.toLowerCase().split('_')[0] === wanted;
+
 /** Keeps this app's copy the same as the provider's list. One that disappears there stops being offered here. */
 export async function recordTemplates(tx: Transaction, workspace: string, channel: string, inbox: Inbox) {
   if (!Array.isArray(inbox.message_templates)) return;
@@ -83,7 +92,7 @@ export const readyTemplates = async (tx: Transaction, channel?: string) =>
     )
   ).rows;
 
-/** Dialects count as their language: `en_GB` serves an English reader. An exact match comes first. */
+/** The dialect asked for comes first, then any other of the same language. */
 export async function findTemplate(tx: Transaction, channel: string, name: string, language: string) {
   const { rows } = await tx.query<Template>(
     `select id,channel_id,name,language,category,status,body,fields,usable from message_templates

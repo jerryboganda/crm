@@ -39,7 +39,7 @@ Open **Connections** and press **Create a signing key**. Give the key and the ad
 
 ## Decide what goes out automatically
 
-Nothing is sent automatically until you turn it on. Open **Automatic follow-ups**, choose one, read **How it reads**, then press **See who would get it**. That check sends nothing.
+Nothing is sent automatically until you turn it on. Open **Automatic follow-ups**, choose one, read **How it reads**, then press **See who would get it**. That check sends nothing. On WhatsApp, 24 hours after the customer last wrote, a sales message needs an approved template of the kind WhatsApp calls Marketing.
 
 **Pause everything** stops all of them at once. Your team can still write to customers.
 

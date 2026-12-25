@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import type { Audience, BroadcastPreview, Broadcasts, BroadcastView } from '../../src/broadcasts';
 import type { ContactRow } from '../../src/records';
 import { fieldsFor, type Language, render, stopLine, type Values } from '../../src/outreach-text';
-import { fillTemplate } from '../../src/templates';
+import { fillTemplate, speaks } from '../../src/templates';
 import { ar, en } from '../language';
 import { stageLabels } from '../stages';
 import { kinds } from './channels';
@@ -209,10 +209,7 @@ function says(
   if (words) return `${render(words, sample)}\n\n${stopLine[language]}`;
   const choice = templates[language];
   const template = page.templates.find(
-    (one) =>
-      one.channel_id === channel &&
-      one.name === choice?.name &&
-      one.language.toLowerCase().split('_')[0] === language,
+    (one) => one.channel_id === channel && one.name === choice?.name && speaks(one, language),
   );
   if (!choice || !template) return null;
   return fillTemplate(
@@ -791,8 +788,9 @@ function BroadcastForm({ page, row, onDone }: { page: Shared; row?: BroadcastVie
               named="broadcastTemplateFor"
               none="broadcastTemplateNone"
               required
+              workflow="broadcast"
               language={language}
-              templates={page.templates}
+              templates={page.templates.filter(({ channel_id }) => channel_id === draft.channel)}
               fields={fieldsFor.broadcast}
               chosen={draft.templates[language]}
               sample={sample(language)}

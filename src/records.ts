@@ -8,7 +8,7 @@ import { type Account, accountsOf } from './accounts.ts';
 import type { SaleKind } from './orders.ts';
 import { cursor, encodeCursor, searchPatterns } from './inbox.ts';
 import type { OutreachKind } from './outreach-text.ts';
-import { readyTemplates } from './templates.ts';
+import { readyTemplates, suits } from './templates.ts';
 import { settingsOf } from './ai/gateway.ts';
 import type { Category } from './ai/judge.ts';
 import type { Transcript } from './ai/transcripts.ts';
@@ -326,7 +326,9 @@ export function readConversation(actor: string, workspace: string, id: string, b
         /** Which kinds of help are switched on here, so a screen offers only what works. */
         ai: await helpIn(tx),
         /** Approved wording for writing to this customer after the reply window has closed. */
-        templates: conversation.channel_id ? await readyTemplates(tx, conversation.channel_id) : [],
+        templates: conversation.channel_id
+          ? (await readyTemplates(tx, conversation.channel_id)).filter((one) => suits('manual', one))
+          : [],
         /** The newest message to reach this app, which a reply must have seen. */
         latest: latest?.id ?? null,
         messages: found.slice(0, messagePage).reverse(),

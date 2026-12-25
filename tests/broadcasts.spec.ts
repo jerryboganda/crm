@@ -321,6 +321,37 @@ test('B.064 · it goes once to each person through the approved template, and re
   ]);
 });
 
+test('PH-AI15 · a broadcast goes only through marketing templates, checked again for every person', async () => {
+  const { at } = await market('Purpose shop', [mona, omar]);
+  const files = async (category: string) => {
+    at.inbox.message_templates = (at.inbox.message_templates as object[]).map((one) => ({
+      ...one,
+      category,
+    }));
+    await catchUp({ workspace_id: at.workspace } as never);
+  };
+  const wrong = { status: 409, code: 'why_wrongTemplate' };
+  await files('UTILITY');
+  await expect(save(at)).rejects.toMatchObject(wrong);
+  await expect(does(at, { action: 'preview', ...(await spring(at)) })).rejects.toMatchObject(wrong);
+
+  await files('MARKETING');
+  const { id, revision } = await save(at);
+  await files('UTILITY');
+  await expect(does(at, { action: 'approve', id, revision })).rejects.toMatchObject(wrong);
+
+  await files('MARKETING');
+  await does(at, { action: 'approve', id, revision });
+  await files('UTILITY');
+  await run(at);
+  expect(arrived(at)).toEqual([]);
+  expect(await only(at)).toMatchObject({
+    state: 'done',
+    sent: 0,
+    missed: [{ reason: 'wrongTemplate', count: 2 }],
+  });
+});
+
 test('B.064 · an answer or a sale leaves a broadcast standing, and a stop request takes the person out', async () => {
   const { at, met } = await market('Changing shop', [mona, omar]);
   await approve(at, { perMinute: 1 });

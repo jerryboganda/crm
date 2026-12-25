@@ -102,7 +102,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-AI12** Missing info / voice note: clarify or transfer with a reason when approved source missing, audio needs review, or AI service fails. · partial
 - [ ] **PH-AI13** One consented follow-up with purpose, permission and local time; reassess after new reply; cancel on payment, refusal, opt-out. · partial
 - [ ] **PH-AI14** Confirm day, time and customer's time zone. · open
-- [ ] **PH-AI15** Free-form only within 24h; after that consent + approved template; never a utility template for sales. · partial
+- [x] **PH-AI15** Free-form only within 24h; after that consent + approved template; never a utility template for sales. · implemented · outreach.spec.ts, broadcasts.spec.ts, template-screens.spec.ts · Needs a real account to see it on a real number.
 - [ ] **PH-AI16** Handover takes priority: stop queued messages; send summary, last question, next action to available rep, else queue and alert supervisor; only authorised rep restarts the AI. · partial
 - [ ] **PH-H4** Two reps claiming the same chat: one succeeds; queued AI replies cancelled; waiting time preserved. · partial
 - [ ] **PH-W6** Settings > WhatsApp > Agent profile: edit name, role, brand, greeting, language, dialect, tone per workspace; PREVIEW, PUBLISH, RESTORE a version without code. · open

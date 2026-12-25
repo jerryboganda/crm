@@ -472,6 +472,93 @@ test('3.07 · after 24 hours only an approved template goes, and without one a p
   expect((await planned(at, 'manual')).at(-1)).toMatchObject({ state: 'task', reason: 'noTemplate' });
 });
 
+/** Long silent, agreed to follow-ups, with an interested deal and this list of approved templates. */
+async function pastWindow(name: string, templates: object[]) {
+  const at = await quiet(name, { consent: 'recorded' });
+  const conversation = await chatOf(at);
+  await conversationConsent(at.owner.id, at.workspace, conversation, {
+    purpose: 'sales-followup',
+    status: 'opt-in',
+    source: 'Ticked the box in the shop',
+  });
+  const { id: opportunity } = await act(at.owner, at.workspace, {
+    action: 'opportunity',
+    conversation,
+    name: 'Bag',
+  });
+  await act(at.owner, at.workspace, { action: 'stage', opportunity, stage: 'Interested' });
+  await age(at, 30);
+  const files = async (list: object[]) => {
+    at.inbox.message_templates = list;
+    await catchUp({ workspace_id: at.workspace } as never);
+  };
+  await files(templates);
+  return { at, conversation, opportunity, files };
+}
+const chosen = (name: string) => ({ en: { name, values: { 1: 'name', 2: 'business' } } });
+const wrong = { status: 409, code: 'why_wrongTemplate' };
+
+test('PH-AI15 · selling needs a marketing template, and only a rating question may use another', async () => {
+  const service = template({ name: 'order_update', category: 'UTILITY' });
+  const { at, conversation } = await pastWindow('Template shop', [template(), service]);
+  expect((await only(at)).templates.map(({ name }) => name)).toEqual(['still_interested']);
+  const [{ id }] = await query<{ id: string }>(
+    at.workspace,
+    "select id from message_templates where name='order_update'",
+  );
+  const message = { conversation, due: later(60), template: { id, values: { 1: 'Mona', 2: 'us' } } };
+  await expect(schedule(at, { text: undefined, template: message.template })).rejects.toMatchObject(wrong);
+  await expect(
+    previewManual(at.owner.id, at.workspace, previewMessage.parse({ action: 'preview-message', ...message })),
+  ).rejects.toMatchObject(wrong);
+
+  const asked = flow('interested', { templates: chosen('order_update') });
+  await expect(set(at, { action: 'save-workflow', on: true, ...asked })).rejects.toMatchObject(wrong);
+  // Turning it off is always possible, whatever it held.
+  await set(at, { action: 'save-workflow', on: false, ...asked });
+
+  await switchOn(at, 'survey', { delay: 0, templates: chosen('order_update') });
+  await act(at.owner, at.workspace, { action: 'resolve', conversation });
+  await run(at);
+  expect(await planned(at, 'survey')).toMatchObject([
+    { state: 'sent', text: 'Hello Mona, Template shop still has what you asked about.' },
+  ]);
+  expect(live.server.messages.at(-1)).toMatchObject({ template_params: { category: 'UTILITY' } });
+});
+
+test('PH-AI15 · a template that WhatsApp moved out of marketing stops the message and says why', async () => {
+  const { at, files, opportunity } = await pastWindow('Moved shop', [template()]);
+  const moved = template({ category: 'UTILITY' });
+  await switchOn(at, 'interested', { templates: chosen('still_interested') });
+  await plan();
+  const [{ id }] = (await only(at)).templates;
+  const own = { text: undefined, opportunity, template: { id, values: { 1: 'Mona', 2: 'us' } } };
+  await schedule(at, own);
+  const before = live.server.messages.length;
+  await files([moved]);
+  await run(at);
+  expect(await planned(at)).toMatchObject([
+    { state: 'task', reason: 'wrongTemplate' },
+    { state: 'task', reason: 'wrongTemplate' },
+  ]);
+  expect(live.server.messages).toHaveLength(before);
+  expect((await only(at)).tasks.map(({ note }) => note)).toEqual(
+    expect.arrayContaining([expect.stringContaining('marketing template')]),
+  );
+
+  // One that is already on its way out gets the same last look.
+  await files([template()]);
+  await schedule(at, own);
+  await dueNow(at);
+  const [last] = (await planned(at, 'manual')).slice(-1);
+  await sendOutreach({ workspace_id: at.workspace, subject: last.id } as never);
+  expect((await planned(at, 'manual')).at(-1)).toMatchObject({ state: 'sent' });
+  await files([moved]);
+  await work();
+  expect((await planned(at, 'manual')).at(-1)).toMatchObject({ state: 'task', reason: 'wrongTemplate' });
+  expect(live.server.messages).toHaveLength(before);
+});
+
 /** A business whose own website takes the money, with one customer who opened the checkout and left. */
 async function abandoned(name: string) {
   const at = await quiet(name);

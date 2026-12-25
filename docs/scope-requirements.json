@@ -702,9 +702,13 @@
   {
     "id": "PH-AI15",
     "title": "Free-form only within 24h; after that consent + approved template; never a utility template for sales.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "outreach.spec.ts",
+      "broadcasts.spec.ts",
+      "template-screens.spec.ts"
+    ],
+    "note": "Needs a real account to see it on a real number."
   },
   {
     "id": "PH-AI16",
