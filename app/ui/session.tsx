@@ -70,12 +70,20 @@ const good: Notice[] = [
   'dataReopened',
   'forgetStarted',
   'shiftAsked',
+  'peopleMerged',
+  'mergeUndone',
+  'keptApart',
 ];
 /** Refusals that mean this screen shows something old. */
 const outdated = [
   'changed',
   'broadcastChanged',
   'contactChanged',
+  // The refusal itself is a reason to suggest that the two customers are one.
+  'accountTaken',
+  'matchGone',
+  'mergeGone',
+  'mergeChoices',
   'alreadyTaken',
   'ownedByOther',
   // The forms ask for the reason themselves, so this means that somebody took the chat meanwhile.

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { audit, can, inScope, membership, type Membership, teamOf } from './access.ts';
 import { filesAfter, writeFiles, writeRecords } from './business-file.ts';
 import { csvLine } from './csv.ts';
+import { marketingIn } from './consent.ts';
 import { type FieldValue, fieldsInUse, valuesOf } from './custom-fields.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
@@ -315,8 +316,7 @@ const customers: Builder = async (tx, workspace, member, filters, full) => {
        array(select value from contact_identities i where i.workspace_id=$1 and i.contact_id=n.id and i.kind='phone' order by value) phones,
        array(select value from contact_identities i where i.workspace_id=$1 and i.contact_id=n.id and i.kind='email' order by value) emails,
        c.last_at,c.chats,c.deals,coalesce(o.orders,0) orders,coalesce(o.net,'[]'::json) net,
-       (select e.status from conversation_consent_events e where e.workspace_id=$1 and e.conversation_id=any(c.ids) and e.purpose='marketing'
-         order by e.verified_at desc,(e.status='opt-out') desc,e.recorded_at desc limit 1) marketing
+       ${marketingIn('select unnest(c.ids)')} marketing
      from contacts n join lateral (select max(coalesce(c.last_message_at,c.created_at)) last_at,count(*)::int chats,array_agg(c.id) ids,
          sum((select count(*) from opportunities p where p.workspace_id=$1 and p.conversation_id=c.id))::int deals
        from conversations c where c.workspace_id=$1 and c.contact_id=n.id and ${inScope('c')}

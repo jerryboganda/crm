@@ -23,6 +23,7 @@ import { HandOver, Handler } from './ownership';
 import { CloseConversation, ClosedNote, Planned } from './planned';
 import { fill, useChannelName, usePreferences, useText } from './preferences';
 import { AlsoHere, usePresence, useWriting } from './presence';
+import { SamePerson } from './same-person';
 import { useSeen } from './seen';
 import { useWorkspace } from './session';
 import { Sheet, useMedia } from './sheet';
@@ -371,6 +372,7 @@ function Context({
       <LeadPriority record={record} />
       <Planned record={record} onNoted={draft.passNote} />
       <ContactCard contact={record.contact} />
+      <SamePerson contact={record.contact} />
       {record.site && <LinkedAccounts contact={record.contact} accounts={record.accounts} />}
       <HowTheyFoundUs heard={record.heard} conversation={record.conversation.id} />
       {others.length > 0 && (

@@ -12,7 +12,7 @@ const areas = {
     'push_devices push_choices',
   ],
   'Customers and conversations': [
-    'contacts contact_identities custom_fields contact_field_values labels contact_labels contact_sources conversations messages message_mentions',
+    'contacts contact_identities custom_fields contact_field_values labels contact_labels contact_sources contact_merges contact_pairs conversations messages message_mentions',
     'attachments conversation_consent_events conversation_transfers conversation_presence notifications inbox_escalations reply_policies saved_replies saved_views',
     'subjects member_subjects subject_pointers',
   ],

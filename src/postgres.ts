@@ -144,6 +144,8 @@ export const tenantTables = [
   'touches',
   'stock_moves',
   'customer_accounts',
+  'contact_merges',
+  'contact_pairs',
   'account_requests',
   'manual_payments',
   'payment_claims',

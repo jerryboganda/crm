@@ -21,6 +21,8 @@ export const exported = [
   'subjects',
   'member_subjects',
   'subject_pointers',
+  'contact_merges',
+  'contact_pairs',
   'conversations',
   'messages',
   'message_mentions',

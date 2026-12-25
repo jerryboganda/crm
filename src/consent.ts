@@ -24,6 +24,23 @@ export type ConsentView = {
   history: ConsentEvent[];
 };
 
+/** The latest choice for each purpose in this chat, as JSON for a query that reads conversations under this name. */
+export const consentOf = (
+  conversation: string,
+) => `(select json_object_agg(u.purpose,(select e.status from conversation_consent_events e
+    where (e.workspace_id,e.conversation_id)=(${conversation}.workspace_id,${conversation}.id) and e.purpose=u.purpose
+    order by e.verified_at desc,(e.status='opt-out') desc,e.recorded_at desc,e.id desc limit 1))
+  from unnest(array['marketing','sales-followup']) u(purpose))`;
+
+/**
+ * One word about marketing for a file or a program, which has one place for it. A refusal in any chat counts before
+ * every yes, as it does before each send. `chats` is a query that gives conversation ids.
+ */
+export const marketingIn = (chats: string) => `(select case when bool_or(l.status='opt-out') then 'opt-out'
+    when count(*)>0 then 'opt-in' end from (select distinct on (e.conversation_id) e.status from conversation_consent_events e
+      where e.purpose='marketing' and e.conversation_id in (${chats})
+      order by e.conversation_id,e.verified_at desc,(e.status='opt-out') desc,e.recorded_at desc,e.id desc) l)`;
+
 const fields = `e.id,e.purpose,e.status,e.source,e.verified_at as "verifiedAt",e.recorded_at as "recordedAt",m.name as "recordedBy",e.by_link as "byLink"`;
 const records = `from conversation_consent_events e left join memberships m
   on (e.workspace_id,e.recorded_by)=(m.workspace_id,m.user_id) where e.workspace_id=$1 and e.conversation_id=$2`;

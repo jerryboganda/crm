@@ -1,3 +1,5 @@
+import { audit } from './access.ts';
+import { type Moved, part } from './merges.ts';
 import type { Transaction } from './migrations.ts';
 import { objectStore } from './object-store.ts';
 
@@ -15,6 +17,39 @@ export const erasuresNoted = async () =>
     const [workspace, subject] = key.slice(folder.length).split('/');
     return { workspace, subject };
   });
+
+/**
+ * An erasure takes every profile of one person and notes each. Where only some of the merged profiles are noted, staff
+ * had undone the merge by then, so it comes apart here too and nobody else is erased.
+ */
+async function partErased(tx: Transaction, erasures: Awaited<ReturnType<typeof erasuresNoted>>) {
+  const noted = JSON.stringify(erasures);
+  for (;;) {
+    const { rows } = await tx.query<{
+      id: string;
+      workspace: string;
+      kept: string;
+      merged: string;
+      moved: Moved;
+    }>(
+      `with said as (select x.workspace,x.subject from jsonb_to_recordset($1::jsonb) x(workspace text,subject text))
+       select g.id,g.workspace_id workspace,g.kept_id kept,g.merged_id merged,g.moved from contact_merges g
+         where g.undone_at is null and (select bool_or(s.subject is not null) and bool_or(s.subject is null)
+           from contacts p left join said s on s.workspace=p.workspace_id::text and s.subject=p.id::text
+           where p.workspace_id=g.workspace_id and coalesce(p.merged_into,p.id)=g.kept_id)
+         order by g.merged_at desc,g.id desc limit 1`,
+      [noted],
+    );
+    if (!rows.length) return;
+    const [{ id, workspace, ...merge }] = rows;
+    await part(tx, merge);
+    await tx.query('delete from contact_merges where workspace_id=$1 and id=$2', [workspace, id]);
+    for (const subject of [merge.kept, merge.merged])
+      await audit(tx, workspace, 'system', 'contact.unmerged', subject, {
+        after: { merge: id, kept: merge.kept, merged: merge.merged },
+      });
+  }
+}
 
 export type Recovered = { erased: number; replies: number; stopped: number; held: number };
 
@@ -36,6 +71,7 @@ export async function settleRestored(
   await tx.exec('delete from "session"');
   // The same goes for a phone. Each person turns theirs on again.
   await tx.exec('delete from push_devices');
+  await partErased(tx, erasures);
   let erased = 0;
   for (const { workspace, subject } of erasures) {
     const whole = workspace === subject;

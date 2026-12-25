@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { marketingIn } from './consent.ts';
 import { valuesOf } from './custom-fields.ts';
 import type { Transaction } from './db.ts';
 import { labelNames } from './labels.ts';
@@ -14,10 +15,8 @@ const shapes = {
       array(select value from contact_identities i where i.contact_id=x.id and i.kind='email' order by value) emails,
       x.country,x.language,x.time_zone "timeZone",x.interests,${labelNames('x')} labels,${valuesOf('x')} fields,
       ${valuesOf('x')}->>'profession' profession,
-      (select e.status from conversation_consent_events e join conversations c on c.id=e.conversation_id
-        where c.contact_id=x.id and e.purpose='marketing'
-        order by e.verified_at desc,(e.status='opt-out') desc,e.recorded_at desc limit 1) marketing,
-      x.erased_at is not null erased,x.created_at "createdAt",
+      ${marketingIn('select c.id from conversations c where c.contact_id=x.id')} marketing,
+      x.erased_at is not null erased,x.merged_into "mergedInto",x.created_at "createdAt",
       greatest(x.updated_at,(select max(greatest(h.applied_at,h.removed_at)) from contact_labels h
         where h.contact_id=x.id)) "updatedAt"`,
   },

@@ -15,7 +15,8 @@ import {
 import { stopLine } from '../src/outreach-text';
 import { customFieldAction, customFields } from '../src/custom-fields';
 import { labelAction, labels } from '../src/labels';
-import { changeContact, readContact } from '../src/records';
+import { actMatch, compareContacts } from '../src/merges';
+import { changeContact, contactChange, readContact } from '../src/records';
 import { asksToStop } from '../src/stop-words';
 import { readWorkspace } from '../src/workspace';
 
@@ -546,4 +547,27 @@ test('B.064 · practice chats get their own words with the way out under them', 
   expect((await demo.chat()).messages.at(-1)!.text).toMatch(
     /^(Hello .+, we have news\.\n\nReply STOP|أهلًا .+، عندنا جديد\.\n\nللتوقف)/,
   );
+});
+
+test('PH-D6 · a yes from one number of a merged customer never counts for the other number', async () => {
+  const { at, met } = await market('Two numbers shop', [
+    mona,
+    { name: 'Mona at work', phone: '+201000000019', agrees: null },
+  ]);
+  const add = contactChange.parse({ action: 'add-phone', value: '01000000019' });
+  await changeContact(at.owner.id, at.workspace, met[0].contact, add);
+  const count = async () =>
+    (await does(at, { action: 'preview', ...(await spring(at)) })) as BroadcastPreview;
+  expect(await count()).toMatchObject({ matched: 2, reach: 1, noConsent: 1 });
+  const { kept, merged } = await compareContacts(at.owner.id, at.workspace, met[0].contact, met[1].contact);
+  await actMatch(at.owner.id, at.workspace, kept.id, {
+    action: 'merge',
+    other: merged.id,
+    revisions: { [kept.id]: kept.updated_at, [merged.id]: merged.updated_at },
+    choices: { name: kept.id },
+  });
+  // The second number wrote last, and nobody asked it. The customer counts once and is not written to there.
+  expect(await count()).toMatchObject({ matched: 1, reach: 0, noConsent: 1 });
+  await query(at.workspace, 'update conversations set last_message_at=now() where id=$1', [met[0].chat]);
+  expect(await count()).toMatchObject({ matched: 1, reach: 1 });
 });

@@ -98,7 +98,7 @@ async function contactFor(
 ) {
   if (contact) {
     const known = await tx.query<{ contact_id: string }>(
-      'select contact_id from contact_sources where integration_id=$1 and external_id=$2',
+      'select contact_id from contact_sources where integration_id=$1 and external_id=$2 for share',
       [channel.integration_id, contact.id],
     );
     if (known.rows[0]) return known.rows[0].contact_id;
@@ -157,10 +157,10 @@ async function conversationFor(
   const key = personKey(contact);
   if (key) {
     const earlier = await tx.query<{ id: string; contact_id: string }>(
-      `update conversations set external_id=$3 where id=(select id from conversations
+      `update conversations set external_id=$3,source_person=$4 where id=(select id from conversations
          where channel_id=$1 and person_key=$2 and external_id is null order by created_at limit 1)
        returning id,contact_id`,
-      [channel.id, key, external],
+      [channel.id, key, external, contact!.id],
     );
     if (earlier.rows[0]) {
       await tx.query(
@@ -173,8 +173,8 @@ async function conversationFor(
   }
   const id = crypto.randomUUID();
   await tx.query(
-    `insert into conversations (workspace_id,id,contact_id,channel,channel_id,external_id,person_key,team_id,imported)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    `insert into conversations (workspace_id,id,contact_id,channel,channel_id,external_id,person_key,team_id,imported,source_person)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
     [
       workspace,
       id,
@@ -185,6 +185,7 @@ async function conversationFor(
       key,
       channel.team_id,
       imported,
+      contact?.id ?? null,
     ],
   );
   return id;

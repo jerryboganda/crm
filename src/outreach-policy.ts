@@ -21,7 +21,7 @@ import { homeOf } from './places.ts';
 import { fillTemplate, findTemplate, plannedTemplate, suits, type TemplateUse } from './templates.ts';
 import { planStops } from './platform/usage.ts';
 import { leaveLinks } from './unsubscribe.ts';
-import { byMachine } from './trail.ts';
+import { byMachine, oneAddress } from './trail.ts';
 
 const time = z.iso.time({ precision: -1 });
 export const policySchema = z
@@ -148,7 +148,7 @@ async function factsOf(tx: Transaction, plan: Plan, clock: Date) {
        exists (select 1 from outreach o where o.id=$6::uuid and c.assigned_at>o.created_at) handed,
        exists (select 1 from choice where purpose=$8 and status='opt-out') opted_out,
        exists (select 1 from choice join conversations a on a.id=choice.conversation_id where choice.purpose=$8 and choice.status='opt-in'
-         and (a.id=c.id or ($8='marketing' and a.channel_id is not distinct from c.channel_id))) opted_in,
+         and (a.id=c.id or ($8='marketing' and a.channel_id is not distinct from c.channel_id and ${oneAddress('a', 'c')}))) opted_in,
        exists (select 1 from outreach_pauses u where u.target in ('all','workflow:'||$5::text,'channel:'||c.channel_id)) paused,
        exists (select 1 from orders r join quotes z on (z.workspace_id,z.id)=(r.workspace_id,r.quote_id)
          where z.opportunity_id=$2 and (exists (select 1 from manual_payments y where y.ref=r.ref and y.state='waiting') or ${claimed('r.ref')}

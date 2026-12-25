@@ -2,12 +2,14 @@
 
 import * as m from 'motion/react-m';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { CustomFields, FieldFilter } from '../../src/custom-fields';
 import type { ContactRecord, ContactRow, HistoryEvent } from '../../src/records';
 import type { en } from '../language';
 import { settledStages } from '../stages';
 import { LinkedAccounts } from './accounts';
+import { ConsentByChat } from './consent';
 import { ContactCard } from './contact';
 import { FieldFilters, fieldsPath } from './custom-fields';
 import { useList, useRecord } from './data';
@@ -21,6 +23,7 @@ import { Page, Person } from './frame';
 import { OrderCard } from './order-card';
 import { fill, useChannelName, useText } from './preferences';
 import { conversationLink } from './queue';
+import { SamePeople, SamePerson } from './same-person';
 import { useFormats, useWorkspace } from './session';
 import { OtherTasks } from './tasks';
 import { ThreadLine, ThreadLoader } from './thread-line';
@@ -77,6 +80,7 @@ function CustomerList() {
 
   return (
     <Page title={t.customers}>
+      <SamePeople />
       <div className="fields">
         <label>
           {t.searchCustomers}
@@ -186,12 +190,19 @@ export function Customer({ id }: { id: string }) {
   const channelName = useChannelName();
   const { active, cache } = useWorkspace();
   const { date, money } = useFormats(active.time_zone);
+  const router = useRouter();
   const { value, error, retry } = useRecord<ContactRecord>(`/api/contacts/${id}`);
   const name = value?.contact.name ?? (cache.get(`name:${id}`) as string | undefined);
 
   useEffect(() => {
     if (name) document.title = `${name} · ${t.brand}`;
   }, [name, t.brand]);
+
+  // A link to a profile that was merged leads to the customer it became.
+  const now = value?.contact.id;
+  useEffect(() => {
+    if (now && now !== id) router.replace(`/customers/${now}`);
+  }, [now, id, router]);
 
   if (error === 'missing')
     return (
@@ -288,10 +299,11 @@ export function Customer({ id }: { id: string }) {
             />
             <OtherTasks
               tasks={value.tasks}
-              about={value.contact.erased ? null : { contact: id }}
+              about={value.contact.erased ? null : { contact: value.contact.id }}
               helpers={value.helpers}
             />
             <ContactCard contact={value.contact} />
+            <SamePerson contact={value.contact} />
             {value.site && <LinkedAccounts contact={value.contact} accounts={value.accounts} />}
             {!value.contact.erased && (
               <HowTheyFoundUs heard={value.heard} conversation={value.contact.conversations[0]?.id} />
@@ -316,7 +328,10 @@ export function Customer({ id }: { id: string }) {
                 ))}
               </ul>
             </section>
-            {active.role === 'owner' && !value.contact.erased && <Forget id={id} name={value.contact.name} />}
+            {!value.contact.erased && <ConsentByChat chats={value.contact.conversations} />}
+            {active.role === 'owner' && !value.contact.erased && (
+              <Forget id={value.contact.id} name={value.contact.name} />
+            )}
           </div>
         </div>
       )}

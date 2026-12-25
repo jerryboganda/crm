@@ -264,9 +264,13 @@
   {
     "id": "PH-D1",
     "title": "One profile per customer per business with multiple orders.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "merges.spec.ts",
+      "live-merge-screens.spec.ts",
+      "restore.spec.ts"
+    ],
+    "note": "Two profiles that share a verified phone or email, or one website account, are suggested as one person. Staff merge them, and the customer then holds every conversation, offer and order. Old links lead to the profile that stays."
   },
   {
     "id": "PH-D2",
@@ -298,9 +302,14 @@
   {
     "id": "PH-D4",
     "title": "Profile stores contact details, country, language, interests, consent, conversation history.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "merges.spec.ts",
+      "live-merge-screens.spec.ts",
+      "consent.spec.ts",
+      "broadcasts.spec.ts"
+    ],
+    "note": "The profile shows the latest answer for each purpose in each chat, and staff record a new one there. There is no answer for the customer as a whole. A refusal in any chat stops automatic messages in all of them, and a yes counts only for the number or address that gave it."
   },
   {
     "id": "PH-D5",
@@ -319,9 +328,16 @@
   {
     "id": "PH-D6",
     "title": "Cross-channel identity: SUGGEST merges by verified phone or account, require rep review, allow reversal, never merge on name alone.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "merges.spec.ts",
+      "live-merge-screens.spec.ts",
+      "broadcasts.spec.ts",
+      "restore.spec.ts",
+      "team-scope.spec.ts",
+      "support.spec.ts"
+    ],
+    "note": "A person compares the two and chooses Merge or Not the same person. Undoing puts every row back, with the messages that arrived since, and leaves later edits by staff alone. Several merges are undone latest first. A name is never a reason."
   },
   {
     "id": "PH-D7",

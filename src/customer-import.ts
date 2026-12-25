@@ -139,9 +139,9 @@ async function findCustomers(tx: Transaction, rows: { cells: Record<string, stri
   const phones = rows.flatMap(({ cells }) => (cells.phone ? parts(cells.phone).map(digits) : []));
   const emails = rows.flatMap(({ cells }) => (cells.email ? parts(cells.email.toLowerCase()) : []));
   const { rows: points } = await tx.query<{ contact: string; kind: string; value: string }>(
-    `select p.id contact,'customer_id' kind,p.id::text "value" from contacts p where p.erased_at is null and p.id=any($1::uuid[])
+    `select coalesce(p.merged_into,p.id) contact,'customer_id' kind,p.id::text "value" from contacts p where p.erased_at is null and p.id=any($1::uuid[])
      union select i.contact_id,i.kind,case i.kind when 'phone' then regexp_replace(i.value,'\\D','','g') else i.value end
-     from contact_identities i join contacts p on (p.workspace_id,p.id)=(i.workspace_id,i.contact_id) where p.erased_at is null
+     from contact_identities i join contacts p on (p.workspace_id,p.id)=(i.workspace_id,i.contact_id) where p.erased_at is null and p.merged_into is null
        and ((i.kind='phone' and regexp_replace(i.value,'\\D','','g')=any($2::text[])) or (i.kind='email' and i.value=any($3::text[])))`,
     [ids, phones.filter((value) => value.length >= 5), emails],
   );

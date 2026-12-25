@@ -1,7 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useId, useState } from 'react';
 import type { ConsentView } from '../../src/consent';
+import type { Contact } from '../../src/records';
+import { useChannelName, usePreferences } from './preferences';
+import { useFormats, useWorkspace } from './session';
+import { useReadOnly } from './support';
 
 const text = {
   en: {
@@ -25,6 +29,8 @@ const text = {
     policy: 'Every automatic follow-up checks this first. Recording consent sends no messages.',
     customer: 'The customer asked in this conversation',
     link: 'The customer used the link in an email',
+    each: 'Each answer belongs to one chat. A refusal in any chat stops automatic messages in all of them.',
+    record: 'Record or read answers',
   },
   ar: {
     title: 'الموافقة على التواصل',
@@ -47,6 +53,8 @@ const text = {
     policy: 'تُراجَع هذه الموافقة قبل كل متابعة تلقائية. تسجيلها لا يرسل أي رسائل.',
     customer: 'طلب العميل ذلك في هذه المحادثة',
     link: 'استخدم العميل الرابط في رسالة بريد',
+    each: 'كل إجابة تخص محادثة واحدة. الرفض في أي محادثة يوقف الرسائل التلقائية فيها كلها.',
+    record: 'سجّل الإجابات أو اقرأها',
   },
 };
 const purposes = ['marketing', 'sales-followup'] as const;
@@ -56,11 +64,16 @@ export default function Consent({
   conversation,
   locale,
   timeZone,
+  title,
+  onSaved,
 }: {
   workspace: string;
   conversation: string;
   locale: 'en' | 'ar';
   timeZone: string;
+  /** What the closed box says, when the heading is already above it. */
+  title?: string;
+  onSaved?: () => void;
 }) {
   const t = text[locale];
   const [open, setOpen] = useState(false);
@@ -94,7 +107,7 @@ export default function Consent({
 
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>{t.title}</summary>
+      <summary>{title ?? t.title}</summary>
       {open && (
         <div className="stack" aria-busy={busy}>
           <p className="small muted">{t.policy}</p>
@@ -125,6 +138,7 @@ export default function Consent({
                     setResult({ scope, value: await response.json() });
                     form.reset();
                     setNotice('saved');
+                    onSaved?.();
                   } catch {
                     setNotice('error');
                   } finally {
@@ -185,5 +199,64 @@ export default function Consent({
         </div>
       )}
     </details>
+  );
+}
+
+/** The latest answer of each chat for each purpose. There is no answer for the customer as a whole. */
+export function ConsentByChat({ chats }: { chats: Contact['conversations'] }) {
+  const heading = useId();
+  const channelName = useChannelName();
+  const readOnly = useReadOnly();
+  const { locale } = usePreferences();
+  const { active, refresh } = useWorkspace();
+  const { date } = useFormats(active.time_zone);
+  const t = text[locale];
+  if (!chats.length) return null;
+  return (
+    <section aria-labelledby={heading}>
+      <h3 id={heading}>{t.title}</h3>
+      <p className="small muted">{t.each}</p>
+      <ul className="lines">
+        {chats.map(({ id, channel, number, subject, preview, at, consent }) => (
+          <li key={id} className="stack tight line-field">
+            <strong>
+              <bdi>{channelName(channel)}</bdi>
+              {number && (
+                <>
+                  {' · '}
+                  <bdi dir="ltr">{number}</bdi>
+                </>
+              )}
+            </strong>
+            <span className="small muted">
+              {(subject ?? preview) && (
+                <>
+                  <bdi>{subject ?? preview}</bdi> ·{' '}
+                </>
+              )}
+              <time dateTime={at}>{date(at)}</time>
+            </span>
+            <dl className="facts">
+              {purposes.map((purpose) => (
+                <Fragment key={purpose}>
+                  <dt>{t[purpose]}</dt>
+                  <dd>{t[consent[purpose] ?? 'unknown']}</dd>
+                </Fragment>
+              ))}
+            </dl>
+            {!readOnly && (
+              <Consent
+                workspace={active.id}
+                conversation={id}
+                locale={locale}
+                timeZone={active.time_zone}
+                title={`${t.record}: ${number ? `\u2066${number}\u2069` : channelName(channel)}`}
+                onSaved={() => void refresh()}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
