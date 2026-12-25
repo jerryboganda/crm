@@ -597,8 +597,10 @@
   {
     "id": "PH-H5d",
     "title": "Disabling a rep ends all their sessions.",
-    "status": "partial",
-    "tests": [],
+    "status": "implemented",
+    "tests": [
+      "access-ends.spec.ts"
+    ],
     "note": ""
   },
   {

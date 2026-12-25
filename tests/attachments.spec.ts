@@ -100,9 +100,13 @@ test('S1.06 · private conversation attachments survive storage round trips and 
   expect(grant.ok()).toBeTruthy();
   const ownToken = (await grant.json()).token;
   expect((await act({ action: 'revoke', member: agent.user })).ok()).toBeTruthy();
-  expect(
-    (
-      await agent.api.post(route, { headers: first.headers, data: { action: 'download', token: ownToken } })
-    ).status(),
-  ).toBe(403);
+  const late = () =>
+    agent.api
+      .post(route, { headers: first.headers, data: { action: 'download', token: ownToken } })
+      .then((response) => response.status());
+  expect(await late()).toBe(401);
+  await agent.api.post('/api/auth/sign-in/email', {
+    data: { email: 'attachment-agent@example.test', password: 'only-a-local-attachments-fixture' },
+  });
+  expect(await late()).toBe(403);
 });

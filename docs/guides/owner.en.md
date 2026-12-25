@@ -23,7 +23,7 @@ Open **Team access** and press **Invite someone**. Give each person the smallest
 
 Press **Copy** and send the link yourself, unless the screen says an email was sent. If someone forgets a password, ask our support, or press **New password link** beside their name where you see it.
 
-When someone leaves, remove their access there. Their open screens stop at once.
+When someone leaves, remove their access there. They are signed out on every device at once.
 
 ## Connect your channels
 

@@ -87,7 +87,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-W7** Isolation of search, exports, files, alerts, AI memory and scheduled tasks; company controls credentials, consent records, retention, exports, deletion; audit who viewed, changed or exported data and when. · partial
 - [ ] **PH-W8** Meta Embedded Signup with the product owner's developer app; businesses keep their assets and can revoke access. · partial
 - [ ] **PH-W9** Owner manages subscriptions and renewals MANUALLY in first release (without needing Stripe). · open
-- [ ] **PH-H5d** Disabling a rep ends all their sessions. · partial
+- [x] **PH-H5d** Disabling a rep ends all their sessions. · implemented · access-ends.spec.ts
 - [ ] **PH-AI1** Per-workspace agent identity (name, role, brand), introduced exactly once, no technical labels in greeting; separate study-support assistant/team routing. · open
 - [ ] **PH-AI2** Default language and dialect per workspace. · partial
 - [ ] **PH-AI3** The AI agent sends approved automatic WhatsApp replies: qualify, recommend, send a comparison image, hand over with the chat, the collected details, the suggested package and the reason. · open

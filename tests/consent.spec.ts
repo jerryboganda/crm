@@ -120,5 +120,10 @@ test('3.06 · scoped consent preserves withdrawals and allows independent manual
   expect(after.history).toHaveLength(4);
   expect(after.history.some(({ status }) => status === 'opt-out')).toBeTruthy();
   await act({ action: 'revoke', member: agent.id });
-  expect((await agent.client.get(path, { headers })).status()).toBe(403);
+  const left = () => agent.client.get(path, { headers }).then((response) => response.status());
+  expect(await left()).toBe(401);
+  await agent.client.post('/api/auth/sign-in/email', {
+    data: { email: agent.email, password: 'consent-local-test-password' },
+  });
+  expect(await left()).toBe(403);
 });

@@ -132,7 +132,7 @@ A person with two chats gets one message. Two contacts who share a phone number 
 
 ## Live updates
 
-Triggers announce the names of changed records with `NOTIFY`. Each open screen holds one stream at `/api/live`, and each change passes through that person's own access rules before its ID is sent. The screen then loads the record as usual. Losing access ends the stream at once. If the stream is down, the screen asks every 15 seconds.
+Triggers announce the names of changed records with `NOTIFY`. Each open screen holds one stream at `/api/live`, and each change passes through that person's own access rules before its ID is sent. The screen then loads the record as usual. Losing access ends the stream at once, and the database deletes that person's sign-in sessions in the same step. If the stream is down, the screen asks every 15 seconds.
 
 A proxy in front of the app must not buffer `/api/live`. The response says so with `X-Accel-Buffering: no`.
 

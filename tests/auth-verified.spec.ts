@@ -143,9 +143,14 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
       await page.getByRole('dialog').getByRole('button', { name: 'Remove access' }).click();
       await expect(page.getByText('Invited agent')).toHaveCount(0);
       const refused = await staff.request.get('/api/workspace', { headers: { 'x-workspace': workspace } });
-      expect(refused.status()).toBe(403);
+      expect(refused.status()).toBe(401);
       await staff.reload();
+      await staff.getByLabel('Email').fill(agentEmail);
+      await staff.getByLabel('Password').fill(password);
+      await staff.getByRole('button', { name: 'Sign in', exact: true }).click();
       await expect(staff.getByRole('button', { name: 'Create workspace' })).toBeVisible();
+      const outside = await staff.request.get('/api/workspace', { headers: { 'x-workspace': workspace } });
+      expect(outside.status()).toBe(403);
     } finally {
       await agent.close();
     }
