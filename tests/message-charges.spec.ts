@@ -3,7 +3,10 @@ import { expect, test } from '@playwright/test';
 import { type LiveShop, liveShops } from './live-shop';
 import { paidShops } from './paid-shop';
 import { asOwner, operator, person, takesTurns } from './people';
+import { ar, en } from '../app/language';
+import { type Broadcasts, broadcasts } from '../src/broadcasts';
 import { catchUp } from '../src/catch-up';
+import { costAction } from '../src/charges/costs';
 import { marketFrom, marketName, microsFrom, nearest } from '../src/charges/markets';
 import { scoped } from '../src/db';
 import { runJobs } from '../src/jobs';
@@ -156,6 +159,14 @@ test('PH-Q6 · the country comes from the longest code that fits the number', as
   expect((await charges(at)).map(({ country }) => country)).toEqual(['AE']);
 });
 
+const dong = (price: string) => ({
+  action: 'price',
+  market: 'VN',
+  category: 'marketing',
+  startsOn: '2026-01-01',
+  currency: 'VND',
+  price,
+});
 test('PH-Q6 · a price is read in the way people write it, and a market by its code or its name in either language', () => {
   expect(['0.0113', '٠٫٠١١٣', '0', '1.5000000000', '1.1234567', '-1', 'free', ''].map(microsFrom)).toEqual([
     11_300,
@@ -181,6 +192,9 @@ test('PH-Q6 · a price is read in the way people write it, and a market by its c
   ] as const)
     expect(marketFrom(text), text).toBe(market);
   expect(marketName('EG', 'ar')).toBe('مصر');
+  // One message costs more than a thousand in a currency whose unit is worth little.
+  expect(costAction.safeParse(dong('1830.5')).success).toBe(true);
+  expect(costAction.safeParse(dong('1000001')).success).toBe(false);
   const lines = ['EG', 'africa', '*'];
   const line = (country: string | null) => nearest(country, (market) => lines.includes(market));
   expect([line('EG'), line('DZ'), line('FR'), line(null)]).toEqual(['EG', 'africa', '*', '*']);
@@ -302,6 +316,15 @@ test('PH-Q6 · a provider’s sheet is checked first, names every bad line, and 
   expect(await uploads(at, { ...about, save: true })).toMatchObject({ status: 'saved', changed: 8 });
   expect((await costs(at)).prices).toHaveLength(3);
   expect(await uploads(at, { ...about, save: true })).toMatchObject({ changed: 0 });
+  // A list saved with the wrong day is taken back in one go, and no other day is touched.
+  await price(at, 'VN', 'marketing', '1830', { currency: 'VND' });
+  const left = await sets(at, { action: 'remove-prices', market: null, startsOn: about.startsOn });
+  expect(left.prices).toMatchObject([
+    { market: 'VN', currency: 'VND', startsOn: '2026-01-01', prices: { marketing: 1_830_000_000 } },
+  ]);
+  await expect(
+    sets(at, { action: 'remove-prices', market: null, startsOn: about.startsOn }),
+  ).rejects.toMatchObject({ code: 'missing' });
   const bad = await uploads(at, {
     ...about,
     csv: 'Market,Marketing\nAtlantis,0.01\nEgypt,cheap\nمصر,0.02',
@@ -347,6 +370,8 @@ test('PH-Q6 · at the limit paid follow-ups wait while replies go on, and more r
   // Two fit into one dollar. The third was looked at before either had been reported as delivered.
   expect(offers()).toHaveLength(2);
   expect(await waiting(at)).toEqual([{ state: 'scheduled', reason: 'spendCap' }]);
+  const { rows } = (await broadcasts(at.owner.id, at.workspace)) as Broadcasts;
+  expect(rows[0]).toMatchObject({ waiting: 1, held: [{ reason: 'spendCap', count: 1 }] });
   await arrive(at);
   expect((await costs(at)).standing).toMatchObject({ spent: 800_000, leaving: 0, held: 1, level: 2 });
 
@@ -379,6 +404,28 @@ test('PH-Q6 · at the limit paid follow-ups wait while replies go on, and more r
   expect(offers()).toHaveLength(3);
   expect(await waiting(at)).toEqual([]);
   expect((await costs(at)).standing).toMatchObject({ level: 0 });
+});
+
+test('PH-Q6 · a follow-up that found no room for three days is dropped, and every text about waiting says so', async () => {
+  const at = await market('Late shop', ['+201000000024']);
+  await price(at, 'EG', 'marketing', '0.4');
+  await limits(at, { cap: 30, currency: 'USD' });
+  await (await offer(at)).approve();
+  await run(at);
+  expect(await waiting(at)).toEqual([{ state: 'scheduled', reason: 'spendCap' }]);
+  await asOwner("update outreach set first_due_at=first_due_at-interval '3 days' where workspace_id=$1", [
+    at.workspace,
+  ]);
+  // More room looks at it at once, and it comes too late for this one.
+  await limits(at, { cap: 1000, currency: 'USD' });
+  await run(at);
+  expect(await waiting(at)).toEqual([{ state: 'stopped', reason: 'tooLate' }]);
+  for (const [words, days] of [
+    [en, 'three days'],
+    [ar, 'ثلاثة أيام'],
+  ] as const)
+    for (const key of ['costsCapHelp', 'costsSwitchHelp', 'costsFull', 'spendingFullHelp'] as const)
+      expect(words[key], key).toContain(days);
 });
 
 test('PH-Q6 · a follow-up nobody can price waits under a limit, and goes once the price is entered', async () => {
@@ -609,18 +656,45 @@ test('PH-Q7 · once a month managers are asked for the invoice, until it is sett
   expect(await asked()).toEqual(due ? [`invoice:${last.slice(0, 7)}-01`] : []);
   const notice = async () => (await readWorkspace(at.owner.id, at.workspace)).spending;
   expect(await notice()).toEqual(due ? { level: 0, invoice: last.slice(0, 7) } : null);
-  const about = { month: last.slice(0, 7), channel: null, currency: 'USD', reference: null };
-  const { invoices } = (await actInvoices(
-    at.owner.id,
+  const enter = async (channel: string) => {
+    const { invoices } = (await actInvoices(
+      at.owner.id,
+      at.workspace,
+      invoiceAction.parse({
+        ...{ action: 'save', id: null, month: last.slice(0, 7), channel, currency: 'USD', reference: null },
+        lines: [{ market: 'EG', category: 'marketing', quantity: 1, amount: '0.02' }],
+      }),
+    )) as Invoices;
+    return invoices.find((invoice) => invoice.channel === channel)!.id;
+  };
+  const [{ id: first }] = await query<{ id: string }>(
     at.workspace,
-    invoiceAction.parse({
-      action: 'save',
-      id: null,
-      ...about,
-      lines: [{ market: 'EG', category: 'marketing', quantity: 1, amount: '0.02' }],
-    }),
-  )) as Invoices;
-  await actInvoices(at.owner.id, at.workspace, { action: 'close', id: invoices[0].id });
+    "select id from channels where kind='whatsapp'",
+  );
+  const own = await enter(first);
+  await actInvoices(at.owner.id, at.workspace, { action: 'close', id: own });
+  expect(await notice()).toBeNull();
+  if (!due) return;
+  // Another number has an invoice of its own, so the month is done only when that one is settled as well.
+  const second = crypto.randomUUID();
+  await asOwner(
+    `insert into channels (workspace_id,id,integration_id,external_id,kind,name,address)
+       select workspace_id,$2,integration_id,'second',kind,'Branch','+201000000072' from channels where id=$3 and workspace_id=$1`,
+    [at.workspace, second, first],
+  );
+  // Replies the provider gives away stand on no invoice, so they ask for none.
+  const asks = { level: 0, invoice: last.slice(0, 7) };
+  const free = (freeReplies: number) =>
+    sets(at, { action: 'allowance', month: last.slice(0, 7), freeReplies });
+  await counts(at, [{ day: last, country: 'EG', category: 'service', more: { channel: second } }]);
+  expect(await notice()).toEqual(asks);
+  await free(1);
+  expect(await notice()).toBeNull();
+  await counts(at, [{ day: last, country: 'EG', category: 'marketing', more: { channel: second } }]);
+  expect(await notice()).toEqual(asks);
+  const branch = await enter(second);
+  expect(await notice()).toEqual(asks);
+  await actInvoices(at.owner.id, at.workspace, { action: 'close', id: branch });
   expect(await notice()).toBeNull();
 });
 
@@ -632,6 +706,10 @@ test('PH-Q6 · whoever runs the service sees how much each business sends, and n
     { day: today, country: 'EG', category: 'marketing', more: { followup: true } },
     { day: today, country: 'EG', category: 'service', more: { exempt: 'advert' } },
   ]);
+  // Three whole months, so what is left of an older one is not shown as if it were all of it.
+  const [year, month] = today.split('-').map(Number);
+  const older = new Date(Date.UTC(year, month - 3, 0)).toISOString().slice(0, 10);
+  await counts(at, [{ day: older, country: 'EG', category: 'marketing' }]);
   const boss = await operator('Service Runner');
   const seen = (await readPlans(boss.id)).messages.filter(
     ({ workspace_id }) => workspace_id === at.workspace,

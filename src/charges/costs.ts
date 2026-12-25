@@ -16,7 +16,8 @@ export const currencyCode = z
   .refine((code) => /^[A-Z]{3}$/.test(code) && Intl.supportedValuesOf('currency').includes(code));
 export const marketCode = z.string().max(20).refine(isMarket);
 const day = z.iso.date().refine((value) => value >= '2000-01-01' && value <= '2999-12-31');
-const dearest = 1_000_000_000;
+/** In a currency whose unit is worth little, one message can cost thousands of them. */
+const dearest = 1_000_000_000_000;
 export const priceText = z
   .string()
   .max(30)
@@ -53,7 +54,8 @@ export const costAction = z.discriminatedUnion('action', [
       price: priceText,
     })
     .strict(),
-  z.object({ action: z.literal('remove-prices'), market: marketCode, startsOn: day }).strict(),
+  /** Without a market it takes back everything that starts on this day. */
+  z.object({ action: z.literal('remove-prices'), market: marketCode.nullable(), startsOn: day }).strict(),
   z
     .object({
       action: z.literal('upload'),
@@ -323,11 +325,11 @@ export async function actCosts(actor: string, workspace: string, action: CostAct
         }
         case 'remove-prices': {
           const { rows } = await tx.query(
-            'delete from message_prices where market=$1 and starts_on=$2 returning 1',
+            'delete from message_prices where starts_on=$2 and ($1::text is null or market=$1) returning 1',
             [action.market, action.startsOn],
           );
           if (!rows.length) throw new ClientError(404, 'missing');
-          await log('price.removed', `${action.market}/${action.startsOn}`, { prices: rows.length });
+          await log('price.removed', `${action.market ?? 'all'}/${action.startsOn}`, { prices: rows.length });
           await lookAgain(tx, workspace, actor, ['spendCap', 'noPrice']);
           break;
         }

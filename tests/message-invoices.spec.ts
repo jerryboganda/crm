@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test';
 import { type LiveShop, liveShops } from './live-shop';
 import { paidShops } from './paid-shop';
 import { asOwner, person, takesTurns } from './people';
-import { amountFrom, categoryFrom, quantityFrom } from '../src/charges/markets';
+import { ar, en } from '../app/language';
+import { amountFrom, categories, categoryFrom, quantityFrom } from '../src/charges/markets';
 import {
   actInvoices,
   invoiceAction,
@@ -75,6 +76,10 @@ test('PH-Q7 · invoice figures are read as they are written, and a doubtful one 
       categoryFrom,
     ),
   ).toEqual(['marketing', 'utility', 'authentication', 'service', 'marketing', undefined]);
+  // The word for a service message is one letter away from the word this app uses for utility.
+  expect(['خدمة', 'الخدمة', 'خدمات'].map(categoryFrom)).toEqual(['service', 'service', 'utility']);
+  for (const words of [en, ar])
+    for (const category of categories) expect(categoryFrom(words[`kind_${category}`])).toBe(category);
 });
 
 test('PH-Q7 · an invoice is compared line by line, each country under the line that covers it', async () => {
@@ -172,6 +177,20 @@ test('PH-Q7 · a month is settled only when every difference has a reason, and t
     at.workspace,
     "select action from tenant_audit where action like 'invoice.%' group by 1 order by 1",
   );
+  // A person's own words stand in the log as a note, and never among the figures.
+  expect(
+    await query(
+      at.workspace,
+      "select detail from tenant_audit where action='invoice.explained' and detail->>'note' like 'Two were%'",
+    ),
+  ).toEqual([
+    {
+      detail: {
+        after: { market: 'EG', category: 'marketing' },
+        note: 'Two were answers to an advert. Asked for them back.',
+      },
+    },
+  ]);
   expect(log.map(({ action }) => action)).toEqual([
     'invoice.closed',
     'invoice.explained',
@@ -211,6 +230,20 @@ test('PH-Q7 · an uploaded invoice is checked first, and lines about the same th
     { record: 3, field: 'market', code: 'value' },
     { record: 3, field: 'category', code: 'value' },
   ]);
+  // Rows that are possible one by one and not together are named, not refused without a word.
+  const huge = await uploads(at, {
+    csv: `market,category,quantity,amount\n${'EG,marketing,900000000,900000000\n'.repeat(3)}`,
+    save: true,
+  });
+  expect(huge).toMatchObject({
+    status: 'invalid',
+    issues: [
+      { record: 3, field: 'quantity', code: 'value' },
+      { record: 3, field: 'amount', code: 'value' },
+      { record: 4, field: 'quantity', code: 'value' },
+      { record: 4, field: 'amount', code: 'value' },
+    ],
+  });
 });
 
 test('PH-Q7 · one month is compared once for each number, only after it ended, and only by those who may', async () => {
@@ -233,6 +266,8 @@ test('PH-Q7 · one month is compared once for each number, only after it ended, 
   await expect(
     does(at, { action: 'save', id: null, ...march, month: thisMonth, lines }),
   ).rejects.toMatchObject({ code: 'monthNotOver' });
+  // A link to a month that is still running reads as a wrong address, which the screen answers with the last one.
+  await expect(look(at, at.owner, thisMonth)).rejects.toMatchObject({ status: 400, code: 'monthNotOver' });
 
   const agent = await colleague(at, 'Invoice Agent');
   const narrow = await colleague(at, 'Invoice Narrow', 'manager');

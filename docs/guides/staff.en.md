@@ -43,7 +43,7 @@ Prices end at the time shown. After that, the app checks the offer again before 
 1. In the same place, open **Staff reminder** and choose **Later today**, **Tomorrow morning** or **Choose a time**.
 2. Write what should happen next and press **Schedule follow-up**.
 
-This reminds you. It sends the customer nothing. To write a message that goes out later, use **Messages for later**. It stops by itself when the customer replies or pays. If the conversation moves to a colleague, your message stays planned and shows that you planned it. If your business has switched off follow-ups that cost money, WhatsApp messages of that kind come back to you as work to do. At the monthly limit they wait. Your replies always go.
+This reminds you. It sends the customer nothing. To write a message that goes out later, use **Messages for later**. It stops by itself when the customer replies or pays. If the conversation moves to a colleague, your message stays planned and shows that you planned it. If your business has switched off follow-ups that cost money, WhatsApp messages of that kind come back to you as work to do. At the monthly limit they wait for room, and after three days they are dropped. Your replies always go.
 
 ## Check a payment
 

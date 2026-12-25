@@ -154,7 +154,9 @@ create function operator_message_counts() returns table
     select w.id,w.name,date_trunc('month',c.delivered_at at time zone w.time_zone)::date,count(*)::int,
       count(*) filter (where c.followup)::int,count(*) filter (where c.exempt is not null)::int
     from public.message_charges c join public.workspaces w on w.id=c.workspace_id
-    where public.acting_operator() and c.delivered_at>now()-interval '100 days' group by 1,2,3 order by 3 desc,4 desc,2
+    where public.acting_operator()
+      and c.delivered_at>=(date_trunc('month',now() at time zone w.time_zone)-interval '2 months') at time zone w.time_zone
+    group by 1,2,3 order by 3 desc,4 desc,2
   $$;
 alter function operator_message_counts() owner to crm_operator_reader;
 revoke execute on function operator_message_counts() from public;

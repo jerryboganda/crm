@@ -1,6 +1,6 @@
 # Delivery Gate, message costs and the invoice, 2026-12-25
 
-Scoped report. Covers **Settings → Message costs**, **Settings → Compare with the invoice**, the two lines about costs on Today and the messages section of the service console. Mode: during. Direction: `DESIGN.md`, ENERGY 3 / RHYTHM 2 / MOTION 3.
+Scoped report. Covers **Settings → Message costs**, **Settings → Compare with the invoice**, the two lines about costs on Today, the messages section of the service console and the line on **Settings → Broadcasts** that says why messages wait. Mode: during. Direction: `DESIGN.md`, ENERGY 3 / RHYTHM 2 / MOTION 3.
 
 Evidence comes from `message-charges-screens.spec.ts`. The spec measures every state below in English with the light theme and in Arabic with the dark theme. The pictures at 390 and 1440px were then looked at in both languages.
 
@@ -25,3 +25,10 @@ Found by this gate and fixed:
 - The table of delivered messages had seven columns. On a phone the price and the cost were out of sight, and the reason why a message was free was cut. Kind, way of sending and number now stand under the country, so the four columns that remain fit at 390px.
 - The heading about free messages in the service console broke over six lines on a phone. It is short now, the month stands under the name, and the line above the table says what counts as free.
 - The lines of an invoice stood in one narrow column on a wide screen. Their boxes now share the full width.
+
+Found when the screens were checked a second time, and fixed:
+
+- The help for the limit said that follow-ups wait for the next month. They are dropped after three days, and every text about waiting says so now.
+- A provider's whole price list stood open on the page and pushed the rest far down. Prices are grouped by the day they start, a long list stays folded, and one saved with the wrong day is taken back in one step.
+- A line with fewer messages on the invoice listed reasons that can only explain more of them. Each line shows the reasons that fit its direction.
+- A number that stands on no invoice was not named, and a broadcast held back by the limit gave no reason. Both are said in words.

@@ -125,6 +125,9 @@ export function microsFrom(text: string) {
 }
 
 /** A number on an invoice, where a comma may only stand between thousands. Anything else could mean another amount. */
+/** The most one line of an invoice may hold. */
+export const mostMessages = 1_000_000_000;
+export const mostAmount = 1_000_000_000 * millionths;
 const figure = /^(?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3})(?:\.\d{1,12})?$/;
 export function amountFrom(text: string) {
   const value = western(text)
@@ -132,12 +135,12 @@ export function amountFrom(text: string) {
     .trim();
   if (!figure.test(value)) return;
   const amount = Math.round(Number(value.replaceAll(',', '')) * millionths);
-  return amount <= 1_000_000_000 * millionths ? amount : undefined;
+  return amount <= mostAmount ? amount : undefined;
 }
 export function quantityFrom(text: string) {
   const value = western(text);
   const quantity = Number(value.replaceAll(',', ''));
-  return figure.test(value) && Number.isInteger(quantity) && quantity <= 1_000_000_000 ? quantity : undefined;
+  return figure.test(value) && Number.isInteger(quantity) && quantity <= mostMessages ? quantity : undefined;
 }
 
 /** The kind of message an invoice line names. Providers add words such as "lite" or "international" behind it. */
@@ -148,7 +151,8 @@ const kinds: [string, Category][] = [
   ['service', 'service'],
   ['repl', 'service'],
   ['تسويق', 'marketing'],
-  ['خدم', 'utility'],
+  ['خدمات', 'utility'],
+  ['خدم', 'service'],
   ['تحقق', 'authentication'],
   ['مصادق', 'authentication'],
   ['رد', 'service'],

@@ -19,6 +19,8 @@ import {
   categories,
   categoryFrom,
   marketFrom,
+  mostAmount,
+  mostMessages,
   nearest,
   quantityFrom,
   type Category,
@@ -59,7 +61,7 @@ export const invoiceAction = z.discriminatedUnion('action', [
         .object({
           market: marketCode,
           category: z.enum(categories),
-          quantity: z.number().int().min(0).max(1_000_000_000),
+          quantity: z.number().int().min(0).max(mostMessages),
           amount: amountText,
         })
         .strict()
@@ -305,7 +307,7 @@ async function read(tx: Transaction, workspace: string, home: string, mayEdit: b
   const { months: all, today } = await monthsOf(tx, workspace);
   const finished = all.length > 1 ? all.slice(1) : [monthBefore(today)];
   const month = asked ?? finished[0];
-  if (month >= all[0]) throw new ClientError(409, 'monthNotOver');
+  if (month >= all[0]) throw new ClientError(400, 'monthNotOver');
   const tally = await tallyOf(tx, workspace, `${month}-01`);
   const saved = await savedInvoices(tx, month);
   const lines = await savedLines(
@@ -373,6 +375,8 @@ function sheetOf({ csv, mapping, currency }: Extract<InvoiceAction, { action: 'u
     const line = lines.get(`${market}/${category}`) ?? { market, category, quantity: 0, amount: 0 };
     line.quantity += quantity;
     line.amount += amount;
+    if (line.quantity > mostMessages) issues.push({ record, field: 'quantity', code: 'value' });
+    if (line.amount > mostAmount) issues.push({ record, field: 'amount', code: 'value' });
     lines.set(`${market}/${category}`, line);
   }
   if (!issues.length && lines.size > most) issues.push({ code: 'limit' });
@@ -479,8 +483,8 @@ async function act(
     action.id,
     action.action !== 'reopen',
   );
-  const log = (name: string, after?: Record<string, string | number | null>) =>
-    audit(tx, workspace, actor, `invoice.${name}`, action.id, after && { after });
+  const log = (name: string, after: Record<string, string | number>, note?: string | null) =>
+    audit(tx, workspace, actor, `invoice.${name}`, action.id, { after, ...(note && { note }) });
   const compared = async () =>
     compare(
       { channel, currency },
@@ -510,7 +514,7 @@ async function act(
           [action.id],
         );
       }
-      await log('explained', { market, category, note });
+      await log('explained', { market, category }, note);
       break;
     }
     case 'close': {

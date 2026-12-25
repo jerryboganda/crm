@@ -74,8 +74,8 @@ const copy = {
   }),
   'spending-full': (business: string) => ({
     subject: `${business} has reached its WhatsApp limit · بلغ ${business} حد إنفاق واتساب`,
-    en: `${business} has no room left under this month's WhatsApp limit. Paid follow-ups wait until next month or until you raise the limit. Replies to customers go on. Decide here:`,
-    ar: `لم يعد هناك متسع ضمن حد إنفاق واتساب هذا الشهر لـ ${business}. تنتظر رسائل المتابعة المدفوعة حتى الشهر التالي أو حتى ترفع الحد، ويستمر الرد على العملاء. اتخذ قرارك من هنا:`,
+    en: `${business} has no room left under this month's WhatsApp limit. Paid follow-ups wait until you raise the limit or a new month starts, and each one is dropped after three days of waiting. Replies to customers go on. Decide here:`,
+    ar: `لم يعد هناك متسع ضمن حد إنفاق واتساب هذا الشهر لـ ${business}. تنتظر رسائل المتابعة المدفوعة حتى ترفع الحد أو يبدأ شهر جديد، وتُلغى كل رسالة بعد ثلاثة أيام من الانتظار. يستمر الرد على العملاء. اتخذ قرارك من هنا:`,
   }),
   'invoice-compare': (business: string) => ({
     subject: `Compare last month's WhatsApp invoice for ${business} · قارن فاتورة واتساب للشهر الماضي لـ ${business}`,

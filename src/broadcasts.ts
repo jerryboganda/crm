@@ -414,6 +414,8 @@ export type BroadcastView = {
   /** People who asked for no more within a week of getting it. */
   left: number;
   missed: { reason: string; count: number }[];
+  /** Why some of those waiting are held back. The rest wait for their turn. */
+  held: { reason: string; count: number }[];
 };
 export type Broadcasts = {
   rows: BroadcastView[];
@@ -435,6 +437,11 @@ export type Broadcasts = {
 const pageSize = 20;
 const optionLimit = 60;
 
+const reasonsOf = (state: string) => `coalesce((
+  select json_agg(json_build_object('reason',r.reason,'count',r.count) order by r.count desc,r.reason) from (
+    select o.reason,count(*)::int count from outreach o where o.broadcast_id=b.id and not o.test and o.state='${state}'
+      and o.reason is not null group by o.reason) r),'[]'::json)`;
+
 async function list(
   tx: Transaction,
   role: string,
@@ -448,9 +455,7 @@ async function list(
        stopper.name "stoppedBy",b.stopped_at "stoppedAt",t.*,
        case when b.stopped_at is not null then 'stopped' when b.approved_at is null then case when b.asked_by is null then 'draft' else 'asked' end
          when b.started_at is null then 'scheduled' when b.planned_at is null or t.waiting>0 then 'sending' else 'done' end state,
-       coalesce((select json_agg(json_build_object('reason',r.reason,'count',r.count) order by r.count desc,r.reason) from (
-         select o.reason,count(*)::int count from outreach o where o.broadcast_id=b.id and not o.test and o.state='stopped'
-         group by o.reason) r),'[]'::json) missed,
+       ${reasonsOf('stopped')} missed,${reasonsOf('scheduled')} held,
        to_char(b.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') created
      from broadcasts b join workspaces w on w.id=b.workspace_id
        join memberships maker on (maker.workspace_id,maker.user_id)=(b.workspace_id,b.created_by)

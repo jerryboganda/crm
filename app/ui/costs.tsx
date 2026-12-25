@@ -16,7 +16,7 @@ import {
 import { useChoices } from './choices';
 import { useRecord } from './data';
 import { Page } from './frame';
-import { fill, useText } from './preferences';
+import { fill, usePreferences, useText } from './preferences';
 import { useDays } from './reports/frame';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
@@ -278,8 +278,12 @@ function Limits({ costs: { rules, prices, currency, mayEdit }, save }: Part) {
   );
 }
 
+/** A whole list from a provider would push everything below it out of reach, so each day opens on request. */
+const shortList = 12;
+
 function Prices({ costs, save, onSaved }: Part & { onSaved: () => void }) {
   const t = useText();
+  const { locale } = usePreferences();
   const { active, busy, submit, run, ask, refresh } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   const { market, kind, each } = useChargeWords();
@@ -292,6 +296,18 @@ function Prices({ costs, save, onSaved }: Part & { onSaved: () => void }) {
     ...categories.map((category) => [category, kind(category)] as const),
     ['currency', t.repCurrency],
   ];
+  const byDay = new Map<string, Costs['prices']>();
+  for (const row of [...prices].sort((a, b) => market(a.market).localeCompare(market(b.market), locale)))
+    byDay.set(row.startsOn, [...(byDay.get(row.startsOn) ?? []), row]);
+  const remove = (startsOn: string, only: string | null) =>
+    void ask({
+      title: `${only ? market(only) : t.pricesTitle} · ${day(startsOn)}`,
+      detail: t.pricesRemoveHelp,
+      confirm: only ? t.remove : t.pricesRemoveAll,
+    }).then((agreed) => {
+      if (agreed)
+        void run(() => save({ action: 'remove-prices', market: only, startsOn } satisfies CostAction));
+    });
   return (
     <section className="section">
       <h2>{t.pricesTitle}</h2>
@@ -336,7 +352,7 @@ function Prices({ costs, save, onSaved }: Part & { onSaved: () => void }) {
                   inputMode="decimal"
                   dir="ltr"
                   maxLength={20}
-                  pattern="\s*[0-9٠-٩]{1,4}([.٫][0-9٠-٩]{1,6})?\s*"
+                  pattern="\s*[0-9٠-٩]{1,7}([.٫][0-9٠-٩]{1,6})?\s*"
                   placeholder="0.0123"
                   autoComplete="off"
                 />
@@ -405,47 +421,42 @@ function Prices({ costs, save, onSaved }: Part & { onSaved: () => void }) {
       {!prices.length ? (
         <p className="muted">{t.pricesNone}</p>
       ) : (
-        <ul className="lines">
-          {prices.map((row) => {
-            const name = market(row.market);
-            const set = fill(t.pricesSetBy, { day: day(row.startsOn), name: row.by });
-            return (
-              <li className="line line-wraps" key={`${row.market} ${row.startsOn} ${row.currency}`}>
-                <span className="stack tight">
-                  <strong>{name}</strong>
-                  <span className="small">
-                    {categories
-                      .filter((category) => row.prices[category] !== undefined)
-                      .map((category) => `${kind(category)} ${each(row.prices[category]!, row.currency)}`)
-                      .join(' · ')}
+        [...byDay].map(([startsOn, rows]) => (
+          <details key={startsOn} open={prices.length <= shortList}>
+            <summary>{fill(t.pricesDay, { day: day(startsOn), count: count(rows.length) })}</summary>
+            <ul className="lines">
+              {rows.map((row) => (
+                <li className="line line-wraps" key={`${row.market} ${row.currency}`}>
+                  <span className="stack tight">
+                    <strong>{market(row.market)}</strong>
+                    <span className="small">
+                      {categories
+                        .filter((category) => row.prices[category] !== undefined)
+                        .map((category) => `${kind(category)} ${each(row.prices[category]!, row.currency)}`)
+                        .join(' · ')}
+                    </span>
+                    <span className="small muted">{fill(t.pricesSetBy, { name: row.by })}</span>
                   </span>
-                  <span className="small muted">{set}</span>
-                </span>
-                {mayEdit && (
-                  <button
-                    className="quiet"
-                    disabled={busy}
-                    aria-label={`${t.remove}: ${name}, ${day(row.startsOn)}`}
-                    onClick={() =>
-                      void ask({
-                        title: `${name} · ${day(row.startsOn)}`,
-                        detail: t.pricesRemoveHelp,
-                        confirm: t.remove,
-                      }).then((agreed) => {
-                        if (agreed)
-                          void run(() =>
-                            save({ action: 'remove-prices', market: row.market, startsOn: row.startsOn }),
-                          );
-                      })
-                    }
-                  >
-                    {t.remove}
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                  {mayEdit && (
+                    <button
+                      className="quiet"
+                      disabled={busy}
+                      aria-label={`${t.remove}: ${market(row.market)}, ${day(startsOn)}`}
+                      onClick={() => remove(startsOn, row.market)}
+                    >
+                      {t.remove}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {mayEdit && rows.length > 1 && (
+              <button className="quiet" disabled={busy} onClick={() => remove(startsOn, null)}>
+                {t.pricesRemoveAll}
+              </button>
+            )}
+          </details>
+        ))
       )}
     </section>
   );

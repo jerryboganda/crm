@@ -34,7 +34,7 @@ Enter these amounts in the service console. It then sets them beside what client
 
 | Cost | Paid to | Limit |
 | --- | --- | --- |
-| WhatsApp templates and messages | Meta, on the client's own account | A monthly limit under **Message costs**. Paid follow-ups wait when it is reached, replies go on. Meta's billing settings hold the final limit |
+| WhatsApp templates and messages | Meta, on the client's own account | A monthly limit under **Message costs**. At the limit paid follow-ups wait for room, up to three days, and replies go on. Meta's billing settings hold the final limit |
 | AI text and voice notes | The client's own AI provider | A monthly limit under **AI help**. Work stops when it is reached |
 | Card fees on their own sales | Their payment provider | None here. That money never passes through this product |
 
@@ -56,7 +56,7 @@ What the count cannot know, and why an invoice may differ:
 - A delivery reported around midnight at the end of a month can fall on the other side for the provider.
 - Volume discounts are not worked out. Enter the lower price with its day when it applies.
 
-The monthly comparison names these beside each line that differs. A client settles a month once every difference has a reason.
+The monthly comparison names what fits beside each line that differs. A client settles an invoice once every difference has a reason. Today keeps asking for last month until each number that cost something stands on a settled invoice.
 
 ## Before you set prices
 

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type {
+  Hints,
   Invoice,
   InvoiceAction,
   InvoiceField,
@@ -45,6 +46,14 @@ export function ProviderInvoices() {
     notify('saved');
     reload();
   };
+  /** Numbers with messages of this month that stand on no invoice yet. */
+  const left = (value?.numbers ?? [])
+    .filter(
+      ({ id }) =>
+        value!.counted.some(({ channel }) => channel === id) &&
+        !value!.invoices.some(({ channel }) => !channel || channel === id),
+    )
+    .map(({ id }) => `\u2068${nameOf(value!.numbers, id)}\u2069`);
   return (
     <Page title={t.invoicesTitle} note={t.invoicesHelp}>
       {error && (
@@ -76,6 +85,9 @@ export function ProviderInvoices() {
                   count: count(value.counted.reduce((sum, row) => sum + row.count, 0)),
                 })}
               </p>
+            )}
+            {value.invoices.length > 0 && left.length > 0 && (
+              <p>{fill(t.invoiceLeft, { numbers: left.join(' · ') })}</p>
             )}
             {!value.mayEdit && <p className="muted">{t.leadOnly}</p>}
           </section>
@@ -273,12 +285,19 @@ function Difference({
   const { quantity, counted, amount, expected, hints, note, notedBy } = line;
   const name = `${market(line.market)} · ${kind(line.category)}`;
   const gap = quantity - counted;
-  const seen = (['free', 'undelivered', 'unknownKind', 'unpriced', 'edge'] as const).filter(
-    (hint) => hints[hint] > 0,
-  );
-  const reasons = seen.map((hint) => fill(t[`hint_${hint}`], { count: count(hints[hint]), currency }));
+  // Messages that are free or unreported here can only explain why the invoice has more, never why it has fewer.
+  const fitting: (keyof Hints)[] =
+    gap > 0
+      ? ['free', 'undelivered', 'unknownKind', 'edge', 'unpriced']
+      : gap
+        ? ['edge', 'unpriced']
+        : ['unpriced'];
+  const reasons = fitting
+    .filter((hint) => hints[hint] > 0)
+    .map((hint) => fill(t[`hint_${hint}`], { count: count(hints[hint]), currency }));
   if (gap > 0) reasons.push(t.hint_outside);
-  if (!gap && !hints.unpriced) reasons.push(t.hint_tiers);
+  else if (gap < 0) reasons.push(line.category === 'unknown' ? t.hint_named : t.hint_given);
+  else if (!hints.unpriced) reasons.push(t.hint_tiers);
   return (
     <div className="stack tight line-field">
       <strong>{name}</strong>
@@ -289,19 +308,20 @@ function Difference({
         <span className="muted">{t.invoiceHere}</span> {fill(t.invoiceMessages, { count: count(counted) })} ·{' '}
         {hints.unpriced && !expected ? t.costsNoPrice : total(expected, currency)}
       </p>
-      <p>
-        {gap > 0
-          ? fill(t.invoiceMoreThere, { count: count(gap) })
-          : gap < 0
-            ? fill(t.invoiceFewerThere, { count: count(-gap) })
-            : hints.unpriced
-              ? t.costsNoPrice
-              : quantity > 0 &&
-                fill(t.invoicePrice, {
-                  theirs: each(amount / quantity, currency),
-                  ours: each(expected / counted, currency),
-                })}
-      </p>
+      {gap ? (
+        <p>{fill(gap > 0 ? t.invoiceMoreThere : t.invoiceFewerThere, { count: count(Math.abs(gap)) })}</p>
+      ) : hints.unpriced ? (
+        <p>{t.costsNoPrice}</p>
+      ) : (
+        quantity > 0 && (
+          <p>
+            {fill(t.invoicePrice, {
+              theirs: each(amount / quantity, currency),
+              ours: each(expected / counted, currency),
+            })}
+          </p>
+        )
+      )}
       {onSave && (
         <>
           <p className="small muted">{t.invoiceMayBe}</p>

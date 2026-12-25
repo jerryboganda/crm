@@ -9,7 +9,7 @@ create table message_prices (
   starts_on date not null,
   currency char(3) not null check (currency ~ '^[A-Z]{3}$'),
   -- Millionths of one whole unit of the currency, since a message can cost less than the smallest coin.
-  price bigint not null check (price between 0 and 1000000000),
+  price bigint not null check (price between 0 and 1000000000000),
   set_by text not null,
   set_at timestamptz not null default now(),
   primary key (workspace_id,id),

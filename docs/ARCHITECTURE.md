@@ -144,7 +144,7 @@ A person with two chats gets one message. Two contacts who share a phone number 
 
 1. A database trigger writes one row in `message_charges` when an outgoing WhatsApp message first becomes delivered or read. The message is the key, so a repeated report adds nothing. The row holds the number, the country of the customer's phone, the kind and why it was free. It holds no price.
 2. Costs are worked out when they are read, from the dated price list and the free replies of that month (`src/charges/tally.ts`). A price entered late therefore corrects the months behind it. Prices are millionths of one unit of their currency. Amounts in two currencies are never added.
-3. `decide` asks `spendingStops` after every other rule has said yes, so the switch and the limit hold for automatic follow-ups, planned messages and broadcasts. A reply never comes there. Follow-ups that have left without a report of delivery count towards the limit for three days.
+3. `decide` asks `spendingStops` after every other rule has said yes, so the switch and the limit hold for automatic follow-ups, planned messages and broadcasts. A reply never comes there. Follow-ups that have left without a report of delivery count towards the limit for three days. One that is held back looks again every hour and is dropped three days after its time, like any other late follow-up.
 4. A replaced price list never changes a settled invoice, because it keeps the figures it was settled with.
 
 A reply that no person wrote goes through `queueReply` in `src/outbox.ts`. It waits four seconds, and another one that follows in that time joins it. The database lets the app change the words of such a waiting reply and of no other message.

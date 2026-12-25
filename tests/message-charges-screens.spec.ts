@@ -103,8 +103,10 @@ for (const look of looks) {
     await expect(limits.getByRole('checkbox', { name: t.costsSwitch })).not.toBeChecked();
 
     // A provider's own headings are matched by hand, and nothing is saved before it was shown.
-    await prices.locator('summary').click();
-    const upload = prices.locator('details');
+    const upload = prices
+      .locator('details')
+      .filter({ has: page.locator('summary', { hasText: t.pricesUpload }) });
+    await upload.locator('summary').click();
     await upload
       .getByLabel(t.spendFile)
       .setInputFiles(csv('Where,Promo\nRest of Africa,0.03\nAtlantis,0.01'));
@@ -126,6 +128,28 @@ for (const look of looks) {
     await egypt.getByRole('button').click();
     await page.getByRole('dialog').getByRole('button', { name: t.remove }).click();
     await expect(egypt).toHaveCount(0);
+
+    // A provider's whole list stays folded, and one saved with the wrong day is taken back in one go.
+    const markets = ['EG', 'DZ', 'MA', 'TN', 'SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'JO', 'LB', 'IQ'];
+    await upload.getByLabel(t.pricesFrom).fill('2026-02-01');
+    await upload
+      .getByLabel(t.spendFile)
+      .setInputFiles(csv(`market,marketing\n${markets.map((code) => `${code},0.02`).join('\n')}`));
+    await upload.getByRole('button', { name: t.spendCheck }).click();
+    await upload.getByRole('button', { name: t.pricesSaveFile }).click();
+    const count = new Intl.NumberFormat(locale);
+    const whole = prices
+      .locator('details')
+      .filter({ has: page.locator('summary', { hasText: `(${count.format(markets.length)})` }) });
+    await expect(whole).toBeVisible();
+    await expect(whole.getByRole('list')).toBeHidden();
+    await whole.locator('summary').click();
+    await expect(whole.getByRole('listitem')).toHaveCount(markets.length);
+    await checkScreen(page, 'costs-price-days', shot);
+    await whole.getByRole('button', { name: t.pricesRemoveAll }).click();
+    await page.getByRole('dialog').getByRole('button', { name: t.pricesRemoveAll }).click();
+    await expect(whole).toHaveCount(0);
+    await expect(prices.locator('.lines > li')).toHaveCount(2);
 
     const free = section(page, t.freeTitle);
     await free.getByLabel(t.freeCount).fill('1000');
@@ -241,6 +265,96 @@ for (const look of looks) {
     await expect(table.getByRole('row')).toHaveCount(2);
     await expect(table).toContainText(new Intl.NumberFormat(locale).format(1240));
     await checkScreen(page, 'operator-messages', shot);
+    await context.close();
+  });
+
+  test(`PH-Q7 · a difference names only what can explain it, and a number without an invoice is named, in ${locale}, ${theme} theme`, async ({
+    browser,
+  }, info) => {
+    test.setTimeout(120_000);
+    const { page, context, shot } = await owner(browser, info, look);
+    const hints = { free: 7, undelivered: 5, unknownKind: 3, unpriced: 0, edge: 2 };
+    const line = (fields: object) => ({
+      ...{
+        market: 'EG',
+        category: 'marketing',
+        quantity: 10,
+        amount: 200_000,
+        counted: 10,
+        expected: 200_000,
+      },
+      ...{ differs: true, hints, note: null, notedBy: null, ...fields },
+    });
+    await answers(page, '**/api/charges/invoices*', () => ({
+      numbers,
+      counted: [
+        { channel: shop, market: 'EG', category: 'marketing', count: 40 },
+        { channel: branch, market: 'EG', category: 'marketing', count: 9 },
+      ],
+      invoices: [
+        {
+          ...{ id: crypto.randomUUID(), channel: shop, currency: 'USD', reference: 'INV-7' },
+          ...{ addedBy: 'Costs Owner', addedAt: '2026-12-03T09:00:00Z', closedBy: null, closedAt: null },
+          lines: [
+            line({ quantity: 14 }),
+            line({ market: 'DZ', quantity: 6 }),
+            line({ market: 'MA', category: 'unknown', quantity: 0, amount: 0, hints: { ...hints, edge: 0 } }),
+            line({ market: 'TN', amount: 300_000 }),
+          ],
+        },
+      ],
+    }));
+    const now = new Date().toISOString().slice(0, 7);
+    await page.goto(`/settings/invoices?month=${now}`);
+    // A month that is still running has no invoice, so asking again leads to the last one that ended.
+    await expect(page.getByText(t.invoicesLoadError)).toBeVisible();
+    await page.getByRole('button', { name: t.retry }).click();
+    const invoice = section(page, 'INV-7');
+    await expect(invoice).toBeVisible();
+    await expect(page.getByText(fill(t.invoiceLeft, { numbers: '\u2068Branch number\u2069' }))).toBeVisible();
+    const count = new Intl.NumberFormat(locale);
+    const told = (code: string) =>
+      invoice
+        .locator('.line-field')
+        .filter({ hasText: marketName(code, locale) })
+        .getByRole('listitem');
+    const said = (hint: 'free' | 'undelivered' | 'unknownKind' | 'edge', number: number) =>
+      fill(t[`hint_${hint}`], { count: count.format(number) });
+    await expect(told('EG')).toHaveText([
+      ...[said('free', 7), said('undelivered', 5), said('unknownKind', 3), said('edge', 2)],
+      t.hint_outside,
+    ]);
+    await expect(told('DZ')).toHaveText([said('edge', 2), t.hint_given]);
+    await expect(told('MA')).toHaveText([t.hint_named]);
+    await expect(told('TN')).toHaveText([t.hint_tiers]);
+    await checkScreen(page, 'invoice-differences', shot);
+    await context.close();
+  });
+
+  test(`PH-Q6 · a broadcast says why some of its messages wait in ${locale}, ${theme} theme`, async ({
+    browser,
+  }, info) => {
+    test.setTimeout(120_000);
+    const { page, context, shot } = await owner(browser, info, look);
+    await answers(page, '**/api/broadcasts?view=list*', () => ({
+      channels: [{ id: shop, kind: 'whatsapp', name: 'Shop number' }],
+      rows: [
+        {
+          ...{ id: crypto.randomUUID(), name: 'Spring service', channel: shop, audience: {} },
+          ...{ en: 'Your spring service is due.', ar: 'حان موعد صيانة الربيع.', templates: {}, due: null },
+          ...{ dueLocal: null, perMinute: 30, state: 'sending', revision: '1', createdBy: 'Costs Owner' },
+          ...{ askedBy: null, approvedBy: 'Costs Owner', approvedAt: '2026-12-03T09:00:00Z' },
+          ...{ stoppedBy: null, stoppedAt: null, waiting: 45, sent: 200, delivered: 180, read: 90 },
+          ...{ failed: 0, replied: 4, left: 1, missed: [], held: [{ reason: 'spendCap', count: 40 }] },
+        },
+      ],
+    }));
+    await page.goto('/settings/broadcasts');
+    const held = page.getByRole('list', { name: t.broadcastWaiting }).getByRole('listitem');
+    await expect(held).toHaveText(
+      `${t.broadcastWaiting}: ${new Intl.NumberFormat(locale).format(40)} · ${t.why_spendCap}`,
+    );
+    await checkScreen(page, 'broadcast-held', shot);
     await context.close();
   });
 

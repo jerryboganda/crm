@@ -154,11 +154,11 @@ export function paidShops({ shop, work, now, query }: ReturnType<typeof liveShop
         `insert into messages (workspace_id,id,conversation_id,direction,text,state,created_at) values ($1,$2,$3,'outgoing','x','sent',$4)`,
         [at.workspace, id, chat, `${day}T12:00:00Z`],
       );
-      const row = { exempt: null, followup: false, ...more };
+      const row = { channel, exempt: null, followup: false, ...more };
       await asOwner(
         `insert into message_charges (workspace_id,message_id,channel_id,delivered_at,country,category,exempt,followup)
        values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [at.workspace, id, channel, `${day}T12:00:00Z`, country, category, row.exempt, row.followup],
+        [at.workspace, id, row.channel, `${day}T12:00:00Z`, country, category, row.exempt, row.followup],
       );
     }
   }

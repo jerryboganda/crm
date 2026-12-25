@@ -24,10 +24,10 @@ const priceFor = (country: string, category: string, day: string, regions: strin
      where p.category=${category} and p.starts_on<=${day} and p.market in (${country},${regions}::jsonb->>${country}::text,'*')
      order by (p.market=${country}) desc nulls last,p.market<>'*' desc,p.starts_on desc limit 1)`;
 /** The replies a number may send for free in the month that starts on `first`. */
-const freeReplies = (first: string) =>
+export const freeReplies = (first: string) =>
   `coalesce((select free_replies from message_allowances where starts_on<=${first} order by starts_on desc limit 1),0)`;
 /** The two moments a month runs between, in the business's own time. */
-const within = (at: string, first: string, zone: string) =>
+export const within = (at: string, first: string, zone: string) =>
   `${at}>=${first}::timestamp at time zone ${zone} and ${at}<(${first}+interval '1 month') at time zone ${zone}`;
 
 /** What one month counted. `month` is its first day, and days are the business's own. */
