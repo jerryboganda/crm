@@ -6,10 +6,12 @@ import { useEffect, useState } from 'react';
 import type { CustomFields, FieldFilter } from '../../src/custom-fields';
 import type { ContactRecord, ContactRow, HistoryEvent } from '../../src/records';
 import type { en } from '../language';
+import { settledStages } from '../stages';
 import { LinkedAccounts } from './accounts';
 import { ContactCard } from './contact';
 import { FieldFilters, fieldsPath } from './custom-fields';
 import { useList, useRecord } from './data';
+import { DealFacts } from './deal-facts';
 import { Stage } from './deals';
 import { HowTheyFoundUs } from './heard';
 import { SalesOnly } from './inbox';
@@ -18,6 +20,7 @@ import { OrderCard } from './order-card';
 import { fill, useChannelName, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useFormats, useWorkspace } from './session';
+import { OtherTasks } from './tasks';
 import { ThreadLine, ThreadLoader } from './thread-line';
 
 export function Customers() {
@@ -256,6 +259,7 @@ export function Customer({ id }: { id: string }) {
                       <Stage stage={deal.stage} id={deal.stage_id} />
                     </div>
                     <ThreadLine stage={deal.stage} completion={active.completion_stage} />
+                    <DealFacts deal={deal} open={!['Lost', ...settledStages].includes(deal.stage)} />
                     {value.orders
                       .filter((order) => order.opportunity_id === deal.id)
                       .map((order) => (
@@ -265,6 +269,11 @@ export function Customer({ id }: { id: string }) {
                 ))}
               </section>
             )}
+            <OtherTasks
+              tasks={value.tasks}
+              about={value.contact.erased ? null : { contact: id }}
+              helpers={value.helpers}
+            />
             <ContactCard contact={value.contact} />
             {value.site && <LinkedAccounts contact={value.contact} accounts={value.accounts} />}
             {!value.contact.erased && (

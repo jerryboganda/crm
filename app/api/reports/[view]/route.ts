@@ -6,10 +6,11 @@ import { fromQuery, reportFilters } from '../../../../src/reports/filters';
 import { lossReport } from '../../../../src/reports/losses';
 import { overview } from '../../../../src/reports/overview';
 import { recordFilters, reportRecords } from '../../../../src/reports/records';
+import { stalledReport } from '../../../../src/reports/stalled';
 
 export const dynamic = 'force-dynamic';
 
-const views = { overview, campaigns: campaignReport, losses: lossReport };
+const views = { overview, campaigns: campaignReport, losses: lossReport, stalled: stalledReport };
 
 export function GET(request: Request, { params }: { params: Promise<{ view: string }> }) {
   return jsonRoute(async () => {

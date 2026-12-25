@@ -39,6 +39,10 @@ An opportunity is one thing a customer may buy. On a new one, answer **What does
 
 Sometimes the customer already has an open opportunity for the same item. The app then says so, and **Mark this one as a duplicate** settles it. For a question about something already bought, open **Leave out of conversion** and give a reason. Both stay in view, and **Count it again** takes the mark back. The cards under **Sales**, **Board** have the same two buttons.
 
+Each opportunity shows its owner, where the customer came from and what happens next. The owner is whoever had the conversation when it was added. Only an owner or a manager can use **Give to somebody else**. If the customer tells you something different about how they found you, use **Correct where they came from**. Under **Sales**, **Filters** finds opportunities **Without a follow-up**.
+
+When you use **Close as lost** and nothing was offered yet, choose the item it was about first, then the reason.
+
 ## Write down what you learn about a customer
 
 Under **Customer details**, beside the conversation or on the customer's page, press **Edit details**. Fill in what you know and press **Save details**. The boxes your business added are there too. One marked **Required** must be filled in before you can save.
@@ -57,6 +61,9 @@ Prices end at the time shown. After that, the app checks the offer again before 
 
 1. In the same place, open **Staff reminder** and choose **Later today**, **Tomorrow morning** or **Choose a time**.
 2. Write what should happen next and press **Schedule follow-up**.
+3. When it is done, open **Complete** and choose what came of it. **Reschedule** and **Cancel this follow-up** ask you why. The earlier dates and people stay below the follow-up.
+
+You can plan the first one while you add the opportunity, under **First follow-up (optional)**. For something that belongs to no opportunity, use **Add a follow-up about this conversation**, or **Add a follow-up about this customer** on the customer's page.
 
 This reminds you. It sends the customer nothing. To write a message that goes out later, use **Messages for later**. It stops by itself when the customer replies or pays. If the conversation moves to a colleague, your message stays planned and shows that you planned it. If your business has switched off follow-ups that cost money, WhatsApp messages of that kind come back to you as work to do. At the monthly limit they wait for room, and after three days they are dropped. Your replies always go.
 

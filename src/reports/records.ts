@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { scoped } from '../db.ts';
 import { uuid } from '../http.ts';
-import { facts } from './facts.ts';
+import { ages, facts } from './facts.ts';
 import { factValues, filterShape, periodOf, requireReader, validPeriod } from './filters.ts';
 
 /** Which rows stand behind each number. A name that is not here cannot be asked for. */
@@ -15,6 +15,9 @@ const measures = {
   converted: ['deal', 'converted'],
   provisional: ['deal', 'provisional'],
   excluded: ['deal', 'excluded_as is not null'],
+  /** Open deals as they stand now. */
+  standing: ['standing', 'true'],
+  idle: ['standing', 'idle'],
   orders: ['sale', 'true'],
   renewals: ['sale', "kind='renewal'"],
   topups: ['sale', "kind='top_up'"],
@@ -23,6 +26,8 @@ const measures = {
   advertised: ['sale', 'advertised'],
   followups: ['task', 'at>=(select start_at from bounds) and at<(select end_at from bounds)'],
   overdue: ['task', "status='scheduled' and at<now()"],
+  planned: ['task', "status='scheduled'"],
+  unowned: ['task', "status='scheduled' and staff is null"],
   lost: ['lost', 'true'],
   reopened: ['lost', 'reopened'],
   recovered: ['lost', 'recovered is not null'],
@@ -42,12 +47,23 @@ const extra: Record<(typeof measures)[Measure][0], string> = {
     'null::uuid deal_id,null::text label,null::float8 amount,null::float8 refunded,null::text currency,extract(epoch from answered_at-at)::float8 seconds,null::int score,null::text reason',
   waiting: 'null,null,null,null,null,extract(epoch from now()-at)::float8,null,null',
   deal: 'deal_id,label,null,null,null,null,null,excluded_as',
+  standing: 'deal_id,label,null,null,null,extract(epoch from now()-at)::float8,null,null',
   sale: 'deal_id,label,amount::float8,refunded::float8,currency,null,null,kind',
   task: 'deal_id,label,null,null,null,null,null,status',
   lost: 'deal_id,label,null,null,null,null,null,reason',
   reply: 'null,left(label,300),null,null,null,null,null,null',
   rating: 'null,null,null,null,null,null,score,null',
 };
+
+/** What else a cell of a report can be about: the item, the campaign, the stage and how long a deal has stood in it. */
+const exact: Partial<Record<(typeof measures)[Measure][0], string>> = {
+  lost: 'item,campaign_key,stage_id::text,null::text',
+  standing: 'null::text,null::text,stage_id::text,age',
+};
+/** What people call that item and campaign, for the heading of the list. */
+const names: typeof exact = { lost: 'product,campaign' };
+/** `none` asks for the rows that have no value. */
+const key = z.string().min(1).max(260).optional();
 
 export const recordFilters = z
   .object({
@@ -58,6 +74,10 @@ export const recordFilters = z
       .regex(/^[A-Z]{3}$/)
       .optional(),
     reason: z.string().min(1).max(140).optional(),
+    item: key,
+    came: key,
+    stage: key,
+    age: z.enum(ages).optional(),
     cursor: z.coerce.number().int().min(0).max(10_000).default(0),
   })
   .strict()
@@ -69,6 +89,8 @@ export type ReportRecord = {
   deal_id: string | null;
   customer: string;
   staff: string | null;
+  /** Whether that person has left or is away, so somebody else may have to do it. */
+  absent: 'left' | 'away' | null;
   at: string;
   label: string | null;
   amount: number | null;
@@ -82,7 +104,7 @@ const pageSize = 50;
 
 export function reportRecords(actor: string, workspace: string, filters: z.infer<typeof recordFilters>) {
   uuid.parse(workspace);
-  const { measure, currency, reason, cursor: offset, ...asked } = filters;
+  const { measure, currency, reason, item, came, stage, age, cursor: offset, ...asked } = filters;
   const [source, wanted] = measures[measure];
   return scoped(
     actor,
@@ -90,24 +112,44 @@ export function reportRecords(actor: string, workspace: string, filters: z.infer
     async (tx) => {
       const { time_zone: zone } = await requireReader(tx, workspace, actor);
       const period = periodOf(asked, zone);
-      const { rows } = await tx.query<ReportRecord & { total: number }>(
-        `with ${facts}, found (id,conversation_id,at,person,deal_id,label,amount,refunded,currency,seconds,score,reason) as (
-           select id,conversation_id,at,staff,${extra[source]} from ${source} where ${wanted}
-         ) select f.id,f.conversation_id,f.deal_id,n.name customer,s.name staff,f.at,f.label,f.amount,f.refunded,f.currency,
-             f.seconds,f.score,f.reason,(count(*) over ())::int total
+      const { rows } = await tx.query<
+        ReportRecord & { total: number; product: string | null; campaign: string | null }
+      >(
+        `with ${facts}, found (id,conversation_id,at,person,deal_id,label,amount,refunded,currency,seconds,score,reason,item,came,stage,age,product,campaign) as (
+           select id,conversation_id,at,staff,${extra[source]},${exact[source] ?? 'null::text,null::text,null::text,null::text'},${names[source] ?? 'null::text,null::text'}
+           from ${source} where ${wanted}
+         ) select f.id,f.conversation_id,f.deal_id,n.name customer,s.name staff,
+             case when s.revoked_at is not null then 'left' when s.away_since is not null then 'away' end absent,f.at,f.label,f.amount,f.refunded,f.currency,
+             f.seconds,f.score,f.reason,f.product,f.campaign,(count(*) over ())::int total
          from found f join conversations c on c.workspace_id=$1 and c.id=f.conversation_id
            join contacts n on (n.workspace_id,n.id)=(c.workspace_id,c.contact_id)
            left join memberships s on s.workspace_id=$1 and s.user_id=f.person
          where ($11::text is null or f.currency=$11) and ($12::text is null or f.reason=$12)
+           and ($14::text is null or coalesce(f.item,'none')=$14) and ($15::text is null or coalesce(f.came,'none')=$15)
+           and ($16::text is null or coalesce(f.stage,'none')=$16) and ($17::text is null or f.age=$17)
          order by f.at desc,f.id limit ${pageSize + 1} offset $13`,
-        [...factValues(workspace, zone, period), currency ?? null, reason ?? null, offset],
+        [
+          ...factValues(workspace, zone, period),
+          currency ?? null,
+          reason ?? null,
+          offset,
+          item ?? null,
+          came ?? null,
+          stage ?? null,
+          age ?? null,
+        ],
       );
       return {
         measure,
         from: period.from,
         through: period.through,
         total: rows[0]?.total ?? 0,
-        rows: rows.slice(0, pageSize).map(({ total, ...row }): ReportRecord => row),
+        /** The item and the campaign that were asked for, by name. Null when there are none or nothing was found. */
+        about: {
+          item: item ? (rows[0]?.product ?? null) : null,
+          came: came ? (rows[0]?.campaign ?? null) : null,
+        },
+        rows: rows.slice(0, pageSize).map(({ total, product, campaign, ...row }): ReportRecord => row),
         next: rows.length > pageSize ? String(offset + pageSize) : null,
       };
     },

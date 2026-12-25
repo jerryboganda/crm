@@ -24,6 +24,7 @@ import { useSeen } from './seen';
 import { useWorkspace } from './session';
 import { Sheet, useMedia } from './sheet';
 import { useReadOnly } from './support';
+import { OtherTasks } from './tasks';
 import { EventLine } from './thread-event';
 import { ThreadLoader } from './thread-line';
 import { TimeLeft } from './time-left';
@@ -334,6 +335,11 @@ function Context({
           draft.useOffer(offer, link);
           onUsed?.();
         }}
+      />
+      <OtherTasks
+        tasks={record.tasks}
+        about={{ conversation: record.conversation.id }}
+        helpers={record.helpers}
       />
       <LeadPriority record={record} />
       <Planned record={record} />

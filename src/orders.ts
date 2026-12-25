@@ -119,7 +119,7 @@ export async function settleOrder(
     [order.ref, workspace, order.opportunity_id, at],
   );
   await tx.query(
-    "update tasks set status='cancelled',reason='Payment confirmed' where opportunity_id=$1 and status='scheduled'",
+    "update tasks set status='cancelled',reason='Payment confirmed',closed_at=now() where opportunity_id=$1 and status='scheduled'",
     [order.opportunity_id],
   );
   await stopOutreach(tx, { opportunity: order.opportunity_id }, 'paid');

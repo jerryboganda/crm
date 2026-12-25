@@ -5,7 +5,9 @@ import { closeFiles } from './exports.ts';
 import { ClientError, uuid } from './http.ts';
 import { syncChatwootTeams } from './integrations.ts';
 import { type Permission, permissions, usualPermissions } from './permissions.ts';
+import { releaseDeals } from './deal-facts.ts';
 import { changeHands, freeUp } from './routing.ts';
+import { releaseTasks } from './tasks.ts';
 
 const person = z.string().min(1).max(100);
 const scope = z.enum(['workspace', 'teams']);
@@ -50,7 +52,10 @@ const announce = (tx: Transaction, workspace: string, people: string[]) =>
     [workspace, [...new Set(people)]],
   );
 
-/** Customers who still wait go back to everyone. The rest, and the tasks, stay with whoever decided this. */
+/**
+ * Customers who still wait go back to everyone, and so do the tasks. The other chats stay with whoever decided this. A
+ * deal without an offer follows its chat again, and one with an offer keeps the person who earned it.
+ */
 async function handOff(tx: Transaction, workspace: string, actor: string, member: string) {
   const { rows: theirs } = await tx.query<{ id: string; waits: boolean }>(
     'select id,channel_id is not null and waiting_since is not null waits from conversations where assignee=$1 order by id for no key update',
@@ -63,7 +68,8 @@ async function handOff(tx: Transaction, workspace: string, actor: string, member
       by: actor,
       action: 'conversation.assigned',
     });
-  await tx.query("update tasks set owner_id=$1 where owner_id=$2 and status='scheduled'", [actor, member]);
+  await releaseTasks(tx, workspace, actor, member);
+  await releaseDeals(tx, workspace, actor, member);
 }
 
 const teamsOf = async (tx: Transaction, member: string) =>

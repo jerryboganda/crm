@@ -41,6 +41,7 @@ const tabs = [
   { href: '/overview', label: 'repWhole' },
   { href: '/overview/team', label: 'repTeam' },
   { href: '/overview/campaigns', label: 'repCampaigns' },
+  { href: '/overview/stalled', label: 'repStalled' },
   { href: '/overview/losses', label: 'repLosses' },
 ] as const;
 
@@ -169,7 +170,11 @@ export function ReportPage({ narrow, children }: { narrow: ReportQuery; children
         ))}
         {can(active, 'export_data') && <Link href="/downloads">{t.filesTitle}</Link>}
       </nav>
-      <Narrow narrow={narrow} compares={path !== '/overview/team' && path !== '/overview/campaigns'} />
+      <Narrow
+        narrow={narrow}
+        compares={path !== '/overview/team' && path !== '/overview/campaigns'}
+        dated={path !== '/overview/stalled'}
+      />
       {children}
     </Page>
   );
@@ -233,7 +238,16 @@ export function useFilterLists(): FilterList[] {
   ];
 }
 
-function Narrow({ narrow, compares }: { narrow: ReportQuery; compares: boolean }) {
+function Narrow({
+  narrow,
+  compares,
+  dated,
+}: {
+  narrow: ReportQuery;
+  compares: boolean;
+  /** Whether the report covers the chosen days, and not only what stands now. */
+  dated: boolean;
+}) {
   const t = useText();
   const { active } = useWorkspace();
   const { count } = useFormats(active.time_zone);
@@ -243,33 +257,35 @@ function Narrow({ narrow, compares }: { narrow: ReportQuery; compares: boolean }
   const days = chosen.days || '7';
   return (
     <div className="stack tight">
-      <div className="narrow">
-        <div className="switch" role="group" aria-label={t.repPeriod}>
-          {presets.map(([length, label]) => (
-            <button
-              key={length}
-              aria-pressed={days === String(length)}
-              onClick={() => choose({ days: length === 7 ? '' : String(length), from: '', through: '' })}
-            >
-              {t[label]}
+      {dated && (
+        <div className="narrow">
+          <div className="switch" role="group" aria-label={t.repPeriod}>
+            {presets.map(([length, label]) => (
+              <button
+                key={length}
+                aria-pressed={days === String(length)}
+                onClick={() => choose({ days: length === 7 ? '' : String(length), from: '', through: '' })}
+              >
+                {t[label]}
+              </button>
+            ))}
+            <button aria-pressed={own} onClick={() => choose({ days: 'own', from, through })}>
+              {t.repOwnDates}
             </button>
-          ))}
-          <button aria-pressed={own} onClick={() => choose({ days: 'own', from, through })}>
-            {t.repOwnDates}
-          </button>
+          </div>
+          {compares && (
+            <label>
+              <input
+                type="checkbox"
+                checked={!!chosen.compare}
+                onChange={(event) => choose({ compare: event.target.checked ? 'previous' : '' })}
+              />
+              {t.repCompare}
+            </label>
+          )}
         </div>
-        {compares && (
-          <label>
-            <input
-              type="checkbox"
-              checked={!!chosen.compare}
-              onChange={(event) => choose({ compare: event.target.checked ? 'previous' : '' })}
-            />
-            {t.repCompare}
-          </label>
-        )}
-      </div>
-      {own && (
+      )}
+      {dated && own && (
         <div className="fields">
           <label>
             {t.repFrom}
@@ -293,7 +309,7 @@ function Narrow({ narrow, compares }: { narrow: ReportQuery; compares: boolean }
           </label>
         </div>
       )}
-      {!valid && (
+      {dated && !valid && (
         <p id="period-error" role="alert" className="is-late">
           {t.repPeriodError}
         </p>
@@ -354,7 +370,8 @@ export function ReportStatus({
   failed,
   retry,
 }: {
-  report?: { from: string; through: string; generatedAt: string; timeZone: string };
+  /** Without days it is a report of what stands now, which says so itself. */
+  report?: { from?: string; through?: string; generatedAt: string; timeZone: string };
   failed: boolean;
   retry: () => void;
 }) {
@@ -373,7 +390,7 @@ export function ReportStatus({
         </div>
       )}
       {!report && !failed && <ThreadLoader label={t.loading} />}
-      {report && (
+      {report?.from && report.through && (
         <p className="muted small">
           {fill(t.repSpan, { from: day(report.from), through: day(report.through) })}
           {' · '}

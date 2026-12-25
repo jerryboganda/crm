@@ -37,7 +37,9 @@ export type ThreadEvent = {
     /** Logged before anyone kept who had it. */
     | 'changed'
     | 'closed'
-    | 'reopened';
+    | 'reopened'
+    /** A deal of this chat was given to somebody else. The chat stayed where it was. */
+    | 'dealGiven';
   /** Null for work that this service did by itself. */
   by: string | null;
   from: string | null;
@@ -45,17 +47,22 @@ export type ThreadEvent = {
   team: HandedOver['team'];
   /** Why a chat opened again when nobody here opened it. */
   because: 'customerWrote' | 'staffWrote' | null;
+  deal?: string;
 };
-type Row = Omit<ThreadEvent, 'kind' | 'from' | 'to' | 'team'> & {
+type Row = Omit<ThreadEvent, 'kind' | 'from' | 'to' | 'team' | 'deal'> & {
   action: string;
   actor: string;
   had: string | null;
   has: string | null;
   hands: HandedOver | null;
+  given: { deal: string; from: string | null; to: string } | null;
   next: string | null;
 };
+const ownerIn = (side: string) => `(select s.name from memberships s
+  where s.workspace_id=a.workspace_id and s.user_id=a.detail->'${side}'->>'owner')`;
 
 function kindOf({ action, actor, had, has, hands }: Row): ThreadEvent['kind'] {
+  if (action === 'opportunity.owner') return 'dealGiven';
   if (action === 'conversation.resolved') return 'closed';
   if (action === 'conversation.reopened') return 'reopened';
   if (!hands) return action === 'conversation.taken' ? 'taken' : 'changed';
@@ -80,10 +87,14 @@ export async function eventsIn(
     `select a.id,a.occurred_at at,a.action,a.actor,a.detail->>'reason' because,
        (select s.name from memberships s where s.workspace_id=a.workspace_id and s.user_id=a.actor) "by",
        a.detail->'before'->>'assignee' had,a.detail->'after'->>'assignee' has,${handedOver} hands,
+       case when a.action='opportunity.owner' then (select json_build_object('deal',p.name,'from',${ownerIn('before')},'to',${ownerIn('after')})
+         from opportunities p where p.workspace_id=a.workspace_id and p.id::text=a.subject) end given,
        (select m.id from messages m where m.workspace_id=$1 and m.conversation_id=$2::uuid and m.created_at>=a.occurred_at
          order by m.created_at,m.arrival limit 1) next
-     from tenant_audit a where a.workspace_id=$1 and a.subject=$2::text
-       and a.action in ('conversation.taken','conversation.assigned','conversation.routed','conversation.resolved','conversation.reopened')
+     from tenant_audit a where a.workspace_id=$1 and a.subject=any(array(select $2::text union all
+         select p.id::text from opportunities p where p.workspace_id=$1 and p.conversation_id=$2::uuid))
+       and (a.action in ('conversation.taken','conversation.assigned','conversation.routed','conversation.resolved','conversation.reopened')
+         or (a.action='opportunity.owner' and a.detail->'after'->>'owner' is not null))
        and ($3::uuid is null or a.occurred_at>(select created_at from messages where workspace_id=$1 and id=$3))
        and ($4::uuid is null or a.occurred_at<=(select created_at from messages where workspace_id=$1 and id=$4))
      order by a.occurred_at desc,a.action desc limit 200`,
@@ -91,9 +102,20 @@ export async function eventsIn(
   );
   const found = new Map<string | null, ThreadEvent[]>();
   for (const row of rows.reverse()) {
-    const { id, at, by, because, hands, next } = row;
-    const { from = null, to = null, team = null } = hands ?? {};
-    found.set(next, [...(found.get(next) ?? []), { id, at, kind: kindOf(row), by, from, to, team, because }]);
+    const { id, at, by, because, hands, given, next } = row;
+    const { from = null, to = null, team = null } = hands ?? { ...given, team: null };
+    const event = {
+      id,
+      at,
+      kind: kindOf(row),
+      by,
+      from,
+      to,
+      team,
+      because,
+      ...(given && { deal: given.deal }),
+    };
+    found.set(next, [...(found.get(next) ?? []), event]);
   }
   return found;
 }

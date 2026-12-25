@@ -132,12 +132,22 @@ for (const [locale, theme, t] of [
     await press(deal.getByRole('button', { name: t.task }), () =>
       expect(deal.getByText('Check stock')).toBeVisible(),
     );
-    await press(deal.locator('.task summary'), () => expect(deal.getByLabel(t.newTime)).toBeVisible());
+    const step = (name: string) => deal.locator('.task summary').getByText(name, { exact: true });
+    await press(step(t.reschedule), () => expect(deal.getByLabel(t.newTime)).toBeVisible());
     await deal.getByLabel(t.newTime).fill('2040-03-04T10:00');
-    await press(deal.locator('.task form').getByRole('button'), () =>
-      expect(deal.locator('.task').getByText(/2040|٢٠٤٠/)).toBeVisible(),
+    await deal.getByLabel(t.taskWhyMove).fill('Asked for another day');
+    await press(deal.locator('.task form').getByRole('button', { name: t.reschedule }), () =>
+      expect(
+        deal
+          .locator('.task > p')
+          .getByText(/2040|٢٠٤٠/)
+          .first(),
+      ).toBeVisible(),
     );
-    await press(deal.getByRole('button', { name: t.done, exact: true }), () =>
+    await press(step(t.done), () =>
+      expect(deal.getByRole('button', { name: t.taskReached, exact: true })).toBeVisible(),
+    );
+    await press(deal.getByRole('button', { name: t.taskReached, exact: true }), () =>
       expect(deal.locator('.task').getByText(new RegExp(t.completed))).toBeVisible(),
     );
     await press(summary(locale === 'ar' ? 'الموافقة على التواصل' : 'Outreach consent'), () =>

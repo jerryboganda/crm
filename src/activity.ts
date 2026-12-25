@@ -55,6 +55,8 @@ const names = [
   ['transcript.', 'transcript', 'customers'],
   ['opportunity.excluded', 'dealExcluded', 'sales'],
   ['opportunity.included', 'dealIncluded', 'sales'],
+  ['opportunity.owner', 'dealOwner', 'sales'],
+  ['opportunity.source', 'dealSource', 'sales'],
   ['opportunity', 'deal', 'sales'],
   ['quote', 'offer', 'sales'],
   ['followup', 'task', 'sales'],

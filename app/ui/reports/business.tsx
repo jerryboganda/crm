@@ -183,6 +183,7 @@ function Attention({ report, records }: Part) {
       note: pending.oldestUnansweredAt && fill(t.repLongest, { time: since(pending.oldestUnansweredAt) }),
     },
     { count: pending.overdueTasks, label: t.repOverdue, href: records('overdue') },
+    { count: pending.unownedTasks, label: t.repNoOwner, href: records('unowned') },
     { count: snapshot.reviews, label: t.reviewTitle, href: '/review' },
     { count: satisfaction.poor, label: t.repPoor, href: records('poor') },
     {
@@ -212,6 +213,11 @@ function Attention({ report, records }: Part) {
       ) : (
         <p className="muted">{t.repNoAttention}</p>
       )}
+      <p>
+        <Link className="line-link" href={records('planned')} prefetch={false}>
+          {t.repPlanned}
+        </Link>
+      </p>
     </section>
   );
 }

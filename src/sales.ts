@@ -2,11 +2,14 @@ import { z } from 'zod';
 import { inScope, isColleague, membership } from './access.ts';
 import { scoped } from './db.ts';
 import { uuid } from './http.ts';
+import { type DealSource, journeyOf, openDeals, ownerOf, sourceOf } from './deal-facts.ts';
 import type { Exclusion } from './deals.ts';
 import { cursor, encodeCursor, inStage, stageFilter, type stages } from './inbox.ts';
 import { actPayment, paymentActions } from './payments.ts';
 import { reconcileNow } from './reconcile.ts';
 import { repairAction, resolveIssue } from './repair.ts';
+import { journeys } from './reports/filters.ts';
+import { type NextStep, nextStep } from './tasks.ts';
 
 const day = z.iso.date().refine((value) => value >= '2000-01-01' && value <= '9999-12-30');
 const salesFilters = z
@@ -15,6 +18,10 @@ const salesFilters = z
     owner: z.string().min(1).max(100).optional(),
     stage: stageFilter.optional(),
     product: uuid.optional(),
+    /** The kind of visit that brought the customer, or `unknown`. */
+    source: z.enum(journeys).optional(),
+    /** Only open deals that nobody planned anything for. */
+    followup: z.enum(['none']).optional(),
     from: day.optional(),
     through: day.optional(),
     /** Part of a deal or customer name. */
@@ -39,6 +46,9 @@ export type DealRow = {
   conversation: string;
   customer: string | null;
   owner: string | null;
+  source: DealSource | null;
+  /** The next thing to do. Finance does not see what was written about the customer. */
+  followup: NextStep | null;
   at: string;
   offer: string | null;
   amount: number | null;
@@ -79,17 +89,20 @@ const boardColumn = 30;
 
 /** One set of filters decides the deals, and every total is counted from exactly those deals. */
 const chosen = `picked as (
-  select p.*,coalesce(p.sales_owner,c.assignee) person,n.name customer from opportunities p
+  select p.*,${ownerOf('p', 'c')} person,n.name customer from opportunities p
     join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
     join contacts n on (n.workspace_id,n.id)=(c.workspace_id,c.contact_id)
   where ${inScope('c')}
-    and ($1::text is null or coalesce(p.sales_owner,c.assignee)=$1 or ($1='none' and coalesce(p.sales_owner,c.assignee) is null))
+    and ($1::text is null or ${ownerOf('p', 'c')}=$1 or ($1='none' and ${ownerOf('p', 'c')} is null))
     and ($2::text is null or ${inStage('p', '$2')})
     and ($3::uuid is null or exists (select 1 from quotes q join quote_lines l on (l.workspace_id,l.quote_id)=(q.workspace_id,q.id)
       where (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id) and l.product_id=$3))
     and ($4::date is null or p.created_at>=$4::date::timestamp at time zone $6)
     and ($5::date is null or p.created_at<($5::date+1)::timestamp at time zone $6)
     and ($7::text is null or strpos(lower(p.name),lower($7))>0 or (not $8::boolean and strpos(lower(n.name),lower($7))>0))
+    and ($9::text is null or ${journeyOf('p')}=$9)
+    and ($10::text is null or (p.stage in ${openDeals} and not exists (select 1 from tasks t
+      where (t.workspace_id,t.opportunity_id)=(p.workspace_id,p.id) and t.status='scheduled')))
 ), sales as (
   select q.opportunity_id,q.name,q.amount,q.currency,q.kind,q.created_at,q.expires_at,o.ref,o.status,o.refunded,o.sent_at,
     o.settled_at,o.access_ended_at from quotes q join orders o on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
@@ -115,13 +128,15 @@ export function readSales(actor: string, workspace: string, filters: z.infer<typ
         filters.q ?? null,
         // Searching by a name that finance cannot see would tell them it exists.
         member.role === 'finance',
+        filters.source ?? null,
+        filters.followup ?? null,
       ];
       const { rows: totals } = await tx.query<
         Pick<SalesOverview, 'money' | 'stages' | 'placed' | 'confirmed' | 'waiting'>
       >(
         `with ${chosen}, live as (
            select f.*,p.stage from offers f join picked p on p.id=f.opportunity_id
-           where p.stage in ('New','Interested','Offer sent','Awaiting payment')
+           where p.stage in ${openDeals}
          ), sums as (
            select currency,sum(amount)::float8 pipeline,count(*)::int "pipelineDeals",
              coalesce(sum(amount) filter(where stage='Awaiting payment' and sent_at is not null and expires_at>now()),0)::float8 pending,
@@ -148,7 +163,8 @@ export function readSales(actor: string, workspace: string, filters: z.infer<typ
            select p.*,row_number() over (partition by p.stage_id order by p.created_at desc,p.id desc) place,
              count(*) over (partition by p.stage_id)::int total from picked p
          ) select r.id,r.name,r.stage,r.stage_id "stageId",r.excluded_as excluded,r.conversation_id conversation,case when not $8::boolean then r.customer end customer,
-           m.name "owner",to_char(r.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,
+           m.name "owner",${sourceOf('r')} source,
+           case when r.stage in ${openDeals} then ${nextStep('r', 'not $8::boolean')} end followup,to_char(r.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,
            f.name offer,f.amount,f.currency,
            coalesce((select json_agg(json_build_object('currency',s.currency,'amount',s.net) order by s.currency) from
              (select currency,sum(amount-refunded)::float8 net from sales where opportunity_id=r.id and settled_at is not null
@@ -158,9 +174,9 @@ export function readSales(actor: string, workspace: string, filters: z.infer<typ
            greatest(r.total-${boardColumn},0) more
          from ranked r left join offers f on f.opportunity_id=r.id
            left join memberships m on (m.workspace_id,m.user_id)=(r.workspace_id,r.person)
-         where (not $9::boolean or r.place<=${boardColumn})
-           and ($10::timestamptz is null or (r.created_at,r.id)<($10::timestamptz,$11::uuid))
-         order by r.created_at desc,r.id desc limit case when $9::boolean then null else ${page + 1} end`,
+         where (not $11::boolean or r.place<=${boardColumn})
+           and ($12::timestamptz is null or (r.created_at,r.id)<($12::timestamptz,$13::uuid))
+         order by r.created_at desc,r.id desc limit case when $11::boolean then null else ${page + 1} end`,
         [...values, board, filters.cursor?.[0] ?? null, filters.cursor?.[1] ?? null],
       );
       const shown = board ? rows : rows.slice(0, page);

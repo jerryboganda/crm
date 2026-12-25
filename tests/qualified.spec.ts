@@ -207,6 +207,12 @@ test('PH-R7 · conversion divides paid by qualified deals of one group, leaves e
     [repair, 'support'],
   ])
     await act(seller, business.id, { action: 'exclude', opportunity, as, reason: 'Not a sale of its own' });
+  // Older deals got an owner only with their first offer.
+  await asOwner(
+    `update opportunities p set sales_owner=null where p.workspace_id=$1
+       and not exists (select 1 from quotes q where q.opportunity_id=p.id)`,
+    [business.id],
+  );
 
   const report = await overview(owner.id, business.id, filters());
   expect(report.conversion).toEqual({
@@ -216,7 +222,7 @@ test('PH-R7 · conversion divides paid by qualified deals of one group, leaves e
     provisional: 4,
     excluded: 2,
   });
-  // Nobody is credited with the deals that were never offered, so the person who holds the chat stands for them.
+  // Nobody is credited with those, so the person who holds the chat stands for them.
   expect(await business.query('select id from opportunities where sales_owner is null')).toHaveLength(4);
   expect(report.staff).toMatchObject([
     { staffId: seller.id, opportunities: 6, qualified: 2, converted: 1, excluded: 2 },

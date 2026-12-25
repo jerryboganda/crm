@@ -22,6 +22,7 @@ import { actOutreach, outreachActions } from './outreach-manual.ts';
 import { stopOutreach } from './outreach-stop.ts';
 import { changeHands, freeUp, notify } from './routing.ts';
 import { refetchFile } from './attachments.ts';
+import { correctSource } from './deal-facts.ts';
 import { recordTouch, toldSources } from './touches.ts';
 import { useDraft } from './ai/drafts.ts';
 import { priorities } from './leads.ts';
@@ -72,6 +73,8 @@ export const conversationActions = [
     conversation: uuid,
     source: z.enum(toldSources),
     campaign: text.min(1).max(200).optional(),
+    /** The one deal this is about. Without it every open deal of the chat gets this source. */
+    opportunity: uuid.optional(),
   }),
   z.object({
     action: z.literal('priority'),
@@ -115,7 +118,7 @@ async function requireReaders(tx: Transaction, conversation: string, people: str
   if (readers.length !== people.length) throw new ClientError(409, 'cannotOpen');
 }
 
-async function addNote(
+export async function addNote(
   tx: Transaction,
   workspace: string,
   conversation: string,
@@ -424,14 +427,17 @@ export async function actConversation(
       return { id: action.file };
     case 'heard-from':
       await requireConversation(tx, action.conversation);
-      await recordTouch(
-        tx,
-        workspace,
-        action.conversation,
-        { source: action.source, campaign: action.campaign, evidence: 'told' },
-        new Date().toISOString(),
-        actor,
-      );
+      await correctSource(tx, workspace, actor, {
+        ...action,
+        touch: await recordTouch(
+          tx,
+          workspace,
+          action.conversation,
+          { source: action.source, campaign: action.campaign, evidence: 'told' },
+          new Date().toISOString(),
+          actor,
+        ),
+      });
       await audit(tx, workspace, actor, 'conversation.heard-from', action.conversation);
       return { id: action.conversation };
     case 'priority':

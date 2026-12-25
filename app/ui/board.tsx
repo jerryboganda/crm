@@ -5,9 +5,11 @@ import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { DealRow, SalesOverview } from '../../src/sales';
+import { settledStages } from '../stages';
 import { LeaveOutForm } from './deals';
 import { Dialog } from './dialog';
-import { LossReasons, useMove } from './moves';
+import { NextOf, SourceOf } from './deal-facts';
+import { type Loss, LossReasons, useMove } from './moves';
 import { fill, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useFormats, useWorkspace } from './session';
@@ -39,10 +41,10 @@ export function Board({ overview, stage }: { overview: SalesOverview; stage: str
   const canMove = !readOnly && active.role !== 'finance';
   const mark = (deal: DealRow) =>
     deal.excluded ? void run(() => write({ action: 'include', opportunity: deal.id })) : setLeaving(deal);
-  const place = async (deal: DealRow, to: StageChoice, reason?: string) => {
-    if (to.kind === 'Lost' && !reason) return setLosing({ deal, to });
+  const place = async (deal: DealRow, to: StageChoice, loss?: Loss) => {
+    if (to.kind === 'Lost' && !loss) return setLosing({ deal, to });
     setPlaced({ id: deal.id, stage: to.id });
-    if (!(await move(deal.id, to.key, reason))) setPlaced(undefined);
+    if (!(await move(deal.id, to.key, loss))) setPlaced(undefined);
   };
   const stageOf = (deal: DealRow) => (placed?.id === deal.id ? placed.stage : deal.stageId);
   const columns = all.filter(
@@ -109,9 +111,10 @@ export function Board({ overview, stage }: { overview: SalesOverview; stage: str
         <Dialog title={t.markLost} onClose={() => setLosing(undefined)}>
           <p dir="auto">{losing.deal.name}</p>
           <LossReasons
-            onChoose={(reason) => {
+            offered={losing.deal.offer !== null}
+            onChoose={(loss) => {
               setLosing(undefined);
-              void place(losing.deal, losing.to, reason);
+              void place(losing.deal, losing.to, loss);
             }}
           />
           <button className="quiet" onClick={() => setLosing(undefined)}>
@@ -189,27 +192,29 @@ function Card({
           href={conversationLink(deal.conversation, 'all', deal.id)}
           prefetch={false}
           draggable={false}
-          dir="auto"
           onClick={(event) => {
             if (dragged.current) event.preventDefault();
           }}
         >
-          {deal.name}
+          <bdi>{deal.name}</bdi>
         </Link>
       ) : (
-        <strong dir="auto">{deal.name}</strong>
+        <strong>
+          <bdi>{deal.name}</bdi>
+        </strong>
       )}
       {deal.customer && (
-        <span className="small muted" dir="auto">
-          {deal.customer}
+        <span className="small muted">
+          <bdi>{deal.customer}</bdi>
         </span>
       )}
       <DealMoney deal={deal} />
       {deal.excluded && <LeftOut as={deal.excluded} />}
       {deal.late && <Late />}
-      <span className={`small ${deal.owner ? 'muted' : 'unowned'}`} dir="auto">
-        {deal.owner ?? t.nobody}
+      <span className={`small ${deal.owner ? 'muted' : 'unowned'}`}>
+        <bdi>{deal.owner ?? t.nobody}</bdi>
       </span>
+      <DealTrail deal={deal} />
       {movable && (
         <button
           className="text"
@@ -253,6 +258,23 @@ export function DealMoney({ deal }: { deal: DealRow }) {
   return sums.length ? (
     <bdi>{sums.map(({ amount, currency }) => money(amount, currency)).join(' · ')}</bdi>
   ) : null;
+}
+
+/** Where the customer came from and, while the opportunity is open, what happens next. */
+export function DealTrail({ deal }: { deal: DealRow }) {
+  const t = useText();
+  return (
+    <>
+      <span className="small muted">
+        {t.repSource}: <SourceOf source={deal.source} />
+      </span>
+      {!['Lost', ...settledStages].includes(deal.stage) && (
+        <span className="small muted">
+          <NextOf next={deal.followup} />
+        </span>
+      )}
+    </>
+  );
 }
 
 export function LeftOut({ as }: { as: NonNullable<DealRow['excluded']> }) {

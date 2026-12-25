@@ -15,7 +15,8 @@ Each client business decides what it does with its customers' data. The operator
 | Unsent replies and private notes | Customers and staff | Only in the writer's browser, until they are sent or the writer signs out |
 | Inbox searches and reading places | Customers and staff | Only in that browser tab, until it closes or the person signs out |
 | Offers, orders, payments, refunds, delivery address | Customers | With the customer. Sales figures stay without a name |
-| Opportunities: the stage, what the customer wants, and why one is left out of conversion | Customers | With the customer. After the customer is removed, figures without the reason stay |
+| Opportunities: the stage, the owner, where the customer came from, what the customer wants, and why one is left out of conversion | Customers | With the customer. After the customer is removed, figures without the reason stay |
+| Follow-ups for the team: what to do, when, who does it, what came of it, and why a date or a person changed | Customers and staff | With the customer. After the customer is removed, the dates and the people stay without the words |
 | Agreement to marketing and follow-ups | Customers | With the customer |
 | Which WhatsApp messages were delivered, when, to which country, of which kind and whether free | Customers | The count stays after a customer is removed, without a name, a number or words |
 | WhatsApp prices, monthly limits and the provider's invoices with their reasons | The client | While the business exists |

@@ -46,6 +46,7 @@ const good: Notice[] = [
   'passwordUpdated',
   'otherSessionsRevoked',
   'handedOver',
+  'recGiven',
   'moved',
   'undone',
   'comparing',
@@ -69,6 +70,7 @@ const outdated = [
   'stageHidden',
   'stagesChanged',
   'stageHoldsDeals',
+  'taskClosed',
   'fieldChanged',
   // The boxes check themselves, so these mean that the business changed a field meanwhile.
   'fieldRequired',
