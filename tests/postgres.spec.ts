@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { poolFor, pgTransaction, openPostgres, poolRunner } from '../src/postgres';
 import { Client } from 'pg';
-import { act, shop } from './commerce';
+import { act, sell, shop } from './commerce';
 import { asOwner, person, type User } from './people';
 import { follow, type LiveUpdate } from '../src/live';
+import { actCase, caseAction, caseCategories } from '../src/cases';
 import { deliverInboxEscalations, deliverStaffReminders } from '../src/reminders';
-import { actWorkspace } from '../src/workspace';
+import { actWorkspace, readWorkspace } from '../src/workspace';
 import { salesStages, stageAction } from '../src/stages';
 import { whole } from './whole';
 
@@ -675,4 +676,71 @@ test('PH-D2 and PH-D8 · two people change one deal, its tasks and its chat at t
     holding,
   );
   expect(last.map(({ status }) => status)).toEqual(['fulfilled', 'fulfilled']);
+});
+
+test('PH-D9 · two people tap or check one reported payment at the same moment, and it counts once', async () => {
+  const at = await waitingChat('Claim race');
+  await act(at.owner, at.id, { action: 'assign', conversation: at.conversation, member: at.one.id });
+  const deal = await at.deal('City bike', at.one);
+  const [item] = (await readWorkspace(at.owner.id, at.id)).products!;
+  const { ref } = await at.offer(deal, { product: item.id }, at.one);
+  const holding = 'select 1 from opportunities where id=$1 for update';
+  const say = () => sell(at.one, at.id, { action: 'claim-payment', ref });
+  const taps = await race(deal, [say, say], holding);
+  expect(taps.map(({ status }) => status)).toEqual(['fulfilled', 'fulfilled']);
+  const claims = await at.query<{ id: string }>('select id from payment_claims');
+  expect(claims).toHaveLength(1);
+
+  const settle = (who: User, answer: object) => () =>
+    sell(who, at.id, { action: 'settle-claim', claim: claims[0].id, ...answer });
+  const paidAt = new Date().toISOString();
+  const { winner, refused } = settled(
+    await race(
+      deal,
+      [
+        settle(at.owner, { found: { method: 'bank', reference: 'BANK-9', paidAt } }),
+        settle(at.manager, { reason: 'Not on the statement' }),
+      ],
+      holding,
+    ),
+  );
+  expect(refused).toMatchObject({ status: 409, code: 'changed' });
+  expect(await at.query('select state from payment_claims')).toEqual([
+    { state: winner === 0 ? 'verified' : 'not_found' },
+  ]);
+  expect(await at.query('select status from orders')).toEqual([
+    { status: winner === 0 ? 'paid' : 'awaiting' },
+  ]);
+});
+
+test('PH-AI11 · two people close the last two cases of one customer at the same moment, and messages go on', async () => {
+  const at = await waitingChat('Case race');
+  await act(at.owner, at.id, { action: 'assign', conversation: at.conversation, member: at.one.id });
+  await asOwner(
+    "update outreach set state='scheduled',reason=null where workspace_id=$1 and workflow='manual'",
+    [at.id],
+  );
+  const { categories } = await caseCategories(at.owner.id, at.id);
+  const change = (who: User, data: object) => actCase(who.id, at.id, caseAction.parse(data));
+  const open = async (note: string) =>
+    (
+      await change(at.one, {
+        action: 'open',
+        conversation: at.conversation,
+        category: categories[0].id,
+        note,
+        due: '2040-01-01T10:00:00Z',
+      })
+    ).id;
+  const cases = [await open('Bent wheel'), await open('Wrong bell')];
+  expect((await at.plans()).manual).toBe('caseOpen');
+  const close = (who: User, id: string) => () =>
+    change(who, { action: 'update', case: id, status: 'closed', note: 'Solved' });
+  const both = await race(
+    at.contact,
+    [close(at.owner, cases[0]), close(at.manager, cases[1])],
+    'select pg_advisory_xact_lock(hashtextextended($1,72073))',
+  );
+  expect(both.map(({ status }) => status)).toEqual(['fulfilled', 'fulfilled']);
+  expect((await at.plans()).manual).toBe('scheduled');
 });

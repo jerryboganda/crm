@@ -310,7 +310,7 @@
     "id": "PH-D9",
     "title": "\"Customer reports payment\": purchase reminders pause immediately; an authorised rep verifies in the payment system and records reference and result; screenshot alone never confirms.",
     "status": "implemented",
-    "tests": ["payment-claims.spec.ts", "case-screens.spec.ts", "team-scope.spec.ts"],
+    "tests": ["payment-claims.spec.ts", "case-screens.spec.ts", "team-scope.spec.ts", "postgres.spec.ts"],
     "note": "One tap on the order or beside the reply passes on that the customer says they paid, with an optional screenshot. Reminders pause at once and the people who may verify payments are told. They record the method, reference and time, or say why nothing was found, which lets reminders go on. A picture never marks anything paid."
   },
   {
@@ -720,7 +720,7 @@
     "id": "PH-AI11",
     "title": "\"I've paid\"/complaint: stop reminders; open support case (payment, sign-in, activation, refund); AI never verifies payment, grants discount or guarantees results.",
     "status": "partial",
-    "tests": ["cases.spec.ts", "payment-claims.spec.ts", "case-screens.spec.ts", "team-scope.spec.ts"],
+    "tests": ["cases.spec.ts", "payment-claims.spec.ts", "case-screens.spec.ts", "team-scope.spec.ts", "postgres.spec.ts"],
     "note": "The case is built: a category the business names, a person, a due time, notes and history, and a hold on every sales message to that customer until it closes. Still missing is the AI's part: noticing that a customer paid or complains, and checking its replies for promises about payment, discounts or results."
   },
   {

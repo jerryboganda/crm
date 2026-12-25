@@ -8,16 +8,26 @@ export const inCase = (contact: string) => `exists (select 1 from customer_cases
   on (kc.workspace_id,kc.id)=(k.workspace_id,k.conversation_id) where k.status<>'closed' and kc.contact_id=${contact})`;
 const customerOf = '(select contact_id from conversations where id=$1)';
 
-/** Nobody is asked to buy while something is wrong. What is planned waits, and says why at once. */
-export const holdSales = (tx: Transaction, conversation: string) =>
+/** Two cases of one customer may open or close at one moment. Whoever comes second has to see what the first did. */
+const inOrder = (tx: Transaction, conversation: string) =>
   tx.query(
+    'select pg_advisory_xact_lock(hashtextextended(contact_id::text,72073)) from conversations where id=$1',
+    [conversation],
+  );
+
+/** Nobody is asked to buy while something is wrong. What is planned waits, and says why at once. */
+export async function holdSales(tx: Transaction, conversation: string) {
+  await inOrder(tx, conversation);
+  await tx.query(
     `update outreach set reason='caseOpen' where state='scheduled' and reason is distinct from 'caseOpen'
        and conversation_id in (select id from conversations where contact_id=${customerOf})`,
     [conversation],
   );
+}
 
 /** The last case of a customer to close lets go of what waited for it. */
 export async function releaseSales(tx: Transaction, workspace: string, conversation: string) {
+  await inOrder(tx, conversation);
   const { rows } = await tx.query<{ contact_id: string }>(
     `select c.contact_id from conversations c where c.id=$1 and not ${inCase('c.contact_id')}`,
     [conversation],
