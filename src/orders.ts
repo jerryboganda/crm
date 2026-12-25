@@ -15,7 +15,6 @@ export type Order = {
   conversation_id: string;
   sales_owner: string | null;
   assignee: string | null;
-  team_id: string | null;
   status: 'awaiting' | 'paid' | 'fulfilled';
   provider_ref: string | null;
   parent_ref: string | null;
@@ -43,7 +42,7 @@ export async function lockOrder(tx: Transaction, ref: string) {
     [ref],
   );
   const { rows } = await tx.query<Order>(
-    `select o.ref,o.quote_id,q.opportunity_id,p.conversation_id,p.sales_owner,c.assignee,c.team_id,o.status,
+    `select o.ref,o.quote_id,q.opportunity_id,p.conversation_id,p.sales_owner,c.assignee,o.status,
        o.provider_ref,o.parent_ref,o.touch_id,q.kind,q.name,q.amount,q.currency,o.refunded,q.created_at,
        q.expires_at,o.sent_at,o.settled_at,o.dispatched_at
      from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
@@ -65,7 +64,7 @@ async function responsible(tx: Transaction, order: Order) {
      order by array_position($1::text[],user_id) limit 1`,
     [[order.sales_owner, order.assignee].filter(Boolean)],
   );
-  return rows[0] ? [rows[0].user_id] : supervisors(tx, order.team_id);
+  return rows[0] ? [rows[0].user_id] : supervisors(tx, order.conversation_id);
 }
 
 async function takeStock(tx: Transaction, workspace: string, order: Order) {

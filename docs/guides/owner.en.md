@@ -19,7 +19,16 @@ Open **Team access** and press **Invite someone**. Give each person the smallest
 | **Agent** | Answer their own and shared conversations, send offers, record payments |
 | **Manager** | See the team's work, confirm payments, review replies, read reports |
 | **Finance viewer** | See sales, confirm payments recorded by hand. Cannot open conversations |
+| **Admin** | Everything the owner does, except closing the business and handing it over |
 | **Owner** | Everything, including settings, plan and data |
+
+You invite people as an agent, a manager or a finance viewer. To change that later, open **Change** under their name. There you choose their role and their teams, and whether a manager sees **The whole business** or **Only their own teams**. A manager of single teams sees the conversations, people and results of those teams. They cannot change approved answers, stock counts or ad spend.
+
+Two rights belong to the person and not to the role: **Verify payments** and **Download files**. Neither changes who answers customers.
+
+Make one person an **Admin**, so work goes on when you are away. **Hand over ownership**, at the end of the page, makes somebody else the owner. You stay on as an admin.
+
+You make teams under **Teams**. **Archive team** puts one away with its people and conversations, and **Bring back** returns it as it was.
 
 Press **Copy** and send the link yourself, unless the screen says an email was sent. If someone on your team forgets a password, press **New password link** beside their name where you see it. If you forget your own, ask our support. Each link our support makes appears on **Today** and in **Activity**, so you always know about it.
 

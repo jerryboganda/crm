@@ -56,7 +56,7 @@ const commands = {
       if (!person) return { problem: 'No account has that address' };
       await tx.query("select set_config('crm.actor',$1,true)", [person]);
       const { rows: opens } = await tx.query(
-        `select workspace_id,role='owner' owns,false mine from memberships where user_id=$1 and revoked_at is null`,
+        `select workspace_id,role='owner' and not deputy owns,false mine from memberships where user_id=$1 and revoked_at is null`,
         [person],
       );
       const { rows } = await tx.query('select is_operator($1) operator', [person]);

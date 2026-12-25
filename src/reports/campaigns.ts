@@ -1,4 +1,4 @@
-import { auditOnce } from '../access.ts';
+import { auditOnce, inScope } from '../access.ts';
 import { scoped } from '../db.ts';
 import { uuid } from '../http.ts';
 import { facts, windowDays } from './facts.ts';
@@ -29,7 +29,7 @@ export type CampaignRow = {
   spend: { currency: string; amount: number }[];
   spendMinor: number | null;
   ratio: number | null;
-  /** Why there is no ratio. */
+  /** Why there is no ratio. Also empty when the reader does not see the spend. */
   gap: 'noSpend' | 'zeroSpend' | 'noRate' | null;
 };
 export type CampaignReport = {
@@ -39,6 +39,8 @@ export type CampaignReport = {
   from: string;
   through: string;
   windowDays: number;
+  /** An advert is paid for once for every team, so one team's supervisor sees its results and not its cost. */
+  companySpend: boolean;
   journeys: JourneyRow[];
   campaigns: CampaignRow[];
   /** Every credited sale of a campaign with known spend, over that spend. */
@@ -81,7 +83,12 @@ export const campaignNames = (actor: string, workspace: string) =>
     async (tx) => {
       await requireReader(tx, workspace, actor);
       const { rows } = await tx.query<{ id: string; family: string; name: string }>(
-        'select id,family,name from campaigns order by lower(name),family limit 500',
+        `select id,family,name from campaigns g where current_setting('crm.scope',true)='all' or exists (
+           select 1 from campaign_keys k join touches v on v.workspace_id=k.workspace_id and touch_family(v.source)=k.family
+               and k.key in (lower(v.campaign_ref),lower(v.campaign))
+             join conversations c on (c.workspace_id,c.id)=(v.workspace_id,v.conversation_id)
+           where (k.workspace_id,k.campaign_id)=(g.workspace_id,g.id) and ${inScope('c')})
+         order by lower(name),family limit 500`,
       );
       return { campaigns: rows };
     },
@@ -95,7 +102,8 @@ export async function campaignReport(actor: string, workspace: string, filters: 
     actor,
     workspace,
     async (tx): Promise<CampaignReport> => {
-      const { time_zone: zone, currency: home } = await requireReader(tx, workspace, actor);
+      const { time_zone: zone, currency: home, scope } = await requireReader(tx, workspace, actor);
+      const companySpend = scope === 'all';
       const period = periodOf({ ...filters, grain: 'day' }, zone);
       const { rows } = await tx.query<{ report: Raw }>(
         `with ${facts}, spent as (
@@ -103,7 +111,7 @@ export async function campaignReport(actor: string, workspace: string, filters: 
              join workspaces w on w.id=a.workspace_id
              left join lateral (select case when a.currency=w.currency then 1 else (select x.rate from fx_rates x where x.workspace_id=$1
                and x.home=w.currency and x.currency=a.currency and x.day<=a.day order by x.day desc limit 1) end rate) r on true
-           where a.workspace_id=$1 and a.day between b.first_day and b.last_day and ($10::uuid is null or a.campaign_id=$10)
+           where ${companySpend} and a.workspace_id=$1 and a.day between b.first_day and b.last_day and ($10::uuid is null or a.campaign_id=$10)
            group by a.campaign_id,a.currency,r.rate
          ) select json_build_object('at',b.as_at,
            'journeys',coalesce((select json_agg(x) from (select coalesce(journey,'unknown') journey,sum(e)::int enquiries,
@@ -158,13 +166,15 @@ export async function campaignReport(actor: string, workspace: string, filters: 
                   0,
                 ),
               );
-        const gap = !spend.length
-          ? 'noSpend'
-          : unpriced || receipts.missing.length
-            ? 'noRate'
-            : spendMinor
-              ? null
-              : 'zeroSpend';
+        const gap = !companySpend
+          ? null
+          : !spend.length
+            ? 'noSpend'
+            : unpriced || receipts.missing.length
+              ? 'noRate'
+              : spendMinor
+                ? null
+                : 'zeroSpend';
         return {
           ...base,
           proof: !piles.length
@@ -220,6 +230,7 @@ export async function campaignReport(actor: string, workspace: string, filters: 
         from: period.from,
         through: period.through,
         windowDays,
+        companySpend,
         journeys: byJourney,
         campaigns,
         ratio: spendMinor ? creditedMinor / spendMinor : null,

@@ -75,7 +75,7 @@ export async function resetMember(actor: string, workspace: string, member: stri
       if ((await membership(tx, workspace, actor)).role !== 'owner') throw new ClientError(403, 'denied');
       const { rows } = await tx.query<{ elsewhere: boolean }>(
         `select privileged_elsewhere(user_id,workspace_id) elsewhere from memberships
-         where workspace_id=$1 and user_id=$2 and role<>'owner' and revoked_at is null`,
+         where workspace_id=$1 and user_id=$2 and (role<>'owner' or deputy) and revoked_at is null`,
         [workspace, member],
       );
       if (!rows[0]) throw new ClientError(404, 'missing');
@@ -100,7 +100,7 @@ export async function memberPasswordLink(actor: string, workspace: string, membe
       if (!linksOnly()) throw new ClientError(404, 'missing');
       const { rows } = await tx.query<{ elsewhere: boolean }>(
         `select works_elsewhere(user_id,workspace_id) elsewhere from memberships
-         where workspace_id=$1 and user_id=$2 and role<>'owner' and revoked_at is null`,
+         where workspace_id=$1 and user_id=$2 and (role<>'owner' or deputy) and revoked_at is null`,
         [workspace, member],
       );
       if (!rows[0]) throw new ClientError(404, 'missing');

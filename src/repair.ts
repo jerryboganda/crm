@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { inScope } from './access.ts';
+import { inMoneyScope, inScope, readsInbox } from './access.ts';
 import type { MerchantEvent } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
-import { closeIssue, type Issue, requireIssue, requireReviewer } from './issues.ts';
+import { closeIssue, type Issue, issueInScope, requireIssue, requireReviewer } from './issues.ts';
 import { applyWaiting } from './merchant.ts';
 import { addSale, lockOrder, settleOrder } from './orders.ts';
 
@@ -27,7 +27,13 @@ export type RepairItem = Issue & {
     currency: string | null;
     at: string;
   } | null;
-  deal: { opportunity: string; conversation: string; name: string; customer: string | null } | null;
+  deal: {
+    opportunity: string;
+    conversation: string;
+    name: string;
+    customer: string | null;
+    open: boolean;
+  } | null;
   owner: string | null;
   can: ('count' | 'same' | 'close')[];
 };
@@ -47,6 +53,8 @@ export type WaitingPayment = {
   settled: boolean;
   conversation: string;
   opportunity: string;
+  /** Whether this person may open the chat. Finance and an agent who only confirms the money may not. */
+  open: boolean;
 };
 
 const countable = (issue: Issue, type?: string) =>
@@ -59,34 +67,32 @@ export const readRepairs = (actor: string, workspace: string) =>
     workspace,
     async (tx) => {
       const { role } = await requireReviewer(tx, workspace, actor);
-      const seesPeople = role !== 'finance';
-      const reach = `(i.ref is null or exists (select 1 from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
-        join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
-        join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id) where o.ref=i.ref and ${inScope('c')}))`;
+      const opens = `($1::boolean and ${inScope('c')})`;
       const { rows: issues } = await tx.query<Omit<RepairItem, 'can'>>(
         `select i.id,i.kind,i.subject,i.code,i.ref,i.event_id,i.owner_id,i.opened_at,m.name "owner",
            case when e.event_id is not null then json_build_object('kind',e.payload->>'event','order',e.payload->>'orderId',
              'amount',(e.payload->>'amount')::int,'currency',e.payload->>'currency','at',e.payload->>'occurredAt') end "event",
            (select json_build_object('opportunity',p.id,'conversation',p.conversation_id,'name',q.name,
-              'customer',case when $1::boolean then n.name end) from orders o
+              'customer',case when ${opens} then n.name end,'open',${opens}) from orders o
               join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
               join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
               join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
               join contacts n on (n.workspace_id,n.id)=(c.workspace_id,c.contact_id) where o.ref=i.ref) deal
          from sales_issues i left join merchant_events e on (e.workspace_id,e.event_id)=(i.workspace_id,i.event_id)
            left join memberships m on (m.workspace_id,m.user_id)=(i.workspace_id,i.owner_id)
-         where i.resolved_at is null and ${reach} order by i.opened_at,i.id limit 100`,
-        [seesPeople],
+         where i.resolved_at is null and ${issueInScope} order by i.opened_at,i.id limit 100`,
+        [readsInbox(role)],
       );
       const { rows: payments } = await tx.query<WaitingPayment>(
         `select y.id,y.ref,y.method,y.reference,y.paid_at,y.note,y.recorded_by,m.name recorder,y.recorded_at,q.name,
-           q.amount,q.currency,o.status<>'awaiting' settled,p.conversation_id conversation,p.id opportunity
+           q.amount,q.currency,o.status<>'awaiting' settled,p.conversation_id conversation,p.id opportunity,${opens} open
          from manual_payments y join orders o on (o.workspace_id,o.ref)=(y.workspace_id,y.ref)
            join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
            join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
            join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
            join memberships m on (m.workspace_id,m.user_id)=(y.workspace_id,y.recorded_by)
-         where y.state='waiting' and ${inScope('c')} order by y.recorded_at,y.id limit 100`,
+         where y.state='waiting' and ${inMoneyScope('c')} order by y.recorded_at,y.id limit 100`,
+        [readsInbox(role)],
       );
       const { rows: sites } = await tx.query<{ synced_at: string | null; sync_failure: string | null }>(
         "select synced_at,sync_failure from integrations where kind='commerce' and status='active' and endpoint is not null",
@@ -146,7 +152,7 @@ export async function resolveIssue(
       `select exists (select 1 from quotes q join orders o on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
          where (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id) and o.settled_at is not null) settled
        from opportunities p join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
-       where p.id=$1 and ${inScope('c')} for update of p`,
+       where p.id=$1 and ${inMoneyScope('c')} for update of p`,
       [opportunity],
     );
     if (!deals[0]) throw new ClientError(404, 'missing', { subject: opportunity });

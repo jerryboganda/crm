@@ -71,7 +71,7 @@ export function AiHelp() {
               />
             ))}
           {value.services.length > 0 && <Uses overview={value} />}
-          {value.services.length > 0 && <Spending overview={value} />}
+          {value.services.length > 0 && value.used && <Spending overview={value} used={value.used} />}
         </>
       )}
     </Page>
@@ -532,7 +532,13 @@ function Use({
   );
 }
 
-function Spending({ overview: { settings, services, used, spending } }: { overview: AiOverview }) {
+function Spending({
+  overview: { settings, services, spending },
+  used,
+}: {
+  overview: AiOverview;
+  used: NonNullable<AiOverview['used']>;
+}) {
   const t = useText();
   const { locale } = usePreferences();
   const { active } = useWorkspace();

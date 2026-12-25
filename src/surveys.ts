@@ -44,9 +44,5 @@ export async function recordRating(
     [workspace, outreach, conversation, message, staff, score],
   );
   if (score > lowScore) return;
-  const { rows } = await tx.query<{ team_id: string | null }>(
-    'select team_id from conversations where id=$1',
-    [conversation],
-  );
-  await notify(tx, workspace, await supervisors(tx, rows[0].team_id), 'rating', conversation, message);
+  await notify(tx, workspace, await supervisors(tx, conversation), 'rating', conversation, message);
 }

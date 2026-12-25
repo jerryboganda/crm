@@ -17,7 +17,7 @@ const shapes = {
       x.erased_at is not null erased,x.created_at "createdAt",x.updated_at "updatedAt"`,
   },
   conversation: {
-    from: `conversations x left join teams t on t.id=x.team_id left join memberships s on s.user_id=x.assignee`,
+    from: `conversations x left join teams t on t.id=x.team_id and t.archived_at is null left join memberships s on s.user_id=x.assignee`,
     id: 'x.id',
     at: 'x.created_at',
     fields: `x.id,x.contact_id contact,x.channel,t.name team,s.name assignee,x.priority,x.waiting_since "waitingSince",

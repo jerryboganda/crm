@@ -4,6 +4,7 @@ import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { can } from '../../../src/permissions';
 import type { CampaignNames } from '../../../src/reports/campaigns';
 import type { Journey } from '../../../src/reports/filters';
 import type { Measure } from '../../../src/reports/records';
@@ -166,7 +167,7 @@ export function ReportPage({ narrow, children }: { narrow: ReportQuery; children
             {path === href && <m.span layoutId="report-tab" className="tab-line" />}
           </Link>
         ))}
-        <Link href="/downloads">{t.filesTitle}</Link>
+        {can(active, 'export_data') && <Link href="/downloads">{t.filesTitle}</Link>}
       </nav>
       <Narrow narrow={narrow} compares={path !== '/overview/team' && path !== '/overview/campaigns'} />
       {children}

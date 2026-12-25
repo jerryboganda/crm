@@ -2,14 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { en } from '../language';
 import { MorningEmail } from './care';
 import CatalogueImport from './catalogue-import';
 import Connections from './connections';
-import { LinkToShare } from './copy-field';
 import { Page } from './frame';
-import { InviteForm, PendingInvitations } from './invitations';
 import { usePreferences, useText, type Locale } from './preferences';
 import { ProductForm } from './product-form';
 import { ManageReplies } from './saved-replies';
@@ -163,89 +161,6 @@ export function MyPreferences() {
         </div>
       </section>
       <AuthenticatorSettings />
-    </Page>
-  );
-}
-
-export function TeamAccess() {
-  const t = useText();
-  const { flags, snapshot, busy, run, write, ask } = useWorkspace();
-  const [links, setLinks] = useState<Record<string, string>>({});
-  return (
-    <Page title={t.team}>
-      <ul className="lines">
-        {snapshot.staff.map((person) => (
-          <li className="line line-wraps" key={person.user_id}>
-            <span>
-              <strong>{person.name}</strong> <span className="muted small">{t[person.role]}</span>
-            </span>
-            {person.role !== 'owner' && (
-              <div className="row">
-                {flags.links && (
-                  <button
-                    className="quiet"
-                    disabled={busy}
-                    aria-label={`${t.passwordLink}: ${person.name}`}
-                    onClick={() =>
-                      void ask({
-                        title: person.name,
-                        detail: t.passwordLinkConfirm,
-                        confirm: t.passwordLink,
-                      }).then((agreed) => {
-                        if (agreed)
-                          void run(async () => {
-                            const { url } = await write({ action: 'password-link', member: person.user_id });
-                            setLinks((shown) => ({ ...shown, [person.user_id]: url }));
-                          });
-                      })
-                    }
-                  >
-                    {t.passwordLink}
-                  </button>
-                )}
-                {(flags.emailRecovery || flags.links) && (
-                  <button
-                    className="quiet"
-                    disabled={busy}
-                    aria-label={`${t.authenticatorReset}: ${person.name}`}
-                    onClick={() =>
-                      void ask({
-                        title: person.name,
-                        detail: flags.links ? t.authenticatorResetByHand : t.authenticatorResetConfirm,
-                        confirm: t.authenticatorReset,
-                      }).then((agreed) => {
-                        if (agreed)
-                          void run(() => write({ action: 'reset-authenticator', member: person.user_id }));
-                      })
-                    }
-                  >
-                    {t.authenticatorReset}
-                  </button>
-                )}
-                <button
-                  className="danger"
-                  disabled={busy}
-                  aria-label={`${t.revoke}: ${person.name}`}
-                  onClick={() =>
-                    void ask({ title: person.name, detail: t.revokeConfirm, confirm: t.revoke }).then(
-                      (agreed) => {
-                        if (agreed) void run(() => write({ action: 'revoke', member: person.user_id }));
-                      },
-                    )
-                  }
-                >
-                  {t.revoke}
-                </button>
-              </div>
-            )}
-            {links[person.user_id] && (
-              <LinkToShare value={links[person.user_id]} name={person.name} hint={t.passwordLinkHint} />
-            )}
-          </li>
-        ))}
-      </ul>
-      <PendingInvitations />
-      <InviteForm />
     </Page>
   );
 }

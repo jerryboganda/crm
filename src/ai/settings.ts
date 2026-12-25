@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { audit, membership } from '../access.ts';
+import { audit, leadsAll, membership } from '../access.ts';
 import { scoped, type Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
 import { limit } from '../limits.ts';
@@ -228,16 +228,23 @@ async function read(tx: Transaction, workspace: string) {
     spending,
   };
 }
-export type AiOverview = Awaited<ReturnType<typeof read>> & { mayEdit: boolean };
+type Settings = Awaited<ReturnType<typeof read>>;
+/** What was used is missing for a supervisor of single teams. */
+export type AiOverview = Omit<Settings, 'used'> & { used: Settings['used'] | null; mayEdit: boolean };
 
 const view = (actor: string, workspace: string) =>
   scoped(
     actor,
     workspace,
     async (tx) => {
-      const { role } = await membership(tx, workspace, actor);
-      if (role !== 'owner' && role !== 'manager') throw new ClientError(403, 'denied');
-      return { ...(await read(tx, workspace)), mayEdit: role === 'owner' } satisfies AiOverview;
+      const member = await membership(tx, workspace, actor);
+      if (member.role !== 'owner' && member.role !== 'manager') throw new ClientError(403, 'denied');
+      return {
+        ...(await read(tx, workspace)),
+        // The bill is for every team together.
+        ...(!leadsAll(member) && { used: null, spending: [] }),
+        mayEdit: member.role === 'owner',
+      } satisfies AiOverview;
     },
     'ai.view',
   );

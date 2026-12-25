@@ -5,8 +5,8 @@ import { useWorkspace } from './session';
 
 export default function Teams() {
   const t = useText();
-  const { snapshot, busy, run, submit, write } = useWorkspace();
-  const { teams, staff } = snapshot;
+  const { snapshot, busy, run, submit, write, ask } = useWorkspace();
+  const { teams, archivedTeams, staff } = snapshot;
   const people = staff.filter(({ role }) => role !== 'finance');
   const managers = staff.filter(({ role }) => role === 'manager');
 
@@ -47,18 +47,37 @@ export default function Teams() {
                   </label>
                 ))}
               </fieldset>
-              <div>
+              <div className="row">
                 <button className="primary" disabled={busy}>
                   {t.saveTeam}
                 </button>
+                {team && (
+                  <button
+                    type="button"
+                    className="quiet"
+                    disabled={busy}
+                    aria-label={`${t.archiveTeam}: ${team.name}`}
+                    onClick={() =>
+                      void ask({
+                        title: team.name,
+                        detail: t.archiveTeamConfirm,
+                        confirm: t.archiveTeam,
+                      }).then((agreed) => {
+                        if (agreed) void run(() => write({ action: 'archive-team', team: team.id }));
+                      })
+                    }
+                  >
+                    {t.archiveTeam}
+                  </button>
+                )}
               </div>
             </form>
           </details>
         ))}
       </div>
-      {managers.length > 0 && (
+      {teams.length > 0 && managers.length > 0 && (
         <section className="section">
-          <h2>{t.managerAccess}</h2>
+          <h2>{t.managersSee}</h2>
           {managers.map((person) => (
             <label key={person.user_id}>
               {person.name}
@@ -75,6 +94,26 @@ export default function Teams() {
               </select>
             </label>
           ))}
+        </section>
+      )}
+      {archivedTeams.length > 0 && (
+        <section className="section">
+          <h2>{t.archivedTeams}</h2>
+          <ul className="lines">
+            {archivedTeams.map((team) => (
+              <li className="line" key={team.id}>
+                <bdi>{team.name}</bdi>
+                <button
+                  className="quiet"
+                  disabled={busy}
+                  aria-label={`${t.restoreTeam}: ${team.name}`}
+                  onClick={() => void run(() => write({ action: 'restore-team', team: team.id }))}
+                >
+                  {t.restoreTeam}
+                </button>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
     </>

@@ -148,14 +148,14 @@ function DealLink({
   conversation,
   opportunity,
   name,
-}: Record<'conversation' | 'opportunity' | 'name', string>) {
-  const { active } = useWorkspace();
-  return active.role === 'finance' ? (
-    <strong dir="auto">{name}</strong>
-  ) : (
+  open,
+}: Record<'conversation' | 'opportunity' | 'name', string> & { open: boolean }) {
+  return open ? (
     <Link href={conversationLink(conversation, 'all', opportunity)} prefetch={false} dir="auto">
       {name}
     </Link>
+  ) : (
+    <strong dir="auto">{name}</strong>
   );
 }
 

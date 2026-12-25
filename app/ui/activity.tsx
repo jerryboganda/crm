@@ -9,6 +9,7 @@ import { Page } from './frame';
 import { fill, usePreferences, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useWorkspace } from './session';
+import { rights } from './team-access';
 import { ThreadLoader } from './thread-line';
 
 const topicNames: Record<Topic, keyof typeof en> = {
@@ -46,6 +47,25 @@ function Change({ change: { from, to, team } }: { change: NonNullable<Entry['cha
       )}
     </span>
   );
+}
+
+/** What a member may see and do since that change. */
+function Since({ now }: { now: NonNullable<Entry['now']> }) {
+  const t = useText();
+  const { locale } = usePreferences();
+  const may = rights.filter(({ permission }) => now.permissions?.split(', ').includes(permission));
+  const lines = [
+    now.role === 'manager' && `${t.managerAccess}: ${now.scope === 'teams' ? t.ownTeams : t.wholeWorkspace}`,
+    now.teams !== undefined && `${t.teams}: ${now.teams || t.noTeam}`,
+    now.permissions !== undefined &&
+      `${t.staffMayAlso}: ${new Intl.ListFormat(locale).format(may.map(({ label }) => t[label])) || t.mayNothing}`,
+  ].filter((line) => line !== false);
+  return lines.map((line) => (
+    <span className="small muted" key={line}>
+      <br />
+      <bdi>{line}</bdi>
+    </span>
+  ));
 }
 
 export function Activity() {
@@ -147,6 +167,13 @@ export function Activity() {
                     )}
                   </span>
                   {entry.change && <Change change={entry.change} />}
+                  {entry.role && (
+                    <span className="small muted">
+                      <br />
+                      {fill(t.changedHands, { from: t[entry.role.from], to: t[entry.role.to] })}
+                    </span>
+                  )}
+                  {entry.now && <Since now={entry.now} />}
                 </span>
                 <time className="small muted" dateTime={entry.at}>
                   {time.format(new Date(entry.at))}

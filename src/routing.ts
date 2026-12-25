@@ -1,4 +1,4 @@
-import { auditAll } from './access.ts';
+import { auditAll, opensFor, teamOf } from './access.ts';
 import { closedSince } from './calendar.mjs';
 import { scoped, type Transaction } from './db.ts';
 import { enqueue, type Job } from './jobs.ts';
@@ -99,13 +99,13 @@ export async function changeHands(
   return true;
 }
 
-export const supervisors = async (tx: Transaction, team: string | null) =>
+/** The owner and every supervisor who can open this chat. */
+export const supervisors = async (tx: Transaction, conversation: string) =>
   (
     await tx.query<{ user_id: string }>(
-      `select user_id from memberships m where revoked_at is null and (role='owner' or (role='manager'
-         and (scope='workspace' or $1::uuid is null or exists (select 1 from team_members t
-           where (t.workspace_id,t.user_id)=(m.workspace_id,m.user_id) and t.team_id=$1))))`,
-      [team],
+      `select m.user_id from memberships m join conversations c on c.workspace_id=m.workspace_id and c.id=$1
+       where m.revoked_at is null and m.role in ('owner','manager') and ${opensFor('m', 'c')}`,
+      [conversation],
     )
   ).rows.map(({ user_id }) => user_id);
 
@@ -146,7 +146,7 @@ export async function routeConversation(
     auto_assign: boolean;
     acknowledges: boolean;
   }>(
-    `select c.assignee,c.team_id,c.language,w.auto_assign,
+    `select c.assignee,${teamOf('c')} team_id,c.language,w.auto_assign,
        c.channel_id is not null and coalesce((w.away_reply->>'on')::boolean,false) acknowledges
      from conversations c join workspaces w on w.id=c.workspace_id where c.id=$1 for no key update of c`,
     [conversation],
@@ -155,7 +155,7 @@ export async function routeConversation(
   if (acknowledges && chat.acknowledges) await enqueue(tx, workspace, 'away.reply', conversation, 5);
   if (chat.assignee) return;
   const person = chat.auto_assign ? await nextPerson(tx, workspace, chat.team_id, chat.language) : null;
-  if (!person) return notify(tx, workspace, await supervisors(tx, chat.team_id), 'unassigned', conversation);
+  if (!person) return notify(tx, workspace, await supervisors(tx, conversation), 'unassigned', conversation);
   await changeHands(tx, workspace, {
     chats: [conversation],
     to: person,
@@ -169,7 +169,7 @@ export async function drainQueue({ workspace_id: workspace }: Job) {
   for (let turn = 0; turn < 200; turn++) {
     const moved = await scoped('', workspace, async (tx) => {
       const { rows } = await tx.query<{ id: string; team_id: string | null; language: string | null }>(
-        `select id,team_id,language from conversations c where assignee is null and waiting_since is not null
+        `select id,${teamOf('c')} team_id,language from conversations c where assignee is null and waiting_since is not null
            and (select auto_assign from workspaces where id=$1)
          order by waiting_since,id offset $2 limit 1 for no key update skip locked`,
         [workspace, turn],

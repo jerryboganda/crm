@@ -1,8 +1,7 @@
-import { membership } from './access.ts';
 import { merchantEvent, type Site, site as ask, SiteUnavailable } from './connector.ts';
 import { scoped } from './db.ts';
 import { ClientError } from './http.ts';
-import { openIssue, settleIssues } from './issues.ts';
+import { openIssue, requireReviewer, settleIssues } from './issues.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { takeEvent } from './merchant.ts';
 import { mirrorOffers } from './offers.ts';
@@ -35,8 +34,7 @@ export const reconcileNow = (actor: string, workspace: string) =>
     actor,
     workspace,
     async (tx) => {
-      const { role } = await membership(tx, workspace, actor);
-      if (!['owner', 'manager', 'finance'].includes(role)) throw new ClientError(403, 'denied');
+      await requireReviewer(tx, workspace, actor);
       if (!(await commerceOf(tx, workspace))?.site) throw new ClientError(409, 'noSite');
       await enqueue(tx, workspace, 'sales.reconcile', workspace);
       return { id: workspace };

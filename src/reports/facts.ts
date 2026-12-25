@@ -1,4 +1,4 @@
-import { inScope } from '../access.ts';
+import { inScope, teamOf } from '../access.ts';
 
 /** A paid visit counts towards a sale for this many days, and a deal is judged after the same number. */
 export const windowDays = 30;
@@ -30,9 +30,11 @@ export const facts = `bounds as (
   select $3::date first_day,$4::date last_day,$3::date::timestamp at time zone $2 start_at,
     ($4::date+1)::timestamp at time zone $2 end_at,now() as_at
 ), scope as (
-  select c.workspace_id,c.id,c.contact_id,c.channel,c.assignee,c.assigned_at,c.team_id,c.imported from conversations c
+  -- A chat that waits for anyone is nobody's performance yet, so one team's supervisor does not answer for it.
+  select c.workspace_id,c.id,c.contact_id,c.channel,c.assignee,c.assigned_at,c.imported from conversations c
   where c.workspace_id=$1 and ${inScope('c')} and ($5::text is null or c.channel=$5)
-    and ($6::text is null or c.team_id::text=$6 or ($6='none' and c.team_id is null))
+    and (current_setting('crm.scope',true)<>'teams' or c.assignee is not null or ${teamOf('c')} is not null)
+    and ($6::text is null or c.team_id::text=$6 or ($6='none' and ${teamOf('c')} is null))
 ), chats as (
   select s.*,f.journey,f.campaign_id from scope s left join lateral (
     ${visit('v.workspace_id=s.workspace_id and v.conversation_id=s.id', 'v.occurred_at,v.id')}) f on true

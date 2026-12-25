@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { can } from '../../src/permissions';
 import type { Repairs } from '../../src/repair';
 import type { DealRow, SalesOverview } from '../../src/sales';
 import { stageLabels } from '../stages';
@@ -29,7 +30,6 @@ export function SalesPage() {
   const list = useList<DealRow, SalesOverview>(
     `/api/sales?${new URLSearchParams({ ...chosen, view: board ? 'board' : 'list' })}`,
   );
-  const reviews = ['owner', 'manager', 'finance'].includes(active.role);
   const narrowed = !!chosen.q || narrowing.some((name) => chosen[name]);
 
   // Totals stay on screen while a new filter loads, so the page does not jump.
@@ -43,14 +43,14 @@ export function SalesPage() {
       title={t.sales}
       note={t.salesNote}
       actions={
-        reviews && (
+        can(active, 'export_data') && (
           <Link className="line-link" href="/downloads">
             {t.filesTitle}
           </Link>
         )
       }
     >
-      {reviews && <ToReview />}
+      {can(active, 'verify_payments') && <ToReview />}
       {list.failed && (
         <div role="alert" className="row">
           <p>{t.loadError}</p>

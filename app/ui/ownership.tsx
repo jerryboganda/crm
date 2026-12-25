@@ -27,7 +27,7 @@ export function Handler({
         {t.take}
       </button>
     );
-  if (snapshot.colleagues.length < 2) return null;
+  if (snapshot.colleagues.length < 2 && conversation.assignee === snapshot.viewer) return null;
   return (
     <span className="small muted">
       {conversation.assignee === snapshot.viewer
@@ -80,9 +80,13 @@ export function HandOver({ record: { conversation }, back }: { record: Conversat
   const { snapshot, active, busy, submit, post, refresh, notify } = useWorkspace();
   const { colleagues, teams, viewer } = snapshot;
   const supervises = active.role === 'owner' || active.role === 'manager';
+  // A team's supervisor may move a chat inside their teams, and not out of them.
+  const staysInTeam = active.scope === 'teams' && !!conversation.team_id;
   const mine = conversation.assignee === viewer;
   if (colleagues.length < 2 || (!supervises && !mine)) return null;
   const others = colleagues.filter(({ user_id }) => supervises || user_id !== viewer);
+  const elsewhere =
+    supervises && !!conversation.assignee && !others.some(({ user_id }) => user_id === conversation.assignee);
   return (
     <section>
       <h3>{t.assignment}</h3>
@@ -116,6 +120,7 @@ export function HandOver({ record: { conversation }, back }: { record: Conversat
             defaultValue={supervises ? (conversation.assignee ?? '') : ''}
           >
             <option value="">{supervises ? t.sharedQueue : t.chooseColleague}</option>
+            {elsewhere && <option value={conversation.assignee!}>{conversation.assignee_name}</option>}
             {others.map(({ user_id, name, here, away }) => (
               <option key={user_id} value={user_id}>
                 {here ? name : fill(away ? t.personAway : t.personOffline, { name })}
@@ -127,7 +132,7 @@ export function HandOver({ record: { conversation }, back }: { record: Conversat
           <label>
             {t.assignedTeam}
             <select name="team" defaultValue={conversation.team_id ?? ''}>
-              <option value="">{t.noTeam}</option>
+              {!staysInTeam && <option value="">{t.noTeam}</option>}
               {teams.map((team) => (
                 <option key={team.id} value={team.id}>
                   {team.name}

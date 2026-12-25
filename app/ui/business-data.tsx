@@ -171,9 +171,17 @@ function Keep({ keep }: { keep: DataView['keep'] }) {
 
 function Close({ data: { holds, closingDays, subscribed } }: { data: DataView }) {
   const t = useText();
-  const { active, busy, submit, post, refresh } = useWorkspace();
+  const { active, snapshot, busy, submit, post, refresh } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   const { day } = useDate();
+  const owner = snapshot.staff.find(({ role, deputy }) => role === 'owner' && !deputy);
+  if (active.deputy)
+    return (
+      <section className="section">
+        <h2>{t.dataClose}</h2>
+        <p>{fill(t.dataCloseOwner, { name: owner?.name ?? '' })}</p>
+      </section>
+    );
   return (
     <section className="section">
       <h2>{t.dataClose}</h2>

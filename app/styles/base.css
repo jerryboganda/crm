@@ -188,6 +188,10 @@ legend {
   font-size: var(--label);
   font-weight: 550;
 }
+/* A legend stands outside the gaps of its group. One line of text brings its own space, two do not. */
+legend + .toggle:has(.hint) {
+  margin-block-start: var(--s2);
+}
 :focus-visible {
   outline: 3px solid light-dark(#b26a00, var(--signal));
   outline-offset: 2px;

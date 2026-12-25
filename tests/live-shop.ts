@@ -9,6 +9,7 @@ import { scoped } from '../src/db';
 import { credentialsFor } from '../src/integrations';
 import { runJobs } from '../src/jobs';
 import { planOutreach } from '../src/outreach';
+import { usualPermissions } from '../src/permissions';
 import { handlers } from '../src/worker';
 import { actWorkspace } from '../src/workspace';
 
@@ -118,14 +119,13 @@ export function liveShops(test: typeof Test) {
     )[0];
   const sentTimes = (text: string) => server.messages.filter(({ content }) => content === text).length;
 
+  /** Somebody who joined, with the rights that an accepted invitation gives. */
   async function colleague(at: Shop, name: string, role = 'agent') {
     const user = await person(name);
-    await asOwner('insert into memberships (workspace_id,user_id,role,name) values ($1,$2,$3,$4)', [
-      at.workspace,
-      user.id,
-      role,
-      name,
-    ]);
+    await asOwner(
+      'insert into memberships (workspace_id,user_id,role,name,permissions) values ($1,$2,$3,$4,$5)',
+      [at.workspace, user.id, role, name, usualPermissions(role)],
+    );
     return user;
   }
 

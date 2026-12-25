@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { audit, inScope, membership, type Membership } from './access.ts';
+import { audit, can, inScope, membership, type Membership, teamOf } from './access.ts';
 import { filesAfter, writeFiles, writeRecords } from './business-file.ts';
 import { csvLine } from './csv.ts';
 import { scoped, type Transaction } from './db.ts';
@@ -15,12 +15,22 @@ import { overview } from './reports/overview.ts';
 const kinds = ['sales', 'customers', 'staff'] as const;
 export type ExportKind = (typeof kinds)[number];
 type AnyKind = ExportKind | 'business';
-/** Finance sees money and no names. Agents take nothing out. */
-const allowed: Record<string, readonly ExportKind[]> = {
+/** What each role can read on screen, as files. Finance sees money and no names, and staff reports are for supervisors. */
+const readable: Partial<Record<Membership['role'], readonly ExportKind[]>> = {
   owner: kinds,
   manager: kinds,
   finance: ['sales'],
+  agent: ['sales', 'customers'],
 };
+const kindsFor = (member: Membership) =>
+  (can(member, 'export_data') && readable[member.role]) || ([] as readonly ExportKind[]);
+
+async function requireExporter(tx: Transaction, workspace: string, actor: string) {
+  const member = await membership(tx, workspace, actor);
+  const allowed = kindsFor(member);
+  if (!allowed.length) throw new ClientError(403, 'denied');
+  return { role: member.role, allowed };
+}
 const lifetimeHours = 24;
 const rowLimit = 100_000;
 
@@ -60,8 +70,7 @@ export function readExports(actor: string, workspace: string) {
     actor,
     workspace,
     async (tx) => {
-      const { role } = await membership(tx, workspace, actor);
-      if (!allowed[role]) throw new ClientError(403, 'denied');
+      const { role, allowed } = await requireExporter(tx, workspace, actor);
       const { rows } = await tx.query<ExportRow>(
         `select e.id,e.kind,e.part,e.filters,e.full_contacts,m.name "by",e.requested_by=$1 mine,
            case when e.state='ready' and e.expires_at<=now() then 'gone' else e.state end state,e.rows,e.byte_count::float8 byte_count,
@@ -69,7 +78,7 @@ export function readExports(actor: string, workspace: string) {
          where $2 or e.requested_by=$1 order by e.created_at desc,e.id limit 50`,
         [actor, role === 'owner'],
       );
-      return { kinds: allowed[role], fullContacts: role === 'owner', rows };
+      return { kinds: allowed, fullContacts: role === 'owner', rows };
     },
     'export.list',
   );
@@ -83,8 +92,7 @@ export async function actExports(actor: string, workspace: string, action: z.inf
     actor,
     workspace,
     async (tx) => {
-      const { role } = await membership(tx, workspace, actor);
-      if (!allowed[role]) throw new ClientError(403, 'denied');
+      const { role, allowed } = await requireExporter(tx, workspace, actor);
       if (action.action === 'discard') {
         const { rows } = await tx.query(
           "select id from exports where id=$1 and ($2 or requested_by=$3) and state<>'gone' for update",
@@ -106,7 +114,7 @@ export async function actExports(actor: string, workspace: string, action: z.inf
         await audit(tx, workspace, actor, 'export.requested', id, { after: { kind: 'business' } });
         return { id };
       }
-      if (!allowed[role].includes(action.kind) || (action.fullContacts && role !== 'owner'))
+      if (!allowed.includes(action.kind) || (action.fullContacts && role !== 'owner'))
         throw new ClientError(403, 'denied');
       const { rows } = await tx.query<{ id: string }>(
         'insert into exports (workspace_id,kind,filters,full_contacts,requested_by) values ($1,$2,$3,$4,$5) returning id',
@@ -141,7 +149,9 @@ export async function openExport(actor: string, workspace: string, id: string) {
     actor,
     workspace,
     async (tx) => {
-      const { role } = await membership(tx, workspace, actor);
+      const member = await membership(tx, workspace, actor);
+      const { role } = member;
+      const allowed = kindsFor(member);
       const { rows } = await tx.query<{
         kind: AnyKind;
         part: number;
@@ -153,7 +163,7 @@ export async function openExport(actor: string, workspace: string, id: string) {
         [id, role === 'owner', actor],
       );
       const found = rows[0];
-      if (!allowed[role] || (found && found.kind !== 'business' && !allowed[role].includes(found.kind)))
+      if (!allowed.length || (found && found.kind !== 'business' && !allowed.includes(found.kind)))
         throw new ClientError(403, 'denied', { subject: id });
       if (!found) throw new ClientError(404, 'missing', { subject: id });
       if ((found.full_contacts || found.kind === 'business') && role !== 'owner')
@@ -170,6 +180,21 @@ export async function openExport(actor: string, workspace: string, id: string) {
         : `business-files-${file.part - 1}.zip`
       : `${file.kind}.csv`;
   return { bytes: await objectStore().get(objectKey(workspace, id), file.byte_count), name };
+}
+
+/**
+ * A file holds what somebody could see on the day they asked. When they see less, it closes and they ask again. One
+ * that is still being made closes too, because it may have been read before the change.
+ */
+export async function closeFiles(tx: Transaction, workspace: string, people: string[]) {
+  const { rows } = await tx.query<{ id: string }>(
+    `update exports e set state='gone' from memberships m
+     where (m.workspace_id,m.user_id)=(e.workspace_id,e.requested_by) and m.user_id=any($1::text[])
+       and (m.role in ('agent','finance') or m.scope='teams') and e.kind<>'business' and e.state in ('waiting','ready')
+     returning e.id`,
+    [people],
+  );
+  for (const { id } of rows) await enqueue(tx, workspace, 'export.expire', id);
 }
 
 const major = (minor: number, currency: string) =>
@@ -216,7 +241,7 @@ const sales: Builder = async (tx, workspace, member, filters) => {
        t.name team,c.channel,x.journey,coalesce(g.name,x.campaign_name) campaign,x.origin
      from sale x join conversations c on c.workspace_id=$1 and c.id=x.conversation_id
        join contacts n on (n.workspace_id,n.id)=(c.workspace_id,c.contact_id)
-       left join teams t on (t.workspace_id,t.id)=(c.workspace_id,c.team_id)
+       left join teams t on (t.workspace_id,t.id)=(c.workspace_id,c.team_id) and t.archived_at is null
        left join campaigns g on g.workspace_id=$1 and g.id=x.campaign_id
        left join memberships s on s.workspace_id=$1 and s.user_id=x.staff order by x.at,x.id limit ${rowLimit + 1}`,
     factValues(workspace, member.time_zone, period),
@@ -288,7 +313,7 @@ const customers: Builder = async (tx, workspace, member, filters, full) => {
      from contacts n join lateral (select max(coalesce(c.last_message_at,c.created_at)) last_at,count(*)::int chats,array_agg(c.id) ids,
          sum((select count(*) from opportunities p where p.workspace_id=$1 and p.conversation_id=c.id))::int deals
        from conversations c where c.workspace_id=$1 and c.contact_id=n.id and ${inScope('c')}
-         and ($4::text is null or c.channel=$4) and ($5::text is null or c.team_id::text=$5 or ($5='none' and c.team_id is null))) c on c.chats>0
+         and ($4::text is null or c.channel=$4) and ($5::text is null or c.team_id::text=$5 or ($5='none' and ${teamOf('c')} is null))) c on c.chats>0
      left join lateral (select sum(k)::int orders,json_agg(json_build_object('currency',currency,'net',net) order by currency) net from (
          select q.currency,count(*) k,sum(q.amount-o.refunded)::float8 net from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
            join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
@@ -440,21 +465,14 @@ export async function buildExport({ workspace_id: workspace, subject: id }: Job)
       // The first part holds the records, so its files all still wait.
       if (found.records ? found.files.length : found.more) next = found.records ? '' : found.files.at(-1)!.id;
     } else {
-      const { text, rows } =
-        kind === 'staff'
-          ? await staffFile(asked.requested_by, workspace, asked.filters)
-          : await scoped(asked.requested_by, workspace, async (tx) => {
-              const member = await membership(tx, workspace, asked.requested_by);
-              if (!allowed[member.role]?.includes(kind)) throw new ClientError(403, 'denied');
-              const build = kind === 'sales' ? sales : customers;
-              return build(
-                tx,
-                workspace,
-                member,
-                asked.filters,
-                asked.full_contacts && member.role === 'owner',
-              );
-            });
+      const written = await scoped(asked.requested_by, workspace, async (tx) => {
+        const member = await membership(tx, workspace, asked.requested_by);
+        if (!kindsFor(member).includes(kind)) throw new ClientError(403, 'denied');
+        if (kind === 'staff') return null;
+        const build = kind === 'sales' ? sales : customers;
+        return build(tx, workspace, member, asked.filters, asked.full_contacts && member.role === 'owner');
+      });
+      const { text, rows } = written ?? (await staffFile(asked.requested_by, workspace, asked.filters));
       made = { bytes: Buffer.from(text, 'utf8'), rows };
     }
   } catch (error) {

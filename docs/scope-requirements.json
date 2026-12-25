@@ -566,22 +566,22 @@
     "id": "PH-W2",
     "title": "Company admin manages branding, language, hours, teams, SALES STAGES, LABELS, TARGETS, approved answers, export rights; connects only that company's channels.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["roles.spec.ts", "staff-screens.spec.ts"],
+    "note": "Built: the owner changes roles and teams in place, names a second admin, hands ownership over and archives teams. Open: sales stages, labels and targets."
   },
   {
     "id": "PH-W3",
     "title": "Team supervisor role: review team performance, reassign, approve shift corrections, review quality within assigned scope only; no credentials or other companies.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["team-scope.spec.ts", "staff-screens.spec.ts"],
+    "note": "Built: a supervisor limited to teams sees and changes only what those teams have. Company-wide answers, stock counts and ad spend need the whole business. Open: approving shift corrections comes with attendance."
   },
   {
     "id": "PH-W4",
     "title": "Sales/support role: payment verification, target changes and data export are separately grantable permissions, independent of reply permission.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["permissions.spec.ts", "staff-screens.spec.ts"],
+    "note": "Built: the owner gives or takes away verifying payments and downloading files for each person. Open: the right to change targets is stored, and gets its checkbox and its check with the screen that sets targets."
   },
   {
     "id": "PH-W5",
