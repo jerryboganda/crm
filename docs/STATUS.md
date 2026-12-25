@@ -88,3 +88,4 @@ The owner answered the 22 questions from the [checkpoint report](../output/pdf/P
 | DEC-011, 2026-12-24 | No mail account. Everyone joins by a link that someone hands over. |
 | DEC-012, 2026-12-24 | Backups outside the server come later. Until then they share the server's fate. |
 | DEC-013, 2026-12-24 | The authenticator is optional for everyone, the service console included. The owner accepted that a stolen password is then enough to get in. This departs from S1.04, which asks for it on privileged roles. |
+| DEC-014, 2026-12-25 | The supplement scope asks for multi-factor authentication for administrators. The owner keeps DEC-013: it stays optional. The scope says a departure needs both parties to agree, so the client's written agreement is still needed. |

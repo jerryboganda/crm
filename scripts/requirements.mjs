@@ -127,7 +127,47 @@ for (const row of all) {
   }
 }
 
+// The supplement scope. Every requirement line appears once, and a finished one says how it is proved.
+const range = (prefix, from, to) =>
+  Array.from({ length: to - from + 1 }, (_, n) => `PH-${prefix}${from + n}`);
+const named = (...ids) => ids.map((id) => `PH-${id}`);
+const scopeIds = [
+  ...range('M', 1, 14),
+  ...range('C', 1, 14),
+  ...range('D', 1, 12),
+  ...range('S', 1, 10),
+  ...range('R', 1, 11),
+  ...range('T', 1, 9),
+  ...range('W', 1, 9),
+  ...range('H', 1, 4),
+  ...range('H', 7, 8),
+  ...range('AI', 1, 16),
+  ...range('Q', 1, 7),
+  ...named('A01', 'H5d', 'H6a', 'H6b', 'B01', 'B02', 'B03', 'B04'),
+  ...named('B05a', 'B05b', 'B05c', 'B06', 'B07', 'B08'),
+];
+const scope = JSON.parse(readFileSync(path('scope-requirements.json'), 'utf8'));
+assert.deepEqual(
+  scope.map(({ id }) => id).sort(),
+  [...scopeIds].sort(),
+  'Scope requirement missing or repeated',
+);
+for (const row of scope) {
+  assert(['open', 'partial', 'implemented'].includes(row.status), `Invalid scope status ${row.id}`);
+  for (const test of row.tests) readFileSync(new URL(`../tests/${test}`, import.meta.url));
+  if (row.status === 'implemented') assert(row.tests.length || row.note, `Unproved scope row ${row.id}`);
+}
+const done = scope.filter(({ status }) => status === 'implemented').length;
+
 const files = {
+  'SCOPE.md':
+    '# Supplement scope\n\nGenerated from [the scope ledger](scope-requirements.json). A ticked line is built; it is not independently accepted.\n\n' +
+    scope
+      .map(
+        (row) =>
+          `- [${row.status === 'implemented' ? 'x' : ' '}] **${row.id}** ${row.title} · ${row.status}${row.tests.length ? ` · ${row.tests.join(', ')}` : ''}${row.note ? ` · ${row.note}` : ''}\n`,
+      )
+      .join(''),
   ...executionFiles(entries, required.length),
   'requirements.json': JSON.stringify({ acceptanceCount: required.length, entries }, null, 2) + '\n',
   'ACCEPTANCE.md':
@@ -158,7 +198,7 @@ if (process.argv[2] === 'generate') {
 }
 const open = all.filter(({ verification }) => verification !== 'accepted');
 console.log(
-  `${required.length} acceptance IDs, ${entries.length - required.length} cross-cutting entries, ${all.length - entries.length} linked subcases, ${open.length} unaccepted`,
+  `${required.length} acceptance IDs, ${entries.length - required.length} cross-cutting entries, ${all.length - entries.length} linked subcases, ${open.length} unaccepted; supplement scope ${done} of ${scope.length} built`,
 );
 if (process.argv[2] === 'release' && open.length) {
   console.error(

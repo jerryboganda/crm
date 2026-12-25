@@ -1,0 +1,126 @@
+# Supplement scope
+
+Generated from [the scope ledger](scope-requirements.json). A ticked line is built; it is not independently accepted.
+
+- [ ] **PH-M1** Tapping a notification opens the right conversation. · partial
+- [ ] **PH-M2** In a conversation on mobile keep customer, channel, AI status, assigned rep and customer waiting time visible. · partial
+- [ ] **PH-M3** On-screen keyboard leaves reply box and send button accessible. · partial
+- [ ] **PH-M4** Installable PWA (manifest, icons, service worker) in English and Arabic with correct reading direction. · open
+- [ ] **PH-M5** In-app explanation of how to add to the iPhone Home Screen and enable notifications. · open
+- [ ] **PH-M6** Web push notifications (incl. Apple web push for installed PWA) for new messages/assignment/escalation. · open
+- [ ] **PH-M7** In-app alerts when push is disabled. · partial
+- [ ] **PH-M8** Laptop/desktop show inbox, conversation and customer record side by side. · partial
+- [ ] **PH-M9** Preserve drafts and reading (scroll) position when switching conversations. · partial
+- [x] **PH-M10** Synchronise messages, assignment and status across devices live. · implemented · Already met when audited on 2026-12-25.
+- [ ] **PH-M11** At 360px width no horizontal scrolling on any screen. · partial
+- [x] **PH-M12** A rep opens and claims a conversation in two taps from the inbox (explicit Take conversation / claim button). · implemented · Already met when audited on 2026-12-25.
+- [ ] **PH-M13** Usability: 4 of 5 new reps reply, apply a label and set a follow-up within one minute without help (are all three actions reachable and quick on mobile?). · partial
+- [ ] **PH-M14** Priority inbox showing count needing a reply, per row name, channel, preview, reason tag (human requested, new lead, activation support), waiting time; bottom navigation Inbox / Tasks / Contacts / My shift; rep availability shown; conversation shows AI paused/waiting state and Summary, Private note, Follow-up actions. · partial
+- [x] **PH-C1** Each rep signs in separately and replies from the original business account and channel. · implemented · Already met when audited on 2026-12-25.
+- [ ] **PH-C2** Log the sender (human or AI) and time of every action. · partial
+- [ ] **PH-C7** Find a contact by name, phone, or ORDER REFERENCE. · partial
+- [ ] **PH-C8** Filter by channel, label, owner and reply status; include views Mine, Unassigned, Overdue, Follow-ups due today. · partial
+- [ ] **PH-C9** Edit saved replies; send text, images and files; transfer ownership (with reason). · partial
+- [x] **PH-C10** Reps play incoming audio and send voice notes where the channel supports it. · implemented · Already met when audited on 2026-12-25.
+- [ ] **PH-C11** Internal notes have a distinct colour and a separate save action. · partial
+- [ ] **PH-C12** Route new messages by rotation or capacity, workload and expertise; skip absent reps and those on breaks. · partial
+- [ ] **PH-C13** Show typing status; prevent competing claims and competing replies (exactly one owner per conversation, enforced in the database). · partial
+- [ ] **PH-C3** WhatsApp Business via Cloud API: attachments, delivery status, time LEFT in the 24h reply window shown to the rep, clear failure reason. · partial
+- [ ] **PH-C4** Facebook Messenger: Page messages, Page name, referral details, reply eligibility, reply in same thread. · partial
+- [ ] **PH-C5** Instagram DM to professional account incl. story or referral context. · partial
+- [ ] **PH-C6** TikTok conditional: official API or approved partner; if unavailable record the reason and keep channel disabled (visible in product). · open
+- [ ] **PH-C14** Protect existing WhatsApp number: coexistence test incl. message sync and ad referrals; migration and rollback plan (docs and in-product handling). · partial
+- [ ] **PH-B04** Facebook and Instagram COMMENTS on posts and on ads, separately per platform: show original comment and its source; AI drafts; approved automatic replies; private replies where permitted; staff take over; event replay yields one reply; personal details kept private; list missing approvals; manual fallback. · open
+- [ ] **PH-B05a** Two-way EMAIL in the shared inbox with thread history, attachments and a named rep, answerable from a phone. · partial
+- [ ] **PH-B08** Call centre integration (optional future): a written design distinguishing human calls, live AI calls and AI voice notes, interfaces, providers, effort, running cost; how a call links to customer record and rep; untested voice marked planned. · open
+- [ ] **PH-D1** One profile per customer per business with multiple orders. · partial
+- [ ] **PH-D2** Each opportunity has owner, stage, source, next action date, or a recorded close reason. · partial
+- [ ] **PH-D3** Pipeline stages New enquiry, Offer sent, Payment due, Sale confirmed (check activation); admins can manage sales stages (W2 says admins manage sales stages). · partial
+- [ ] **PH-D4** Profile stores contact details, country, language, interests, consent, conversation history. · partial
+- [ ] **PH-D5** Business-configurable custom customer fields without code. · open
+- [ ] **PH-D6** Cross-channel identity: SUGGEST merges by verified phone or account, require rep review, allow reversal, never merge on name alone. · open
+- [ ] **PH-D7** Labels: admins set label names AND colours; labels cannot change payment status or create revenue. · partial
+- [ ] **PH-D8** Follow-up tasks record owner, reminder, local due time and OUTCOME; managers reassign overdue/unowned tasks at shift end; log old date and reason for every change. · partial
+- [ ] **PH-D9** "Customer reports payment": purchase reminders pause immediately; an authorised rep verifies in the payment system and records reference and result; screenshot alone never confirms. · partial
+- [ ] **PH-D10** Verified payment records order ID, product, amount, currency, payment time, deal owner; each reference counted once per company and payment source even if notified twice. · partial
+- [ ] **PH-D11** Activation delay opens a LINKED SUPPORT TICKET; full/partial refunds recorded separately, deducted once, original sale kept. · partial
+- [x] **PH-D12** Manual order checking first; same rules apply to integration events; record why each lost opportunity closed. · implemented · Already met when audited on 2026-12-25.
+- [ ] **PH-B03** Business-configurable reminder rules on custom date fields, pending payment and renewals; check permission and template before sending; reschedule or cancel; a message that cannot be sent becomes a task with the reason. · partial
+- [ ] **PH-B05c** Show where deals stalled (stage) and group loss reasons by product, ad source and rep, with drill-down to the deals. · partial
+- [ ] **PH-S1** Unique username and password per rep; signing in opens account; rep selects Start shift to clock in. · partial
+- [ ] **PH-S2** Server timestamps and company time zone regardless of device clock. · partial
+- [ ] **PH-S3** Log sign-in, sign-out, shift start/end, breaks, returns, and changes between available, busy and disconnected; deduct breaks from shift duration; show disconnected periods separately. · partial
+- [ ] **PH-S4** Active-time estimate from in-app activity with configurable idle threshold; merge overlapping periods across devices; shown separately from attendance. · open
+- [ ] **PH-S5** First human reply time: working time from first message requiring a person OR handover request to first successful human reply; also total elapsed from first customer message; exclude AI replies and internal notes. · partial
+- [ ] **PH-S6** Subsequent reply timers: new timer at first customer message after each human reply; consecutive customer messages grouped; show elapsed time and responding rep for EVERY reply in the thread. · partial
+- [ ] **PH-S7** Transfers keep customer clock running; unassigned queue time separate from time each rep held; log every transfer and its reason. · partial
+- [ ] **PH-S8** Missed clock-out: shift flagged; rep requests correction; manager approves with reason; old and new values kept with who changed. · open
+- [ ] **PH-S9** Response alerts: target five working minutes, per-business thresholds; warn assigned rep BEFORE deadline; escalate overdue to manager or auto reassign. · partial
+- [x] **PH-S10** No biometric or location data collected. · implemented · Already met when audited on 2026-12-25.
+- [ ] **PH-R1** Save immutable shift reports at clock-out and daily totals in company time zone. · open
+- [x] **PH-R2** Filter reports by rep, dates and channel. · implemented · Already met when audited on 2026-12-25.
+- [ ] **PH-R3** Open any figure to see its conversations or orders. · partial
+- [ ] **PH-R4** Team report: count needing a human reply, % replied on time, deals vs target, % target achieved; split within target / late / unanswered; per rep Assigned, On time, Late, No reply, Deals/target, Achieved; team totals. · partial
+- [ ] **PH-R5** Rep summary: attendance, breaks, activity, unique customers, message counts, MEAN and MEDIAN first and subsequent reply times, follow-up status, approved quality scores. · partial
+- [ ] **PH-R6** Individual and team targets by deal count AND value per day, week, month; receipts, refunds, net revenue, remaining target, achievement; show "Not set" when none; currencies separate or recorded conversion rate. · partial
+- [ ] **PH-R7** Conversion = paid / qualified opportunities in same group, excluding support tickets and duplicates. · partial
+- [ ] **PH-R8** Deal owner locked at payment; change needs manager approval. · partial
+- [ ] **PH-R9** Optional commission rules on revenue net of refunds. · open
+- [ ] **PH-R10** Authorised users export CSV and PDF reports showing filters and export time. · partial
+- [ ] **PH-R11** Preserve the original report and show impact of later refunds or attendance corrections. · open
+- [ ] **PH-B05b** Native Excel .xlsx export (separate from CSV and PDF), filtered lists export, totals match, Arabic names readable. · open
+- [ ] **PH-T1** Distinguish conversation started by ad vs qualified opportunity vs paid order; manager can inspect the evidence linking each order to a campaign. · partial
+- [ ] **PH-T2** Capture channel, account, arrival time, referral data; ctwa_clid from WhatsApp ads; ad, ad set and campaign IDs; preserve UTM tags on website links. · partial
+- [ ] **PH-T3** Tie internal opportunity reference to registration link and order; manual match if automatic fails; "Unknown source" when no evidence; verified organic sales separate. · partial
+- [ ] **PH-T4** Meta CONVERSIONS API: send eligible events respecting permissions/channel/place of purchase; Purchase only after payment verified; event time, value, currency, permitted identifiers. · open
+- [ ] **PH-T5** Dedup: one owner per purchase event; same event name and event ID as Pixel; no second purchase event from another route. · open
+- [ ] **PH-T6** Ad spend import from Meta Ads Insights API or documented file; align currency, date range, time zone; display last sync time and missing data. · partial
+- [ ] **PH-T7** Store first and last source; credit last documented click within company window; show Meta and CRM results side by side and explain differences. · partial
+- [ ] **PH-T8** ROAS = attributed net revenue / spend; include qualified leads and cost per paying customer; spend missing or zero shows unavailable. · partial
+- [ ] **PH-T9** Test trace: ad -> payment; replayed payment notification gives one CRM sale and one Meta purchase event (test event code support); message text and receipts excluded from events. · partial
+- [ ] **PH-A01** Second business onboarded with own branding, channels, staff and catalogue without code and without exposing data. · partial
+- [ ] **PH-W1** Platform owner manages companies, plans, subscriptions, seats, channel limits and usage; SUSPEND and restore workspaces; conversation access off by default; support access needs authorisation, expiry, audit. · partial
+- [ ] **PH-W2** Company admin manages branding, language, hours, teams, SALES STAGES, LABELS, TARGETS, approved answers, export rights; connects only that company's channels. · partial
+- [ ] **PH-W3** Team supervisor role: review team performance, reassign, approve shift corrections, review quality within assigned scope only; no credentials or other companies. · partial
+- [ ] **PH-W4** Sales/support role: payment verification, target changes and data export are separately grantable permissions, independent of reply permission. · partial
+- [ ] **PH-W5** Owner's brand and domain in app, invitations and reports; each company controls logo, custom fields, products, knowledge base and AI switch. · partial
+- [ ] **PH-W7** Isolation of search, exports, files, alerts, AI memory and scheduled tasks; company controls credentials, consent records, retention, exports, deletion; audit who viewed, changed or exported data and when. · partial
+- [ ] **PH-W8** Meta Embedded Signup with the product owner's developer app; businesses keep their assets and can revoke access. · partial
+- [ ] **PH-W9** Owner manages subscriptions and renewals MANUALLY in first release (without needing Stripe). · open
+- [ ] **PH-H5d** Disabling a rep ends all their sessions. · partial
+- [ ] **PH-AI1** Per-workspace agent identity (name, role, brand), introduced exactly once, no technical labels in greeting; separate study-support assistant/team routing. · open
+- [ ] **PH-AI2** Default language and dialect per workspace. · partial
+- [ ] **PH-AI3** The AI agent sends approved automatic WhatsApp replies: qualify, recommend, send a comparison image, hand over with the chat, the collected details, the suggested package and the reason. · open
+- [ ] **PH-AI4** Choose current approved IMAGE from a company library by product and language with short caption; else approved link or transfer; agent makes no calls and sends no voice notes. · open
+- [ ] **PH-AI5** Brief replies; understands mixed Arabic and English; uses earlier answers; switches to English on request; says honestly that it is automated when asked and offers a person. · partial
+- [ ] **PH-AI6** Saves to CRM: intent, customer-confirmed details, recommendation and rationale, links sent, follow-up consent and agreed time; unknown fields empty. · partial
+- [ ] **PH-AI7** Identifies purpose first; resolves access problems before selling; routes study questions to education team. · open
+- [ ] **PH-AI8** "Unsure of level": approved placement test link and account requirements; study chats kept separate. · partial
+- [ ] **PH-AI9** Package choice checks the customer's recorded needs against product attributes (format, skill, duration, add-ons, self-practice or tutor feedback, virtual or live). · partial
+- [ ] **PH-AI10** Ready to register: name, reason, price, currency and the correct link; ask the customer to check the total; escalate a mismatch. · partial
+- [ ] **PH-AI11** "I've paid"/complaint: stop reminders; open support case (payment, sign-in, activation, refund); AI never verifies payment, grants discount or guarantees results. · partial
+- [ ] **PH-AI12** Missing info / voice note: clarify or transfer with a reason when approved source missing, audio needs review, or AI service fails. · partial
+- [ ] **PH-AI13** One consented follow-up with purpose, permission and local time; reassess after new reply; cancel on payment, refusal, opt-out. · partial
+- [ ] **PH-AI14** Confirm day, time and customer's time zone. · open
+- [ ] **PH-AI15** Free-form only within 24h; after that consent + approved template; never a utility template for sales. · partial
+- [ ] **PH-AI16** Handover takes priority: stop queued messages; send summary, last question, next action to available rep, else queue and alert supervisor; only authorised rep restarts the AI. · partial
+- [ ] **PH-H4** Two reps claiming the same chat: one succeeds; queued AI replies cancelled; waiting time preserved. · partial
+- [ ] **PH-W6** Settings > WhatsApp > Agent profile: edit name, role, brand, greeting, language, dialect, tone per workspace; PREVIEW, PUBLISH, RESTORE a version without code. · open
+- [ ] **PH-Q1** Start in drafts mode; managers review anonymised examples and approve topics one by one; switch back to drafts or disable agent without interrupting inbox. · partial
+- [ ] **PH-Q2** A 50-conversation test set in groups needs/qualification 12, packages/eligibility 10, handover 8, payments/support 8, follow-up/opt-out 8, images/failures 4, runnable in product with results. · partial
+- [ ] **PH-Q3** Pass gate >=48/50 and zero critical errors (pricing, links, payment, privacy, stopping at handover); failed topic stays disabled until retested. · open
+- [ ] **PH-Q4** Knowledge base: every answer, product AND image has source, version, validity dates, approver; version behind each reply logged; companies separate; no model training on customer chats. · partial
+- [ ] **PH-Q5** Quality review of sample AI and human replies: question, reply, source, correction; manager justifies each decision; only approved flags affect rep score. · partial
+- [ ] **PH-Q6** Track delivered WhatsApp message charges by company, phone number, destination country, category and exemption; AI usage shown separately; combine short replies; alert managers near cap; pause optional follow-ups. · partial
+- [ ] **PH-Q7** Paid follow-ups enabled separately from inbound replies; monthly reconciliation of deliveries with invoices. · partial
+- [ ] **PH-B01** RAG: before every factual AI reply retrieve current approved info for the right business; check prices, discounts, eligibility against current catalogue; log source and version, retrieval time and total reply time; hand over if missing, expired or conflicting. · partial
+- [ ] **PH-B02** Automated AI review of STAFF replies with a stated/configurable share checked; flag wrong prices, expired offers, missing conditions against rules in force at send time; manager decides before it affects score. · partial
+- [ ] **PH-H1** Logged test results, evidence, retests; external approvals tracked separately; each channel marked PENDING until it passes a live two-way test (visible in product). · partial
+- [ ] **PH-H2** 50 concurrent reps on 50 devices: a load test harness for 30 minutes x 10 cycles of receive, reply, label; check for code paths that will not scale to this (polling, SSE connection limits, DB pool sizes, rate limits). · open
+- [ ] **PH-H3** 95% of messages visible within 2s of server receipt, zero loss/duplicates; latency measured; disconnect simulation recovers each message once and shows delivery status. · partial
+- [ ] **PH-H6a** Alerts on connection failures, delivery failures and task backlogs, to a named responsible person. · partial
+- [ ] **PH-H6b** Encrypted connections and backups, multi-factor authentication for admins (recorded departure: optional), and a restore test that reconciles message and order counts. · partial
+- [ ] **PH-H7** List of third-party licences and notices complete and current; rights transfer document. · partial
+- [ ] **PH-H8** Handover package: repository history, data model, deployment files, tests, installation and recovery guides, admin training, account/key transfer; independent team can redeploy. · partial
+- [ ] **PH-B06** Documented registered seats, concurrent staff, WhatsApp numbers per business (multiple numbers supported in code?), recurring fees, who controls hosting, backups, developer accounts, credentials. · partial
+- [ ] **PH-B07** Documented implementation period, warranty, maintenance, support hours, escalation contacts, response/restoration targets by severity, who receives alerts; disconnected-inbox demo with alert, responsible person, recovery, no loss/duplicates. · partial
