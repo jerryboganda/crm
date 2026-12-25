@@ -46,9 +46,11 @@ export function SalesPage() {
       note={t.salesNote}
       actions={
         <span className="row">
-          <Link className="line-link" href="/sales/targets">
-            {t.targetsLink}
-          </Link>
+          {active.role !== 'support' && (
+            <Link className="line-link" href="/sales/targets">
+              {t.targetsLink}
+            </Link>
+          )}
           {can(active, 'export_data') && (
             <Link className="line-link" href="/downloads">
               {t.filesTitle}

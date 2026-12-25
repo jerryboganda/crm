@@ -8,12 +8,12 @@ const latin = (text: string) =>
     .replace('٫', '.');
 
 /** Reads a price as people write it, in Latin or Arabic digits, and returns the smallest currency unit. */
-export function minorUnits(text: string, digits: number) {
+export function minorUnits(text: string, digits: number, most = 1_000_000_000) {
   const plain = latin(text);
-  const match = plain.match(/^(\d{1,10})(?:\.(\d+))?$/);
+  const match = plain.match(/^(\d{1,13})(?:\.(\d+))?$/);
   if (!match || (match[2]?.length ?? 0) > digits) return;
   const amount = Number(match[1] + (match[2] ?? '').padEnd(digits, '0'));
-  return amount > 0 && amount <= 1_000_000_000 ? amount : undefined;
+  return amount > 0 && amount <= most ? amount : undefined;
 }
 
 /** Reads a percentage as people write it and returns hundredths of a percent, from none to all of it. */

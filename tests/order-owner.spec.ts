@@ -179,6 +179,23 @@ test('PH-R8 · a refusal needs a reason, changes nothing and leaves room for ano
   await at.decide(at.mia, again.id, false);
 });
 
+test('PH-R8 · of two requests or two decisions at the same moment only one counts', async () => {
+  const at = await paidBike();
+  const codes = async (both: Promise<unknown>[]) =>
+    (await Promise.allSettled(both))
+      .map((one) => (one.status === 'fulfilled' ? 'done' : one.reason.code))
+      .sort();
+  expect(await codes([at.ask(at.sam, at.kit), at.ask(at.mia, at.kit)])).toEqual(['done', 'ownerAsked']);
+  const [{ id }] = await at.waits(at.owner);
+  expect(await codes([at.decide(at.lee, id), at.decide(at.owner, id, false)])).toEqual([
+    'alreadyDecided',
+    'done',
+  ]);
+  const { owner, owners } = await at.order(at.ref);
+  expect(owners).toHaveLength(1);
+  expect(owner).toBe(owners[0].state === 'approved' ? 'Kit Rep' : 'Sam Rep');
+});
+
 test('PH-R8 · only a paid sale, a chat within reach and a colleague who sells can be asked about', async () => {
   const at = await paidBike();
   const { ref: unpaid } = await at.offered();

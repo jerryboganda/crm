@@ -24,6 +24,10 @@ Found by this gate and fixed:
 - "Sent to a manager for approval" had the red edge of a failure. It is now shown as done.
 - A share of 99.96% read as 100% before the target was reached. Shares are rounded down.
 - Requests about owners stood in Payments to review, so a manager without the right to verify payments had a page about payments with none in it. They have their own page now, and its link is there only while something waits.
+- Support was led to a page of results that it may not see, and was told that the targets did not load. The link is gone for support, and the page says that it is not theirs.
+- Ending a commission rule that had not begun yet said "It ends today". It now says that the rule will not begin.
+- "Nobody sees any commission" was untrue once a rule had ended, because earlier months keep theirs. The line speaks of new sales now.
+- A target could be worth no more than one order may be, which a whole business passes in a currency with small units. It holds a thousand times that now.
 
 Decided while building:
 

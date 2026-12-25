@@ -16,3 +16,6 @@ export function periodOf(period: TargetPeriod, day: string, move = 0) {
     at.getTime() - (period === 'week' ? ((at.getUTCDay() + 6) % 7) * dayMs : 0) + move * length * dayMs;
   return { from: text(start), through: text(start + (length - 1) * dayMs) };
 }
+
+/** In the smallest unit. A month of a whole business in a currency with small units runs into the billions. */
+export const mostTarget = 1_000_000_000_000;

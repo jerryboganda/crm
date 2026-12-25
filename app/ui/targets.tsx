@@ -13,6 +13,7 @@ import { Page } from './frame';
 import { fill, useText } from './preferences';
 import { useDays, useShare } from './reports/frame';
 import { useFormats, useWorkspace } from './session';
+import { useReadOnly } from './support';
 import { ThreadLoader } from './thread-line';
 
 export const periodNames: Record<TargetPeriod, keyof typeof en> = {
@@ -117,6 +118,18 @@ function useFigures(): Figure[] {
 }
 
 export function TargetResults() {
+  const t = useText();
+  // Support helps with the work and has no business with results or pay.
+  if (useReadOnly())
+    return (
+      <Page title={t.targetsTitle}>
+        <p>{t.denied}</p>
+      </Page>
+    );
+  return <Shown />;
+}
+
+function Shown() {
   const t = useText();
   const { active } = useWorkspace();
   const { chosen, choose } = useChoices(known);

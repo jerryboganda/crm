@@ -125,6 +125,16 @@ for (const [locale, theme, t] of [
     await button(t.commissionSave, rule).click();
     await expect(page.getByText(t.commissionOff)).toHaveCount(0);
 
+    // One that has not begun can be taken back, and the question says what follows.
+    await rule.getByRole('combobox', { name: t.setTargetFor }).selectOption({ label: 'Kit Rep' });
+    await rule.getByLabel(t.setTargetFrom).fill(periodOf('month', month.from, 1).from);
+    await rule.getByLabel(t.commissionRate).fill('9');
+    await button(t.commissionSave, rule).click();
+    await page.getByRole('button', { name: new RegExp(`^${t.commissionEnd}.*Kit Rep`) }).click();
+    await sees(t.commissionEndLater, page.getByRole('dialog'));
+    await button(t.commissionEnd, page.getByRole('dialog')).click();
+    await sees(fill(t.commissionEnds, { name: 'Kit Rep' }), page);
+
     // Sam sells, the money is confirmed, and the sale is Sam's.
     const deal = await act({ action: 'opportunity', conversation, name: 'City bike' }, rep);
     const quote = await act({ action: 'quote', opportunity: deal.id, product: products[0].id }, rep);

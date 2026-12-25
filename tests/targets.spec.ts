@@ -2,10 +2,10 @@ import { expect, test } from '@playwright/test';
 import { act, shop, type Shop } from './commerce';
 import { asOwner, person, takesTurns, type User } from './people';
 import { can, membership } from '../src/access';
-import { basisPoints } from '../src/money';
+import { basisPoints, minorUnits } from '../src/money';
 import { scoped } from '../src/db';
 import { actRates, rateAction } from '../src/reports/spend';
-import { periodOf } from '../src/target-periods';
+import { mostTarget, periodOf } from '../src/target-periods';
 import { actTargets, readTargets, readTargetSettings, targetAction, targetFilters } from '../src/targets';
 
 takesTurns(test);
@@ -291,6 +291,24 @@ test('PH-R6 · a target stands until another one, and finished periods keep thei
     'target.removed',
   ]);
   expect(log[1].detail).toMatchObject({ before: { deals: 5 }, after: { period: 'month', deals: 9 } });
+});
+
+test('PH-R6 · a target can be worth more than one order, in a currency with small units too', async () => {
+  const at = await crew();
+  await asOwner("update workspaces set currency='IDR' where id=$1", [at.id]);
+  // 2.5 billion rupiah is an ordinary month for a shop, and one order holds 10 million at most.
+  const value = minorUnits('2500000000', 2, mostTarget)!;
+  expect(value).toBe(250_000_000_000);
+  await sold(at, { by: at.sam, amount: 1_000_000_000, currency: 'IDR' });
+  await set(at.owner, at.id, { action: 'set-target', period: 'month', day: today, deals: null, value });
+  await backdate(at);
+  expect(rowOf(await read(at.owner, at.id, { day: middle }), null, 'everyone')).toMatchObject({
+    target: { value, currency: 'IDR' },
+    remaining: { value: 249_000_000_000 },
+    reached: { value: 4 },
+  });
+  // The price of one thing keeps its own limit.
+  expect(minorUnits('2500000000', 2)).toBeUndefined();
 });
 
 test('PH-R6 and PH-W4 · only somebody with that right sets targets, and only where they look after people', async () => {

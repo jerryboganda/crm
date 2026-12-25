@@ -4,14 +4,14 @@ import type { Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { periodOf } from './target-periods.ts';
 
-const day = z.iso.date().refine((value) => value >= '2000-01-01' && value <= '2100-12-31');
+export const day = z.iso.date().refine((value) => value >= '2000-01-01' && value <= '2100-12-31');
+/** One person or one team. Neither is everyone, or the whole business. */
+export const subject = { person: z.string().min(1).max(100).optional(), team: uuid.optional() };
 export const commissionAction = [
   z
     .object({
       action: z.literal('set-commission'),
-      /** One person or one team. Neither is everyone. */
-      person: z.string().min(1).max(100).optional(),
-      team: uuid.optional(),
+      ...subject,
       from: day,
       /** Hundredths of a percent. Null ends the rule on that day, and the next wider one stands again. */
       rate: z.int().min(0).max(10_000).nullable(),

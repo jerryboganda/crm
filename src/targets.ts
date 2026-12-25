@@ -9,19 +9,23 @@ import {
   type Membership,
   teamOf,
 } from './access.ts';
-import { commissionAction, commissionIn, commissionRules, saveCommission } from './commission.ts';
+import {
+  commissionAction,
+  commissionIn,
+  commissionRules,
+  day,
+  saveCommission,
+  subject,
+} from './commission.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { combine, type Pile } from './reports/money.ts';
-import { periodOf, targetPeriods, type TargetPeriod } from './target-periods.ts';
+import { mostTarget, periodOf, targetPeriods, type TargetPeriod } from './target-periods.ts';
 
-const day = z.iso.date().refine((value) => value >= '2000-01-01' && value <= '2100-12-31');
 export const targetFilters = z
   .object({ period: z.enum(targetPeriods).default('month'), day: day.optional() })
   .strict();
 
-/** One person or one team. Neither is the whole business. */
-export const subject = { person: z.string().min(1).max(100).optional(), team: uuid.optional() };
 export const targetAction = z.discriminatedUnion('action', [
   z
     .object({
@@ -31,7 +35,7 @@ export const targetAction = z.discriminatedUnion('action', [
       /** Any day of the first period it stands for. */
       day,
       deals: z.int().min(1).max(1_000_000).nullable(),
-      value: z.int().min(1).max(1_000_000_000).nullable(),
+      value: z.int().min(1).max(mostTarget).nullable(),
     })
     .strict(),
   ...commissionAction,

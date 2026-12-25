@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { CommissionRules } from '../../src/commission';
 import { basisPoints, currencyDigits, minorUnits } from '../../src/money';
-import { periodOf, targetPeriods, type TargetPeriod } from '../../src/target-periods';
+import { mostTarget, periodOf, targetPeriods, type TargetPeriod } from '../../src/target-periods';
 import type { SetTarget, TargetSettings as Settings } from '../../src/targets';
 import type { en } from '../language';
 import { useRecord } from './data';
@@ -125,7 +125,7 @@ function TargetForm({ settings, done }: { settings: Settings; done: () => void }
         const fields = new FormData(form);
         const [typedDeals, typedValue] = ['deals', 'value'].map((name) => String(fields.get(name)).trim());
         const deals = typedDeals ? minorUnits(typedDeals, 0) : null;
-        const value = typedValue ? minorUnits(typedValue, digits) : null;
+        const value = typedValue ? minorUnits(typedValue, digits, mostTarget) : null;
         const problem =
           !typedDeals && !typedValue
             ? t.setTargetNeed
@@ -313,19 +313,21 @@ function Rules({
                     disabled={busy}
                     aria-label={`${t.commissionEnd}: ${words}`}
                     onClick={() =>
-                      void ask({ title: words, detail: t.commissionEndHelp, confirm: t.commissionEnd }).then(
-                        (agreed) => {
-                          if (agreed)
-                            void run(() =>
-                              save({
-                                action: 'set-commission',
-                                ...(kind !== 'everyone' && { [kind]: subject }),
-                                from: starts_on > today ? starts_on : today,
-                                rate: null,
-                              }),
-                            );
-                        },
-                      )
+                      void ask({
+                        title: words,
+                        detail: starts_on > today ? t.commissionEndLater : t.commissionEndHelp,
+                        confirm: t.commissionEnd,
+                      }).then((agreed) => {
+                        if (agreed)
+                          void run(() =>
+                            save({
+                              action: 'set-commission',
+                              ...(kind !== 'everyone' && { [kind]: subject }),
+                              from: starts_on > today ? starts_on : today,
+                              rate: null,
+                            }),
+                          );
+                      })
                     }
                   >
                     {t.commissionEnd}
