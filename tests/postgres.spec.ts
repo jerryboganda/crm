@@ -7,6 +7,7 @@ import { follow, type LiveUpdate } from '../src/live';
 import { deliverInboxEscalations, deliverStaffReminders } from '../src/reminders';
 import { actWorkspace } from '../src/workspace';
 import { salesStages, stageAction } from '../src/stages';
+import { migratePostgres } from '../scripts/migrate-postgres.mjs';
 import { whole } from './whole';
 
 test('S1.05 and S1.06 · PostgreSQL rejects cross-workspace ownership and clears a reused connection after rollback', async ({
@@ -381,6 +382,36 @@ async function race(
     await holder.end();
   }
 }
+/** Does a part of its work, lets `call` run into it, and goes on. PostgreSQL ends one of the two when each waits for the other. */
+async function crossing(
+  { id }: { id: string },
+  first: [string, unknown[]][],
+  call: () => Promise<unknown>,
+  then: [string, unknown[]][] = [],
+) {
+  const pool = poolFor(process.env.CRM_TEST_OWNER_URL!, 1);
+  let called: Promise<unknown> = Promise.resolve();
+  try {
+    await pgTransaction(pool, async (tx) => {
+      await tx.query("select set_config('crm.workspace',$1,true)", [id]);
+      for (const [sql, values] of first) await tx.query(sql, values);
+      const { pid } = (await tx.query<{ pid: number }>('select pg_backend_pid() pid')).rows[0];
+      called = call();
+      called.catch(() => {});
+      await expect
+        .poll(
+          async () =>
+            (await asOwner('select 1 from pg_stat_activity where $1::int=any(pg_blocking_pids(pid))', [pid]))
+              .rows.length,
+        )
+        .toBe(1);
+      for (const [sql, values] of then) await tx.query(sql, values);
+    });
+    return await called;
+  } finally {
+    await pool.end();
+  }
+}
 /** Which of the two got through, and what the other one heard. */
 function settled(results: PromiseSettledResult<unknown>[]) {
   expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
@@ -602,4 +633,72 @@ test('PH-D3 · a stage is hidden at the moment somebody uses it, and no deal is 
     ),
   );
   expect(last.refused).toMatchObject({ status: 409, code: 'stageNeeded' });
+});
+
+test('PH-H4 · somebody is removed while a message for them arrives, and neither is turned back', async () => {
+  const at = await waitingChat('Removal race');
+  await act(at.owner, at.id, { action: 'assign', conversation: at.conversation, member: at.one.id });
+  await crossing(
+    at,
+    [['select 1 from conversations where id=$1 for no key update', [at.conversation]]],
+    () => act(at.owner, at.id, { action: 'revoke', member: at.one.id }),
+    [
+      [
+        "insert into notifications (workspace_id,user_id,kind,conversation_id) values ($1,$2,'message',$3)",
+        [at.id, at.one.id, at.conversation],
+      ],
+    ],
+  );
+  expect((await at.held()).assignee).not.toBe(at.one.id);
+});
+
+test('PH-H4 · a chat that is being given to somebody at the moment of their removal does not stay with them', async () => {
+  const at = await waitingChat('Late gift');
+  await crossing(
+    at,
+    [
+      ['select pg_advisory_xact_lock(hashtextextended($1,230024))', [at.id]],
+      ['update conversations set assignee=$1,assigned_at=now() where id=$2', [at.one.id, at.conversation]],
+    ],
+    () => act(at.owner, at.id, { action: 'revoke', member: at.one.id }),
+  );
+  expect((await at.held()).assignee).not.toBe(at.one.id);
+});
+
+test('PH-H4 · a payment and a reply that name one offer at the same moment both go through', async () => {
+  const at = await waitingChat('Payment race');
+  const [item] = await at.query<{ id: string }>('select id from products where active limit 1');
+  const deal = await at.deal('Paid now');
+  const quote = await act(at.owner, at.id, { action: 'quote', opportunity: deal, product: item.id });
+  await crossing(
+    at,
+    [['select 1 from opportunities where id=$1 for update', [deal]]],
+    () => at.say(`Pay here: ${quote.url}`),
+    [
+      [
+        "insert into notifications (workspace_id,user_id,kind,conversation_id) values ($1,$2,'paid',$3)",
+        [at.id, at.owner.id, at.conversation],
+      ],
+    ],
+  );
+  expect(await at.query("select 1 from messages where text like 'Pay here%'")).toHaveLength(1);
+});
+
+test('S1.05 · an upgrade may take longer than one request of the app is allowed', async () => {
+  test.setTimeout(60_000);
+  const holder = new Client({ connectionString: process.env.CRM_TEST_OWNER_URL });
+  await holder.connect();
+  try {
+    await holder.query('select pg_advisory_lock(517352981)');
+    const upgrade = migratePostgres(process.env.CRM_TEST_OWNER_URL).then(
+      () => 'done',
+      (error: { code?: string }) => error.code,
+    );
+    // A request is stopped after twelve seconds.
+    await holder.query('select pg_sleep(13)');
+    await holder.query('select pg_advisory_unlock(517352981)');
+    expect(await upgrade).toBe('done');
+  } finally {
+    await holder.end();
+  }
 });
