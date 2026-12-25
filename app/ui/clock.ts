@@ -14,3 +14,28 @@ export function instantOf(local: string, timeZone: string) {
 /** The same moment in the form a date field shows. */
 export const localOf = (at: string | number, timeZone: string) =>
   wall(new Date(at).getTime(), timeZone).replace(' ', 'T').slice(0, 16);
+
+/** The weekday and time somewhere else, or null in a browser too old to know that zone. */
+export function timeIn(timeZone: string, locale: string, at: string | number = Date.now()) {
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      ...{ timeZone, weekday: 'short', hour: 'numeric', minute: '2-digit' },
+    }).format(new Date(at));
+  } catch {
+    return null;
+  }
+}
+
+/** What people call a zone, such as Egypt Time, instead of the name of its file. */
+export function zoneName(timeZone: string, locale: string) {
+  const called = (timeZoneName: 'shortGeneric' | 'longGeneric') =>
+    new Intl.DateTimeFormat(locale, { timeZone, timeZoneName })
+      .formatToParts()
+      .find(({ type }) => type === 'timeZoneName')?.value ?? timeZone;
+  try {
+    const short = called('shortGeneric');
+    return /^[A-Z]{1,5}$/.test(short) ? called('longGeneric') : short;
+  } catch {
+    return timeZone;
+  }
+}

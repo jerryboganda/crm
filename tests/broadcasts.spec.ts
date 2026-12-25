@@ -13,6 +13,7 @@ import {
   outreachSettingsAction,
 } from '../src/outreach-settings';
 import { stopLine } from '../src/outreach-text';
+import { customFieldAction, customFields } from '../src/custom-fields';
 import { changeContact, readContact } from '../src/records';
 import { asksToStop } from '../src/stop-words';
 import { readWorkspace } from '../src/workspace';
@@ -25,7 +26,7 @@ const everyone = {
   language: 'any',
   labels: [],
   interests: [],
-  professions: [],
+  fields: [],
   countries: [],
   stages: [],
   bought: 'any',
@@ -194,26 +195,41 @@ test('B.064 · a segment follows language, labels, interests, sales and how long
         ...(await spring(at, { audience: { ...everyone, ...audience } })),
       })) as BroadcastPreview
     ).samples.map(({ name }) => name);
+  const field = async (data: object) => {
+    const action = customFieldAction.parse({ action: 'create', required: false, options: [], ...data });
+    return (await customFields(at.owner.id, at.workspace, action)).rows.at(-1)!;
+  };
+  const size = await field({ en: 'Shoe size', ar: 'مقاس الحذاء', type: 'number' });
+  const options = [{ en: 'City bike', ar: 'دراجة مدينة' }];
+  const bike = await field({ en: 'Bike type', ar: 'نوع الدراجة', type: 'choice', options });
   const { contact } = await readContact(at.owner.id, at.workspace, met[0].contact);
   await changeContact(at.owner.id, at.workspace, contact.id, {
     action: 'profile',
     revision: contact.updated_at,
     name: contact.name,
-    profession: 'Nurse',
     country: 'EG',
     language: null,
     interests: ['Leather'],
     labels: ['VIP'],
+    fields: { [size.id]: '42', [bike.id]: 'City bike' },
   });
   expect(await reach({ language: 'ar' })).toEqual(['Omar Said']);
   for (const one of [
     { labels: ['VIP', 'New'] },
     { interests: ['Leather'] },
-    { professions: ['Nurse'] },
+    { fields: [{ field: bike.id, values: ['City bike', 'Road bike'], from: null, to: null }] },
+    { fields: [{ field: size.id, values: [], from: '40', to: '٤٢' }] },
     { countries: ['EG', 'GB'] },
   ])
     expect(await reach(one), JSON.stringify(one)).toEqual(['Mona Adel']);
   expect(await reach({ labels: ['Nobody'] })).toEqual([]);
+  // An audience never grows by itself: a field that was archived since still counts.
+  const tall = { fields: [{ field: size.id, values: [], from: '43', to: null }] };
+  await customFields(at.owner.id, at.workspace, { action: 'archive', id: size.id });
+  expect(await reach(tall)).toEqual([]);
+  await expect(reach({ fields: [{ ...tall.fields[0], field: crypto.randomUUID() }] })).rejects.toMatchObject({
+    status: 404,
+  });
   expect(await reach({ wroteWithin: 1 })).toEqual([]);
   expect(await reach({ wroteWithin: 7 })).toHaveLength(2);
   expect(await reach({ silentFor: 1 })).toHaveLength(2);

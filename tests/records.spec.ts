@@ -73,14 +73,13 @@ test('1.06 · a customer record joins channels, sales and profile without showin
     action: 'profile',
     revision: whole.contact.updated_at,
     name: 'Sam Example',
-    profession: 'Nurse',
     country: 'EG',
     language: 'ar',
     interests: ['Evening classes', 'Evening classes'],
     labels: ['Priority'],
   };
   const saved = await change(agent, workspace, contact, profile);
-  expect(saved).toMatchObject({ profession: 'Nurse', country: 'EG', interests: ['Evening classes'] });
+  expect(saved).toMatchObject({ country: 'EG', language: 'ar', interests: ['Evening classes'] });
   await refused(change(owner, workspace, contact, { ...profile, name: 'Stale edit' }), 409);
   await change(owner, workspace, contact, { action: 'add-email', value: 'Sam@Example.test' });
   const again = await change(owner, workspace, contact, { action: 'add-phone', value: '+20 100 555 0199' });

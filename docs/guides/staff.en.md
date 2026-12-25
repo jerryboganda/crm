@@ -30,6 +30,12 @@ Choose **Private note**. The box changes colour and its button says **Save priva
 
 A note and a reply are two separate drafts. Switch between them whenever you like. Files, voice notes, saved replies and suggestions belong to the reply.
 
+## Write down what you learn about a customer
+
+Under **Customer details**, beside the conversation or on the customer's page, press **Edit details**. Fill in what you know and press **Save details**. The boxes your business added are there too. One marked **Required** must be filled in before you can save.
+
+If the country or phone number shows where the customer lives, press **Use this time zone**. Their time then stands above the conversation, and automatic messages wait for their morning.
+
 ## Send an offer
 
 1. Open **Customer and offers**, then **Prepare an offer**.

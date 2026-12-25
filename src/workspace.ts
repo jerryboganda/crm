@@ -33,6 +33,7 @@ import { memberPasswordLink, resetMember } from './recovery.ts';
 import { linkNotices, readLinkNotice, supportState } from './support.ts';
 import { askedBroadcasts } from './broadcasts.ts';
 import { actSetup, readSetup, setupActions, usualWait } from './setup.ts';
+import { isZone } from './zones.ts';
 
 const name = z.string().trim().min(1).max(140);
 const text = z.string().trim().min(1).max(4000);
@@ -57,17 +58,7 @@ const escalationPolicySchema = z
   })
   .refine(({ warningMinutes, escalationMinutes }) => warningMinutes < escalationMinutes);
 export type EscalationPolicy = z.infer<typeof escalationPolicySchema>;
-const timeZone = z
-  .string()
-  .regex(/^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/)
-  .refine((value) => {
-    try {
-      new Intl.DateTimeFormat('en', { timeZone: value });
-      return true;
-    } catch {
-      return false;
-    }
-  });
+const timeZone = z.string().refine(isZone);
 export const actions = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('create'),

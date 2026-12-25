@@ -10,6 +10,7 @@ import { fillTemplate, pick } from '../../src/templates';
 import { ar, en } from '../language';
 import { stageLabels } from '../stages';
 import { kinds } from './channels';
+import { FieldFilters } from './custom-fields';
 import { load, useList } from './data';
 import { TemplateChoice } from './followups';
 import { Page } from './frame';
@@ -17,6 +18,7 @@ import { Bubble, useReason, WordingField } from './outreach-words';
 import { fill, usePreferences, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useFormats, useWorkspace } from './session';
+import { Several } from './several';
 import { ThreadLoader } from './thread-line';
 
 type Label = keyof typeof en;
@@ -31,7 +33,7 @@ const everyone: Audience = {
   language: 'any',
   labels: [],
   interests: [],
-  professions: [],
+  fields: [],
   countries: [],
   stages: [],
   bought: 'any',
@@ -540,57 +542,6 @@ function Rehearsal({ seen, children }: { seen: BroadcastPreview; children?: Reac
   );
 }
 
-function Several({
-  label,
-  options,
-  chosen,
-  onChange,
-}: {
-  label: string;
-  options: { value: string; name: string }[];
-  chosen: string[];
-  onChange: (chosen: string[]) => void;
-}) {
-  const t = useText();
-  const { active } = useWorkspace();
-  const { count } = useFormats(active.time_zone);
-  // Something chosen earlier stays visible even when no customer has it any more.
-  const all = [
-    ...options,
-    ...chosen
-      .filter((value) => !options.some((option) => option.value === value))
-      .map((value) => ({ value, name: value })),
-  ];
-  if (!all.length) return null;
-  return (
-    <details>
-      <summary>
-        {label}
-        {chosen.length > 0 && (
-          <span className="small muted">&nbsp;· {fill(t.chosenCount, { count: count(chosen.length) })}</span>
-        )}
-      </summary>
-      <fieldset>
-        <legend className="sr-only">{label}</legend>
-        <div className="row">
-          {all.map(({ value, name }) => (
-            <label className="toggle" key={value}>
-              <input
-                type="checkbox"
-                checked={chosen.includes(value)}
-                onChange={(event) =>
-                  onChange(event.target.checked ? [...chosen, value] : chosen.filter((one) => one !== value))
-                }
-              />
-              <bdi>{name}</bdi>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-    </details>
-  );
-}
-
 const paces = [10, 30, 60];
 
 /** Saving keeps a draft. The check shows who it would reach and sends nothing. */
@@ -764,12 +715,7 @@ function BroadcastForm({ page, row, onDone }: { page: Shared; row?: BroadcastVie
           chosen={audience.interests}
           onChange={(interests) => choose({ interests })}
         />
-        <Several
-          label={t.profession}
-          options={plain(options.professions)}
-          chosen={audience.professions}
-          onChange={(professions) => choose({ professions })}
-        />
+        <FieldFilters several chosen={audience.fields} onChange={(fields) => choose({ fields })} />
         <Several
           label={t.country}
           options={options.countries.map((value) => ({ value, name: regions.of(value) ?? value }))}

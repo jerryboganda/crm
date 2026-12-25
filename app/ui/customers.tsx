@@ -3,10 +3,12 @@
 import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import type { CustomFields, FieldFilter } from '../../src/custom-fields';
 import type { ContactRecord, ContactRow, HistoryEvent } from '../../src/records';
 import type { en } from '../language';
 import { LinkedAccounts } from './accounts';
 import { ContactCard } from './contact';
+import { FieldFilters, fieldsPath } from './custom-fields';
 import { useList, useRecord } from './data';
 import { Stage } from './deals';
 import { HowTheyFoundUs } from './heard';
@@ -29,17 +31,32 @@ function CustomerList() {
   const { active, cache } = useWorkspace();
   const { date } = useFormats(active.time_zone);
   const [typed, setTyped] = useState((cache.get('customers:search') as string | undefined) ?? '');
-  const [q, setQ] = useState(typed.trim());
-  const { rows, more, busy, failed, retry, showMore } = useList<ContactRow>(
-    `/api/contacts?${new URLSearchParams({ q })}`,
-  );
+  const [chosen, setChosen] = useState((cache.get('customers:fields') as FieldFilter[] | undefined) ?? []);
+  const query = new URLSearchParams({
+    q: typed.trim(),
+    ...(chosen.length && { fields: JSON.stringify(chosen) }),
+  });
+  const wanted = `/api/contacts?${query}`;
+  const [path, setPath] = useState(wanted);
+  const { rows, more, busy, failed, retry, showMore } = useList<ContactRow>(path);
+  const { value: fields } = useRecord<CustomFields>(fieldsPath);
+  const { count } = useFormats(active.time_zone);
+  /** A new count of this empties the boxes, which keep what was typed. */
+  const [cleared, setCleared] = useState(0);
+  const narrowed = !!typed.trim() || chosen.length > 0;
+  const clear = () => {
+    setTyped('');
+    setChosen([]);
+    setCleared(cleared + 1);
+  };
   const ready = !!rows;
 
   useEffect(() => {
     cache.set('customers:search', typed);
-    const timer = window.setTimeout(() => setQ(typed.trim()), 200);
+    cache.set('customers:fields', chosen);
+    const timer = window.setTimeout(() => setPath(wanted), 200);
     return () => window.clearTimeout(timer);
-  }, [typed, cache]);
+  }, [typed, chosen, wanted, cache]);
   useEffect(() => {
     if (!ready) return;
     window.scrollTo(0, (cache.get('scroll:customers') as number | undefined) ?? 0);
@@ -59,6 +76,24 @@ function CustomerList() {
           onChange={(event) => setTyped(event.target.value)}
         />
       </label>
+      {fields?.rows.some(({ archived }) => !archived) && (
+        <details>
+          <summary>
+            {t.customersNarrow}
+            {chosen.length > 0 && ` (${count(chosen.length)})`}
+          </summary>
+          <div className="stack">
+            <FieldFilters key={cleared} chosen={chosen} onChange={setChosen} />
+            {chosen.length > 0 && (
+              <div>
+                <button className="quiet" onClick={clear}>
+                  {t.customersShowAll}
+                </button>
+              </div>
+            )}
+          </div>
+        </details>
+      )}
       {failed && (
         <div role="alert" className="stack tight">
           <p>{t.recordError}</p>
@@ -102,17 +137,11 @@ function CustomerList() {
         </ul>
       )}
       {rows?.length === 0 &&
-        (q ? (
+        (narrowed ? (
           <div className="stack tight">
             <p className="muted">{t.customersNoMatch}</p>
-            <button
-              className="quiet"
-              onClick={() => {
-                setTyped('');
-                setQ('');
-              }}
-            >
-              {t.clearSearch}
+            <button className="quiet" onClick={clear}>
+              {chosen.length ? t.customersShowAll : t.clearSearch}
             </button>
           </div>
         ) : (

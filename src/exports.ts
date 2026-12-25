@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { audit, inScope, membership, type Membership } from './access.ts';
 import { filesAfter, writeFiles, writeRecords } from './business-file.ts';
 import { csvLine } from './csv.ts';
+import { type FieldValue, fieldsInUse, valuesOf } from './custom-fields.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue, PermanentFailure, type Job } from './jobs.ts';
@@ -260,15 +261,17 @@ const sales: Builder = async (tx, workspace, member, filters) => {
 };
 
 const customers: Builder = async (tx, workspace, member, filters, full) => {
+  const fields = await fieldsInUse(tx);
   // Without dates this is everyone, because a customer list for one week is rarely what somebody wants.
   const { rows } = await tx.query<{
     id: string;
     name: string;
     phones: string[];
     emails: string[];
-    profession: string | null;
     country: string | null;
     language: string | null;
+    time_zone: string | null;
+    fields: Record<string, FieldValue>;
     interests: string[];
     labels: string[];
     created_at: Date;
@@ -279,7 +282,7 @@ const customers: Builder = async (tx, workspace, member, filters, full) => {
     net: { currency: string; net: number }[];
     marketing: string | null;
   }>(
-    `select n.id,n.name,n.profession,n.country,n.language,n.interests,n.labels,n.created_at,
+    `select n.id,n.name,n.country,n.language,n.time_zone,n.interests,n.labels,n.created_at,${valuesOf('n')} fields,
        array(select value from contact_identities i where i.workspace_id=$1 and i.contact_id=n.id and i.kind='phone' order by value) phones,
        array(select value from contact_identities i where i.workspace_id=$1 and i.contact_id=n.id and i.kind='email' order by value) emails,
        c.last_at,c.chats,c.deals,coalesce(o.orders,0) orders,coalesce(o.net,'[]'::json) net,
@@ -311,9 +314,9 @@ const customers: Builder = async (tx, workspace, member, filters, full) => {
       'name',
       'phones',
       'emails',
-      'profession',
       'country',
       'language',
+      'time_zone',
       'interests',
       'labels',
       'first_seen',
@@ -323,6 +326,7 @@ const customers: Builder = async (tx, workspace, member, filters, full) => {
       'paid_orders',
       'net_receipts',
       'marketing_consent',
+      ...fields.map(({ key }) => key),
     ],
     rows.map((row) => [
       row.id,
@@ -330,9 +334,9 @@ const customers: Builder = async (tx, workspace, member, filters, full) => {
       // The quote keeps a spreadsheet from reading a number that starts with a plus as a sum.
       row.phones.map((value) => (full ? value : maskPhone(value))).join(' / '),
       row.emails.map((value) => (full ? value : maskEmail(value))).join(' / '),
-      row.profession,
       row.country,
       row.language,
+      row.time_zone,
       row.interests.join(' / '),
       row.labels.join(' / '),
       row.created_at.toISOString(),
@@ -342,6 +346,10 @@ const customers: Builder = async (tx, workspace, member, filters, full) => {
       row.orders,
       row.net.map(({ currency, net }) => `${currency} ${major(net, currency)}`).join(' / '),
       row.marketing ?? 'none',
+      ...fields.map(({ key, options }) => {
+        const value = row.fields[key];
+        return options.find((option) => option.value === value)?.en ?? value;
+      }),
     ]),
   );
 };

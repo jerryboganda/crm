@@ -1,7 +1,9 @@
 'use client';
 
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { Contact } from '../../src/records';
+import { timeIn, zoneName } from './clock';
+import { FieldInputs, fieldValues, useFieldWords } from './custom-fields';
 import { fill, usePreferences, useText } from './preferences';
 import { useWorkspace } from './session';
 import { useReadOnly } from './support';
@@ -40,17 +42,80 @@ const split = (value: FormDataEntryValue | null) =>
     .map((part) => part.trim())
     .filter(Boolean);
 
+/** The clock in a customer's zone, which moves on while the page is open. */
+function useTimeIn(zone: string | null) {
+  const { locale } = usePreferences();
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!zone) return;
+    const timer = window.setInterval(() => tick((count) => count + 1), 10_000);
+    return () => window.clearInterval(timer);
+  }, [zone]);
+  return zone && timeIn(zone, locale);
+}
+
+export function CustomerTime({ zone }: { zone: string | null }) {
+  const t = useText();
+  const time = useTimeIn(zone);
+  return time && <span className="muted small">{fill(t.customerTime, { time })}</span>;
+}
+
+function LikelyZone({ contact, zone }: { contact: string; zone: string }) {
+  const t = useText();
+  const { locale } = usePreferences();
+  const readOnly = useReadOnly();
+  const { busy, run, post, refresh, notify } = useWorkspace();
+  const time = useTimeIn(zone);
+  if (!time || readOnly) return null;
+  return (
+    <div className="stack tight">
+      <p className="small">{fill(t.zoneLikely, { zone: zoneName(zone, locale), time })}</p>
+      <div>
+        <button
+          className="quiet"
+          disabled={busy}
+          onClick={() =>
+            void run(async () => {
+              await post(`/api/contacts/${contact}`, { action: 'time-zone', value: zone });
+              await refresh();
+              notify('saved');
+            })
+          }
+        >
+          {t.zoneUse}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function ContactCard({ contact }: { contact: Contact }) {
   const t = useText();
   const { locale } = usePreferences();
   const names = useNames();
   const readOnly = useReadOnly();
   const [revision, setRevision] = useState<string>();
+  const words = useFieldWords();
+  const zone = contact.time_zone;
+  const time = useTimeIn(zone);
   const facts = [
-    [t.profession, contact.profession],
-    [t.country, contact.country && names.country(contact.country)],
-    [t.preferredLanguage, contact.language && names.language(contact.language)],
-  ].filter(([, value]) => value);
+    { id: 'country', name: t.country, value: contact.country && names.country(contact.country) },
+    {
+      id: 'language',
+      name: t.preferredLanguage,
+      value: contact.language && names.language(contact.language),
+    },
+    {
+      id: 'zone',
+      name: t.customerZone,
+      value: zone && [zoneName(zone, locale), time].filter(Boolean).join(' · '),
+    },
+    ...contact.fields.map((field) => ({
+      id: field.id,
+      name: words.name(field),
+      value: field.value === null ? null : words.show(field, field.value),
+    })),
+  ].filter(({ value }) => value !== null);
   const lists = [
     [t.interests, contact.interests],
     [t.labels, contact.labels],
@@ -69,10 +134,14 @@ export function ContactCard({ contact }: { contact: Contact }) {
       {bare && <p className="muted">{readOnly ? t.nothingRecorded : t.noProfile}</p>}
       {facts.length > 0 && (
         <dl className="facts">
-          {facts.map(([label, value]) => (
-            <Fragment key={label}>
-              <dt>{label}</dt>
-              <dd dir="auto">{value}</dd>
+          {facts.map(({ id, name, value }) => (
+            <Fragment key={id}>
+              <dt>
+                <bdi>{name}</bdi>
+              </dt>
+              <dd>
+                <bdi>{value}</bdi>
+              </dd>
             </Fragment>
           ))}
         </dl>
@@ -92,6 +161,7 @@ export function ContactCard({ contact }: { contact: Contact }) {
             </div>
           ),
       )}
+      {!zone && contact.likely_zone && <LikelyZone contact={contact.id} zone={contact.likely_zone} />}
       {readOnly ? null : revision === undefined ? (
         <button className="quiet" onClick={() => setRevision(contact.updated_at)}>
           {t.editProfile}
@@ -126,6 +196,8 @@ function ProfileForm({
   const t = useText();
   const { busy, run, post, refresh, notify } = useWorkspace();
   const known = names.languages.some(({ code }) => code === contact.language);
+  const { time_zone: zone, likely_zone: likely } = contact;
+  const zones = new Set([zone, ...Intl.supportedValuesOf('timeZone')].filter((one) => one && one !== likely));
   return (
     <form
       className="stack"
@@ -138,11 +210,12 @@ function ProfileForm({
             // After a conflict the latest values are on screen above, so this save builds on those.
             revision: revision || contact.updated_at,
             name: fields.get('name'),
-            profession: fields.get('profession'),
             country: fields.get('country'),
             language: fields.get('language'),
+            timeZone: fields.get('timeZone'),
             interests: split(fields.get('interests')),
             labels: split(fields.get('labels')),
+            fields: fieldValues(fields, contact.fields),
           }).catch((error) => {
             if (error.message === 'contactChanged') onConflict();
             throw error;
@@ -157,10 +230,7 @@ function ProfileForm({
         {t.name}
         <input name="name" required maxLength={200} defaultValue={contact.name} dir="auto" />
       </label>
-      <label>
-        {t.profession}
-        <input name="profession" maxLength={140} defaultValue={contact.profession ?? ''} dir="auto" />
-      </label>
+      <FieldInputs fields={contact.fields} />
       <label>
         {t.country}
         <select name="country" defaultValue={contact.country ?? ''}>
@@ -183,6 +253,16 @@ function ProfileForm({
             <option key={code} value={code}>
               {name}
             </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {t.customerZone}
+        <select name="timeZone" defaultValue={zone ?? ''}>
+          <option value="">{t.zoneUnknown}</option>
+          {likely && <option value={likely}>{fill(t.zoneSuggested, { zone: likely })}</option>}
+          {[...zones].map((one) => (
+            <option key={one}>{one}</option>
           ))}
         </select>
       </label>

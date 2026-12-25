@@ -179,9 +179,18 @@ test('0.06 and 1.06 · direct links open for permitted staff on desktop and phon
   );
   const { ref } = await send(page.request, { action: 'quote', opportunity: id, product }, workspace);
 
+  const defined = await page.request.post('/api/custom-fields', {
+    headers: { origin: origin(), 'x-workspace': workspace },
+    data: {
+      ...{ action: 'create', en: 'Favourite colour', ar: 'اللون المفضل', type: 'text' },
+      ...{ required: false, options: [] },
+    },
+  });
+  const [{ id: colour }] = (await defined.json()).rows;
+
   await page.goto(`/customers/${contact}`);
   await page.getByRole('button', { name: 'Edit details' }).click();
-  await page.getByLabel('Profession').fill('Nurse');
+  await page.getByLabel('Favourite colour').fill('Green');
   await page.getByLabel('Country').selectOption('EG');
   await page.getByLabel('Preferred language').selectOption('ar');
   await page.getByLabel('Interests').fill('Totes, Gifts');
@@ -189,12 +198,12 @@ test('0.06 and 1.06 · direct links open for permitted staff on desktop and phon
   await page.getByRole('button', { name: 'Save details' }).click();
   await page.goto(`/inbox/${conversation}`);
   const details = page.getByRole('region', { name: 'Customer details' });
-  for (const fact of ['Nurse', 'Egypt', 'Arabic', 'Totes', 'Gifts', 'Returning', '+12025550101'])
+  for (const fact of ['Green', 'Egypt', 'Arabic', 'Totes', 'Gifts', 'Returning', '+12025550101'])
     await expect(details.getByText(fact, { exact: true })).toBeVisible();
 
   // Someone else saves first, so this person sees the new values before theirs go in.
   await details.getByRole('button', { name: 'Edit details' }).click();
-  await details.getByLabel('Profession').fill('Midwife');
+  await details.getByLabel('Favourite colour').fill('Blue');
   const { contact: current } = await (
     await page.request.get(`/api/contacts/${contact}`, { headers: { 'x-workspace': workspace } })
   ).json();
@@ -204,7 +213,7 @@ test('0.06 and 1.06 · direct links open for permitted staff on desktop and phon
       action: 'profile',
       revision: current.updated_at,
       name: current.name,
-      profession: 'Doctor',
+      fields: { [colour]: 'Red' },
       country: 'EG',
       language: 'ar',
       interests: [],
@@ -214,10 +223,10 @@ test('0.06 and 1.06 · direct links open for permitted staff on desktop and phon
   expect(rival.ok()).toBeTruthy();
   await details.getByRole('button', { name: 'Save details' }).click();
   await expect(page.getByText('Someone else updated these details.', { exact: false })).toBeVisible();
-  await expect(details.getByText('Doctor', { exact: true })).toBeVisible({ timeout: 20_000 });
-  await expect(details.getByLabel('Profession')).toHaveValue('Midwife');
+  await expect(details.getByText('Red', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(details.getByLabel('Favourite colour')).toHaveValue('Blue');
   await details.getByRole('button', { name: 'Save details' }).click();
-  await expect(details.getByText('Midwife', { exact: true })).toBeVisible();
+  await expect(details.getByText('Blue', { exact: true })).toBeVisible();
 
   await page.goto(`/?checkout=${ref}`);
   await expect(page.getByRole('dialog', { name: 'Sandbox checkout' })).toBeVisible();
@@ -231,7 +240,7 @@ test('0.06 and 1.06 · direct links open for permitted staff on desktop and phon
     await small.goto(`/inbox/${conversation}`);
     await small.getByRole('button', { name: 'Customer and offers' }).click();
     const sheet = small.getByRole('dialog', { name: 'Customer and offers' });
-    await expect(sheet.getByText('Midwife', { exact: true })).toBeVisible();
+    await expect(sheet.getByText('Blue', { exact: true })).toBeVisible();
     await sheet.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(sheet).toBeHidden();
   } finally {

@@ -59,7 +59,10 @@
     "id": "PH-M9",
     "title": "Preserve drafts and reading (scroll) position when switching conversations.",
     "status": "implemented",
-    "tests": ["drafts-and-place.spec.ts", "interface.spec.ts"],
+    "tests": [
+      "drafts-and-place.spec.ts",
+      "interface.spec.ts"
+    ],
     "note": ""
   },
   {
@@ -261,9 +264,14 @@
   {
     "id": "PH-D5",
     "title": "Business-configurable custom customer fields without code.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "custom-fields.spec.ts",
+      "field-screens.spec.ts",
+      "broadcasts.spec.ts",
+      "isolation.spec.ts"
+    ],
+    "note": "Text, number, date and choice, up to 30 for each business."
   },
   {
     "id": "PH-D6",
@@ -587,8 +595,11 @@
     "id": "PH-W5",
     "title": "Owner's brand and domain in app, invitations and reports; each company controls logo, custom fields, products, knowledge base and AI switch.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": [
+      "custom-fields.spec.ts",
+      "field-screens.spec.ts"
+    ],
+    "note": "Each company controls its custom fields. The owner's own brand in the app, invitations and reports is still open."
   },
   {
     "id": "PH-W7",
@@ -714,9 +725,12 @@
   {
     "id": "PH-AI14",
     "title": "Confirm day, time and customer's time zone.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "partial",
+    "tests": [
+      "custom-fields.spec.ts",
+      "field-screens.spec.ts"
+    ],
+    "note": "The customer's time zone is stored, shown and used for quiet hours. Agreeing a day and time with the customer is still open."
   },
   {
     "id": "PH-AI15",

@@ -8,6 +8,16 @@ import { type Account, accountsOf } from './accounts.ts';
 import type { SaleKind } from './orders.ts';
 import { cursor, encodeCursor, searchPatterns } from './inbox.ts';
 import type { OutreachKind } from './outreach-text.ts';
+import {
+  checkFilters,
+  type ContactField,
+  fieldFilters,
+  fieldsMatch,
+  fieldsOf,
+  meetsFilters,
+  saveFields,
+} from './custom-fields.ts';
+import { isZone, likelyZone } from './zones.ts';
 import { readyTemplates, suits } from './templates.ts';
 import { settingsOf } from './ai/gateway.ts';
 import type { Category } from './ai/judge.ts';
@@ -107,9 +117,14 @@ export type Order = {
 export type Contact = {
   id: string;
   name: string;
-  profession: string | null;
   country: string | null;
   language: string | null;
+  /** Where the customer lives, once somebody has said so. Quiet hours follow it. */
+  time_zone: string | null;
+  /** What the country or the phone number suggests while nobody has said. Nothing is timed by it. */
+  likely_zone: string | null;
+  /** What this business keeps about its customers, in its own order. */
+  fields: ContactField[];
   interests: string[];
   labels: string[];
   updated_at: string;
@@ -140,8 +155,8 @@ export const requireInbox = (actor: string, workspace: string) =>
   scoped(actor, workspace, (tx) => readable(tx, workspace, actor), 'inbox.follow');
 
 async function contactIn(tx: Transaction, id: string): Promise<Contact> {
-  const { rows } = await tx.query<Contact>(
-    `select p.id,p.name,p.profession,p.country,p.language,p.interests,p.labels,p.erased_at is not null erased,
+  const { rows } = await tx.query<Omit<Contact, 'likely_zone'>>(
+    `select p.id,p.name,p.country,p.language,p.time_zone,p.interests,p.labels,p.erased_at is not null erased,${fieldsOf('p')} fields,
       to_char(p.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') updated_at,
       coalesce((select json_agg(json_build_object('id',i.id,'kind',i.kind,'value',i.value,'verified',i.verified_at is not null)
         order by i.created_at,i.id) from contact_identities i where i.contact_id=p.id),'[]'::json) identities,
@@ -154,8 +169,13 @@ async function contactIn(tx: Transaction, id: string): Promise<Contact> {
      from contacts p where p.id=$1 and ${reach}`,
     [id],
   );
-  if (!rows[0]) throw new ClientError(404, 'missing', { subject: id });
-  return rows[0];
+  const contact = rows[0];
+  if (!contact) throw new ClientError(404, 'missing', { subject: id });
+  const phones = contact.identities.flatMap(({ kind, value }) => (kind === 'phone' ? [value] : []));
+  return {
+    ...contact,
+    likely_zone: contact.time_zone || contact.erased ? null : likelyZone(contact.country, phones),
+  };
 }
 
 async function dealsIn(tx: Transaction, conversations: string[], assignment: string | null) {
@@ -452,7 +472,7 @@ export function readContact(actor: string, workspace: string, id: string) {
 export type ContactRecord = Awaited<ReturnType<typeof readContact>>;
 
 const term = z.string().trim().min(1).max(60);
-const terms = term
+export const terms = term
   .array()
   .max(20)
   .transform((values) => [...new Set(values)]);
@@ -464,9 +484,12 @@ export const contactChange = z.discriminatedUnion('action', [
     action: z.literal('profile'),
     revision: z.iso.datetime({ precision: 6 }),
     name: z.string().trim().min(1).max(200),
-    profession: optional(z.string().trim().min(1).max(140)),
     country: optional(z.string().regex(/^[A-Z]{2}$/)),
     language: optional(z.string().regex(/^[a-z]{2,3}$/)),
+    /** Left as it is when a caller does not name it. */
+    timeZone: optional(z.string().refine(isZone)).optional(),
+    /** Values by the id of their field. A field that is not named keeps what it has. */
+    fields: z.record(uuid, z.union([z.string().max(1000), z.number()]).nullable()).default({}),
     interests: terms,
     labels: terms,
   }),
@@ -484,6 +507,8 @@ export const contactChange = z.discriminatedUnion('action', [
     value: z.string().trim().toLowerCase().pipe(z.email().max(254)),
   }),
   z.object({ action: z.literal('remove-identity'), id: uuid }),
+  /** Agrees to the suggested zone in one step. It never replaces one that somebody chose. */
+  z.object({ action: z.literal('time-zone'), value: z.string().refine(isZone) }),
 ]);
 
 export function changeContact(
@@ -506,20 +531,28 @@ export function changeContact(
       if (!held.rows.length) throw new ClientError(404, 'missing', { subject: id });
       if (change.action === 'profile') {
         const saved = await tx.query(
-          `update contacts set name=$2,profession=$3,country=$4,language=$5,interests=$6,labels=$7,updated_at=clock_timestamp()
-           where id=$1 and updated_at=$8::timestamptz returning id`,
+          `update contacts set name=$2,country=$3,language=$4,interests=$5,labels=$6,updated_at=clock_timestamp(),
+             time_zone=case when $8 then $9 else time_zone end
+           where id=$1 and updated_at=$7::timestamptz returning id`,
           [
             id,
             change.name,
-            change.profession,
             change.country,
             change.language,
             change.interests,
             change.labels,
             change.revision,
+            change.timeZone !== undefined,
+            change.timeZone ?? null,
           ],
         );
         if (!saved.rows.length) throw new ClientError(409, 'contactChanged');
+        await saveFields(tx, workspace, id, change.fields);
+      } else if (change.action === 'time-zone') {
+        await tx.query(
+          'update contacts set time_zone=$2,updated_at=clock_timestamp() where id=$1 and time_zone is null',
+          [id, change.value],
+        );
       } else if (change.action === 'remove-identity') {
         const removed = await tx.query(
           'delete from contact_identities where id=$1 and contact_id=$2 and verified_at is null returning id',
@@ -552,7 +585,17 @@ export function changeContact(
 }
 
 export const contactFilters = z
-  .object({ q: z.string().trim().max(140).optional(), cursor: cursor.optional() })
+  .object({
+    q: z.string().trim().max(140).optional(),
+    /** The business's own fields, as the same list that a broadcast keeps. */
+    fields: z
+      .string()
+      .max(8000)
+      .transform((text) => JSON.parse(text) as unknown)
+      .pipe(fieldFilters)
+      .optional(),
+    cursor: cursor.optional(),
+  })
   .strict();
 export type ContactRow = {
   id: string;
@@ -572,6 +615,7 @@ export function listContacts(actor: string, workspace: string, filters: z.infer<
     async (tx) => {
       await readable(tx, workspace, actor);
       const { pattern, digits } = searchPatterns(filters.q);
+      const asked = await checkFilters(tx, filters.fields ?? []);
       const { rows } = await tx.query<ContactRow>(
         `with mine as (select c.contact_id id,max(coalesce(c.last_message_at,c.created_at)) at,
             array_agg(distinct c.channel order by c.channel) channels
@@ -583,10 +627,12 @@ export function listContacts(actor: string, workspace: string, filters: z.infer<
          from mine join contacts p on p.id=mine.id
          where p.erased_at is null and ($1::text is null or p.name ilike $1 or exists (select 1 from contact_identities i where i.contact_id=p.id
             and ((i.kind='email' and i.verified_at is not null and i.value ilike $1)
-              or (i.kind='phone' and regexp_replace(i.value,'\\D','','g') like $2))))
+              or (i.kind='phone' and regexp_replace(i.value,'\\D','','g') like $2)))
+            or ${fieldsMatch('p', '$1')})
+          and ${meetsFilters('p', '$5::jsonb')}
           and ($3::timestamptz is null or (mine.at,p.id)<($3::timestamptz,$4::uuid))
          order by mine.at desc,p.id desc limit ${contactPage + 1}`,
-        [pattern, digits, filters.cursor?.[0] ?? null, filters.cursor?.[1] ?? null],
+        [pattern, digits, filters.cursor?.[0] ?? null, filters.cursor?.[1] ?? null, JSON.stringify(asked)],
       );
       const page = rows.slice(0, contactPage);
       const last = page.at(-1);

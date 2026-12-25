@@ -37,7 +37,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-D2** Each opportunity has owner, stage, source, next action date, or a recorded close reason. · partial
 - [ ] **PH-D3** Pipeline stages New enquiry, Offer sent, Payment due, Sale confirmed (check activation); admins can manage sales stages (W2 says admins manage sales stages). · partial
 - [ ] **PH-D4** Profile stores contact details, country, language, interests, consent, conversation history. · partial
-- [ ] **PH-D5** Business-configurable custom customer fields without code. · open
+- [x] **PH-D5** Business-configurable custom customer fields without code. · implemented · custom-fields.spec.ts, field-screens.spec.ts, broadcasts.spec.ts, isolation.spec.ts · Text, number, date and choice, up to 30 for each business.
 - [ ] **PH-D6** Cross-channel identity: SUGGEST merges by verified phone or account, require rep review, allow reversal, never merge on name alone. · open
 - [ ] **PH-D7** Labels: admins set label names AND colours; labels cannot change payment status or create revenue. · partial
 - [ ] **PH-D8** Follow-up tasks record owner, reminder, local due time and OUTCOME; managers reassign overdue/unowned tasks at shift end; log old date and reason for every change. · partial
@@ -83,7 +83,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-W2** Company admin manages branding, language, hours, teams, SALES STAGES, LABELS, TARGETS, approved answers, export rights; connects only that company's channels. · partial
 - [ ] **PH-W3** Team supervisor role: review team performance, reassign, approve shift corrections, review quality within assigned scope only; no credentials or other companies. · partial
 - [ ] **PH-W4** Sales/support role: payment verification, target changes and data export are separately grantable permissions, independent of reply permission. · partial
-- [ ] **PH-W5** Owner's brand and domain in app, invitations and reports; each company controls logo, custom fields, products, knowledge base and AI switch. · partial
+- [ ] **PH-W5** Owner's brand and domain in app, invitations and reports; each company controls logo, custom fields, products, knowledge base and AI switch. · partial · custom-fields.spec.ts, field-screens.spec.ts · Each company controls its custom fields. The owner's own brand in the app, invitations and reports is still open.
 - [ ] **PH-W7** Isolation of search, exports, files, alerts, AI memory and scheduled tasks; company controls credentials, consent records, retention, exports, deletion; audit who viewed, changed or exported data and when. · partial
 - [ ] **PH-W8** Meta Embedded Signup with the product owner's developer app; businesses keep their assets and can revoke access. · partial
 - [ ] **PH-W9** Owner manages subscriptions and renewals MANUALLY in first release (without needing Stripe). · open
@@ -101,7 +101,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-AI11** "I've paid"/complaint: stop reminders; open support case (payment, sign-in, activation, refund); AI never verifies payment, grants discount or guarantees results. · partial
 - [ ] **PH-AI12** Missing info / voice note: clarify or transfer with a reason when approved source missing, audio needs review, or AI service fails. · partial
 - [ ] **PH-AI13** One consented follow-up with purpose, permission and local time; reassess after new reply; cancel on payment, refusal, opt-out. · partial
-- [ ] **PH-AI14** Confirm day, time and customer's time zone. · open
+- [ ] **PH-AI14** Confirm day, time and customer's time zone. · partial · custom-fields.spec.ts, field-screens.spec.ts · The customer's time zone is stored, shown and used for quiet hours. Agreeing a day and time with the customer is still open.
 - [x] **PH-AI15** Free-form only within 24h; after that consent + approved template; never a utility template for sales. · implemented · outreach.spec.ts, broadcasts.spec.ts, template-screens.spec.ts · Needs a real account to see it on a real number.
 - [ ] **PH-AI16** Handover takes priority: stop queued messages; send summary, last question, next action to available rep, else queue and alert supervisor; only authorised rep restarts the AI. · partial
 - [ ] **PH-H4** Two reps claiming the same chat: one succeeds; queued AI replies cancelled; waiting time preserved. · partial · ownership.spec.ts, ownership-screens.spec.ts, postgres.spec.ts · No agent answers by itself yet. Its queued replies have to stop in changeHands too.

@@ -12,6 +12,8 @@ export const exported = [
   'team_members',
   'contacts',
   'contact_identities',
+  'custom_fields',
+  'contact_field_values',
   'conversations',
   'messages',
   'message_mentions',
