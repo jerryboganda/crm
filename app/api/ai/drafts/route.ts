@@ -1,4 +1,4 @@
-import { discardDraft, draftAction, draftReply } from '../../../../src/ai/drafts';
+import { discardDraft, draftAction, draftReply, passOn } from '../../../../src/ai/drafts';
 import { requireUser } from '../../../../src/auth';
 import { jsonRoute, rawBody } from '../../../../src/http';
 import { requested } from '../../../../src/places';
@@ -10,8 +10,9 @@ export function POST(request: Request) {
     const { workspace } = await requested(request, true);
     const { id } = await requireUser(request);
     const action = draftAction.parse(JSON.parse(await rawBody(request)));
-    return action.action === 'draft'
-      ? draftReply(id, workspace, action)
+    if (action.action === 'draft') return draftReply(id, workspace, action);
+    return action.action === 'pass'
+      ? passOn(id, workspace, action.draft)
       : discardDraft(id, workspace, action.draft);
   });
 }

@@ -73,6 +73,8 @@ const outdated = [
   'stageHidden',
   'stagesChanged',
   'stageHoldsDeals',
+  'agentMoved',
+  'agentNotReady',
   'fieldChanged',
   // The boxes check themselves, so these mean that the business changed a field meanwhile.
   'fieldRequired',

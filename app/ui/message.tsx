@@ -158,23 +158,25 @@ function Undelivered({ message, record }: { message: Message; record: Conversati
               </button>
             </>
           )}
-          {open && holder === null && !['heldBack', 'writeAgain'].includes(message.failure ?? '') && (
-            <button
-              className="quiet"
-              disabled={busy}
-              onClick={() =>
-                unsure
-                  ? void ask({ title: t.sendAgain, detail: t.sendAgainConfirm, confirm: t.sendAgain }).then(
-                      (agreed) => {
-                        if (agreed) step('resend');
-                      },
-                    )
-                  : step('resend')
-              }
-            >
-              {t.sendAgain}
-            </button>
-          )}
+          {open &&
+            holder === null &&
+            !['heldBack', 'writeAgain', 'agentOff'].includes(message.failure ?? '') && (
+              <button
+                className="quiet"
+                disabled={busy}
+                onClick={() =>
+                  unsure
+                    ? void ask({ title: t.sendAgain, detail: t.sendAgainConfirm, confirm: t.sendAgain }).then(
+                        (agreed) => {
+                          if (agreed) step('resend');
+                        },
+                      )
+                    : step('resend')
+                }
+              >
+                {t.sendAgain}
+              </button>
+            )}
         </div>
       )}
     </div>

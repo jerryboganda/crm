@@ -43,5 +43,5 @@ To begin again, stop the app, run `npm run demo:reset`, and repeat from step 1.
 ## If someone asks
 
 - **Is it live on WhatsApp?** Not until Meta approves the app. [PROVIDERS.md](PROVIDERS.md) lists what is missing.
-- **Does AI answer customers?** No. It suggests, and a person sends.
+- **Does AI answer customers?** Not yet. It suggests, and a person sends. The owner chooses its name, words and topics under **Settings → Agent profile**.
 - **What is not proven yet?** [STATUS.md](STATUS.md) says so for every item.

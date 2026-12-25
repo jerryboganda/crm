@@ -75,9 +75,9 @@ export const fieldsIn = (text: string) => [...text.matchAll(/\{([a-z]+)\}/g)].ma
 /** A contact saved as a phone number has no name to greet, so the greeting closes up around the gap. */
 export const properName = (name: string) => (/\p{L}{2}/u.test(name) ? name.trim().split(/\s+/)[0] : '');
 
-export function render(text: string, values: Values) {
+export function render(text: string, values: Record<string, string | undefined>) {
   return text
-    .replace(/\s?\{([a-z]+)\}/g, (whole, field: Field) => {
+    .replace(/\s?\{([a-z]+)\}/g, (whole, field: string) => {
       const value = values[field];
       return value ? whole.replace(`{${field}}`, () => value) : '';
     })

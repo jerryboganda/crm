@@ -2,6 +2,7 @@
 
 import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
+import { useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Presence } from '../../src/live';
 import type { ConversationRecord } from '../../src/records';
@@ -202,14 +203,18 @@ export function Composer({
   record,
   draft,
   present,
+  back,
 }: {
   record: ConversationRecord;
   draft: Draft;
   present: Presence;
+  /** Where to go when this person hands the chat over. */
+  back: string;
 }) {
   const t = useText();
   const { locale } = usePreferences();
-  const { active, snapshot, busy, notice, run, submit, write, notify } = useWorkspace();
+  const { active, snapshot, busy, notice, run, submit, write, notify, post, refresh } = useWorkspace();
+  const router = useRouter();
   const channelName = useChannelName();
   const { id, kind, live, channel, window_until: until } = record.conversation;
   const upload = useUpload(id);
@@ -344,6 +349,15 @@ export function Composer({
             field.current?.focus();
             return true;
           }}
+          onPass={(suggestion) =>
+            void run(async () => {
+              await post('/api/ai/drafts', { action: 'pass', draft: suggestion.id });
+              suggesting.close(true);
+              if (!['owner', 'manager'].includes(active.role)) router.push(back);
+              await refresh();
+              notify('handedOver');
+            })
+          }
         />
       )}
       <form className="stack tight" onSubmit={(event) => submit(event, draft.note ? saveNote : sendReply)}>

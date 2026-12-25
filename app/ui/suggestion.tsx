@@ -6,14 +6,14 @@ import { useEffect, useRef, useState } from 'react';
 import type { Draft, DraftSource } from '../../src/ai/drafts';
 import type { en } from '../language';
 import { useFault } from './fault';
-import { fill, useText } from './preferences';
+import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
 
 type Label = keyof typeof en;
 type Language = Draft['language'];
 
-const helps: Record<string, Label> = {
+export const helps: Record<string, Label> = {
   price: 'helpPrice',
   policy: 'helpPolicy',
   decision: 'helpDecision',
@@ -73,15 +73,22 @@ export type Suggesting = ReturnType<typeof useSuggestion>;
 export function Suggestion({
   suggesting,
   onUse,
+  onPass,
 }: {
   suggesting: Suggesting;
   /** False when the reply would grow past its limit. */
   onUse: (draft: Draft) => boolean;
+  /** Gives the chat to the team that the business named for this topic. */
+  onPass: (draft: Draft) => void;
 }) {
   const t = useText();
   const fault = useFault();
+  const { busy } = useWorkspace();
   const [long, setLong] = useState(false);
   const { working, draft, open } = suggesting;
+  const { locale } = usePreferences();
+  const topic = draft?.topic;
+  const helper = locale === 'ar' ? topic?.helperAr : topic?.helperEn;
   const other: Language = draft?.language === 'ar' ? 'en' : 'ar';
   return (
     <AnimatePresence>
@@ -114,6 +121,9 @@ export function Suggestion({
               </p>
             )}
           </div>
+          {topic && helper && (
+            <p>{fill(t.suggestTopic, { topic: locale === 'ar' ? topic.nameAr : topic.nameEn, helper })}</p>
+          )}
           {draft?.text && <Sources sources={draft.sources} />}
           {long && (
             <p className="notice warning" role="alert">
@@ -124,6 +134,11 @@ export function Suggestion({
             {draft?.text && (
               <button type="button" className="primary" onClick={() => setLong(!onUse(draft))}>
                 {t.suggestUse}
+              </button>
+            )}
+            {draft && topic?.team && helper && (
+              <button type="button" className="quiet" disabled={busy} onClick={() => onPass(draft)}>
+                {fill(t.suggestPass, { helper })}
               </button>
             )}
             {!working && (
@@ -146,7 +161,7 @@ export function Suggestion({
   );
 }
 
-function Sources({ sources }: { sources: DraftSource[] }) {
+export function Sources({ sources }: { sources: DraftSource[] }) {
   const t = useText();
   const { active } = useWorkspace();
   const { date, count } = useFormats(active.time_zone);

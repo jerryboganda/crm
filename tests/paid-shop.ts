@@ -116,7 +116,7 @@ export function paidShops({ shop, work, now, query }: ReturnType<typeof liveShop
         language: 'en',
         labels: [],
         interests: [],
-        professions: [],
+        fields: [],
         countries: [],
         stages: [],
         bought: 'any',

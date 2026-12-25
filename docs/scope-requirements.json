@@ -657,15 +657,15 @@
   {
     "id": "PH-AI1",
     "title": "Per-workspace agent identity (name, role, brand), introduced exactly once, no technical labels in greeting; separate study-support assistant/team routing.",
-    "status": "open",
-    "tests": [],
+    "status": "implemented",
+    "tests": ["agent-profile.spec.ts", "agent-screens.spec.ts"],
     "note": ""
   },
   {
     "id": "PH-AI2",
     "title": "Default language and dialect per workspace.",
-    "status": "partial",
-    "tests": [],
+    "status": "implemented",
+    "tests": ["agent-profile.spec.ts", "agent-screens.spec.ts"],
     "note": ""
   },
   {
@@ -784,16 +784,16 @@
   {
     "id": "PH-W6",
     "title": "Settings > WhatsApp > Agent profile: edit name, role, brand, greeting, language, dialect, tone per workspace; PREVIEW, PUBLISH, RESTORE a version without code.",
-    "status": "open",
-    "tests": [],
+    "status": "implemented",
+    "tests": ["agent-profile.spec.ts", "agent-screens.spec.ts"],
     "note": ""
   },
   {
     "id": "PH-Q1",
     "title": "Start in drafts mode; managers review anonymised examples and approve topics one by one; switch back to drafts or disable agent without interrupting inbox.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["agent-profile.spec.ts", "agent-screens.spec.ts"],
+    "note": "Automatic answers are refused by the server and not offered on the screen until a topic has passed its test. The agent and the test set are not built yet."
   },
   {
     "id": "PH-Q2",

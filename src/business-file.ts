@@ -58,6 +58,8 @@ export const exported = [
   'offer_readings',
   'ai_settings',
   'ai_usage',
+  'agent_profiles',
+  'agent_topics',
   'ai_drafts',
   'message_checks',
   'reviews',

@@ -12,18 +12,21 @@ import { z } from 'zod';
 import { scoped, type Transaction } from '../db.ts';
 import { ClientError } from '../http.ts';
 import { open } from '../vault.ts';
+import type { Dialect } from './greeting.ts';
 import { type Purpose, type Service, speechModel, textModel, textOptions } from './providers.ts';
 import { planStops } from '../platform/usage.ts';
 
 // The library would print a provider's warnings, which can quote what was sent.
 globalThis.AI_SDK_LOG_WARNINGS = false;
 
-export type Operation = 'test' | 'draft' | 'transcript' | 'check' | 'calibration';
+export type Operation = 'test' | 'draft' | 'preview' | 'transcript' | 'check' | 'calibration';
 export type AiSettings = {
   drafts: boolean;
   voice: boolean;
   checks: 'off' | 'silent' | 'on';
-  arabic: 'egyptian' | 'standard';
+  /** Used until the business publishes an agent profile, which has a dialect of its own. */
+  arabic: Extract<Dialect, 'egyptian' | 'standard'>;
+  automatic: boolean;
   text_cap: number;
   speech_cap: number;
   paused_at: Date | null;
@@ -40,7 +43,7 @@ const maxOutput = 8000;
 export const settingsOf = async (tx: Transaction) =>
   (
     await tx.query<AiSettings>(
-      'select drafts,voice,checks,arabic,text_cap,speech_cap,paused_at,agreed_at from ai_settings',
+      'select drafts,voice,checks,arabic,automatic,text_cap,speech_cap,paused_at,agreed_at from ai_settings',
     )
   ).rows[0];
 
@@ -70,6 +73,8 @@ export const usedThisMonth = async (tx: Transaction, workspace: string) =>
 const allows: Record<Operation, (settings: AiSettings) => boolean> = {
   test: () => true,
   draft: ({ drafts }) => drafts,
+  // An owner tries the agent before customers or staff see anything of it.
+  preview: () => true,
   transcript: ({ voice }) => voice,
   check: ({ checks }) => checks !== 'off',
   calibration: () => true,

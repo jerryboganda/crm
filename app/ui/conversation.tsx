@@ -126,7 +126,7 @@ function OpenConversation({
         </header>
         <Timeline record={record} />
         <ClosedNote record={record} />
-        {!readOnly && <Composer record={record} draft={draft} present={present} />}
+        {!readOnly && <Composer record={record} draft={draft} present={present} back={back} />}
       </section>
       {wide && (
         <aside className="context" aria-label={t.customerAndOffers}>

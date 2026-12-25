@@ -83,7 +83,7 @@ erDiagram
 | `contact_field_values` | One business. In its copy | `workspace_id` uuid, `contact_id` uuid, `field_id` uuid, `text_value` text?, `number_value` numeric(15,4)?, `date_value` date?, `updated_at` timestamptz |
 | `contact_sources` | One business. Left out of its copy | `workspace_id` uuid, `integration_id` uuid, `external_id` bigint, `contact_id` uuid |
 | `conversations` | One business. In its copy | `workspace_id` uuid, `id` uuid, `channel` text, `assignee` text?, `created_at` timestamptz, `contact_id` uuid, `team_id` uuid?, `last_message_at` timestamptz?, `first_reply_at` timestamptz?, `waiting_since` timestamptz?, `channel_id` uuid?, `external_id` bigint?, `person_key` text?, `language` text?, `assigned_at` timestamptz?, `away_replied_at` timestamptz?, `imported` boolean, `resolved_at` timestamptz?, `resolved_by` text?, `resolved_arrival` bigint?, `outreach_held_at` timestamptz?, `outreach_held_by` text?, `priority` text?, `priority_reason` text?, `priority_by` text?, `priority_at` timestamptz?, `erased_at` timestamptz?, `customer_typing_until` timestamptz?, `read_to` bigint? |
-| `messages` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `direction` text, `actor` text?, `text` text, `created_at` timestamptz, `request_id` uuid?, `arrival` bigint, `external_id` bigint?, `source_id` text?, `automated` boolean, `imported` boolean, `sent_from` text?, `state` text?, `failure` text?, `attempted_at` timestamptz?, `outreach_id` uuid?, `template` jsonb?, `needs_answer` boolean, `sender_name` text?, `by_ai` boolean, `charge_category` text? |
+| `messages` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `direction` text, `actor` text?, `text` text, `created_at` timestamptz, `request_id` uuid?, `arrival` bigint, `external_id` bigint?, `source_id` text?, `automated` boolean, `imported` boolean, `sent_from` text?, `state` text?, `failure` text?, `attempted_at` timestamptz?, `outreach_id` uuid?, `template` jsonb?, `needs_answer` boolean, `sender_name` text?, `by_ai` boolean, `introduces` boolean, `charge_category` text? |
 | `message_mentions` | One business. In its copy | `workspace_id` uuid, `message_id` uuid, `user_id` text |
 | `attachments` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `uploaded_by` text?, `name` text, `media_type` text?, `byte_count` integer?, `created_at` timestamptz, `ready_at` timestamptz?, `message_id` uuid?, `external_id` bigint?, `voice` boolean, `failure` text?, `variant` text? |
 | `conversation_consent_events` | One business. In its copy | `workspace_id` uuid, `conversation_id` uuid, `id` uuid, `purpose` text, `status` text, `source` text, `verified_at` timestamptz, `recorded_at` timestamptz, `recorded_by` text?, `message_id` uuid? |
@@ -219,6 +219,7 @@ erDiagram
 
 ```mermaid
 erDiagram
+  agent_topics ||--o{ ai_drafts : has
   ai_services ||--o{ ai_calibrations : has
   ai_services ||--o{ ai_drafts : has
   ai_services ||--o{ ai_usage : has
@@ -226,6 +227,7 @@ erDiagram
   ai_services ||--o{ reviews : has
   ai_services ||--o{ transcripts : has
   attachments ||--o{ transcripts : has
+  channels ||--o{ agent_profiles : has
   conversations ||--o{ ai_drafts : has
   conversations ||--o{ message_checks : has
   conversations ||--o{ reviews : has
@@ -234,16 +236,19 @@ erDiagram
   messages ||--o{ message_checks : has
   messages ||--o{ reviews : has
   reviews ||--o{ review_decisions : has
+  teams ||--o{ agent_topics : has
 ```
 
 | Table | Kept for | Columns |
 | --- | --- | --- |
-| `ai_settings` | One business. In its copy | `workspace_id` uuid, `drafts` boolean, `voice` boolean, `checks` text, `arabic` text, `text_cap` integer, `speech_cap` integer, `paused_at` timestamptz?, `paused_by` text?, `agreed_at` timestamptz?, `agreed_by` text?, `updated_at` timestamptz |
+| `ai_settings` | One business. In its copy | `workspace_id` uuid, `drafts` boolean, `voice` boolean, `checks` text, `arabic` text, `text_cap` integer, `speech_cap` integer, `paused_at` timestamptz?, `paused_by` text?, `agreed_at` timestamptz?, `agreed_by` text?, `updated_at` timestamptz, `automatic` boolean |
 | `ai_services` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `purpose` text, `provider` text, `endpoint` text?, `model` text, `secret` text?, `key_hint` text, `enforces_schema` boolean, `input_price` numeric(12,4)?, `output_price` numeric(12,4)?, `minute_price` numeric(12,4)?, `connected_by` text, `connected_at` timestamptz, `removed_at` timestamptz? |
 | `ai_sign_ins` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `user_id` text, `secret` text, `expires_at` timestamptz |
 | `ai_usage` | One business. In its copy | `workspace_id` uuid, `id` uuid, `service_id` uuid, `operation` text, `subject` uuid?, `state` text, `failure` text?, `input_tokens` integer, `output_tokens` integer, `audio_seconds` integer, `started_at` timestamptz, `finished_at` timestamptz? |
+| `agent_profiles` | One business. In its copy | `workspace_id` uuid, `id` uuid, `channel_id` uuid?, `version` integer?, `name_en` text, `name_ar` text, `role_en` text, `role_ar` text, `brand_en` text, `brand_ar` text, `greeting_en` text, `greeting_ar` text, `identity_en` text, `identity_ar` text, `language` text?, `dialect` text, `tone` text, `saved_by` text, `saved_at` timestamptz, `published_by` text?, `published_at` timestamptz?, `restored_from` integer?, `retired_at` timestamptz? |
+| `agent_topics` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name_en` text, `name_ar` text, `about` text, `route` text, `team_id` uuid?, `link` text?, `helper_en` text?, `helper_ar` text?, `passed_at` timestamptz?, `approved_by` text?, `approved_at` timestamptz?, `created_at` timestamptz, `changed_at` timestamptz, `archived_at` timestamptz? |
 | `approved_answers` | One business. In its copy | `workspace_id` uuid, `id` uuid, `answer_id` uuid, `version` integer, `kind` text, `title` text, `body` text, `valid_until` timestamptz?, `approved_by` text, `approved_at` timestamptz, `retired_at` timestamptz? |
-| `ai_drafts` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `asked_by` text, `service_id` uuid?, `language` text, `text` text, `sources` jsonb, `help` text?, `question` text?, `state` text, `edited` boolean?, `message_id` uuid?, `created_at` timestamptz, `settled_at` timestamptz? |
+| `ai_drafts` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `asked_by` text, `service_id` uuid?, `language` text, `text` text, `sources` jsonb, `help` text?, `question` text?, `state` text, `edited` boolean?, `message_id` uuid?, `created_at` timestamptz, `settled_at` timestamptz?, `topic_id` uuid?, `introduces_as` text?, `judged` text?, `judged_note` text?, `judged_by` text?, `judged_at` timestamptz? |
 | `transcripts` | One business. In its copy | `workspace_id` uuid, `attachment_id` uuid, `conversation_id` uuid, `service_id` uuid?, `machine_text` text?, `text` text?, `language` text?, `seconds` integer?, `unclear` jsonb, `failure` text?, `confirmed_by` text?, `confirmed_at` timestamptz?, `created_at` timestamptz, `updated_at` timestamptz |
 | `message_checks` | One business. In its copy | `workspace_id` uuid, `message_id` uuid, `conversation_id` uuid, `staff_id` text?, `medium` text, `language` text?, `sent_at` timestamptz, `state` text, `reason` text?, `silent` boolean, `service_id` uuid?, `checked_at` timestamptz, `cleared_by` text?, `cleared_at` timestamptz? |
 | `reviews` | One business. In its copy | `workspace_id` uuid, `id` uuid, `message_id` uuid, `conversation_id` uuid, `category` text, `excerpt` text, `evidence` jsonb, `problem` text?, `correction` text?, `confidence` text, `needs_listening` boolean, `silent` boolean, `found_by` text, `service_id` uuid?, `state` text, `decided_by` text?, `decided_at` timestamptz?, `created_at` timestamptz |

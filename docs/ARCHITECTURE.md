@@ -134,11 +134,23 @@ A conversation has one assignee or waits in the shared queue. `changeHands` in `
 
 `requireConversation` locks the chat first, so two people who act at the same moment go one after the other. The second one gets 409 `alreadyTaken` with the name of the first. The attempt is logged once the chat has been the colleague's for 15 minutes, because until then an open screen explains it. A chat of another team stays a 404 and every attempt is logged. Only the assignee writes to the customer, and sending a failed reply again counts as writing. An owner or a manager gets 409 `ownedByOther` until they send `take` with `from`, the colleague their screen showed. `assign` accepts `owner` for the same reason: a decision made on an old screen is refused.
 
-Every message has one sender kind: `person`, `automation`, `ai`, `phone` or `external` (`senderKind` in `src/trail.ts`). `ai` is for an agent that answers by itself and sets `messages.by_ai`. There is no such agent yet. The lines between the messages are read from the audit log and are not stored twice.
+Every message has one sender kind: `person`, `automation`, `ai`, `phone` or `external` (`senderKind` in `src/trail.ts`). `ai` is for an agent that answers by itself and sets `messages.by_ai`. The rules for it are in place, and nothing answers by itself yet. The lines between the messages are read from the audit log and are not stored twice.
 
 Staff see who else has a chat open and who is writing. The website chat also reports when its visitor is typing. The message server sends that as `conversation_typing_on` and `conversation_typing_off`. The app keeps only when it ends, 30 seconds later at most. No other channel reports it.
 
 Files from customers are copied into private storage by the worker, by type and size, from the message server's address only.
+
+### The agent's profile, topics and modes
+
+`agent_profiles` holds one draft and every published version for the business, and for each WhatsApp number that has its own. A number without one uses the profile of the business. A version is never changed: bringing an old one back publishes a copy. Owners write it, and managers read it. The draft carries the mark the screen saw, so an old screen gets 409 `agentMoved` and overwrites nothing.
+
+The model never writes the introduction. `compose` in `src/ai/drafts.ts` puts the greeting in front, and `metIn` in `src/ai/agent.ts` decides whether the customer has met the agent, from `messages.introduces` and from the staff replies in that conversation. A takeover or a restart changes neither. A reply in which the model introduces itself is asked for again. `src/ai/greeting.ts` refuses technical labels and words that deny being automated.
+
+`agent_topics` says what customers ask about and who answers: the agent, a team or a link. The business names them, and none exist at the start. The mode is off, drafts or automatic (`ai_settings.drafts` and `ai_settings.automatic`). Owners and managers of the whole business change it.
+
+Automatic needs a topic that passed its test and that a manager approved after marking five examples as right. The screen offers approval and automatic mode only once `agent_topics.passed_at` is set, and the server checks the same. Nothing sets it yet. Changing what a topic means clears the test and the approval.
+
+`answersByItself` is asked again when a queued reply is about to leave. `holdBack` runs in the transaction that changes the mode or a topic, and it fails what is queued with `agentOff`. Messages from people are not touched.
 
 ### Broadcasts
 

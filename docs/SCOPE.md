@@ -88,8 +88,8 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-W8** Meta Embedded Signup with the product owner's developer app; businesses keep their assets and can revoke access. · partial
 - [ ] **PH-W9** Owner manages subscriptions and renewals MANUALLY in first release (without needing Stripe). · open
 - [x] **PH-H5d** Disabling a rep ends all their sessions. · implemented · access-ends.spec.ts
-- [ ] **PH-AI1** Per-workspace agent identity (name, role, brand), introduced exactly once, no technical labels in greeting; separate study-support assistant/team routing. · open
-- [ ] **PH-AI2** Default language and dialect per workspace. · partial
+- [x] **PH-AI1** Per-workspace agent identity (name, role, brand), introduced exactly once, no technical labels in greeting; separate study-support assistant/team routing. · implemented · agent-profile.spec.ts, agent-screens.spec.ts
+- [x] **PH-AI2** Default language and dialect per workspace. · implemented · agent-profile.spec.ts, agent-screens.spec.ts
 - [ ] **PH-AI3** The AI agent sends approved automatic WhatsApp replies: qualify, recommend, send a comparison image, hand over with the chat, the collected details, the suggested package and the reason. · open
 - [ ] **PH-AI4** Choose current approved IMAGE from a company library by product and language with short caption; else approved link or transfer; agent makes no calls and sends no voice notes. · open
 - [ ] **PH-AI5** Brief replies; understands mixed Arabic and English; uses earlier answers; switches to English on request; says honestly that it is automated when asked and offers a person. · partial
@@ -105,8 +105,8 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [x] **PH-AI15** Free-form only within 24h; after that consent + approved template; never a utility template for sales. · implemented · outreach.spec.ts, broadcasts.spec.ts, template-screens.spec.ts · Needs a real account to see it on a real number.
 - [ ] **PH-AI16** Handover takes priority: stop queued messages; send summary, last question, next action to available rep, else queue and alert supervisor; only authorised rep restarts the AI. · partial
 - [ ] **PH-H4** Two reps claiming the same chat: one succeeds; queued AI replies cancelled; waiting time preserved. · partial · ownership.spec.ts, ownership-screens.spec.ts, postgres.spec.ts · No agent answers by itself yet. Its queued replies have to stop in changeHands too.
-- [ ] **PH-W6** Settings > WhatsApp > Agent profile: edit name, role, brand, greeting, language, dialect, tone per workspace; PREVIEW, PUBLISH, RESTORE a version without code. · open
-- [ ] **PH-Q1** Start in drafts mode; managers review anonymised examples and approve topics one by one; switch back to drafts or disable agent without interrupting inbox. · partial
+- [x] **PH-W6** Settings > WhatsApp > Agent profile: edit name, role, brand, greeting, language, dialect, tone per workspace; PREVIEW, PUBLISH, RESTORE a version without code. · implemented · agent-profile.spec.ts, agent-screens.spec.ts
+- [ ] **PH-Q1** Start in drafts mode; managers review anonymised examples and approve topics one by one; switch back to drafts or disable agent without interrupting inbox. · partial · agent-profile.spec.ts, agent-screens.spec.ts · Automatic answers are refused by the server and not offered on the screen until a topic has passed its test. The agent and the test set are not built yet.
 - [ ] **PH-Q2** A 50-conversation test set in groups needs/qualification 12, packages/eligibility 10, handover 8, payments/support 8, follow-up/opt-out 8, images/failures 4, runnable in product with results. · partial
 - [ ] **PH-Q3** Pass gate >=48/50 and zero critical errors (pricing, links, payment, privacy, stopping at handover); failed topic stays disabled until retested. · open
 - [ ] **PH-Q4** Knowledge base: every answer, product AND image has source, version, validity dates, approver; version behind each reply logged; companies separate; no model training on customer chats. · partial

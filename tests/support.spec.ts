@@ -6,9 +6,11 @@ import { asOwner, operator, person, type User, takesTurns } from './people';
 import { readActivity } from '../src/activity';
 import { answerAction, approvedAnswers } from '../src/ai/answers';
 import { calibrations } from '../src/ai/calibration';
-import { draftReply } from '../src/ai/drafts';
+import { draftReply, passOn } from '../src/ai/drafts';
+import { agentProfile } from '../src/ai/profile';
 import { actReview, readReviews, reviewFilters } from '../src/ai/reviews';
 import { aiSettings } from '../src/ai/settings';
+import { agentTopics, readExamples } from '../src/ai/topics';
 import { actTranscript } from '../src/ai/transcripts';
 import { listAttachments } from '../src/attachments';
 import { branding } from '../src/branding';
@@ -258,6 +260,12 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
         answerAction.parse({ action: 'save', kind: 'faq', title: 'Hours', body: 'Always open' }),
       ),
     'suggested reply': () => draftReply(staff.id, id, { conversation }),
+    'chat for another team': () => passOn(staff.id, id, uuid),
+    'agent profile': () => agentProfile(staff.id, id),
+    'agent profile change': () => agentProfile(staff.id, id, { action: 'discard', channel: null }),
+    'agent topics': () => agentTopics(staff.id, id),
+    'agent mode': () => agentTopics(staff.id, id, { action: 'mode', mode: 'off' }),
+    'agent examples': () => readExamples(staff.id, id, uuid),
     'words of a voice note': () =>
       actTranscript(staff.id, id, { action: 'save-transcript', file: uuid, text: 'Hello' }),
     'replies to review': () => readReviews(staff.id, id, reviewFilters.parse({})),

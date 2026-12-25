@@ -17,6 +17,8 @@ Each client business decides what it does with its customers' data. The operator
 | Offers, orders, payments, refunds, delivery address | Customers | With the customer. Sales figures stay without a name |
 | Opportunities: the stage, what the customer wants, and why one is left out of conversion | Customers | With the customer. After the customer is removed, figures without the reason stay |
 | Agreement to marketing and follow-ups | Customers | With the customer |
+| Replies the AI agent suggested, their topic, and whether a manager marked them right or wrong | Customers and staff | With the customer |
+| The AI agent's name, words, topics and every published version, with who published them | The client and staff | While the business exists |
 | Which WhatsApp messages were delivered, when, to which country, of which kind and whether free | Customers | The count stays after a customer is removed, without a name, a number or words |
 | WhatsApp prices, monthly limits and the provider's invoices with their reasons | The client | While the business exists |
 | Name, email, password hash, authenticator secret, sessions | Staff | Until the account is removed |

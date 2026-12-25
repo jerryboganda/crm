@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import { act, sales, sell, shop } from './commerce';
 import { asOwner, person, takesTurns, type User } from './people';
 import { answerAction, approvedAnswers } from '../src/ai/answers';
+import { agentProfile } from '../src/ai/profile';
+import { agentTopics, readExamples, topicAction } from '../src/ai/topics';
 import { aiSettings } from '../src/ai/settings';
 import { readReviews, reviewFilters } from '../src/ai/reviews';
 import { listAttachments } from '../src/attachments';
@@ -437,6 +439,34 @@ test('PH-W3 · answers, stock and ad spend for the whole company need the whole 
       answerAction.parse({ action: 'retire', answer: list.answers[0].answer_id }),
     ),
   ).rejects.toMatchObject(denied);
+
+  // How the agent speaks and what it may answer is the same for every team's customers.
+  const { topics } = await agentTopics(
+    owner.id,
+    id,
+    topicAction.parse({
+      action: 'topic',
+      nameEn: 'Hours',
+      nameAr: 'المواعيد',
+      about: 'Opening',
+      route: 'agent',
+    }),
+  );
+  expect(await agentTopics(north.id, id)).toMatchObject({ mayEdit: false, topics: [{ nameEn: 'Hours' }] });
+  for (const action of [
+    { action: 'mode', mode: 'off' },
+    { action: 'archive', id: topics[0].id },
+    { action: 'approve', id: topics[0].id },
+  ])
+    await expect(agentTopics(north.id, id, topicAction.parse(action)), action.action).rejects.toMatchObject(
+      denied,
+    );
+  // Examples come from everybody's chats.
+  await expect(readExamples(north.id, id, topics[0].id)).rejects.toMatchObject(denied);
+  expect(await agentProfile(north.id, id)).toMatchObject({ mayEdit: false });
+  await expect(agentProfile(north.id, id, { action: 'discard', channel: null })).rejects.toMatchObject(
+    denied,
+  );
 
   const { item } = await sold(chats.northRep.conversation, nick, 'NORTH-1');
   const count = { action: 'count-stock', product: item.id, stock: 4 };
