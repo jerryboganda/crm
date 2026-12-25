@@ -519,6 +519,32 @@ for (const [device, viewport] of [
     await expect(timeline(page).getByText('Message 131.')).toBeInViewport();
   });
 
+test('PH-M9 · a thread that is drawn again while somebody scrolls up stays where they are', async ({
+  page,
+}) => {
+  const { chat, talk } = await shop(page);
+  await talk(chat, 1, 130);
+  await page.goto(`/inbox/${chat}`);
+  await expect(timeline(page).getByText('Message 130.')).toBeInViewport();
+  // The press draws the thread before the browser has reported the scroll.
+  const [read, drawn] = await timeline(page).evaluate(async (pane) => {
+    pane.scrollTop = 500;
+    pane.querySelector<HTMLElement>('.earlier button')!.click();
+    for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+    return [500, pane.scrollTop];
+  });
+  expect(drawn).toBe(read);
+
+  // Whoever is a little above the end still follows what arrives.
+  await timeline(page).evaluate((pane) => (pane.scrollTop = pane.scrollHeight));
+  await timeline(page).evaluate(async (pane) => {
+    pane.scrollTop -= 20;
+    await new Promise((done) => pane.addEventListener('scroll', done, { once: true }));
+  });
+  await talk(chat, 131, 133);
+  await expect(timeline(page).getByText('Message 133.')).toBeInViewport({ timeout: 30_000 });
+});
+
 test('PH-M9 · a link to one message opens it once, and the place read after that is kept', async ({
   page,
 }) => {
