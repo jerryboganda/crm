@@ -181,8 +181,11 @@
   {
     "id": "PH-C12",
     "title": "Route new messages by rotation or capacity, workload and expertise; skip absent reps and those on breaks.",
-    "status": "partial",
-    "tests": [],
+    "status": "implemented",
+    "tests": [
+      "routing.spec.ts",
+      "routing-screens.spec.ts"
+    ],
     "note": ""
   },
   {

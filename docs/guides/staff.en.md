@@ -43,7 +43,7 @@ A suggested reply lists what it is based on, with the version of each source, an
 
 ## Leave a note for a colleague
 
-Choose **Private note**. The box changes colour and its button says **Save private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over**. Say why, and what they should know. You need no reason to take one from the shared queue.
+Choose **Private note**. The box changes colour and its button says **Save private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over**. Say why, and what they should know. You need no reason to take one from the shared queue. If you are away while a customer waits, the app may pass the conversation on by itself, and a line between the messages says so.
 
 **Waiting time and transfers** beside the conversation shows how long the customer waited in the shared queue and with each person. Below it is every change of hands with its reason. A hand-over does not restart the customer's wait.
 

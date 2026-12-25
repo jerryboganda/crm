@@ -15,6 +15,7 @@ import { enqueue } from './jobs.ts';
 import { decide, type Plan } from './outreach-policy.ts';
 import { holdOutreach, resumeOutreach, stopOutreach } from './outreach-stop.ts';
 import { fieldsFor, fieldsIn } from './outreach-text.ts';
+import { freeUp } from './routing.ts';
 import { fillTemplate, readyTemplates, suits } from './templates.ts';
 
 const written = z.string().trim().min(1).max(1000);
@@ -217,6 +218,7 @@ export async function actOutreach(
       );
       await stopOutreach(tx, { conversation }, 'resolved', { by: actor });
       await planSurvey(tx, workspace, conversation, actor);
+      await freeUp(tx, workspace);
       await audit(tx, workspace, actor, 'conversation.resolved', conversation);
       return { id: conversation };
     }

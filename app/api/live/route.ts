@@ -3,10 +3,12 @@ import { jsonRoute, uuid } from '../../../src/http';
 import { countWaiting, follow, type LiveUpdate } from '../../../src/live';
 import { requested } from '../../../src/places';
 import { requireInbox } from '../../../src/records';
+import { keepHere } from '../../../src/routing';
 
 export const dynamic = 'force-dynamic';
 
 const beat = 20_000;
+const stays = 60_000;
 /** The screen connects again, which also proves the person is still signed in. */
 const longest = 10 * 60_000;
 
@@ -52,10 +54,14 @@ export function GET(request: Request) {
           return close();
         }
         if (!open) return unfollow();
+        // A page behind another window asks for nothing, and whoever works beside it is still here.
+        const stay = () => void keepHere(workspace, actor).catch(() => {});
+        stay();
         // A hidden page loads nothing, so it hears here what came while it had no line.
         write(`event: ready\ndata: ${JSON.stringify({ waiting })}\n\n`);
         timers.push(
           setInterval(() => write('event: beat\ndata: {}\n\n'), beat),
+          setInterval(stay, stays),
           setTimeout(() => close(), longest),
         );
       },

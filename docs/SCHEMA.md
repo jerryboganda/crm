@@ -32,8 +32,8 @@ erDiagram
 
 | Table | Kept for | Columns |
 | --- | --- | --- |
-| `workspaces` | One business. In its copy | `id` uuid, `name` text, `locale` text, `currency` character(3), `created_at` timestamptz, `time_zone` text, `escalation_policy` jsonb, `completion_stage` text, `pipeline` text?, `setup_skipped` text[], `setup_finished_at` timestamptz?, `accent` text?, `sender_name` text?, `logo_id` uuid?, `logo_type` text?, `logo_bytes` integer?, `auto_assign` boolean, `away_reply` jsonb?, `fulfil_minutes` integer, `outreach_policy` jsonb, `digested_on` date?, `attendance_policy` jsonb, `names_in_notices` boolean |
-| `memberships` | One business. In its copy | `workspace_id` uuid, `user_id` text, `role` text, `name` text, `revoked_at` timestamptz?, `scope` text, `away_since` timestamptz?, `seen_at` timestamptz?, `languages` text[], `digest` boolean, `permissions` text[], `deputy` boolean |
+| `workspaces` | One business. In its copy | `id` uuid, `name` text, `locale` text, `currency` character(3), `created_at` timestamptz, `time_zone` text, `escalation_policy` jsonb, `completion_stage` text, `pipeline` text?, `setup_skipped` text[], `setup_finished_at` timestamptz?, `accent` text?, `sender_name` text?, `logo_id` uuid?, `logo_type` text?, `logo_bytes` integer?, `auto_assign` boolean, `away_reply` jsonb?, `fulfil_minutes` integer, `outreach_policy` jsonb, `digested_on` date?, `attendance_policy` jsonb, `names_in_notices` boolean, `share_by` text, `chat_limit` integer, `away_minutes` integer? |
+| `memberships` | One business. In its copy | `workspace_id` uuid, `user_id` text, `role` text, `name` text, `revoked_at` timestamptz?, `scope` text, `away_since` timestamptz?, `seen_at` timestamptz?, `languages` text[], `digest` boolean, `permissions` text[], `deputy` boolean, `chat_limit` integer?, `screen_at` timestamptz? |
 | `invitations` | One business. Left out of its copy | `workspace_id` uuid, `digest` text, `email` text, `role` text, `issuer` text, `expires_at` timestamptz, `used_at` timestamptz?, `id` uuid, `revoked_at` timestamptz?, `sent_at` timestamptz? |
 | `teams` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `archived_at` timestamptz?, `chatwoot_id` bigint? |
 | `team_members` | One business. In its copy | `workspace_id` uuid, `team_id` uuid, `user_id` text |
@@ -55,6 +55,7 @@ erDiagram
 ```mermaid
 erDiagram
   channels ||--o{ conversations : has
+  channels ||--o{ subject_pointers : has
   contacts ||--o{ contact_field_values : has
   contacts ||--o{ contact_identities : has
   contacts ||--o{ contact_labels : has
@@ -70,6 +71,7 @@ erDiagram
   custom_fields ||--o{ contact_field_values : has
   integrations ||--o{ contact_sources : has
   labels ||--o{ contact_labels : has
+  labels ||--o{ subject_pointers : has
   media_assets ||--o{ attachments : has
   messages ||--o{ attachments : has
   messages ||--o{ conversation_consent_events : has
@@ -77,6 +79,9 @@ erDiagram
   messages ||--o{ message_mentions : has
   messages ||--o{ notifications : has
   outreach ||--o{ messages : has
+  products ||--o{ subject_pointers : has
+  subjects ||--o{ member_subjects : has
+  subjects ||--o{ subject_pointers : has
   teams ||--o{ conversation_transfers : has
   teams ||--o{ conversations : has
 ```
@@ -101,6 +106,9 @@ erDiagram
 | `inbox_escalations` | One business. Left out of its copy | `workspace_id` uuid, `conversation_id` uuid, `waiting_since` timestamptz, `due_at` timestamptz?, `warned_at` timestamptz?, `escalated_at` timestamptz? |
 | `saved_replies` | One business. In its copy | `workspace_id` uuid, `id` uuid, `title` text, `body` text, `language` text, `archived_at` timestamptz? |
 | `saved_views` | One business. In its copy | `workspace_id` uuid, `id` uuid, `owner_id` text, `name` text, `filters` jsonb, `shared` boolean, `created_at` timestamptz |
+| `subjects` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `created_at` timestamptz |
+| `member_subjects` | One business. In its copy | `workspace_id` uuid, `user_id` text, `subject_id` uuid |
+| `subject_pointers` | One business. In its copy | `workspace_id` uuid, `id` uuid, `subject_id` uuid, `channel_id` uuid?, `label_id` uuid?, `product_id` uuid? |
 
 ## Channels and connections
 

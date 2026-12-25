@@ -1,20 +1,16 @@
-import { auditAll, opensFor, teamOf } from './access.ts';
-import { closedSince } from './calendar.mjs';
+import { auditAll, opensFor } from './access.ts';
+import { closedSince, workingMinuteDeadline } from './calendar.mjs';
 import { scoped, type Transaction } from './db.ts';
 import type { Cause } from './handling.ts';
 import { ClientError } from './http.ts';
 import { enqueue, type Job } from './jobs.ts';
+import { absentSince, isHere, standing, wantedFor } from './next-person.ts';
 import type { NoticeKind } from './notice-kinds.ts';
 import { queueReply } from './outbox.ts';
 import { stopOutreach } from './outreach-stop.ts';
 import { passOnTasks } from './tasks.ts';
 import type { EscalationPolicy } from './workspace.ts';
 import { planStops } from './platform/usage.ts';
-
-/** A screen checks in every few seconds, so silence for this long means the person has left. */
-export const presentMinutes = 15;
-/** More waiting chats than this and the next one stays in the shared queue, where a supervisor sees it. */
-const waitingLimit = 20;
 
 export async function notify(
   tx: Transaction,
@@ -60,7 +56,7 @@ export type HandChange = {
   /** The private note that says why. A person who moves a chat that somebody has must leave one. */
   note?: string | null;
   /** Only when the change itself does not show it. */
-  cause?: 'replied' | 'staff_left' | 'topic';
+  cause?: 'replied' | 'staff_left' | 'topic' | 'holder_away';
 };
 /** What a change of owner amounts to, seen from who had the chat, who has it now and who decided. */
 function causeOf(had: string | null, { to, by, action }: HandChange): Cause {
@@ -97,6 +93,7 @@ export async function changeHands(tx: Transaction, workspace: string, change: Ha
           before: { assignee, ...(moves && { team: team_id }) },
           after: { assignee: to, ...(moves && { team }) },
           ...(note && { note }),
+          ...(change.cause === 'holder_away' && { reason: 'holderAway' }),
         },
       };
     })
@@ -180,14 +177,6 @@ export const supervisors = async (tx: Transaction, conversation: string) =>
 export const holdSharing = (tx: Transaction, workspace: string) =>
   tx.query('select pg_advisory_xact_lock(hashtextextended($1,230024))', [workspace]);
 
-/** Where a business uses shifts, new chats go to people who have started one and are not on a break. */
-export const onDuty = (
-  member: string,
-) => `(not (select (w.attendance_policy->>'shifts')::boolean from workspaces w
-    where w.id=${member}.workspace_id) or exists (select 1 from shifts s
-    where (s.workspace_id,s.user_id)=(${member}.workspace_id,${member}.user_id)
-      and s.ended_at is null and s.flagged_at is null and s.on_break_since is null))`;
-
 /** The first of these people who still works here and can open the chat, or else everyone who supervises it. */
 export async function inCharge(tx: Transaction, conversation: string, people: (string | null)[]) {
   const { rows } = await tx.query<{ user_id: string }>(
@@ -199,26 +188,11 @@ export async function inCharge(tx: Transaction, conversation: string, people: (s
   return rows[0] ? [rows[0].user_id] : supervisors(tx, conversation);
 }
 
-/** Team first, then a shared language, then whoever has the least waiting, then whoever was given a chat longest ago. */
-async function nextPerson(tx: Transaction, workspace: string, team: string | null, language: string | null) {
+/** The first who can take this chat now, or null. The caller holds the chat, and holds the sharing from here on. */
+async function nextPerson(tx: Transaction, workspace: string, conversation: string) {
   await holdSharing(tx, workspace);
-  const { rows } = await tx.query<{ user_id: string }>(
-    `select m.user_id from memberships m
-     cross join lateral (select count(*) filter (where c.waiting_since is not null) waiting,
-         count(*) filter (where c.last_message_at>now()-interval '1 day') active,max(c.assigned_at) latest
-       from conversations c where (c.workspace_id,c.assignee)=(m.workspace_id,m.user_id)) work
-     where m.workspace_id=$1 and m.revoked_at is null and m.away_since is null and ${onDuty('m')}
-       and m.seen_at>now()-make_interval(mins=>${presentMinutes}) and work.waiting<${waitingLimit}
-       and case when $2::uuid is not null
-         then m.role in ('agent','manager','owner') and exists (select 1 from team_members t
-           where (t.workspace_id,t.team_id,t.user_id)=(m.workspace_id,$2::uuid,m.user_id))
-         else m.role='agent' or (m.role in ('owner','manager') and not exists (select 1 from memberships a
-           where a.workspace_id=m.workspace_id and a.role='agent' and a.revoked_at is null)) end
-     order by case when $3::text=any(m.languages) then 0 when m.languages='{}' then 1 else 2 end,
-       work.waiting,work.active,work.latest nulls first,m.user_id limit 1`,
-    [workspace, team, language],
-  );
-  return rows[0]?.user_id ?? null;
+  const [first] = await standing(tx, workspace, await wantedFor(tx, conversation));
+  return first && !first.skipped ? first.id : null;
 }
 
 /** The person already dealing with a customer keeps them. A new chat goes to someone who is here, or to the shared queue. */
@@ -231,12 +205,10 @@ export async function routeConversation(
 ) {
   const { rows } = await tx.query<{
     assignee: string | null;
-    team_id: string | null;
-    language: string | null;
     auto_assign: boolean;
     acknowledges: boolean;
   }>(
-    `select c.assignee,${teamOf('c')} team_id,c.language,w.auto_assign,
+    `select c.assignee,w.auto_assign,
        c.channel_id is not null and coalesce((w.away_reply->>'on')::boolean,false) acknowledges
      from conversations c join workspaces w on w.id=c.workspace_id where c.id=$1 for no key update of c`,
     [conversation],
@@ -244,7 +216,7 @@ export async function routeConversation(
   const chat = rows[0];
   if (acknowledges && chat.acknowledges) await enqueue(tx, workspace, 'away.reply', conversation, 5);
   if (chat.assignee) return notifyStanding(tx, workspace, chat.assignee, 'message', conversation, message);
-  const person = chat.auto_assign ? await nextPerson(tx, workspace, chat.team_id, chat.language) : null;
+  const person = chat.auto_assign ? await nextPerson(tx, workspace, conversation) : null;
   if (!person) return notify(tx, workspace, await supervisors(tx, conversation), 'unassigned', conversation);
   await changeHands(tx, workspace, {
     chats: [conversation],
@@ -256,28 +228,109 @@ export async function routeConversation(
 
 /** Runs when someone comes back or frees up. Each chat is its own transaction, so one stuck chat holds up nothing else. */
 export async function drainQueue({ workspace_id: workspace }: Job) {
-  for (let turn = 0; turn < 200; turn++) {
-    const moved = await scoped('', workspace, async (tx) => {
-      const { rows } = await tx.query<{ id: string; team_id: string | null; language: string | null }>(
-        `select id,${teamOf('c')} team_id,language from conversations c where assignee is null and waiting_since is not null
-           and (select auto_assign from workspaces where id=$1)
-         order by waiting_since,id offset $2 limit 1 for no key update skip locked`,
-        [workspace, turn],
+  // Who can take a chat depends on its team and on nothing else about it. Once nobody can, the rest of that team waits.
+  const stuck: string[] = [];
+  for (;;) {
+    const more = await scoped('', workspace, async (tx) => {
+      const { rows } = await tx.query<{ id: string; team: string }>(
+        `select id,coalesce(team_id::text,'') team from conversations where assignee is null and waiting_since is not null
+           and (select auto_assign from workspaces where id=$1) and coalesce(team_id::text,'')<>all($2::text[])
+         order by waiting_since,id limit 1 for no key update skip locked`,
+        [workspace, stuck],
       );
-      if (!rows.length) return 'done';
-      const person = await nextPerson(tx, workspace, rows[0].team_id, rows[0].language);
-      if (!person) return 'nobody';
+      if (!rows.length) return false;
+      const [{ id, team }] = rows;
+      const person = await nextPerson(tx, workspace, id);
+      if (!person) stuck.push(team);
+      else
+        await changeHands(tx, workspace, {
+          chats: [id],
+          to: person,
+          by: 'system',
+          action: 'conversation.routed',
+        });
+      return true;
+    });
+    if (!more) return;
+  }
+}
+
+/** Waiting chats of people who have been away for longer than the business allows. Opening hours are what counts. */
+async function heldTooLong(tx: Transaction, workspace: string, clock: Date, only: string | null = null) {
+  const { rows } = await tx.query<{
+    id: string;
+    since: Date;
+    minutes: number;
+    shares: boolean;
+    time_zone: string;
+    escalation_policy: EscalationPolicy;
+  }>(
+    `select c.id,greatest(c.waiting_since,c.assigned_at,${absentSince('m')}) since,w.away_minutes minutes,
+       w.auto_assign shares,w.time_zone,w.escalation_policy
+     from conversations c join workspaces w on w.id=c.workspace_id
+       join memberships m on (m.workspace_id,m.user_id)=(c.workspace_id,c.assignee)
+     where c.workspace_id=$1 and c.waiting_since is not null and w.away_minutes is not null
+       and ${absentSince('m')} is not null and ($2::uuid is null or c.id=$2)
+     order by c.waiting_since,c.id ${only ? 'for no key update of c skip locked' : ''}`,
+    [workspace, only],
+  );
+  return rows.filter(({ since, minutes, time_zone, escalation_policy: { hours, holidays } }) => {
+    const due = workingMinuteDeadline(since.toISOString(), time_zone, hours, holidays, minutes);
+    return Date.parse(due) <= clock.getTime();
+  });
+}
+
+/** Hands over what waits with somebody who is away: to the next person, or else to the queue and its supervisors. */
+export async function passOnWaiting(
+  { workspace_id: workspace }: Pick<Job, 'workspace_id'>,
+  clock = new Date(),
+) {
+  const found = await scoped('', workspace, (tx) => heldTooLong(tx, workspace, clock));
+  for (const { id } of found)
+    await scoped('', workspace, async (tx) => {
+      // Before the chat, as somebody who leaves does. A chat that is in use is left for the next round.
+      await holdSharing(tx, workspace);
+      const [chat] = await heldTooLong(tx, workspace, clock, id);
+      if (!chat) return;
+      const person = chat.shares ? await nextPerson(tx, workspace, id) : null;
       await changeHands(tx, workspace, {
-        chats: [rows[0].id],
+        chats: [id],
         to: person,
         by: 'system',
         action: 'conversation.routed',
+        cause: 'holder_away',
       });
-      return 'moved';
+      if (!person) await notify(tx, workspace, await supervisors(tx, id), 'unassigned', id);
     });
-    if (moved === 'done') return;
-    if (moved === 'moved') turn--;
-  }
+}
+
+let nextRound = 0;
+/** Time alone frees people up and makes others late, so every business where a chat waits is looked at again. */
+export async function watchSharing(now = Date.now()) {
+  if (now < nextRound) return;
+  nextRound = now + 30_000;
+  const { rows } = await scoped('', '', (tx) =>
+    tx.query<{ workspace_id: string }>('select workspace_id from sharing_due()'),
+  );
+  for (const { workspace_id: workspace } of rows)
+    await scoped('', workspace, async (tx) => {
+      const { rows: work } = await tx.query<{ free: boolean }>(
+        `select exists (select 1 from memberships m where m.workspace_id=$1 and m.revoked_at is null
+             and ${absentSince('m')} is null)
+           and exists (select 1 from conversations where assignee is null and waiting_since is not null) free`,
+        [workspace],
+      );
+      const kinds = [
+        ...(work[0].free ? ['queue.drain'] : []),
+        ...((await heldTooLong(tx, workspace, new Date(now))).length ? ['queue.pass-on'] : []),
+      ];
+      // One that is asked for already, or that failed and is being tried again, keeps its place.
+      await tx.query(
+        `insert into jobs (workspace_id,kind,subject) select $1::uuid,unnest($2::text[]),$1::text
+         on conflict (workspace_id,kind,subject) do nothing`,
+        [workspace, kinds],
+      );
+    });
 }
 
 /** Asks for the shared queue to be dealt out again, but only when it holds something. */
@@ -295,18 +348,27 @@ export async function freeUp(tx: Transaction, workspace: string) {
 export async function checkIn(workspace: string, actor: string) {
   const returned = await scoped(actor, workspace, async (tx) => {
     const { rows } = await tx.query<{ returned: boolean }>(
-      `with before as (select seen_at from memberships where workspace_id=$1 and user_id=$2)
+      `with before as (select seen_at,${isHere('memberships')} here from memberships where workspace_id=$1 and user_id=$2)
      update memberships m set seen_at=now() from before
      where m.workspace_id=$1 and m.user_id=$2 and m.revoked_at is null
        and (before.seen_at is null or before.seen_at<now()-interval '1 minute')
-     returning m.away_since is null and (before.seen_at is null
-       or before.seen_at<now()-make_interval(mins=>${presentMinutes})) returned`,
+     returning m.away_since is null and not before.here returned`,
       [workspace, actor],
     );
     return rows[0]?.returned;
   });
   if (returned) await scoped('', workspace, (tx) => freeUp(tx, workspace));
 }
+
+/** Notes that a screen of this person is open, also when it stands behind another window. */
+export const keepHere = (workspace: string, actor: string) =>
+  scoped(actor, workspace, (tx) =>
+    tx.query(
+      `update memberships set screen_at=now() where workspace_id=$1 and user_id=$2 and revoked_at is null
+         and (screen_at is null or screen_at<now()-interval '50 seconds')`,
+      [workspace, actor],
+    ),
+  );
 
 export type AwayReply = { on: boolean; en: string; ar: string };
 

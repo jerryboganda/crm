@@ -20,6 +20,7 @@ const lines: Record<ThreadEvent['kind'], keyof typeof en> = {
 const openings: Record<NonNullable<ThreadEvent['because']>, keyof typeof en> = {
   customerWrote: 'threadCustomerWrote',
   staffWrote: 'threadStaffWrote',
+  holderAway: 'threadPassedOn',
 };
 
 /** One line between the messages: who took, gave, closed or reopened the chat. */
@@ -27,7 +28,12 @@ export function EventLine({ event }: { event: ThreadEvent }) {
   const t = useText();
   const { active } = useWorkspace();
   const { date } = useFormats(active.time_zone);
-  const line = event.because ? openings[event.because] : lines[event.kind];
+  const line =
+    event.because === 'holderAway' && !event.to
+      ? 'threadPutBack'
+      : event.because
+        ? openings[event.because]
+        : lines[event.kind];
   const team = event.team && (event.team.to ?? t.noTeam);
   const names = { by: event.by, from: event.from, to: event.to, team, deal: event.deal };
   const values = Object.fromEntries(Object.entries(names).map(([gap, name]) => [gap, name ?? '']));

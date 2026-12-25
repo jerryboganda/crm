@@ -36,7 +36,8 @@ const tidy = (name: string) => name.replace(/\s+/gu, ' ').trim();
 const key = (name: string) => tidy(name).toLowerCase();
 
 const longest = 60;
-const nameOf = (most: number) =>
+/** A name that a person types: one line, without stray spaces. */
+export const plainName = (most: number) =>
   z
     .string()
     .transform(tidy)
@@ -47,7 +48,7 @@ const nameOf = (most: number) =>
         .max(most)
         .refine((value) => !controls.test(value)),
     );
-const name = nameOf(longest);
+const name = plainName(longest);
 const colour = z
   .string()
   .toLowerCase()
@@ -59,7 +60,7 @@ export const labelAction = z.discriminatedUnion('action', [
     id: uuid,
     revision: z.iso.datetime({ precision: 6 }),
     /** One from before the rules may be longer, and keeps its name when only the colour changes. */
-    name: nameOf(140),
+    name: plainName(140),
     colour,
   }),
   z.strictObject({ action: z.literal('archive'), id: uuid }),

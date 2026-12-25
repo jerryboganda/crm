@@ -27,6 +27,7 @@ import { actOutreach, outreachActions } from './outreach-manual.ts';
 import { stopOutreach } from './outreach-stop.ts';
 import { changeHands, freeUp, notify } from './routing.ts';
 import { noteState } from './attendance.ts';
+import { shareRules } from './share-rules.ts';
 import { refetchFile } from './attachments.ts';
 import { correctSource } from './deal-facts.ts';
 import { recordTouch, toldSources } from './touches.ts';
@@ -94,7 +95,12 @@ export const conversationActions = [
     priority: z.enum(priorities).nullable(),
     reason: text.min(1).max(200).optional(),
   }),
-  z.object({ action: z.literal('away'), away: z.boolean() }),
+  z.object({
+    action: z.literal('away'),
+    away: z.boolean(),
+    /** Left out, the person who asks. */
+    member: person.optional(),
+  }),
   z.object({
     action: z.literal('languages'),
     member: person,
@@ -107,6 +113,8 @@ export const conversationActions = [
   z.object({
     action: z.literal('routing'),
     autoAssign: z.boolean(),
+    /** Left out, the rules stay as they are. */
+    share: shareRules.optional(),
     awayReply: z
       .object({ on: z.boolean(), en: text.max(1000), ar: text.max(1000) })
       .refine(({ on, en, ar }) => !on || (en && ar)),
@@ -495,17 +503,23 @@ export async function actConversation(
       });
       return { id: action.conversation };
     case 'away': {
+      const whom = action.member ?? actor;
+      if (whom !== actor && !supervises(role)) throw new ClientError(403, 'denied');
       const { rows } = await tx.query<{ was: boolean }>(
         `with before as (select away_since from memberships where workspace_id=$1 and user_id=$2)
-         update memberships m set away_since=case when $3::boolean then coalesce(m.away_since,now()) end,seen_at=now()
-         from before where m.workspace_id=$1 and m.user_id=$2 returning before.away_since is not null was`,
-        [workspace, actor, action.away],
+         update memberships m set away_since=case when $3::boolean then coalesce(m.away_since,now()) end,
+           seen_at=case when $4::boolean then now() else m.seen_at end
+         from before where m.workspace_id=$1 and m.user_id=$2 and m.revoked_at is null and m.role<>'finance'
+           and ${isColleague('m')} returning before.away_since is not null was`,
+        [workspace, whom, action.away, whom === actor],
       );
+      if (!rows.length) throw new ClientError(404, 'missing');
       if (rows[0].was !== action.away)
-        await noteState(tx, workspace, actor, action.away ? 'busy' : 'available');
+        await noteState(tx, workspace, whom, action.away ? 'busy' : 'available');
       if (!action.away) await freeUp(tx, workspace);
-      await audit(tx, workspace, actor, action.away ? 'staff.away' : 'staff.back', actor);
-      return { id: actor };
+      const did = action.away ? 'staff.away' : 'staff.back';
+      await audit(tx, workspace, actor, whom === actor ? did : `${did}.set`, whom);
+      return { id: whom };
     }
     case 'languages': {
       if (action.member !== actor && !supervises(role)) throw new ClientError(403, 'denied');
@@ -532,8 +546,19 @@ export async function actConversation(
         action.autoAssign,
         action.awayReply,
       ]);
+      if (action.share) {
+        const { by, limit, awayMinutes } = action.share;
+        await tx.query('update workspaces set share_by=$2,chat_limit=$3,away_minutes=$4 where id=$1', [
+          workspace,
+          by,
+          limit,
+          awayMinutes,
+        ]);
+      }
       if (action.autoAssign) await freeUp(tx, workspace);
-      await audit(tx, workspace, actor, 'workspace.routing', workspace);
+      await audit(tx, workspace, actor, 'workspace.routing', workspace, {
+        after: { autoAssign: action.autoAssign, ...action.share },
+      });
       return { id: workspace };
     }
     default:

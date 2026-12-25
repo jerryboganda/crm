@@ -23,7 +23,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [x] **PH-C9** Edit saved replies; send text, images and files; transfer ownership (with reason). · implemented · saved-replies.spec.ts, saved-reply-screens.spec.ts, delivery.spec.ts, transfers.spec.ts, transfer-screens.spec.ts
 - [x] **PH-C10** Reps play incoming audio and send voice notes where the channel supports it. · implemented · live-screens.spec.ts · Already met when audited on 2026-12-25.
 - [x] **PH-C11** Internal notes have a distinct colour and a separate save action. · implemented · drafts-and-place.spec.ts, live-screens.spec.ts, ai-screens.spec.ts, shaky-line.spec.ts
-- [ ] **PH-C12** Route new messages by rotation or capacity, workload and expertise; skip absent reps and those on breaks. · partial
+- [x] **PH-C12** Route new messages by rotation or capacity, workload and expertise; skip absent reps and those on breaks. · implemented · routing.spec.ts, routing-screens.spec.ts
 - [x] **PH-C13** Show typing status; prevent competing claims and competing replies (exactly one owner per conversation, enforced in the database). · implemented · ownership.spec.ts, ownership-screens.spec.ts, postgres.spec.ts, provisioning.spec.ts, live-screens.spec.ts, hand-over.spec.ts · Only the website chat reports that its customer is typing.
 - [x] **PH-C3** WhatsApp Business via Cloud API: attachments, delivery status, time LEFT in the 24h reply window shown to the rep, clear failure reason. · implemented · delivery.spec.ts, live-line.spec.ts, shaky-line.spec.ts · Needs a real WhatsApp number.
 - [ ] **PH-C4** Facebook Messenger: Page messages, Page name, referral details, reply eligibility, reply in same thread. · partial

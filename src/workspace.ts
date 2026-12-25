@@ -28,7 +28,8 @@ import { chatwootPlatform, isProduction, signupOpen } from './config.ts';
 import { checkoutRef } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
 import { actConversation, conversationActions, noticesFor } from './conversation-actions.ts';
-import { type AwayReply, checkIn, onDuty, presentMinutes } from './routing.ts';
+import { isHere, onDuty } from './next-person.ts';
+import { type AwayReply, checkIn } from './routing.ts';
 import { closeFiles } from './exports.ts';
 import { actDeal, dealActions } from './deals.ts';
 import { seedExample } from './fixtures.ts';
@@ -402,7 +403,7 @@ async function snapshotOf(
           await directory.query<Colleague>(
             `select user_id,name,languages,away_since is not null away,
                away_since is null and ${onDuty('m')}
-                 and (user_id=$2 or coalesce(seen_at>now()-make_interval(mins=>${presentMinutes}),false)) here,
+                 and (user_id=$2 or ${isHere('m')}) here,
                case when $3 then coalesce((select case when s.on_break_since is null then 'on' else 'break' end from shifts s
                  where (s.workspace_id,s.user_id)=(m.workspace_id,m.user_id) and s.ended_at is null and s.flagged_at is null),'off') end shift
              from memberships m where workspace_id=$1 and revoked_at is null and role<>'finance' and ${isColleague('m')}

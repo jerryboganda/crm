@@ -48,8 +48,8 @@ export type ThreadEvent = {
   from: string | null;
   to: string | null;
   team: HandedOver['team'];
-  /** Why a chat opened again when nobody here opened it. */
-  because: 'customerWrote' | 'staffWrote' | null;
+  /** Why a chat opened again when nobody here opened it, or why it left somebody who had it. */
+  because: 'customerWrote' | 'staffWrote' | 'holderAway' | null;
   deal?: string;
 };
 type Row = Omit<ThreadEvent, 'kind' | 'from' | 'to' | 'team' | 'deal'> & {
