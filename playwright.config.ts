@@ -7,18 +7,22 @@ const deployed = !!process.env.CRM_DEPLOYED_URL;
 // A plan on offer puts every new business on a trial, so these run on their own once the rest is done.
 const billing = process.env.CRM_TEST_BILLING === '1';
 const paid = ['**/platform.spec.ts', '**/billing-screens.spec.ts'];
-// Separate ports and build folders let the three suites run at the same time.
-const [port, distDir] = production
+// Separate ports and build folders let the three suites run at the same time. The shift does it for a second checkout.
+const shift = Number(process.env.CRM_TEST_PORT_SHIFT ?? 0);
+const at = (number: number) => number + shift;
+const [suitePort, distDir] = production
   ? [3104, '.next-production']
   : mail
     ? [3102, '.next-fixture-auth']
     : postgres
       ? [3103, '.next-fixture-postgres']
       : [3101, '.next-fixture'];
+const port = at(suitePort);
 const origin = `http://127.0.0.1:${port}`;
 process.env.CRM_TEST_ORIGIN = origin;
 
-export const stripePort = 3109;
+export const stripePort = at(3109);
+export const mailPort = at(3105);
 
 const local = {
   STARTUP_DB: 'memory://',
@@ -26,13 +30,13 @@ const local = {
 };
 /** A second app that has a message server, so screens can be tested both with and without one. */
 export const live = {
-  origin: 'http://127.0.0.1:3106',
-  chatwootPort: 3107,
-  metaPort: 3108,
+  origin: `http://127.0.0.1:${at(3106)}`,
+  chatwootPort: at(3107),
+  metaPort: at(3108),
   platformToken: 'live-screens-platform-token',
 };
 const liveServer = {
-  command: 'npx next dev --hostname 127.0.0.1 --port 3106',
+  command: `npx next dev --hostname 127.0.0.1 --port ${at(3106)}`,
   url: `${live.origin}/api/health`,
   timeout: 90_000,
   env: {
@@ -52,9 +56,9 @@ const liveServer = {
 };
 
 /** A third app that sends no mail, where people join by links handed to them. */
-export const byLink = { origin: 'http://127.0.0.1:3110' };
+export const byLink = { origin: `http://127.0.0.1:${at(3110)}` };
 const linkServer = {
-  command: 'npx next dev --hostname 127.0.0.1 --port 3110',
+  command: `npx next dev --hostname 127.0.0.1 --port ${at(3110)}`,
   url: `${byLink.origin}/api/health`,
   timeout: 90_000,
   env: {
@@ -112,7 +116,7 @@ export default defineConfig({
                   CRM_CREDENTIAL_KEYS: `1:${Buffer.alloc(32, 7).toString('base64')}`,
                   CRM_DATABASE_URL: process.env.CRM_TEST_DATABASE_URL ?? '',
                   CRM_AUTH_DATABASE_URL: process.env.CRM_TEST_AUTH_DATABASE_URL ?? '',
-                  CRM_SMTP_URL: 'smtp://127.0.0.1:3105',
+                  CRM_SMTP_URL: `smtp://127.0.0.1:${mailPort}`,
                   CRM_MAIL_FROM: 'Conversation Sales <no-reply@example.test>',
                   CRM_S3_ENDPOINT: 'http://127.0.0.1:9000',
                   CRM_S3_BUCKET: 'crm-files',

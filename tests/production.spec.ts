@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'node:net';
 import { expect, test } from '@playwright/test';
+import { mailPort } from '../playwright.config';
 import { asOwner } from './people';
 
 const local = process.env.CRM_TEST_ORIGIN!;
@@ -33,7 +34,7 @@ test.beforeAll(async () => {
       }
     });
   });
-  await new Promise<void>((resolve) => sink.listen(3105, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => sink.listen(mailPort, '127.0.0.1', resolve));
 });
 test.afterAll(() => sink.close());
 
