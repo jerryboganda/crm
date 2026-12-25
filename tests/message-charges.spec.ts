@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { type LiveShop, liveShops } from './live-shop';
+import { cairoToday, type LiveShop, liveShops } from './live-shop';
 import { paidShops } from './paid-shop';
 import { asOwner, operator, person, takesTurns } from './people';
 import { ar, en } from '../app/language';
@@ -53,6 +53,27 @@ test('PH-Q6 · a delivered WhatsApp message is counted once, with its number, co
   expect(charge).toMatchObject({ country: 'EG', category: 'service', exempt: null, followup: false });
   const other = await shop('Another shop');
   expect(await charges(other)).toEqual([]);
+});
+
+test('PH-Q6 · a delivery that nobody reported counts in the month of its message, not in the month it was found', async () => {
+  const at = await shop('Late report shop');
+  await at.deliver((await at.says('Do you open on Friday?')).event);
+  const { id } = await reply(at, 'Yes, from ten.');
+  await now(at.workspace);
+  await work();
+  // The report never came. The message server knows, and this app asks it weeks later.
+  live.server.messages.find(({ content }) => content === 'Yes, from ten.')!.status = 'delivered';
+  await asOwner(
+    "update messages set created_at=created_at-interval '40 days',attempted_at=attempted_at-interval '40 days' where id=$1",
+    [id],
+  );
+  await catchUp({ workspace_id: at.workspace } as never);
+  expect(
+    await query(
+      at.workspace,
+      'select c.delivered_at=m.attempted_at earlier from message_charges c join messages m on m.id=c.message_id',
+    ),
+  ).toEqual([{ earlier: true }]);
 });
 
 test('PH-Q6 · messages sent on the phone or on the message server’s own screens are counted for what they are', async () => {
@@ -475,7 +496,7 @@ test('PH-Q6 · managers hear once when the share they set is passed and once at 
     await limits(at, { cap: 100, currency: 'USD', warnShare: 50 });
     await look();
     expect(await told()).toEqual([]);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = cairoToday();
     await counts(at, [{ day: today, country: 'EG', category: 'marketing' }]);
     await look();
     await look();
@@ -627,7 +648,7 @@ test('PH-Q7 · with the switch off a planned message goes to a person, and a fai
 
 test('PH-Q7 · once a month managers are asked for the invoice, until it is settled', async () => {
   const at = await market('Reminded shop', ['+201000000071']);
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', dateStyle: 'short' }).format();
+  const day = cairoToday();
   const [year, monthNow, date] = day.split('-').map(Number);
   const last = new Date(Date.UTC(year, monthNow - 2, 10)).toISOString().slice(0, 10);
   const look = async () => {
@@ -701,7 +722,7 @@ test('PH-Q7 · once a month managers are asked for the invoice, until it is sett
 test('PH-Q6 · whoever runs the service sees how much each business sends, and nothing else about it', async () => {
   const at = await shop('Counted for the service');
   await at.deliver((await at.says('Hello')).event);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = cairoToday();
   await counts(at, [
     { day: today, country: 'EG', category: 'marketing', more: { followup: true } },
     { day: today, country: 'EG', category: 'service', more: { exempt: 'advert' } },

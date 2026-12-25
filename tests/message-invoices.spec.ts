@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { type LiveShop, liveShops } from './live-shop';
+import { cairoToday, type LiveShop, liveShops } from './live-shop';
 import { paidShops } from './paid-shop';
 import { asOwner, person, takesTurns } from './people';
 import { ar, en } from '../app/language';
@@ -262,7 +262,7 @@ test('PH-Q7 · one month is compared once for each number, only after it ended, 
   await expect(
     does(at, { action: 'save', id: null, ...march, month: '2026-02', lines: [...lines, ...lines] }),
   ).rejects.toMatchObject({ code: 'invoiceTwice' });
-  const thisMonth = new Date().toISOString().slice(0, 7);
+  const thisMonth = cairoToday().slice(0, 7);
   await expect(
     does(at, { action: 'save', id: null, ...march, month: thisMonth, lines }),
   ).rejects.toMatchObject({ code: 'monthNotOver' });
