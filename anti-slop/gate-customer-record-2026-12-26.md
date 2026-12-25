@@ -27,5 +27,8 @@ Found by this gate and fixed:
 - For a moment after a decision the page said that there was nothing to compare. It now shows that the customer is loading.
 - Two chats on one channel could not be told apart in the list of consent. Each shows its subject or last words.
 - In Arabic the plus sign of a phone number moved to its other end.
+- The list of consent did not say which number a chat is with, although a yes holds for that number. It does now.
+- A cut list of suggestions looked complete. It now says that there are more.
+- After the refusal of an account that another customer has, the new suggestion stayed hidden until the next load.
 
 Untouched blocks (outside this edit): N/A

@@ -564,6 +564,7 @@ export const en = {
   sameAccount: 'Your website reported an account for both that is linked to \u2068{name}\u2069.',
   verifiedBoth: 'Verified on both profiles.',
   verifiedOn: 'Verified on the profile of \u2068{name}\u2069.',
+  moreSamePeople: 'There are more. Decide about these first, and the next ones appear here.',
   compareProfiles: 'Compare',
   compareTitle: 'Are these the same person?',
   compareGone:
@@ -1460,7 +1461,8 @@ export const en = {
   historyLate: 'The 24 hours for asking have passed. Connect the number again to ask.',
   historyFile: 'This file stayed on the phone. The import brings messages only.',
 
-  accountTaken: 'That account is already linked to another customer here.',
+  accountTaken:
+    'That account is already linked to another customer here. If both are one person, you can merge the two.',
   alreadyPaid: 'This order is already paid.',
   cannotUndo: 'It is too late to undo this. Change the stage by hand.',
   chooseAccount: 'This customer has more than one account. Choose one, then check the offer again.',
@@ -4356,6 +4358,7 @@ export const ar: typeof en = {
   sameAccount: 'أبلغ موقعك عن حساب واحد للاثنين، وهو مربوط بملف \u2068{name}\u2069.',
   verifiedBoth: 'مؤكد في الملفين.',
   verifiedOn: 'مؤكد في ملف \u2068{name}\u2069.',
+  moreSamePeople: 'يوجد المزيد. اتخذ قرارًا في هذه أولًا، ثم تظهر البقية هنا.',
   compareProfiles: 'قارن',
   compareTitle: 'هل هما نفس الشخص؟',
   compareGone: 'لم يعد هذان الملفان مقترحين كشخص واحد. ربما قرر أحد الزملاء ذلك، أو تغيّرت البيانات.',
@@ -5224,7 +5227,7 @@ export const ar: typeof en = {
   historyLate: 'مرت 24 ساعة على الربط. أعد ربط الرقم لتطلب.',
   historyFile: 'بقي هذا الملف على الهاتف. الاستيراد يجلب الرسائل فقط.',
 
-  accountTaken: 'هذا الحساب مربوط بعميل آخر هنا.',
+  accountTaken: 'هذا الحساب مربوط بعميل آخر هنا. إن كانا نفس الشخص فيمكنك دمج الملفين.',
   alreadyPaid: 'هذا الطلب مدفوع بالفعل.',
   cannotUndo: 'فات وقت التراجع. غيّر المرحلة يدويًا.',
   chooseAccount: 'لدى هذا العميل أكثر من حساب. اختر حسابًا ثم تحقق من العرض مجددًا.',

@@ -56,7 +56,18 @@ for (const [locale, theme, t] of [
     const compare = (within: Page | Locator, name: string) =>
       within.getByRole('link', { name: new RegExp(`${t.compareProfiles}.*${name}`) });
     await expect(compare(page, named[1])).toBeVisible();
+    // A list that was cut says so.
+    const list = '**/api/contacts/matches';
+    await page.route(list, async (route) => {
+      const answer = await route.fetch();
+      await route.fulfill({ response: answer, json: { ...(await answer.json()), more: true } });
+    });
+    await page.reload();
+    await suggestions.click();
+    await expect(page.locator('summary').getByText(/\(\D*1\+\D*\)/)).toBeVisible();
+    await expect(page.getByText(t.moreSamePeople)).toBeVisible();
     await screen('customers-suggested');
+    await page.unrouteAll({ behavior: 'wait' });
     await compare(page, named[1]).focus();
     await page.keyboard.press('Enter');
 
@@ -64,6 +75,12 @@ for (const [locale, theme, t] of [
     await expect(page.getByRole('heading', { name: t.compareTitle })).toBeVisible();
     await expect(page.getByRole('radio')).toHaveCount(4);
     await expect(page.locator('input:checked')).toHaveCount(0);
+    // A word in the other script starts at the same edge as everything else in its column.
+    const edges = await page.locator('td', { hasText: 'Tandems' }).evaluate((cell) => {
+      const [box, word] = [cell, cell.querySelector('bdi')!].map((one) => one.getBoundingClientRect());
+      return document.dir === 'rtl' ? box.right - word.right : word.left - box.left;
+    });
+    expect(edges).toBeLessThan(24);
     await screen('compare');
     await button(page, t.mergeProfiles).click();
     await expect(page).toHaveURL(/\/compare\//);
@@ -98,6 +115,8 @@ for (const [locale, theme, t] of [
     await button(consent, words.save).click();
     await expect(consent.locator('dd').getByText(words.yes)).toHaveCount(1);
     await expect(consent.locator('dd').getByText(words.none)).toHaveCount(3);
+    for (const { value } of [first.identities[0], second.identities[0]])
+      await expect(consent.getByRole('listitem').getByText(value).first()).toBeVisible();
     await screen('merged-profile');
 
     // A link to the profile that went away leads to the person.
@@ -131,8 +150,24 @@ for (const [locale, theme, t] of [
     await expect(again).toBeVisible();
     await screen('kept-apart');
 
+    // An account that somebody else has is one more reason to look, so the suggestions are asked for again.
+    const [record, accounts] = [`**/api/contacts/${first.id}`, '**/api/accounts'];
+    await page.route(record, async (route) => {
+      const answer = await route.fetch();
+      await route.fulfill({ response: answer, json: { ...(await answer.json()), site: true } });
+    });
+    await page.route(accounts, (route) => route.fulfill({ status: 409, json: { error: 'accountTaken' } }));
+    await page.reload();
+    await page.locator('summary').getByText(t.findAccount, { exact: true }).click();
+    const asked = page.waitForRequest((request) => request.url().endsWith(`/${first.id}/matches`));
+    await button(page, t.findAccount).click();
+    await asked;
+    await expect(page.getByText(t.accountTaken)).toBeVisible();
+    await page.unrouteAll({ behavior: 'wait' });
+    await page.reload();
+
     // An old address of the comparison says why there is nothing to compare.
-    expect(problems).toEqual([]);
+    expect(problems.filter((text) => !/status of 409/.test(text))).toEqual([]);
     await page.goto(`/customers/${first.id}/compare/${second.id}`);
     await expect(page.getByText(t.compareGone)).toBeVisible();
     await page.getByRole('link', { name: t.backToCustomer }).click();
@@ -150,5 +185,5 @@ for (const [locale, theme, t] of [
     await page.unroute(matches);
     await button(page, t.retry).click();
     await expect(button(page, t.mergeProfiles)).toBeVisible();
-    expect(problems.filter((text) => !/status of (404|503)/.test(text))).toEqual([]);
+    expect(problems.filter((text) => !/status of (404|409|503)/.test(text))).toEqual([]);
   });

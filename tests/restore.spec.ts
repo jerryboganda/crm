@@ -10,11 +10,12 @@ import { agentProfile, profileAction } from '../src/ai/profile';
 import { approvedLinks, linkAction } from '../src/approved-links';
 import { customFieldAction, customFields } from '../src/custom-fields';
 import { database, type Transaction } from '../src/db';
+import { forgetCustomer } from '../src/care';
 import { labelAction, labels } from '../src/labels';
 import { imageLibrary, uploadImage } from '../src/library';
 import { pgTransaction, poolFor, tenantTables } from '../src/postgres';
 import { changeContact, contactChange, readContact } from '../src/records';
-import { actMatch, compareContacts } from '../src/merges';
+import { actMatch, compareContacts, readMatches } from '../src/merges';
 import { deliberate, restoreWorkspace, type RestoreOptions } from '../src/restore';
 import { readWorkspace } from '../src/workspace';
 
@@ -121,6 +122,95 @@ test('PH-D6 · what a restore brings back for a merged profile lies with the per
   expect(await one.query('select merged_into from contacts where id=$1', [merged.id])).toEqual([
     { merged_into: kept.id },
   ]);
+});
+
+/** A customer with an email and one with nothing but that email, merged so that the older one took over its details. */
+async function merged(one: Shop) {
+  const [second, chat] = [crypto.randomUUID(), crypto.randomUUID()];
+  await one.query('insert into contacts (workspace_id,id,name,country) values ($1,$2,$3,$4)', [
+    one.id,
+    second,
+    'Alex Private',
+    'EG',
+  ]);
+  await one.query(
+    "insert into conversations (workspace_id,id,contact_id,channel) values ($1,$2,$3,'Demo inbox')",
+    [one.id, chat, second],
+  );
+  for (const [contact, value] of [
+    [one.contact, 'shared@example.test'],
+    [second, 'shared@example.test'],
+    [second, 'private@example.test'],
+  ])
+    await one.query(
+      `insert into contact_identities (workspace_id,id,contact_id,kind,value,verified_at)
+       values ($1,gen_random_uuid(),$2,'email',$3,now())`,
+      [one.id, contact, value],
+    );
+  const label = (
+    await labels(
+      one.owner.id,
+      one.id,
+      labelAction.parse({ action: 'create', name: 'VIP', colour: '#1f6f8b' }),
+    )
+  ).rows[0].id;
+  await changeContact(one.owner.id, one.id, second, contactChange.parse({ action: 'add-label', label }));
+  const found = await compareContacts(one.owner.id, one.id, one.contact, second);
+  await actMatch(one.owner.id, one.id, found.kept.id, {
+    action: 'merge',
+    other: found.merged.id,
+    revisions: { [found.kept.id]: found.kept.updated_at, [found.merged.id]: found.merged.updated_at },
+    choices: { name: found.merged.id },
+  });
+  const undo = async () => {
+    const { merges } = await readMatches(one.owner.id, one.id, one.contact);
+    await actMatch(one.owner.id, one.id, one.contact, { action: 'undo', merge: merges[0].id });
+  };
+  return { second, chat, undo };
+}
+
+test('PH-D6 · a backup from while two profiles were one brings nothing of the merge back after it was undone', async () => {
+  const one = await shop(await person('Parted Owner'), 'Parted');
+  const { undo } = await merged(one);
+  const saved = await backup();
+  await undo();
+  const tables = ['contacts', 'contact_identities', 'contact_labels', 'conversations', 'contact_merges'];
+  const now = async () => {
+    const all = await print(one.id);
+    return tables.map((table) => [table, all[table]]);
+  };
+  const before = await now();
+  await restore(saved, { workspace: one.id });
+  expect(await now()).toEqual(before);
+  await restore(saved, { workspace: one.id, replace: ['contacts', 'contact_identities', 'conversations'] });
+  await saved.close();
+  expect(await now()).toEqual(before);
+});
+
+test('PH-D6 · who was erased after a merge was undone stays erased alone, and leaves nothing with the other', async () => {
+  const one = await shop(await person('Apart again Owner'), 'Apart again');
+  const { second, chat, undo } = await merged(one);
+  const saved = await backup();
+  await undo();
+  await forgetCustomer({ workspace_id: one.id, subject: second } as never);
+  await restore(saved, { workspace: one.id, replace: ['contacts', 'conversations'] });
+  await saved.close();
+  expect(
+    await one.query(
+      'select id,name,country,erased_at is not null erased from contacts order by erased_at nulls first',
+    ),
+  ).toEqual([
+    { id: one.contact, name: 'Sam Example', country: null, erased: false },
+    { id: second, name: 'Removed customer', country: null, erased: true },
+  ]);
+  const { contact } = await readContact(one.owner.id, one.id, one.contact);
+  expect(contact.identities.map(({ value }) => value)).not.toContain('private@example.test');
+  expect(contact.labels).toEqual([]);
+  expect(contact.conversations.map(({ id }) => id)).toEqual([one.conversation]);
+  expect(
+    await one.query('select contact_id,erased_at is not null erased from conversations where id=$1', [chat]),
+  ).toEqual([{ contact_id: second, erased: true }]);
+  expect(await one.query('select 1 from contact_merges')).toEqual([]);
 });
 
 test('S2.09 · one business gets back what it lost, keeps what came later, and no other business changes', async () => {

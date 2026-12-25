@@ -222,6 +222,8 @@ A business defines its own customer fields in `custom_fields`: text, number, dat
 - Consent stays with its conversation. A refusal in any of them stops automatic messages in all. A yes counts only for the number or address that gave it.
 - `contact_pairs` remembers what the website claimed and what a person called two people.
 - Erasing the person erases every profile that was merged into it.
+- A backup may still hold a merge that was undone later. A restore takes it apart again with the same code as undo, so nobody gets back details of the other person. After the loss of the whole server, the notes about erasures tell which merges had been undone: an erasure notes every profile of one person.
+- The client API and the customer export have one word for marketing. A refusal in any chat comes before every yes.
 
 ### What items are like, and which suit a customer
 

@@ -1,3 +1,4 @@
+import { type Moved, part } from './merges.ts';
 import type { Transaction } from './migrations.ts';
 import { tenantTables } from './postgres.ts';
 
@@ -137,6 +138,31 @@ async function verify(tx: Transaction, workspace: string) {
   }
 }
 
+/** A merge leaves a number or address with the merged profile when the other has it as well. */
+const heldOnce = `and not exists (select 1 from contact_identities k
+  where (k.workspace_id,k.contact_id,k.kind,k.value)=(x.workspace_id,p.merged_into,x.kind,x.value))`;
+
+type Merge = { id: string; kept: string; merged: string; moved: Moved };
+/**
+ * Merges that stood when the backup was made and were undone since. Erasing somebody takes their merges away, so for
+ * them a missing one says the same.
+ */
+async function undoneSince(backup: Transaction, live: Transaction, workspace: string, gone: string[]) {
+  const { rows } = await backup.query<Merge>(
+    `select id,kept_id kept,merged_id merged,moved from contact_merges where workspace_id=$1 and undone_at is null
+     order by merged_at desc,id desc`,
+    [workspace],
+  );
+  const { rows: now } = await live.query<{ id: string; undone: boolean }>(
+    'select id,undone_at is not null undone from contact_merges where workspace_id=$1',
+    [workspace],
+  );
+  const known = new Map(now.map(({ id, undone }) => [id, undone]));
+  return rows.filter(
+    ({ id, kept, merged }) => known.get(id) ?? (gone.includes(kept) || gone.includes(merged)),
+  );
+}
+
 /** Merges stand as the live database knows them. What came back for a merged profile belongs to the one it became. */
 async function settleMerges(tx: Transaction, workspace: string) {
   await tx.query(
@@ -153,10 +179,17 @@ async function settleMerges(tx: Transaction, workspace: string) {
       'update contacts set merged_into=$2 where workspace_id=$1 and (id=$3 or merged_into=$3) and merged_into is distinct from $2',
       [workspace, kept, merged],
     );
-  for (const table of ['conversations', 'contact_sources', 'customer_accounts', 'tasks'])
+  for (const table of [
+    'conversations',
+    'contact_sources',
+    'contact_identities',
+    'customer_accounts',
+    'tasks',
+  ])
     await tx.query(
       `update ${table} x set contact_id=p.merged_into from contacts p
-       where x.workspace_id=$1 and (p.workspace_id,p.id)=(x.workspace_id,x.contact_id) and p.merged_into is not null`,
+       where x.workspace_id=$1 and (p.workspace_id,p.id)=(x.workspace_id,x.contact_id) and p.merged_into is not null
+         ${table === 'contact_identities' ? heldOnce : ''}`,
       [workspace],
     );
 }
@@ -197,6 +230,13 @@ export async function restoreWorkspace(
   const { rows: gone } = await live.query<{ id: string }>(
     'select id from contacts where workspace_id=$1 and erased_at is not null',
     [workspace],
+  );
+
+  const undone = await undoneSince(
+    backup,
+    live,
+    workspace,
+    gone.map(({ id }) => id),
   );
 
   const lines: RestoreLine[] = [];
@@ -268,6 +308,12 @@ export async function restoreWorkspace(
       workspace,
     ]);
   }
+  // Latest first, as people undo them.
+  for (const merge of undone) await part(live, merge, replace.includes('contacts'));
+  await live.query(
+    'delete from contact_merges where workspace_id=$1 and undone_at is null and id=any($2::uuid[])',
+    [workspace, undone.map(({ id }) => id)],
+  );
   await settleMerges(live, workspace);
   for (const { id } of gone) await live.query('select forget_customer($1)', [id]);
   await live.exec('set local session_replication_role=origin');

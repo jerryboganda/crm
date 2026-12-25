@@ -189,6 +189,8 @@ export type Contact = {
   identities: { id: string; kind: 'phone' | 'email'; value: string; verified: boolean }[];
   conversations: {
     id: string;
+    /** The customer's number in this chat. One person may write from several. */
+    number: string | null;
     /** The latest confirmed choice for each kind of message. Each belongs to this chat and says nothing about another. */
     consent: Record<'marketing' | 'sales-followup', 'opt-in' | 'opt-out' | null>;
     channel: string;
@@ -221,7 +223,7 @@ export async function contactIn(tx: Transaction, id: string): Promise<Contact> {
       to_char(p.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') updated_at,
       coalesce((select json_agg(json_build_object('id',i.id,'kind',i.kind,'value',i.value,'verified',i.verified_at is not null)
         order by i.created_at,i.id) from contact_identities i where i.contact_id=p.id),'[]'::json) identities,
-      coalesce((select json_agg(json_build_object('id',c.id,'channel',c.channel,'assignee',c.assignee,'subject',c.subject,'consent',${consentOf('c')},
+      coalesce((select json_agg(json_build_object('id',c.id,'channel',c.channel,'assignee',c.assignee,'subject',c.subject,'number','+'||substring(c.person_key from '^phone:(.+)$'),'consent',${consentOf('c')},
         'at',coalesce(c.last_message_at,c.created_at),
         'preview',(select left(m.text,160) from messages m where m.conversation_id=c.id and m.direction<>'note'
           order by m.created_at desc,m.arrival desc limit 1))

@@ -156,12 +156,13 @@ export function SamePeople() {
   const say = useReason();
   const { active } = useWorkspace();
   const { count } = useFormats(active.time_zone);
-  const { value } = useRecord<{ rows: MatchPair[] }>('/api/contacts/matches');
+  const { value } = useRecord<{ rows: MatchPair[]; more: boolean }>('/api/contacts/matches');
   if (!value?.rows.length) return null;
   return (
     <details>
       <summary>
-        {t.maybeSamePerson} ({count(value.rows.length)})
+        {t.maybeSamePerson} ({count(value.rows.length)}
+        {value.more && '+'})
       </summary>
       <ul className="lines">
         {value.rows.map((match) => (
@@ -186,6 +187,7 @@ export function SamePeople() {
           </li>
         ))}
       </ul>
+      {value.more && <p className="small muted">{t.moreSamePeople}</p>}
     </details>
   );
 }
@@ -289,7 +291,9 @@ function Decision({ value, onDecided }: { value: Comparison; onDecided: () => vo
     items.length ? (
       <span className="stack tight">
         {items.map((item) => (
-          <bdi key={item}>{item}</bdi>
+          <span key={item}>
+            <bdi>{item}</bdi>
+          </span>
         ))}
       </span>
     ) : null;

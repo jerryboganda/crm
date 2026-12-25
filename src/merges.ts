@@ -72,10 +72,10 @@ export function listMatches(actor: string, workspace: string) {
     async (tx) => {
       if (!readsInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
       const { rows } = await tx.query<MatchPair>(
-        `${suggested} and f.here<f.there group by o.workspace_id,o.id,p.workspace_id,p.id order by greatest(o.created_at,p.created_at) desc,p.id,o.id limit ${listed}`,
+        `${suggested} and f.here<f.there group by o.workspace_id,o.id,p.workspace_id,p.id order by greatest(o.created_at,p.created_at) desc,p.id,o.id limit ${listed + 1}`,
         [null],
       );
-      return { rows };
+      return { rows: rows.slice(0, listed), more: rows.length > listed };
     },
     'contact.matches',
   );
@@ -216,7 +216,7 @@ export type MergeAction = z.infer<typeof mergeAction>;
 type Row = Record<string, unknown>;
 type Change = { key: string; before: Row | null; after: Row };
 /** Every record that moved and every one that was changed, which is all that undoing needs. No value leaves the database. */
-type Moved = {
+export type Moved = {
   conversations: string[];
   sources: { integration: string; person: string }[];
   identities: string[];
@@ -424,20 +424,10 @@ async function putBack(tx: Transaction, table: string, key: string, contact: str
   }
 }
 
-async function undo(tx: Transaction, workspace: string, actor: string, contact: string, wanted: string) {
-  const last = async () => {
-    const { rows } = await tx.query<{ id: string; kept_id: string; merged_id: string; moved: Moved }>(
-      `select g.id,g.kept_id,g.merged_id,g.moved from ${standing} order by ${newest} limit 1`,
-      [contact],
-    );
-    if (rows[0]?.id !== wanted) throw new ClientError(409, 'mergeGone');
-    return rows[0];
-  };
-  const { kept_id: kept, merged_id: merged } = await last();
-  await hold(tx, [kept, merged]);
-  const { id: found, moved } = await last();
-  await tx.query('update contact_merges set undone_at=now(),undone_by=$2 where id=$1', [found, actor]);
+type Parted = { kept: string; merged: string; moved: Moved };
 
+/** Gives every row back to the profile it came from. `profiles` also puts back what the two said about themselves. */
+export async function part(tx: Transaction, { kept, merged, moved }: Parted, profiles = true) {
   // Chats that began since then go back with the person who began them.
   const { rows: chats } = await tx.query<{ id: string }>(
     `update conversations c set contact_id=$2 where contact_id=$1 and (id=any($3::uuid[]) or exists (
@@ -478,10 +468,12 @@ async function undo(tx: Transaction, workspace: string, actor: string, contact: 
     merged,
     kept,
   ]);
-  for (const [id, { before, after }] of [
-    [kept, moved.profile.kept],
-    [merged, moved.profile.merged],
-  ] as const)
+  for (const [id, { before, after }] of profiles
+    ? ([
+        [kept, moved.profile.kept],
+        [merged, moved.profile.merged],
+      ] as const)
+    : [])
     await tx.query(
       `update contacts x set ${[...own, 'interests']
         .map(
@@ -494,10 +486,27 @@ async function undo(tx: Transaction, workspace: string, actor: string, contact: 
        from jsonb_populate_record(null::contacts,$2::jsonb) b,jsonb_populate_record(null::contacts,$3::jsonb) a where x.id=$1`,
       [id, JSON.stringify(before), JSON.stringify(after)],
     );
+  return chats.length;
+}
+
+async function undo(tx: Transaction, workspace: string, actor: string, contact: string, wanted: string) {
+  const last = async () => {
+    const { rows } = await tx.query<{ id: string; kept_id: string; merged_id: string; moved: Moved }>(
+      `select g.id,g.kept_id,g.merged_id,g.moved from ${standing} order by ${newest} limit 1`,
+      [contact],
+    );
+    if (rows[0]?.id !== wanted) throw new ClientError(409, 'mergeGone');
+    return rows[0];
+  };
+  const { kept_id: kept, merged_id: merged } = await last();
+  await hold(tx, [kept, merged]);
+  const { id: found, moved } = await last();
+  await tx.query('update contact_merges set undone_at=now(),undone_by=$2 where id=$1', [found, actor]);
+  const chats = await part(tx, { kept, merged, moved });
   await resume(tx, workspace, found, [kept, merged], moved.stopped);
   for (const subject of [kept, merged])
     await audit(tx, workspace, actor, 'contact.unmerged', subject, {
-      after: { merge: found, kept, merged, chats: chats.length },
+      after: { merge: found, kept, merged, chats },
     });
   return { id: merged };
 }

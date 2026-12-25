@@ -1,13 +1,15 @@
 import { PGlite } from '@electric-sql/pglite';
 import { expect, test } from '@playwright/test';
-import { act, sell } from './commerce';
+import { act, sell, shop } from './commerce';
 import { fakeSite } from './fake-site';
 import { liveShops, type LiveShop } from './live-shop';
-import { asOwner } from './people';
+import { asOwner, person } from './people';
+import { forgetCustomer } from '../src/care';
 import { catchUp } from '../src/catch-up';
 import { businessData, dataAction } from '../src/closure';
 import { database, scoped } from '../src/db';
 import { commerceKey, integrationAction, integrations } from '../src/integrations';
+import { actMatch, compareContacts } from '../src/merges';
 import { objectStore } from '../src/object-store';
 import { outreachSettings, outreachSettingsAction } from '../src/outreach-settings';
 import { erasuresNoted, settleRestored } from '../src/recover';
@@ -29,6 +31,52 @@ const settleAll = async (...places: LiveShop[]) => {
     await live.work(1);
   }
 };
+
+test('PH-D6 · after a lost server only those are erased again who asked, not everybody they were merged with then', async () => {
+  const at = await shop(await person('Lost merge owner'), 'Lost merge shop', 'retail');
+  const born: Record<string, string> = { First: at.contact };
+  for (const [name, email] of [
+    ['Second', 'one@example.test'],
+    ['Third', 'two@example.test'],
+  ]) {
+    born[name] = crypto.randomUUID();
+    await at.query(
+      "insert into contacts (workspace_id,id,name,created_at) values ($1,$2,$3,now()+interval '1 minute')",
+      [at.id, born[name], name],
+    );
+    await at.query(
+      "insert into conversations (workspace_id,id,contact_id,channel) values ($1,gen_random_uuid(),$2,'Demo inbox')",
+      [at.id, born[name]],
+    );
+    for (const contact of [at.contact, born[name]])
+      await at.query(
+        `insert into contact_identities (workspace_id,id,contact_id,kind,value,verified_at)
+         values ($1,gen_random_uuid(),$2,'email',$3,now())`,
+        [at.id, contact, email],
+      );
+    const { kept, merged } = await compareContacts(at.owner.id, at.id, at.contact, born[name]);
+    await actMatch(at.owner.id, at.id, kept.id, {
+      action: 'merge',
+      other: merged.id,
+      revisions: { [kept.id]: kept.updated_at, [merged.id]: merged.updated_at },
+      choices: { name: kept.id },
+    });
+  }
+  const { db } = await embedded();
+  const erased = { workspace: at.id, subject: born.Second };
+  await db.transaction((tx) => settleRestored(tx, [erased]));
+  await forgetCustomer({ workspace_id: at.id, subject: erased.subject } as never);
+  // The dump knows all three as one. The second was alone again when they were erased, and the third left later still.
+  expect(
+    await at.query(
+      `select p.id,p.merged_into,(select count(*)::int from conversations c where c.contact_id=p.id) chats
+       from contacts p where p.erased_at is null order by p.created_at`,
+    ),
+  ).toEqual([
+    { id: born.First, merged_into: null, chats: 1 },
+    { id: born.Third, merged_into: null, chats: 1 },
+  ]);
+});
 
 test('5.09, S2.09 · the server is lost and put back from a dump, with no message lost and nothing sent or counted twice', async () => {
   const [at, closed] = [await live.shop('Lost server'), await live.shop('Asked to be erased')];

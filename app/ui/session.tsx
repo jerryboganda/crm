@@ -78,6 +78,8 @@ const outdated = [
   'changed',
   'broadcastChanged',
   'contactChanged',
+  // The refusal itself is a reason to suggest that the two customers are one.
+  'accountTaken',
   'matchGone',
   'mergeGone',
   'mergeChoices',

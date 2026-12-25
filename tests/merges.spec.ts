@@ -9,6 +9,8 @@ import { readClient } from '../src/client-api';
 import { businessData } from '../src/closure';
 import { developerAction, developers } from '../src/developers';
 import { conversationConsent } from '../src/consent';
+import { actExports, buildExport, openExport } from '../src/exports';
+import { runJobs } from '../src/jobs';
 import { customFieldAction, customFields } from '../src/custom-fields';
 import { customerImportAction, type CustomerPreview, importCustomers } from '../src/customer-import';
 import { labelAction, labels } from '../src/labels';
@@ -735,4 +737,72 @@ test('PH-D4 · a profile shows the latest answer of each chat for each purpose, 
     'Demo inbox': { ...none, marketing: 'opt-in' },
     'Second line': { ...none, marketing: 'opt-out' },
   });
+});
+
+test('PH-D4 · a file and a program never read yes while the customer refused in another chat', async () => {
+  const at = await shop(await person('Said no owner'), 'Said no shop', 'retail');
+  const second = crypto.randomUUID();
+  await at.query(
+    "insert into conversations (workspace_id,id,contact_id,channel) values ($1,$2,$3,'Second line')",
+    [at.id, second, at.contact],
+  );
+  const { secret } = await developers(
+    at.owner.id,
+    at.id,
+    developerAction.parse({ action: 'new-key', name: 'Website', scopes: ['contacts:read'], days: 30 }),
+  );
+  const told = async () => {
+    const { data } = (await readClient(
+      new Request('http://127.0.0.1/api/v1/contacts', {
+        headers: { host: '127.0.0.1', authorization: `Bearer ${secret}` },
+      }),
+      'contacts',
+    )) as { data: { marketing: string | null }[] };
+    const { id } = await actExports(at.owner.id, at.id, {
+      ...{ action: 'request' as const, kind: 'customers' as const, filters: { grain: 'day' as const } },
+      fullContacts: false,
+    });
+    await runJobs({ 'export.build': buildExport });
+    const file = Buffer.from((await openExport(at.owner.id, at.id, id)).bytes).toString();
+    return [data[0].marketing, /,(opt-in|opt-out|none)\b/.exec(file.trim().split('\n').at(-1)!)?.[1]];
+  };
+  const say = (conversation: string, status: 'opt-in' | 'opt-out', daysAgo: number) =>
+    conversationConsent(at.owner.id, at.id, conversation, {
+      purpose: 'marketing',
+      status,
+      source: 'Asked at the counter',
+      verifiedAt: new Date(Date.now() - daysAgo * 86_400_000).toISOString(),
+    });
+  expect(await told()).toEqual([null, 'none']);
+  await say(at.conversation, 'opt-out', 3);
+  await say(second, 'opt-in', 2);
+  expect(await told()).toEqual(['opt-out', 'opt-out']);
+  // The same chat changed its mind, so nobody refuses any more.
+  await say(at.conversation, 'opt-in', 1);
+  expect(await told()).toEqual(['opt-in', 'opt-in']);
+});
+
+test('PH-D6 · a long list of suggestions says that there are more', async () => {
+  const at = await shop(await person('Many owner'), 'Many shop', 'retail');
+  await customer(at, 'Front desk', { phone: '+201005550160', verified: true });
+  for (let one = 0; one < 50; one++) await customer(at, `Visitor ${one}`, { phone: '01005550160' });
+  const shown = async () => {
+    const { rows, more } = await listMatches(at.owner.id, at.id);
+    return [rows.length, more];
+  };
+  expect(await shown()).toEqual([50, false]);
+  await customer(at, 'One more', { phone: '01005550160' });
+  expect(await shown()).toEqual([50, true]);
+});
+
+test('PH-D4 · each chat says which number it is with, because a yes holds for that number', async () => {
+  const at = await live.shop('Which number shop');
+  await at.deliver((await at.says('Hello', {}, at.customer)).event);
+  await live.work();
+  const [{ contact_id }] = await live.query<{ contact_id: string }>(
+    at.workspace,
+    'select contact_id from conversations where person_key is not null',
+  );
+  const { contact } = await readContact(at.owner.id, at.workspace, contact_id);
+  expect(contact.conversations.map(({ number }) => number)).toEqual([at.customer.phone_number]);
 });

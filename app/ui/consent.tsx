@@ -217,10 +217,16 @@ export function ConsentByChat({ chats }: { chats: Contact['conversations'] }) {
       <h3 id={heading}>{t.title}</h3>
       <p className="small muted">{t.each}</p>
       <ul className="lines">
-        {chats.map(({ id, channel, subject, preview, at, consent }) => (
+        {chats.map(({ id, channel, number, subject, preview, at, consent }) => (
           <li key={id} className="stack tight line-field">
             <strong>
               <bdi>{channelName(channel)}</bdi>
+              {number && (
+                <>
+                  {' · '}
+                  <bdi dir="ltr">{number}</bdi>
+                </>
+              )}
             </strong>
             <span className="small muted">
               {(subject ?? preview) && (
@@ -244,7 +250,7 @@ export function ConsentByChat({ chats }: { chats: Contact['conversations'] }) {
                 conversation={id}
                 locale={locale}
                 timeZone={active.time_zone}
-                title={`${t.record}: ${channelName(channel)}`}
+                title={`${t.record}: ${number ? `\u2066${number}\u2069` : channelName(channel)}`}
                 onSaved={() => void refresh()}
               />
             )}
