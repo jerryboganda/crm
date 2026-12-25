@@ -2,6 +2,7 @@ import { Chatwoot, type WireMessage } from './chatwoot.ts';
 import { recordChannel } from './channels.ts';
 import { chatwootPlatform, chatwootServer } from './config.ts';
 import { scoped } from './db.ts';
+import { senderIdentity } from './email.ts';
 import { ClientError } from './http.ts';
 import { applyMessage, channelFields, type Channel } from './inbound.ts';
 import { credentialsFor } from './integrations.ts';
@@ -61,7 +62,7 @@ export async function catchUp({ workspace_id: workspace }: Job) {
       console.error('A message inbox was not adopted', error.code);
     }
   }
-  const { channels, watched } = await scoped('', workspace, async (tx) => {
+  const { channels, watched, business } = await scoped('', workspace, async (tx) => {
     await tx.query(
       `update channels set state='attention' where integration_id=$1 and archived_at is null
          and state<>'attention' and external_id<>all($2::text[])`,
@@ -70,6 +71,10 @@ export async function catchUp({ workspace_id: workspace }: Job) {
     const channels = await tx.query<Channel>(
       `select ${channelFields} from channels where integration_id=$1 and archived_at is null`,
       [integration],
+    );
+    const business = await tx.query<{ name: string }>(
+      'select coalesce(sender_name,name) name from workspaces where id=$1',
+      [workspace],
     );
     for (const { id, external_id } of channels.rows) {
       const inbox = inboxes.find((one) => String(one.id) === external_id);
@@ -81,11 +86,22 @@ export async function catchUp({ workspace_id: workspace }: Job) {
          join conversations c on (c.workspace_id,c.id)=(m.workspace_id,m.conversation_id)
          join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
        where m.state='sent' and m.external_id is not null and h.archived_at is null
-         and h.kind in ('whatsapp','instagram','messenger') and c.external_id is not null
+         and h.kind in ('whatsapp','instagram','messenger','email') and c.external_id is not null
          and floor(extract(epoch from now()-m.attempted_at)/60) in (2,5,15,60,240) limit 50`,
     );
-    return { channels: channels.rows, watched: watched.rows };
+    return { channels: channels.rows, watched: watched.rows, business: business.rows[0].name };
   });
+
+  // The business may have been renamed since, or the address was connected before emails carried its name.
+  const identity = senderIdentity(business);
+  for (const { id, sender_name_type, business_name } of inboxes)
+    if (
+      (sender_name_type !== identity.sender_name_type || business_name !== identity.business_name) &&
+      channels.some(({ kind, external_id }) => kind === 'email' && external_id === String(id))
+    )
+      await server
+        .updateInbox(account, token, id, identity)
+        .catch((error) => console.error('An email address kept its old sender name', String(error)));
 
   const seconds = (started.getTime() - since.getTime()) / 1000 + overlapSeconds;
   const changed = await server.conversationsSince(account, token, seconds);

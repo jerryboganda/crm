@@ -5,6 +5,7 @@ import type { ConversationRecord, Delivery } from '../../src/records';
 import type { en } from '../language';
 import { categoryLabels } from './categories';
 import { SentFile } from './files';
+import { MailFacts, MailMessage, MailText, mailReasons } from './mail';
 import { useHolder } from './ownership';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
@@ -32,6 +33,7 @@ const reasons: Record<string, keyof typeof en> = {
   'refused:130429': 'refusedBusy',
   'refused:131056': 'refusedBusy',
   heldBack: 'heldBack',
+  ...mailReasons,
 };
 
 /** Who or what sent it, in words. */
@@ -55,9 +57,10 @@ export function MessageContent({ message, record }: { message: Message; record: 
   const { locale } = usePreferences();
   const { active } = useWorkspace();
   const { date } = useFormats(active.time_zone);
-  const { direction, state } = message;
+  const { direction, state, mail } = message;
   const origin = useOrigin()(message);
   const names = new Intl.ListFormat(locale, { type: 'conjunction' }).format(message.mentions);
+  const files = message.files.map((file) => <SentFile file={file} helped={record.ai.voice} key={file.id} />);
   return (
     <>
       {direction === 'note' && (
@@ -66,10 +69,17 @@ export function MessageContent({ message, record }: { message: Message; record: 
           {message.mentions.length > 0 && ` · ${fill(t.mentioned, { names })}`}
         </strong>
       )}
-      {message.text && <p dir="auto">{message.text}</p>}
-      {message.files.map((file) => (
-        <SentFile file={file} helped={record.ai.voice} key={file.id} />
-      ))}
+      {mail ? (
+        <MailMessage mail={mail}>
+          {message.text && <MailText text={message.text} />}
+          {files}
+        </MailMessage>
+      ) : (
+        <>
+          {message.text && <p dir="auto">{message.text}</p>}
+          {files}
+        </>
+      )}
       <span className="meta">
         <time dateTime={message.created_at}>{date(message.created_at)}</time>
         {origin && (
@@ -78,6 +88,7 @@ export function MessageContent({ message, record }: { message: Message; record: 
             <bdi>{origin}</bdi>
           </>
         )}
+        {mail && <MailFacts mail={mail} />}
         {message.drafted && ` · ${message.drafted === 'edited' ? t.aiDraftEdited : t.aiDraft}`}
         {message.imported && ` · ${t.pastMessage}`}
         {message.score !== null && (
@@ -139,6 +150,7 @@ function Undelivered({ message, record }: { message: Message; record: Conversati
   const unsure = message.state === 'unsure';
   const { live, window_until: until } = record.conversation;
   const open = live && (!until || Date.parse(until) > Date.now());
+  const returned = !!message.mail?.returned;
   const code = /^refused:(\d+)$/.exec(message.failure ?? '')?.[1];
   const known = reasons[message.failure ?? ''];
   const step = (name: 'check' | 'arrived' | 'resend') =>
@@ -146,9 +158,16 @@ function Undelivered({ message, record }: { message: Message; record: Conversati
   return (
     <div className="undelivered stack tight">
       <p>
-        <strong>{t[stateLabels[message.state!]]}</strong>
+        <strong>{returned ? t.mailCameBack : t[stateLabels[message.state!]]}</strong>
         <br />
-        {unsure ? t.unsureHelp : known ? t[known] : code ? fill(t.refusedCode, { code }) : t.refusedPlain}
+        {unsure
+          ? t.unsureHelp
+          : known
+            ? t[known]
+            : code
+              ? fill(t.refusedCode, { code })
+              : t.refusedPlain}{' '}
+        {returned && t.mailCameBackHelp}
       </p>
       {!readOnly && !message.imported && (
         <div className="row">
@@ -162,7 +181,7 @@ function Undelivered({ message, record }: { message: Message; record: Conversati
               </button>
             </>
           )}
-          {open && holder === null && message.failure !== 'heldBack' && (
+          {open && holder === null && message.failure !== 'heldBack' && !returned && (
             <button
               className="quiet"
               disabled={busy}

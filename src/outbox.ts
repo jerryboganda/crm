@@ -1,7 +1,9 @@
 import { audit, membership, requireConversation, requireOwnChat, worksInbox } from './access.ts';
+import type { ChannelKind } from './channels.ts';
 import { chatwootServer } from './config.ts';
 import { Chatwoot, ChatwootError, type WireMessage } from './chatwoot.ts';
 import { scoped, type Transaction } from './db.ts';
+import { letterFor } from './email.ts';
 import { ClientError } from './http.ts';
 import { failureOf } from './inbound.ts';
 import { credentialsFor } from './integrations.ts';
@@ -28,18 +30,22 @@ type Outgoing = {
   attempted_at: Date | null;
   chat: string | null;
   account: string | null;
+  kind: ChannelKind | null;
   live: boolean;
   failure: string | null;
   outreach_id: string | null;
   template: TemplateUse | null;
+  /** An email that left and came back. */
+  returned: boolean;
 };
 
 const outgoing = async (tx: Transaction, id: string) =>
   (
     await tx.query<Outgoing>(
       `select m.id,m.conversation_id,m.external_id::text,m.text,m.direction,m.state,m.attempted_at,m.failure,m.outreach_id,m.template,
-         c.external_id::text chat,i.external_id account,
-         coalesce(h.archived_at is null and i.status='active',false) live
+         c.external_id::text chat,i.external_id account,h.kind,
+         coalesce(h.archived_at is null and i.status='active',false) live,
+         coalesce(m.email ? 'returned',false) returned
        from messages m join conversations c on (c.workspace_id,c.id)=(m.workspace_id,m.conversation_id)
        left join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
        left join integrations i on (i.workspace_id,i.id)=(h.workspace_id,h.integration_id)
@@ -58,17 +64,17 @@ export const mark = (
     tx.query('update messages set state=$2,failure=$3 where id=$1', [id, state, failure]),
   );
 
-const settle = (workspace: string, id: string, found: WireMessage) =>
+const settle = (workspace: string, id: string, kind: ChannelKind | null, found: WireMessage) =>
   scoped('', workspace, (tx) =>
     tx.query(
       `update messages set external_id=$2,source_id=coalesce(source_id,$3),
-         state=next_state(state,$4),failure=case when next_state(state,$4)='failed' then $5 end where id=$1`,
+         state=next_state(state,$4),failure=case when next_state(state,$4)='failed' then coalesce($5,failure) end where id=$1`,
       [
         id,
         found.id,
         found.source_id || null,
         found.status ?? 'sent',
-        found.status === 'failed' ? failureOf(found) : null,
+        found.status === 'failed' ? failureOf(found, kind) : null,
       ],
     ),
   );
@@ -137,7 +143,7 @@ export async function sendMessage(
   try {
     if (tried) {
       const found = await findSent(server, route, id, tried);
-      if (found) return void (await settle(workspace, id, found));
+      if (found) return void (await settle(workspace, id, message.kind, found));
       if (Date.now() - tried.getTime() < settleSeconds * 1000)
         throw new Error('An earlier try has not settled');
     }
@@ -149,17 +155,19 @@ export async function sendMessage(
         bytes: await objectStore().get(`${workspace}/${file}`, byte_count),
       })),
     );
-    await scoped('', workspace, (tx) =>
-      tx.query("update messages set state='sending',attempted_at=now() where id=$1", [id]),
-    );
+    const mail = await scoped('', workspace, async (tx) => {
+      await tx.query("update messages set state='sending',attempted_at=now() where id=$1", [id]);
+      return letterFor(tx, id);
+    });
     tried = new Date();
     const { account, token, chat } = route;
     const sent = await server.sendMessage(account, token, chat, id, {
       content: message.text,
       files: bodies,
       template: message.template,
+      ...(mail && { mail }),
     });
-    await settle(workspace, id, sent);
+    await settle(workspace, id, message.kind, sent);
   } catch (error) {
     if (error instanceof ChatwootError && error.refused) {
       // The server limits how fast one chat may be written to. Nothing was sent, so waiting is safe.
@@ -185,7 +193,7 @@ export async function checkMessage({ workspace_id: workspace, subject: id }: Job
   });
   if (!work?.route || !work.message.attempted_at) return;
   const found = await findSent(new Chatwoot(chatwootServer()), work.route, id, work.message.attempted_at);
-  if (found) await settle(workspace, id, found);
+  if (found) await settle(workspace, id, work.message.kind, found);
 }
 
 /** Passes on a message the provider refused. The message server claims it first, so asking twice sends once. */
@@ -267,6 +275,8 @@ export async function resolveDelivery(
     throw new ClientError(409, 'alreadySettled');
   // The customer answered, paid or opted out in the meantime. Whoever wants to write can write a reply.
   if (message.failure === 'heldBack') throw new ClientError(409, 'heldBack');
+  // It did leave once. The message server would answer yes and send nothing, and the address is still the wrong one.
+  if (message.returned) throw new ClientError(409, 'cameBack');
   if (step === 'check') await enqueue(tx, workspace, 'message.check', id);
   else if (step === 'arrived') await tx.query("update messages set state='sent' where id=$1", [id]);
   else {

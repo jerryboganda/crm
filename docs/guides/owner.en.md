@@ -35,6 +35,8 @@ If **Connect a number with Facebook** is there, press it and follow Facebook's w
 
 Before you connect a WhatsApp number, read **What stays on the phone**. Groups and calls do not come here.
 
+To answer email here, open the form under **Email** and enter what your mail provider gives you for IMAP and SMTP. Gmail asks for an app password. Mailboxes at Microsoft 365 cannot be connected. Then open **Change this channel** and write your **Signature**. Every email shows the name of the colleague who answered above it. From then on answer in this app only, because an email sent from the mailbox itself does not appear here.
+
 ## Connect your website
 
 Open **Connections** and press **Create a signing key**. Give the key and the address on that page to the person who runs your website. Payments, access and refunds then arrive by themselves. Without a website, staff record payments by hand and a second person confirms them.

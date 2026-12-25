@@ -9,6 +9,7 @@ import {
   requireOwnChat,
 } from './access.ts';
 import type { Transaction } from './db.ts';
+import { copiesOf } from './email.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
 import type { NoticeKind } from './notice-kinds.ts';
@@ -35,6 +36,8 @@ export const conversationActions = [
       offers: uuid.array().max(10).optional(),
       files: uuid.array().max(10).optional(),
       mentions: person.array().max(10).optional(),
+      /** Who gets a copy, in a chat by email. Left out, nobody does. */
+      cc: z.string().trim().toLowerCase().pipe(z.email().max(254)).array().max(10).optional(),
       /** The suggestion this reply started from. */
       draft: uuid.optional(),
     })
@@ -207,8 +210,15 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
   // A repeat of what already went out is confirmed first, whoever has the chat by now.
   await inTurn(tx, request);
   const existing = (
-    await tx.query<{ id: string; conversation_id: string; actor: string; text: string; direction: string }>(
-      'select id,conversation_id,actor,text,direction from messages where request_id=$1',
+    await tx.query<{
+      id: string;
+      conversation_id: string;
+      actor: string;
+      text: string;
+      direction: string;
+      cc: string[];
+    }>(
+      `select id,conversation_id,actor,text,direction,coalesce(email->'cc','[]') cc from messages where request_id=$1`,
       [request],
     )
   ).rows[0];
@@ -217,7 +227,9 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
       existing.conversation_id !== conversation ||
       existing.actor !== actor ||
       existing.text !== action.text ||
-      existing.direction !== direction
+      existing.direction !== direction ||
+      (!action.private &&
+        String(existing.cc) !== String(await copiesOf(tx, existing.conversation_id, action.cc ?? [])))
     )
       throw new ClientError(409, 'changed');
     return { id: existing.id };
@@ -243,6 +255,7 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
     return { id };
   }
   const live = await requireOpenChannel(tx, conversation);
+  const copies = await copiesOf(tx, conversation, action.cc ?? []);
   await checkOffers(tx, actor, action);
   await stopOutreach(tx, { conversation }, 'staffWrote', { automaticOnly: true });
   await tx.query(
@@ -250,6 +263,8 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
      values ($1,$2,$3,'outgoing',$4,$5,$6,$7)`,
     [workspace, id, conversation, actor, action.text, request, live ? 'queued' : null],
   );
+  if (copies.length)
+    await tx.query("update messages set email=jsonb_build_object('cc',$2::text[]) where id=$1", [id, copies]);
   const files = [...new Set(action.files)];
   if (files.length) {
     const { rows } = await tx.query(

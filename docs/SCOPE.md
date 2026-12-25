@@ -31,7 +31,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-C6** TikTok conditional: official API or approved partner; if unavailable record the reason and keep channel disabled (visible in product). · open
 - [ ] **PH-C14** Protect existing WhatsApp number: coexistence test incl. message sync and ad referrals; migration and rollback plan (docs and in-product handling). · partial
 - [ ] **PH-B04** Facebook and Instagram COMMENTS on posts and on ads, separately per platform: show original comment and its source; AI drafts; approved automatic replies; private replies where permitted; staff take over; event replay yields one reply; personal details kept private; list missing approvals; manual fallback. · open
-- [ ] **PH-B05a** Two-way EMAIL in the shared inbox with thread history, attachments and a named rep, answerable from a phone. · partial
+- [x] **PH-B05a** Two-way EMAIL in the shared inbox with thread history, attachments and a named rep, answerable from a phone. · implemented · email.spec.ts, live-email.spec.ts · Tried against a stand-in for the message server. A real mailbox is still to be connected. The name of the colleague stands under the email, because the message server cannot put it in the From line for each colleague.
 - [ ] **PH-B08** Call centre integration (optional future): a written design distinguishing human calls, live AI calls and AI voice notes, interfaces, providers, effort, running cost; how a call links to customer record and rep; untested voice marked planned. · open
 - [ ] **PH-D1** One profile per customer per business with multiple orders. · partial
 - [ ] **PH-D2** Each opportunity has owner, stage, source, next action date, or a recorded close reason. · partial

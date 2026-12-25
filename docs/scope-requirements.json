@@ -234,9 +234,12 @@
   {
     "id": "PH-B05a",
     "title": "Two-way EMAIL in the shared inbox with thread history, attachments and a named rep, answerable from a phone.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "email.spec.ts",
+      "live-email.spec.ts"
+    ],
+    "note": "Tried against a stand-in for the message server. A real mailbox is still to be connected. The name of the colleague stands under the email, because the message server cannot put it in the From line for each colleague."
   },
   {
     "id": "PH-B08",

@@ -6,7 +6,7 @@
 
 1. Open **Today**. The customer who has waited longest is under **Next to answer**.
 2. Press **Open conversation**. Everyone else waiting is under **Also waiting**.
-3. To look for someone, open **Inbox** and search by name, phone or verified email.
+3. To look for someone, open **Inbox** and search by name, phone, verified email or the subject of an email.
 
 A conversation in the **Shared queue** belongs to nobody yet. Press **Take this conversation** before you answer, so two people do not write at once. If a colleague was faster, the screen says who has it.
 
@@ -23,6 +23,14 @@ Above your draft you see when a colleague is writing in the same conversation. O
 If the customer writes while you type, press **I reviewed the latest messages** and send again. Your draft is kept. When you come back to a conversation, it opens where you stopped reading.
 
 A failed message stays in the conversation with its reason. **Send again** warns you when the first one may have arrived.
+
+## Answer an email
+
+An email looks like any other chat, with its subject at the top. You see only the new words. What the customer's program repeated is under **Quoted earlier emails**.
+
+Above your reply, one line says who gets a copy. It starts with the people the customer had in copy. Open it to remove somebody or to use **Add address**. The same place shows the name and signature that go under your email, so you do not type them.
+
+An email marked **Came back** never reached the customer, and its reason stands below. Reply again with an address that works in copy, or call. **Automatic email** means a machine wrote it, so nobody waits for your answer.
 
 ## Leave a note for a colleague
 

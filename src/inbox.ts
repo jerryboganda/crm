@@ -62,6 +62,8 @@ export type InboxRow = {
   channel: string;
   assignee: string | null;
   detail: string | null;
+  /** What the first email in the chat was about. */
+  subject: string | null;
   at: string;
   waitingSince: string | null;
   closed: boolean;
@@ -103,14 +105,18 @@ const quoted = (scope: string) => `exists (select 1 from quotes q join opportuni
   on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
   join quote_lines l on (l.workspace_id,l.quote_id)=(q.workspace_id,q.id) where l.product_id=f.product and ${scope})`;
 
+/** In a chat by email the address is where the letters came from. Anywhere else it is what somebody typed. */
+const byEmail = `exists (select 1 from channels h where (h.workspace_id,h.id)=(c.workspace_id,c.channel_id) and h.kind='email')`;
+
 function source(queue: Queue) {
   const people = `from conversations c join contacts person on (person.workspace_id,person.id)=(c.workspace_id,c.contact_id)`;
   const common = `${inScope('c')} and (f.owner is null or c.assignee=f.owner or (f.owner='none' and c.assignee is null))
     and (f.channel is null or c.channel=f.channel) and (not f.pending or c.waiting_since is not null)
     and (f.pattern is null or person.name ilike f.pattern or exists (
       select 1 from contact_identities i where (i.workspace_id,i.contact_id)=(c.workspace_id,c.contact_id)
-      and ((i.kind='email' and i.verified_at is not null and i.value ilike f.pattern)
-        or (i.kind='phone' and regexp_replace(i.value,'\\D','','g') like f.digits))))`;
+      and ((i.kind='email' and i.value ilike f.pattern and (i.verified_at is not null or ${byEmail}))
+        or (i.kind='phone' and regexp_replace(i.value,'\\D','','g') like f.digits)))
+      or c.subject ilike f.pattern)`;
   const own = `(f.stage is null or deal.stage=f.stage) and (f.product is null or ${quoted('q.opportunity_id=deal.id')})`;
   const shown = `c.id conversation,person.name,c.channel,c.assignee,c.waiting_since,c.resolved_at is not null closed`;
   if (queue === 'overdue' || queue === 'due' || queue === 'scheduled') {
@@ -182,6 +188,7 @@ export function listInbox(actor: string, workspace: string, filters: z.infer<typ
         (select i.value from conversations c join contact_identities i
           on (i.workspace_id,i.contact_id)=(c.workspace_id,c.contact_id)
           where c.id=page.conversation and i.kind='phone' order by i.created_at,i.id limit 1) phone,
+        (select c.subject from conversations c where c.id=page.conversation) subject,
         coalesce(detail,(select case when m.text='' then (select f.name from attachments f where f.message_id=m.id
             order by f.created_at,f.id limit 1) else left(m.text,160) end from messages m where m.conversation_id=page.conversation
           and m.direction<>'note' order by m.created_at desc,m.arrival desc limit 1)) detail,

@@ -250,7 +250,7 @@ export function Customer({ id }: { id: string }) {
                       <span>
                         <strong>{channelName(row.channel)}</strong>{' '}
                         <span className="small muted" dir="auto">
-                          {row.preview}
+                          {row.subject ?? row.preview}
                         </span>
                       </span>
                       <time className="small muted" dateTime={row.at}>

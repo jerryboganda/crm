@@ -5,6 +5,7 @@ import { recordChannel, type ChannelKind } from './channels.ts';
 import { Chatwoot, ChatwootError } from './chatwoot.ts';
 import { chatwootPlatform, chatwootServer, metaSignIn } from './config.ts';
 import { origin, scoped, type Transaction } from './db.ts';
+import { senderIdentity } from './email.ts';
 import { historyFor, requestHistory, type HistoryImport } from './history.ts';
 import { ClientError, uuid } from './http.ts';
 import { credentialsFor } from './integrations.ts';
@@ -75,7 +76,14 @@ export const channelAction = z.discriminatedUnion('action', [
     phoneApp: z.boolean(),
     channel: uuid.nullable(),
   }),
-  z.object({ action: z.literal('channel'), id: uuid, name, team: uuid.nullable() }),
+  z.object({
+    action: z.literal('channel'),
+    id: uuid,
+    name,
+    team: uuid.nullable(),
+    /** What stands under every email. Empty puts the name of the business there. */
+    signature: z.string().trim().max(1000).optional(),
+  }),
   z.object({ action: z.literal('remove-channel'), id: uuid }),
   z.object({
     action: z.literal('channel-access'),
@@ -100,6 +108,7 @@ export type ConnectedChannel = {
   team_id: string | null;
   connected_at: string;
   snippet: string | null;
+  signature: string | null;
   history: HistoryImport | null;
 };
 export type ChannelAccess = {
@@ -173,20 +182,44 @@ async function connect(actor: string, workspace: string, action: Connect) {
     workspace,
     async (tx) => {
       await requireOwner(tx, workspace, actor);
-      await assertRoom(tx, workspace, 'channel');
-      return accountOf(tx, workspace);
+      // Connecting a mailbox again changes its password and keeps its chats.
+      const { rows } = await tx.query<{ external_id: string }>(
+        "select external_id from channels where kind='email' and address=$1 and archived_at is null",
+        [action.action === 'connect-email' ? action.address : null],
+      );
+      if (!rows[0]) await assertRoom(tx, workspace, 'channel');
+      const { sender_name, name } = await membership(tx, workspace, actor);
+      return {
+        ...(await accountOf(tx, workspace)),
+        business: sender_name ?? name,
+        mailbox: rows[0] && Number(rows[0].external_id),
+      };
     },
     `channel.${action.action}`,
   );
-  const { account, token, integration } = target;
+  const { account, token, integration, business, mailbox } = target;
   const server = new Chatwoot(chatwootServer());
   try {
+    if (mailbox) {
+      const { type: _, ...settings } = provider(action);
+      await server.updateInbox(account, token, mailbox, { channel: settings });
+    }
     // A second click after a lost answer finds the website that the first one added.
     const earlier =
-      action.action === 'connect-web'
-        ? (await server.inboxes(account, token)).find(({ website_url }) => website_url === action.site)
+      mailbox || action.action === 'connect-web'
+        ? (await server.inboxes(account, token)).find(({ id, website_url }) =>
+            action.action === 'connect-web' ? website_url === action.site : id === mailbox,
+          )
         : undefined;
-    const inbox = earlier ?? (await server.createInbox(account, token, action.name, provider(action)));
+    const inbox =
+      earlier ??
+      (await server.createInbox(
+        account,
+        token,
+        action.name,
+        provider(action),
+        action.action === 'connect-email' ? senderIdentity(business) : {},
+      ));
     await scoped(actor, workspace, async (tx) => {
       await recordChannel(tx, workspace, integration, inbox);
       await audit(tx, workspace, actor, 'channel.connected', String(inbox.id));
@@ -282,6 +315,13 @@ async function change(tx: Transaction, workspace: string, actor: string, action:
       action.name,
       action.team,
     ]);
+    if (action.signature !== undefined) {
+      if (channel.kind !== 'email') throw new ClientError(409, 'closed');
+      await tx.query("update channels set signature=nullif($2,'') where id=$1", [
+        channel.id,
+        action.signature,
+      ]);
+    }
     await tx.query('update conversations set channel=$2 where channel_id=$1', [channel.id, action.name]);
   } else {
     if (channel.kind === 'test') throw new ClientError(409, 'closed');
@@ -323,7 +363,8 @@ export async function channelSettings(actor: string, workspace: string, action?:
       if (action && action.action !== 'sign-in-whatsapp' && !action.action.startsWith('connect-'))
         await change(tx, workspace, actor, action as Change);
       const channels = await tx.query<Omit<ConnectedChannel, 'history'>>(
-        `select h.id,h.kind,h.name,h.address,h.state,h.team_id,h.connected_at,h.snippet from channels h
+        `select h.id,h.kind,h.name,h.address,h.state,h.team_id,h.connected_at,h.snippet,h.signature
+           from channels h
            join integrations i on (i.workspace_id,i.id)=(h.workspace_id,h.integration_id)
          where h.archived_at is null and i.status='active' order by h.kind,h.connected_at,h.id`,
       );

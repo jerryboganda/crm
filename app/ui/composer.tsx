@@ -8,6 +8,7 @@ import type { ConversationRecord } from '../../src/records';
 import Attachments from './attachments';
 import { load } from './data';
 import { type FileSummary, useFileAddress, useUpload } from './files';
+import { addressesIn, MailCopies, mostCopies } from './mail';
 import { TakeOver, useHolder } from './ownership';
 import { fill, useChannelName, usePreferences, useText } from './preferences';
 import { WhoIsWriting } from './presence';
@@ -31,6 +32,8 @@ type Stored = {
   files: AttachedFile[];
   /** The suggestion this reply grew from. */
   suggestion: string | null;
+  /** Who gets a copy of an email, once somebody changed it. Until then it goes to whom the customer copied. */
+  cc: string[] | null;
 };
 type Note = { text: string; mentions: Attached[] };
 
@@ -65,6 +68,7 @@ export function useDraft(conversation: string, shown: string) {
     offers: list('offers'),
     files: list('files'),
     suggestion: localStorage.getItem(`${key}:suggestion`),
+    cc: localStorage.getItem(`${key}:cc`) && list('cc'),
   }));
   const [aside, setAside] = useState<Note>(() => ({
     text: localStorage.getItem(`${key}:note`) ?? '',
@@ -81,6 +85,7 @@ export function useDraft(conversation: string, shown: string) {
       [`${key}:offers`]: asList(next.offers),
       [`${key}:files`]: asList(next.files),
       [`${key}:suggestion`]: next.suggestion,
+      [`${key}:cc`]: next.cc && JSON.stringify(next.cc),
     });
     newest.current = next;
     setStored(next);
@@ -123,7 +128,7 @@ export function useDraft(conversation: string, shown: string) {
     review: () => save({ ...newest.current, base: latest }),
     finish(id: string) {
       setSent({ after: shown, id });
-      save({ text: '', base: null, offers: [], files: [], suggestion: null });
+      save({ text: '', base: null, offers: [], files: [], suggestion: null, cc: null });
     },
     /** A reply that had seen everything `before` this note does not wait for a look at the note. */
     finishNote(id: string, before: string | null) {
@@ -144,6 +149,7 @@ export function useDraft(conversation: string, shown: string) {
     addFile: ({ id, name, media_type }: FileSummary) =>
       change(({ files }) => ({ files: [...without(files, id), { id, name, type: media_type }] })),
     dropFile: (id: string) => change(({ files }) => ({ files: without(files, id) })),
+    copyTo: (cc: string[]) => change(() => ({ cc })),
     call: (person: Attached) => jot({ mentions: [...without(aside.mentions, person.id), person] }),
     uncall: (id: string) => jot({ mentions: without(aside.mentions, id) }),
     useOffer({ id, offer }: Quote, link?: string) {
@@ -178,6 +184,8 @@ export function Composer({
   const upload = useUpload(id);
   const address = useFileAddress();
   const [adding, setAdding] = useState('');
+  const [copy, setCopy] = useState('');
+  const [sentId, setSentId] = useState('');
   const [over, setOver] = useState(false);
   const [recording, setRecording] = useState(false);
   const suggesting = useSuggestion(id);
@@ -233,6 +241,11 @@ export function Composer({
   }
   async function sendReply() {
     if (draft.stale) throw new Error('changed');
+    // An address that was typed and not yet added counts, or its owner would miss the letter unnoticed.
+    const typed = addressesIn(copy);
+    if (!typed) throw new Error('copyInvalid');
+    const cc = [...new Set([...(draft.cc ?? record.mail?.copies ?? []), ...typed])];
+    if (cc.length > mostCopies) throw new Error('tooManyCopies');
     const sent = await write({
       action: 'reply',
       private: false,
@@ -241,10 +254,13 @@ export function Composer({
       offers: draft.offers.map((offer) => offer.id),
       files: draft.files.map((file) => file.id),
       ...(draft.suggestion && { draft: draft.suggestion }),
+      ...(record.mail && { cc }),
       lastMessage: draft.base || null,
       request: crypto.randomUUID(),
     });
     draft.finish(sent.id);
+    setCopy('');
+    setSentId(sent.id);
   }
 
   return (
@@ -303,6 +319,10 @@ export function Composer({
         />
       )}
       <form className="stack tight" onSubmit={(event) => submit(event, draft.note ? saveNote : sendReply)}>
+        {record.mail && !draft.note && (
+          // Sending closes the list, so the thread has its room back.
+          <MailCopies key={sentId} mail={record.mail} draft={draft} typed={copy} onTyped={setCopy} />
+        )}
         {/* Each has a box of its own, so undo cannot bring the words of one into the other. */}
         <label key={draft.note ? 'note' : 'reply'}>
           {draft.note ? t.note : t.compose}

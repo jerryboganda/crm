@@ -201,6 +201,9 @@ a.line:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.thread-row .detail > .row-subject {
+  color: var(--ink);
+}
 .thread-row .when {
   display: flex;
   flex-wrap: wrap;
@@ -242,6 +245,10 @@ a.line:hover {
 }
 .thread-head h2 {
   min-width: 0;
+}
+.thread-subject {
+  flex: 1 0 100%;
+  overflow-wrap: anywhere;
 }
 .thread-facts {
   display: flex;
@@ -290,6 +297,16 @@ a.line:hover {
 .message .meta {
   color: var(--muted);
   font-size: var(--meta);
+  overflow-wrap: anywhere;
+}
+.mail-subject {
+  margin-bottom: var(--s1);
+}
+.mail-earlier > p {
+  margin-bottom: var(--s2);
+  padding-inline-start: var(--s3);
+  border-inline-start: 2px solid var(--edge);
+  color: var(--muted);
 }
 .delivery {
   display: inline-flex;
@@ -413,6 +430,31 @@ audio {
   padding-inline-start: var(--s3);
   border-inline-start: 3px solid var(--signal);
   background: var(--sunken);
+}
+.composer > form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mail-copies > summary > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mail-copies bdi {
+  overflow-wrap: anywhere;
+}
+.mail-copies .attached {
+  max-width: 100%;
+}
+.mail-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s2);
+}
+.mail-add label {
+  flex: 1 1 14rem;
+  min-width: 0;
 }
 .composer-send {
   display: flex;
@@ -1978,6 +2020,9 @@ a.figure:hover {
   .thread-facts {
     flex: 1;
     padding-inline-start: var(--s2);
+  }
+  .thread-subject {
+    padding-inline: var(--s2);
   }
   .composer {
     padding: var(--s1) var(--s3) var(--s2);

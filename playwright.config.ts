@@ -75,6 +75,21 @@ const linkServer = {
   },
 };
 
+/** These specs share the live app and the one port its stand-in message server has, so they take turns. */
+const withLive = '**/live-*.spec.ts';
+const usesLive = !(production || mail || deployed || billing || postgres);
+const ignored =
+  production || mail || deployed
+    ? []
+    : [
+        '**/deployed.spec.ts',
+        '**/production.spec.ts',
+        '**/auth-verified.spec.ts',
+        '**/links.spec.ts',
+        ...(postgres ? ['**/storage.spec.ts', withLive] : ['**/postgres.spec.ts']),
+        ...(postgres && !billing ? paid : []),
+      ];
+
 export default defineConfig({
   testDir: 'tests',
   // Work done by the worker shows after a few seconds. Screens without a stream ask every 15, so this stays below that.
@@ -88,17 +103,13 @@ export default defineConfig({
         : billing
           ? paid
           : undefined,
-  testIgnore:
-    production || mail || deployed
-      ? []
-      : [
-          '**/deployed.spec.ts',
-          '**/production.spec.ts',
-          '**/auth-verified.spec.ts',
-          '**/links.spec.ts',
-          ...(postgres ? ['**/storage.spec.ts', '**/live-screens.spec.ts'] : ['**/postgres.spec.ts']),
-          ...(postgres && !billing ? paid : []),
-        ],
+  testIgnore: ignored,
+  projects: usesLive
+    ? [
+        { name: 'main', testIgnore: [...ignored, withLive] },
+        { name: 'live', testMatch: withLive, workers: 1 },
+      ]
+    : undefined,
   // Each spec file makes its own people and workspaces, so files can share a server.
   workers: production || mail || billing ? 1 : process.env.CI ? 2 : 4,
   // A service worker would answer page loads that a spec wants to answer itself. The phone app's own spec allows it.

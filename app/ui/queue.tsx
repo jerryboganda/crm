@@ -108,6 +108,11 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
                     travels={row.conversation !== open && !row.opportunity}
                   />
                   <span className="detail">
+                    {row.subject && (
+                      <span className="row-subject" dir="auto">
+                        {row.subject}
+                      </span>
+                    )}
                     <span dir="auto">{row.detail}</span>
                   </span>
                   {row.lead && (

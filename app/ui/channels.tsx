@@ -200,7 +200,7 @@ function Connected({ channel, signIn }: { channel: ConnectedChannel; signIn?: st
         </summary>
         <form
           className="stack tight"
-          key={`${channel.name}:${channel.team_id}`}
+          key={`${channel.name}:${channel.team_id}:${channel.signature}`}
           onSubmit={(event) =>
             submit(event, (fields) =>
               send({
@@ -208,6 +208,7 @@ function Connected({ channel, signIn }: { channel: ConnectedChannel; signIn?: st
                 id: channel.id,
                 name: fields.get('name'),
                 team: fields.get('team') || null,
+                ...(channel.kind === 'email' && { signature: fields.get('signature') }),
               }),
             )
           }
@@ -231,6 +232,24 @@ function Connected({ channel, signIn }: { channel: ConnectedChannel; signIn?: st
               </label>
             )}
           </div>
+          {channel.kind === 'email' && (
+            <>
+              <label>
+                {t.mailSignature}
+                <textarea
+                  name="signature"
+                  rows={3}
+                  maxLength={1000}
+                  dir="auto"
+                  defaultValue={channel.signature ?? ''}
+                  aria-describedby={`signature-${channel.id}`}
+                />
+              </label>
+              <p className="small muted" id={`signature-${channel.id}`}>
+                {t.mailSignatureHelp}
+              </p>
+            </>
+          )}
           <div className="row">
             <button className="quiet" disabled={busy}>
               {t.saveChannel}

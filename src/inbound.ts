@@ -2,6 +2,8 @@ import type { ChannelKind } from './channels.ts';
 import type { WireContact, WireMessage } from './chatwoot.ts';
 import { audit } from './access.ts';
 import type { Transaction } from './db.ts';
+import { copiedOutside, fromRobot, mailFailure, mailFields, readLetter, recordReturn } from './email.ts';
+import { withoutRe } from './email-text.ts';
 import { uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
 import { maximumFile } from './media.ts';
@@ -57,8 +59,9 @@ function fileName(url: string | null | undefined, extension: string | null | und
 }
 
 /** The provider's reason, kept as a short code so no outside text reaches a screen. */
-export function failureOf(message: WireMessage) {
+export function failureOf(message: WireMessage, kind?: ChannelKind | null) {
   const detail = String(message.content_attributes?.external_error ?? '');
+  if (kind === 'email') return mailFailure(detail);
   const code = /^\s*(\d{1,10})\b/.exec(detail)?.[1];
   if (code === '131047' || /24.?hour|outside.*window|re-?engagement/i.test(detail)) return 'windowClosed';
   return code ? `refused:${code}` : 'refused';
@@ -165,6 +168,13 @@ async function conversationFor(
   return id;
 }
 
+const answeredIn = async (tx: Transaction, conversation: string) =>
+  !!(
+    await tx.query("select 1 from messages where conversation_id=$1 and direction='outgoing' limit 1", [
+      conversation,
+    ])
+  ).rows.length;
+
 /** The message server's own screens stop showing it after this long too, because a visitor who leaves says nothing. */
 const typingSeconds = 30;
 
@@ -189,14 +199,14 @@ export async function applyMessage(
   if (message.message_type === 'activity') return;
   const incoming = message.message_type === 'incoming';
   const reported = incoming || message.private ? null : (message.status ?? 'sent');
-  const failure = reported === 'failed' ? failureOf(message) : null;
+  const failure = reported === 'failed' ? failureOf(message, channel.kind) : null;
 
   const marker = uuid.safeParse(message.content_attributes?.crm_message);
   if (marker.success && !incoming) {
     const own = await tx.query(
       `update messages m set external_id=$2,source_id=coalesce(m.source_id,$3),
          state=case when m.direction='outgoing' then next_state(m.state,$4) end,
-         failure=case when m.direction='outgoing' and next_state(m.state,$4)='failed' then $5 end
+         failure=case when m.direction='outgoing' and next_state(m.state,$4)='failed' then coalesce($5,m.failure) end
        from conversations c where m.id=$1 and (c.workspace_id,c.id)=(m.workspace_id,m.conversation_id)
          and c.channel_id=$6 and c.external_id=$7 and (m.external_id is null or m.external_id=$2) returning m.id`,
       [marker.data, message.id, message.source_id || null, reported ?? 'sent', failure, channel.id, chat.id],
@@ -208,12 +218,14 @@ export async function applyMessage(
   const written = Date.parse(message.created_at);
   const sentAt = new Date(incoming && written % 1000 === 0 ? Math.min(written + 999, Date.now()) : written);
   const imported = sentAt.getTime() < channel.connected_at.getTime() - historyMargin;
+  const letter = channel.kind === 'email' ? readLetter(message) : null;
+  if (letter && (await recordReturn(tx, channel, chat.id, letter, sentAt))) return;
   const conversation = await conversationFor(tx, workspace, channel, chat.id, chat.contact, imported);
   const source = message.source_id?.slice(0, 500) || null;
   const known = await tx.query<{ id: string }>(
     `update messages set external_id=$2,source_id=coalesce(source_id,$3),
        state=case when direction='outgoing' then next_state(state,$4) end,
-       failure=case when direction='outgoing' and next_state(state,$4)='failed' then $5 end,
+       failure=case when direction='outgoing' and next_state(state,$4)='failed' then coalesce($5,failure) end,
        imported=imported and $6::boolean
      where conversation_id=$1 and (external_id=$2 or (external_id is null and source_id=$3)) returning id`,
     [conversation, message.id, source, reported ?? 'sent', failure, imported],
@@ -228,8 +240,15 @@ export async function applyMessage(
   if (touch) await recordTouch(tx, workspace, conversation, touch, sentAt.toISOString());
 
   const id = crypto.randomUUID();
-  const text = wording(message);
-  const fresh = incoming && !imported;
+  const text = letter?.text ?? wording(message);
+  if (letter?.subject)
+    await tx.query('update conversations set subject=$2 where id=$1 and subject is null', [
+      conversation,
+      withoutRe(letter.subject) || letter.subject,
+    ]);
+  // Somebody is away, or a mail server has something to say. Nobody has to answer that.
+  const auto = !!letter && (fromRobot(letter) || (letter.auto && (await answeredIn(tx, conversation))));
+  const fresh = incoming && !imported && !auto;
   const automated = message.message_type === 'template' || message.sender?.type === 'agent_bot';
   const rating = fresh ? await ratingFor(tx, conversation, text) : null;
   const outside = incoming ? null : message.content_attributes?.external_echo ? 'phone' : 'chatwoot';
@@ -239,8 +258,8 @@ export async function applyMessage(
   );
   await tx.query(
     `insert into messages (workspace_id,id,conversation_id,direction,text,created_at,external_id,source_id,
-       automated,imported,sent_from,state,failure,needs_answer,sender_name)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+       automated,imported,sent_from,state,failure,needs_answer,sender_name,email)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
     [
       workspace,
       id,
@@ -255,8 +274,13 @@ export async function applyMessage(
       outside,
       reported,
       failure,
-      rating?.needsAnswer ?? true,
+      !auto && (rating?.needsAnswer ?? true),
       outside === 'chatwoot' && !automated ? message.sender?.name?.trim().slice(0, 200) || null : null,
+      letter
+        ? mailFields(letter, auto)
+        : channel.kind === 'email' && !incoming
+          ? copiedOutside(message)
+          : null,
     ],
   );
   const { rows: opened } = closed.length
@@ -266,7 +290,15 @@ export async function applyMessage(
     await audit(tx, workspace, 'system', 'conversation.reopened', conversation, {
       reason: incoming ? 'customerWrote' : 'staffWrote',
     });
-  for (const part of message.attachments ?? []) {
+  // A picture between the words has no number of its own, so it gets one that no real file has.
+  const pictures = (letter?.pictures ?? []).map((data_url, index) => ({
+    id: -1 - index,
+    file_type: 'image',
+    data_url,
+  }));
+  for (const part of [...(message.attachments ?? []), ...pictures] as NonNullable<
+    WireMessage['attachments']
+  >) {
     if (!files.includes(part.file_type ?? '')) continue;
     const file = crypto.randomUUID();
     const tooLarge = (part.file_size ?? 0) > maximumFile;

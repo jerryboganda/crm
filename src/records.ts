@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { audit, auditOnce, inScope, membership, outOfReach, readsInbox, worksInbox } from './access.ts';
 import { scoped, type Transaction } from './db.ts';
 import type { ChannelKind } from './channels.ts';
+import { type MailFields, mailIn, ownAddresses, type ShownMail, shownMail } from './email.ts';
 import { ClientError, uuid } from './http.ts';
 import { canSend, replyWindowHours, windowed } from './outbox.ts';
 import { type Account, accountsOf } from './accounts.ts';
@@ -54,6 +55,8 @@ type Message = {
   corrections: { excerpt: string; correction: string | null; category: Category }[];
   /** What happened to the chat between the message before this one and this one. */
   events: ThreadEvent[];
+  /** What a letter says besides its words. Null on any other message. */
+  mail: ShownMail | null;
 };
 type Opportunity = {
   id: string;
@@ -122,6 +125,8 @@ export type Contact = {
     assignee: string | null;
     at: string;
     preview: string | null;
+    /** What the first email in it was about. */
+    subject: string | null;
   }[];
 };
 
@@ -145,7 +150,7 @@ async function contactIn(tx: Transaction, id: string): Promise<Contact> {
       to_char(p.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') updated_at,
       coalesce((select json_agg(json_build_object('id',i.id,'kind',i.kind,'value',i.value,'verified',i.verified_at is not null)
         order by i.created_at,i.id) from contact_identities i where i.contact_id=p.id),'[]'::json) identities,
-      coalesce((select json_agg(json_build_object('id',c.id,'channel',c.channel,'assignee',c.assignee,
+      coalesce((select json_agg(json_build_object('id',c.id,'channel',c.channel,'assignee',c.assignee,'subject',c.subject,
         'at',coalesce(c.last_message_at,c.created_at),
         'preview',(select left(m.text,160) from messages m where m.conversation_id=c.id and m.direction<>'note'
           order by m.created_at desc,m.arrival desc limit 1))
@@ -282,9 +287,10 @@ export function readConversation(actor: string, workspace: string, id: string, b
           held_at: string | null;
           held_by: string | null;
           lead: Lead | null;
+          subject: string | null;
         }>(
           `select c.id,c.contact_id,c.channel,c.channel_id,c.assignee,m.name assignee_name,c.team_id,t.name team_name,h.kind,
-             ${canSend} live,c.resolved_at,c.outreach_held_at held_at,case when ${isLead} then ${leadJson} end lead,
+             ${canSend} live,c.subject,c.resolved_at,c.outreach_held_at held_at,case when ${isLead} then ${leadJson} end lead,
              (select s.name from memberships s where (s.workspace_id,s.user_id)=(c.workspace_id,c.resolved_by)) resolved_by,
              (select s.name from memberships s where (s.workspace_id,s.user_id)=(c.workspace_id,c.outreach_held_by)) held_by,
              case when h.kind=any($2::text[]) then coalesce((select max(i.created_at) from messages i
@@ -299,8 +305,8 @@ export function readConversation(actor: string, workspace: string, id: string, b
       ).rows[0];
       if (!conversation) throw new ClientError(404, 'missing', await outOfReach(tx, id));
       const found = (
-        await tx.query<Message>(
-          `select id,text,direction,created_at,automated,imported,sent_from,state,failure,${senderKind('m')} sender,
+        await tx.query<Omit<Message, 'mail'> & { email: MailFields | null }>(
+          `select id,text,email,direction,created_at,automated,imported,sent_from,state,failure,${senderKind('m')} sender,
              coalesce((select s.name from memberships s where (s.workspace_id,s.user_id)=(m.workspace_id,m.actor)),m.sender_name) author,
              m.actor is not null and m.outreach_id is not null scheduled,
              (select case when a.edited then 'edited' else 'unchanged' end from ai_drafts a
@@ -338,6 +344,10 @@ export function readConversation(actor: string, workspace: string, id: string, b
         )
       ).rows[0];
       const contact = await contactIn(tx, conversation.contact_id);
+      const known = contact.identities.flatMap(({ kind, value }) =>
+        kind === 'email' ? value.toLowerCase() : [],
+      );
+      const home = conversation.kind === 'email' ? await ownAddresses(tx) : [];
       const accounts = await linkedTo(tx, contact.id);
       const site = await sellsOnline(tx);
       await auditOnce(tx, workspace, actor, 'contact.viewed', contact.id);
@@ -357,7 +367,12 @@ export function readConversation(actor: string, workspace: string, id: string, b
           : [],
         /** The newest message to reach this app, which a reply must have seen. */
         latest: latest?.id ?? null,
-        messages,
+        /** What a reply by email starts from. Null on every other channel. */
+        mail: conversation.kind === 'email' ? await mailIn(tx, id, known, home) : null,
+        messages: messages.map(({ email, ...message }): Message => ({
+          ...message,
+          mail: email && shownMail(email, { subject: conversation.subject, known, home }),
+        })),
         /** What happened to the chat since its newest message. */
         events: events.get(null) ?? [],
         earlier: found.length > messagePage,
