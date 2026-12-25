@@ -113,6 +113,8 @@ export const tenantTables = [
   'conversation_consent_events',
   'contacts',
   'contact_identities',
+  'custom_fields',
+  'contact_field_values',
   'teams',
   'team_members',
   'saved_views',

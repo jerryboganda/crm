@@ -144,12 +144,22 @@ Files from customers are copied into private storage by the worker, by type and 
 
 A broadcast is one message to many customers. It goes through the same policy check and the same sender as every follow-up.
 
-1. An owner or manager writes it and chooses people by language, label, interest, stage, purchases or activity. The check counts who would get it and who is left out, and why. It sends nothing.
+1. An owner or manager writes it and chooses people by language, label, interest, stage, purchases, activity or the fields the business defined. The check counts who would get it and who is left out, and why. It sends nothing.
 2. An owner approves one exact version. An edit after that needs a new approval.
 3. The worker creates one message for each person, in groups, at the chosen pace. Each one is checked again just before it leaves: marketing consent, stop requests, quiet hours, limits, the 24-hour window and an approved marketing template.
 4. **Pause all broadcasts** holds everything that has not left. **Stop for good** ends one broadcast.
 
 A person with two chats gets one message. Two contacts who share a phone number share its stop request.
+
+### Customer fields and time zones
+
+A business defines its own customer fields in `custom_fields`: text, number, date or one choice. What staff enter is in `contact_field_values`, one row for each customer and field. The server reads every value with `readValue` in `src/custom-fields.ts`, whether it comes from a form, a file or a filter. A choice is stored by a value that never changes, and a file names it the way people read it, so renaming a choice changes no customer. When somebody empties a box, its row stays without a value. A restore of one business then does not fill the box again from the backup. A date is a day on a calendar, without a time zone.
+
+- The key of a field and the value of a choice never change. A new name changes only what people read, so files, programs and saved broadcasts keep working.
+- An archived field leaves the forms, lists, files and the API. Its values stay and return with it. A saved broadcast that filters on it still does, so its audience never grows by itself.
+- A choice that is removed stays for the customers who already have it.
+
+`contacts.time_zone` is empty until a person accepts the suggestion or chooses a zone. `src/zones.ts` suggests one only when every part of the stated country keeps the same time, or when no country is stated and every phone number points to one such country. Quiet hours use the customer's zone, and the zone of the business when it is empty.
 
 ## Live updates
 

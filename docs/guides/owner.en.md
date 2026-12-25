@@ -60,6 +60,16 @@ Nothing is sent automatically until you turn it on. Open **Automatic follow-ups*
 
 **Pause everything** stops all of them at once. Your team can still write to customers.
 
+**No messages from** and **Until** set your quiet hours. They follow the customer's own time zone when it is known.
+
+## Decide what you keep about each customer
+
+Open **Customer fields** and press **Add a field**. Give it a name in both languages and choose what goes in it: words, a number, a date or one choice from a list. Your team then fills it in on the customer's page and beside the conversation. You can also find customers and choose who gets a broadcast by it.
+
+Press **Archive** when you no longer need a field. What was filled in is kept, and returns if you restore it.
+
+To fill in many customers at once, use **Fill in details from a file**. It shows what the file changes before you save. It never adds a new customer.
+
 ## Write to many customers at once
 
 Open **Broadcasts** and press **Write a broadcast**. Choose who gets it and what it says. It goes only to people who agreed to marketing messages, and every message says how to stop them.

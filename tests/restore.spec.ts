@@ -6,8 +6,10 @@ import { PGlite } from '@electric-sql/pglite';
 import { expect, test } from '@playwright/test';
 import { act, shop, type Shop } from './commerce';
 import { asOwner, person } from './people';
+import { customFieldAction, customFields } from '../src/custom-fields';
 import { database, type Transaction } from '../src/db';
 import { pgTransaction, poolFor, tenantTables } from '../src/postgres';
+import { changeContact, contactChange, readContact } from '../src/records';
 import { deliberate, restoreWorkspace, type RestoreOptions } from '../src/restore';
 import { readWorkspace } from '../src/workspace';
 
@@ -233,6 +235,52 @@ test('PH-R7 · deals that come back from a backup leave out what staff wrote abo
   await restore(saved, { workspace: one.id, replace: ['opportunities'] });
   expect(await marks()).toEqual([{ excluded_as: 'support', excluded_reason: null }]);
   await saved.close();
+});
+
+test('PH-D5 · lost customer details come back, and one that staff emptied or changed since stays that way', async () => {
+  const one = await shop(await person('Details Owner'), 'Details', 'retail');
+  const define = async (en: string, ar: string, type: string) => {
+    const action = customFieldAction.parse({
+      action: 'create',
+      en,
+      ar,
+      type,
+      required: false,
+      options: [],
+    });
+    return (await customFields(one.owner.id, one.id, action)).rows.at(-1)!.id;
+  };
+  const [note, height, service] = [
+    await define('Note', 'ملاحظة', 'text'),
+    await define('Height in cm', 'الطول بالسم', 'number'),
+    await define('Next service', 'الصيانة القادمة', 'date'),
+  ];
+  const read = async () => (await readContact(one.owner.id, one.id, one.contact)).contact;
+  const fill = async (fields: Record<string, string>) => {
+    const { name, updated_at: revision } = await read();
+    const profile = {
+      action: 'profile',
+      name,
+      revision,
+      country: '',
+      language: '',
+      interests: [],
+      labels: [],
+    };
+    await changeContact(one.owner.id, one.id, one.contact, contactChange.parse({ ...profile, fields }));
+  };
+  await fill({ [note]: 'Left-handed', [height]: '172.5', [service]: '2027-03-09' });
+  const saved = await backup();
+  await fill({ [note]: '', [height]: '180' });
+  await damage('delete from contact_field_values where workspace_id=$1 and field_id=$2', [one.id, service]);
+  await damage('delete from custom_fields where workspace_id=$1 and id=$2', [one.id, service]);
+  await restore(saved, { workspace: one.id });
+  await saved.close();
+  expect((await read()).fields.map(({ key, value }) => [key, value])).toEqual([
+    ['note', null],
+    ['height_in_cm', 180],
+    ['next_service', '2027-03-09'],
+  ]);
 });
 
 test('S2.09 · every table is either restored, or named with the reason that it is not', () => {

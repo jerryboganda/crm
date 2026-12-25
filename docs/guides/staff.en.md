@@ -39,6 +39,12 @@ An opportunity is one thing a customer may buy. On a new one, answer **What does
 
 Sometimes the customer already has an open opportunity for the same item. The app then says so, and **Mark this one as a duplicate** settles it. For a question about something already bought, open **Leave out of conversion** and give a reason. Both stay in view, and **Count it again** takes the mark back. The cards under **Sales**, **Board** have the same two buttons.
 
+## Write down what you learn about a customer
+
+Under **Customer details**, beside the conversation or on the customer's page, press **Edit details**. Fill in what you know and press **Save details**. The boxes your business added are there too. One marked **Required** must be filled in before you can save.
+
+If the country or phone number shows where the customer lives, press **Use this time zone**. Their time then stands above the conversation, and automatic messages keep the quiet hours of your business by the customer's own clock.
+
 ## Send an offer
 
 1. Open **Customer and offers**, then **Prepare an offer**.

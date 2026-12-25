@@ -149,11 +149,11 @@ for (const [locale, theme, t] of [
       button(locale === 'ar' ? 'تسجيل الموافقة' : 'Record consent'),
       sees(/Walkthrough phone call/),
     );
-    await press(button(t.editProfile), () => expect(page.getByLabel(t.profession)).toBeVisible());
-    await press(button(t.cancel), () => expect(page.getByLabel(t.profession)).toHaveCount(0));
+    await press(button(t.editProfile), () => expect(page.getByLabel(t.interests)).toBeVisible());
+    await press(button(t.cancel), () => expect(page.getByLabel(t.interests)).toHaveCount(0));
     await button(t.editProfile).click();
-    await page.getByLabel(t.profession).fill('Designer');
-    await press(button(t.saveProfile), sees('Designer'));
+    await page.getByLabel(t.interests).fill('Totes');
+    await press(button(t.saveProfile), sees('Totes'));
     await press(summary(t.addPhone), () => expect(field(t.phone)).toBeVisible());
     await field(t.phone).fill('+44 7700 900123');
     await press(button(t.addPhone), sees('+447700900123'));

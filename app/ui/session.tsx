@@ -69,6 +69,10 @@ const outdated = [
   'stageHidden',
   'stagesChanged',
   'stageHoldsDeals',
+  'fieldChanged',
+  // The boxes check themselves, so these mean that the business changed a field meanwhile.
+  'fieldRequired',
+  'fieldValue',
 ];
 export const inboxPlace = 'crm:inbox';
 

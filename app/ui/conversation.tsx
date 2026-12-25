@@ -8,7 +8,7 @@ import type { ConversationRecord } from '../../src/records';
 import { LinkedAccounts } from './accounts';
 import { Composer, type Draft, useDraft } from './composer';
 import Consent from './consent';
-import { ContactCard } from './contact';
+import { ContactCard, CustomerTime } from './contact';
 import { load, usePlace, useRecord } from './data';
 import { Deals } from './deals';
 import { HowTheyFoundUs } from './heard';
@@ -117,6 +117,7 @@ function OpenConversation({
           <div className="thread-facts">
             <span className="muted small">{channelName(conversation.channel)}</span>
             {conversation.live && <TimeLeft until={conversation.window_until} />}
+            <CustomerTime zone={contact.time_zone} />
             <Handler record={record} silent={readOnly} />
             <AlsoHere {...present} />
             {wide && !readOnly && <CloseConversation record={record} />}

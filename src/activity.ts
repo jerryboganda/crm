@@ -92,6 +92,7 @@ const names = [
   ['stage.', 'stages', 'settings'],
   ['saved_reply.', 'savedReply', 'settings'],
   ['saved_view.', 'savedView', 'settings'],
+  ['field.', 'field', 'settings'],
   ['channel.', 'channel', 'settings'],
   ['integration.', 'connection', 'settings'],
   ['developer.', 'developer', 'settings'],

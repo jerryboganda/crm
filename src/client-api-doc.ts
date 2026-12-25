@@ -19,11 +19,19 @@ export const records = {
     name: text,
     phones: z.array(text),
     emails: z.array(text),
-    profession: some,
     country: some,
     language: some,
+    timeZone: some.meta({ description: 'An IANA name such as Africa/Cairo. Null while nobody has said.' }),
     interests: z.array(text),
     labels: z.array(text),
+    fields: z.record(text, z.union([text, z.number()])).meta({
+      description:
+        'The fields this business added, by the key shown in its settings. A field nobody filled in is left out. Dates are plain days such as 2026-03-09, without a time zone.',
+    }),
+    profession: some.meta({
+      deprecated: true,
+      description: 'Deprecated. The same value as `fields.profession`. Read it there.',
+    }),
     marketing: z.enum(['opt-in', 'opt-out']).nullable(),
     erased: z.boolean().meta({ description: 'Removed at the request of the owner. Delete your copy.' }),
     createdAt: moment,

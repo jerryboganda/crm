@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { audit, membership } from './access.ts';
 import { followupInstant } from './calendar.mjs';
 import type { ChannelKind } from './channels.ts';
+import { checkFilters, fieldFilters, meetsFilters } from './custom-fields.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { cursor, encodeCursor, stageFilter } from './inbox.ts';
@@ -18,7 +19,8 @@ const audience = z
     language: z.enum(['any', 'en', 'ar']),
     labels: words,
     interests: words,
-    professions: words,
+    /** The business's own fields. A person has to fit every one of them. */
+    fields: fieldFilters,
     countries: z
       .string()
       .regex(/^[A-Z]{2}$/)
@@ -85,9 +87,8 @@ const spoken = ({ audience: { language } }: Pick<Draft, 'audience'>): Language[]
  */
 const people = `asked as (select $2::jsonb a),
   words as (select a->>'language' language,a->>'bought' bought,(a->>'product')::uuid product,(a->>'wroteWithin')::int wrote,
-      (a->>'silentFor')::int silent,array(select jsonb_array_elements_text(a->'labels')) labels,
+      (a->>'silentFor')::int silent,a->'fields' fields,array(select jsonb_array_elements_text(a->'labels')) labels,
       array(select jsonb_array_elements_text(a->'interests')) interests,
-      array(select jsonb_array_elements_text(a->'professions')) professions,
       array(select jsonb_array_elements_text(a->'countries')) countries,
       array(select jsonb_array_elements_text(a->'stages')) stages from asked),
   choice as (select distinct on (e.conversation_id) e.status,c.contact_id,c.channel_id
@@ -102,7 +103,7 @@ const people = `asked as (select $2::jsonb a),
     where c.channel_id is not distinct from $1::uuid and c.erased_at is null and p.erased_at is null
       and (cardinality(f.labels)=0 or p.labels && f.labels)
       and (cardinality(f.interests)=0 or p.interests && f.interests)
-      and (cardinality(f.professions)=0 or p.profession=any(f.professions))
+      and ${meetsFilters('p', 'f.fields')}
       and (cardinality(f.countries)=0 or p.country=any(f.countries))
     order by c.contact_id,coalesce(c.last_message_at,c.created_at) desc,c.id),
   matched as (select l.*,
@@ -226,9 +227,10 @@ const sampleSize = 5;
 /** Counts the people and runs the real check on the first few. Nothing is saved or sent. */
 async function preview(tx: Transaction, asked: Draft, zone: string): Promise<BroadcastPreview> {
   await requireComplete(tx, asked);
+  const audience = { ...asked.audience, fields: await checkFilters(tx, asked.audience.fields) };
   const now = new Date();
   const due = instant(asked.due, zone) ?? now;
-  const args = [asked.channel, asked.audience];
+  const args = [asked.channel, audience];
   const { rows: totals } = await tx.query<Omit<BroadcastPreview, 'samples'>>(
     `with ${people} select count(*)::int matched,count(*) filter (where ${reached})::int reach,
        count(*) filter (where silenced)::int "optedOut",count(*) filter (where not silenced and not agreed)::int "noConsent",
@@ -301,7 +303,11 @@ async function act(
         action.id,
         action.name,
         action.channel,
-        { ...action.audience, product: action.audience.bought === 'any' ? null : action.audience.product },
+        {
+          ...action.audience,
+          product: action.audience.bought === 'any' ? null : action.audience.product,
+          fields: await checkFilters(tx, action.audience.fields),
+        },
         action.en,
         action.ar,
         action.templates,
@@ -424,7 +430,6 @@ export type Broadcasts = {
   options: {
     labels: string[];
     interests: string[];
-    professions: string[];
     countries: string[];
     products: { id: string; name: string }[];
   };
@@ -488,7 +493,6 @@ async function list(
     `select exists (select 1 from conversations where channel_id is null) practice,
        array(select x from (select unnest(labels) x,count(*) n from contacts group by 1 order by n desc,x limit ${optionLimit}) l order by x) labels,
        array(select x from (select unnest(interests) x,count(*) n from contacts group by 1 order by n desc,x limit ${optionLimit}) l order by x) interests,
-       array(select x from (select profession x,count(*) n from contacts where profession is not null group by 1 order by n desc,x limit ${optionLimit}) l order by x) professions,
        array(select distinct country from contacts where country is not null order by country) countries,
        coalesce((select json_agg(json_build_object('id',p.id,'name',p.name) order by p.name,p.id) from (
          select id,name from products where active order by name,id limit 200) p),'[]'::json) products`,

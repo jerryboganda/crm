@@ -61,7 +61,7 @@ const newBroadcast = (mark: string) => ({
   name: `${mark} broadcast`,
   channel: null,
   audience: {
-    ...{ language: 'any', labels: [], interests: [], professions: [], countries: [], stages: [] },
+    ...{ language: 'any', labels: [], interests: [], fields: [], countries: [], stages: [] },
     ...{ bought: 'any', product: null, wroteWithin: null, silentFor: null },
   },
   en: `${mark} news`,

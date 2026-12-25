@@ -87,6 +87,7 @@ type Facts = {
   language: Language;
   business: string;
   customer: string;
+  /** The customer's own, or the business's while nobody has said where the customer lives. */
   time_zone: string;
   policy: Policy;
   stage: string | null;
@@ -130,7 +131,7 @@ async function factsOf(tx: Transaction, plan: Plan, clock: Date) {
        exists (select 1 from messages m where m.outreach_id=$6::uuid and m.state is distinct from 'failed') counted,c.channel_id,h.kind,${canSend} live,c.resolved_at is not null resolved,
        c.outreach_held_at is not null held,
        coalesce(c.language,case when p.language in ('en','ar') then p.language end,w.locale) language,
-       w.name business,p.name customer,w.time_zone,w.outreach_policy policy,d.stage,
+       w.name business,p.name customer,coalesce(p.time_zone,w.time_zone) time_zone,w.outreach_policy policy,d.stage,
        (select max(m.created_at) from messages m where m.conversation_id=c.id and m.direction='incoming') last_in,
        exists (select 1 from messages m where m.conversation_id=c.id and m.direction='incoming' and m.arrival>$4::bigint) answered,
        exists (select 1 from messages m where m.conversation_id=c.id and m.direction='outgoing' and not m.automated

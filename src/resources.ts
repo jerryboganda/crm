@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { valuesOf } from './custom-fields.ts';
 import type { Transaction } from './db.ts';
 
 /** What a business's own programs can read, in one shape for the API and for the messages sent to them. */
@@ -10,7 +11,8 @@ const shapes = {
     fields: `x.id,x.name,
       array(select value from contact_identities i where i.contact_id=x.id and i.kind='phone' order by value) phones,
       array(select value from contact_identities i where i.contact_id=x.id and i.kind='email' order by value) emails,
-      x.profession,x.country,x.language,x.interests,x.labels,
+      x.country,x.language,x.time_zone "timeZone",x.interests,x.labels,${valuesOf('x')} fields,
+      ${valuesOf('x')}->>'profession' profession,
       (select e.status from conversation_consent_events e join conversations c on c.id=e.conversation_id
         where c.contact_id=x.id and e.purpose='marketing'
         order by e.verified_at desc,(e.status='opt-out') desc,e.recorded_at desc limit 1) marketing,

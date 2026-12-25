@@ -39,6 +39,20 @@ An opportunity says where it stands twice. `stage` is one of eight fixed words, 
 the name this business gave the stage, as `{ "en": "...", "ar": "..." }`. The business can change it at any time, and
 several stages can share one `stage`.
 
+`fields` on a contact holds what the business keeps about its customers, under the key of each field. The owner sees
+the key when editing the field under **Settings, Customer fields**. It does not change when the field gets a new name.
+
+```
+"timeZone": "Africa/Cairo",
+"fields": { "bike_type": "City bike", "height_in_cm": 172.5, "next_service": "2027-03-09" }
+```
+
+A choice is the value it was first given, a number is a number, and a date is `YYYY-MM-DD`. A field without a value is
+left out, so expect any key to be missing.
+
+`profession` is deprecated. It repeats `fields.profession` for programs written before businesses had fields of their
+own, and is `null` where there is no such field. Read `fields` instead.
+
 ## Writing the catalogue
 
 ```
