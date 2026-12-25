@@ -2,6 +2,7 @@ import { auditAll } from './access.ts';
 import { closedSince } from './calendar.mjs';
 import { scoped, type Transaction } from './db.ts';
 import { enqueue, type Job } from './jobs.ts';
+import type { NoticeKind } from './notice-kinds.ts';
 import { stopOutreach } from './outreach-stop.ts';
 import type { EscalationPolicy } from './workspace.ts';
 import { planStops } from './platform/usage.ts';
@@ -15,7 +16,7 @@ export async function notify(
   tx: Transaction,
   workspace: string,
   people: string[],
-  kind: 'mention' | 'assigned' | 'unassigned' | 'paid' | 'access' | 'rating' | 'followup' | 'correction',
+  kind: NoticeKind,
   conversation: string,
   message: string | null = null,
 ) {
@@ -24,6 +25,23 @@ export async function notify(
      select $1,unnest($2::text[]),$3,$4,$5 on conflict do nothing`,
     [workspace, [...new Set(people)], kind, conversation, message],
   );
+}
+
+/** Tells how a chat stands now, so a busy one keeps one line and not one for each message. */
+export async function notifyStanding(
+  tx: Transaction,
+  workspace: string,
+  person: string,
+  kind: 'message' | 'task',
+  conversation: string,
+  message: string | null = null,
+) {
+  await tx.query('delete from notifications where user_id=$1 and conversation_id=$2 and kind=$3', [
+    person,
+    conversation,
+    kind,
+  ]);
+  await notify(tx, workspace, [person], kind, conversation, message);
 }
 
 export type HandChange = {
@@ -137,6 +155,7 @@ export async function routeConversation(
   tx: Transaction,
   workspace: string,
   conversation: string,
+  message: string,
   acknowledges = true,
 ) {
   const { rows } = await tx.query<{
@@ -153,7 +172,7 @@ export async function routeConversation(
   );
   const chat = rows[0];
   if (acknowledges && chat.acknowledges) await enqueue(tx, workspace, 'away.reply', conversation, 5);
-  if (chat.assignee) return;
+  if (chat.assignee) return notifyStanding(tx, workspace, chat.assignee, 'message', conversation, message);
   const person = chat.auto_assign ? await nextPerson(tx, workspace, chat.team_id, chat.language) : null;
   if (!person) return notify(tx, workspace, await supervisors(tx, chat.team_id), 'unassigned', conversation);
   await changeHands(tx, workspace, {

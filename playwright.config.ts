@@ -1,3 +1,4 @@
+import { createECDH, createHash } from 'node:crypto';
 import { defineConfig } from '@playwright/test';
 
 const postgres = !!process.env.CRM_TEST_DATABASE_URL;
@@ -28,6 +29,9 @@ const local = {
   STARTUP_DB: 'memory://',
   AUTH_SECRET: 'local-test-only-fixed-random-looking-31ef8a8b',
 };
+/** Made from a constant, because this file runs again in every worker and all of them need the same pair. */
+const phoneKeys = createECDH('prime256v1');
+phoneKeys.setPrivateKey(createHash('sha256').update(local.AUTH_SECRET).digest());
 /** A second app that has a message server, so screens can be tested both with and without one. */
 export const live = {
   origin: `http://127.0.0.1:${at(3106)}`,
@@ -97,7 +101,8 @@ export default defineConfig({
         ],
   // Each spec file makes its own people and workspaces, so files can share a server.
   workers: production || mail || billing ? 1 : process.env.CI ? 2 : 4,
-  use: { baseURL: origin },
+  // A service worker would answer page loads that a spec wants to answer itself. The phone app's own spec allows it.
+  use: { baseURL: origin, serviceWorkers: 'block' },
   // In-process specs open their own database, so they can run beside a server suite.
   webServer:
     deployed || process.env.CRM_TEST_SERVER === 'none'
@@ -138,6 +143,8 @@ export default defineConfig({
                     CRM_STRIPE_WEBHOOK_SECRET: 'whsec_local_only',
                     CRM_STRIPE_API: `http://127.0.0.1:${stripePort}`,
                   }),
+                  CRM_VAPID_PUBLIC_KEY: phoneKeys.getPublicKey('base64url'),
+                  CRM_VAPID_PRIVATE_KEY: phoneKeys.getPrivateKey('base64url'),
                   CRM_CLIENT_DOMAIN: 'clients.localhost',
                   CRM_DOMAIN_TARGET: 'clients.localhost',
                   CRM_DNS_SERVERS: `127.0.0.1:${port + 1000}`,

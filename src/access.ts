@@ -2,7 +2,7 @@ import type { Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 
 const workspaceFields =
-  'w.id,w.name,w.locale,w.currency,w.time_zone,w.completion_stage,w.sender_name,w.accent,w.logo_id,w.fulfil_minutes';
+  'w.id,w.name,w.locale,w.currency,w.time_zone,w.completion_stage,w.sender_name,w.accent,w.logo_id,w.fulfil_minutes,w.names_in_notices';
 export const memberFields = `${workspaceFields},m.role`;
 /** Businesses that let this operator in for a limited time. A person who also works there keeps their own role. */
 export const supportedWorkspaces = `select ${workspaceFields},'support' role from support_grants g join workspaces w on w.id=g.workspace_id
@@ -25,6 +25,8 @@ export type Membership = {
   logo_id: string | null;
   /** How long after a payment someone is told that nothing has been given yet. */
   fulfil_minutes: number;
+  /** Whether a phone may show a customer's name and words. */
+  names_in_notices: boolean;
 };
 
 const ownTeam = (conversation: string) => `${conversation}.team_id in (

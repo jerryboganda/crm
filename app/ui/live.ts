@@ -4,22 +4,24 @@ import { useEffect, useRef } from 'react';
 import type { LiveUpdate } from '../../src/live';
 
 export const presenceChanged = 'crm:presence';
-const mark = '● ';
 
 /**
  * Loads again when the server says something changed. If the stream is down it asks every 15 seconds instead,
- * and once a minute while the stream is up, because deadlines pass without anyone writing.
+ * and once a minute while the stream is up, because deadlines pass without anyone writing. A hidden page loads nothing
+ * and only hears through `count` how much waits.
  */
 export function useLive({
   workspace,
   streams,
   busy,
   look,
+  count,
 }: {
   workspace: string;
   streams: boolean;
   busy: boolean;
   look: () => void;
+  count: (waiting: number) => void;
 }) {
   const saving = useRef(busy);
   const missed = useRef(false);
@@ -68,13 +70,11 @@ export function useLive({
         if (update.lists || update.messages.length) soon();
         if (update.presence.length)
           window.dispatchEvent(new CustomEvent(presenceChanged, { detail: update.presence }));
-        if (update.notices && document.visibilityState === 'hidden' && !document.title.startsWith(mark))
-          document.title = mark + document.title;
+        if (update.waiting !== undefined && document.visibilityState === 'hidden') count(update.waiting);
       });
     };
     const seen = () => {
       if (document.visibilityState !== 'visible') return;
-      if (document.title.startsWith(mark)) document.title = document.title.slice(mark.length);
       missed.current = false;
       check();
     };
@@ -91,5 +91,5 @@ export function useLive({
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', seen);
     };
-  }, [workspace, streams]);
+  }, [workspace, streams, count]);
 }

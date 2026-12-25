@@ -37,6 +37,7 @@
 - Owner-approved bilingual saved replies, manually inserted into editable message drafts, and separate conversation consent histories for marketing and sales follow-up. Recording consent or inserting text does not send a message. Drafts are bound to the authenticated viewer. Legacy drafts with no author remain outside the new lookup.
 - An unsent reply retains the conversation version it was written against, including after reload. If the thread changes, staff must review the newer messages before sending the saved draft. The send request also checks the conversation version in its transaction.
 - A private note has its own draft on the device, apart from the reply. Switching, pasting, dropping, stored files, suggestions and recordings never move words or files between the two. A conversation reopens at the message being read, and the list returns to its place on a phone and a computer, until the tab closes or the person signs out.
+- The app installs on a phone or a computer in English or Arabic. A person can turn notifications on for each device, choose the kinds and set quiet hours. A tap opens the right business and chat, also after a sign-in. A signed-out, removed or silent device gets nothing. Without the server's key pair the screen says so, and the number waiting stands in the title of the page.
 - Manager reports track period and channel, first manual replies, current pending work, opportunity conversion and confirmed receipts by currency and credited staff. Local loss reasons stay linked to their opportunity after reopening and recovery.
 - Owner catalogue CSV import includes column matching, scoped preview, atomic commit, stale-preview detection and replay protection. The separate demo trial tracks active seats and rejects a new invitation redemption when capacity is full. It has no charge or auto-renewal.
 - Pinned Community Chatwoot API adapter and separate harness. A disposable CE instance on the approved server passed the synthetic inquiry, reply, private note and cross-account denial checks through SSH. An inbound receiver checks the signed message-event envelope and stores scoped, deduplicated receipt metadata in the fixture.
@@ -68,7 +69,7 @@ The release command intentionally exits 1 while any mandatory row is unresolved.
 
 ## Open work and evidence
 
-Not proven: real channels and numbers shared with a phone, a real mail provider, a real client website and payment provider, a real Stripe account and prices, a real AI provider and its Arabic, a real advert that opens a chat, the public address, a backup outside the server, a screen-reader user, five first-time staff, and both pilots.
+Not proven: real channels and numbers shared with a phone, a real mail provider, a real client website and payment provider, a real Stripe account and prices, a real AI provider and its Arabic, a real advert that opens a chat, the installed app and its notifications on a real iPhone and Android phone, the public address, a backup outside the server, a screen-reader user, five first-time staff, and both pilots.
 
 ## Owner decisions
 

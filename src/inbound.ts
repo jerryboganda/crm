@@ -300,6 +300,6 @@ export async function applyMessage(
     if (stops) await recordStop(tx, workspace, conversation, id);
     else await stopOutreach(tx, { conversation }, 'replied');
     if (rating) await recordRating(tx, workspace, conversation, id, rating);
-    if (rating?.needsAnswer ?? true) await routeConversation(tx, workspace, conversation, !stops);
+    if (rating?.needsAnswer ?? true) await routeConversation(tx, workspace, conversation, id, !stops);
   }
 }

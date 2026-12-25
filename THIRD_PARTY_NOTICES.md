@@ -1,6 +1,6 @@
 # Third-party notices
 
-No upstream application source was vendored. The npm lockfile and [CycloneDX SBOM](docs/sbom.cdx.json) inventory the application packages. Direct dependencies use MIT or Apache-2.0. Preserve the notices and licences included with the resolved npm packages when distributing them.
+No upstream application source was vendored. The npm lockfile and [CycloneDX SBOM](docs/sbom.cdx.json) inventory the application packages. Direct dependencies use MIT, MIT-0, Apache-2.0, OFL-1.1 for the typeface, or MPL-2.0 for `web-push`, which is used unmodified. Its source is at [web-push](https://github.com/web-push-libs/web-push). Preserve the notices and licences included with the resolved npm packages when distributing them.
 
 The optional local Chatwoot Community container is referenced by digest. Its upstream copyright and licence terms are recorded in [CHATWOOT-LICENSE.txt](docs/CHATWOOT-LICENSE.txt). The Chatwoot source licence distinguishes Community code, Enterprise code and third-party components. The application uses the documented Community HTTP surface, with no Chatwoot source modifications. A container-layer licence inventory and review of third-party, hosted, branding and commercial distribution terms are pending.
 

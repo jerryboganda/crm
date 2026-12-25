@@ -19,7 +19,7 @@ import { scoped, type Transaction } from './db.ts';
 import { actConversation, conversationActions, noticesFor } from './conversation-actions.ts';
 import { type AwayReply, changeHands, checkIn, freeUp, presentMinutes } from './routing.ts';
 import { seedExample } from './fixtures.ts';
-import { ClientError, uuid } from './http.ts';
+import { ClientError, timeZone, uuid } from './http.ts';
 import { countQueues } from './inbox.ts';
 import { enqueue } from './jobs.ts';
 import { commerceKey, syncChatwootTeams } from './integrations.ts';
@@ -57,17 +57,6 @@ const escalationPolicySchema = z
   })
   .refine(({ warningMinutes, escalationMinutes }) => warningMinutes < escalationMinutes);
 export type EscalationPolicy = z.infer<typeof escalationPolicySchema>;
-const timeZone = z
-  .string()
-  .regex(/^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/)
-  .refine((value) => {
-    try {
-      new Intl.DateTimeFormat('en', { timeZone: value });
-      return true;
-    } catch {
-      return false;
-    }
-  });
 export const actions = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('create'),
@@ -147,6 +136,7 @@ export const actions = z.discriminatedUnion('action', [
     .refine(({ token, invitation }) => !token !== !invitation),
   z.object({ action: z.literal('revoke'), member: z.string().min(1).max(100) }),
   z.object({ action: z.literal('digest'), on: z.boolean() }),
+  z.object({ action: z.literal('phone-notices'), names: z.boolean() }),
   z.object({ action: z.literal('reset-authenticator'), member: z.string().min(1).max(100) }),
   z.object({ action: z.literal('password-link'), member: z.string().min(1).max(100) }),
   z.object({ action: z.literal('read-link-notice'), notice: uuid }),
@@ -598,6 +588,20 @@ export async function actWorkspace(
           }
           await tx.query('update inbox_escalations set due_at=now() where due_at is not null');
           await audit(tx, workspace, actor, `workspace.${action.action}`, workspace);
+          return { id: workspace };
+        }
+        case 'phone-notices': {
+          if (member.role !== 'owner') throw new ClientError(403, 'denied');
+          const { rows } = await tx.query<{ names: boolean }>(
+            `update workspaces w set names_in_notices=$2 from workspaces o where w.id=$1 and o.id=w.id
+             returning o.names_in_notices names`,
+            [workspace, action.names],
+          );
+          if (rows[0].names !== action.names)
+            await audit(tx, workspace, actor, 'workspace.phone-notices', workspace, {
+              before: { names: rows[0].names },
+              after: { names: action.names },
+            });
           return { id: workspace };
         }
         case 'invite': {

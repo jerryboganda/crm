@@ -41,6 +41,8 @@ const jobNames: Record<string, keyof typeof en> = {
   'workspace.close': 'jobCare',
   'workspace.erase': 'jobCare',
   'digest.send': 'jobDigest',
+  'push.send': 'jobPhones',
+  'push.alert': 'jobPhones',
 };
 /** The worker reports every few seconds. Two silent minutes mean it stopped, not that it is slow. */
 const silence = 120_000;

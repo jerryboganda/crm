@@ -34,6 +34,8 @@ export async function settleRestored(
 
   // Someone whose access ended after the dump may still hold a session that the dump knows as valid.
   await tx.exec('delete from "session"');
+  // The same goes for a phone. Each person turns theirs on again.
+  await tx.exec('delete from push_devices');
   let erased = 0;
   for (const { workspace, subject } of erasures) {
     const whole = workspace === subject;

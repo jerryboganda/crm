@@ -1,6 +1,6 @@
 'use client';
 
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   createContext,
   useCallback,
@@ -14,6 +14,7 @@ import {
 } from 'react';
 import type { Snapshot } from '../../src/workspace';
 import type { en } from '../language';
+import { DeviceProvider } from './device';
 import { ConfirmDialog, type Question } from './dialog';
 import { Gate } from './gate';
 import { useLive } from './live';
@@ -21,6 +22,7 @@ import { usePreferences, useText } from './preferences';
 import { Refused } from './refused';
 import { Shell } from './shell';
 import { ThreadLoader } from './thread-line';
+import { useTitleCount } from './title-count';
 import { type Business, Wordmark } from './wordmark';
 
 type Notice = keyof typeof en;
@@ -32,6 +34,8 @@ export type Flags = {
   links: boolean;
   signupOpen: boolean;
   demo: boolean;
+  /** What a browser needs to accept notifications from this server. Null while the server has no keys. */
+  push: string | null;
   /** The business whose own web address this is. The shared address has none. */
   place: Business | null;
 };
@@ -183,6 +187,7 @@ export function SessionProvider({
   const [question, setQuestion] = useState<Question>();
   const [cache] = useState(() => new Map<string, unknown>());
   const current = useRef('');
+  const cached = useRef('');
   const turns = useRef({ asked: 0, shown: 0 });
   const texts = useRef(t);
   texts.current = t;
@@ -214,8 +219,8 @@ export function SessionProvider({
       if (turn < turns.current.shown) return loaded;
       turns.current.shown = turn;
       const id = loaded.active?.id ?? '';
-      if (id !== current.current) cache.clear();
-      current.current = id;
+      if (id !== cached.current) cache.clear();
+      cached.current = current.current = id;
       if (id) localStorage.setItem('crm:active', id);
       setSnapshot(loaded);
       setVersion((count) => count + 1);
@@ -226,12 +231,59 @@ export function SessionProvider({
 
   const load = useCallback(async () => {
     setNotice(undefined);
-    await refresh(localStorage.getItem('crm:active') ?? '').catch(() =>
-      refresh('').catch(() => setNotice('loadError')),
-    );
-  }, [refresh]);
+    const asked = new URLSearchParams(window.location.search).get('workspace');
+    // Whatever cannot be opened any more gives way to what this person had open, and that to any other.
+    for (const business of new Set([
+      (!operator && asked) || '',
+      localStorage.getItem('crm:active') ?? '',
+      '',
+    ]))
+      try {
+        return void (await refresh(business));
+      } catch {}
+    setNotice('loadError');
+  }, [refresh, operator, setNotice]);
 
   useEffect(() => void load(), [load]);
+
+  // A notification's address names its business. It may arrive while another one is open, or wait behind a sign-in.
+  const asked = useSearchParams().get('workspace');
+  const open = snapshot?.active?.id;
+  const elsewhere = !operator && !!asked && !!open && asked !== open;
+  const [stuck, setStuck] = useState(false);
+  const goThere = useCallback(async () => {
+    if (!asked || !open) return;
+    setStuck(false);
+    // Anything else that loads meanwhile must not bring the old business back.
+    current.current = asked;
+    try {
+      await refresh(asked);
+      sessionStorage.removeItem(inboxPlace);
+    } catch (error) {
+      current.current = open;
+      if (!(error instanceof Error && error.message === 'denied')) return setStuck(true);
+      setNotice('otherBusiness');
+      router.replace('/today');
+    }
+  }, [asked, open, refresh, router, setNotice]);
+  useEffect(() => {
+    if (operator || !asked || !open) return;
+    if (asked !== open) return void goThere();
+    const address = new URL(window.location.href);
+    address.searchParams.delete('workspace');
+    window.history.replaceState(null, '', address);
+  }, [operator, asked, open, goThere]);
+
+  const chat = /^\/inbox\/([^/]+)/.exec(path)?.[1];
+  // What the server counted while this page was hidden, until the page loads again.
+  const [counted, setCounted] = useState<number>();
+  useEffect(() => setCounted(undefined), [snapshot]);
+  useTitleCount(
+    snapshot?.active
+      ? (counted ?? snapshot.notices.filter(({ conversation }) => conversation !== chat).length) +
+          snapshot.linkNotices.length
+      : 0,
+  );
 
   useLive({
     workspace: snapshot?.active?.id ?? '',
@@ -242,6 +294,7 @@ export function SessionProvider({
       void refresh().catch((error) => {
         if (error instanceof Error && error.message === 'denied') void refresh('').catch(() => {});
       }),
+    count: setCounted,
   });
 
   const run = useCallback(
@@ -361,9 +414,30 @@ export function SessionProvider({
           )}
         </main>
       ) : (
-        <Gate mfa={mfa} setup={path === '/setup/new'} operator={operator}>
-          {operator ? children : <Shell>{children}</Shell>}
-        </Gate>
+        <DeviceProvider>
+          <Gate mfa={mfa} setup={path === '/setup/new'} operator={operator}>
+            {operator ? (
+              children
+            ) : (
+              <Shell>
+                {!elsewhere ? (
+                  children
+                ) : stuck ? (
+                  <div className="stack" role="alert">
+                    <p>{t.loadError}</p>
+                    <div>
+                      <button className="primary" onClick={() => void goThere()}>
+                        {t.retry}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <ThreadLoader label={t.loading} />
+                )}
+              </Shell>
+            )}
+          </Gate>
+        </DeviceProvider>
       )}
       <ConfirmDialog question={question} />
     </SessionContext>

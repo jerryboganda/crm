@@ -17,6 +17,11 @@ mkdir env
 random() { openssl rand -hex "${1:-24}"; }
 owner=$(random); runtime=$(random); identity=$(random); chatdb=$(random); redis=$(random)
 key=$(random 12); secret=$(random); ownkey=$(random 12); ownsecret=$(random)
+# The pair that signs notifications to phones. In this format the private half stands at byte 8 and the public half last.
+openssl ecparam -name prime256v1 -genkey -noout -outform DER > env/phones.der
+half() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+phonepublic=$(tail -c 65 env/phones.der | half); phoneprivate=$(tail -c +8 env/phones.der | head -c 32 | half)
+rm env/phones.der
 
 printf 'CRM_VERSION=\nCRM_EDGE_NETWORK=%s\n' "$edge" > env/compose.env
 cat > env/db.env <<EOF
@@ -47,6 +52,8 @@ CRM_CONTACT_EMAIL=$operator
 CRM_META_APP_ID=
 CRM_META_CONFIG_ID=
 CRM_META_APP_SECRET=
+CRM_VAPID_PUBLIC_KEY=$phonepublic
+CRM_VAPID_PRIVATE_KEY=$phoneprivate
 EOF
 cat > env/keeper.env <<EOF
 CRM_CHAT_DATABASE_URL=postgresql://postgres:$chatdb@chat-db:5432/chatwoot

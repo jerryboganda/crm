@@ -13,11 +13,16 @@ import { accentTokens } from '../src/accent';
 import { brandHere, preferences } from './title';
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = (await preferences()).locale === 'ar' ? ar : en;
+  const { locale } = await preferences();
+  const t = locale === 'ar' ? ar : en;
   const name = (await brandHere())?.name ?? t.brand;
   return {
     title: { default: name, template: `%s · ${name.replaceAll('%s', '')}` },
     description: t.loginText,
+    manifest: `/app.webmanifest?lang=${locale}`,
+    icons: { icon: '/icons/app-192.png', apple: '/icons/apple-180.png' },
+    // The name under the icon on an iPhone, which does not always read the manifest.
+    appleWebApp: { capable: true, title: name, statusBarStyle: 'default' },
   };
 }
 

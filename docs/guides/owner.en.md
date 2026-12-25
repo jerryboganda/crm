@@ -66,6 +66,10 @@ AI suggests replies, writes down voice notes and checks what was sent. It never 
 - **Replies to review**: replies that may hold a wrong price or fact. You decide. Nobody is told by a machine.
 - **Activity**: who changed what, and when. For a conversation it also says who had it before.
 
+## What a phone may show
+
+Staff can have their phone ring for new work, under **This device**. The notification names your business and what happened, and nothing about the customer. If you want the name and the first words on it, turn on **Show the customer’s name and first words** under **Business details**. Anyone near a locked phone can then read them.
+
 ## Give support a look
 
 Our support cannot see your conversations. If you ask for help, they send a request with a reason. You press **Approve access** or **Decline**. It is read only, ends by itself, and you can stop it with **End access now**.

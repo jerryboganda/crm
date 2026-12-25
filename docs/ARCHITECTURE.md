@@ -146,6 +146,16 @@ Triggers announce the names of changed records with `NOTIFY`. Each open screen h
 
 A proxy in front of the app must not buffer `/api/live`. The response says so with `X-Accel-Buffering: no`.
 
+## Notifications on phones
+
+`src/notice-kinds.ts` is the one list of what a person can be told. Each notice is a row in `notifications`. A trigger on that table queues one job for each device of that person and chat, so every kind reaches phones without code of its own. A second notice about the same chat moves the waiting job and does not add one.
+
+The job asks everything again when it runs: the device, the person's place in the business, whether they may open the chat, whether the notice is still unread, their quiet hours, and whether the chat is open in front of them. Then it sends through `web-push`. An answer of 404 or 410 removes the device.
+
+A device belongs to one person and one sign-in. The database removes it when that sign-in ends early, when the password changes or when a membership is revoked. Its address is encrypted with the same keys as clients' connections.
+
+`public/sw.js` shows the notification and opens the chat. It stores no page and no answer of the server, so a new version shows at once. The address names the business, and the app switches to it, after a sign-in if one is needed.
+
 ## Background jobs
 
 `jobs` holds work that must happen after a change, such as an invitation email or a message account. A job is written in the same transaction as the change, so a rolled back change leaves no job. It carries identifiers only, and the worker reloads the row under that workspace's own scope. Businesses take turns, so one busy client cannot hold up the others. A failing job waits longer each time and stops after eight tries, where the service console shows it with a retry button.

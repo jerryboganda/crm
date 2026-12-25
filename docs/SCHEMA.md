@@ -14,11 +14,14 @@ erDiagram
   "user" ||--o{ memberships : has
   "user" ||--o{ operators : has
   "user" ||--o{ password_links : has
+  "user" ||--o{ push_choices : has
+  "user" ||--o{ push_devices : has
   memberships ||--o{ invitations : has
   memberships ||--o{ team_members : has
   teams ||--o{ team_members : has
   workspaces ||--o{ invitations : has
   workspaces ||--o{ memberships : has
+  workspaces ||--o{ push_devices : has
   workspaces ||--o{ retention_rules : has
   workspaces ||--o{ support_grants : has
   workspaces ||--o{ teams : has
@@ -29,7 +32,7 @@ erDiagram
 
 | Table | Kept for | Columns |
 | --- | --- | --- |
-| `workspaces` | One business. In its copy | `id` uuid, `name` text, `locale` text, `currency` character(3), `created_at` timestamptz, `time_zone` text, `escalation_policy` jsonb, `completion_stage` text, `pipeline` text?, `setup_skipped` text[], `setup_finished_at` timestamptz?, `accent` text?, `sender_name` text?, `logo_id` uuid?, `logo_type` text?, `logo_bytes` integer?, `auto_assign` boolean, `away_reply` jsonb?, `fulfil_minutes` integer, `outreach_policy` jsonb, `digested_on` date? |
+| `workspaces` | One business. In its copy | `id` uuid, `name` text, `locale` text, `currency` character(3), `created_at` timestamptz, `time_zone` text, `escalation_policy` jsonb, `completion_stage` text, `pipeline` text?, `setup_skipped` text[], `setup_finished_at` timestamptz?, `accent` text?, `sender_name` text?, `logo_id` uuid?, `logo_type` text?, `logo_bytes` integer?, `auto_assign` boolean, `away_reply` jsonb?, `fulfil_minutes` integer, `outreach_policy` jsonb, `digested_on` date?, `names_in_notices` boolean |
 | `memberships` | One business. In its copy | `workspace_id` uuid, `user_id` text, `role` text, `name` text, `revoked_at` timestamptz?, `scope` text, `away_since` timestamptz?, `seen_at` timestamptz?, `languages` text[], `digest` boolean |
 | `invitations` | One business. Left out of its copy | `workspace_id` uuid, `digest` text, `email` text, `role` text, `issuer` text, `expires_at` timestamptz, `used_at` timestamptz?, `id` uuid, `revoked_at` timestamptz?, `sent_at` timestamptz? |
 | `teams` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `archived_at` timestamptz?, `chatwoot_id` bigint? |
@@ -44,6 +47,8 @@ erDiagram
 | `retention_rules` | One business. In its copy | `workspace_id` uuid, `files_months` integer?, `people_months` integer?, `updated_by` text, `updated_at` timestamptz |
 | `erased_workspaces` | Shared by the service | `id` uuid, `closed_at` timestamptz, `erased_at` timestamptz |
 | `tenant_audit` | One business. In its copy | `workspace_id` uuid, `id` uuid, `actor` text, `action` text, `subject` text, `occurred_at` timestamptz, `detail` jsonb? |
+| `push_devices` | Shared by the service | `id` uuid, `user_id` text, `session_id` text, `endpoint_digest` text, `sealed` text, `label` text, `locale` text, `place` uuid?, `created_at` timestamptz, `seen_at` timestamptz |
+| `push_choices` | Shared by the service | `user_id` text, `muted` text[], `quiet_from` text?, `quiet_until` text?, `time_zone` text? |
 
 ## Customers and conversations
 

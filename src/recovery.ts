@@ -3,6 +3,7 @@ import { audit, membership } from './access.ts';
 import { auth } from './auth.ts';
 import { linksOnly, verifiesAccounts } from './config.ts';
 import { origin, scoped, type Transaction } from './db.ts';
+import { forgetOthers } from './devices.ts';
 import { ClientError } from './http.ts';
 import { identity } from './identity.ts';
 import { limit } from './limits.ts';
@@ -18,6 +19,7 @@ async function forgetAuthenticator(tx: Transaction, person: string, keep: string
   const removed = await tx.query('delete from "twoFactor" where "userId"=$1 returning 1', [person]);
   await tx.query('update "user" set "twoFactorEnabled"=false,"updatedAt"=now() where id=$1', [person]);
   await tx.query('delete from session where "userId"=$1 and id is distinct from $2', [person, keep]);
+  await forgetOthers(tx, person, keep);
   await tx.query('update session set "mfaVerified"=false where "userId"=$1', [person]);
   await tx.query(
     'update authenticator_resets set cancelled_at=now() where user_id=$1 and cancelled_at is null and done_at is null',

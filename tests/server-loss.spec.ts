@@ -82,6 +82,12 @@ test('5.09, S2.09 · the server is lost and put back from a dump, with no messag
   await live.reply(at, 'Written before, never sent');
   await catchUp({ workspace_id: at.workspace } as never);
 
+  await asOwner(
+    `insert into push_devices (user_id,session_id,endpoint_digest,sealed,label,locale)
+     values ($1,'ended since',repeat('a',64),'sealed','Browser','en')`,
+    [at.owner.id],
+  );
+
   const before = await embedded();
   const dump = await before.db.dumpDataDir();
 
@@ -132,6 +138,8 @@ test('5.09, S2.09 · the server is lost and put back from a dump, with no messag
     const done = await db.transaction((tx) => settleRestored(tx, noted));
     expect(done).toMatchObject({ erased: 1, replies: 2, stopped: 1 });
     expect((await asOwner('select 1 from "session"')).rows).toHaveLength(0);
+    // PH-M6 · a phone whose place ended after the dump must not be told by the old copy.
+    expect((await asOwner('select 1 from push_devices')).rows).toHaveLength(0);
 
     await sell(at.owner, at.workspace, { action: 'reconcile' });
     await catchUp({ workspace_id: at.workspace } as never);

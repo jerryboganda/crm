@@ -1,6 +1,17 @@
 import { z, ZodError } from 'zod';
 
 export const uuid = z.uuid();
+export const timeZone = z
+  .string()
+  .regex(/^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/)
+  .refine((value) => {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: value });
+      return true;
+    } catch {
+      return false;
+    }
+  });
 export class ClientError extends Error {
   status: number;
   code: string;

@@ -11,6 +11,7 @@ import {
 import type { Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
+import type { NoticeKind } from './notice-kinds.ts';
 import { requireOpenChannel, resolveDelivery } from './outbox.ts';
 import { actOutreach, outreachActions } from './outreach-manual.ts';
 import { stopOutreach } from './outreach-stop.ts';
@@ -423,31 +424,39 @@ export async function actConversation(
 
 export type Notice = {
   id: string;
-  kind:
-    | 'mention'
-    | 'assigned'
-    | 'unassigned'
-    | 'failed'
-    | 'paid'
-    | 'access'
-    | 'rating'
-    | 'followup'
-    | 'correction';
+  kind: NoticeKind;
   conversation: string;
   name: string;
   by: string | null;
+  /** The message or private note it is about. */
+  message: string | null;
   at: string;
 };
 /** Unread alerts about chats this person can still open. */
-export const noticesFor = async (tx: Transaction, actor: string) =>
+/**
+ * What this person was told and has not opened, newest first. A notice that stands for how a chat is now counts only
+ * while that is still so: the customer waits for this person, or the follow-up is still to be done.
+ */
+export const noticesFor = async (tx: Transaction, actor: string, conversation: string | null = null) =>
   (
     await tx.query<Notice>(
-      `select n.id,n.kind,n.conversation_id conversation,p.name,b.name "by",n.created_at at from notifications n
+      `select n.id,n.kind,n.conversation_id conversation,p.name,b.name "by",n.created_at at,n.message_id message
+       from notifications n
          join conversations c on (c.workspace_id,c.id)=(n.workspace_id,n.conversation_id)
          join contacts p on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id)
          left join messages m on (m.workspace_id,m.id)=(n.workspace_id,n.message_id)
          left join memberships b on (b.workspace_id,b.user_id)=(m.workspace_id,m.actor) and b.user_id<>$1
-       where n.user_id=$1 and n.read_at is null and ${inScope('c')} order by n.created_at desc,n.id limit 50`,
-      [actor],
+       where n.user_id=$1 and n.read_at is null and ($2::uuid is null or n.conversation_id=$2) and ${inScope('c')}
+         and case n.kind
+           when 'message' then c.assignee=$1 and c.waiting_since is not null
+           when 'task' then exists (select 1 from tasks t
+             join opportunities o on (o.workspace_id,o.id)=(t.workspace_id,t.opportunity_id)
+             where o.conversation_id=c.id and t.owner_id=$1 and t.status='scheduled' and t.notified_at is not null)
+           when 'assigned' then n.message_id is not null or not exists (select 1 from notifications later
+             where later.user_id=$1 and later.conversation_id=c.id and later.kind='message' and later.read_at is null
+               and c.waiting_since is not null)
+           else true end
+       order by n.created_at desc,n.id limit 50`,
+      [actor, conversation],
     )
   ).rows;

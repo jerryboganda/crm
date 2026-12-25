@@ -1,5 +1,6 @@
 import { Client } from 'pg';
 import { inScope, membership, readsInbox } from './access.ts';
+import { noticesFor } from './conversation-actions.ts';
 import { database, scoped } from './db.ts';
 import { ClientError } from './http.ts';
 
@@ -19,6 +20,8 @@ export type LiveUpdate = {
   lists: boolean;
   /** Something was addressed to this person by name. */
   notices: boolean;
+  /** How many of those are not read yet. Sent when that changed. */
+  waiting?: number;
 };
 
 const listeners = new Set<(change: Change) => void>();
@@ -86,16 +89,18 @@ export async function follow(
     if (changes.some(({ w }) => w === null))
       return send({ messages: [], presence: [], lists: true, notices: false });
     const ids = [...new Set(changes.map(({ c }) => c).filter((id) => typeof id === 'string'))];
-    const open = new Set(
-      await scoped(actor, workspace, async (tx) => {
-        if (!readsInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
-        const { rows } = await tx.query<{ id: string }>(
-          `select id from conversations c where id=any($1::uuid[]) and ${inScope('c')}`,
-          [ids],
-        );
-        return rows.map(({ id }) => id);
-      }),
-    );
+    const notices = changes.some(({ k }) => k === 'notice');
+    const { open, waiting: unread } = await scoped(actor, workspace, async (tx) => {
+      if (!readsInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
+      const { rows } = await tx.query<{ id: string }>(
+        `select id from conversations c where id=any($1::uuid[]) and ${inScope('c')}`,
+        [ids],
+      );
+      return {
+        open: new Set(rows.map(({ id }) => id)),
+        waiting: notices ? (await noticesFor(tx, actor)).length : undefined,
+      };
+    });
     const of = (kind: Change['k']) => [
       ...new Set(changes.filter(({ k, c }) => k === kind && open.has(c!)).map(({ c }) => c!)),
     ];
@@ -107,7 +112,8 @@ export async function follow(
       lists:
         messages.length > 0 ||
         changes.some(({ k }) => k === 'conversation' || k === 'notice' || k === 'sale'),
-      notices: changes.some(({ k }) => k === 'notice'),
+      notices,
+      ...(notices && { waiting: unread }),
     };
     if (listeners.has(listener) && (update.lists || update.presence.length)) send(update);
   };
