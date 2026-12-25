@@ -29,6 +29,9 @@ const referral = z.looseObject({
   source_id: z.coerce.string().nullish(),
   source_type: z.string().nullish(),
   ctwa_clid: z.string().nullish(),
+  ad_id: z.coerce.string().nullish(),
+  ref: z.string().nullish(),
+  source: z.string().nullish(),
 });
 
 const platformOf = (host: string) =>
@@ -47,10 +50,29 @@ const clicks = {
   msclkid: 'bing',
 } as const;
 
-/** What a messaging platform says about the advert that started this chat. */
-export function touchFromReferral(value: unknown): Touch | null {
+/**
+ * What a messaging platform says about the advert or link that started this chat. WhatsApp names the advert by
+ * `source_id`, Messenger and Instagram by `ad_id`, and `ref` is the business's own word in the link.
+ */
+export function touchFromReferral(
+  value: unknown,
+  platform: 'facebook' | 'instagram' = 'facebook',
+): Touch | null {
   const { data } = referral.safeParse(value);
-  if (!data || !(data.source_url || data.source_id || data.ctwa_clid)) return null;
+  if (!data) return null;
+  if (data.ad_id || data.source === 'ADS')
+    return {
+      // One advert can run on both apps, and Meta does not say which of them showed it.
+      source: 'meta',
+      medium: 'ad',
+      campaign: part(data.ref, 200),
+      campaign_ref: part(data.ad_id, 200),
+      evidence: 'platform',
+    };
+  if (!(data.source_url || data.source_id || data.ctwa_clid))
+    return data.ref || data.source === 'SHORTLINK'
+      ? { source: platform, medium: 'referral', campaign: part(data.ref, 200), evidence: 'platform' }
+      : null;
   const url = data.source_url ? URL.parse(data.source_url) : null;
   return {
     source: (url && platformOf(url.hostname)) ?? 'meta',

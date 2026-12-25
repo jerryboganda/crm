@@ -21,6 +21,11 @@ Each client business decides what it does with its customers' data. The operator
 | Opportunities: the stage, what the customer wants, and why one is left out of conversion | Customers | With the customer. After the customer is removed, figures without the reason stay |
 | Agreement to marketing and follow-ups | Customers | With the customer |
 | The advert or link that brought someone, with its click ID | Customers | With the customer |
+| The story, advert or link that a message answers, with its address | Customers | With the message. Removing the customer removes it too |
+| What Meta reports about an advert, a link or a story before the message is here, with Meta's number for the person | Customers | Emptied when the message arrives, or deleted after 7 days |
+| A fingerprint of each delivery from Meta, without its content | Nobody | 7 days |
+| Live checks of a channel: the step, the result, a note, and who wrote it | Staff | While the business exists. The note goes when the customer in it is removed |
+| Who agreed that a WhatsApp number leaves its phone | Staff and the client | While the business exists |
 | The number of a connected account at Meta, and the number Meta uses for the person who connected it | Staff and the client | The person's number until the channel is disconnected, the account's number while the business exists |
 | Deletion requests and removed permissions that Meta reports: a code, the kind and the time. No name and no Meta number | People who connected an account | With the service, so the status page keeps working |
 | Which WhatsApp messages were delivered, when, to which country, of which kind and whether free | Customers | The count stays after a customer is removed, without a name, a number or words |
@@ -41,9 +46,9 @@ Card numbers never reach this product. Clients' keys are encrypted with a key th
 | The operator's backup space | An encrypted copy of everything | Every night, kept 30 days unless changed |
 | The operator's mail provider | Staff names, emails and the subject of an alert | Invitations, sign-in help and alerts |
 | The push service of the browser's maker, such as Google, Apple or Mozilla | A notification that only the device can open, and the time it was sent. It names the business and what happened. The customer's name and first words are in it only when the owner allows that | Only for a device where the person turned notifications on |
-| Meta | The access key of a connected account, to ask whose it is and whether it still works | Once a day for accounts connected with Facebook sign-in, and when Meta reports a removal |
+| Meta | The access key of a connected account, to ask whose it is and whether it still works | Once a day for accounts connected with Facebook sign-in, when Meta reports a removal, and when an owner chooses a Page |
 | Meta, Telegram or the client's mail server | Messages and files of that channel. By email also the name of the colleague who answers, and a copy to the addresses that colleague chose | Only for channels the client connects |
-| Facebook sign-in | Meta's script sees the visit of the owner who opens the WhatsApp sign-in page | Only on that page, which shows no customer data |
+| Facebook sign-in | Meta's script sees the visit of the owner who opens the sign-in page for WhatsApp or for a Facebook Page | Only on those two pages, which show no customer data |
 | The client's AI provider | Recent messages with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded | Only after the client connects one |
 | Stripe | The client's billing name and email | Only when the client chooses a paid plan |
 | The client's own website | The offer and an opaque reference | Only when connected |

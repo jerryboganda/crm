@@ -126,7 +126,9 @@ sequenceDiagram
   M->>A: Delivered, then read
 ```
 
-New conversations go by presence, then team, language and open work. With nobody there, the conversation stays in the shared queue and supervisors get an alert. The out-of-hours answer goes once in each closed period and does not count as a reply. WhatsApp refuses a free reply 24 hours after the customer last wrote, and so does this app. The conversation shows the hours and minutes that are left.
+Messages to Pages and Instagram accounts reach this app first, at `/api/webhooks/meta`. `takeMessages` in `src/meta-messages.ts` holds the advert, link or story in `meta_events` until the message itself comes back from the message server, and passes each delivery on once. [PROVIDERS.md](PROVIDERS.md#connecting-a-page-and-its-instagram-account) says why.
+
+New conversations go by presence, then team, language and open work. With nobody there, the conversation stays in the shared queue and supervisors get an alert. The out-of-hours answer goes once in each closed period and does not count as a reply. WhatsApp, Messenger and Instagram refuse a free reply 24 hours after the customer last wrote, and TikTok after 48, and so does this app. The conversation shows the hours and minutes that are left.
 
 ### One owner for each conversation
 

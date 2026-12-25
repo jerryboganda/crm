@@ -9,8 +9,8 @@ export function proxy(request: NextRequest) {
   }
   const nonce = crypto.randomUUID().replaceAll('-', '');
   const development = process.env.NODE_ENV === 'development';
-  // Meta's own sign-in script runs on this one page, which shows no customer data.
-  const meta = request.nextUrl.pathname === '/connect/whatsapp';
+  // Meta's own sign-in script runs on these two pages, which show no customer data.
+  const meta = ['/connect/whatsapp', '/connect/messenger'].includes(request.nextUrl.pathname);
   const policy = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${development ? " 'unsafe-eval'" : ''}`,

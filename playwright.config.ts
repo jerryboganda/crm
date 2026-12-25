@@ -54,6 +54,7 @@ const liveServer = {
     CRM_WORKER: 'inline',
     CRM_META_APP_ID: '1234567890',
     CRM_META_CONFIG_ID: '9876543210',
+    CRM_META_PAGES_CONFIG_ID: '5556667778',
     CRM_META_APP_SECRET: 'local-only-app-secret',
     CRM_META_GRAPH_URL: `http://127.0.0.1:${live.metaPort}`,
   },

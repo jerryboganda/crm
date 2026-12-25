@@ -1,0 +1,234 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import type { Checklist, CheckStep, StepState } from '../../src/channel-checks';
+import type { ConnectedChannel } from '../../src/channel-settings';
+import type { en } from '../language';
+import { fill, usePreferences, useText } from './preferences';
+import { useFormats, useWorkspace } from './session';
+
+type Label = keyof typeof en;
+/** What a step proves in a sentence, its title, and what to do for it. */
+const words: Record<CheckStep, [short: Label, title: Label, how: Label]> = {
+  in: ['stepIn', 'stepInTitle', 'stepInHow'],
+  text: ['stepText', 'stepTextTitle', 'stepTextHow'],
+  image: ['stepImage', 'stepImageTitle', 'stepImageHow'],
+  name: ['stepName', 'stepNameTitle', 'stepNameHow'],
+  phone: ['stepPhone', 'stepPhoneTitle', 'stepPhoneHow'],
+  failure: ['stepFailure', 'stepFailureTitle', 'stepFailureHow'],
+};
+type Send = (action: object) => Promise<void>;
+
+/** Stands beside the connection, because a channel can be connected without anybody having seen it work. */
+export function CheckMark({ list }: { list: Checklist }) {
+  const t = useText();
+  return (
+    <strong className={list.proven_at ? 'channel-good' : 'channel-pending'}>
+      {list.proven_at ? t.checkProven : t.checkPending}
+    </strong>
+  );
+}
+
+/** What nobody has seen work yet, in one line. */
+export function Unproven({ list }: { list: Checklist }) {
+  const t = useText();
+  const { locale } = usePreferences();
+  const { active } = useWorkspace();
+  const { date } = useFormats(active.time_zone);
+  if (list.proven_at)
+    return <span className="small muted">{fill(t.checkProvenAt, { time: date(list.proven_at) })}</span>;
+  const missing = list.steps.filter(({ state }) => state !== 'passed').map(({ step }) => t[words[step][0]]);
+  const steps = new Intl.ListFormat(locale, { type: 'conjunction' }).format(missing);
+  return (
+    <span className="small muted">
+      {fill(t.checkMissing, { steps })} {t.checkFree}
+    </span>
+  );
+}
+
+export function LiveCheck({
+  channel,
+  list,
+  send,
+}: {
+  channel: ConnectedChannel;
+  list: Checklist;
+  send: Send;
+}) {
+  const t = useText();
+  const { active, busy, run, ask } = useWorkspace();
+  const { count, date } = useFormats(active.time_zone);
+  const account = list.account ?? channel.name ?? '';
+  const done = list.steps.filter(({ state }) => state === 'passed').length;
+  return (
+    <details>
+      <summary>
+        {fill(t.checkTitle, {
+          account: `\u2068${account}\u2069`,
+          done: count(done),
+          all: count(list.steps.length),
+        })}
+      </summary>
+      <div className="stack tight">
+        <p>{t.checkIntro}</p>
+        <ol className="lines">
+          {list.steps.map((step) => (
+            <Step
+              key={`${step.step}:${step.at}`}
+              step={step}
+              account={account}
+              phoneApp={channel.phone_use === 'stays'}
+              onWrite={(worked, note) =>
+                send({
+                  action: 'check-channel',
+                  id: channel.id,
+                  surface: list.surface,
+                  step: step.step,
+                  worked,
+                  note,
+                })
+              }
+            />
+          ))}
+        </ol>
+        {list.past.length > 0 && (
+          <>
+            <details>
+              <summary>{fill(t.checkPast, { count: count(list.past.length) })}</summary>
+              <ul className="stack tight small">
+                {list.past.map((one) => (
+                  <li key={`${one.step}:${one.at}`}>
+                    {t[words[one.step][1]]}:{' '}
+                    {fill(one.worked ? t.checkPassed : t.checkFailed, {
+                      name: `\u2068${one.by}\u2069`,
+                      time: date(one.at),
+                    })}
+                    {one.account && (
+                      <>
+                        {' '}
+                        <bdi>{one.account}</bdi>.
+                      </>
+                    )}
+                    {one.note && (
+                      <>
+                        {' '}
+                        <bdi>{one.note}</bdi>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </details>
+            <div>
+              <button
+                type="button"
+                className="quiet"
+                disabled={busy}
+                onClick={() =>
+                  void ask({ title: account, detail: t.checkRestartConfirm, confirm: t.checkRestart }).then(
+                    (agreed) => {
+                      if (agreed) void run(() => send({ action: 'restart-checks', id: channel.id }));
+                    },
+                  )
+                }
+              >
+                {t.checkRestart}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function Step({
+  step: { step, state, proof, at, by, note: written },
+  account,
+  phoneApp,
+  onWrite,
+}: {
+  step: StepState;
+  account: string;
+  phoneApp: boolean;
+  onWrite: (worked: boolean, note: string) => Promise<void>;
+}) {
+  const t = useText();
+  const { active, busy, run } = useWorkspace();
+  const { date } = useFormats(active.time_zone);
+  const [note, setNote] = useState('');
+  const [, title, how] = words[step];
+  const settled =
+    at &&
+    fill(state === 'passed' ? t.checkPassed : t.checkFailed, { name: `\u2068${by}\u2069`, time: date(at) });
+  return (
+    <li className="line line-wraps">
+      <div className="stack tight">
+        <p>
+          <strong>{t[title]}</strong>
+          <br />
+          {fill(t[step === 'phone' && phoneApp ? 'stepPhoneApp' : how], {
+            account: `\u2068${account}\u2069`,
+          })}
+        </p>
+        <p className="small">
+          {settled && (
+            <strong className={state === 'passed' ? 'channel-good' : 'channel-bad'}>{settled}</strong>
+          )}
+          {written && (
+            <>
+              {' '}
+              <bdi>{written}</bdi>
+            </>
+          )}
+          {state !== 'passed' && proof && (
+            <>
+              {settled && ' '}
+              {fill(t.checkSeen, { time: date(proof.at) })}{' '}
+              <Link href={`/inbox/${proof.conversation}`}>{t.checkOpen}</Link>
+            </>
+          )}
+          {state === 'waiting' && <span className="muted">{t.checkWaiting}</span>}
+        </p>
+        <details>
+          <summary>
+            {t.checkWrite}
+            <span className="sr-only">: {t[title]}</span>
+          </summary>
+          <div className="stack tight">
+            <label>
+              {t.checkNoteLabel}
+              <textarea
+                rows={2}
+                maxLength={500}
+                dir="auto"
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+              />
+              <span className="hint">{t.checkNoteHint}</span>
+            </label>
+            <div className="row">
+              <button
+                type="button"
+                className="quiet"
+                disabled={busy || (step !== 'name' && !proof)}
+                onClick={() => void run(() => onWrite(true, note))}
+              >
+                {t.checkWorked}
+              </button>
+              <button
+                type="button"
+                className="quiet"
+                disabled={busy}
+                onClick={() => void run(() => onWrite(false, note))}
+              >
+                {t.checkBroke}
+              </button>
+            </div>
+          </div>
+        </details>
+      </div>
+    </li>
+  );
+}

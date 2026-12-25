@@ -59,6 +59,7 @@ export function MessageContent({ message, record }: { message: Message; record: 
           {message.mentions.length > 0 && ` · ${fill(t.mentioned, { names })}`}
         </strong>
       )}
+      {message.context && <About context={message.context} />}
       {mail ? (
         <MailMessage mail={mail}>
           {message.text && <MailText text={message.text} />}
@@ -98,6 +99,45 @@ export function MessageContent({ message, record }: { message: Message; record: 
       {(state === 'failed' || state === 'unsure') && <Undelivered message={message} record={record} />}
       {message.corrections.length > 0 && <Corrected message={message} />}
     </>
+  );
+}
+
+const contexts = {
+  story_reply: 'storyReply',
+  story_mention: 'storyMention',
+  ad: 'fromAdvert',
+  post: 'fromPost',
+  link: 'fromLink',
+} as const;
+
+/** The story, advert or link that the customer was looking at. */
+function About({ context: { kind, title, url } }: { context: NonNullable<Message['context']> }) {
+  const t = useText();
+  const story = kind.startsWith('story');
+  return (
+    <p className="small message-about">
+      <strong>{t[contexts[kind]]}</strong>
+      {title && (
+        <>
+          {': '}
+          <bdi>{title}</bdi>
+        </>
+      )}
+      {url && (
+        <>
+          {' · '}
+          <a
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={`${t.contextOpen}: ${t[contexts[kind]]}`}
+            title={story ? t.storyMayEnd : undefined}
+          >
+            {t.contextOpen}
+          </a>
+        </>
+      )}
+    </p>
   );
 }
 

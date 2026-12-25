@@ -53,6 +53,8 @@ export const wireMessage = record.extend({
       external_error: z.unknown(),
       is_unsupported: z.unknown(),
       referral: z.unknown(),
+      /** `story_mention` or `ig_story_reply`, on a message about a story. */
+      image_type: z.unknown(),
     })
     .partial()
     .nullish()
@@ -85,8 +87,15 @@ export const wireContact = record.extend({
   identifier: text,
 });
 export type WireContact = z.infer<typeof wireContact>;
+/** Says which page a visitor wrote from, and that a chat of a Page is an Instagram one. */
+export const chatAttributes = z
+  .looseObject({ referer: z.unknown(), type: z.unknown() })
+  .partial()
+  .nullish()
+  .catch(null);
 const wireConversation = record.extend({
   inbox_id: number,
+  additional_attributes: chatAttributes,
   meta: z.looseObject({ sender: wireContact.nullable().catch(null) }),
   last_activity_at: z.number().nullish(),
 });
@@ -99,6 +108,8 @@ const inboxDetail = named.extend({
   instagram_id: text,
   website_url: text,
   website_token: text,
+  welcome_tagline: text,
+  business_id: text,
   web_widget_script: text,
   medium: text,
   provider: text,
@@ -286,6 +297,44 @@ export class Chatwoot {
       token,
       body: { ...signed, ...(inbox && { inbox_id: number.parse(inbox) }) },
       patience: 60_000,
+    });
+  }
+
+  /** Trades the key of one person's sign-in for a longer one, and lists the Pages they manage with a key for each. */
+  async facebookPages(account: number, token: string, signedIn: string) {
+    const shape = z.object({
+      data: z.object({
+        page_details: z.array(z.object({ id: z.coerce.string(), name: z.string(), access_token: text })),
+        user_access_token: z.string().min(1),
+      }),
+    });
+    const { data } = await this.#request(
+      shape,
+      `/api/v1/accounts/${number.parse(account)}/callbacks/facebook_pages`,
+      { token, body: { omniauth_token: signedIn }, patience: 30_000 },
+    );
+    return { pages: data.page_details, key: data.user_access_token };
+  }
+
+  /** The answer says little when it goes wrong, so the caller looks at the inboxes afterwards. */
+  async registerPage(
+    account: number,
+    token: string,
+    page: { page_id: string; page_access_token: string; user_access_token: string; inbox_name: string },
+  ) {
+    await this.#request(
+      z.unknown(),
+      `/api/v1/accounts/${number.parse(account)}/callbacks/register_facebook_page`,
+      { token, body: page, patience: 30_000 },
+    );
+  }
+
+  /** Puts a new key on the Page's own inbox. Refused when the person does not manage that Page. */
+  async renewPage(account: number, token: string, inbox: number, signedIn: string) {
+    await this.#request(z.unknown(), `/api/v1/accounts/${number.parse(account)}/callbacks/reauthorize_page`, {
+      token,
+      body: { omniauth_token: signedIn, inbox_id: number.parse(inbox) },
+      patience: 30_000,
     });
   }
 

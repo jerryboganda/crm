@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -42,6 +43,10 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
   const downloads = new Map<string, Buffer>();
   /** Codes Meta gave out, and the number each one stands for. A code works once. */
   const signIns = new Map<string, string>();
+  /** The Pages behind each person's key from Meta, each with a key of its own. */
+  const pages = new Map<string, { id: string; name: string }[]>();
+  /** Refuses what Meta sends, as a server that is being restarted does. */
+  let hooksDown = false;
   const kinds = ['incoming', 'outgoing', 'activity', 'template'];
   const wire = (message: Row) => ({
     ...message,
@@ -272,7 +277,66 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
       );
       if (!row || !mine) return [404, {}];
       if (input.channel?.type) return [422, {}];
-      return [200, Object.assign(row, input, input.channel && { reauthorization_required: false })];
+      // `inboxes_controller.rb` writes the fields of the channel on the channel, and the list shows them side by side.
+      const { channel } = input;
+      const { bot_token, ...changed } = channel ?? {};
+      return [
+        200,
+        Object.assign(
+          row,
+          input,
+          changed,
+          bot_token && { bot_name: `bot_${bot_token.split(':')[0]}` },
+          changed.provider_config && {
+            provider_config: { ...changed.provider_config, webhook_verify_token: 'chatwoot-verify' },
+          },
+          channel && { reauthorization_required: false },
+        ),
+      ];
+    }
+    const facebook =
+      /^\/api\/v1\/accounts\/(\d+)\/callbacks\/(facebook_pages|register_facebook_page|reauthorize_page)$/.exec(
+        path,
+      );
+    if (facebook) {
+      const account = Number(facebook[1]);
+      if (!users.find(({ access_token }) => access_token === token)?.accounts.has(account)) return [401, {}];
+      const mine = items.inboxes.filter(({ account_id }) => account_id === account);
+      const theirs = pages.get(input.omniauth_token ?? input.user_access_token?.replace(/^long-/, ''));
+      if (facebook[2] === 'facebook_pages')
+        return theirs
+          ? [
+              200,
+              {
+                data: {
+                  page_details: theirs.map((page) => ({
+                    ...page,
+                    access_token: `key-of-${page.id}`,
+                    exists: mine.some(({ page_id }) => page_id === page.id),
+                  })),
+                  user_access_token: `long-${input.omniauth_token}`,
+                },
+              },
+            ]
+          : [500, {}];
+      if (facebook[2] === 'reauthorize_page') {
+        const row = mine.find(({ id }) => id === input.inbox_id);
+        if (!row || !theirs?.some(({ id }) => id === row.page_id)) return [422, {}];
+        return [200, { data: Object.assign(row, { reauthorization_required: false }) }];
+      }
+      if (input.page_access_token !== `key-of-${input.page_id}`) return [422, {}];
+      // A Page is unique in one account only. A second account is not told that it is taken.
+      if (mine.some(({ page_id }) => page_id === input.page_id)) return [500, {}];
+      const row: Row = {
+        id: nextId++,
+        account_id: account,
+        name: input.inbox_name,
+        channel_type: 'Channel::FacebookPage',
+        page_id: input.page_id,
+        reauthorization_required: false,
+      };
+      items.inboxes.push(row);
+      return [200, row];
     }
     const joining = /^\/api\/v1\/accounts\/(\d+)\/whatsapp\/authorization$/.exec(path);
     if (joining) {
@@ -344,7 +408,21 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
 
   const server = createServer(async (request, response) => {
     if (request.url!.startsWith('/webhooks/whatsapp/')) {
+      if (hooksDown) return void response.writeHead(503).end();
       relayed.push({ url: decodeURIComponent(request.url!), body: await body(request) });
+      return void response.writeHead(200).end();
+    }
+    // `/bot` checks the older signature and the other address the newer one, both over the bytes as they came.
+    const hook = { '/bot': 'sha1', '/webhooks/instagram': 'sha256' }[request.url!];
+    if (hook) {
+      if (hooksDown) return void response.writeHead(503).end();
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const raw = Buffer.concat(chunks);
+      const seal = `${hook}=${createHmac(hook, 'local-only-app-secret').update(raw).digest('hex')}`;
+      if (request.headers[hook === 'sha1' ? 'x-hub-signature' : 'x-hub-signature-256'] !== seal)
+        return void response.writeHead(400).end();
+      relayed.push({ url: request.url!, body: JSON.parse(raw.toString()) });
       return void response.writeHead(200).end();
     }
     const file = downloads.get(request.url!);
@@ -376,6 +454,8 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     conversations,
     messages,
     signIns,
+    pages,
+    stopHooks: (stopped: boolean) => void (hooksDown = stopped),
     relayed,
     reached,
     unreadable,
@@ -462,7 +542,12 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
         created_at: message.created_at.toISOString(),
         account: { id: chat.account_id },
         inbox: { id: chat.inbox_id },
-        conversation: { id: chat.id, inbox_id: chat.inbox_id, meta: { sender: chat.contact } },
+        conversation: {
+          id: chat.id,
+          inbox_id: chat.inbox_id,
+          meta: { sender: chat.contact },
+          ...(chat.additional_attributes && { additional_attributes: chat.additional_attributes }),
+        },
       };
     },
     /** A contact comes without a type, while staff and bots name theirs. */

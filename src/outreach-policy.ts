@@ -3,7 +3,7 @@ import { quietUntil } from './calendar.mjs';
 import type { ChannelKind } from './channels.ts';
 import { spendingStops } from './charges/tally.ts';
 import type { Transaction } from './db.ts';
-import { canSend, replyWindowHours, windowed } from './outbox.ts';
+import { canSend, replyHours } from './outbox.ts';
 import {
   type Field,
   type Language,
@@ -281,8 +281,9 @@ async function judge(
   if (automatic && !survey && rules?.acts === 'task') return { do: 'task', reason: 'byHand' };
 
   const since = facts.last_in ? clock.getTime() - facts.last_in.getTime() : Infinity;
-  const restricted = windowed.includes(facts.kind ?? '');
-  const open = !restricted || since < replyWindowHours * 3_600_000 - windowMargin;
+  const hours = facts.kind && replyHours[facts.kind];
+  const restricted = !!hours;
+  const open = !hours || since < hours * 3_600_000 - windowMargin;
   // Offers to many people need a clear yes from each of them, even in a chat that is open now.
   const implied =
     !broadcast && facts.policy.consent === 'wroteFirst' && open && since < impliedDays * 86_400_000;

@@ -41,13 +41,26 @@ To update, read the release notes and licence of the new Community tag, then com
 | Channel | Connected from the app | Permissions | Still needed |
 | --- | --- | --- | --- |
 | WhatsApp Cloud API | Yes | `whatsapp_business_messaging`, `whatsapp_business_management`, `business_management` | A verified Meta business, app review and an eligible test number |
-| Instagram | No. Waits for Meta app review | `instagram_business_basic`, `instagram_business_manage_messages` | App review and a professional test account |
-| Messenger | No. Waits for Meta app review | `pages_messaging`, `pages_show_list`, `pages_manage_metadata`, `pages_read_engagement`, `business_management` | App review and a test Page |
+| Instagram | Yes, with the Facebook Page it is linked to | `instagram_basic`, `instagram_manage_messages`, `pages_show_list`, `pages_manage_metadata`, `pages_read_engagement`, `business_management` | App review and a professional test account that is linked to a Page |
+| Messenger | Yes | `pages_messaging`, `pages_show_list`, `pages_manage_metadata`, `pages_read_engagement`, `business_management` | App review and a test Page |
 | Website chat | Yes. The app shows the code to paste | None | A test site |
 | Telegram | Yes | None | A test bot |
 | Email | Yes | None | A test mailbox at a provider that lets programs sign in with a password |
+| TikTok | No. The card is off and says why | Access to TikTok's Business Messaging API | An approval by TikTok, and an account from a country it allows |
 
-One number, page or mailbox belongs to one business. A second business that tries to connect it is refused, and removing it from one business leaves every other connection alone.
+One number, page or mailbox belongs to one business. A second business that tries to connect it is refused, and removing it from one business leaves every other connection alone. One business can have several numbers. Each keeps its own chats, team and live check, and a reply leaves from the number the customer wrote to. The plan sets how many channels a business may have.
+
+### Pending until seen
+
+Every channel says **Pending** until a person has seen it work with a real phone: a message comes in, a reply arrives, a picture arrives, the account name is right, a phone can answer, and a failure says why. The product looks for the message behind each step, and nobody can confirm a step that has none. Each result keeps the person, the time, the message and a note. Another account behind the channel starts the check again, and so can the owner. What was written before stays in the list. The check never stops anybody from working. An Instagram account behind a Page has its own check.
+
+A website visitor cannot be out of reach, so website chat has no failure step. Text messages have no picture step. The test inbox has no check.
+
+### TikTok
+
+Checked on 2026-12-25. The pinned message server has a TikTok channel (`app/models/channel/tiktok.rb`), so this app reads and answers such an inbox once one exists, within TikTok's [48 hours](https://developers.chatwoot.com/self-hosted/configuration/features/integrations/tiktok). It cannot be connected from the product, because TikTok has to approve the operator's app for its Business Messaging API first. Providers report that accounts registered in the European Economic Area, Switzerland and the United Kingdom are left out, and some also name the [United States](https://www.infobip.com/docs/tiktok.md). TikTok's own pages were not readable without an account, so ask TikTok before you promise anything.
+
+An owner can write another reason on the card. The product adds the date.
 
 ### Files and refusals
 
@@ -108,6 +121,8 @@ Limits to know:
 
 ### What stays on the WhatsApp phone
 
+[WHATSAPP_NUMBER.md](WHATSAPP_NUMBER.md) has the test, the steps and the way back for a number that is already in use.
+
 A number can keep using the WhatsApp Business app beside the Cloud API. Meta documents these limits. None has been tried on a real number here.
 
 - Group chats, calls, status updates and broadcast lists are not sent to the API. They stay on the phone, and this product makes no promise to show them.
@@ -130,9 +145,26 @@ To turn it on:
 4. Set `CRM_META_APP_ID`, `CRM_META_CONFIG_ID` and `CRM_META_APP_SECRET` for the app, and the same values as `WHATSAPP_APP_ID`, `WHATSAPP_CONFIGURATION_ID` and `WHATSAPP_APP_SECRET` for the message server. Both need a restart.
 5. Fill in and show the public pages, and copy the addresses below into the Meta app. [What a review needs](#what-a-review-by-meta-needs) has the list.
 
-Meta's script runs on `/connect/whatsapp` alone. That page shows no customer data, has its own security headers, and is left by a full page load. A client who uses their own web address opens this one page on the shared address, because Meta accepts only listed addresses.
+Meta's script runs on `/connect/whatsapp` and `/connect/messenger` alone. Those pages show no customer data, have their own security headers, and are left by a full page load. A client who uses their own web address opens them on the shared address, because Meta accepts only listed addresses.
 
 It was tested with stand-ins for Meta's window and the message server. No real number has joined this way yet.
+
+### Connecting a Page and its Instagram account
+
+An owner presses **Connect a Page with Facebook**, signs in, and chooses one of the Pages they manage. An Instagram professional account that is linked to the Page comes along. The same step renews a sign-in that has ended, and the chats stay. The product uses the message server's own calls for this: `callbacks/facebook_pages`, `callbacks/register_facebook_page` and `callbacks/reauthorize_page`. The keys of the Pages stay on the server. Only a sealed ticket goes to the browser, for ten minutes and for that person.
+
+To turn it on, after the steps above:
+
+1. Add the products Messenger and Instagram to the same Meta app, and ask for the permissions in the table above.
+2. Create a second login configuration, of the general type, with those permissions. Set its ID as `CRM_META_PAGES_CONFIG_ID`.
+3. Set `FB_APP_ID` and `FB_APP_SECRET` for the message server, with the values of the app. Restart both.
+4. Under Webhooks, for **Page** and for **Instagram**, enter `/api/webhooks/meta` and its verify token. For Page subscribe to `messages`, `message_deliveries`, `message_echoes`, `message_reads`, `standby`, `messaging_handovers`, `messaging_postbacks` and `messaging_referrals`. For Instagram subscribe to `messages`, `messaging_postbacks`, `messaging_seen` and `messaging_referral`.
+
+**Why this app receives first.** The pinned message server drops the advert, link or story behind most messages. So Meta sends to this app. It checks the signature, holds what belongs to the message, and passes the delivery on as it came: to `/bot` for Pages, to `/webhooks/instagram` for Instagram and to `/webhooks/whatsapp/<number>` for a number without an address of its own. A delivery that was passed on is not passed on again. While the message server does not answer, this app answers 503 and Meta sends again later. Do not enter the message server's own addresses in the Meta app as well.
+
+If Meta refuses to report adverts and links for a Page, messages still work and the card says so.
+
+Not tried yet, because it needs the real app: which events carry the advert on Instagram, how long a link to a story works, and whether the answers of Meta look like the stand-ins in `tests/fake-meta.ts`. An Instagram account without a Page cannot be connected. The message server reads only the first 25 Pages when a sign-in is renewed, so somebody with more Pages may have to allow only that Page in Meta's window.
 
 ### What a review by Meta needs
 
@@ -145,6 +177,7 @@ Checked in Meta's documentation on 2026-12-25. Meta changes these pages without 
 | A data deletion address: instructions, or a [callback](https://developers.facebook.com/docs/development/create-an-app/app-dashboard/data-deletion-callback/) that answers with a status address and a code | App settings, Basic | `/api/meta/data-deletion`, with a status page for each code. `/data-deletion` has the instructions | Copy the address |
 | An address that hears when someone removes the app | Facebook Login for Business, Settings | `/api/meta/deauthorize` | Copy the address |
 | An address for WhatsApp account events | Webhooks, WhatsApp Business Account, field `account_update` | `/api/webhooks/meta` and its verify token | Copy both, and subscribe to the field |
+| An address for messages of Pages and Instagram accounts | Webhooks, Page and Instagram | The same address and token | Copy both, and subscribe to the fields [above](#connecting-a-page-and-its-instagram-account) |
 | An icon of 512 to 1024 pixels without Meta's logos, a category, and a data protection contact for business in the EU | App settings, Basic | A place for the contact on the privacy page | All of it |
 | [Business verification](https://developers.facebook.com/docs/development/release/business-verification/), access verification for a Tech Provider, and the data handling questions | App review | The answers are in [DATA.md](DATA.md) | All of it |
 | A reason and a screen recording for each permission in the table above | App review | The permissions and what each is used for | Record it with a test account |
@@ -197,7 +230,7 @@ Meta charges for each delivered message by its category and the market of the cu
 | Provider | Exact action and minimum access | Affected acceptance | Interim flow and evidence required |
 | --- | --- | --- | --- |
 | WhatsApp Cloud and coexistence | An authorised business administrator completes Tech Provider access verification or authorises a partner. Get App Review and Advanced Access for the exact WhatsApp business management and messaging permissions required by Embedded Signup. Authorise a dedicated eligible test number and its WABA. Use current Embedded Signup v4, onboarding and history permissions only where the owner opts in. [Tech Provider](https://developers.facebook.com/docs/development/release/tech-providers/) · [Coexistence](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users) | `S1.07`, `S2.06`, `0.02–0.04`, `1.01`, `1.05`, `3.07–3.09` | Use the demo sink. Test both directions and phone echoes, duplicates, non-identifiable senders, reauthorisation, revocation, permission refusal, consent and history rules. Confirm available six-month scope and the 24-hour initiation deadline in the eligible flow. Group messages remain in the phone app. Historical data must be excluded from automations and new-enquiry metrics. |
-| Instagram and Messenger | Business authorises only the test professional Instagram account or Page through official Chatwoot onboarding. Request messaging, webhook and Page permissions required by the chosen connector and current App Review. [Meta partner access](https://developers.facebook.com/docs/development/release/tech-providers/) · [Messenger setup](https://developers.chatwoot.com/self-hosted/configuration/features/integrations/facebook-channel-setup) | `S1.07`, `0.02`, `1.02`, `3.08` | Use the demo sink. Verify one incoming and outgoing thread for each service and prove revocation in one business leaves the other intact. |
+| Instagram and Messenger | Business authorises only the test professional Instagram account or Page by signing in with Meta from this product. Request messaging, webhook and Page permissions required by the chosen connector and current App Review. [Meta partner access](https://developers.facebook.com/docs/development/release/tech-providers/) · [Messenger setup](https://developers.chatwoot.com/self-hosted/configuration/features/integrations/facebook-channel-setup) | `S1.07`, `0.02`, `1.02`, `3.08` | Use the demo sink. Verify one incoming and outgoing thread for each service and prove revocation in one business leaves the other intact. |
 | Web chat, email and Telegram | Use a disposable test site, one local test mailbox and a dedicated test bot. Restrict the mailbox credentials to that inbox and keep the bot token scoped to the test bot. [Chatwoot inbox API](https://developers.chatwoot.com/api-reference/inboxes/create-an-inbox) | `0.02`, `0.05`, `1.02`, `1.08` | Start with the local Chatwoot smoke. Test real round trips, attachments, failed delivery, attribution and routing for each test asset. |
 | OET and Fawaterak | Obtain the authorised OET sandbox API base, hashed or signed sample events, read-only access to eligibility and dated offers, scoped checkout rights, order-status reconciliation and an isolated Fawaterak staging merchant identity. [Fawaterak sandbox API](https://fawaterak-api.readme.io/reference/initiate-and-process-payments-step-2) | `0.08–0.09`, `2.01–2.10`, `4.01–4.02` | Use synthetic catalogue and signed fixtures. Agree stable identifiers and event authority for registration, enrolment, regional quote, payment, refund, activation and renewal. Confirm Tutor Book eligibility for enrolled and unenrolled accounts and reconcile after duplicate and reversed event delivery. |
 | Retail pilot | Authorise a demo catalogue and read-only stock and fulfilment state, with scoped test checkout permissions if using an existing merchant’s provider. | `S1.10`, `S2.10`, `2.04–2.09` | Use the built-in synthetic catalogue. Test item quantity, stock reservation, shipping, refund and dispatch reconciliation with a retail owner. |

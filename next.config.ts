@@ -20,8 +20,8 @@ export default {
   headers: async () => [
     { source: '/:path*', headers },
     {
-      // Meta's window reports back to this page, and Meta checks which site opened it.
-      source: '/connect/whatsapp',
+      // Meta's window reports back to these pages, and Meta checks which site opened it.
+      source: '/connect/:kind(whatsapp|messenger)',
       headers: [
         { key: 'cross-origin-opener-policy', value: 'same-origin-allow-popups' },
         { key: 'referrer-policy', value: 'strict-origin-when-cross-origin' },

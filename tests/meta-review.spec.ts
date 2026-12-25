@@ -123,6 +123,7 @@ async function shop(name: string) {
       phoneNumberId: digits(9),
       phoneApp: false,
       channel: renews,
+      number: { use: 'unused' },
     });
     if (!renews) await work();
     const channel = (await live()).find(({ address }) => address === phone)!;
@@ -495,6 +496,7 @@ test('PH-W8 · only what this service opened at Meta counts, and removing it her
     businessAccountId: digits(),
     token: 'synthetic-provider-token',
     appSecret: 'a1b2c3d4'.repeat(4),
+    number: { use: 'unused' },
   });
   await at.catchUpNow();
   expect(await query(at.workspace, 'select 1 from meta_grants')).toEqual([]);

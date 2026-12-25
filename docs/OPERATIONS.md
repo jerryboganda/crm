@@ -166,7 +166,7 @@ On a new server, copy the saved `env` folder or its keys into place and run `up.
 - **The key that signs notifications leaked.** Make a new pair as under [Notifications on phones](#notifications-on-phones). It shows nobody what was sent.
 - **The message server's platform token leaked.** Replace it in Chatwoot's console, then in `env/app.env`.
 - **`AUTH_SECRET` leaked.** Turn off your own authenticator first, because the stored ones cannot be read with a new secret. Then replace the value in `env/app.env` and restart. Everyone signs in again, and people with an authenticator need a reset. Unsubscribe links in emails already sent stop working too, because the same secret signs them.
-- **The secret of the Meta app leaked.** Reset it in Meta's app settings and replace `CRM_META_APP_SECRET` and the message server's `WHATSAPP_APP_SECRET` together. The verify token under **Public pages** changes with it. Meta asks for it only when you save the webhook address again.
+- **The secret of the Meta app leaked.** Reset it in Meta's app settings and replace `CRM_META_APP_SECRET` and the message server's `WHATSAPP_APP_SECRET` and `FB_APP_SECRET` together, or no message from Meta is accepted. The verify token under **Public pages** changes with it. Meta asks for it only when you save the webhook address again.
 
 ## Requests from Meta
 

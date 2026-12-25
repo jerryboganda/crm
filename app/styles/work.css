@@ -569,6 +569,13 @@ audio {
 .channel-bad {
   color: var(--danger);
 }
+.channel-pending {
+  color: var(--signal-text);
+}
+.message-about {
+  padding-block-end: var(--s1);
+  overflow-wrap: anywhere;
+}
 progress {
   width: 100%;
   height: 6px;

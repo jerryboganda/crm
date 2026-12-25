@@ -72,6 +72,17 @@ export function metaSignIn(env: Env = process.env) {
     throw new Error('Set CRM_META_APP_ID, CRM_META_CONFIG_ID and CRM_META_APP_SECRET together');
   return { app, config };
 }
+/** Lets a client connect a Page and its Instagram account with the same app. Meta wants a login setting of its own for it. */
+export function pagesSignIn(env: Env = process.env) {
+  const config = env.CRM_META_PAGES_CONFIG_ID;
+  if (!config) return null;
+  const meta = metaSignIn(env);
+  if (!meta || !/^\d{5,30}$/.test(config))
+    throw new Error(
+      'CRM_META_PAGES_CONFIG_ID needs CRM_META_APP_ID, CRM_META_CONFIG_ID and CRM_META_APP_SECRET',
+    );
+  return { app: meta.app, config };
+}
 /** What businesses pay for this service. A test key outside production, so that no trial run can charge a card. */
 export function stripeSettings(env: Env = process.env) {
   const { CRM_STRIPE_SECRET_KEY: key, CRM_STRIPE_WEBHOOK_SECRET: secret, CRM_STRIPE_API: api } = env;
@@ -194,6 +205,11 @@ export function productionProblems(env: Env) {
     metaSignIn(env);
   } catch {
     problems.push('CRM_META_APP_ID, CRM_META_CONFIG_ID and CRM_META_APP_SECRET');
+  }
+  try {
+    pagesSignIn(env);
+  } catch {
+    problems.push('CRM_META_PAGES_CONFIG_ID');
   }
   try {
     pushKeys(env);

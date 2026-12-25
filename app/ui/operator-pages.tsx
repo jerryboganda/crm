@@ -230,6 +230,7 @@ function Addresses({ addresses }: { addresses: View['addresses'] }) {
     ['metaAppDeletion', addresses.deletionCallback],
     ['metaAppRemoval', addresses.removalCallback],
     ['metaAppWebhook', addresses.webhook],
+    ['metaAppPageWebhook', addresses.webhook],
     ['metaAppWebhookToken', addresses.webhookToken],
   ];
   return (

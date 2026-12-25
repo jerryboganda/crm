@@ -111,5 +111,5 @@ the API.
 |---|---|---|
 | `POST /api/meta/data-deletion` | Meta, when someone asks it to have their data deleted. Answers `url` and `confirmation_code` | `signed_request`, HMAC-SHA256 with the app secret |
 | `POST /api/meta/deauthorize` | Meta, when someone removes the app | The same |
-| `GET` and `POST /api/webhooks/meta` | Meta, for events about WhatsApp accounts | A verify token, then `x-hub-signature-256` |
+| `GET` and `POST /api/webhooks/meta` | Meta, for messages to Pages and Instagram accounts, for adverts, links and stories behind them, and for events about WhatsApp accounts. Messages go on to the message server once. A 503 asks Meta to send again | A verify token, then `x-hub-signature-256` |
 | `POST /api/unsubscribe/{token}` | A mail program's own unsubscribe button. No cookie, no question, no redirect | The token in the address |

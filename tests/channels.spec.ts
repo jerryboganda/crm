@@ -81,6 +81,7 @@ const whatsapp = (phone: string) => ({
   businessAccountId: '987654321',
   token: 'synthetic-provider-token',
   appSecret,
+  number: { use: 'unused' },
 });
 const find = (settings: Awaited<ReturnType<typeof channelSettings>>, kind: string) =>
   settings.channels.find((channel) => channel.kind === kind)!;
@@ -112,14 +113,14 @@ test('0.02 · an owner connects channels, and every kind lists its keeper, appro
     ['web', 'https://shop.example.com'],
   ]);
   expect(find(settings, 'web').snippet).toContain('<script>');
-  expect(settings.access).toHaveLength(6);
+  expect(settings.access).toHaveLength(7);
   expect(settings.access).toContainEqual({
     kind: 'instagram',
     owner: owner.id,
     approval: 'submitted',
     testAccount: '@shop.test',
   });
-  expect(settings.access.filter(({ approval }) => approval === 'none')).toHaveLength(5);
+  expect(settings.access.filter(({ approval }) => approval === 'none')).toHaveLength(6);
   const stored = await scoped('', workspace, async (tx) =>
     Promise.all(['channels', 'jobs', 'tenant_audit'].map((table) => tx.query(`select * from ${table}`))),
   );
@@ -166,6 +167,7 @@ test('B.059 · signing in with Meta connects a number, renews it, and never take
     phoneNumberId: phoneApp ? null : '123456789',
     phoneApp,
     channel,
+    number: phoneApp ? { use: 'stays' } : { use: 'unused' },
   });
   server.signIns.set('code-one', phone);
   expect((await channelSettings(first.owner.id, first.workspace)).signIn).toBeNull();

@@ -9,8 +9,10 @@ import type {
 } from '../../src/channel-settings';
 import type { ChannelKind } from '../../src/channels';
 import type { en } from '../language';
+import { CheckMark, LiveCheck, Unproven } from './channel-checks';
 import { useRecord } from './data';
 import { Page } from './frame';
+import { NumberQuestion, planIn } from './number-plan';
 import { fill, usePreferences, useText } from './preferences';
 import { Removals } from './removals';
 import { useFormats, useWorkspace } from './session';
@@ -26,13 +28,21 @@ export const kinds: Record<ChannelKind, Label> = {
   email: 'kindEmail',
   telegram: 'kindTelegram',
   sms: 'kindSms',
+  tiktok: 'kindTiktok',
   test: 'kindTest',
 };
 
 /** Provider names for what an app must be granted. They are identifiers, so they stay in English. */
 const permissions: Partial<Record<ManagedKind, string[]>> = {
   whatsapp: ['whatsapp_business_messaging', 'whatsapp_business_management', 'business_management'],
-  instagram: ['instagram_business_basic', 'instagram_business_manage_messages'],
+  instagram: [
+    'instagram_basic',
+    'instagram_manage_messages',
+    'pages_show_list',
+    'pages_manage_metadata',
+    'pages_read_engagement',
+    'business_management',
+  ],
   messenger: [
     'pages_messaging',
     'pages_show_list',
@@ -98,22 +108,34 @@ export function Channels() {
           key={access.kind}
           access={access}
           ready={value.ready}
-          signIn={access.kind === 'whatsapp' && value.ready ? value.signIn : null}
+          signIn={value.ready ? (access.kind === 'whatsapp' ? value.signIn : value.pageSignIn) : null}
           channels={value.channels.filter(({ kind }) => kind === access.kind)}
+          pages={access.kind === 'instagram' ? value.channels.filter(({ kind }) => kind === 'messenger') : []}
         />
       ))}
     </Page>
   );
 }
 
+type SignInKind = 'whatsapp' | 'messenger';
+/** Instagram joins through the Page it is linked to, so both start at the same window. */
+const signIns: Partial<Record<ManagedKind, SignInKind>> = {
+  whatsapp: 'whatsapp',
+  messenger: 'messenger',
+  instagram: 'messenger',
+};
+
 function Kind({
   access,
   channels,
+  pages,
   ready,
   signIn,
 }: {
   access: ChannelAccess;
   channels: ConnectedChannel[];
+  /** Facebook Pages, whose Instagram accounts are shown here. */
+  pages: ConnectedChannel[];
   ready: boolean;
   signIn: string | null;
 }) {
@@ -121,21 +143,39 @@ function Kind({
   const { kind } = access;
   const label = t[kinds[kind]];
   const form = forms[kind];
+  const linked = pages.filter((page) => page.linked);
+  const none = channels.length + linked.length === 0;
+  const door = signIns[kind];
   return (
     <section className="section" aria-label={label}>
       <h2>{label}</h2>
-      {channels.length === 0 && (
+      {none && kind !== 'tiktok' && (
         <p className="muted">{access.approval === 'submitted' ? t.channelWaiting : t.channelNone}</p>
       )}
+      {none && kind === 'tiktok' && <Off access={access} />}
       {channels.map((channel) => (
         <Connected channel={channel} signIn={signIn} key={channel.id} />
       ))}
-      {signIn && <WhatsappLink at={signIn} />}
+      {linked.map((page) => (
+        <Linked page={page} key={page.id} />
+      ))}
+      {kind === 'instagram' &&
+        pages
+          .filter((page) => !page.linked)
+          .map((page) => (
+            <p key={page.id}>
+              {fill(t.instagramMissing, { page: `\u2068${page.address ?? page.name}\u2069` })}
+            </p>
+          ))}
+      {kind === 'instagram' && signIn && none && <p>{t.instagramHelp}</p>}
+      {signIn && door && <SignInLink at={signIn} kind={door} />}
       {!form
-        ? channels.length === 0 && <p>{t.metaHelp}</p>
+        ? none && !signIn && kind !== 'tiktok' && <p>{t.metaHelp}</p>
         : ready && (
             <details key={channels.length}>
-              <summary>{signIn ? t.waKeys : fill(t.connectChannel, { channel: label })}</summary>
+              <summary>
+                {signIn && kind === 'whatsapp' ? t.waKeys : fill(t.connectChannel, { channel: label })}
+              </summary>
               <ConnectForm kind={kind} />
             </details>
           )}
@@ -150,21 +190,84 @@ function Kind({
   );
 }
 
+/** Nothing to connect, why that is, and when somebody last looked. */
+function Off({ access: { reason, checkedOn } }: { access: ChannelAccess }) {
+  const t = useText();
+  const { locale } = usePreferences();
+  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' });
+  return (
+    <p>
+      <strong>{t.tiktokOff}</strong>
+      <br />
+      <bdi>{reason ?? t.tiktokWhy}</bdi>
+      {checkedOn && (
+        <>
+          <br />
+          <span className="small muted">
+            {fill(t.tiktokChecked, { date: day.format(new Date(checkedOn)) })}
+          </span>
+        </>
+      )}
+    </p>
+  );
+}
+
+/** The Instagram account that a Page brought along. It is proved apart from the Page. */
+function Linked({ page }: { page: ConnectedChannel }) {
+  const t = useText();
+  const send = useSend();
+  const attention = page.state === 'attention';
+  const list = page.checks.find(({ surface }) => surface === 'instagram');
+  return (
+    <div className="stack tight channel-card">
+      <p>
+        <strong className={attention ? 'channel-bad' : 'channel-good'}>
+          {attention ? t.channelAttention : t.channelConnected}
+        </strong>
+        {list && (
+          <>
+            {' · '}
+            <CheckMark list={list} />
+          </>
+        )}
+        {page.linked_name && (
+          <>
+            {' · '}
+            <bdi>@{page.linked_name}</bdi>
+          </>
+        )}
+        <br />
+        <span className="small muted">
+          {fill(t.instagramThrough, { page: `\u2068${page.address ?? page.name}\u2069` })}
+        </span>
+        {list && (
+          <>
+            <br />
+            <Unproven list={list} />
+          </>
+        )}
+      </p>
+      {list && <LiveCheck channel={page} list={list} send={send} />}
+    </div>
+  );
+}
+
 /** A plain link, because the sign-in page needs its own security headers and those come with a full page load. */
-function WhatsappLink({ at, channel }: { at: string; channel?: string }) {
+function SignInLink({ at, kind, channel }: { at: string; kind: SignInKind; channel?: string }) {
   const t = useText();
   const { active } = useWorkspace();
+  const number = kind === 'whatsapp';
   if (window.location.origin !== at)
     return (
       <p>
-        {t.waElsewhere} <bdi>{new URL(at).host}</bdi>
+        {number ? t.waElsewhere : t.pageElsewhere} <bdi>{new URL(at).host}</bdi>
       </p>
     );
   const query = new URLSearchParams({ workspace: active.id, ...(channel && { channel }) });
   return (
     <div>
-      <a className={channel ? 'button primary' : 'button quiet'} href={`/connect/whatsapp?${query}`}>
-        {channel ? t.waRenew : t.waConnect}
+      <a className={channel ? 'button primary' : 'button quiet'} href={`/connect/${kind}?${query}`}>
+        {channel ? t.waRenew : number ? t.waConnect : t.pageConnect}
       </a>
     </div>
   );
@@ -177,12 +280,21 @@ function Connected({ channel, signIn }: { channel: ConnectedChannel; signIn?: st
   const send = useSend();
   const attention = channel.state === 'attention';
   const name = channel.name ?? t[kinds[channel.kind]];
+  const list = channel.checks.find(({ surface }) => !surface);
+  const door = channel.kind === 'whatsapp' || channel.kind === 'messenger' ? channel.kind : null;
+  const quiet = channel.kind === 'messenger' && !channel.referrals;
   return (
     <div className="stack tight channel-card">
       <p>
         <strong className={attention ? 'channel-bad' : 'channel-good'}>
           {attention ? t.channelAttention : t.channelConnected}
         </strong>
+        {list && (
+          <>
+            {' · '}
+            <CheckMark list={list} />
+          </>
+        )}
         {channel.address && (
           <>
             {' · '}
@@ -193,8 +305,21 @@ function Connected({ channel, signIn }: { channel: ConnectedChannel; signIn?: st
         <span className="small muted">
           {attention ? t.channelReconnect : fill(t.channelSince, { time: date(channel.connected_at) })}
         </span>
+        {list && (
+          <>
+            <br />
+            <Unproven list={list} />
+          </>
+        )}
       </p>
-      {attention && signIn && <WhatsappLink at={signIn} channel={channel.id} />}
+      {(attention || quiet) && signIn && door && (
+        <>
+          {quiet && !attention && <p>{t.pageQuiet}</p>}
+          <SignInLink at={signIn} kind={door} channel={channel.id} />
+        </>
+      )}
+      {list && <LiveCheck channel={channel} list={list} send={send} />}
+      {channel.kind === 'whatsapp' && <NumberUse channel={channel} />}
       <details>
         <summary>
           {t.channelDetails}
@@ -275,7 +400,29 @@ function Connected({ channel, signIn }: { channel: ConnectedChannel; signIn?: st
             )}
           </div>
         </form>
+        {channel.kind === 'web' && (
+          <form
+            className="stack tight"
+            key={channel.greeting}
+            onSubmit={(event) =>
+              submit(event, (fields) =>
+                send({ action: 'channel-greeting', id: channel.id, greeting: fields.get('greeting') }),
+              )
+            }
+          >
+            <label>
+              {t.siteGreeting}
+              <input name="greeting" maxLength={200} dir="auto" defaultValue={channel.greeting ?? ''} />
+            </label>
+            <div>
+              <button className="quiet" disabled={busy}>
+                {t.greetingSave}
+              </button>
+            </div>
+          </form>
+        )}
       </details>
+      {channel.kind === 'telegram' && <NewToken channel={channel} />}
       {channel.kind === 'web' && channel.snippet && (
         <label>
           {t.webCode}
@@ -290,6 +437,79 @@ function Connected({ channel, signIn }: { channel: ConnectedChannel; signIn?: st
       )}
       {channel.kind === 'whatsapp' && <History channel={channel} />}
     </div>
+  );
+}
+
+const uses = { stays: 'numberIsStays', moves: 'numberIsMoves', unused: 'numberIsUnused' } as const;
+
+/** Whether the number goes on working on its phone, and who agreed when it does not. */
+function NumberUse({ channel }: { channel: ConnectedChannel }) {
+  const t = useText();
+  const { busy, submit } = useWorkspace();
+  const send = useSend();
+  const { id, phone_use: use } = channel;
+  return (
+    <>
+      <p className="small">
+        {t.numberNow} {t[use ? uses[use] : 'numberIsUnknown']}
+      </p>
+      <details>
+        <summary>
+          {t.numberTitle}
+          <span className="sr-only">: {channel.address}</span>
+        </summary>
+        <form
+          className="stack tight"
+          key={use}
+          onSubmit={(event) =>
+            submit(event, (fields) => send({ action: 'channel-number', id, number: planIn(fields) }))
+          }
+        >
+          <NumberQuestion now={use} />
+          <div>
+            <button className="quiet" disabled={busy}>
+              {t.numberSave}
+            </button>
+          </div>
+        </form>
+      </details>
+    </>
+  );
+}
+
+function NewToken({ channel }: { channel: ConnectedChannel }) {
+  const t = useText();
+  const { busy, submit } = useWorkspace();
+  const send = useSend();
+  return (
+    <details>
+      <summary>{t.telegramRenew}</summary>
+      <form
+        className="stack tight"
+        autoComplete="off"
+        onSubmit={(event) =>
+          submit(event, (fields) =>
+            send({
+              action: 'connect-telegram',
+              name: channel.name ?? t.kindTelegram,
+              token: fields.get('token'),
+              channel: channel.id,
+            }),
+          )
+        }
+      >
+        <p className="muted">{t.telegramRenewHelp}</p>
+        <label>
+          {t.telegramToken}
+          <input name="token" type="password" required dir="ltr" autoComplete="new-password" />
+        </label>
+        <div>
+          <button className="quiet" disabled={busy}>
+            {t.telegramRenew}
+          </button>
+        </div>
+      </form>
+    </details>
   );
 }
 
@@ -370,7 +590,7 @@ function Access({ access }: { access: ChannelAccess }) {
             </ul>
           </div>
         ) : (
-          <p>{t.accessNoPermissions}</p>
+          access.kind !== 'tiktok' && <p>{t.accessNoPermissions}</p>
         )}
         <form
           className="stack tight"
@@ -383,6 +603,7 @@ function Access({ access }: { access: ChannelAccess }) {
                 owner: fields.get('owner') || null,
                 approval: fields.get('approval') ?? access.approval,
                 testAccount: fields.get('testAccount'),
+                ...(access.kind === 'tiktok' && { reason: fields.get('reason') }),
               }),
             )
           }
@@ -399,7 +620,7 @@ function Access({ access }: { access: ChannelAccess }) {
                 ))}
               </select>
             </label>
-            {needed && (
+            {(needed || access.kind === 'tiktok') && (
               <label>
                 {t.accessState}
                 <select name="approval" defaultValue={access.approval}>
@@ -417,6 +638,19 @@ function Access({ access }: { access: ChannelAccess }) {
             <input name="testAccount" dir="auto" maxLength={200} defaultValue={access.testAccount ?? ''} />
             <span className="hint">{t.accessTestHint}</span>
           </label>
+          {access.kind === 'tiktok' && (
+            <label>
+              {t.accessReason}
+              <textarea
+                name="reason"
+                rows={3}
+                maxLength={500}
+                dir="auto"
+                defaultValue={access.reason ?? ''}
+              />
+              <span className="hint">{t.accessReasonHint}</span>
+            </label>
+          )}
           <div>
             <button className="quiet" disabled={busy}>
               {t.saveAccess}
@@ -444,7 +678,7 @@ const server = (side: string, port: string): Field[] => [
 ];
 type Form = { help?: Label; secrets?: boolean; groups: { title?: Label; fields: Field[] }[] };
 
-/** Instagram and Messenger have no form: their provider must approve the app before a page can be linked. */
+/** Instagram and Messenger have no form, because Meta gives their keys only to a sign-in. TikTok has nothing to open yet. */
 const forms: Partial<Record<ManagedKind, Form>> = {
   whatsapp: {
     help: 'whatsappHelp',
@@ -516,7 +750,12 @@ function ConnectForm({ kind }: { kind: ManagedKind }) {
       lang={locale}
       onSubmit={(event) =>
         submit(event, (fields) =>
-          send({ action: `connect-${kind}`, name: name.trim() || t[kinds[kind]], ...details(fields) }),
+          send({
+            action: `connect-${kind}`,
+            name: name.trim() || t[kinds[kind]],
+            ...details(fields),
+            ...(kind === 'whatsapp' && { number: planIn(fields) }),
+          }),
         )
       }
     >
@@ -560,6 +799,7 @@ function ConnectForm({ kind }: { kind: ManagedKind }) {
           <div key={fields[0].name}>{inputs}</div>
         );
       })}
+      {kind === 'whatsapp' && <NumberQuestion />}
       {form.secrets && <p className="small muted">{t.secretsHelp}</p>}
       <div>
         <button className="primary" disabled={busy}>

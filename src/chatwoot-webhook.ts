@@ -1,6 +1,12 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { chatwootMessageEvents, chatwootTypingEvents, wireContact, wireMessage } from './chatwoot.ts';
+import {
+  chatAttributes,
+  chatwootMessageEvents,
+  chatwootTypingEvents,
+  wireContact,
+  wireMessage,
+} from './chatwoot.ts';
 import { scoped } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { applyMessage, channelFields, noteTyping, type Channel } from './inbound.ts';
@@ -16,7 +22,7 @@ const messageEvent = wireMessage.extend({
     id: providerId,
     inbox_id: providerId,
     account: account.optional(),
-    additional_attributes: z.looseObject({ referer: z.unknown() }).partial().nullish().catch(null),
+    additional_attributes: chatAttributes,
     meta: z
       .looseObject({ sender: wireContact.nullish().catch(null) })
       .nullish()
@@ -152,7 +158,7 @@ export async function receiveChatwoot(workspace: string, request: Request, began
     );
     if (!persisted.rows.length) return { status: 'duplicate' };
     const { id, meta, additional_attributes: more } = event.conversation;
-    const chat = { id, contact: meta?.sender ?? null, page: more?.referer };
+    const chat = { id, contact: meta?.sender ?? null, page: more?.referer, type: more?.type };
     await applyMessage(tx, workspace, channel, chat, event);
     return { status: 'received' };
   });

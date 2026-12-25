@@ -86,8 +86,8 @@ erDiagram
 | `labels` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `colour` text, `created_at` timestamptz, `updated_at` timestamptz, `archived_at` timestamptz? |
 | `contact_labels` | One business. In its copy | `workspace_id` uuid, `contact_id` uuid, `label_id` uuid, `applied_at` timestamptz, `removed_at` timestamptz? |
 | `contact_sources` | One business. Left out of its copy | `workspace_id` uuid, `integration_id` uuid, `external_id` bigint, `contact_id` uuid |
-| `conversations` | One business. In its copy | `workspace_id` uuid, `id` uuid, `channel` text, `assignee` text?, `created_at` timestamptz, `contact_id` uuid, `team_id` uuid?, `last_message_at` timestamptz?, `first_reply_at` timestamptz?, `waiting_since` timestamptz?, `channel_id` uuid?, `external_id` bigint?, `person_key` text?, `language` text?, `assigned_at` timestamptz?, `away_replied_at` timestamptz?, `imported` boolean, `resolved_at` timestamptz?, `resolved_by` text?, `resolved_arrival` bigint?, `outreach_held_at` timestamptz?, `outreach_held_by` text?, `priority` text?, `priority_reason` text?, `priority_by` text?, `priority_at` timestamptz?, `erased_at` timestamptz?, `customer_typing_until` timestamptz?, `read_to` bigint?, `subject` text? |
-| `messages` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `direction` text, `actor` text?, `text` text, `created_at` timestamptz, `request_id` uuid?, `arrival` bigint, `external_id` bigint?, `source_id` text?, `automated` boolean, `imported` boolean, `sent_from` text?, `state` text?, `failure` text?, `attempted_at` timestamptz?, `outreach_id` uuid?, `template` jsonb?, `needs_answer` boolean, `sender_name` text?, `by_ai` boolean, `email` jsonb?, `charge_category` text? |
+| `conversations` | One business. In its copy | `workspace_id` uuid, `id` uuid, `channel` text, `assignee` text?, `created_at` timestamptz, `contact_id` uuid, `team_id` uuid?, `last_message_at` timestamptz?, `first_reply_at` timestamptz?, `waiting_since` timestamptz?, `channel_id` uuid?, `external_id` bigint?, `person_key` text?, `language` text?, `assigned_at` timestamptz?, `away_replied_at` timestamptz?, `imported` boolean, `resolved_at` timestamptz?, `resolved_by` text?, `resolved_arrival` bigint?, `outreach_held_at` timestamptz?, `outreach_held_by` text?, `priority` text?, `priority_reason` text?, `priority_by` text?, `priority_at` timestamptz?, `erased_at` timestamptz?, `customer_typing_until` timestamptz?, `read_to` bigint?, `surface` text?, `subject` text? |
+| `messages` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `direction` text, `actor` text?, `text` text, `created_at` timestamptz, `request_id` uuid?, `arrival` bigint, `external_id` bigint?, `source_id` text?, `automated` boolean, `imported` boolean, `sent_from` text?, `state` text?, `failure` text?, `attempted_at` timestamptz?, `outreach_id` uuid?, `template` jsonb?, `needs_answer` boolean, `sender_name` text?, `by_ai` boolean, `context` jsonb?, `email` jsonb?, `charge_category` text? |
 | `message_mentions` | One business. In its copy | `workspace_id` uuid, `message_id` uuid, `user_id` text |
 | `attachments` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `uploaded_by` text?, `name` text, `media_type` text?, `byte_count` integer?, `created_at` timestamptz, `ready_at` timestamptz?, `message_id` uuid?, `external_id` bigint?, `voice` boolean, `failure` text?, `variant` text? |
 | `conversation_consent_events` | One business. In its copy | `workspace_id` uuid, `conversation_id` uuid, `id` uuid, `purpose` text, `status` text, `source` text, `verified_at` timestamptz, `recorded_at` timestamptz, `recorded_by` text?, `message_id` uuid?, `by_link` boolean |
@@ -101,14 +101,18 @@ erDiagram
 
 ```mermaid
 erDiagram
+  channels ||--o{ channel_checks : has
   channels ||--o{ history_imports : has
+  channels ||--o{ meta_events : has
   channels ||--o{ meta_grants : has
+  channels ||--o{ number_moves : has
   contacts ||--o{ account_requests : has
   contacts ||--o{ customer_accounts : has
   integrations ||--o{ account_requests : has
   integrations ||--o{ channels : has
   integrations ||--o{ customer_accounts : has
   integrations ||--o{ integration_credentials : has
+  messages ||--o{ channel_checks : has
   meta_requests ||--o{ meta_grants : has
   teams ||--o{ channels : has
   webhook_endpoints ||--o{ webhook_deliveries : has
@@ -118,9 +122,12 @@ erDiagram
 | --- | --- | --- |
 | `integrations` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `kind` text, `external_id` text?, `status` text, `created_at` timestamptz, `caught_up_at` timestamptz?, `endpoint` text?, `payment_link` text?, `sync_cursor` text?, `synced_at` timestamptz?, `sync_failure` text? |
 | `integration_credentials` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `integration_id` uuid, `sealed` text, `created_at` timestamptz, `expires_at` timestamptz?, `purpose` text |
-| `channels` | One business. In its copy | `workspace_id` uuid, `id` uuid, `integration_id` uuid, `external_id` text, `archived_at` timestamptz?, `created_at` timestamptz, `kind` text, `name` text?, `address` text?, `asset` text?, `team_id` uuid?, `state` text, `connected_at` timestamptz, `snippet` text?, `signature` text? |
-| `channel_access` | One business. Left out of its copy | `workspace_id` uuid, `kind` text, `owner_id` text?, `approval` text, `test_account` text?, `updated_at` timestamptz |
+| `channels` | One business. In its copy | `workspace_id` uuid, `id` uuid, `integration_id` uuid, `external_id` text, `archived_at` timestamptz?, `created_at` timestamptz, `kind` text, `name` text?, `address` text?, `asset` text?, `team_id` uuid?, `state` text, `connected_at` timestamptz, `snippet` text?, `phone_use` text?, `linked_id` text?, `linked_name` text?, `referrals_at` timestamptz?, `greeting` text?, `checks_from` timestamptz, `signature` text? |
+| `channel_access` | One business. Left out of its copy | `workspace_id` uuid, `kind` text, `owner_id` text?, `approval` text, `test_account` text?, `updated_at` timestamptz, `reason` text?, `checked_on` date? |
+| `channel_checks` | One business. In its copy | `workspace_id` uuid, `id` uuid, `channel_id` uuid, `surface` text?, `step` text, `worked` boolean, `message_id` uuid?, `account` text?, `note` text?, `checked_by` text, `checked_at` timestamptz |
+| `number_moves` | One business. In its copy | `workspace_id` uuid, `id` uuid, `channel_id` uuid?, `phone` text?, `approver` text, `recorded_by` text, `recorded_at` timestamptz |
 | `meta_grants` | One business. Left out of its copy | `workspace_id` uuid, `channel_id` uuid, `account` text, `person` text?, `opened_at` timestamptz, `checked_at` timestamptz?, `ended_at` timestamptz?, `ended_how` text?, `request` text?, `cleared_at` timestamptz? |
+| `meta_events` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `channel_id` uuid, `digest` text, `person` text?, `message_ref` text?, `details` jsonb?, `happened_at` timestamptz, `received_at` timestamptz, `used_at` timestamptz? |
 | `chatwoot_events` | One business. Left out of its copy | `workspace_id` uuid, `body_sha256` character(64), `delivery_id` uuid?, `account_id` bigint, `inbox_id` bigint, `conversation_id` bigint, `message_id` bigint, `event_name` text, `message_type` text, `private_note` boolean, `status` text?, `source_created_at` timestamptz, `received_at` timestamptz, `seen_at` timestamptz? |
 | `chatwoot_provisioning` | One business. Left out of its copy | `workspace_id` uuid, `account_id` bigint?, `created_at` timestamptz |
 | `history_imports` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `channel_id` uuid, `requested_by` text, `consented_at` timestamptz, `state` text, `progress` integer, `messages` integer, `failure` text?, `sealed` text?, `finished_at` timestamptz? |
@@ -294,4 +301,5 @@ erDiagram
 | `request_limits` | Shared by the service | `key` text, `count` integer, `resets_at` timestamptz |
 | `service_pages` | Shared by the service | `one` boolean, `details` jsonb, `shown` boolean, `changed_at` timestamptz, `changed_by` text |
 | `meta_requests` | Shared by the service | `code` text, `kind` text, `digest` text, `received_at` timestamptz |
+| `meta_deliveries` | Shared by the service | `digest` text, `tried_at` timestamptz, `passed_at` timestamptz? |
 | `schema_migrations` | Shared by the service | `id` text |

@@ -43,7 +43,7 @@ const en = {
     {
       title: 'Data we get from Meta',
       body: [
-        'When a business connects WhatsApp, Instagram or Messenger, Meta sends us the names, numbers, messages and files of the people who write to that business. We use them so that the business can read and answer those chats and handle the orders in them.',
+        'When a business connects WhatsApp, Instagram or Messenger, Meta sends us the names, numbers, messages and files of the people who write to that business, and the advert, link or story they answered. We use them so that the business can read and answer those chats and handle the orders in them.',
         'We do not sell this data, and we do not use it for our own advertising.',
       ],
     },
@@ -65,7 +65,7 @@ const en = {
       title: 'Cookies',
       body: [
         'Cookies keep you signed in and remember your language and colours. Your browser also keeps replies you have not sent, until you send them or sign out.',
-        'The page where an owner connects WhatsApp loads a sign-in script from Meta. No other page does.',
+        'The pages where an owner connects WhatsApp or a Facebook Page load a sign-in script from Meta. No other page does.',
       ],
     },
     {
@@ -216,7 +216,7 @@ const ar: typeof en = {
     {
       title: 'البيانات التي تصلنا من ميتا',
       body: [
-        'عندما يربط نشاط واتساب أو إنستغرام أو ماسنجر، ترسل إلينا ميتا أسماء من يراسلونه وأرقامهم ورسائلهم وملفاتهم. نستخدمها ليقرأ النشاط هذه المحادثات ويرد عليها ويتابع ما فيها من طلبات.',
+        'عندما يربط نشاط واتساب أو إنستغرام أو ماسنجر، ترسل إلينا ميتا أسماء من يراسلونه وأرقامهم ورسائلهم وملفاتهم، والإعلان أو الرابط أو القصة التي ردوا عليها. نستخدمها ليقرأ النشاط هذه المحادثات ويرد عليها ويتابع ما فيها من طلبات.',
         'لا نبيع هذه البيانات، ولا نستخدمها في إعلاناتنا.',
       ],
     },
@@ -238,7 +238,7 @@ const ar: typeof en = {
       title: 'ملفات تعريف الارتباط',
       body: [
         'تُبقيك هذه الملفات داخل حسابك وتحفظ لغتك وألوانك. ويحتفظ متصفحك أيضًا بالردود التي لم ترسلها إلى أن ترسلها أو تسجّل الخروج.',
-        'الصفحة التي يربط فيها المالك واتساب تحمّل برنامج دخول من ميتا، ولا تفعل ذلك أي صفحة أخرى.',
+        'الصفحتان اللتان يربط فيهما المالك واتساب أو صفحة فيسبوك تحمّلان برنامج دخول من ميتا، ولا تفعل ذلك أي صفحة أخرى.',
       ],
     },
     {

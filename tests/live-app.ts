@@ -51,6 +51,7 @@ export function liveApp(test: typeof Test) {
         businessAccountId: '987654321',
         token: 'synthetic-provider-token',
         appSecret: 'a1b2c3d4'.repeat(4),
+        number: { use: 'unused' },
       },
       workspace,
     );
@@ -101,9 +102,15 @@ export function liveApp(test: typeof Test) {
         },
       };
     };
-    return { workspace, read, customer };
+    return { workspace, read, customer, deliver };
   }
-  return { shop, post };
+  return {
+    shop,
+    post,
+    get server() {
+      return server;
+    },
+  };
 }
 
 export const fill = (text: string, values: Record<string, string>) =>
