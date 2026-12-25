@@ -165,7 +165,7 @@ export function listOffers(
   return readOffers(actor, workspace, about);
 }
 
-/** The offers that anyone could be given, for trying out an answer without a customer. */
+/** What anybody is offered today, for a trial or an answer to a comment. With no actor the app itself asks. */
 export const publicOffers = (actor: string, workspace: string) => readOffers(actor, workspace, {});
 
 /** The offers of the moment for one chat, read by the app itself so a reply just sent can be compared with them. */

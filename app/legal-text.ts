@@ -44,6 +44,7 @@ const en = {
       title: 'Data we get from Meta',
       body: [
         'When a business connects WhatsApp, Instagram or Messenger, Meta sends us the names, numbers, messages and files of the people who write to that business, and the advert, link or story they answered. We use them so that the business can read and answer those chats and handle the orders in them.',
+        'When a business connects a Facebook Page, Meta also sends us the comments under its posts and adverts and those of the linked Instagram account, with the name of the person who wrote them. We use them so that the business can answer, hide or delete them. The business can erase what one person wrote.',
         'We do not sell this data, and we do not use it for our own advertising.',
       ],
     },
@@ -217,6 +218,7 @@ const ar: typeof en = {
       title: 'البيانات التي تصلنا من ميتا',
       body: [
         'عندما يربط نشاط واتساب أو إنستغرام أو ماسنجر، ترسل إلينا ميتا أسماء من يراسلونه وأرقامهم ورسائلهم وملفاتهم، والإعلان أو الرابط أو القصة التي ردوا عليها. نستخدمها ليقرأ النشاط هذه المحادثات ويرد عليها ويتابع ما فيها من طلبات.',
+        'وعندما يربط النشاط صفحة فيسبوك، ترسل إلينا ميتا أيضًا التعليقات على منشوراتها وإعلاناتها وعلى حساب إنستغرام المرتبط بها، مع اسم كاتبها. نستخدمها ليرد عليها النشاط أو يخفيها أو يحذفها. ويستطيع النشاط محو ما كتبه شخص معين.',
         'لا نبيع هذه البيانات، ولا نستخدمها في إعلاناتنا.',
       ],
     },

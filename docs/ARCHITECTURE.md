@@ -25,15 +25,15 @@ flowchart LR
 
 The browser sends a requested workspace ID. The server checks and locks active membership using the authenticated user before reading protected data. PostgreSQL row-level security and composite foreign keys constrain tenant tables. The embedded fixture uses one migration and authentication connection and `SET LOCAL ROLE crm_runtime` for product transactions. The [standard PostgreSQL mode](POSTGRES.md) uses two separately authenticated non-owner pools and verifies their privileges at startup. A separate process applies schema migrations with an administrative connection. Both modes set and clear tenant context at transaction boundaries.
 
-| Role              | Current scope                                                                                                                                                                     |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Owner             | Workspace membership, assignment, catalogue, messages, opportunities, follow-ups and sandbox checkout                                                                             |
-| Admin             | Stored as `role='owner'` with `deputy`. Does what the owner does, except closing the business and handing it over                                                                 |
-| Manager           | Workspace conversations, assignment, offers, tasks and sandbox checkout. A manager can be limited to their own teams                                                              |
-| Agent             | Assigned conversations, attached opportunities, messages and tasks                                                                                                                |
-| Finance           | Read-only sales and catalogue. Conversation text, customer details and mutations are restricted. Confirms payments and downloads the sales file, unless the owner takes that away |
-| Support           | An operator during approved access. Reads conversations and customers, and cannot change, download or export                                                                      |
-| Platform operator | Health, stopped jobs and totals for each business. No messages or customer details                                                                                                |
+| Role | Current scope |
+| --- | --- |
+| Owner | Workspace membership, assignment, catalogue, messages, opportunities, follow-ups and sandbox checkout |
+| Admin | Stored as `role='owner'` with `deputy`. Does what the owner does, except closing the business and handing it over |
+| Manager | Workspace conversations, assignment, offers, tasks and sandbox checkout. A manager can be limited to their own teams |
+| Agent | Assigned conversations, attached opportunities, messages and tasks |
+| Finance | Read-only sales and catalogue. Conversation text, customer details and mutations are restricted. Confirms payments and downloads the sales file, unless the owner takes that away |
+| Support | An operator during approved access. Reads conversations and customers, and cannot change, download or export |
+| Platform operator | Health, stopped jobs and totals for each business. No messages or customer details |
 
 ### Permissions and scope
 
@@ -78,15 +78,15 @@ sequenceDiagram
   end
 ```
 
-| Data                                      | Who decides it                       | When two sources differ                                                                                        |
-| ----------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| Message text and delivery                 | Message server                       | The app follows it. States only move forward                                                                   |
-| Customers, deals, tasks, consent, reviews | This app                             | The last checked change wins. A stale form is refused and shows the newer record                               |
-| Price, eligibility, stock from a website  | Client's website                     | Read again for each offer. No answer means no offer                                                            |
-| Payment, access, refund                   | Client's website or payment provider | A signed event counts. A mismatch waits in **Payments to review**                                              |
-| Payment made offline                      | Two people in the business           | Counts after the second confirms                                                                               |
-| Payment a customer reports                | Nobody, until someone finds it       | Reminders pause. It counts once a person finds the payment and enters its reference, or a signed event arrives |
-| What a client pays for this service       | Stripe                               | Read again from Stripe after each event                                                                        |
+| Data | Who decides it | When two sources differ |
+| --- | --- | --- |
+| Message text and delivery | Message server | The app follows it. States only move forward |
+| Customers, deals, tasks, consent, reviews | This app | The last checked change wins. A stale form is refused and shows the newer record |
+| Price, eligibility, stock from a website | Client's website | Read again for each offer. No answer means no offer |
+| Payment, access, refund | Client's website or payment provider | A signed event counts. A mismatch waits in **Payments to review** |
+| Payment made offline | Two people in the business | Counts after the second confirms |
+| Payment a customer reports | Nobody, until someone finds it | Reminders pause. It counts once a person finds the payment and enters its reference, or a signed event arrives |
+| What a client pays for this service | Stripe | Read again from Stripe after each event |
 
 Calls to a client's website run outside database transactions. An offer reads the price at that moment and stores its lines. When the website does not answer, no offer is made. A phone number alone never links an account: the customer signs in on the website and agrees, or a confirmed email matches exactly one account.
 
@@ -108,7 +108,7 @@ A case in `customer_cases` is anything else that is wrong: a category the busine
 
 ## Messages
 
-Chatwoot is the only sender. No other part of the product can write to a customer.
+Chatwoot is the only sender, with one exception: [comments](#comments) on Facebook and Instagram. No other part of the product can write to a customer.
 
 1. Chatwoot signs each event. The receiver checks the signature, account and channel, and stores the message once, whatever number of times it is delivered.
 2. A reply is written with a job in one transaction. The worker sends it with a marker, and looks for that marker before it tries again. A lost answer therefore never sends twice by itself.
@@ -193,11 +193,11 @@ A topic with `sells` off is about something other than buying. Handing such a ch
 
 `lookUp` in `src/ai/lookup.ts` reads what counts now inside the transaction of the business that asks, so row security decides what it can find. It runs before every suggestion, the trial in the agent profile and any draft that code makes through `compose`. `choose` picks the picture and the links from the customer's words. The model never picks or writes an address. `faultIn` compares the sources and hands over to a person with one of these reasons:
 
-| Reason                               | When                                                                                                                            |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `conflict`                           | Two answers give different figures, or an answer or a caption gives another price than the catalogue                            |
-| `expired`                            | What covered the question has ended, and nothing current covers it. Also a picture, or the price in its caption                 |
-| `noPicture`, `noLink`                | The customer asked for one, and none is approved in that language                                                               |
+| Reason | When |
+| --- | --- |
+| `conflict` | Two answers give different figures, or an answer or a caption gives another price than the catalogue |
+| `expired` | What covered the question has ended, and nothing current covers it. Also a picture, or the price in its caption |
+| `noPicture`, `noLink` | The customer asked for one, and none is approved in that language |
 | `pricesUnavailable`, `chooseAccount` | The website does not answer, or the customer has several accounts, and a price was needed. A picture without a price still goes |
 
 A sold-out item or an account that may not buy is something the catalogue states, so the reply says it and nobody has to take over for it.
@@ -260,12 +260,12 @@ The product form, the catalogue file, the website and the client API all write t
 
 An attribute can be matched with a customer field, and the business says what follows:
 
-| Matched with a field | It matters | What it does                                                                                         |
-| -------------------- | ---------- | ---------------------------------------------------------------------------------------------------- |
-| Yes                  | Yes        | An item that does not match is ruled out. If the customer's value is missing, it is worth asking for |
-| Yes                  | No         | A match only puts the item higher                                                                    |
-| No                   | Yes        | It is pointed out when the items that are left differ in it                                          |
-| No                   | No         | It describes the item                                                                                |
+| Matched with a field | It matters | What it does |
+| --- | --- | --- |
+| Yes | Yes | An item that does not match is ruled out. If the customer's value is missing, it is worth asking for |
+| Yes | No | A match only puts the item higher |
+| No | Yes | It is pointed out when the items that are left differ in it |
+| No | No | It describes the item |
 
 One customer date can be the day a purchase has to last until (`custom_fields.must_cover`). An item that would end before it if bought today is ruled out. A date that has passed is asked for again.
 
@@ -291,6 +291,16 @@ A business switches shifts on in `workspaces.attendance_policy`. While they are 
 During a shift each open screen says about once a minute that it is there and whether it was used. Uses that lie within the idle limit join into one span in `activity_spans`, over all devices of a person. Their sum is the estimate of active time. It never touches the hours.
 
 The worker marks a shift as left open after the number of hours that the business chose. It then ends nothing and guesses nothing. The person asks for a correction, and somebody who leads them decides, with a reason. `attendance_corrections` keeps both sets of times. Ending a shift writes a row to `report_snapshots` with the totals and the settings of that moment. An approved correction adds a row beside it. The app has no right to change or delete either one.
+
+## Comments
+
+Chatwoot cannot carry comments, so this app reads and answers them itself through Meta's official API. This is the only place where it writes to a person without Chatwoot.
+
+- Comments arrive through the same signed receiver as Meta's other events (`src/meta-events.ts`). They have their own tables and screen. A comment never makes a chat, never opens a reply window, and counts in no report about chats.
+- Every answer, hiding and deletion is a row in `comment_actions` with a job. The worker marks it as being sent before it calls Meta, and saves the result after. When it finds such a mark without a result, it reads the answers under the comment on Meta's side first. An answer that stands there is settled, never sent again. What cannot be cleared up is shown as not clear, and a person decides.
+- The database allows one automatic answer and one private answer for each comment, whatever number of events arrive.
+- An automatic answer needs exactly one approved topic that fits, a comment under 24 hours old, and a thread that nobody has touched here or on Meta's pages. All of it is checked again just before sending. A price is filled in from the current offer at that moment, and without one nothing is sent.
+- The key for a Page is sealed with the vault, bound to its business and channel, and never leaves the server.
 
 ## Live updates
 

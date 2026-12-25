@@ -43,6 +43,17 @@ Open **Pictures and links** above the reply box. **Use in reply** adds the pictu
 
 A suggested reply lists what it is based on, with the version of each source, and how long it took. When it leaves the answer to you, it says why: your sources contradict each other, something has ended, or nothing approved covers the question.
 
+## Answer a comment
+
+**Comments** holds what people write under your Facebook and Instagram posts and adverts. The oldest one that waits comes first.
+
+- **In public** is read by everybody. The product stops an answer with a phone number or an email address in it.
+- **In private** works once for each comment, within 7 days.
+- **Take over** makes the comment yours, and no automatic answer goes to it.
+- **Hide** takes a comment away from other people. It still waits until you answer it or press **Mark as answered**.
+- If an answer was not sent, the reason stands under the comment. Answer on Facebook or Instagram, then press **Mark as answered**.
+- **Not clear** means that the connection broke while sending. Look on Facebook or Instagram, then choose **It is there** or **It is not there. Send it**.
+
 ## Leave a note for a colleague
 
 Choose **Private note**. The box changes colour and its button says **Save private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over**. Say why, and what they should know. You need no reason to take one from the shared queue. If you are away while a customer waits, the app may pass the conversation on by itself, and a line between the messages says so.

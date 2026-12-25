@@ -34,8 +34,8 @@ const kinds = {
 } as const;
 const path = '/api/ai/drafts';
 
-/** Asks for a draft beside the reply box. It never holds up typing or sending while it waits. */
-export function useSuggestion(conversation: string) {
+/** Asks for a draft beside the reply box. It never holds up typing or sending while it waits. `about` says what for. */
+export function useSuggestion(about: object) {
   const { post } = useWorkspace();
   const [state, setState] = useState<{ working?: boolean; draft?: Draft; fault?: string }>({});
   const turn = useRef(0);
@@ -60,8 +60,7 @@ export function useSuggestion(conversation: string) {
       setState({ working: true });
       try {
         const draft: Draft = await post(path, {
-          action: 'draft',
-          conversation,
+          ...about,
           ...(language && { language }),
         });
         if (mine === turn.current) setState({ draft });
@@ -90,7 +89,8 @@ export function Suggestion({
   /** False when the reply would grow past its limit. */
   onUse: (draft: Draft) => boolean;
   /** Gives the chat to the team that the business named for this topic. */
-  onPass: (draft: Draft) => void;
+  /** Left out where there is no chat to pass on. */
+  onPass?: (draft: Draft) => void;
 }) {
   const t = useText();
   const fault = useFault();
@@ -158,7 +158,7 @@ export function Suggestion({
                 {t.suggestUse}
               </button>
             )}
-            {draft && topic?.team && helper && (
+            {onPass && draft && topic?.team && helper && (
               <button type="button" className="quiet" disabled={busy} onClick={() => onPass(draft)}>
                 {fill(t.suggestPass, { helper })}
               </button>

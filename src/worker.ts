@@ -6,6 +6,9 @@ import { fetchFile } from './attachments.ts';
 import { recheckAddress } from './branding.ts';
 import { catchUp, scheduleCatchUp } from './catch-up.ts';
 import { removeChannel } from './channel-settings.ts';
+import { answerComment } from './comment-answers.ts';
+import { lookAtPost } from './comment-events.ts';
+import { actOnComment } from './comment-sending.ts';
 import { scoped } from './db.ts';
 import { forgetUnseen } from './devices.ts';
 import { buildExport, expireExport } from './exports.ts';
@@ -49,6 +52,9 @@ export const handlers: Record<string, Handler> = {
   'channel.remove': removeChannel,
   'channel.tell': tellRemoved,
   'meta.check': checkGrant,
+  'comment.look': lookAtPost,
+  'comment.answer': answerComment,
+  'comment.act': actOnComment,
   'history.request': askForHistory,
   'history.finish': finishHistory,
   'order.check': checkOrder,

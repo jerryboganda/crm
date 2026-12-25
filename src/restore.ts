@@ -23,6 +23,7 @@ export const deliberate = [
   'member_subjects',
   'subject_pointers',
   'channel_access',
+  'comment_access',
   'workspace_addresses',
   'workspace_closures',
   'service_pauses',
@@ -75,6 +76,7 @@ const settled = [
   'activity_spans',
   'attendance_corrections',
   'report_snapshots',
+  'comment_actions',
 ];
 
 export type RestoreOptions = {
@@ -106,6 +108,7 @@ const asFound: Record<string, string> = {
   messages: `to_jsonb(r)||case when r.state in ('queued','sending') then '{"state":"unsure"}' else '{}' end::jsonb`,
   broadcasts: `to_jsonb(r)||case when r.approved_at is not null and r.planned_at is null and r.stopped_at is null
     then jsonb_build_object('stopped_at',now()) else '{}' end`,
+  comment_actions: `to_jsonb(r)||case when r.state in ('queued','sending') then '{"state":"unsure"}' else '{}' end::jsonb`,
   outreach: `to_jsonb(r)||case when r.state='scheduled'
     then jsonb_build_object('state','stopped','reason','restored','settled_at',now()) else '{}' end`,
 };
@@ -244,6 +247,10 @@ export async function restoreWorkspace(
     'select id from contacts where workspace_id=$1 and erased_at is not null',
     [workspace],
   );
+  const { rows: goneComments } = await live.query<{ id: string }>(
+    'select id from comments where workspace_id=$1 and gone_at is not null',
+    [workspace],
+  );
 
   const undone = await undoneSince(
     backup,
@@ -329,6 +336,7 @@ export async function restoreWorkspace(
   );
   await settleMerges(live, workspace);
   for (const { id } of gone) await live.query('select forget_customer($1)', [id]);
+  await live.query('select forget_comments($1,$2::uuid[])', [workspace, goneComments.map(({ id }) => id)]);
   await live.exec('set local session_replication_role=origin');
   await verify(live, workspace);
   const { rows: kept } = await live.query<{ id: string }>(

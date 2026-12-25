@@ -471,6 +471,29 @@ audio {
   overflow-y: auto;
   border-top: 1px solid var(--hairline);
 }
+.comment-place {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--s2);
+}
+.message > .row {
+  margin-top: var(--s2);
+}
+.comment-entry {
+  padding-top: var(--s2);
+  border-top: 1px solid var(--hairline);
+}
+.comment-entry.is-stuck {
+  border-color: var(--danger);
+}
+.support-table {
+  min-width: 46rem;
+}
+.support-table code {
+  display: block;
+  width: fit-content;
+  white-space: nowrap;
+}
 .composer-tools {
   display: flex;
   flex-wrap: wrap;

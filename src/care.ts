@@ -1,5 +1,6 @@
 import { audit } from './access.ts';
 import { Chatwoot, ChatwootError } from './chatwoot.ts';
+import { clearOldComments } from './comments.ts';
 import { chatwootServer } from './config.ts';
 import { scoped } from './db.ts';
 import { addressesOf } from './identity.ts';
@@ -76,6 +77,7 @@ export async function scheduleRetention(clock = Date.now()) {
 
 const filesAtOnce = 100;
 const peopleAtOnce = 50;
+const commentsAtOnce = 500;
 /** Applies the owner's rules for how long things are kept. Without rules only this app's own notes are cleared. */
 export async function applyRetention({ workspace_id: workspace }: Job) {
   const found = await scoped('', workspace, async (tx) => {
@@ -101,18 +103,19 @@ export async function applyRetention({ workspace_id: workspace }: Job) {
       [people],
     );
     for (const { id } of gone) await enqueue(tx, workspace, 'customer.forget', id);
+    const comments = people ? await clearOldComments(tx, workspace, people, commentsAtOnce) : 0;
     const { rows: old } = await tx.query<{ id: string }>(
       `select id from attachments where $1::int is not null and ready_at is not null
          and created_at<now()-make_interval(months=>$1::int) order by created_at,id limit ${filesAtOnce}`,
       [files],
     );
-    if (gone.length || old.length)
+    if (gone.length || old.length || comments)
       await audit(tx, workspace, 'system', 'retention.applied', workspace, {
-        after: { people: gone.length, files: old.length },
+        after: { people: gone.length, files: old.length, ...(comments && { comments }) },
       });
     return {
       files: old.map(({ id }) => id),
-      more: gone.length === peopleAtOnce || old.length === filesAtOnce,
+      more: gone.length === peopleAtOnce || old.length === filesAtOnce || comments === commentsAtOnce,
     };
   });
   for (const id of found.files) await objectStore().remove(`${workspace}/${id}`);

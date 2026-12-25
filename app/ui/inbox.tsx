@@ -5,7 +5,7 @@ import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigat
 import { useEffect, type ReactNode } from 'react';
 import type { Queue } from '../../src/inbox';
 import { Availability } from './notices';
-import { usePreferences, useText } from './preferences';
+import { fill, usePreferences, useText } from './preferences';
 import { InboxQueue, isQueue, queueLabels } from './queue';
 import { inboxPlace, useWorkspace } from './session';
 
@@ -36,6 +36,11 @@ export function InboxFrame({ children }: { children: ReactNode }) {
       <section className="inbox-list" aria-label={t.inbox}>
         <h1>{t.inbox}</h1>
         <Availability />
+        {!!snapshot.comments?.waiting && (
+          <Link href="/comments" className="line-link phone-only">
+            {fill(t.commentsWaiting, { count: number.format(snapshot.comments.waiting) })}
+          </Link>
+        )}
         <label>
           {t.queue}
           <select

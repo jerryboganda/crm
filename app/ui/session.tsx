@@ -74,6 +74,11 @@ const good: Notice[] = [
   'peopleMerged',
   'mergeUndone',
   'keptApart',
+  'commentTaken',
+  'commentSettled',
+  'commentWaitsAgain',
+  'commentQueued',
+  'commentForgotten',
 ];
 /** Refusals that mean this screen shows something old. */
 const outdated = [
@@ -102,6 +107,12 @@ const outdated = [
   'fieldChanged',
   'labelChanged',
   'labelGone',
+  'commentOwned',
+  'commentGone',
+  'alreadyPrivate',
+  'commentBusy',
+  'commentCleared',
+  'topicChanged',
   // The boxes check themselves, so these mean that the business changed a field meanwhile.
   'fieldRequired',
   'fieldValue',

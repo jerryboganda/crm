@@ -3,6 +3,7 @@ import { audit } from './access.ts';
 import { accountOf, channelIdOf, requireOwner, type Account } from './channel-account.ts';
 import { channelAtMeta, recordChannel } from './channels.ts';
 import { Chatwoot, ChatwootError, type Inbox } from './chatwoot.ts';
+import { keepAccess, lastingKey } from './comment-access.ts';
 import { chatwootServer, metaGraph, pagesSignIn } from './config.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
@@ -14,7 +15,7 @@ import { open, seal } from './vault.ts';
 const ticketMinutes = 10;
 /**
  * What Meta reports about a Page. The message server asks for all but the last, and asking again replaces its list,
- * so the whole list is here. Adverts and links come in the last one.
+ * so the whole list is here. Adverts and links come in the last one. Comments are asked for beside it.
  */
 const subscribed = [
   'messages',
@@ -155,17 +156,25 @@ async function openTicket(workspace: string, actor: string, ticket: string) {
   return kept.token;
 }
 
-/** Asks Meta to report messages, adverts and links of this Page. Messages work without the last two. */
-const subscribe = (page: Page) =>
+const follows = (page: Page, fields: string[]) =>
   graph(
     z.object({ success: z.literal(true) }),
     `${page.id}/subscribed_apps`,
-    { subscribed_fields: subscribed.join() },
+    { subscribed_fields: fields.join() },
     { token: page.access_token, post: true },
   ).then(
     () => true,
     () => false,
   );
+
+/**
+ * Asks Meta to report messages, adverts, links and comments of this Page. Messages work without the others, and a
+ * refusal of comments must not cost the adverts.
+ */
+async function subscribe(page: Page) {
+  const comments = await follows(page, [...subscribed, 'feed']);
+  return { comments, referrals: comments || (await follows(page, subscribed)) };
+}
 
 /** Puts on record what the sign-in told about the Page: its name, its Instagram account and whose key it is. */
 async function keep(
@@ -175,9 +184,11 @@ async function keep(
   inbox: Inbox,
   page: Page,
   person: string,
+  key: string,
   renewed: boolean,
 ) {
-  const referrals = await subscribe(page);
+  const { referrals, comments } = await subscribe(page);
+  const access = await lastingKey(graph, key, page);
   const linked = page.instagram_business_account;
   await scoped(actor, workspace, async (tx) => {
     await recordChannel(tx, workspace, integration, inbox);
@@ -191,6 +202,7 @@ async function keep(
          linked_checks_from=case when linked_id is distinct from $2 then now() else linked_checks_from end where id=$1`,
       [channel, free?.id ?? null, free?.username ?? null, referrals],
     );
+    await keepAccess(tx, workspace, channel, access, comments);
     await recordGrant(tx, workspace, integration, inbox, true);
     await tx.query('update meta_grants set person=$2 where channel_id=$1 and ended_at is null', [
       channel,
@@ -232,7 +244,7 @@ async function renew(
     await server.updateInbox(account.account, account.token, inbox, { name: page.name.slice(0, 100) });
     const found = await listed(server, account, page.id);
     if (!found) throw new ClientError(409, 'channelGone');
-    await keep(actor, workspace, account, found, page, person, true);
+    await keep(actor, workspace, account, found, page, person, key, true);
   } catch (error) {
     throw asClient(error, 'pageNotYours');
   }
@@ -284,7 +296,7 @@ export async function connectPage(actor: string, workspace: string, ticket: stri
     }
     const inbox = await listed(server, account, pageId);
     if (!inbox) throw new ClientError(503, 'signInUnknown');
-    await keep(actor, workspace, account, inbox, page, person, false);
+    await keep(actor, workspace, account, inbox, page, person, key, false);
   } catch (error) {
     throw asClient(error, 'signInRefused');
   }

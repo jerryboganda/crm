@@ -1,3 +1,4 @@
+import { commentCount } from './comments.ts';
 import { z } from 'zod';
 import {
   audit,
@@ -458,6 +459,8 @@ async function snapshotOf(
       setup: owns ? await readSetup(directory, active.id) : null,
       active: checked,
       counts,
+      /** Whether people can comment somewhere, and how many comments wait. */
+      comments: canReadInbox ? await commentCount(directory) : null,
       /** What the reply checks found and nobody has settled. */
       reviews,
       care: await careFor(directory, active.id, checked.role, actor),

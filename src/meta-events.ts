@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
+import { takeComments } from './comment-events.ts';
 import { ClientError, rawBody } from './http.ts';
 import { endGrants, metaSecret, notePhone } from './meta-access.ts';
 import { takeMessages } from './meta-messages.ts';
@@ -72,5 +73,6 @@ export async function receiveMeta(request: Request) {
         else if (event === 'ACCOUNT_OFFBOARDED' || event === 'ACCOUNT_RECONNECTED')
           await notePhone(account, event === 'ACCOUNT_OFFBOARDED', time ? new Date(time * 1000) : new Date());
       }
+  await takeComments(object, entry);
   return { status: (await takeMessages(object, entry, raw)) ? 'received' : 'duplicate' };
 }

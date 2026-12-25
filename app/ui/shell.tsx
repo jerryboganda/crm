@@ -44,6 +44,9 @@ export function Shell({ children }: { children: ReactNode }) {
     ...(sells
       ? ([
           { href: inbox, name: 'inbox', count: snapshot.counts?.unanswered },
+          ...(snapshot.comments?.on
+            ? [{ href: '/comments', name: 'comments', count: snapshot.comments.waiting } as const]
+            : []),
           { href: '/customers', name: 'customers' },
           { href: '/cases', name: 'cases', count: snapshot.cases.count },
         ] as const)
@@ -117,9 +120,11 @@ export function Shell({ children }: { children: ReactNode }) {
                         ? t.alerts
                         : name === 'cases'
                           ? t.casesMine
-                          : name === 'shift'
-                            ? t.shiftWaiting
-                            : t.unread}
+                          : name === 'comments'
+                            ? t.commentsToAnswer
+                            : name === 'shift'
+                              ? t.shiftWaiting
+                              : t.unread}
                       :{' '}
                     </span>
                     <Rolling value={count} />
@@ -178,6 +183,15 @@ function Account({ switcher, sells, leads }: { switcher: ReactNode; sells: boole
         {sells && (
           <Link href="/cases" className="line-link" onClick={close}>
             {t.cases}
+          </Link>
+        )}
+        {snapshot.comments?.on && (
+          <Link href="/comments" className="line-link" onClick={close}>
+            {snapshot.comments.waiting
+              ? fill(t.commentsWaiting, {
+                  count: new Intl.NumberFormat(locale).format(snapshot.comments.waiting),
+                })
+              : t.comments}
           </Link>
         )}
         {leads && (

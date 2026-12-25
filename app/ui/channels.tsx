@@ -38,6 +38,7 @@ const permissions: Partial<Record<ManagedKind, string[]>> = {
   instagram: [
     'instagram_basic',
     'instagram_manage_messages',
+    'instagram_manage_comments',
     'pages_show_list',
     'pages_manage_metadata',
     'pages_read_engagement',
@@ -48,6 +49,8 @@ const permissions: Partial<Record<ManagedKind, string[]>> = {
     'pages_show_list',
     'pages_manage_metadata',
     'pages_read_engagement',
+    'pages_read_user_content',
+    'pages_manage_engagement',
     'business_management',
   ],
 };

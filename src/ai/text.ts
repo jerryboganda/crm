@@ -139,6 +139,12 @@ function hideNumbers(text: string) {
   return marked.replace(long, '[number]').replaceAll(kept, () => dates.shift()!);
 }
 
+/** Whether a text holds an email address, or a phone, card or account number. */
+export const namesPerson = (text: string) => {
+  const plain = plainDigits(text);
+  return plain.search(address) >= 0 || plain.search(long) >= 0;
+};
+
 /**
  * Takes out what could identify a person before the text goes to an outside service. Names are swapped only where
  * this business already knows them.
