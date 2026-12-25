@@ -83,7 +83,7 @@ export async function insertLabels(tx: Transaction, workspace: string, actor: st
       name,
       colour,
     ]);
-    await audit(tx, workspace, actor, 'label.created', id, { after: { colour } });
+    await audit(tx, workspace, actor, 'label.created', id, { after: { name, colour } });
   }
 }
 
@@ -91,9 +91,10 @@ async function act(tx: Transaction, workspace: string, actor: string, action: La
   const rows = await holdLabels(tx, workspace);
   const label = 'id' in action ? rows.find(({ id }) => id === action.id) : undefined;
   if ('id' in action && !label) throw new ClientError(404, 'missing', { subject: action.id });
+  const twins = (name: string) => rows.filter((one) => one !== label && key(one.name) === key(name));
   const requireName = (name: string) => {
     if (separators.test(` ${name} `)) throw new ClientError(400, 'labelName');
-    const twin = rows.find((one) => one !== label && key(one.name) === key(name));
+    const [twin] = twins(name);
     if (twin) throw new ClientError(409, twin.archived ? 'labelArchived' : 'labelExists');
   };
   const requireRoom = () => {
@@ -117,14 +118,18 @@ async function act(tx: Transaction, workspace: string, actor: string, action: La
         action.name,
         action.colour,
       ]);
-      return log('changed', { before: { colour: label!.colour }, after: { colour: action.colour } });
+      return log('changed', {
+        before: { name: label!.name, colour: label!.colour },
+        after: { name: action.name, colour: action.colour },
+      });
     case 'archive':
     case 'restore': {
       const archive = action.action === 'archive';
       if (label!.archived === archive) return;
       if (!archive) {
         requireRoom();
-        requireName(label!.name);
+        // It keeps the name it had, also one from before the rules for new names.
+        if (twins(label!.name).some(({ archived }) => !archived)) throw new ClientError(409, 'labelExists');
       }
       await tx.query(
         'update labels set archived_at=case when $2 then now() end,updated_at=clock_timestamp() where id=$1',

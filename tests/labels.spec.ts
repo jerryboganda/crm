@@ -120,6 +120,11 @@ test('PH-D7 · owners and managers create, rename, recolour, archive and restore
   const log = await at.query<{ action: string; detail: object }>(
     "select action,detail from tenant_audit where action like 'label.%' order by occurred_at,id",
   );
+  expect(log[0]).toMatchObject({ detail: { after: { name: 'VIP', colour: '#c2185b' } } });
+  expect(log.find(({ action }) => action === 'label.changed')!.detail).toEqual({
+    before: { name: 'VIP', colour: '#c2185b' },
+    after: { name: 'Regular', colour: '#2e7d32' },
+  });
   expect(new Set(log.map(({ action }) => action))).toEqual(
     new Set(['label.created', 'label.changed', 'label.archived', 'label.restored']),
   );
@@ -415,6 +420,49 @@ test('PH-D7 · labels leave in the customer file and come back, and a new one is
     labelsNamed(tx, at.id, ['CLUB', 'Brand new'], true),
   );
   expect(allowed.fresh.map(({ name }) => name)).toEqual(['Brand new']);
+});
+
+test('PH-D7 · a file adds no label that its preview did not name', async () => {
+  const at = await shop(await person('Preview owner'), 'Preview shop', 'retail');
+  const club = await add(at, 'Club');
+  const csv = `customer_id,labels\n${at.contact},Club`;
+  const run = (data: object) =>
+    importCustomers(at.owner.id, at.id, customerImportAction.parse({ csv, ...data }));
+  const seen = (await run({ action: 'preview' })) as Extract<CustomerPreview, { status: 'ready' }>;
+  expect(seen.labels).toEqual([]);
+  const { id, revision, colour } = club;
+  await define(at, { action: 'change', id, revision, name: 'Members', colour });
+  await expect(run({ action: 'commit', revision: seen.revision })).rejects.toMatchObject({
+    code: 'importChanged',
+  });
+  expect((await labels(at.owner.id, at.id)).rows.map(({ name }) => name)).toEqual(['Members']);
+  // Looked at again, the file says what it adds, and then it may.
+  const again = (await run({ action: 'preview' })) as typeof seen;
+  expect(again.labels).toEqual(['Club']);
+  expect(await run({ action: 'commit', revision: again.revision })).toEqual({
+    status: 'committed',
+    changed: 1,
+  });
+  expect(names(await contactOf(at))).toEqual(['Club']);
+});
+
+test('PH-D7 · an archived label comes back under the name it had before there were rules for names', async () => {
+  const at = await shop(await person('Twin owner'), 'Twin shop', 'retail');
+  const archived = async (name: string) => {
+    const id = crypto.randomUUID();
+    await at.query(
+      "insert into labels (workspace_id,id,name,colour,archived_at) values ($1,$2,$3,'#1f6f8b',now())",
+      [at.id, id, name],
+    );
+    return id;
+  };
+  // An old backup can leave two of one name.
+  const [first, second] = [await archived('Club'), await archived('club')];
+  await define(at, { action: 'restore', id: first });
+  await expect(define(at, { action: 'restore', id: second })).rejects.toMatchObject({ code: 'labelExists' });
+  // Typed by hand before a slash was refused.
+  const { rows } = await define(at, { action: 'restore', id: await archived('Road / race') });
+  expect(rows.find(({ name }) => name === 'Road / race')).toMatchObject({ archived: false });
 });
 
 test('PH-D7 · a program and the business file read the labels, and a removed customer keeps none', async () => {

@@ -288,11 +288,11 @@ export function importCustomers(
       }
       if (issues.length) return { status: 'invalid', ignored, issues: issues.slice(0, 50) };
 
+      const added = fresh.map(({ name }) => name);
       const revision = createHash('sha256')
-        .update(JSON.stringify([workspace, actor, request.csv, fields, held]))
+        .update(JSON.stringify([workspace, actor, request.csv, fields, held, added]))
         .digest('hex');
-      if (request.action === 'preview')
-        return { status: 'ready', ignored, rows, labels: fresh.map(({ name }) => name), revision };
+      if (request.action === 'preview') return { status: 'ready', ignored, rows, labels: added, revision };
       if (rows.length && request.revision !== revision) throw new ClientError(409, 'importChanged');
       await tx.query(
         `update contacts p set name=coalesce(x.name,p.name),country=coalesce(x.country,p.country),language=coalesce(x.language,p.language),

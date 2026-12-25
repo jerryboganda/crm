@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { accentTokens } from '../../src/accent';
 import type { Label, LabelRow, Labels } from '../../src/labels';
 import type { Contact } from '../../src/records';
@@ -15,11 +15,17 @@ export const labelsPath = '/api/labels';
 const inView = 12;
 const firstFew = 8;
 
-const useColour = (colour: string) => useMemo(() => accentTokens(colour).tokens as CSSProperties, [colour]);
+/** A long list shows the same few colours again and again, and finding a readable shade takes a moment. */
+const looks = new Map<string, CSSProperties>();
+function lookOf(colour: string) {
+  let look = looks.get(colour);
+  if (!look) looks.set(colour, (look = accentTokens(colour).tokens as CSSProperties));
+  return look;
+}
 
 export function LabelChip({ name, colour }: { name: string; colour: string }) {
   return (
-    <span className="label-chip" style={useColour(colour)}>
+    <span className="label-chip" style={lookOf(colour)}>
       <bdi>{name}</bdi>
     </span>
   );
@@ -175,7 +181,7 @@ function LabelButtons({ labels, isOn, tap }: Taps & { labels: Label[] }) {
 
 function LabelButton({ label, on, onTap }: { label: Label; on: boolean; onTap: () => void }) {
   return (
-    <button className="label-pick" aria-pressed={on} style={useColour(label.colour)} onClick={onTap}>
+    <button className="label-pick" aria-pressed={on} style={lookOf(label.colour)} onClick={onTap}>
       <bdi>{label.name}</bdi>
     </button>
   );

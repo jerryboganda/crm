@@ -24,7 +24,8 @@ export const records = {
     timeZone: some.meta({ description: 'An IANA name such as Africa/Cairo. Null while nobody has said.' }),
     interests: z.array(text),
     labels: z.array(text).meta({
-      description: 'The names of the labels on this contact, by name. Archived labels are left out.',
+      description:
+        'The names of the labels on this contact, by name. Archived labels are left out. When the business renames, archives or restores a label itself, no contact.changed is sent.',
     }),
     fields: z.record(text, z.union([text, z.number()])).meta({
       description:
