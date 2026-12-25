@@ -15,7 +15,7 @@ create table conversation_transfers (
   by_user text,
   -- 'carried_over' is a chat from before this log. Nothing says who had it earlier than that.
   cause text not null check (cause in
-    ('taken','replied','taken_over','assigned','handed_over','returned','routed','staff_left','team','carried_over')),
+    ('taken','replied','taken_over','assigned','handed_over','returned','routed','staff_left','topic','team','carried_over')),
   -- The reason in a person's own words. It is a private note in the chat, so it goes when the customer is forgotten.
   note_id uuid,
   primary key (workspace_id,id),

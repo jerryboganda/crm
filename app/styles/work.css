@@ -988,7 +988,8 @@ a.setup-prompt:hover strong {
   width: max-content;
   max-width: 100%;
 }
-.fields:has(> label > .hint) {
+.fields:has(> label > .hint),
+.fields:has(> .stack) {
   align-items: start;
 }
 .breaks {

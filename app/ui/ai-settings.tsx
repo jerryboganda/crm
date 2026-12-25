@@ -1,6 +1,7 @@
 'use client';
 
 import * as m from 'motion/react-m';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { AiOverview, AiService } from '../../src/ai/settings';
@@ -25,6 +26,7 @@ const purposes: Record<Purpose, [name: Label, help: Label]> = {
 const uses: Record<string, Label> = {
   test: 'useTest',
   draft: 'useDraft',
+  preview: 'usePreview',
   transcript: 'useTranscript',
   check: 'useCheck',
   calibration: 'useCalibration',
@@ -423,6 +425,9 @@ function Uses({ overview: { settings, services, mayEdit } }: { overview: AiOverv
   return (
     <section className="section" aria-label={t.aiUses}>
       <h2>{t.aiUses}</h2>
+      <Link className="line-link" href="/settings/agent">
+        {t.aiToProfile}
+      </Link>
       <form
         key={JSON.stringify(settings)}
         onSubmit={(event) =>
@@ -432,7 +437,6 @@ function Uses({ overview: { settings, services, mayEdit } }: { overview: AiOverv
               drafts: fields.has('drafts'),
               voice: fields.has('voice'),
               checks: fields.get('checks'),
-              arabic: fields.get('arabic'),
               textCap: Number(fields.get('textCap')),
               speechMinutes: Number(fields.get('speechMinutes')),
             }),
@@ -461,13 +465,6 @@ function Uses({ overview: { settings, services, mayEdit } }: { overview: AiOverv
             ))}
           </fieldset>
           <div className="fields">
-            <label>
-              {t.aiArabic}
-              <select name="arabic" defaultValue={settings.arabic}>
-                <option value="egyptian">{t.aiEgyptian}</option>
-                <option value="standard">{t.aiStandard}</option>
-              </select>
-            </label>
             <label>
               {t.aiTextCap}
               <input

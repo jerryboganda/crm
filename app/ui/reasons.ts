@@ -39,6 +39,7 @@ const ours: Record<string, Label> = {
   mailFull: 'mailFull',
   mailDomain: 'mailDomain',
   mailReturned: 'mailReturned',
+  agentOff: 'agentOff',
 };
 
 /** Why a message did not go out: a text to show, and the provider's code when that is all there is to report. */

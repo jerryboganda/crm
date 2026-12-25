@@ -16,6 +16,7 @@ const causes: Record<Exclude<Cause, 'carried_over'>, keyof typeof en> = {
   returned: 'transferReturned',
   routed: 'transferRouted',
   staff_left: 'transferStaffLeft',
+  topic: 'transferTopic',
   team: 'transferTeamBy',
 };
 const nothing: Time = { elapsed: 0, working: 0 };

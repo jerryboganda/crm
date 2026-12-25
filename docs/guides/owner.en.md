@@ -117,7 +117,22 @@ When a month is over, open **Compare with the invoice** and press **Enter the in
 
 Open **AI help** and connect your own provider with its key. You pay that provider directly, and your limit here stops its use for the month. A ChatGPT or Claude subscription cannot be used, because those plans do not allow it.
 
-AI suggests replies, writes down voice notes and checks what was sent. It never sends a message. It only knows your catalogue and your **Approved answers**, so keep those current.
+AI suggests replies, writes down voice notes and checks what was sent. A person sends every reply. It only knows your catalogue and your **Approved answers**, so keep those current.
+
+### Give the agent a name and a voice
+
+Open **Agent profile** under **WhatsApp**. Nothing is filled in for you except your business name.
+
+1. Under **Name and words**, write its name, role and business name in English and Arabic. Choose its tone and its kind of Arabic. **What customers read** shows the result while you type.
+2. Leave the first words empty to use the ones you see, or write your own with the buttons below the box. The agent introduces itself once in each conversation. It does not do so again when a colleague takes over.
+3. Press **Save as a draft** to finish later. Try it under **Ask it something**, which sends nothing. Press **Publish** when it reads well.
+4. **Published versions** holds every earlier one. Press **Use it again** to bring one back.
+
+If you have several WhatsApp numbers, choose one under **Profile for** and press **Give it its own profile**.
+
+Under **Topics**, name what customers ask about and who answers it: the agent, a team in this app, or an assistant that customers reach through a link. When a suggestion belongs to a team, your staff can hand the conversation over from there. Managers of the whole business can read the suggestions of each topic without names, numbers and links. A name that the app does not know can still be in the text.
+
+**Turn the agent off** and **Suggest replies** work at once, and the inbox carries on as before.
 
 ## Watch the business
 

@@ -20,6 +20,7 @@ import {
   settingsOf,
   usedThisMonth,
 } from './gateway.ts';
+import { holdBack } from './mode.ts';
 import {
   endpointAddress,
   endpointFor,
@@ -64,7 +65,7 @@ export const aiAction = z.discriminatedUnion('action', [
     drafts: z.boolean(),
     voice: z.boolean(),
     checks: z.enum(['off', 'silent', 'on']),
-    arabic: z.enum(['egyptian', 'standard']),
+    arabic: z.enum(['egyptian', 'standard']).optional(),
     textCap: z.number().int().min(10_000).max(1_000_000_000),
     speechMinutes: z.number().int().min(1).max(160_000),
   }),
@@ -217,7 +218,7 @@ async function read(tx: Transaction, workspace: string) {
       drafts: settings?.drafts ?? false,
       voice: settings?.voice ?? false,
       checks: settings?.checks ?? ('off' as const),
-      arabic: settings?.arabic ?? ('egyptian' as const),
+      arabic: settings?.arabic ?? ('standard' as const),
       textCap: settings?.text_cap ?? 2_000_000,
       speechMinutes: Math.round((settings?.speech_cap ?? 36_000) / 60),
       paused: !!settings?.paused_at,
@@ -344,6 +345,10 @@ export async function aiSettings(actor: string, workspace: string, action?: AiAc
           [action.purpose],
         );
         if (!rows[0]) throw new ClientError(404, 'missing');
+        if (action.purpose === 'text') {
+          await tx.query('update ai_settings set automatic=false,updated_at=now() where automatic');
+          await holdBack(tx);
+        }
         await audit(tx, workspace, actor, 'ai.disconnected', rows[0].id, {
           before: { purpose: action.purpose },
         });
@@ -373,6 +378,7 @@ export async function aiSettings(actor: string, workspace: string, action?: AiAc
           [action.paused, actor],
         );
         if (!rows.length) throw new ClientError(409, 'aiNotConnected');
+        if (action.paused) await holdBack(tx);
         await audit(tx, workspace, actor, action.paused ? 'ai.paused' : 'ai.resumed', workspace);
       });
       return view(actor, workspace);
@@ -439,9 +445,11 @@ async function saveSettings(
   next: Extract<AiAction, { action: 'save' }>,
 ) {
   await tx.query(
-    `update ai_settings set drafts=$1,voice=$2,checks=$3,arabic=$4,text_cap=$5,speech_cap=$6,updated_at=now()`,
-    [next.drafts, next.voice, next.checks, next.arabic, next.textCap, next.speechMinutes * 60],
+    `update ai_settings set drafts=$1,automatic=automatic and $1,voice=$2,checks=$3,arabic=coalesce($4,arabic),
+       text_cap=$5,speech_cap=$6,updated_at=now()`,
+    [next.drafts, next.voice, next.checks, next.arabic ?? null, next.textCap, next.speechMinutes * 60],
   );
+  if (!next.drafts) await holdBack(tx);
   await audit(tx, workspace, actor, 'ai.settings', workspace, {
     before: {
       drafts: before.drafts,

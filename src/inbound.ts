@@ -1,3 +1,4 @@
+import { inLatinLetters } from './arabizi.ts';
 import type { ChannelKind } from './channels.ts';
 import type { WireContact, WireMessage } from './chatwoot.ts';
 import { audit } from './access.ts';
@@ -30,7 +31,11 @@ const files = ['image', 'audio', 'video', 'file', 'ig_reel', 'ig_story', 'ig_pos
 const historyMargin = 60_000;
 
 export const languageOf = (text: string) =>
-  /\p{Script=Arabic}/u.test(text) ? 'ar' : /\p{Script=Latin}{2}/u.test(text) ? 'en' : null;
+  /\p{Script=Arabic}/u.test(text) || inLatinLetters(text)
+    ? 'ar'
+    : /\p{Script=Latin}{2}/u.test(text)
+      ? 'en'
+      : null;
 
 /** Places, contact cards and links have no file to fetch, so they are written out where the message is read. */
 function wording(message: WireMessage) {

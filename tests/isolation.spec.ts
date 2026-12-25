@@ -5,9 +5,11 @@ import { fakeAi, noFindings, draftOf } from './fake-ai';
 import { answerAction, approvedAnswers } from '../src/ai/answers';
 import { calibrations } from '../src/ai/calibration';
 import { checkReply } from '../src/ai/checks';
-import { draftReply } from '../src/ai/drafts';
+import { draftReply, passOn } from '../src/ai/drafts';
+import { agentProfile, profileAction } from '../src/ai/profile';
 import { actReview, readReviews, reviewAction, reviewFilters } from '../src/ai/reviews';
 import { aiAction, aiSettings } from '../src/ai/settings';
+import { agentTopics, readExamples, topicAction } from '../src/ai/topics';
 import { actTranscript, transcriptAction } from '../src/ai/transcripts';
 import { accountAction, actAccount } from '../src/accounts';
 import { listAttachments } from '../src/attachments';
@@ -54,6 +56,16 @@ const act = (user: User, workspace: string, data: object) =>
   actWorkspace(user, workspace, actions.parse(data)) as Promise<any>;
 
 const waitingOnes = historyFilters.parse({ view: 'history', when: 'planned' });
+
+const wordsOf = (mark: string) => ({
+  ...{ nameEn: 'Robin', nameAr: 'روبن', roleEn: 'advisor', roleAr: 'مستشار' },
+  ...{ brandEn: `${mark} brand`, brandAr: `${mark} brand`, tone: `${mark} tone` },
+  ...{ greetingEn: '', greetingAr: '', identityEn: '', identityAr: '' },
+  ...{ language: null, dialect: 'standard' },
+});
+const topicOf = (mark: string) => ({
+  ...{ action: 'topic', nameEn: `${mark} topic`, nameAr: `${mark} topic`, about: `${mark} about` },
+});
 
 /** Two businesses that share a buyer phone, an order number and a SKU, and differ in everything that must stay private. */
 const newBroadcast = (mark: string) => ({
@@ -555,7 +567,7 @@ test('4.02 and 4.09 · AI reads one business only, whichever business shares its
   const service = await fakeAi();
   try {
     const parts = [];
-    for (const { owner, id, mark, conversation } of [a, b]) {
+    for (const { owner, id, mark, conversation, channel } of [a, b]) {
       const ai = (fields: object) => aiSettings(owner.id, id, aiAction.parse(fields));
       await ai({
         action: 'connect',
@@ -580,6 +592,20 @@ test('4.02 and 4.09 · AI reads one business only, whichever business shares its
         id,
         answerAction.parse({ action: 'save', kind: 'faq', title: 'Opening', body: `${mark} answer` }),
       );
+      const words = wordsOf(mark);
+      await asOwner("update channels set kind='whatsapp' where id=$1", [channel]);
+      for (const at of [null, channel])
+        await agentProfile(
+          owner.id,
+          id,
+          profileAction.parse({ action: 'publish', channel: at, seen: null, words }),
+        );
+      const { id: team } = await act(owner, id, { action: 'team', name: `${mark} team`, members: [] });
+      const { topics } = await agentTopics(
+        owner.id,
+        id,
+        topicAction.parse({ ...topicOf(mark), route: 'agent' }),
+      );
       const file = crypto.randomUUID();
       const { latest } = await readConversation(owner.id, id, conversation);
       await scoped(owner.id, id, async (tx) => {
@@ -594,9 +620,10 @@ test('4.02 and 4.09 · AI reads one business only, whichever business shares its
         id,
         transcriptAction.parse({ action: 'save-transcript', file, text: `${mark} words cost £1` }),
       );
-      parts.push({ file, message: latest! });
+      parts.push({ file, message: latest!, topic: topics[0].id, draft: '', team });
     }
-    service.reply = ({ prompt }) => (prompt.startsWith('Facts') ? noFindings : draftOf('Hello'));
+    service.reply = ({ prompt }) =>
+      prompt.startsWith('Facts') ? noFindings : { ...draftOf('Hello'), topic: 'T1' };
     for (let round = 0; round < 10; round++) {
       const { rows } = await asOwner(
         "update jobs set run_at=now() where kind='reply.check' and failed_at is null returning id",
@@ -610,8 +637,10 @@ test('4.02 and 4.09 · AI reads one business only, whichever business shares its
     ] as const) {
       const other = parts[1 - index];
       service.asked.length = 0;
-      await draftReply(mine.owner.id, mine.id, { conversation: mine.conversation });
+      parts[index].draft = (await draftReply(mine.owner.id, mine.id, { conversation: mine.conversation })).id;
       const [{ system, prompt }] = service.asked;
+      expect(system).toContain(`${mine.mark} brand`);
+      expect(prompt).toContain(`${mine.mark} topic`);
       expect(prompt).toContain(`${mine.mark} answer`);
       // The mark is also the buyer's name, which never leaves the business.
       expect(prompt).toContain('[customer] words');
@@ -624,8 +653,14 @@ test('4.02 and 4.09 · AI reads one business only, whichever business shares its
         await approvedAnswers(mine.owner.id, mine.id),
         await aiSettings(mine.owner.id, mine.id),
         await calibrations(mine.owner.id, mine.id),
+        await agentProfile(mine.owner.id, mine.id),
+        await agentTopics(mine.owner.id, mine.id),
+        await readExamples(mine.owner.id, mine.id, parts[index].topic),
       ]);
-      for (const secret of [theirs.mark, theirs.id, theirs.conversation, theirs.contact, other.file])
+      for (const secret of [
+        ...[theirs.mark, theirs.id, theirs.conversation, theirs.contact, theirs.channel],
+        ...[other.file, other.topic, other.team],
+      ])
         expect(seen).not.toContain(secret);
 
       const missing = { status: 404 };
@@ -659,6 +694,31 @@ test('4.02 and 4.09 · AI reads one business only, whichever business shares its
             mine.id,
             answerAction.parse({ action: 'retire', answer: answers[0].answer_id }),
           ),
+        ...Object.fromEntries(
+          [
+            { action: 'publish', channel: theirs.channel, seen: null, words: wordsOf(mine.mark) },
+            { action: 'restore', channel: theirs.channel, version: 1 },
+            { action: 'remove', channel: theirs.channel },
+          ].map((action) => [
+            `profile ${action.action}`,
+            () => agentProfile(mine.owner.id, mine.id, profileAction.parse(action)),
+          ]),
+        ),
+        ...Object.fromEntries(
+          [
+            { ...topicOf(mine.mark), id: other.topic, route: 'agent' },
+            { ...topicOf('Other'), route: 'team', team: other.team, helperEn: 'Desk', helperAr: 'Desk' },
+            { action: 'archive', id: other.topic },
+            { action: 'approve', id: other.topic },
+            { action: 'withdraw', id: other.topic },
+            { action: 'judge', draft: other.draft || crypto.randomUUID(), right: true },
+          ].map((action, at) => [
+            `topic ${at}`,
+            () => agentTopics(mine.owner.id, mine.id, topicAction.parse(action)),
+          ]),
+        ),
+        examples: () => readExamples(mine.owner.id, mine.id, other.topic),
+        pass: () => passOn(mine.owner.id, mine.id, other.draft || crypto.randomUUID()),
         priority: () =>
           act(mine.owner, mine.id, {
             action: 'priority',

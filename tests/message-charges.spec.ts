@@ -554,6 +554,10 @@ test('PH-Q7 · paid follow-ups have their own switch, and replies never look at 
 
 test('PH-Q6 · automatic replies written within seconds go as one message, and nothing a person sent is touched', async () => {
   const at = await shop('Joining shop');
+  // Only a business that lets the agent answer alone sends what it wrote.
+  await query(at.workspace, 'insert into ai_settings (workspace_id,drafts,automatic) values ($1,true,true)', [
+    at.workspace,
+  ]);
   await at.deliver((await at.says('Do you repair bikes?')).event);
   const { conversation } = await live.only(at);
   const answers = (text: string, byAi = false) =>

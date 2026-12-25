@@ -60,7 +60,7 @@ export type HandChange = {
   /** The private note that says why. A person who moves a chat that somebody has must leave one. */
   note?: string | null;
   /** Only when the change itself does not show it. */
-  cause?: 'replied' | 'staff_left';
+  cause?: 'replied' | 'staff_left' | 'topic';
 };
 /** What a change of owner amounts to, seen from who had the chat, who has it now and who decided. */
 function causeOf(had: string | null, { to, by, action }: HandChange): Cause {

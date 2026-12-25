@@ -40,12 +40,19 @@ export function WordingField({
   label,
   language,
   fields,
+  names = fieldLabels,
+  required = true,
+  most = 1000,
   value,
   onChange,
 }: {
   label: string;
   language?: Language;
-  fields: readonly Field[];
+  fields: readonly string[];
+  /** What each word is called on its button. */
+  names?: Record<string, Label>;
+  required?: boolean;
+  most?: number;
   value: string;
   onChange: (value: string) => void;
 }) {
@@ -56,8 +63,8 @@ export function WordingField({
         {label}
         <textarea
           rows={3}
-          required
-          maxLength={1000}
+          required={required}
+          maxLength={most}
           dir={language ? (language === 'ar' ? 'rtl' : 'ltr') : 'auto'}
           lang={language}
           value={value}
@@ -85,7 +92,7 @@ export function WordingField({
               area.setSelectionRange(from + word.length, from + word.length);
             }}
           >
-            {t[fieldLabels[field]]}
+            {t[names[field]]}
           </button>
         ))}
       </div>

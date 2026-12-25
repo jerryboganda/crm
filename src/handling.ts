@@ -12,6 +12,8 @@ export type Cause =
   | 'returned'
   | 'routed'
   | 'staff_left'
+  /** The business named a team for what the customer writes about. */
+  | 'topic'
   | 'team'
   | 'carried_over';
 

@@ -6,6 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { expect, test } from '@playwright/test';
 import { act, shop, type Shop } from './commerce';
 import { asOwner, person } from './people';
+import { agentProfile, profileAction } from '../src/ai/profile';
 import { customFieldAction, customFields } from '../src/custom-fields';
 import { database, type Transaction } from '../src/db';
 import { labelAction, labels } from '../src/labels';
@@ -312,6 +313,30 @@ test('PH-D7 · lost labels come back with who had them, and one taken off or ren
     { id: club.id, name: 'Regular', colour: '#2e7d32' },
     { id: spare.id, name: 'Spare', colour: '#1f6f8b' },
   ]);
+});
+
+test('PH-W6 · an agent profile draft that was thrown away does not come back from a backup', async () => {
+  const one = await shop(await person('Draft Owner'), 'Thrown away', 'retail');
+  const words = {
+    ...{
+      nameEn: 'Robin',
+      nameAr: 'روبن',
+      roleEn: 'advisor',
+      roleAr: 'مستشار',
+      brandEn: 'Shop',
+      brandAr: 'متجر',
+    },
+    ...{ greetingEn: '', greetingAr: '', identityEn: '', identityAr: '', tone: '' },
+    ...{ language: null, dialect: 'standard' as const },
+  };
+  const change = (action: object) => agentProfile(one.owner.id, one.id, profileAction.parse(action));
+  await change({ action: 'save', channel: null, seen: null, words });
+  const saved = await backup();
+  await change({ action: 'discard', channel: null });
+  const { lines } = await restore(saved, { workspace: one.id });
+  await saved.close();
+  expect(lines).toContainEqual(expect.objectContaining({ table: 'agent_profiles', action: 'skipped' }));
+  expect(await one.query('select 1 from agent_profiles')).toEqual([]);
 });
 
 test('S2.09 · every table is either restored, or named with the reason that it is not', () => {

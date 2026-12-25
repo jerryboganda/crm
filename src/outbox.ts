@@ -1,3 +1,4 @@
+import { answersByItself } from './ai/mode.ts';
 import { audit, membership, requireConversation, requireOwnChat, worksInbox } from './access.ts';
 import { messagesOf } from './channel-files.ts';
 import type { ChannelKind } from './channels.ts';
@@ -43,12 +44,16 @@ type Outgoing = {
   template: TemplateUse | null;
   /** An email that left and came back. */
   returned: boolean;
+  /** Written by the agent and read by nobody. */
+  alone: boolean;
+  introduces: boolean;
 };
 
 const outgoing = async (tx: Transaction, id: string) =>
   (
     await tx.query<Outgoing>(
       `select m.id,m.conversation_id,m.external_id::text,m.text,m.direction,m.state,m.attempted_at,m.failure,m.outreach_id,m.template,
+         m.by_ai and m.automated alone,m.introduces,
          c.external_id::text chat,i.external_id account,h.kind,
          coalesce(h.archived_at is null and i.status='active',false) live,
          coalesce(m.email ? 'returned',false) returned
@@ -180,21 +185,27 @@ async function deliver(job: Job, allowed: Allowed): Promise<'waits' | void> {
         bytes: await objectStore().get(`${workspace}/${file}`, byte_count),
       })),
     );
-    const { text, mail } = await scoped('', workspace, async (tx) => {
+    const leaving = await scoped('', workspace, async (tx) => {
+      // An earlier try that arrived was found above, so this one has not left yet.
+      const held = message.alone && !(await answersByItself(tx));
       const { rows } = await tx.query<{ text: string }>(
-        "update messages set state='sending',attempted_at=now() where id=$1 returning text",
+        held
+          ? "update messages set state='failed',failure='agentOff' where id=$1 and state in ('queued','sending') returning text"
+          : "update messages set state='sending',attempted_at=now() where id=$1 and state in ('queued','sending') returning text",
         [id],
       );
-      return { text: rows[0].text, mail: await letterFor(tx, id) };
+      return held || !rows[0] ? undefined : { ...rows[0], mail: await letterFor(tx, id) };
     });
+    // Whoever switched the agent off has already settled it.
+    if (!leaving) return;
     tried = new Date();
     const { account, token, chat } = route;
     const sent = await server.sendMessage(account, token, chat, id, {
       // Another automatic reply may have joined this one since it was read.
-      content: mail?.content ?? text,
+      content: leaving.mail?.content ?? leaving.text,
       files: bodies,
       template: message.template,
-      ...(mail && { mail }),
+      ...(leaving.mail && { mail: leaving.mail }),
     });
     await settle(workspace, id, message.kind, sent);
   } catch (error) {
@@ -223,22 +234,22 @@ export async function queueReply(
   workspace: string,
   conversation: string,
   text: string,
-  { byAi = false }: { byAi?: boolean } = {},
+  { byAi = false, introduces = false }: { byAi?: boolean; introduces?: boolean } = {},
 ) {
   const { rows } = await tx.query<{ id: string }>(
-    `update messages m set text=m.text||E'\n\n'||$2::text
+    `update messages m set text=m.text||E'\n\n'||$2::text,introduces=m.introduces or $6::boolean
      where m.id=(select id from messages where conversation_id=$1 order by arrival desc limit 1)
        and m.direction='outgoing' and m.automated and m.by_ai=$3 and m.actor is null and m.outreach_id is null
        and m.state='queued' and m.attempted_at is null and m.created_at>now()-make_interval(secs=>$4)
        and length(m.text)+length($2::text)+2<=$5 returning m.id`,
-    [conversation, text, byAi, joinSeconds, longest],
+    [conversation, text, byAi, joinSeconds, longest, introduces],
   );
   if (rows[0]) return rows[0].id;
   const id = crypto.randomUUID();
   await tx.query(
-    `insert into messages (workspace_id,id,conversation_id,direction,text,automated,by_ai,state)
-     values ($1,$2,$3,'outgoing',$4,true,$5,'queued')`,
-    [workspace, id, conversation, text, byAi],
+    `insert into messages (workspace_id,id,conversation_id,direction,text,automated,by_ai,introduces,state)
+     values ($1,$2,$3,'outgoing',$4,true,$5,$6,'queued')`,
+    [workspace, id, conversation, text, byAi, introduces],
   );
   await enqueue(tx, workspace, 'message.send', id, joinSeconds);
   return id;
@@ -339,6 +350,16 @@ async function requireMoney(tx: Transaction, workspace: string, message: Outgoin
   if (reason) throw new ClientError(409, `why_${reason}`);
 }
 
+/** The next message introduced the agent instead, and a customer is greeted once. */
+async function requireFirstGreeting(tx: Transaction, { id, conversation_id, introduces }: Outgoing) {
+  if (!introduces) return;
+  const { rows } = await tx.query(
+    `select 1 from messages where conversation_id=$1 and introduces and id<>$2 and state is distinct from 'failed' limit 1`,
+    [conversation_id, id],
+  );
+  if (rows.length) throw new ClientError(409, 'greetedSince');
+}
+
 export type DeliveryStep = 'check' | 'arrived' | 'resend';
 
 /** A person settles a reply that failed or whose fate is unknown. Only `resend` can reach the customer again. */
@@ -360,6 +381,9 @@ export async function resolveDelivery(
   if (message.failure === 'heldBack') throw new ClientError(409, 'heldBack');
   // It did leave once. The message server would answer yes and send nothing, and the address is still the wrong one.
   if (message.returned) throw new ClientError(409, 'cameBack');
+  if (message.failure === 'agentOff' || (step === 'resend' && message.alone && !(await answersByItself(tx))))
+    throw new ClientError(409, 'agentOff');
+  if (step === 'resend') await requireFirstGreeting(tx, message);
   if (step === 'check') await enqueue(tx, workspace, 'message.check', id);
   else if (step === 'arrived') await tx.query("update messages set state='sent' where id=$1", [id]);
   else {

@@ -161,6 +161,9 @@ export function listOffers(
   return readOffers(actor, workspace, about);
 }
 
+/** The offers that anyone could be given, for trying out an answer without a customer. */
+export const publicOffers = (actor: string, workspace: string) => readOffers(actor, workspace, {});
+
 /** The offers of the moment for one chat, read by the app itself so a reply just sent can be compared with them. */
 export const offersNow = (workspace: string, conversation: string) =>
   readOffers('', workspace, { conversation });
@@ -168,7 +171,7 @@ export const offersNow = (workspace: string, conversation: string) =>
 async function readOffers(
   actor: string,
   workspace: string,
-  about: { conversation: string; account?: string | null },
+  about: { conversation?: string; account?: string | null },
 ): Promise<OfferList> {
   const at = new Date().toISOString();
   const known = await scoped(
@@ -179,30 +182,32 @@ async function readOffers(
       else if (!worksInbox((await membership(tx, workspace, actor)).role))
         throw new ClientError(403, 'denied');
       const { rows } = await tx.query<{
-        contact_id: string;
+        contact_id: string | null;
         country: string | null;
         fields: ContactField[];
         today: string;
       }>(
         `select c.contact_id,p.country,${fieldsOf('p')} fields,to_char(now() at time zone w.time_zone,'YYYY-MM-DD') today
-         from conversations c join workspaces w on w.id=c.workspace_id
-           join contacts p on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id) where c.id=$1 and ${inScope('c')}`,
-        [about.conversation],
+         from workspaces w left join conversations c on c.workspace_id=w.id and c.id=$2 and ${inScope('c')}
+           left join contacts p on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id) where w.id=$1`,
+        [workspace, about.conversation ?? null],
       );
-      if (!rows[0]) throw new ClientError(404, 'missing', { subject: about.conversation });
+      const [customer] = rows;
+      if (about.conversation && !customer.contact_id)
+        throw new ClientError(404, 'missing', { subject: about.conversation });
       const suits = {
         attributes: await attributesInUse(tx),
         until: await coveredField(tx),
-        fields: rows[0].fields,
-        today: rows[0].today,
+        fields: customer.fields,
+        today: customer.today,
       };
       const commerce = await commerceOf(tx, workspace);
       if (commerce?.site)
         return {
           suits,
           commerce: { id: commerce.id, site: commerce.site },
-          country: rows[0].country,
-          accounts: await accountsOf(tx, rows[0].contact_id),
+          country: customer.country,
+          accounts: customer.contact_id ? await accountsOf(tx, customer.contact_id) : [],
         };
       const { rows: products } = await tx.query<Offer>(
         `select id product,sku,name,amount,currency,null::int regular_amount,null::text region,inclusions,stock,
@@ -233,7 +238,7 @@ async function readOffers(
       'select id,sku from products where source_id=$1 and sku=any($2::text[])',
       [commerce.id, offers.map(({ id }) => id)],
     );
-    await keepReading(tx, workspace, about.conversation, chosen?.id ?? null, offers);
+    if (about.conversation) await keepReading(tx, workspace, about.conversation, chosen?.id ?? null, offers);
     return { read, ids: new Map(rows.map(({ id, sku }) => [sku, id])) };
   });
   return {

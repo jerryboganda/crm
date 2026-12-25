@@ -153,6 +153,8 @@ export const tenantTables = [
   'ai_services',
   'ai_sign_ins',
   'ai_usage',
+  'agent_profiles',
+  'agent_topics',
   'approved_answers',
   'product_versions',
   'offer_readings',

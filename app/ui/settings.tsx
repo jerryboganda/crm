@@ -67,6 +67,10 @@ const groups: { label: keyof typeof en; sections: Section[] }[] = [
     ],
   },
   {
+    label: 'groupWhatsapp',
+    sections: [{ slug: 'agent', label: 'agentTitle', for: ['owner', 'manager'] }],
+  },
+  {
     label: 'groupSystems',
     sections: [
       { slug: 'connections', label: 'connections', for: ['owner'] },
