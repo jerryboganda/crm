@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { audit, inTurn, membership } from './access.ts';
+import { endShifts } from './attendance.ts';
 import { scoped, type Transaction } from './db.ts';
 import { closeFiles } from './exports.ts';
 import { ClientError, uuid } from './http.ts';
@@ -183,7 +184,10 @@ async function changeMember(tx: Transaction, workspace: string, actor: string, {
     if (before.some(({ id }) => !wanted.includes(id))) await closeFiles(tx, workspace, [member]);
   }
   if (moved) await closeFiles(tx, workspace, [member]);
-  if (finance) await handOff(tx, workspace, actor, member);
+  if (finance) {
+    await endShifts(tx, workspace, actor, member);
+    await handOff(tx, workspace, actor, member);
+  }
   if (was.role === 'admin' && role !== 'admin') await endAdmin(tx, workspace, actor, member);
   if (moved || wanted) {
     await passOnTasks(tx, actor);
@@ -313,6 +317,7 @@ export function actStaff(actor: string, workspace: string, action: StaffAction):
             workspace,
             action.member,
           ]);
+          await endShifts(tx, workspace, actor, action.member);
           await handOff(tx, workspace, actor, action.member);
           if (role === 'admin') await endAdmin(tx, workspace, actor, action.member);
           await freeUp(tx, workspace);

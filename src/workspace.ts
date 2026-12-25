@@ -14,13 +14,22 @@ import {
   supportedWorkspaces,
   worksInbox,
 } from './access.ts';
+import {
+  actAttendance,
+  attendanceActions,
+  attendanceFor,
+  isAttendanceAction,
+  noteSignIn,
+  type AttendancePolicy,
+  type SignIn,
+} from './attendance.ts';
 import { assertInvitedSeat, beginTrial, planNotice } from './billing.ts';
 import { followupInstant } from './calendar.mjs';
 import { chatwootPlatform, isProduction, signupOpen } from './config.ts';
 import { checkoutRef } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
 import { actConversation, conversationActions, noticesFor } from './conversation-actions.ts';
-import { type AwayReply, checkIn, presentMinutes } from './routing.ts';
+import { type AwayReply, checkIn, onDuty, presentMinutes } from './routing.ts';
 import { closeFiles } from './exports.ts';
 import { actDeal, dealActions, intent } from './deals.ts';
 import { seedExample } from './fixtures.ts';
@@ -147,6 +156,7 @@ export const actions = z.discriminatedUnion('action', [
     })
     .refine(({ token, invitation }) => !token !== !invitation),
   ...staffActions,
+  ...attendanceActions,
   z.object({ action: z.literal('digest'), on: z.boolean() }),
   z.object({ action: z.literal('phone-notices'), names: z.boolean() }),
   z.object({ action: z.literal('reset-authenticator'), member: z.string().min(1).max(100) }),
@@ -191,8 +201,11 @@ type Colleague = {
   user_id: string;
   name: string;
   languages: ('en' | 'ar')[];
+  /** Would be given a new chat now. */
   here: boolean;
   away: boolean;
+  /** Null where shifts are not used. */
+  shift: 'on' | 'break' | 'off' | null;
 };
 type Team = { id: string; name: string; members: string[] };
 type ReminderAlert = {
@@ -263,7 +276,14 @@ async function snapshotOf(
     verifiedEmail,
     only,
     enrolled = false,
-  }: { order?: string; verifiedEmail?: string; only?: string; enrolled?: boolean } = {},
+  }: {
+    order?: string;
+    verifiedEmail?: string;
+    only?: string;
+    enrolled?: boolean;
+    /** The sign-in this comes from, which attendance writes down once. */
+    signIn?: SignIn;
+  } = {},
 ) {
   return scoped(actor, workspace, async (directory) => {
     const invited = (verifiedEmail ? await invitationsFor(directory, verifiedEmail) : []).filter(
@@ -289,15 +309,16 @@ async function snapshotOf(
     const canReadInbox = readsInbox(checked.role);
     if (checked.role === 'support') await auditOnce(directory, active.id, actor, 'support.opened', active.id);
     const escalationAlerts = await escalationAlertsFor(directory, actor, checked.role);
-    const escalationPolicy =
+    const policies =
       checked.role === 'owner'
         ? (
-            await directory.query<{ escalation_policy: EscalationPolicy }>(
-              'select escalation_policy from workspaces where id=$1',
-              [active.id],
-            )
-          ).rows[0].escalation_policy
+            await directory.query<{
+              escalation_policy: EscalationPolicy;
+              attendance_policy: AttendancePolicy;
+            }>('select escalation_policy,attendance_policy from workspaces where id=$1', [active.id])
+          ).rows[0]
         : null;
+    const attendance = await attendanceFor(directory, checked, actor);
     const products = (
       await directory.query<Product>(
         `select id,name,sku,amount,currency,stock,needs_dispatch,price_until,inclusions,source_id is not null managed
@@ -367,10 +388,13 @@ async function snapshotOf(
       ? (
           await directory.query<Colleague>(
             `select user_id,name,languages,away_since is not null away,
-               away_since is null and (user_id=$2 or coalesce(seen_at>now()-make_interval(mins=>${presentMinutes}),false)) here
+               away_since is null and ${onDuty('m')}
+                 and (user_id=$2 or coalesce(seen_at>now()-make_interval(mins=>${presentMinutes}),false)) here,
+               case when $3 then coalesce((select case when s.on_break_since is null then 'on' else 'break' end from shifts s
+                 where (s.workspace_id,s.user_id)=(m.workspace_id,m.user_id) and s.ended_at is null and s.flagged_at is null),'off') end shift
              from memberships m where workspace_id=$1 and revoked_at is null and role<>'finance' and ${isColleague('m')}
              order by name,user_id`,
-            [active.id, actor],
+            [active.id, actor, !!attendance],
           )
         ).rows
       : [];
@@ -421,7 +445,9 @@ async function snapshotOf(
       orders,
       staff,
       escalationAlerts,
-      escalationPolicy,
+      escalationPolicy: policies?.escalation_policy ?? null,
+      attendance,
+      attendancePolicy: policies?.attendance_policy ?? null,
     };
   });
 }
@@ -431,6 +457,9 @@ export type Snapshot = Awaited<ReturnType<typeof snapshotOf>>;
 export async function readWorkspace(...asked: Parameters<typeof snapshotOf>): Promise<Snapshot> {
   const snapshot = await snapshotOf(...asked);
   if (snapshot.active && worksInbox(snapshot.active.role)) await checkIn(snapshot.active.id, asked[0]);
+  const signIn = asked[2]?.signIn;
+  if (snapshot.active && snapshot.attendance && signIn)
+    await noteSignIn(asked[0], snapshot.active.id, signIn);
   return snapshot;
 }
 
@@ -551,6 +580,7 @@ export async function actWorkspace(
       'digest',
     );
   if (isStaffAction(action)) return actStaff(actor, workspace, action);
+  if (isAttendanceAction(action)) return actAttendance(actor, workspace, action);
   if (action.action === 'quote') return prepareOffer(actor, workspace, action);
   if (action.action === 'sandbox-payment') {
     if (isProduction()) throw new ClientError(404, 'missing');

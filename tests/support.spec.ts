@@ -13,6 +13,7 @@ import { actTranscript } from '../src/ai/transcripts';
 import { listAttachments } from '../src/attachments';
 import { branding } from '../src/branding';
 import { conversationConsent } from '../src/consent';
+import { readAttendance, readTeamAttendance } from '../src/attendance';
 import { readBilling } from '../src/billing';
 import { businessData } from '../src/closure';
 import { scoped } from '../src/db';
@@ -205,6 +206,19 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     'fetch-file': { file: uuid },
     'heard-from': { conversation, source: 'friend' },
     away: { away: true },
+    'start-shift': {},
+    'start-break': {},
+    'end-break': {},
+    'end-shift': {},
+    'ask-correction': {
+      shift: uuid,
+      startedAt: '2026-03-04T09:00:00Z',
+      endedAt: '2026-03-04T17:00:00Z',
+      breaks: [],
+      reason: 'Any',
+    },
+    'decide-correction': { correction: uuid, approve: true, reason: 'Any' },
+    'attendance-policy': { policy: { shifts: true, idleMinutes: 5, silenceMinutes: 3, longestHours: 14 } },
     languages: { member: owner.id, languages: ['en'] },
     'read-notices': {},
     routing: { autoAssign: false, awayReply: { on: false, en: '', ar: '' } },
@@ -262,6 +276,8 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     'words of a voice note': () =>
       actTranscript(staff.id, id, { action: 'save-transcript', file: uuid, text: 'Hello' }),
     'replies to review': () => readReviews(staff.id, id, reviewFilters.parse({})),
+    'hours of a person': () => readAttendance(staff.id, id, { person: owner.id }),
+    'hours of the team': () => readTeamAttendance(staff.id, id, {}),
     'developer access': () => developers(staff.id, id),
     'plan and invoices': () => readBilling(staff.id, id),
     'business data': () => businessData(staff.id, id),

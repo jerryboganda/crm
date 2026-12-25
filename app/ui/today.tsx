@@ -18,6 +18,7 @@ import { Sales } from './sales';
 import { useFormats, useWorkspace } from './session';
 import { SetupPrompt } from './setup-guide';
 import { Removals } from './removals';
+import { ShiftPrompts } from './shift';
 import { LinkNotices, SupportPrompt, useReadOnly } from './support';
 import { ThreadLoader } from './thread-line';
 
@@ -38,6 +39,7 @@ export function Today() {
       <Removals />
       <SupportPrompt />
       <BroadcastPrompt />
+      <ShiftPrompts />
       <TroublePrompts />
       <PlanPrompt />
       <CostPrompts />

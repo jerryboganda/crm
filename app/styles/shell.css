@@ -158,6 +158,26 @@
   flex: 1 1 18rem;
   font-size: var(--label);
 }
+.shift-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  min-height: 44px;
+  margin-block-end: var(--s4);
+}
+.shift-strip > p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s3);
+  min-width: 0;
+  font-size: var(--label);
+}
+.shift-taps {
+  display: flex;
+  flex: none;
+  gap: var(--s2);
+}
 .console {
   min-height: 100dvh;
   max-width: 64rem;
@@ -414,8 +434,18 @@
   .rail > label,
   .rail > .rail-account,
   .rail .tab-overview,
-  .rail .tab-settings {
+  .rail .tab-settings,
+  .rail.has-shifts .tab-sales,
+  .shift-strip {
     display: none;
+  }
+  .shift-now > .shift-taps {
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+  }
+  .shift-now > .shift-taps > button {
+    min-height: 56px;
   }
   .rail nav {
     flex: 1;

@@ -121,9 +121,20 @@ export function HandOver({ record: { conversation }, back }: { record: Conversat
           >
             <option value="">{supervises ? t.sharedQueue : t.chooseColleague}</option>
             {elsewhere && <option value={conversation.assignee!}>{conversation.assignee_name}</option>}
-            {others.map(({ user_id, name, here, away }) => (
+            {others.map(({ user_id, name, here, away, shift }) => (
               <option key={user_id} value={user_id}>
-                {here ? name : fill(away ? t.personAway : t.personOffline, { name })}
+                {here
+                  ? name
+                  : fill(
+                      shift === 'off'
+                        ? t.personOffShift
+                        : shift === 'break'
+                          ? t.personBreak
+                          : away
+                            ? t.personAway
+                            : t.personOffline,
+                      { name },
+                    )}
               </option>
             ))}
           </select>

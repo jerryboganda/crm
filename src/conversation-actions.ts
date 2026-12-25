@@ -24,6 +24,7 @@ import { requireOpenChannel, resolveDelivery } from './outbox.ts';
 import { actOutreach, outreachActions } from './outreach-manual.ts';
 import { stopOutreach } from './outreach-stop.ts';
 import { changeHands, freeUp, notify } from './routing.ts';
+import { noteState } from './attendance.ts';
 import { refetchFile } from './attachments.ts';
 import { recordTouch, toldSources } from './touches.ts';
 import { useDraft } from './ai/drafts.ts';
@@ -460,11 +461,14 @@ export async function actConversation(
       });
       return { id: action.conversation };
     case 'away': {
-      await tx.query(
-        `update memberships set away_since=case when $3::boolean then coalesce(away_since,now()) end,seen_at=now()
-         where workspace_id=$1 and user_id=$2`,
+      const { rows } = await tx.query<{ was: boolean }>(
+        `with before as (select away_since from memberships where workspace_id=$1 and user_id=$2)
+         update memberships m set away_since=case when $3::boolean then coalesce(m.away_since,now()) end,seen_at=now()
+         from before where m.workspace_id=$1 and m.user_id=$2 returning before.away_since is not null was`,
         [workspace, actor, action.away],
       );
+      if (rows[0].was !== action.away)
+        await noteState(tx, workspace, actor, action.away ? 'busy' : 'available');
       if (!action.away) await freeUp(tx, workspace);
       await audit(tx, workspace, actor, action.away ? 'staff.away' : 'staff.back', actor);
       return { id: actor };

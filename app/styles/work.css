@@ -141,11 +141,14 @@ a.line:hover {
   display: grid;
   grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr);
   gap: var(--s4);
-  height: calc(100dvh - 2 * var(--s5) - 2rem - var(--line-room, 0rem));
+  height: calc(100dvh - 2 * var(--s5) - 2rem - var(--line-room, 0rem) - var(--shift-room, 0rem));
   min-height: 32rem;
 }
 .content:has(.line-state) {
   --line-room: 3.5rem;
+}
+.content:has(.shift-strip) {
+  --shift-room: calc(44px + var(--s4));
 }
 .inbox-list {
   display: flex;
@@ -1217,6 +1220,28 @@ details > .guide-head {
 .flow details > form {
   padding-block: var(--s3) var(--s2);
 }
+.tally dd.hint {
+  color: var(--muted);
+  font-size: var(--meta);
+  font-weight: 400;
+}
+.shift-words {
+  max-width: 62ch;
+}
+.shift-change {
+  padding-block: var(--s3);
+}
+.line > .shift-spans:last-child:not(:first-child) {
+  flex: 0 1 auto;
+}
+.shift-is-good {
+  color: var(--leaf);
+  font-weight: 550;
+}
+.shift-is-late {
+  color: var(--danger);
+  font-weight: 550;
+}
 .bubble {
   align-self: start;
   width: fit-content;
@@ -1818,6 +1843,9 @@ mark {
 }
 .tabs > a:focus-visible {
   outline-offset: -3px;
+}
+.tabs .tab-count {
+  margin-inline-start: var(--s2);
 }
 .tab-line {
   position: absolute;

@@ -169,6 +169,7 @@ function Timeline({ record }: { record: ConversationRecord }) {
   const [loading, setLoading] = useState(false);
   const pane = useRef<HTMLOListElement>(null);
   const atEnd = useRef(true);
+  const lastTop = useRef(0);
   const known = useRef(new Set(record.messages.map((message) => message.id)));
   const [page, setPage] = useState(record.messages);
   const [restarts, setRestarts] = useState(0);
@@ -198,6 +199,10 @@ function Timeline({ record }: { record: ConversationRecord }) {
 
   const isAtEnd = (element: HTMLElement) =>
     element.scrollHeight - element.scrollTop - element.clientHeight < 40;
+  const note = (element: HTMLElement) => {
+    atEnd.current = isAtEnd(element);
+    lastTop.current = element.scrollTop;
+  };
   const rows = () => [...pane.current!.querySelectorAll<HTMLElement>('[data-message]')];
   function here(): Place | null {
     const { top } = pane.current!.getBoundingClientRect();
@@ -221,12 +226,16 @@ function Timeline({ record }: { record: ConversationRecord }) {
     element.scrollTop +=
       row.top - view.top - (goal.current!.offset ?? Math.max(0, (view.height - row.height) / 2));
     goal.current = null;
-    atEnd.current = isAtEnd(element);
+    note(element);
   });
   /** Whoever was at the end stays there when a message is added or grows, or when the thread gets less room. */
   const stay = () => {
     const element = pane.current;
-    if (element && atEnd.current) element.scrollTop = element.scrollHeight;
+    if (!element || !atEnd.current) return;
+    // A render can come between a scroll and its event. Whoever has moved up by then is reading there.
+    if (element.scrollTop < lastTop.current && !isAtEnd(element)) return;
+    element.scrollTop = element.scrollHeight;
+    note(element);
   };
   useLayoutEffect(stay);
   useEffect(() => {
@@ -278,7 +287,7 @@ function Timeline({ record }: { record: ConversationRecord }) {
       ref={pane}
       onScroll={({ currentTarget: element }) => {
         if (goal.current) return;
-        atEnd.current = isAtEnd(element);
+        note(element);
         place.keep(atEnd.current ? null : here());
       }}
     >

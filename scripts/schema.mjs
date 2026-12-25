@@ -34,7 +34,8 @@ const areas = {
     'ai_settings ai_services ai_sign_ins ai_usage approved_answers ai_drafts transcripts message_checks reviews',
     'review_decisions ai_calibrations ai_labels',
   ],
-  'Reports and advertising': ['touches campaigns campaign_keys ad_spend fx_rates exports'],
+  Attendance: ['shifts attendance_events activity_spans attendance_corrections'],
+  'Reports and advertising': ['report_snapshots touches campaigns campaign_keys ad_spend fx_rates exports'],
   'Plans and operation': [
     'workspace_billing platform_plans subscriptions platform_invoices usage_periods platform_costs erased_income',
     'service_pauses health_alerts jobs worker_beats request_limits service_pages meta_requests schema_migrations',

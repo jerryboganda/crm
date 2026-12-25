@@ -29,6 +29,7 @@ Each client business decides what it does with its customers' data. The operator
 | Devices with notifications on: the browser's name and its address at the push service, which is encrypted | Staff | Until the person turns it off, signs out, changes the password or loses access, or two weeks after the app was last opened there |
 | Which notifications a person wants, and their quiet hours | Staff | As long as the account |
 | Who did what | Staff | While the business exists |
+| If the business uses shifts: when somebody signed in or out, started and ended a shift or a break, was busy or available or lost the connection, when the app was in use during a shift, and every correction with its reason | Staff | While the business exists |
 | Plan and invoices of the client | The client | After closing: the date, an anonymous number and what was paid |
 
 Card numbers never reach this product. Clients' keys are encrypted with a key that is not in the database.
@@ -49,6 +50,8 @@ Card numbers never reach this product. Clients' keys are encrypted with a key th
 | The client's own website | The offer and an opaque reference | Only when connected |
 
 There are no advertising or analytics trackers.
+
+Attendance holds no location, no screenshots, no biometric data and no record of what somebody typed. From use of the app it keeps only from when until when, and only during a shift. Each person sees their own record in full under **My shift**.
 
 ## Rights in practice
 

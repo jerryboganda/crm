@@ -29,7 +29,7 @@ export const deliberate = [
   'message_invoices',
   'message_invoice_lines',
 ];
-/** Access, consent, money and the log. What happened after the backup always stands. */
+/** Access, consent, money, attendance and the log. What happened after the backup always stands. */
 const settled = [
   'memberships',
   'invitations',
@@ -53,6 +53,11 @@ const settled = [
   'manual_payments',
   'message_charges',
   'message_spending',
+  'shifts',
+  'attendance_events',
+  'activity_spans',
+  'attendance_corrections',
+  'report_snapshots',
 ];
 
 export type RestoreOptions = {

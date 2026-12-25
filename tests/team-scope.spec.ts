@@ -8,6 +8,7 @@ import { listAttachments } from '../src/attachments';
 import { type Broadcasts, broadcasts } from '../src/broadcasts';
 import { labelAction, labels } from '../src/labels';
 import { readCosts } from '../src/charges/costs';
+import { readAttendance, readTeamAttendance } from '../src/attendance';
 import { conversationConsent } from '../src/consent';
 import { digestFor } from '../src/digest';
 import { actExports, buildExport, exportAction, openExport } from '../src/exports';
@@ -196,6 +197,60 @@ test('PH-W3 · a supervisor sees and changes only the staff and teams they lead'
     { action: 'archive-team', team: teams.south },
   ])
     await expect(act(north, id, data), data.action).rejects.toMatchObject(denied);
+});
+
+test('PH-W3 · a supervisor sees the hours of their own team, and approves corrections only there', async () => {
+  const { id, owner, north, south, nick, sara, nobody, join } = await twoTeams();
+  const whole = await person('Wanda Whole');
+  await join(whole, 'manager');
+  const policy = { shifts: true, idleMinutes: 5, silenceMinutes: 3, longestHours: 14 };
+  await act(owner, id, { action: 'attendance-policy', policy });
+  const asked: Record<string, string> = {};
+  for (const [name, rep] of Object.entries({ nick, sara, nobody })) {
+    await act(rep, id, { action: 'start-shift' });
+    const { id: shift } = await act(rep, id, { action: 'end-shift' });
+    const [{ shifts }] = (await readAttendance(rep.id, id, {})).rows;
+    const { startedAt, endedAt } = shifts[0].summary;
+    const correction = {
+      action: 'ask-correction',
+      shift,
+      startedAt: new Date(Date.parse(startedAt) - 3_600_000).toISOString(),
+      endedAt,
+      breaks: [],
+      reason: `An hour earlier, says ${name}`,
+    };
+    asked[name] = (await act(rep, id, correction)).id;
+  }
+  const waits = async (user: User) => ({
+    count: (await readWorkspace(user.id, id)).attendance!.toDecide,
+    people: (await readTeamAttendance(user.id, id, {})).corrections.map(({ person }) => person),
+  });
+  expect(await waits(north)).toEqual({ count: 1, people: ['Nick Rep'] });
+  expect(await waits(south)).toEqual({ count: 1, people: ['Sara Rep'] });
+  for (const lead of [owner, whole]) expect((await waits(lead)).count).toBe(3);
+  expect((await readTeamAttendance(north.id, id, {})).people.map(({ name }) => name)).toEqual([
+    'Nick Rep',
+    'Nora North',
+  ]);
+  await readAttendance(north.id, id, { person: nick.id });
+  await expect(readAttendance(north.id, id, { person: sara.id })).rejects.toMatchObject(missing);
+  await expect(readAttendance(nick.id, id, { person: north.id })).rejects.toMatchObject(missing);
+
+  const decide = (who: User, correction: string, approve = true) =>
+    act(who, id, { action: 'decide-correction', correction, approve, reason: 'Seen at the counter' });
+  await expect(decide(north, asked.sara)).rejects.toMatchObject(missing);
+  await expect(decide(north, asked.nobody)).rejects.toMatchObject(missing);
+  await expect(decide(nick, asked.nick)).rejects.toMatchObject(denied);
+  await decide(north, asked.nick);
+  await decide(south, asked.sara, false);
+  await decide(whole, asked.nobody);
+  const [{ shifts }] = (await readAttendance(owner.id, id, { person: nick.id })).rows;
+  expect(shifts[0].corrections).toMatchObject([
+    { state: 'approved', decider: 'Nora North', decision_reason: 'Seen at the counter' },
+  ]);
+  const { before, after } = shifts[0].corrections[0];
+  expect(Date.parse(before.startedAt) - Date.parse(after.startedAt)).toBe(3_600_000);
+  expect(shifts[0].summary.startedAt).toBe(after.startedAt);
 });
 
 test('PH-W3 · assigning stays inside the supervisor’s teams', async () => {
@@ -412,6 +467,12 @@ test('PH-W3 · no page or action opens another team, its people or its customers
   const deal = await act(sara, id, { action: 'opportunity', conversation: both, name: 'South city bike' });
   await act(sara, id, { ...task, opportunity: deal.id });
 
+  await act(owner, id, {
+    action: 'attendance-policy',
+    policy: { shifts: true, idleMinutes: 5, silenceMinutes: 3, longestHours: 14 },
+  });
+  for (const rep of [nick, sara]) await act(rep, id, { action: 'start-shift' });
+
   const { northTeam } = chats;
   const period = { from: today(), through: today() };
   const readers: Record<string, () => Promise<unknown>> = {
@@ -433,6 +494,7 @@ test('PH-W3 · no page or action opens another team, its people or its customers
     files: () => listAttachments(north.id, id, northTeam.conversation),
     offers: () => listOffers(north.id, id, { conversation: northTeam.conversation, account: null }),
     consent: () => conversationConsent(north.id, id, northTeam.conversation),
+    hours: () => readTeamAttendance(north.id, id, {}),
   };
   for (const measure of measureNames)
     readers[measure] = () => reportRecords(north.id, id, recordFilters.parse({ ...period, measure }));

@@ -5,6 +5,7 @@ import { twoFactor } from 'better-auth/plugins/two-factor';
 import { drizzle } from 'drizzle-orm/pglite';
 import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
 import { pgTable, text, timestamp, boolean, integer } from 'drizzle-orm/pg-core';
+import { noteSignOut } from './attendance.ts';
 import { isProduction, linksOnly, sendsMail, signupOpen, verifiesAccounts } from './config.ts';
 import { database, origin, scoped } from './db.ts';
 import { forgetOthers } from './devices.ts';
@@ -206,7 +207,15 @@ export async function handleAuth(request: Request) {
   const headers = new Headers(request.headers);
   headers.set(addressHeader, clientAddress(request.headers));
   const { handler, api } = await auth();
+  // Read first, because nothing is left of the sign-in afterwards.
+  const leaving = new URL(request.url).pathname.endsWith('/sign-out')
+    ? await api.getSession({ headers: request.headers }).catch(() => null)
+    : null;
   const response = await handler(new Request(request, { headers }));
+  if (leaving && response.ok)
+    await noteSignOut(leaving.user.id, leaving.session).catch(() =>
+      console.error('A sign-out could not be written down'),
+    );
   if (response.ok && request.url.endsWith('/revoke-other-sessions')) {
     // A phone whose sign-in had already run out holds no session to end, and would go on being told.
     const { user, session } = (await api.getSession({ headers })) ?? {};
@@ -223,5 +232,6 @@ export async function requireUser(request: Request) {
   const mfaVerified = enrolled && session.session.mfaVerified === true;
   // The authenticator is each person's choice. Once it is on, a session that never gave a code opens nothing.
   if (verifiesAccounts() && enrolled && !mfaVerified) throw new ClientError(403, 'mfaSignIn');
-  return { ...session.user, sessionId: session.session.id, mfaEnrolled: enrolled };
+  const { id, createdAt } = session.session;
+  return { ...session.user, sessionId: id, mfaEnrolled: enrolled, signIn: { id, createdAt } };
 }

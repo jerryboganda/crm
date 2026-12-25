@@ -18,6 +18,7 @@ import { DeviceProvider } from './device';
 import { ConfirmDialog, type Question } from './dialog';
 import { Gate } from './gate';
 import { type Heard, type Line, useLive } from './live';
+import { heardAt, serverNow } from './now';
 import { usePreferences, useText } from './preferences';
 import { isFinal, Refused } from './refused';
 import { Shell } from './shell';
@@ -65,6 +66,7 @@ const good: Notice[] = [
   'dataCopyStarted',
   'dataReopened',
   'forgetStarted',
+  'shiftAsked',
 ];
 /** Refusals that mean this screen shows something old. */
 const outdated = [
@@ -82,6 +84,11 @@ const outdated = [
   // The boxes check themselves, so these mean that the business changed a field meanwhile.
   'fieldRequired',
   'fieldValue',
+  'noShift',
+  'shiftOpen',
+  'shiftsOff',
+  'correctionWaiting',
+  'alreadyDecided',
 ];
 export const inboxPlace = 'crm:inbox';
 
@@ -189,7 +196,7 @@ export function useFormats(timeZone: string) {
               ? lengthOf(Math.round(seconds / 360) / 10, 'hour', locale)
               : lengthOf(Math.round(seconds / 8640) / 10, 'day', locale),
       since(iso: string) {
-        const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000));
+        const minutes = Math.max(0, Math.floor((serverNow() - Date.parse(iso)) / 60_000));
         return minutes < 60
           ? lengthOf(minutes, 'minute', locale)
           : minutes < 2880
@@ -244,6 +251,7 @@ export function SessionProvider({
         headers: { 'x-workspace': workspace },
         cache: 'no-store',
       });
+      heardAt(response);
       if (response.status === 401) {
         cache.clear();
         cached.current = '';
