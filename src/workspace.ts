@@ -34,7 +34,7 @@ import { memberPasswordLink, resetMember } from './recovery.ts';
 import { linkNotices, readLinkNotice, supportState } from './support.ts';
 import { askedBroadcasts } from './broadcasts.ts';
 import { actSetup, readSetup, setupActions, usualWait } from './setup.ts';
-import { listStages, stageByHand } from './stages.ts';
+import { listStages, stageByHand, stageInUse } from './stages.ts';
 
 const name = z.string().trim().min(1).max(140);
 const text = z.string().trim().min(1).max(4000);
@@ -744,6 +744,8 @@ export async function actWorkspace(
           const lost = to.kind === 'Lost';
           allowOpen(opportunity.stage, !lost);
           if (lost && !action.reason) throw new ClientError(400, 'invalid');
+          // Pressed twice, it is one move, so Undo still goes back to where the deal was.
+          if (to.id === opportunity.stage_id) return { id: action.opportunity };
           let closed = '';
           await tx.query('update opportunities set stage=$1,stage_id=$2,lost_reason=$3 where id=$4', [
             to.kind,
@@ -802,13 +804,14 @@ export async function actWorkspace(
           const [move] = rows;
           if (!move) throw new ClientError(409, 'cannotUndo');
           const { before } = move.detail;
+          const back = await stageInUse(tx, before.stage, before.stageId);
           // A slip does not qualify a deal, so the mark that this very move set goes with it.
           await tx.query(
             `update opportunities set stage=$2,stage_id=$3,lost_reason=case when $2='Lost' then (select reason
                  from opportunity_losses where opportunity_id=$1 order by lost_at desc,id desc limit 1) end,
                qualified_at=nullif(qualified_at,(select occurred_at from tenant_audit where workspace_id=$4 and id=$5))
              where id=$1`,
-            [action.opportunity, before.stage, before.stageId ?? null, workspace, move.id],
+            [action.opportunity, back.kind, back.id, workspace, move.id],
           );
           if (opportunity.stage === 'Lost') {
             // A slip of the hand is not a lost sale, so it leaves the loss report too.

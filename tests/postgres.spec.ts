@@ -4,6 +4,7 @@ import { Client } from 'pg';
 import { act, shop } from './commerce';
 import { asOwner, person, type User } from './people';
 import { deliverInboxEscalations, deliverStaffReminders } from '../src/reminders';
+import { salesStages, stageAction } from '../src/stages';
 import { whole } from './whole';
 
 test('S1.05 and S1.06 · PostgreSQL rejects cross-workspace ownership and clears a reused connection after rollback', async ({
@@ -347,13 +348,17 @@ async function waitingChat(name: string) {
   return { ...at, owner, manager, one, two, held, plans, moves, refusals };
 }
 
-/** Lets both calls reach the locked chat on connections of their own before either can go on, so neither waits politely. */
-async function race(conversation: string, calls: [() => Promise<unknown>, () => Promise<unknown>]) {
+/** Lets both calls reach the locked row on connections of their own before either can go on, so neither waits politely. */
+async function race(
+  id: string,
+  calls: [() => Promise<unknown>, () => Promise<unknown>],
+  lock = 'select 1 from conversations where id=$1 for update',
+) {
   const holder = new Client({ connectionString: process.env.CRM_TEST_OWNER_URL });
   await holder.connect();
   try {
     await holder.query('begin');
-    await holder.query('select 1 from conversations where id=$1 for update', [conversation]);
+    await holder.query(lock, [id]);
     const { pid } = (await holder.query('select pg_backend_pid() pid')).rows[0];
     const results = Promise.allSettled(calls.map((call) => call()));
     await expect
@@ -467,4 +472,77 @@ test('PH-H4 · two people answer one waiting customer at the same moment, one an
   ).toEqual([`Hello from ${people[winner].name}`]);
   expect(await at.plans()).toEqual({ unanswered: 'staffWrote', manual: 'scheduled' });
   expect(await at.refusals()).toEqual([]);
+});
+
+test('PH-D3 · a stage is hidden at the moment somebody uses it, and no deal is left in a hidden one', async () => {
+  const owner = await person('Stage race Owner');
+  const manager = await person('Stage race Manager');
+  const at = await shop(owner, 'Stage race shop');
+  await at.join(manager, 'manager');
+  const change = (user: User, action: object) =>
+    salesStages(user.id, at.id, stageAction.parse(action)).then(({ stages }) => stages);
+  const add = async (kind: string, name: string) =>
+    (await change(owner, { action: 'add', kind, en: name, ar: name, nextEn: null, nextAr: null })).find(
+      ({ en }) => en === name,
+    )!.id;
+  const usual = async (kind: string) =>
+    (await at.query<{ id: string }>('select id from sales_stages where kind=$1 order by position', [kind]))[0]
+      .id;
+  const lost = () =>
+    at.query(
+      `select p.name from opportunities p join sales_stages s on (s.workspace_id,s.id)=(p.workspace_id,p.stage_id)
+       where s.hidden_at is not null`,
+    );
+  const holding = 'select 1 from sales_stages where id=$1 for update';
+
+  // Either the deal arrives and the stage stays, or the stage goes and the deal stays where it was.
+  const trial = await add('Interested', 'Trial');
+  const moving = await at.deal('Moving');
+  const { refused } = settled(
+    await race(
+      trial,
+      [
+        () => change(owner, { action: 'hide', id: trial }),
+        () => act(manager, at.id, { action: 'stage', opportunity: moving, stage: trial }) as Promise<unknown>,
+      ],
+      holding,
+    ),
+  );
+  expect(refused).toMatchObject({ status: 409, code: expect.stringMatching(/^stage(Hidden|HoldsDeals)$/) });
+  expect(await lost()).toEqual([]);
+
+  // A new deal names no stage, so it lands in one that is still in use whoever comes first.
+  const [first, second] = [await usual('New'), await add('New', 'Called back')];
+  const both = await race(
+    first,
+    [
+      () => change(owner, { action: 'hide', id: first, to: second }),
+      () =>
+        act(manager, at.id, {
+          action: 'opportunity',
+          conversation: at.conversation,
+          name: 'Arriving',
+        }) as Promise<unknown>,
+    ],
+    holding,
+  );
+  expect(both.map(({ status }) => status)).toEqual(['fulfilled', 'fulfilled']);
+  expect(await at.query("select stage_id from opportunities where name='Arriving'")).toEqual([
+    { stage_id: second },
+  ]);
+  expect(await lost()).toEqual([]);
+
+  // Two people cannot each hide the last stage that the other one left.
+  const [offered, again] = [await usual('Offer sent'), await add('Offer sent', 'Second offer')];
+  const last = settled(
+    await race(
+      at.id,
+      [
+        () => change(owner, { action: 'hide', id: offered }),
+        () => change(manager, { action: 'hide', id: again }),
+      ],
+      'select pg_advisory_xact_lock(hashtextextended($1,53053))',
+    ),
+  );
+  expect(last.refused).toMatchObject({ status: 409, code: 'stageNeeded' });
 });

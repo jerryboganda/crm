@@ -26,3 +26,11 @@ Found by this gate and fixed:
 - The four name and step fields broke as three and one. They now stand as names above and steps below.
 - In Arabic the reason for leaving out an opportunity ran into the sentence before it. It now has its own line.
 - A long column heading pushed the team table further past the edge. The heading is now short and the line above the table explains it.
+
+A second look, with names of 60 letters that have no space, eleven open stages and the marks on the board, found and fixed:
+
+- A long stage name pushed the sales list past the edge at 360px, and squeezed the name of the opportunity into a narrow column on its card. The label now breaks, and goes below the name when it is long.
+- With many stages, the places to drop a card shrank until their names broke. They now take a second row.
+- The button of a new opportunity said "Mark interested" after the business had renamed that stage. It now says the name of the stage.
+- What the customer wants could be noted only while an opportunity was new. It can now be changed until the opportunity is closed.
+- The card asked staff to check the activation of a sale that had been refunded in full.

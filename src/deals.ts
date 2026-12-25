@@ -37,11 +37,13 @@ export async function actDeal(tx: Transaction, workspace: string, actor: string,
   }
   const [as, reason] = action.action === 'exclude' ? [action.as, action.reason] : [null, null];
   if (!as && !deal.excluded_as) throw new ClientError(409, 'notExcluded');
-  await tx.query(
+  const { rows } = await tx.query(
     `update opportunities set excluded_as=$2,excluded_reason=$3,excluded_by=case when $2::text is not null then $4 end,
-       excluded_at=case when $2::text is not null then now() end where id=$1`,
+       excluded_at=case when $2::text is not null then now() end
+     where id=$1 and (excluded_as,excluded_reason) is distinct from ($2::text,$3::text) returning id`,
     [id, as, reason, actor],
   );
+  if (!rows.length) return { id };
   // The reason is a person's words about a customer, so the log keeps only what was decided.
   await audit(tx, workspace, actor, as ? 'opportunity.excluded' : 'opportunity.included', id, {
     before: { counted: deal.excluded_as ?? 'yes' },

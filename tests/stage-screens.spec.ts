@@ -8,10 +8,36 @@ import { whole } from './whole';
 test.use({ actionTimeout: 7000 });
 test.describe.configure({ mode: 'parallel' });
 
+/** Someone who has just signed up, in a browser of their own. */
+async function signUp(
+  browser: Browser,
+  origin: string,
+  name: string,
+  { locale, theme, problems }: { locale: string; theme: 'light' | 'dark'; problems: string[] },
+) {
+  const context = await browser.newContext({ baseURL: origin, reducedMotion: 'reduce', colorScheme: theme });
+  await context.addCookies([{ name: 'crm-locale', value: locale, url: origin }]);
+  const page = await context.newPage();
+  page.setDefaultTimeout(7000);
+  page.on('pageerror', (error) => problems.push(error.message));
+  const post = async (path: string, data: object, workspace = '') => {
+    const answer = await page.request.post(path, { headers: { origin, 'x-workspace': workspace }, data });
+    expect(answer.ok(), await answer.text()).toBeTruthy();
+    return answer.json();
+  };
+  const email = `stages-${crypto.randomUUID()}@example.test`;
+  const { user } = await post('/api/auth/sign-up/email', {
+    email,
+    name,
+    password: 'stage-screen-only-password',
+  });
+  return { page, post, email, context, id: user.id as string };
+}
+
 for (const [locale, theme, t] of [
   ['en', 'light', en],
   ['ar', 'dark', ar],
-] as const)
+] as const) {
   test(`PH-D3, PH-W2, PH-R7 · a business edits its stages, and conversion leaves out what was marked, in ${locale}, ${theme} theme`, async ({
     browser,
   }, info) => {
@@ -19,29 +45,8 @@ for (const [locale, theme, t] of [
     const origin = new URL(info.project.use.baseURL!).origin;
     const problems: string[] = [];
     const log: string[] = [];
-    const enter = async (from: Browser, name: string) => {
-      const context = await from.newContext({ baseURL: origin, reducedMotion: 'reduce', colorScheme: theme });
-      await context.addCookies([{ name: 'crm-locale', value: locale, url: origin }]);
-      const page = await context.newPage();
-      page.setDefaultTimeout(7000);
-      page.on('pageerror', (error) => problems.push(error.message));
-      const post = async (path: string, data: object, workspace = '') => {
-        const answer = await page.request.post(path, {
-          headers: { origin, 'x-workspace': workspace },
-          data,
-        });
-        expect(answer.ok(), await answer.text()).toBeTruthy();
-        return answer.json();
-      };
-      const email = `stages-${crypto.randomUUID()}@example.test`;
-      const { user } = await post('/api/auth/sign-up/email', {
-        email,
-        name,
-        password: 'stage-screen-only-password',
-      });
-      return { page, post, email, context, id: user.id as string };
-    };
-    const owner = await enter(browser, 'Nour Owner');
+    const enter = (name: string) => signUp(browser, origin, name, { locale, theme, problems });
+    const owner = await enter('Nour Owner');
     const { page } = owner;
     const { id: workspace } = await owner.post('/api/workspace', {
       action: 'create',
@@ -52,7 +57,7 @@ for (const [locale, theme, t] of [
       template: 'education',
     });
     const act = (action: object) => owner.post('/api/workspace', action, workspace);
-    const rana = await enter(browser, 'Rana One');
+    const rana = await enter('Rana One');
     const { url } = await act({ action: 'invite', email: rana.email, role: 'agent' });
     await rana.post(
       '/api/workspace',
@@ -116,7 +121,12 @@ for (const [locale, theme, t] of [
     await expect(hers.getByLabel(t.intentAsk)).toHaveValue('buy');
     await button(t.markInterested, hers).click();
     await expect(hers.locator('.stage')).toHaveText(t.interested);
-    await sees(fill(t.intentSaid, { intent: t.intentBuy }), hers);
+    // It is often clear only later, so an open opportunity can still be told.
+    await hers.getByLabel(t.intentAsk).selectOption('question');
+    await expect(hers.getByLabel(t.intentAsk)).toBeEnabled();
+    await expect(hers.getByLabel(t.intentAsk)).toHaveValue('question');
+    await hers.getByLabel(t.intentAsk).selectOption('buy');
+    await expect(hers.getByLabel(t.intentAsk)).toBeEnabled();
 
     // Loading fails, then works.
     await page.route('**/api/stages', (route) => route.abort());
@@ -276,7 +286,22 @@ for (const [locale, theme, t] of [
     const paid = page.getByRole('article', { name: 'Evening course', exact: true });
     await expect(paid.locator('.stage')).toHaveText(t.paidStage);
     await sees(t.checkActivation, paid);
+    await sees(fill(t.intentSaid, { intent: t.intentBuy }), paid);
     await dealScreen('deal-paid', page, paid);
+    // Money that went back in full leaves nothing to activate.
+    const thread = new RegExp(`/api/conversations/${conversation}(\\?|$)`);
+    await page.route(thread, async (route) => {
+      const answer = await route.fetch();
+      const body = await answer.json();
+      for (const order of body.orders) order.refunded = order.amount;
+      await route.fulfill({ response: answer, json: body });
+    });
+    await page.reload();
+    await expect(paid.locator('.stage')).toHaveText(t.paidStage);
+    await expect(paid.getByText(t.checkActivation)).toHaveCount(0);
+    await page.unroute(thread);
+    await page.reload();
+    await sees(t.checkActivation, paid);
     await press(button(t.markActive, paid), () => expect(paid.locator('.stage')).toHaveText(t.activeStage));
     await expect(paid.getByText(t.checkActivation)).toHaveCount(0);
 
@@ -319,8 +344,139 @@ for (const [locale, theme, t] of [
     // An agent finds no such setting, and the address answers with a refusal in words.
     await rana.page.goto('/settings');
     await expect(rana.page.getByRole('link', { name: t.stagesTitle, exact: true })).toHaveCount(0);
+    await rana.page.goto('/settings/stages');
+    await sees(t.denied, rana.page);
 
     writeFileSync(info.outputPath(`clicks-${locale}.txt`), log.join('\n'));
     expect(problems).toEqual([]);
     for (const { context } of [owner, rana]) await context.close();
   });
+
+  test(`PH-D3, PH-R7 · long names stay inside every screen, and the board settles a duplicate, in ${locale}, ${theme} theme`, async ({
+    browser,
+  }, info) => {
+    test.setTimeout(240_000);
+    const origin = new URL(info.project.use.baseURL!).origin;
+    const problems: string[] = [];
+    const { page, post, context } = await signUp(browser, origin, 'Nour Owner', { locale, theme, problems });
+    const { id: workspace } = await post('/api/workspace', {
+      action: 'create',
+      name: 'Harbour bicycles',
+      locale,
+      currency: 'GBP',
+      timeZone: 'UTC',
+      template: 'retail',
+    });
+    const act = (action: object) => post('/api/workspace', action, workspace);
+    const stages = (action: object) => post('/api/stages', action, workspace);
+    const settings = async () =>
+      (await page.request.get('/api/stages', { headers: { 'x-workspace': workspace } })).json();
+    const kept = async (kind: string) =>
+      (await settings()).stages.find((stage: { kind: string }) => stage.kind === kind).id as string;
+    const conversation = (await whole(page.request, workspace)).conversations[0].id as string;
+    const screen = (name: string) =>
+      checkScreen(page, name, (file) => info.outputPath(`${file}-${locale}.png`));
+    const word = (english: string, arabic: string) => (locale === 'ar' ? arabic : english);
+    // The longest a business may write, with nowhere to break it.
+    const long = {
+      en: 'Werkstattterminbestätigungsrückmeldungserwartungszeitraumende'.slice(0, 60),
+      ar: 'بانتظار_تأكيد_الورشة_لموعد_التجربة_والتسليم_في_الفرع_الرئيسي'.slice(0, 60),
+    };
+    const next = `${word('Send the map:', 'أرسل الخريطة:')} https://example.test/${'a'.repeat(150)}`;
+
+    // One stage of each kind leaves one likely move, and its button uses the word of the business.
+    const deal = async (name: string) =>
+      (await act({ action: 'opportunity', conversation, name })).id as string;
+    const first = await deal('City bicycle');
+    await stages({
+      action: 'save',
+      id: await kept('Interested'),
+      en: 'Test ride booked',
+      ar: 'حُجزت تجربة القيادة',
+      nextEn: null,
+      nextAr: null,
+    });
+    await page.goto(`/inbox/${conversation}?deal=${first}`);
+    const card = page.getByRole('article', { name: 'City bicycle', exact: true });
+    const ride = word('Test ride booked', 'حُجزت تجربة القيادة');
+    await expect(card.getByRole('button', { name: t.markInterested, exact: true })).toHaveCount(0);
+    await card.getByRole('button', { name: fill(t.moveToStage, { stage: ride }), exact: true }).click();
+    await expect(card.locator('.stage')).toHaveText(ride);
+
+    await stages({ action: 'add', kind: 'Interested', ...long, nextEn: next, nextAr: next });
+    for (let step = 1; step <= 6; step++)
+      await stages({
+        action: 'add',
+        kind: 'Interested',
+        en: `Visit number ${step}`,
+        ar: `الزيارة رقم ${step}`,
+        nextEn: null,
+        nextAr: null,
+      });
+    const longest = (await settings()).stages.find((stage: { en: string }) => stage.en === long.en).id;
+    await act({ action: 'stage', opportunity: first, stage: longest });
+    const second = await deal('City bicycle');
+    await page.reload();
+    await expect(card.first().locator('.stage')).toHaveText(long[locale]);
+    await screen('long-deal');
+    await page.setViewportSize({ width: 360, height: 900 });
+    await page.getByRole('button', { name: t.customerAndOffers, exact: true }).click();
+    for (const each of await card.all())
+      expect(await each.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(
+        0,
+      );
+    await page.screenshot({ path: info.outputPath(`long-deal-sheet-${locale}.png`) });
+    await page.goto('/settings/stages');
+    await screen('long-stages');
+    await page.goto('/sales');
+    await expect(page.locator('.stage').getByText(long[locale])).toBeVisible();
+    await screen('long-sales');
+    await page.goto('/sales?view=board');
+    await expect(page.getByRole('region', { name: long[locale], exact: true })).toBeVisible();
+    await screen('long-board');
+
+    // On the board, the same two marks as beside the chat.
+    const fresh = page.getByRole('region', { name: t.new, exact: true });
+    await fresh.getByRole('button', { name: `${t.leaveOut}: City bicycle`, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: t.leaveOut });
+    await dialog.getByRole('combobox', { name: t.leaveOutAs }).selectOption('duplicate');
+    await dialog.getByLabel(t.leaveOutReason, { exact: true }).fill('Asked twice');
+    await screen('board-leave-out');
+    await dialog.getByRole('button', { name: t.leaveOutSave, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(fresh.getByText(t.leftOutDuplicate, { exact: true })).toBeVisible();
+    const seen = await (
+      await page.request.get(`/api/conversations/${conversation}`, { headers: { 'x-workspace': workspace } })
+    ).json();
+    expect(seen.opportunities.find(({ id }: { id: string }) => id === second)).toMatchObject({
+      excluded_as: 'duplicate',
+      excluded_reason: 'Asked twice',
+      excluded_by: 'Nour Owner',
+    });
+    await fresh.getByRole('button', { name: `${t.countAgain}: City bicycle`, exact: true }).click();
+    await expect(fresh.getByText(t.leftOutDuplicate, { exact: true })).toHaveCount(0);
+
+    // Every stage it may go to is offered while a card is in the air, and each stays wide enough to read.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    // A card is also taken by its button, and letting go of it there is no press.
+    const grip = fresh.getByRole('button', { name: `${t.leaveOut}: City bicycle`, exact: true });
+    const box = (await grip.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 60, box.y + 60, { steps: 6 });
+    const places = page.locator('.board-tray > div');
+    await expect(places).toHaveCount(9);
+    const narrow = await places.evaluateAll(
+      (items) => items.filter((item) => item.clientWidth < 120 || item.scrollWidth > item.clientWidth).length,
+    );
+    expect(narrow, 'places that are too narrow for their name').toBe(0);
+    await page.screenshot({ path: info.outputPath(`long-tray-${locale}.png`) });
+    await page.mouse.move(box.x + 8, box.y + 4, { steps: 3 });
+    await page.mouse.up();
+    await expect(places).toHaveCount(0);
+    await expect(dialog).toHaveCount(0);
+
+    expect(problems).toEqual([]);
+    await context.close();
+  });
+}

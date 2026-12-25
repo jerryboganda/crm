@@ -61,6 +61,8 @@ begin
   return null;
 end $$;
 create trigger forget_marks after update of erased_at on contacts for each row
-  when (old.erased_at is null and new.erased_at is not null) execute function forget_marks();
+  when (new.erased_at is not null) execute function forget_marks();
+-- A restore runs with triggers off and then forgets everybody again who was erased since the backup.
+alter table contacts enable always trigger forget_marks;
 
 select let_eraser_in();

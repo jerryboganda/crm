@@ -83,7 +83,8 @@ test('PH-R7 · a deal is marked as a duplicate or a support matter with a reason
   await expect(mark(agent, 'support')).rejects.toThrow();
   await expect(mark(agent, 'spam', 'Not a sale')).rejects.toThrow();
   await expect(mark(colleague, 'support', 'Not a sale')).rejects.toMatchObject({ status: 404 });
-  await mark(agent, 'support', 'Wanted a repair only');
+  // Pressed twice, it is still one mark and one line in the log.
+  for (const _ of [1, 2]) await mark(agent, 'support', 'Wanted a repair only');
   expect(await dealOf(business, deal)).toMatchObject({
     stage: 'New',
     excluded_as: 'support',

@@ -143,7 +143,10 @@ function DealCard({
   const unopened =
     deal.stage === 'Paid' &&
     active.completion_stage === 'Active' &&
-    orders.some((order) => order.settled_at && !order.fulfilled_at && !order.needs_dispatch);
+    orders.some(
+      (order) =>
+        order.settled_at && !order.fulfilled_at && !order.needs_dispatch && order.refunded < order.amount,
+    );
   const back = shown.find(({ kind }) => kind === 'Interested') ?? shown.find(({ kind }) => kind === 'New');
   // One stage of each kind leaves one likely move, which a button says better than a list.
   const choices = new Set(shown.map(({ kind }) => kind)).size < shown.length;
@@ -162,7 +165,7 @@ function DealCard({
       <ThreadLine stage={deal.stage} completion={active.completion_stage} />
       {unopened && <p>{t.checkActivation}</p>}
       {step && <p>{fill(t.nextStep, { step })}</p>}
-      {deal.stage === 'New' && !readOnly ? (
+      {working ? (
         <label>
           {t.intentAsk}
           <select
@@ -211,7 +214,11 @@ function DealCard({
         back &&
         (deal.stage === 'Lost' || (deal.stage === 'New' && back.kind === 'Interested')) ? (
         <button className="quiet" disabled={busy} onClick={() => void move(deal.id, back.key)}>
-          {deal.stage === 'Lost' ? t.reopen : t.markInterested}
+          {deal.stage === 'Lost'
+            ? t.reopen
+            : back.name === t.interested
+              ? t.markInterested
+              : fill(t.moveToStage, { stage: back.name })}
         </button>
       ) : null}
       <Counting deal={deal} />
@@ -255,7 +262,12 @@ function DealCard({
           <LossReasons onChoose={(reason) => void move(deal.id, 'Lost', reason)} />
         </details>
       )}
-      {!deal.excluded_as && !readOnly && <LeaveOut deal={deal} />}
+      {!deal.excluded_as && !readOnly && (
+        <details>
+          <summary>{t.leaveOut}</summary>
+          <LeaveOutForm opportunity={deal.id} />
+        </details>
+      )}
     </article>
   );
 }
@@ -311,42 +323,36 @@ function Counting({ deal }: { deal: Deal }) {
   );
 }
 
-function LeaveOut({ deal }: { deal: Deal }) {
+/** Asks what the opportunity is instead of a sale of its own, and why. */
+export function LeaveOutForm({ opportunity, onDone }: { opportunity: string; onDone?: () => void }) {
   const t = useText();
   const { busy, submit, write } = useWorkspace();
   return (
-    <details>
-      <summary>{t.leaveOut}</summary>
-      <form
-        className="stack"
-        onSubmit={(event) =>
-          submit(event, (fields) =>
-            write({
-              action: 'exclude',
-              opportunity: deal.id,
-              as: fields.get('as'),
-              reason: fields.get('reason'),
-            }),
-          )
-        }
-      >
-        <p className="hint">{t.leaveOutHelp}</p>
-        <label>
-          {t.leaveOutAs}
-          <select name="as" defaultValue="support">
-            <option value="support">{t.aSupportMatter}</option>
-            <option value="duplicate">{t.aDuplicate}</option>
-          </select>
-        </label>
-        <label>
-          {t.leaveOutReason}
-          <input name="reason" required maxLength={140} dir="auto" />
-        </label>
-        <button className="primary" disabled={busy}>
-          {t.leaveOutSave}
-        </button>
-      </form>
-    </details>
+    <form
+      className="stack"
+      onSubmit={(event) =>
+        submit(event, async (fields) => {
+          await write({ action: 'exclude', opportunity, as: fields.get('as'), reason: fields.get('reason') });
+          onDone?.();
+        })
+      }
+    >
+      <p className="hint">{t.leaveOutHelp}</p>
+      <label>
+        {t.leaveOutAs}
+        <select name="as" defaultValue="support">
+          <option value="support">{t.aSupportMatter}</option>
+          <option value="duplicate">{t.aDuplicate}</option>
+        </select>
+      </label>
+      <label>
+        {t.leaveOutReason}
+        <input name="reason" required maxLength={140} dir="auto" />
+      </label>
+      <button className="primary" disabled={busy}>
+        {t.leaveOutSave}
+      </button>
+    </form>
   );
 }
 

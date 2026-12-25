@@ -256,7 +256,8 @@
       "stages.spec.ts",
       "stage-upgrade.spec.ts",
       "stage-screens.spec.ts",
-      "isolation.spec.ts"
+      "isolation.spec.ts",
+      "postgres.spec.ts"
     ],
     "note": "One stage each for new enquiries, sent offers and payments due always stays, because offers and payments move deals there."
   },
@@ -457,7 +458,8 @@
       "qualified.spec.ts",
       "stage-upgrade.spec.ts",
       "reports.spec.ts",
-      "stage-screens.spec.ts"
+      "stage-screens.spec.ts",
+      "restore.spec.ts"
     ],
     "note": "A deal counts as qualified once it leaves the new stage for anything but lost. The product owner still has to confirm that rule."
   },

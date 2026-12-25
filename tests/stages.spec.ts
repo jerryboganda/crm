@@ -358,6 +358,47 @@ test('PH-D3 · an undone move returns to the exact stage the deal was in', async
   expect(await dealOf(business, deal)).toMatchObject({ stage: 'New', stage_id: called, lost_reason: null });
 });
 
+test('PH-D3 · a move is not taken back into a stage that was hidden since', async () => {
+  const owner = await person('Stage late undoer');
+  const business = await shop(owner, 'Late undo bicycles');
+  const keen = named(await change(owner, business.id), 'Interested').id;
+  const deal = await business.deal('Touring bicycle');
+  const undo = () => act(owner, business.id, { action: 'undo-stage', opportunity: deal });
+  await act(owner, business.id, { action: 'stage', opportunity: deal, stage: keen });
+  await act(owner, business.id, { action: 'stage', opportunity: deal, stage: 'Lost', reason: 'Price' });
+  await change(owner, business.id, { action: 'hide', id: keen });
+  await expect(undo()).rejects.toMatchObject({ status: 409, code: 'stageHidden' });
+  expect(await dealOf(business, deal)).toMatchObject({ stage: 'Lost', lost_reason: 'Price' });
+
+  // Another stage of the kind that is in use takes it.
+  const next = await change(owner, business.id, {
+    action: 'add',
+    kind: 'Interested',
+    ...words('Test ride', 'تجربة قيادة'),
+  });
+  await undo();
+  expect(await dealOf(business, deal)).toMatchObject({
+    stage: 'Interested',
+    stage_id: named(next, 'Test ride').id,
+    lost_reason: null,
+  });
+});
+
+test('PH-D3 · asking for the same stage twice is one move, and undo still goes back past it', async () => {
+  const owner = await person('Stage double presser');
+  const business = await shop(owner, 'Twice pressed bicycles');
+  const deal = await business.deal('Child bicycle');
+  for (const _ of [1, 2])
+    await act(owner, business.id, { action: 'stage', opportunity: deal, stage: 'Interested' });
+  expect(
+    await business.query("select action from tenant_audit where subject=$1 and detail->'after' ? 'stage'", [
+      deal,
+    ]),
+  ).toEqual([{ action: 'opportunity.Interested' }]);
+  await act(owner, business.id, { action: 'undo-stage', opportunity: deal });
+  expect((await dealOf(business, deal)).stage).toBe('New');
+});
+
 test('PH-D3 · what the customer wants is asked on a new deal and kept with it', async () => {
   const [owner, agent, colleague] = await Promise.all(
     ['Intent owner', 'Intent agent', 'Intent other'].map(person),

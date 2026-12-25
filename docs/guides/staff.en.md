@@ -34,7 +34,7 @@ A note and a reply are two separate drafts. Switch between them whenever you lik
 
 An opportunity is one thing a customer may buy. On a new one, answer **What does the customer want?** Its stage shows the next step, when your business wrote one.
 
-Sometimes the customer already has an open opportunity for the same item. The app then says so, and **Mark this one as a duplicate** settles it. For a question about something already bought, open **Leave out of conversion** and give a reason. Both stay in view, and **Count it again** takes the mark back.
+Sometimes the customer already has an open opportunity for the same item. The app then says so, and **Mark this one as a duplicate** settles it. For a question about something already bought, open **Leave out of conversion** and give a reason. Both stay in view, and **Count it again** takes the mark back. The cards under **Sales**, **Board** have the same two buttons.
 
 ## Send an offer
 

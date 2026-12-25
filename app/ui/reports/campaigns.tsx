@@ -115,7 +115,11 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
   const family = useFamily();
   const times = useTimes();
   const { campaigns } = report;
-  const counted = (id: string | null, measure: 'enquiries' | 'converted' | 'advertised', value: number) =>
+  const counted = (
+    id: string | null,
+    measure: 'enquiries' | 'qualified' | 'converted' | 'advertised',
+    value: number,
+  ) =>
     id && value ? (
       <Link href={records(measure, { campaign: id })} prefetch={false}>
         {count(value)}
@@ -140,6 +144,7 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
                   t.net,
                   t.repPaidOrders,
                   t.recConverted,
+                  t.repQualified,
                   t.newEnquiries,
                 ].map((heading) => (
                   <th scope="col" key={heading}>
@@ -183,6 +188,7 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
                   </td>
                   <td>{counted(row.id, 'advertised', row.orders)}</td>
                   <td>{counted(row.id, 'converted', row.converted)}</td>
+                  <td>{counted(row.id, 'qualified', row.qualified)}</td>
                   <td>{counted(row.id, 'enquiries', row.enquiries)}</td>
                 </tr>
               ))}

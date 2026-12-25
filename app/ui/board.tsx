@@ -5,6 +5,7 @@ import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { DealRow, SalesOverview } from '../../src/sales';
+import { LeaveOutForm } from './deals';
 import { Dialog } from './dialog';
 import { LossReasons, useMove } from './moves';
 import { fill, useText } from './preferences';
@@ -22,7 +23,7 @@ const dropUnder = ({ clientX, clientY }: PointerEvent) =>
 
 export function Board({ overview, stage }: { overview: SalesOverview; stage: string }) {
   const t = useText();
-  const { active } = useWorkspace();
+  const { active, run, write } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   const readOnly = useReadOnly();
   const mouse = useMedia('(pointer: fine) and (min-width: 720px)');
@@ -31,10 +32,13 @@ export function Board({ overview, stage }: { overview: SalesOverview; stage: str
   const [held, setHeld] = useState<DealRow>();
   const [over, setOver] = useState<string>();
   const [losing, setLosing] = useState<{ deal: DealRow; to: StageChoice }>();
+  const [leaving, setLeaving] = useState<DealRow>();
   const [placed, setPlaced] = useState<{ id: string; stage: string }>();
   useEffect(() => setPlaced(undefined), [overview]);
 
   const canMove = !readOnly && active.role !== 'finance';
+  const mark = (deal: DealRow) =>
+    deal.excluded ? void run(() => write({ action: 'include', opportunity: deal.id })) : setLeaving(deal);
   const place = async (deal: DealRow, to: StageChoice, reason?: string) => {
     if (to.kind === 'Lost' && !reason) return setLosing({ deal, to });
     setPlaced({ id: deal.id, stage: to.id });
@@ -73,6 +77,7 @@ export function Board({ overview, stage }: { overview: SalesOverview; stage: str
                     movable={canMove}
                     draggable={canMove && mouse}
                     onPlace={(to) => void place(deal, to)}
+                    onMark={() => mark(deal)}
                     onHold={setHeld}
                     onOver={setOver}
                   />
@@ -114,6 +119,15 @@ export function Board({ overview, stage }: { overview: SalesOverview; stage: str
           </button>
         </Dialog>
       )}
+      {leaving && (
+        <Dialog title={t.leaveOut} onClose={() => setLeaving(undefined)}>
+          <p dir="auto">{leaving.name}</p>
+          <LeaveOutForm opportunity={leaving.id} onDone={() => setLeaving(undefined)} />
+          <button className="quiet" onClick={() => setLeaving(undefined)}>
+            {t.cancel}
+          </button>
+        </Dialog>
+      )}
     </>
   );
 }
@@ -123,6 +137,7 @@ function Card({
   movable,
   draggable,
   onPlace,
+  onMark,
   onHold,
   onOver,
 }: {
@@ -130,6 +145,8 @@ function Card({
   movable: boolean;
   draggable: boolean;
   onPlace: (stage: StageChoice) => void;
+  /** Leaves the opportunity out of conversion, or counts it again. */
+  onMark: () => void;
   onHold: (deal?: DealRow) => void;
   onOver: (stage?: string) => void;
 }) {
@@ -193,6 +210,16 @@ function Card({
       <span className={`small ${deal.owner ? 'muted' : 'unowned'}`} dir="auto">
         {deal.owner ?? t.nobody}
       </span>
+      {movable && (
+        <button
+          className="text"
+          disabled={busy}
+          aria-label={`${deal.excluded ? t.countAgain : t.leaveOut}: ${deal.name}`}
+          onClick={() => dragged.current || onMark()}
+        >
+          {deal.excluded ? t.countAgain : t.leaveOut}
+        </button>
+      )}
       {choices.length > 0 && (
         <label onPointerDownCapture={(event) => event.stopPropagation()}>
           <span className="sr-only">{fill(t.moveTo, { name: deal.name })}</span>

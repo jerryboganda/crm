@@ -32,16 +32,22 @@ export const listStages = async (tx: Transaction) =>
 const byHand = (from: string, to: string) =>
   to === 'New' || to === 'Interested' || to === 'Lost' || (to === from && isOpen(to));
 
-/** The stage a person asked for, by its id or its kind, once it is sure that a person may put this deal there. */
-export async function stageByHand(tx: Transaction, asked: string, now: { stage: string; stage_id: string }) {
+/** A stage in use, by its id or its kind, and `first` when it is one of them. Nobody can hide it until this ends. */
+export async function stageInUse(tx: Transaction, asked: string, first?: string) {
   const { rows } = await tx.query<{ id: string; kind: StageKind }>(
     `select id,kind from sales_stages where (id::text=$1 or kind=$1) and hidden_at is null
-     order by id=$2 desc,position,id limit 1 for share`,
-    [asked, now.stage_id],
+     order by id=$2 desc nulls last,position,id limit 1 for share`,
+    [asked, first ?? null],
   );
   if (!rows[0]) throw new ClientError(409, 'stageHidden');
-  if (!byHand(now.stage, rows[0].kind)) throw new ClientError(409, 'stageTarget');
   return rows[0];
+}
+
+/** The stage a person asked for, once it is sure that a person may put this deal there. */
+export async function stageByHand(tx: Transaction, asked: string, now: { stage: string; stage_id: string }) {
+  const stage = await stageInUse(tx, asked, now.stage_id);
+  if (!byHand(now.stage, stage.kind)) throw new ClientError(409, 'stageTarget');
+  return stage;
 }
 
 const word = z.string().trim().min(1).max(60);

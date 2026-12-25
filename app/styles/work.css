@@ -584,9 +584,14 @@ aside.context {
 }
 .deal-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: start;
-  gap: var(--s2);
+  gap: var(--s1) var(--s2);
+}
+/* A long stage name goes below the name of the opportunity instead of squeezing it. */
+.deal-head > :first-child {
+  flex: 1 1 8rem;
 }
 .deal details form {
   padding-block: var(--s2) var(--s3);
@@ -1307,6 +1312,7 @@ details > .guide-head {
   display: grid;
   justify-items: end;
   gap: var(--s1);
+  max-width: 55%;
 }
 .board {
   display: grid;
@@ -1325,6 +1331,7 @@ details > .guide-head {
 }
 .board-column > h2 {
   font-size: 1rem;
+  overflow-wrap: anywhere;
 }
 .board-column > ul {
   display: grid;
@@ -1350,6 +1357,12 @@ details > .guide-head {
   margin-block: calc(-1 * var(--s2));
   font-weight: 600;
 }
+.board-card > .text {
+  justify-self: start;
+  margin-inline-start: calc(-1 * var(--s2));
+  margin-block: calc(-1 * var(--s2)) 0;
+  text-align: start;
+}
 .board-card.is-loose {
   cursor: grab;
 }
@@ -1362,14 +1375,18 @@ details > .guide-head {
   inset-block-end: var(--s4);
   inset-inline: var(--s4);
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: var(--s3);
 }
 .board-tray > div {
   display: grid;
   place-items: center;
-  flex: 0 1 17rem;
+  flex: 1 1 9.5rem;
+  min-width: 0;
+  max-width: 17rem;
   min-height: 6rem;
+  overflow-wrap: anywhere;
   padding: var(--s3);
   border: 2px dashed var(--on-rail);
   border-radius: var(--r-panel);
