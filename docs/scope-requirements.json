@@ -542,8 +542,11 @@
     "id": "PH-W1",
     "title": "Platform owner manages companies, plans, subscriptions, seats, channel limits and usage; SUSPEND and restore workspaces; conversation access off by default; support access needs authorisation, expiry, audit.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": [
+      "access-ends.spec.ts",
+      "links.spec.ts"
+    ],
+    "note": "Built: support makes password links for owners only, each one logged and shown to the owners. Open: suspend and restore, plans, seats and channel limits."
   },
   {
     "id": "PH-W2",

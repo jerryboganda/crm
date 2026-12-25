@@ -62,6 +62,48 @@ export function SupportPrompt() {
   );
 }
 
+/** Whoever holds such a link can open this business, so each owner hears of it and says when they have read it. */
+export function LinkNotices() {
+  const t = useText();
+  const { active, snapshot, busy, run, post, refresh } = useWorkspace();
+  const { date } = useFormats(active.time_zone);
+  return snapshot.linkNotices?.map(({ id, at, person, yours, reason }) => (
+    <section className="panel stack tight" key={id}>
+      <h2>{yours ? t.linkMadeYours : fill(t.linkMadeFor, { name: person })}</h2>
+      <p className="small muted">
+        <bdi>{date(at)}</bdi>
+        {reason && (
+          <>
+            {' · '}
+            <bdi>{fill(t.activityReason, { reason })}</bdi>
+          </>
+        )}
+      </p>
+      <p>{yours ? t.linkMadeYoursHelp : t.linkMadeHelp}</p>
+      <div className="row">
+        <button
+          className="quiet"
+          disabled={busy}
+          onClick={() =>
+            void run(async () => {
+              try {
+                await post('/api/workspace', { action: 'read-link-notice', notice: id });
+              } finally {
+                await refresh();
+              }
+            })
+          }
+        >
+          {t.linkMadeRead}
+        </button>
+        <Link className="button text" href="/settings/activity">
+          {t.activityTitle}
+        </Link>
+      </div>
+    </section>
+  ));
+}
+
 const past: Partial<Record<SupportGrant['state'], keyof typeof en>> = {
   declined: 'supportDeclined',
   ended: 'supportEnded',

@@ -43,7 +43,7 @@ npm run operator -- list
 
 The command uses `CRM_MIGRATION_DATABASE_URL`, because the app's own logins cannot add an operator. The console at `/operator` shows health, stopped jobs and totals for each business. It holds no messages or customer details. To look inside a business, an operator gives a reason and the owner approves it. Access is read only, ends by itself after the hours the request named, 24 at most, and both sides can end it sooner. A request nobody answers closes after seven days. Each request, approval, opened record and ending is in that business's audit log.
 
-An operator can also approve a new owner while registration is closed, and start the reset of a lost authenticator. The reset waits 24 hours, warns the person by email, and stops if they object or sign in with the authenticator.
+An operator can also approve a new owner while registration is closed, make a password link for someone who owns a business on a server without mail, and start the reset of a lost authenticator. The reset waits 24 hours, warns the person by email, and stops if they object or sign in with the authenticator.
 
 ## Client connections
 
@@ -111,5 +111,6 @@ Migrations run forward only. Take a dump before upgrading.
 | `033-broadcasts` | Press **Stop for good** on every unfinished broadcast and stop the worker first, because the earlier worker does not know these messages. Additive after that. The earlier app shows no broadcasts |
 | `034-sign-up-links` | Additive. The earlier app needs a mail account and does not read owner links |
 | `038-sessions-end-with-access` | Additive. Its trigger keeps ending the sessions of people who lose access, also under the earlier app |
+| `039-password-link-notices` | Additive. The earlier app tells no owner about a password link, so use `operator.mjs` and the console for one only when you have to |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

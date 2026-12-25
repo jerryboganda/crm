@@ -622,7 +622,7 @@ function Passwords({ act }: { act: Act }) {
         <label>
           {t.resetReason}
           <textarea name="reason" rows={2} minLength={10} maxLength={500} required dir="auto" />
-          <span className="hint">{t.resetReasonHint}</span>
+          <span className="hint">{t.forgottenReasonHint}</span>
         </label>
         <div>
           <button className="primary" disabled={busy}>

@@ -31,7 +31,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const sells = active.role !== 'finance';
   const leads = active.role === 'owner' || active.role === 'manager';
   const links: { href: string; name: IconName; count?: number }[] = [
-    { href: '/today', name: 'today', count: snapshot.notices.length },
+    { href: '/today', name: 'today', count: snapshot.notices.length + snapshot.linkNotices.length },
     ...(sells
       ? ([
           { href: inbox, name: 'inbox', count: snapshot.counts?.unanswered },

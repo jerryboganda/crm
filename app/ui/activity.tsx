@@ -6,7 +6,7 @@ import type { Did, Entry, Topic } from '../../src/activity';
 import type { en } from '../language';
 import { useList } from './data';
 import { Page } from './frame';
-import { usePreferences, useText } from './preferences';
+import { fill, usePreferences, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
@@ -97,6 +97,12 @@ export function Activity() {
                   <br />
                   <span className="small muted">
                     <bdi>{entry.by === 'person' ? entry.person : t[makers[entry.by]]}</bdi>
+                    {entry.about && (
+                      <>
+                        {' · '}
+                        <bdi>{fill(t.activityAbout, { name: entry.about })}</bdi>
+                      </>
+                    )}
                     {entry.link && (
                       <>
                         {' · '}
@@ -109,6 +115,12 @@ export function Activity() {
                         >
                           {entry.link.customer ? t.activityCustomer : t.activityChat}
                         </Link>
+                      </>
+                    )}
+                    {entry.reason && (
+                      <>
+                        <br />
+                        {fill(t.activityReason, { reason: entry.reason })}
                       </>
                     )}
                   </span>

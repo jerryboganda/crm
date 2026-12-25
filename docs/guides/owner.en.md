@@ -21,7 +21,7 @@ Open **Team access** and press **Invite someone**. Give each person the smallest
 | **Finance viewer** | See sales, confirm payments recorded by hand. Cannot open conversations |
 | **Owner** | Everything, including settings, plan and data |
 
-Press **Copy** and send the link yourself, unless the screen says an email was sent. If someone forgets a password, ask our support, or press **New password link** beside their name where you see it.
+Press **Copy** and send the link yourself, unless the screen says an email was sent. If someone on your team forgets a password, press **New password link** beside their name where you see it. If you forget your own, ask our support. Each link our support makes appears on **Today** and in **Activity**, so you always know about it.
 
 When someone leaves, remove their access there. They are signed out on every device at once.
 

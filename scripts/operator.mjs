@@ -1,5 +1,5 @@
-import { makePasswordLink } from '../src/password-link.ts';
-import { postgresUrl, poolFor } from '../src/postgres.ts';
+import { accountOf, makePasswordLink, mayHandOver, tellBusinesses } from '../src/password-link.ts';
+import { pgTransaction, postgresUrl, poolFor } from '../src/postgres.ts';
 import { digestOf, newToken } from '../src/tokens.ts';
 
 const [command, email] = process.argv.slice(2);
@@ -49,10 +49,24 @@ const commands = {
     );
     console.log(`Opens one business, within 14 days, only for ${email}:\n${home}/today#owner=${token}`);
   },
+  /** The same rule as in the console: owners and operators only, and each business the account opens is told. */
   async password(pool) {
-    const url = await makePasswordLink(pool, 'console', 'Made on the server', email, home);
-    if (url) return console.log(`Works once, for 24 hours:\n${url}`);
-    console.error('No account has that address');
+    const answer = await pgTransaction(pool, async (tx) => {
+      const person = await accountOf(tx, email);
+      if (!person) return { problem: 'No account has that address' };
+      await tx.query("select set_config('crm.actor',$1,true)", [person]);
+      const { rows: opens } = await tx.query(
+        `select workspace_id,role='owner' owns,false mine from memberships where user_id=$1 and revoked_at is null`,
+        [person],
+      );
+      const { rows } = await tx.query('select is_operator($1) operator', [person]);
+      if (!mayHandOver(opens, rows[0].operator))
+        return { problem: 'That person does not own a business. Its owner makes the link in Settings' };
+      await tellBusinesses(tx, 'console', person, opens);
+      return { url: await makePasswordLink(tx, 'console', 'Made on the server', person, home) };
+    });
+    if (answer.url) return console.log(`Works once, for 24 hours:\n${answer.url}`);
+    console.error(answer.problem);
     process.exitCode = 1;
   },
 };

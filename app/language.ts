@@ -478,6 +478,13 @@ export const en = {
   supportNone: 'No one has asked for access.',
   supportWaiting: 'Support is asking to look at this business',
   supportReview: 'Review the request',
+  linkMadeYours: 'Our support team made a password link for your account',
+  linkMadeFor: 'Our support team made a password link for {name}',
+  linkMadeYoursHelp:
+    'Whoever opens the link can choose a new password and sign in as you. If you did not ask for it, contact us at once.',
+  linkMadeHelp:
+    'Whoever opens the link can choose a new password and sign in as that person. If nobody asked for it, contact us at once.',
+  linkMadeRead: 'I have read this',
   supportReason: 'Reason: {reason}',
   supportFor: '{name} asks for access. It would end {time} after you approve.',
   supportApprove: 'Approve access',
@@ -514,6 +521,10 @@ export const en = {
   resetNeedsSupport: 'This person also has a role that you cannot reset. Ask them to contact support.',
   noAuthenticator: 'There is no active authenticator to reset.',
   noAccount: 'No account has that email address.',
+  passwordNotOwner:
+    'This person does not own a business, so support cannot make a link. The owner makes it in Settings, under Team access.',
+  passwordElsewhere:
+    'This person also works in another business. If they own that business, our support team can make the link. If not, that business removes them, you make the link, and it invites them back.',
   keepTitle: 'Keep your authenticator',
   keepText:
     'Someone told us it was lost. If you still have it, keep it and the reset stops. If you did lose it, close this page and the reset goes ahead.',
@@ -573,7 +584,9 @@ export const en = {
   approvedUntil: 'Can register until {time}',
   forgottenPasswords: 'Forgotten passwords',
   forgottenHelp:
-    'For owners and for people who work in more than one business. Owners help the rest of their own team.',
+    'For people who own a business. Owners make the link for their own team in Settings, under Team access.',
+  forgottenReasonHint:
+    'At least 10 characters. The owners of each business this person works in are told, and they read this.',
   lostAuthenticators: 'Lost authenticators',
   lostByLink:
     'The reset waits 24 hours. Send the person the link so they can stop it. Signing in with the authenticator also stops it.',
@@ -2320,6 +2333,8 @@ export const en = {
   activityError: 'The activity did not load. Check your connection, then try again.',
   activityNone: 'Nothing matches. Choose another kind of activity or person.',
   activityCustomer: 'Open customer',
+  activityAbout: 'About {name}',
+  activityReason: 'Reason: {reason}',
   activityChat: 'Open chat',
   topicAccess: 'Views, downloads and refusals',
   topicPeople: 'Your team',
@@ -2343,6 +2358,8 @@ export const en = {
   did_supportAsked: 'Support asked for access',
   did_supportChanged: 'Answered or ended support access',
   did_operator: 'Support changed background work',
+  did_supportPassword: 'Support made a password link',
+  did_noticeRead: 'Read a notice about a password link',
   did_invited: 'Invited someone',
   did_joined: 'Accepted an invitation',
   did_uninvited: 'Cancelled an invitation',
@@ -2935,6 +2952,13 @@ export const ar: typeof en = {
   supportNone: 'لم يطلب أحد الوصول.',
   supportWaiting: 'يطلب الدعم الاطلاع على هذا النشاط',
   supportReview: 'مراجعة الطلب',
+  linkMadeYours: 'أنشأ فريق الدعم لدينا رابط كلمة مرور لحسابك',
+  linkMadeFor: 'أنشأ فريق الدعم لدينا رابط كلمة مرور لحساب {name}',
+  linkMadeYoursHelp:
+    'من يفتح الرابط يستطيع اختيار كلمة مرور جديدة والدخول باسمك. إن لم تطلبه، تواصل معنا فورًا.',
+  linkMadeHelp:
+    'من يفتح الرابط يستطيع اختيار كلمة مرور جديدة والدخول باسم هذا الشخص. إن لم يطلبه أحد، تواصل معنا فورًا.',
+  linkMadeRead: 'قرأت هذا',
   supportReason: 'السبب: {reason}',
   supportFor: 'يطلب {name} الوصول. ينتهي بعد {time} من موافقتك.',
   supportApprove: 'الموافقة على الوصول',
@@ -2969,6 +2993,10 @@ export const ar: typeof en = {
   resetNeedsSupport: 'لهذا الشخص دور آخر لا يمكنك إعادة ضبطه. اطلب منه التواصل مع الدعم.',
   noAuthenticator: 'لا يوجد تطبيق مصادقة نشط لإعادة ضبطه.',
   noAccount: 'لا يوجد حساب بهذا البريد.',
+  passwordNotOwner:
+    'هذا الشخص لا يملك نشاطًا، لذلك لا يستطيع الدعم إنشاء رابط له. ينشئه المالك من الإعدادات، ضمن صلاحيات الفريق.',
+  passwordElsewhere:
+    'يعمل هذا الشخص في نشاط آخر أيضًا. إن كان مالك ذلك النشاط، يستطيع فريق الدعم لدينا إنشاء الرابط. وإلا فيزيله ذلك النشاط، ثم تنشئ أنت الرابط، ثم يدعوه من جديد.',
   keepTitle: 'الاحتفاظ بتطبيق المصادقة',
   keepText:
     'أبلغنا شخص بأنه مفقود. إذا كان لا يزال معك فاحتفظ به لتتوقف إعادة الضبط. وإذا فقدته فعلًا فأغلق هذه الصفحة لتكتمل.',
@@ -3026,7 +3054,8 @@ export const ar: typeof en = {
   newLinkHint: 'يعمل 14 يومًا. يحل محله أي رابط أحدث لهذا الشخص.',
   approvedUntil: 'يمكنه التسجيل حتى {time}',
   forgottenPasswords: 'كلمات مرور منسية',
-  forgottenHelp: 'للمالكين ولمن يعمل في أكثر من نشاط. يساعد المالكون بقية فريقهم.',
+  forgottenHelp: 'لمن يملك نشاطًا. ينشئ المالك روابط فريقه من الإعدادات، ضمن صلاحيات الفريق.',
+  forgottenReasonHint: '10 أحرف على الأقل. يصل إشعار إلى مالكي كل نشاط يعمل فيه هذا الشخص، ويقرؤون هذا النص.',
   lostAuthenticators: 'تطبيقات مصادقة مفقودة',
   lostByLink:
     'تنتظر إعادة الضبط 24 ساعة. أرسل الرابط إلى الشخص ليتمكن من إيقافها. ويوقفها أيضًا تسجيل الدخول بتطبيق المصادقة.',
@@ -4745,6 +4774,8 @@ export const ar: typeof en = {
   activityError: 'تعذّر تحميل السجل. تحقق من اتصالك ثم حاول من جديد.',
   activityNone: 'لا شيء يطابق اختيارك. اختر نوعًا آخر أو شخصًا آخر.',
   activityCustomer: 'فتح ملف العميل',
+  activityAbout: 'بخصوص {name}',
+  activityReason: 'السبب: {reason}',
   activityChat: 'فتح المحادثة',
   topicAccess: 'الاطلاع والتنزيل والرفض',
   topicPeople: 'فريقك',
@@ -4768,6 +4799,8 @@ export const ar: typeof en = {
   did_supportAsked: 'طلب من فريق الدعم للدخول',
   did_supportChanged: 'الرد على دخول الدعم أو إنهاؤه',
   did_operator: 'تغيير من الدعم في الأعمال الخلفية',
+  did_supportPassword: 'إنشاء رابط كلمة مرور من فريق الدعم',
+  did_noticeRead: 'قراءة إشعار عن رابط كلمة مرور',
   did_invited: 'دعوة شخص',
   did_joined: 'قبول دعوة',
   did_uninvited: 'إلغاء دعوة',

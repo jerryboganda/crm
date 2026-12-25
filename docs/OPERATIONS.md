@@ -59,10 +59,12 @@ Leave `CRM_SMTP_URL` and `CRM_MAIL_FROM` empty. Registration then stays closed, 
 | A new business owner | You, under **New business owners** in the service console | 14 days, one business |
 | Staff | The owner, under **Settings → Team access** | 48 hours, one business |
 | Staff who forgot a password | Their owner, with **New password link** | 24 hours, once |
-| An owner, or someone in two businesses, who forgot a password | You, under **Forgotten passwords** | 24 hours, once |
+| An owner who forgot a password | You, under **Forgotten passwords** | 24 hours, once |
 | Someone who lost an authenticator | Their owner at once, or you after a 24-hour wait | |
 
-If you are locked out yourself, `operator.mjs password <email>` in the keeper makes a password link.
+You can make a password link only for someone who owns a business, for another operator, and for the staff of a business you own yourself. Every such link is written to the activity log of each business the person works in, and the owners of those businesses get a notice on Today with the reason you gave. Someone who works in two businesses and owns neither has one more step: one business removes them, the other owner makes the link, and the first invites them back. Their past work stays under their name.
+
+If you are locked out yourself, `operator.mjs password <email>` in the keeper makes a password link. The same rule and the same notices apply.
 
 A link works only for the address typed when it was made, and nobody checks that address. Send it to the right person. What you lose without mail: the morning email, warnings to owners outside the app, and the keeper's letters to you. The keeper writes its warnings to `./do.sh production logs keeper` instead, so look there every day, or let an outside monitor watch `/api/health/work`.
 

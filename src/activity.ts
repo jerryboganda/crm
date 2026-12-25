@@ -7,6 +7,7 @@ import { cursor, encodeCursor } from './inbox.ts';
 /** The first match names an entry. Each name has its own sentence in both languages, under `did_`. */
 const names = [
   ['access.denied', 'denied', 'access'],
+  ['access.notice_read', 'noticeRead', 'access'],
   ['activity.viewed', 'activity', 'access'],
   ['contact.viewed', 'contactOpened', 'access'],
   ['attachment.download_authorized', 'fileOpened', 'access'],
@@ -17,6 +18,7 @@ const names = [
   ['support.opened', 'supportOpened', 'access'],
   ['support.requested', 'supportAsked', 'access'],
   ['support.', 'supportChanged', 'access'],
+  ['operator.password_link', 'supportPassword', 'access'],
   ['operator.', 'operator', 'access'],
   ['invitation.issued', 'invited', 'people'],
   ['invitation.accepted', 'joined', 'people'],
@@ -120,6 +122,10 @@ export type Entry = {
   /** Null for work that this service did by itself. */
   person: string | null;
   by: 'person' | 'support' | 'website' | 'program' | 'service';
+  /** The member it was done to, when that is someone else. */
+  about: string | null;
+  /** What support gave as its reason, which the business may read. */
+  reason: string | null;
   link: { customer?: string; chat?: string } | null;
 };
 type Row = {
@@ -128,6 +134,8 @@ type Row = {
   actor: string;
   action: string;
   name: string | null;
+  about: string | null;
+  reason: string | null;
   customer: string | null;
   chat: string | null;
 };
@@ -144,6 +152,8 @@ export const readActivity = (actor: string, workspace: string, filters: z.infer<
       if (!before) await auditOnce(tx, workspace, actor, 'activity.viewed', workspace);
       const { rows } = await tx.query<Row>(
         `select a.id,to_char(a.occurred_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,a.actor,a.action,m.name,
+           (select s.name from memberships s where s.workspace_id=a.workspace_id and s.user_id=a.subject and a.subject<>a.actor) about,
+           case when a.action='operator.password_link' then a.detail->>'reason' end reason,
            (select c.id from contacts c where c.workspace_id=a.workspace_id and c.id::text=a.subject) customer,
            (select c.id from conversations c where c.workspace_id=a.workspace_id and c.id::text=a.subject) chat
          from tenant_audit a left join memberships m on m.workspace_id=a.workspace_id and m.user_id=a.actor
@@ -158,10 +168,12 @@ export const readActivity = (actor: string, workspace: string, filters: z.infer<
       );
       const entries: Entry[] = rows
         .slice(0, pageSize)
-        .map(({ id, at, actor: who, action, name, customer, chat }) => ({
+        .map(({ id, at, actor: who, action, name, about, reason, customer, chat }) => ({
           id,
           at,
           action,
+          about,
+          reason,
           did: describe(action) ?? null,
           person: name,
           by: name
