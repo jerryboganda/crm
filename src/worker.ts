@@ -28,6 +28,7 @@ import { eraseWorkspace, finishClosing } from './closure.ts';
 import { scheduleDigests, sendDigests } from './digest.ts';
 import { deliverWebhook, tellStopped } from './webhooks.ts';
 import { measureUse, scheduleBilling, tellOwners } from './platform/watch.ts';
+import { scheduleCharges, tellSpending, watchCharges } from './charges/watch.ts';
 
 export const handlers: Record<string, Handler> = {
   'invitation.send': sendInvitation,
@@ -64,6 +65,8 @@ export const handlers: Record<string, Handler> = {
   'billing.sync': syncJob,
   'billing.measure': measureUse,
   'billing.tell': tellOwners,
+  'charges.watch': watchCharges,
+  'charges.tell': tellSpending,
 };
 
 const run: Runner = (workspace, fn) => scoped('', workspace, fn);
@@ -73,6 +76,7 @@ const rounds: Record<string, () => Promise<unknown>> = {
   'catch-up': () => scheduleCatchUp(),
   reconcile: () => scheduleReconcile(),
   billing: () => scheduleBilling(),
+  charges: () => scheduleCharges(),
   outreach: () => planOutreach(),
   health: () => watchHealth(),
   retention: () => scheduleRetention(),

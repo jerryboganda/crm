@@ -366,6 +366,8 @@ test('1.08 · an out-of-hours acknowledgement goes once in the customer’s lang
   const night = new Date('2026-12-21T20:00:00Z');
   await acknowledge(job, night);
   await acknowledge(job, new Date(night.getTime() + 60_000));
+  // It waits a few seconds, in case another automatic reply can go with it.
+  await now(at.workspace);
   await work();
   const { messages } = await only(at);
   expect(messages).toHaveLength(2);

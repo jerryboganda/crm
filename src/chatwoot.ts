@@ -52,6 +52,8 @@ export const wireMessage = record.extend({
     .partial()
     .nullish()
     .catch(null),
+  /** Names the template that staff sent on the message server's own screens. */
+  additional_attributes: z.looseObject({ template_params: z.unknown() }).partial().nullish().catch(null),
   sender: z.looseObject({ id: number.optional(), type: text, name: text }).nullish().catch(null),
   attachments: z
     .array(

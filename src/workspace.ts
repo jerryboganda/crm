@@ -32,6 +32,7 @@ import type { PauseTarget, Trouble } from './operators.ts';
 import { memberPasswordLink, resetMember } from './recovery.ts';
 import { linkNotices, readLinkNotice, supportState } from './support.ts';
 import { askedBroadcasts } from './broadcasts.ts';
+import { spendingNotice } from './charges/watch.ts';
 import { actSetup, readSetup, setupActions, usualWait } from './setup.ts';
 
 const name = z.string().trim().min(1).max(140);
@@ -410,6 +411,7 @@ async function snapshotOf(
       reviews,
       care: await careFor(directory, active.id, checked.role, actor),
       plan: owns ? await planNotice(directory, active.id) : null,
+      spending: owns || checked.role === 'manager' ? await spendingNotice(directory, active.id) : null,
       teams,
       channels,
       reminderAlerts,

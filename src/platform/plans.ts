@@ -169,12 +169,21 @@ type Income = {
   refunded: number;
 };
 type Cost = { month: string; supplier: string; amount: number; currency: string };
+type Delivered = {
+  workspace_id: string;
+  name: string;
+  month: string;
+  messages: number;
+  followups: number;
+  /** Free because an advert began the chat or the phone app sent it. */
+  exempt: number;
+};
 
 /** What the service earns and what it costs, one currency at a time. A test payment never counts as income. */
 export async function readPlans(operator: string) {
   const settings = stripeSettings();
   const live = settings?.live ?? false;
-  const { plans, clients, income, costs, cancelled } = await scoped(operator, '', async (tx) => ({
+  const { plans, clients, income, costs, cancelled, messages } = await scoped(operator, '', async (tx) => ({
     plans: (
       await tx.query<Plan & { offered: boolean; saved_at: string }>(
         'select p.* from platform_plans p where acting_operator() order by p.offered desc,p.saved_at desc',
@@ -193,6 +202,11 @@ export async function readPlans(operator: string) {
       )
     ).rows,
     cancelled: (await tx.query<{ count: number }>('select operator_churn() count')).rows[0].count,
+    messages: (
+      await tx.query<Delivered>(
+        `select workspace_id,name,to_char(month,'YYYY-MM') "month",messages,followups,exempt from operator_message_counts()`,
+      )
+    ).rows,
   }));
   const paying = clients.filter(
     ({ status, live: own }) => own === live && ['active', 'past_due'].includes(status ?? ''),
@@ -225,6 +239,8 @@ export async function readPlans(operator: string) {
     clients,
     income: income.filter((row) => row.live === live),
     costs,
+    /** WhatsApp messages delivered for each business. What they cost is between it and its provider. */
+    messages,
     totals: {
       trials: clients.filter(({ standing }) => standing === 'trial').length,
       paying: paying.length,

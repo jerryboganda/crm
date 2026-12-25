@@ -67,6 +67,21 @@ const copy = {
     en: `${business} has used every AI request in this period's plan. Unless you agreed to pay for more, drafts, transcripts and reply checks are paused. See your choices here:`,
     ar: `استهلك ${business} كل طلبات الذكاء الاصطناعي لهذه الفترة. ما لم توافق على طلبات إضافية مدفوعة، توقفت المسودات والتفريغ الصوتي وفحص الردود. اطّلع على الخيارات من هنا:`,
   }),
+  'spending-near': (business: string) => ({
+    subject: `${business} is close to its WhatsApp limit · اقترب ${business} من حد إنفاق واتساب`,
+    en: `This month's WhatsApp messages for ${business} have passed the share of your limit that you asked to hear about. At the limit, paid follow-ups wait and replies to customers go on. See the costs here:`,
+    ar: `تجاوزت تكلفة رسائل واتساب هذا الشهر لـ ${business} النسبة التي طلبت تنبيهك عندها. عند بلوغ الحد تنتظر رسائل المتابعة المدفوعة ويستمر الرد على العملاء. اطّلع على التكاليف من هنا:`,
+  }),
+  'spending-full': (business: string) => ({
+    subject: `${business} has reached its WhatsApp limit · بلغ ${business} حد إنفاق واتساب`,
+    en: `${business} has no room left under this month's WhatsApp limit. Paid follow-ups wait until next month or until you raise the limit. Replies to customers go on. Decide here:`,
+    ar: `لم يعد هناك متسع ضمن حد إنفاق واتساب هذا الشهر لـ ${business}. تنتظر رسائل المتابعة المدفوعة حتى الشهر التالي أو حتى ترفع الحد، ويستمر الرد على العملاء. اتخذ قرارك من هنا:`,
+  }),
+  'invoice-compare': (business: string) => ({
+    subject: `Compare last month's WhatsApp invoice for ${business} · قارن فاتورة واتساب للشهر الماضي لـ ${business}`,
+    en: `Last month is over for ${business}. Enter or upload the invoice from your WhatsApp provider, and compare it line by line with the messages counted here:`,
+    ar: `انتهى الشهر الماضي لـ ${business}. أدخل فاتورة مزود واتساب أو ارفعها، ثم قارنها بندًا بندًا بالرسائل المحسوبة هنا:`,
+  }),
   'needs-attention': (business: string) => ({
     subject: `A connection for ${business} needs you · اتصال في ${business} يحتاج إليك`,
     en: `One of the connections for ${business} stopped working, so messages or orders may not arrive. See which one and fix it here:`,

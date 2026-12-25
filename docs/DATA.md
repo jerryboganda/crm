@@ -16,6 +16,8 @@ Each client business decides what it does with its customers' data. The operator
 | Inbox searches and reading places | Customers and staff | Only in that browser tab, until it closes or the person signs out |
 | Offers, orders, payments, refunds, delivery address | Customers | With the customer. Sales figures stay without a name |
 | Agreement to marketing and follow-ups | Customers | With the customer |
+| Which WhatsApp messages were delivered, when, to which country, of which kind and whether free | Customers | The count stays after a customer is removed, without a name, a number or words |
+| WhatsApp prices, monthly limits and the provider's invoices with their reasons | The client | While the business exists |
 | Name, email, password hash, authenticator secret, sessions | Staff | Until the account is removed |
 | Who did what | Staff | While the business exists |
 | Plan and invoices of the client | The client | After closing: the date, an anonymous number and what was paid |
@@ -43,7 +45,7 @@ There are no advertising or analytics trackers.
 - **Removal of one customer.** An owner removes them there. It also reaches the files and the message server.
 - **Closing.** 30 days to change your mind, then the business, its files and its message account are erased.
 - **Backups.** Removed data leaves the backups when the copies age out. After a restore, every removal is repeated before work goes on.
-- **Support staff** see totals only. Reading a business needs the owner's approval, a reason and an end time, and every page opened is logged.
+- **Support staff** see totals only, such as how many WhatsApp messages a business had delivered. They see no message costs. Reading a business needs the owner's approval, a reason and an end time, and every page opened is logged.
 
 ## To decide before paying clients come in
 

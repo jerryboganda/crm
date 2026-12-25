@@ -74,7 +74,7 @@ erDiagram
 | `contact_identities` | One business. In its copy | `workspace_id` uuid, `id` uuid, `contact_id` uuid, `kind` text, `value` text, `verified_at` timestamptz?, `created_at` timestamptz |
 | `contact_sources` | One business. Left out of its copy | `workspace_id` uuid, `integration_id` uuid, `external_id` bigint, `contact_id` uuid |
 | `conversations` | One business. In its copy | `workspace_id` uuid, `id` uuid, `channel` text, `assignee` text?, `created_at` timestamptz, `contact_id` uuid, `team_id` uuid?, `last_message_at` timestamptz?, `first_reply_at` timestamptz?, `waiting_since` timestamptz?, `channel_id` uuid?, `external_id` bigint?, `person_key` text?, `language` text?, `assigned_at` timestamptz?, `away_replied_at` timestamptz?, `imported` boolean, `resolved_at` timestamptz?, `resolved_by` text?, `resolved_arrival` bigint?, `outreach_held_at` timestamptz?, `outreach_held_by` text?, `priority` text?, `priority_reason` text?, `priority_by` text?, `priority_at` timestamptz?, `erased_at` timestamptz?, `customer_typing_until` timestamptz? |
-| `messages` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `direction` text, `actor` text?, `text` text, `created_at` timestamptz, `request_id` uuid?, `arrival` bigint, `external_id` bigint?, `source_id` text?, `automated` boolean, `imported` boolean, `sent_from` text?, `state` text?, `failure` text?, `attempted_at` timestamptz?, `outreach_id` uuid?, `template` jsonb?, `needs_answer` boolean, `sender_name` text?, `by_ai` boolean |
+| `messages` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `direction` text, `actor` text?, `text` text, `created_at` timestamptz, `request_id` uuid?, `arrival` bigint, `external_id` bigint?, `source_id` text?, `automated` boolean, `imported` boolean, `sent_from` text?, `state` text?, `failure` text?, `attempted_at` timestamptz?, `outreach_id` uuid?, `template` jsonb?, `needs_answer` boolean, `sender_name` text?, `by_ai` boolean, `charge_category` text? |
 | `message_mentions` | One business. In its copy | `workspace_id` uuid, `message_id` uuid, `user_id` text |
 | `attachments` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `uploaded_by` text?, `name` text, `media_type` text?, `byte_count` integer?, `created_at` timestamptz, `ready_at` timestamptz?, `message_id` uuid?, `external_id` bigint?, `voice` boolean, `failure` text? |
 | `conversation_consent_events` | One business. In its copy | `workspace_id` uuid, `conversation_id` uuid, `id` uuid, `purpose` text, `status` text, `source` text, `verified_at` timestamptz, `recorded_at` timestamptz, `recorded_by` text?, `message_id` uuid? |
@@ -183,6 +183,26 @@ erDiagram
 | `broadcasts` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `channel_id` uuid?, `audience` jsonb, `text_en` text?, `text_ar` text?, `templates` jsonb, `due_at` timestamptz?, `per_minute` integer, `created_by` text, `created_at` timestamptz, `updated_at` timestamptz, `asked_by` text?, `approved_by` text?, `approved_at` timestamptz?, `started_at` timestamptz?, `planned_at` timestamptz?, `stopped_by` text?, `stopped_at` timestamptz? |
 | `message_templates` | One business. In its copy | `workspace_id` uuid, `id` uuid, `channel_id` uuid, `name` text, `language` text, `category` text, `status` text, `body` text, `fields` text[], `usable` boolean, `gone_at` timestamptz? |
 | `survey_answers` | One business. In its copy | `workspace_id` uuid, `outreach_id` uuid, `conversation_id` uuid, `message_id` uuid, `staff_id` text?, `score` smallint, `answered_at` timestamptz |
+
+## Message costs
+
+```mermaid
+erDiagram
+  channels ||--o{ message_charges : has
+  channels ||--o{ message_invoices : has
+  message_invoices ||--o{ message_invoice_lines : has
+  messages ||--o{ message_charges : has
+```
+
+| Table | Kept for | Columns |
+| --- | --- | --- |
+| `message_charges` | One business. In its copy | `workspace_id` uuid, `message_id` uuid, `channel_id` uuid, `delivered_at` timestamptz, `country` character(2)?, `category` text, `exempt` text?, `followup` boolean |
+| `message_prices` | One business. In its copy | `workspace_id` uuid, `id` uuid, `market` text, `category` text, `starts_on` date, `currency` character(3), `price` bigint, `set_by` text, `set_at` timestamptz |
+| `message_allowances` | One business. In its copy | `workspace_id` uuid, `starts_on` date, `free_replies` integer, `set_by` text, `set_at` timestamptz |
+| `message_spending` | One business. In its copy | `workspace_id` uuid, `paid_followups` boolean, `cap` bigint?, `currency` character(3)?, `warn_share` smallint, `updated_by` text, `updated_at` timestamptz |
+| `message_months` | One business. Left out of its copy | `workspace_id` uuid, `month` date, `told` smallint, `invoice_asked_at` timestamptz? |
+| `message_invoices` | One business. In its copy | `workspace_id` uuid, `id` uuid, `month` date, `channel_id` uuid?, `currency` character(3), `reference` text?, `added_by` text, `added_at` timestamptz, `closed_by` text?, `closed_at` timestamptz? |
+| `message_invoice_lines` | One business. In its copy | `workspace_id` uuid, `id` uuid, `invoice_id` uuid, `market` text, `category` text, `quantity` integer, `amount` bigint, `note` text?, `noted_by` text?, `noted_at` timestamptz?, `counted` integer?, `expected` bigint? |
 
 ## AI and reviews
 

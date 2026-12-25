@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { audit, membership } from './access.ts';
 import { followupInstant } from './calendar.mjs';
+import { offersSwitchedOff } from './charges/tally.ts';
 import type { ChannelKind } from './channels.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
@@ -341,6 +342,8 @@ async function act(
       const row = await requireBroadcast(tx, action.id, action.revision);
       if (row.approved_at || row.stopped_at) throw new ClientError(409, 'broadcastSettled');
       await requireComplete(tx, { ...row, channel: row.channel_id, en: row.text_en, ar: row.text_ar });
+      if (row.channel_id && (await offersSwitchedOff(tx, workspace, row.channel_id)))
+        throw new ClientError(409, 'why_paidOff');
       const wait = row.due_at ? Math.ceil((row.due_at.getTime() - Date.now()) / 1000) : 0;
       if (row.due_at && wait <= 0) throw new ClientError(400, 'past');
       await tx.query('update broadcasts set approved_by=$2,approved_at=now() where id=$1', [

@@ -284,6 +284,7 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     users,
     items,
     requests,
+    conversations,
     messages,
     signIns,
     relayed,

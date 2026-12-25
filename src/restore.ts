@@ -12,6 +12,7 @@ const passing = [
   'webhook_deliveries',
   'account_requests',
   'inbox_escalations',
+  'message_months',
 ];
 /** The app deletes these on purpose, so a missing row usually means that someone took it away. */
 export const deliberate = [
@@ -23,6 +24,10 @@ export const deliberate = [
   'outreach_pauses',
   'saved_views',
   'saved_replies',
+  'message_prices',
+  'message_allowances',
+  'message_invoices',
+  'message_invoice_lines',
 ];
 /** Access, consent, money and the log. What happened after the backup always stands. */
 const settled = [
@@ -45,6 +50,8 @@ const settled = [
   'refunds',
   'merchant_events',
   'manual_payments',
+  'message_charges',
+  'message_spending',
 ];
 
 export type RestoreOptions = {

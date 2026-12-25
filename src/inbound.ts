@@ -64,6 +64,15 @@ export function failureOf(message: WireMessage) {
   return code ? `refused:${code}` : 'refused';
 }
 
+const chargeable = ['marketing', 'utility', 'authentication'];
+/** What a template sent on the message server's own screens counts as. Free text has none. */
+export function chargeCategoryOf({ additional_attributes }: Pick<WireMessage, 'additional_attributes'>) {
+  const sent = additional_attributes?.template_params;
+  if (!sent || typeof sent !== 'object' || !Object.keys(sent).length) return null;
+  const category = 'category' in sent && typeof sent.category === 'string' ? sent.category.toLowerCase() : '';
+  return chargeable.includes(category) ? category : 'unknown';
+}
+
 async function contactFor(
   tx: Transaction,
   workspace: string,
@@ -239,8 +248,8 @@ export async function applyMessage(
   );
   await tx.query(
     `insert into messages (workspace_id,id,conversation_id,direction,text,created_at,external_id,source_id,
-       automated,imported,sent_from,state,failure,needs_answer,sender_name)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+       automated,imported,sent_from,state,failure,needs_answer,sender_name,charge_category)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
     [
       workspace,
       id,
@@ -257,6 +266,7 @@ export async function applyMessage(
       failure,
       rating?.needsAnswer ?? true,
       outside === 'chatwoot' && !automated ? message.sender?.name?.trim().slice(0, 200) || null : null,
+      outside && !message.private ? chargeCategoryOf(message) : null,
     ],
   );
   const { rows: opened } = closed.length

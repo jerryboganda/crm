@@ -1150,12 +1150,16 @@ details > .guide-head {
 .line-wraps > .row:last-child:not(:first-child) {
   flex: 0 1 auto;
 }
+.line-wraps > fieldset,
 .line-wraps > .line-field:not(:first-child),
 .line-wraps > details[open]:last-child:not(:first-child) {
   flex: 1 0 100%;
 }
 .line-field {
   min-width: 0;
+}
+.line-wraps > fieldset > legend {
+  padding-block-end: var(--s2);
 }
 .workday {
   display: grid;

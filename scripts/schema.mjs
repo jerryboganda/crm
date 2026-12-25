@@ -25,6 +25,10 @@ const areas = {
   'Follow-ups and broadcasts': [
     'outreach_workflows outreach_pauses outreach broadcasts message_templates survey_answers',
   ],
+  'Message costs': [
+    'message_charges message_prices message_allowances message_spending message_months message_invoices',
+    'message_invoice_lines',
+  ],
   'AI and reviews': [
     'ai_settings ai_services ai_sign_ins ai_usage approved_answers ai_drafts transcripts message_checks reviews',
     'review_decisions ai_calibrations ai_labels',

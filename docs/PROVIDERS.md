@@ -90,6 +90,14 @@ WhatsApp accepts free text only within 24 hours of the customer's last message. 
 
 This follows the pinned Chatwoot source and Meta's public documents. No template has been sent on a real number.
 
+### What WhatsApp charges for
+
+Meta charges for each delivered message by its category and the market of the customer's number. The pinned message server does not pass on the price or the charge that Meta reports with a delivery, so the app counts by the published rules and the client compares the month with the invoice. This stays unproven until one real account has a real invoice:
+
+- the counted messages of one month beside Meta's own analytics for the same number and time zone,
+- the headings of a real invoice or export, for the upload,
+- the week that is free after an advert, on a number that really had one.
+
 ## Approvals and missing contracts
 
 | Provider | Exact action and minimum access | Affected acceptance | Interim flow and evidence required |

@@ -114,5 +114,6 @@ Migrations run forward only. Take a dump before upgrading.
 | `036-customer-typing` | Additive. The earlier app refuses the reports about typing, which loses nothing |
 | `038-sessions-end-with-access` | Additive. Its trigger keeps ending the sessions of people who lose access, also under the earlier app |
 | `039-password-link-notices` | Additive. The earlier app tells no owner about a password link, so use `operator.mjs` and the console for one only when you have to |
+| `139-message-charges`, `140-message-spending`, `141-message-invoices` | Additive. Their triggers keep counting under the earlier app, and prices, limits and invoices stay stored. The earlier app shows none of them, holds no follow-up back at the limit and ignores the switch for paid follow-ups. Pause broadcasts and automatic follow-ups first in a business that relies on either |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.
