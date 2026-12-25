@@ -8,10 +8,13 @@ import { useDevice, useTold } from './device';
 import { Page } from './frame';
 import { here, type Here, useInstall } from './install';
 import { fill, useText } from './preferences';
-import { useFormats, useSession, useWorkspace } from './session';
+import { type Ready, useFormats, useSession, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
 
 type Text = keyof typeof en;
+/** The open business. The service console has none. */
+type Business = { business?: Ready['active'] };
+const zoneHere = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 function installSteps({ apple, android, inside, browser }: Here): Text[] {
   if (apple)
@@ -36,9 +39,12 @@ function installSteps({ apple, android, inside, browser }: Here): Text[] {
   return browser === 'safari' ? ['installDock', 'installOpen'] : ['installAddress', 'installConfirm'];
 }
 
-function allowSteps({ apple, android, installed }: Here): Text[] {
-  if (apple) return ['allowSettings', 'allowSwitch', 'allowReturn'];
-  if (android && installed) return ['allowHold', 'allowPress', 'allowReturn'];
+function allowSteps({ apple, android, installed, browser }: Here): Text[] {
+  const safari = browser === 'safari';
+  if (apple || (safari && installed)) return ['allowSettings', 'allowSwitch', 'allowReturn'];
+  if (safari) return ['allowSafari', 'allowSafariSite', 'allowReturn'];
+  if (installed)
+    return android ? ['allowHold', 'allowPress', 'allowReturn'] : ['allowMenu', 'allowPermit', 'allowReturn'];
   return ['allowAddress', 'allowPermit', 'allowReturn'];
 }
 
@@ -56,30 +62,35 @@ function Steps({ steps }: { steps: Text[] }) {
 
 export function ThisDevice() {
   const t = useText();
-  const { state } = useDevice();
-  // Which browser this is can be asked only in the browser itself.
-  const [place, setPlace] = useState<Here>();
-  useEffect(() => setPlace(here()), []);
+  const { active } = useWorkspace();
   return (
     <Page title={t.thisDevice} note={t.deviceHelp}>
-      {!place || state === 'checking' ? (
-        <ThreadLoader label={t.loading} />
-      ) : (
-        <>
-          <Notifications place={place} />
-          <Install place={place} />
-          <Everywhere />
-        </>
-      )}
+      <DeviceSections business={active} />
     </Page>
   );
 }
 
-function Notifications({ place }: { place: Here }) {
+export function DeviceSections({ business }: Business) {
   const t = useText();
-  const { active, busy, run } = useWorkspace();
+  const { state } = useDevice();
+  // Which browser this is can be asked only in the browser itself.
+  const [place, setPlace] = useState<Here>();
+  useEffect(() => setPlace(here()), []);
+  if (!place || state === 'checking') return <ThreadLoader label={t.loading} />;
+  return (
+    <>
+      <Notifications place={place} business={business} />
+      <Install place={place} />
+      <Everywhere business={business} />
+    </>
+  );
+}
+
+function Notifications({ place, business }: { place: Here } & Business) {
+  const t = useText();
+  const { busy, run } = useSession();
   const { state, turnOn, turnOff } = useDevice();
-  const told = useTold();
+  const { told } = useTold();
   const words = {
     checking: 'loading',
     noServer: 'deviceNoServer',
@@ -98,9 +109,11 @@ function Notifications({ place }: { place: Here }) {
         <>
           <p role="status">{t[words[state]]}</p>
           {state === 'on' || state === 'off' ? (
-            <p className="muted small">{active.names_in_notices ? t.deviceSaysNames : t.deviceSays}</p>
+            <p className="muted small">
+              {!business ? t.deviceSaysTrouble : business.names_in_notices ? t.deviceSaysNames : t.deviceSays}
+            </p>
           ) : (
-            <p className="muted small">{t.deviceInside}</p>
+            <p className="muted small">{business ? t.deviceInside : t.deviceInsideConsole}</p>
           )}
           {state === 'blocked' && (
             <>
@@ -130,7 +143,7 @@ function Notifications({ place }: { place: Here }) {
 
 function Install({ place }: { place: Here }) {
   const t = useText();
-  const { busy, run } = useWorkspace();
+  const { busy, run } = useSession();
   const offer = useInstall();
   const phone = place.apple || place.android;
   return (
@@ -159,11 +172,11 @@ function Install({ place }: { place: Here }) {
 type Kept = { devices: (Omit<Device, 'seen_at'> & { seen_at: string })[]; choices: Choices };
 
 /** What follows the person and not the device. */
-function Everywhere() {
+function Everywhere({ business }: Business) {
   const t = useText();
   const { flags } = useSession();
   const { changes } = useDevice();
-  const told = useTold();
+  const { told } = useTold();
   const [kept, setKept] = useState<Kept>();
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
@@ -195,16 +208,20 @@ function Everywhere() {
   return (
     <>
       <Kinds choices={kept.choices} onSaved={load} />
-      <Devices devices={kept.devices} onChanged={load} />
+      <Devices devices={kept.devices} timeZone={business?.time_zone ?? zoneHere()} onChanged={load} />
     </>
   );
 }
 
 function Kinds({ choices, onSaved }: { choices: Choices; onSaved: () => Promise<void> }) {
   const t = useText();
-  const { busy, submit, post, notify } = useWorkspace();
+  const { busy, submit, post, notify } = useSession();
+  const { chats } = useTold();
   const [quiet, setQuiet] = useState(!!choices.quiet);
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zone = zoneHere();
+  const chosen = choices.quiet?.timeZone ?? zone;
+  // Someone who answers no chats hears only about trouble. What is not offered to them stays as it was.
+  const offered = (group: string) => chats || group === 'trouble';
   return (
     <section className="section">
       <h2>{t.deviceKinds}</h2>
@@ -213,10 +230,14 @@ function Kinds({ choices, onSaved }: { choices: Choices; onSaved: () => Promise<
         className="stack"
         onSubmit={(event) =>
           submit(event, async (fields) => {
+            const [from, until] = [fields.get('from'), fields.get('until')];
+            if (quiet && from === until) throw new Error('quietSame');
             await post('/api/devices', {
               action: 'choose',
-              muted: Object.keys(noticeGroups).filter((group) => !fields.has(group)),
-              quiet: quiet ? { from: fields.get('from'), until: fields.get('until'), timeZone: zone } : null,
+              muted: (Object.keys(noticeGroups) as NoticeGroup[]).filter((group) =>
+                offered(group) ? !fields.has(group) : choices.muted.includes(group),
+              ),
+              quiet: quiet ? { from, until, timeZone: zone } : null,
             });
             await onSaved();
             notify('saved');
@@ -224,12 +245,14 @@ function Kinds({ choices, onSaved }: { choices: Choices; onSaved: () => Promise<
         }
       >
         <div className="stack tight">
-          {(Object.entries(noticeGroups) as [NoticeGroup, Text][]).map(([group, label]) => (
-            <label className="toggle" key={group}>
-              <input type="checkbox" name={group} defaultChecked={!choices.muted.includes(group)} />
-              {t[label] as string}
-            </label>
-          ))}
+          {(Object.entries(noticeGroups) as [NoticeGroup, Text][])
+            .filter(([group]) => offered(group))
+            .map(([group, label]) => (
+              <label className="toggle" key={group}>
+                <input type="checkbox" name={group} defaultChecked={!choices.muted.includes(group)} />
+                {t[label] as string}
+              </label>
+            ))}
         </div>
         <label className="toggle">
           <input type="checkbox" checked={quiet} onChange={(event) => setQuiet(event.target.checked)} />
@@ -259,7 +282,10 @@ function Kinds({ choices, onSaved }: { choices: Choices; onSaved: () => Promise<
                 />
               </label>
             </div>
-            <p className="muted small">{fill(t.quietZone, { zone })}</p>
+            <p className="muted small">
+              {fill(t.quietZone, { zone: chosen })}
+              {chosen !== zone && <> {fill(t.quietZoneMoves, { zone })}</>}
+            </p>
           </div>
         )}
         <div>
@@ -272,10 +298,18 @@ function Kinds({ choices, onSaved }: { choices: Choices; onSaved: () => Promise<
   );
 }
 
-function Devices({ devices, onChanged }: { devices: Kept['devices']; onChanged: () => Promise<void> }) {
+function Devices({
+  devices,
+  timeZone,
+  onChanged,
+}: {
+  devices: Kept['devices'];
+  timeZone: string;
+  onChanged: () => Promise<void>;
+}) {
   const t = useText();
-  const { active, busy, run, post } = useWorkspace();
-  const { date } = useFormats(active.time_zone);
+  const { busy, run, post } = useSession();
+  const { date } = useFormats(timeZone);
   const { turnOff } = useDevice();
   return (
     <section className="section">
@@ -300,9 +334,11 @@ function Devices({ devices, onChanged }: { devices: Kept['devices']; onChanged: 
                 aria-label={fill(t.deviceRemove, { name: label })}
                 onClick={() =>
                   void run(async () => {
-                    if (current) await turnOff();
-                    else {
+                    try {
                       await post('/api/devices', { action: 'remove', device: id });
+                      // The browser may have lost its address before. Its line goes either way.
+                      if (current) await turnOff();
+                    } finally {
                       await onChanged();
                     }
                   })

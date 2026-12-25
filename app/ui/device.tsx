@@ -149,13 +149,12 @@ export function useSignOut() {
   };
 }
 
-/** Whether anything is ever sent to this person: they answer chats somewhere, or they run the service. */
+/** What is ever sent to this person: about chats where they answer some, and about trouble to who runs the service. */
 export function useTold() {
-  const { snapshot } = useWorkspace();
-  return (
-    snapshot.rights.operator ||
-    snapshot.workspaces.some(({ role }) => role !== 'finance' && role !== 'support')
-  );
+  const { flags, snapshot } = useSession();
+  const chats = !!snapshot?.workspaces.some(({ role }) => role !== 'finance' && role !== 'support');
+  // At a client's own address nothing of the service behind it shows.
+  return { chats, told: chats || (!!snapshot?.rights.operator && !flags.place) };
 }
 
 /** Takes a notification off the phone once its chat was opened in the app. */
@@ -183,7 +182,7 @@ export function useClearRead() {
 export function SilentDevice() {
   const t = useText();
   const { state } = useDevice();
-  const told = useTold();
+  const { told } = useTold();
   if (!told || !['off', 'blocked', 'needsHome', 'unsupported'].includes(state)) return null;
   return (
     <p className="silent-device small muted">

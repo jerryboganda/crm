@@ -99,7 +99,7 @@ export async function changeHands(
       [given, to],
     );
     await tx.query(
-      "update notifications set read_at=now() where conversation_id=any($1::uuid[]) and read_at is null and kind in ('unassigned','assigned')",
+      "update notifications set read_at=now() where conversation_id=any($1::uuid[]) and read_at is null and kind in ('unassigned','assigned','message')",
       [given],
     );
     if (to) {

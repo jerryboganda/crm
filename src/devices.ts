@@ -44,7 +44,10 @@ export const deviceAction = z.discriminatedUnion('action', [
       .enum(Object.keys(noticeGroups) as [NoticeGroup, ...NoticeGroup[]])
       .array()
       .max(20),
-    quiet: z.object({ from: minute, until: minute, timeZone }).nullable(),
+    quiet: z
+      .object({ from: minute, until: minute, timeZone })
+      .refine(({ from, until }) => from !== until)
+      .nullable(),
   }),
 ]);
 
@@ -126,7 +129,12 @@ export async function actDevices(
       const sealed = await seal(context(digest), JSON.stringify(action.address));
       return identity(async (tx) => {
         // A browser has one address for everyone who signs in there, so the newest person takes it over.
-        await tx.query('delete from push_devices where endpoint_digest=$1 and user_id<>$2', [digest, id]);
+        // A new address under the same sign-in is the same browser, so the old one goes.
+        await tx.query(
+          `delete from push_devices where (endpoint_digest=$1 and user_id<>$2)
+             or (endpoint_digest<>$1 and user_id=$2 and session_id=$3)`,
+          [digest, id, sessionId],
+        );
         const { rows } = await tx.query<{ id: string }>(
           `insert into push_devices (user_id,session_id,endpoint_digest,sealed,label,locale,place)
            values ($1,$2,$3,$4,$5,$6,$7) on conflict (endpoint_digest) do update set session_id=excluded.session_id,

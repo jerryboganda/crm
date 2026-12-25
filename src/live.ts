@@ -20,7 +20,7 @@ export type LiveUpdate = {
   lists: boolean;
   /** Something was addressed to this person by name. */
   notices: boolean;
-  /** How many of those are not read yet. Sent when that changed. */
+  /** How many of those still count. Sent when that may have changed: an answer or a hand-over settles some. */
   waiting?: number;
 };
 
@@ -90,6 +90,7 @@ export async function follow(
       return send({ messages: [], presence: [], lists: true, notices: false });
     const ids = [...new Set(changes.map(({ c }) => c).filter((id) => typeof id === 'string'))];
     const notices = changes.some(({ k }) => k === 'notice');
+    const counts = changes.some(({ k }) => k === 'notice' || k === 'message' || k === 'conversation');
     const { open, waiting: unread } = await scoped(actor, workspace, async (tx) => {
       if (!readsInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
       const { rows } = await tx.query<{ id: string }>(
@@ -98,7 +99,7 @@ export async function follow(
       );
       return {
         open: new Set(rows.map(({ id }) => id)),
-        waiting: notices ? (await noticesFor(tx, actor)).length : undefined,
+        waiting: counts ? (await noticesFor(tx, actor)).length : undefined,
       };
     });
     const of = (kind: Change['k']) => [
@@ -113,7 +114,7 @@ export async function follow(
         messages.length > 0 ||
         changes.some(({ k }) => k === 'conversation' || k === 'notice' || k === 'sale'),
       notices,
-      ...(notices && { waiting: unread }),
+      ...(counts && { waiting: unread }),
     };
     if (listeners.has(listener) && (update.lists || update.presence.length)) send(update);
   };

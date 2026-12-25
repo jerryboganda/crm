@@ -432,10 +432,10 @@ export type Notice = {
   message: string | null;
   at: string;
 };
-/** Unread alerts about chats this person can still open. */
 /**
- * What this person was told and has not opened, newest first. A notice that stands for how a chat is now counts only
- * while that is still so: the customer waits for this person, or the follow-up is still to be done.
+ * What this person was told and has not read, about chats they can still open, newest first. A notice that stands for
+ * how a chat is now counts only while that is still so: the customer waits for this person, or the follow-up is still
+ * to be done.
  */
 export const noticesFor = async (tx: Transaction, actor: string, conversation: string | null = null) =>
   (

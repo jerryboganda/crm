@@ -78,6 +78,7 @@ The app rings a staff member's phone for a new message, a chat handed over, a du
 ```
 
 - Each person turns their own device on, under **Settings → This device**. An iPhone needs the app on its Home Screen first, with iOS 16.4 or newer.
+- Turn on your own phone in the service console, under **Notifications**. It rings for trouble in any business, and you need no business of your own for it.
 - The worker calls the push service of the browser's maker, such as Google, Apple or Mozilla, so it must be allowed out to them over HTTPS. What it sends is encrypted for that one device.
 - By default a notification names the business and what happened. An owner can allow the customer's name and first words under **Business details**.
 - A new pair turns every phone off, and people have to turn theirs on again. So does a restore of the whole server.

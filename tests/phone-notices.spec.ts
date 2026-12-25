@@ -12,7 +12,7 @@ import { productionProblems, pushKeys } from '../src/config';
 import { scoped } from '../src/db';
 import { actDevices, deviceAction, devicesOf } from '../src/devices';
 import { runJobs } from '../src/jobs';
-import { present } from '../src/live';
+import { follow, present } from '../src/live';
 import { noticeGroups, noticeKinds, type NoticeKind } from '../src/notice-kinds';
 import { deliverStaffReminders } from '../src/reminders';
 import { notify } from '../src/routing';
@@ -304,6 +304,8 @@ test('PH-M6 · each person has quiet hours and chooses the kinds, for every phon
     { action: 'choose', muted: ['weather'], quiet: null },
     { action: 'choose', muted: [], quiet: { ...quiet, from: '25:00' } },
     { action: 'choose', muted: [], quiet: { ...quiet, timeZone: 'Moon/Base' } },
+    // No time at all, or a whole day. The screen asks for two different times.
+    { action: 'choose', muted: [], quiet: { ...quiet, until: quiet.from } },
   ])
     expect(deviceAction.safeParse(wrong).success).toBe(false);
 });
@@ -358,6 +360,54 @@ test('PH-M7 · a new chat that was dealt out shows once, also after the customer
   expect(await noticed(at, agent)).toMatchObject([{ kind: 'assigned' }]);
   await say(at, 'Hello?');
   expect(await noticed(at, agent)).toMatchObject([{ kind: 'message' }]);
+});
+
+test('PH-M7 · a chat that comes back says it was handed over, and not that an old message is new', async () => {
+  const { at, agent, conversation } = await held('Returning shop');
+  await say(at, 'One');
+  expect(await noticed(at, agent)).toMatchObject([{ kind: 'message' }]);
+  await act(at.owner, at.workspace, { action: 'take', conversation, from: agent.id });
+  await act(at.owner, at.workspace, {
+    action: 'assign',
+    conversation,
+    member: agent.id,
+    from: at.owner.id,
+  });
+  expect(await noticed(at, agent)).toMatchObject([{ kind: 'assigned' }]);
+  await send(at);
+  expect(push.on('Returning shop')).toMatchObject([{ title: en.noticeAssigned }]);
+});
+
+test('PH-M7 · a page behind another tab hears when less waits too, and not only when more does', async () => {
+  const { at, agent, conversation } = await held('Counting shop');
+  const counts: number[] = [];
+  const stop = await follow(
+    agent.id,
+    at.workspace,
+    ({ waiting }) => waiting !== undefined && counts.push(waiting),
+    () => {},
+    10,
+  );
+  try {
+    await say(at, 'One');
+    await expect.poll(() => counts.at(-1)).toBe(1);
+    // Answered on the phone, while the page on the laptop stays hidden.
+    const { latest } = await only(at);
+    await act(agent, at.workspace, {
+      action: 'reply',
+      conversation,
+      text: 'Yes, it is',
+      lastMessage: latest,
+      request: crypto.randomUUID(),
+    });
+    await expect.poll(() => counts.at(-1)).toBe(0);
+    await say(at, 'Two');
+    await expect.poll(() => counts.at(-1)).toBe(1);
+    await act(at.owner, at.workspace, { action: 'take', conversation, from: agent.id });
+    await expect.poll(() => counts.at(-1)).toBe(0);
+  } finally {
+    stop();
+  }
 });
 
 test('PH-M6 · a due follow-up task rings once for its owner, and not after it is done', async () => {
@@ -430,11 +480,19 @@ test('PH-M6 · a phone belongs to one person: the next one to sign in there star
   expect(await phones(next)).toEqual([]);
 });
 
+test('PH-M6 · a browser that got a new address stays one device in the list', async () => {
+  const user = await person('Same browser');
+  const other = await phoneOf(user, 'other browser');
+  const who = await phoneOf(user, 'before the reset');
+  await ask(who, { action: 'on', address: push.phone('after the reset'), locale: 'en' });
+  expect((await phones(who)).map(({ current }) => current)).toEqual([true, false]);
+  expect(await phones(other)).toHaveLength(2);
+});
+
 test('PH-M6 · a person keeps ten phones, an address is checked, and what is stored opens nothing by itself', async () => {
   const user = await person('Many phones');
+  for (let count = 0; count < 12; count++) await phoneOf(user, `many ${count}`);
   const who = await signIn(user);
-  for (let count = 0; count < 12; count++)
-    await ask(who, { action: 'on', address: push.phone(`many ${count}`), locale: 'en' });
   expect(await phones(who)).toHaveLength(10);
   const { rows } = await asOwner('select * from push_devices where user_id=$1', [user.id]);
   expect(JSON.stringify(rows)).not.toContain('/send/');

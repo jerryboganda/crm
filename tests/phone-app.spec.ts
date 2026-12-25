@@ -11,6 +11,7 @@ import { fill } from '../app/fill';
 import { ar, en } from '../app/language';
 import { live } from '../playwright.config';
 import { fakePush, type Shown } from './fake-push';
+import { asOwner } from './people';
 import { checkScreen } from './screens';
 import { whole } from './whole';
 
@@ -327,7 +328,36 @@ for (const [locale, theme, t] of looks) {
     await expect(blocked.page.getByText(t.deviceInside, { exact: true })).toBeVisible();
     await checkScreen(blocked.page, 'device-blocked', shot);
 
-    for (const { context, faults } of [owner, iphone, android, blocked]) {
+    // Safari on a Mac keeps this in its settings, and an installed app has no address to press beside.
+    const mac = await visitor(browser, {
+      origin,
+      locale,
+      theme,
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15',
+      storageState: state,
+    });
+    const installed = await visitor(browser, { origin, locale, theme, storageState: state });
+    await installed.page.addInitScript(() => {
+      const ask = window.matchMedia.bind(window);
+      window.matchMedia = (query) =>
+        query === '(display-mode: standalone)'
+          ? Object.defineProperty(ask(query), 'matches', { value: true })
+          : ask(query);
+    });
+    for (const [{ page }, steps] of [
+      [mac, [t.allowSafari, t.allowSafariSite, t.allowReturn]],
+      [installed, [t.allowMenu, t.allowPermit, t.allowReturn]],
+    ] as const) {
+      await page.addInitScript(() =>
+        Object.defineProperty(Notification, 'permission', { get: () => 'denied' }),
+      );
+      await page.goto('/settings/device');
+      await expect(section(page, t.deviceNotices).getByRole('listitem')).toHaveText([...steps]);
+    }
+    await expect(installed.page.getByText(t.installDone, { exact: true })).toBeVisible();
+
+    for (const { context, faults } of [owner, iphone, android, blocked, mac, installed]) {
       expect(faults).toEqual([]);
       await context.close();
     }
@@ -404,6 +434,16 @@ for (const [locale, theme, t] of looks) {
     await expect(page.getByText(t.deviceOff, { exact: true })).toBeVisible();
     expect((await devices()).devices).toEqual([]);
 
+    // The browser may have dropped its address by itself. Its line can still be taken away.
+    await button(page, t.deviceTurnOn).click();
+    await expect(page.getByText(t.deviceOn, { exact: true })).toBeVisible();
+    await page.evaluate(() => localStorage.removeItem('test:push'));
+    await page.reload();
+    await expect(page.getByText(t.deviceOff, { exact: true })).toBeVisible();
+    await expect(mine.getByRole('listitem')).toContainText(t.thisDevice);
+    await mine.getByRole('button', { name: /./ }).click();
+    await expect(mine.getByText(t.yourDevicesNone, { exact: true })).toBeVisible();
+
     // Signing out leaves nothing behind for the next person at this browser.
     await button(page, t.deviceTurnOn).click();
     await expect(page.getByText(t.deviceOn, { exact: true })).toBeVisible();
@@ -417,6 +457,98 @@ for (const [locale, theme, t] of looks) {
     await context.close();
   });
 }
+
+test('PH-M6 · quiet hours say which time zone they follow, and need two different times', async ({
+  browser,
+}, info) => {
+  const origin = originOf(info);
+  for (const [locale, theme, t] of looks) {
+    const owner = await visitor(browser, { origin, locale, theme, timezoneId: 'Africa/Cairo' });
+    const { page } = owner;
+    await owner.signUp('Nour Owner');
+    await owner.open('Bicycle shop');
+    const quiet = { from: '22:00', until: '07:00', timeZone: 'Asia/Tokyo' };
+    await owner.post('/api/devices', { action: 'choose', muted: [], quiet });
+    await page.goto('/settings/device');
+    // They were chosen on another device, far away. Until this one saves, that zone counts.
+    const zone = page.getByText(fill(t.quietZone, { zone: 'Asia/Tokyo' }));
+    await expect(zone).toBeVisible();
+    const moves = page.getByText(fill(t.quietZoneMoves, { zone: 'Africa/Cairo' }));
+    await expect(moves).toBeVisible();
+    await checkScreen(page, 'device-zone', (file) => info.outputPath(`${file}-${locale}.png`));
+    await page.getByLabel(t.quietEnd, { exact: true }).fill('22:00');
+    await button(page, t.saveChoices).click();
+    await expect(page.locator('.toast').getByText(t.quietSame, { exact: true })).toBeVisible();
+    await page.getByLabel(t.quietEnd, { exact: true }).fill('06:00');
+    await button(page, t.saveChoices).click();
+    await expect(page.locator('.toast').getByText(t.saved, { exact: true })).toBeVisible();
+    await expect(page.getByText(fill(t.quietZone, { zone: 'Africa/Cairo' }))).toBeVisible();
+    await expect(moves).toHaveCount(0);
+    const { choices } = await (await page.request.get('/api/devices')).json();
+    expect(choices.quiet).toEqual({ from: '22:00', until: '06:00', timeZone: 'Africa/Cairo' });
+    expect(owner.faults).toEqual([]);
+    await owner.context.close();
+  }
+});
+
+for (const [locale, theme, t] of looks)
+  test(`PH-M6 · an operator without a business turns a phone on in the service console in ${locale}, ${theme} theme`, async ({
+    browser,
+  }, info) => {
+    test.skip(!process.env.CRM_TEST_OWNER_URL, 'Only the database owner can appoint an operator');
+    test.setTimeout(90_000);
+    const origin = originOf(info);
+    const staff = await visitor(browser, { origin, locale, theme });
+    const { page, context } = staff;
+    await context.grantPermissions(['notifications'], { origin });
+    await page.addInitScript(addressed, push.phone(`console ${locale}`));
+    await staff.signUp('Sam Support');
+    const devices = async () => (await page.request.get('/api/devices')).json();
+    await asOwner('insert into operators (user_id) select id from "user" where email=$1', [staff.email]);
+    // Chosen while this person still worked in a business. What is not shown here stays as it was.
+    await staff.post('/api/devices', { action: 'choose', muted: ['messages'], quiet: null });
+    await page.goto('/operator');
+    await page.getByRole('link', { name: t.thisDevice, exact: true }).click();
+    await expect(page.getByRole('heading', { name: t.thisDevice, exact: true })).toBeVisible();
+    await button(page, t.deviceTurnOn).click();
+    await expect(page.getByText(t.deviceOn, { exact: true })).toBeVisible();
+    expect((await devices()).devices).toMatchObject([{ current: true }]);
+    // Only trouble reaches someone who answers no chats, so only that can be chosen.
+    await expect(page.getByLabel(t.pushTrouble, { exact: true })).toBeChecked();
+    await expect(page.getByLabel(t.pushMessages, { exact: true })).toHaveCount(0);
+    await checkScreen(page, 'console-device', (file) => info.outputPath(`${file}-${locale}.png`));
+    await page.getByLabel(t.pushTrouble, { exact: true }).uncheck();
+    await button(page, t.saveChoices).click();
+    await expect(page.locator('.toast').getByText(t.saved, { exact: true })).toBeVisible();
+    expect((await devices()).choices.muted.toSorted()).toEqual(['messages', 'trouble']);
+    // Signing out here leaves nothing for the next person either.
+    await button(page, t.signOut).click();
+    await expect(page.getByLabel(t.email, { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('test:push'))).toBeNull();
+    expect(staff.faults).toEqual([]);
+    await context.close();
+  });
+
+test('PH-M1 · whoever works in two businesses comes back to the one that was open', async ({
+  browser,
+}, info) => {
+  const owner = await visitor(browser, { origin: originOf(info) });
+  const { page } = owner;
+  await owner.signUp('Nour Owner');
+  const shop = await owner.open('Bicycle shop');
+  const school = await owner.open('Language school');
+  const picker = page.locator('#rail-workspace');
+  await page.goto('/today');
+  for (const business of [school, shop]) {
+    await picker.selectOption(business);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('crm:active'))).toBe(business);
+    for (const path of ['/today', '/settings/device']) {
+      await page.goto(path);
+      await expect(picker).toHaveValue(business);
+    }
+  }
+  await owner.context.close();
+});
 
 test('PH-M1 · a tap opens the right business and chat, from another business, signed out and with the app closed', async ({
   browser,
@@ -445,13 +577,12 @@ test('PH-M1 · a tap opens the right business and chat, from another business, s
   await page.goto(`/settings/device?workspace=${school}`);
   await button(page, ar.deviceTurnOn).click();
   await expect(page.getByText(ar.deviceOn, { exact: true })).toBeVisible();
-  await owner.post('/api/workspace', { action: 'assign', conversation: conversation.id, member: null }, shop);
   const { viewer } = await whole(page.request, shop);
-  await owner.post(
-    '/api/workspace',
-    { action: 'assign', conversation: conversation.id, member: viewer },
-    shop,
-  );
+  const give = async () => {
+    for (const member of [null, viewer])
+      await owner.post('/api/workspace', { action: 'assign', conversation: conversation.id, member }, shop);
+  };
+  await give();
   await expect.poll(() => push.on('agent').length, { timeout: 30_000 }).toBeGreaterThan(0);
   const notice = push.on('agent').at(-1)!;
   // The words follow the language of the phone. The business is named and the customer is not.
@@ -480,16 +611,23 @@ test('PH-M1 · a tap opens the right business and chat, from another business, s
   await arrived();
   await expect(page.locator('html')).toHaveAttribute('data-same', 'page');
 
+  // The app takes a notification away once nothing in its chat is unread, so each one here comes with new work.
+  const told = async () => {
+    await page.goto(`/today?workspace=${shop}`);
+    await expect(page.locator('#rail-workspace')).toHaveValue(shop);
+    await give();
+    await expect(page).toHaveTitle(/^\(1\) /);
+    await deliver(agent, withMessage);
+    await expect.poll(async () => (await shown(page)).length).toBe(1);
+  };
+
   // Opening the chat in the app takes its notification away.
-  await page.goto(`/today?workspace=${shop}`);
-  await expect(page.getByRole('heading', { name: ar.today, exact: true })).toBeVisible();
-  await deliver(agent, notice);
-  await expect.poll(async () => (await shown(page)).length).toBe(1);
+  await told();
   await page.goto(`/inbox/${conversation.id}`);
   await expect.poll(() => shown(page)).toEqual([]);
 
   // Signed out, it waits behind the sign-in.
-  await deliver(agent, withMessage);
+  await told();
   await page.evaluate(() =>
     fetch('/api/auth/sign-out', {
       method: 'POST',
@@ -506,7 +644,7 @@ test('PH-M1 · a tap opens the right business and chat, from another business, s
   await arrived();
 
   // Closed, it opens a window at the same place. The customer's own page is never taken over.
-  await deliver(agent, withMessage);
+  await told();
   await page.goto('/pay/none');
   const [opened] = await press(agent);
   expect(opened).toBe(new URL(withMessage.url, origin).href);

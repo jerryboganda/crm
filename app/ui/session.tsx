@@ -233,11 +233,8 @@ export function SessionProvider({
     setNotice(undefined);
     const asked = new URLSearchParams(window.location.search).get('workspace');
     // Whatever cannot be opened any more gives way to what this person had open, and that to any other.
-    for (const business of new Set([
-      (!operator && asked) || '',
-      localStorage.getItem('crm:active') ?? '',
-      '',
-    ]))
+    const last = localStorage.getItem('crm:active') ?? '';
+    for (const business of new Set(!operator && asked ? [asked, last, ''] : [last, '']))
       try {
         return void (await refresh(business));
       } catch {}
