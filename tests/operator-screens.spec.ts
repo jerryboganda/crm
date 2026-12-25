@@ -70,7 +70,7 @@ for (const [locale, theme, t] of [
     await add.locator('summary').click();
     await add.getByLabel(t.handName).fill(planName);
     await add.getByLabel(t.handSeatPrice).fill('15');
-    await add.getByLabel(t.repCurrency).selectOption('GBP');
+    await add.getByLabel(t.handCurrency).selectOption('GBP');
     await add.getByLabel(t.opsLimitChannels, { exact: true }).fill('3');
     await staff.button(t.opsSavePlan, add).click();
     await staff.sees(planName);
@@ -100,7 +100,7 @@ for (const [locale, theme, t] of [
     await create.getByLabel(t.timeZone).selectOption('UTC');
     await create.getByRole('radio', { name: t.bizByHand }).check();
     await expect(create.getByLabel(t.handSeats)).toBeVisible();
-    const plans = create.getByLabel(t.plan, { exact: true }).and(create.locator('select'));
+    const plans = create.locator('select[name="plan"]');
     if (await plans.count()) await plans.selectOption({ label: planName });
     await create.getByLabel(t.handSeats).fill('4');
     await create.getByLabel(t.handMonths).fill('6');

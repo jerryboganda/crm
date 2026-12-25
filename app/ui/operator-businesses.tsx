@@ -314,7 +314,7 @@ function One({ business, act, links }: { business: Business; act: Act; links: bo
               {fill(t.bizSuspendedSince, { date: date(business.suspended_at) })}
             </strong>
           ) : business.closing ? (
-            t.opsClosing
+            t.bizClosing
           ) : waiting ? (
             t.bizWaiting
           ) : (

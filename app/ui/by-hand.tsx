@@ -295,7 +295,7 @@ function HandPlanForm({ plan, act }: { plan?: PlansView['plans'][number]; act: A
           />
         </label>
         <label>
-          {t.repCurrency}
+          {t.handCurrency}
           <select name="currency" defaultValue={plan?.currency ?? 'USD'} disabled={!!plan}>
             {Intl.supportedValuesOf('currency').map((code) => (
               <option key={code}>{code}</option>

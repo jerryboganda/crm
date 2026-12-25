@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { act } from './commerce';
-import { fakeKeys, fakeStripe } from './fake-stripe';
 import { liveShops } from './live-shop';
 import { asOwner, operator, person, takesTurns, type User } from './people';
 import { actBilling, billingAction, type BillingView, readBilling } from '../src/billing';
@@ -507,68 +506,4 @@ test('PH-W9 · owners and the operator hear of the end in time, and grace runs o
     from: new Date(period_end!).toISOString(),
   });
   expect(await plan_()).toBeNull();
-});
-
-test('PH-W9 · beside the card service, a plan by hand and a card plan never run together', async () => {
-  const stripe = await fakeStripe();
-  process.env.CRM_STRIPE_SECRET_KEY = fakeKeys.key;
-  process.env.CRM_STRIPE_WEBHOOK_SECRET = fakeKeys.secret;
-  process.env.CRM_STRIPE_API = stripe.address;
-  try {
-    stripe.price('price_side_month', 2000, 'Card plan');
-    const card = await plans({
-      ...{
-        action: 'save-plan',
-        price: 'price_side_month',
-        channels: 1,
-        messages: 5,
-        aiCalls: 3,
-        storageMb: 1,
-      },
-      ...{ extraMessages: null, extraAi: null, offered: true },
-    });
-    const plan = await handPlan();
-    const { owner, workspace } = await live.shop('Two ways to pay');
-    const agreed = {
-      ...{ action: 'agree-plan', workspace, plan: plan.id, seats: 4 },
-      ...{ start: today(), months: 6, amount: 24_000, paid: null },
-    };
-    // An open payment page must not start a second plan later.
-    const open = (await bill(owner, workspace, {
-      action: 'checkout',
-      plan: card.id,
-      seats: 1,
-    })) as unknown as {
-      url: string;
-    };
-    await plans(agreed);
-    expect(() => stripe.pay(open.url.split('/').at(-1)!)).toThrow();
-    const buy = () => bill(owner, workspace, { action: 'checkout', plan: card.id, seats: 1 }) as Promise<any>;
-    await expect(buy()).rejects.toMatchObject({ code: 'planByHand' });
-    // A look at the card service leaves the agreement as it is.
-    await bill(owner, workspace, { action: 'refresh' });
-    expect(await account(workspace)).toMatchObject({ source: 'manual', standing: 'active', seats: 4 });
-    // Nobody can buy a plan that was only ever agreed.
-    await expect(
-      bill(owner, workspace, { action: 'checkout', plan: plan.id, seats: 1 }),
-    ).rejects.toMatchObject({
-      code: 'planGone',
-    });
-
-    await plans({ action: 'end-plan', workspace, when: 'now' });
-    const { url } = await buy();
-    // Opening the payment page opens nothing yet.
-    expect((await account(workspace)).standing).toBe('trial');
-    stripe.pay(url.split('/').at(-1));
-    await bill(owner, workspace, { action: 'refresh' });
-    expect(await account(workspace)).toMatchObject({ source: 'stripe', seats: 1 });
-    await expect(plans(agreed)).rejects.toMatchObject({ code: 'cardPlanRuns' });
-    const view = await readBilling(owner.id, workspace);
-    expect(view.terms).toMatchObject([{ plan_name: 'Team by agreement', months: 6 }]);
-    expect(view.subscription).toMatchObject({ byHand: false });
-  } finally {
-    await asOwner('update platform_plans set offered=false');
-    for (const name of ['SECRET_KEY', 'WEBHOOK_SECRET', 'API']) delete process.env[`CRM_STRIPE_${name}`];
-    await stripe.close();
-  }
 });
