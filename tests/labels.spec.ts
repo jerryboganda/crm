@@ -538,6 +538,18 @@ test('PH-D7 · labels typed by hand become rows, joined where only capitals or s
         `insert into broadcasts (workspace_id,name,audience,text_en,per_minute,created_by) values ($1,'News',$2,'Hi',5,'o')`,
         [workspace, { ...everyone, labels: chosen }],
       );
+    // An owner agreed to each of these. Only the first gains people, those who had the other spelling.
+    for (const [name, chosen, planned] of [
+      ['Widened', ['vip '], false],
+      ['Same people', ['عميل قديم'], false],
+      ['Every spelling', ['VIP', 'vip '], false],
+      ['Already planned', ['vip '], true],
+    ] as const)
+      await db.query(
+        `insert into broadcasts (workspace_id,name,audience,text_en,per_minute,created_by,asked_by,approved_by,approved_at,planned_at)
+         values ($1,$2,$3,'Hi',5,'o','o','o',now(),case when $4 then now() end)`,
+        [used, name, { ...everyone, labels: chosen }, planned],
+      );
     await run(files.filter((name) => name >= '051'));
     const rows = async <T>(sql: string) => (await db.query<T>(sql)).rows;
     const made = await rows<{ workspace_id: string; id: string; name: string; colour: string }>(
@@ -569,7 +581,7 @@ test('PH-D7 · labels typed by hand become rows, joined where only capitals or s
       ),
     );
     const audiences = await rows<{ workspace_id: string; audience: { labels: string[] } }>(
-      'select workspace_id,audience from broadcasts',
+      "select workspace_id,audience from broadcasts where name='News'",
     );
     for (const { workspace_id, audience } of audiences) {
       expect(audience).toMatchObject({ language: 'any', bought: 'any' });
@@ -577,6 +589,14 @@ test('PH-D7 · labels typed by hand become rows, joined where only capitals or s
         new Set(workspace_id === used ? [idOf('VIP'), idOf('Nobody has it')] : []),
       );
     }
+    expect(
+      await rows("select name,approved_by,asked_by from broadcasts where name<>'News' order by name"),
+    ).toEqual([
+      { name: 'Already planned', approved_by: 'o', asked_by: 'o' },
+      { name: 'Every spelling', approved_by: 'o', asked_by: 'o' },
+      { name: 'Same people', approved_by: 'o', asked_by: 'o' },
+      { name: 'Widened', approved_by: null, asked_by: 'o' },
+    ]);
     expect(
       await rows(
         "select 1 from information_schema.columns where table_name='contacts' and column_name='labels'",

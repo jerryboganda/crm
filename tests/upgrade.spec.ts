@@ -75,6 +75,10 @@ import { readWorkspace } from '../src/workspace';
  */
 test.setTimeout(180_000);
 
+// The process keeps the database it opened, and an earlier spec file may have opened one here.
+const held = globalThis as { crmDatabase?: ReturnType<typeof database> };
+let others: typeof held.crmDatabase;
+
 type Rows = Record<string, { rows: number; mark: string }>;
 type Asks = { query: PGlite['query'] };
 let server: Awaited<ReturnType<typeof fakeChatwoot>>;
@@ -240,6 +244,8 @@ test.beforeAll(async ({}, testInfo) => {
   copy = testInfo.outputPath('copy');
   await cp(folder, copy, { recursive: true });
 
+  others = held.crmDatabase;
+  held.crmDatabase = undefined;
   process.env.STARTUP_DB = folder;
   await database();
   for (const { id, files } of [cycles, school])
@@ -247,6 +253,10 @@ test.beforeAll(async ({}, testInfo) => {
       await objectStore().put(`${id}/${file}`, Buffer.from('12345678'), 'image/png');
 });
 test.afterAll(async () => {
+  const { db } = (await held.crmDatabase) as { db: PGlite };
+  await db.close();
+  held.crmDatabase = others;
+  process.env.STARTUP_DB = 'memory://';
   delete process.env.CRM_CHATWOOT_URL;
   delete process.env.CRM_CHATWOOT_PLATFORM_TOKEN;
   await server.close();

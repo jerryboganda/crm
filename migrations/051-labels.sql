@@ -47,6 +47,13 @@ insert into labels (workspace_id,id,name,colour)
 insert into contact_labels (workspace_id,contact_id,label_id,applied_at)
   select distinct c.workspace_id,c.id,typed_label(c.workspace_id,tidy_label(x.typed)),c.updated_at
   from contacts c cross join unnest(c.labels) x(typed) where tidy_label(x.typed)<>'';
+-- An owner agreed to one spelling. Where joining the others adds people, somebody has to agree again.
+update broadcasts b set approved_by=null,approved_at=null,started_at=null,asked_by=coalesce(asked_by,approved_by)
+  where approved_at is not null and planned_at is null and stopped_at is null and exists (
+    select 1 from contacts c cross join unnest(c.labels) had(typed)
+      cross join jsonb_array_elements_text(coalesce(b.audience->'labels','[]')) x(typed)
+    where c.workspace_id=b.workspace_id and lower(tidy_label(had.typed))=lower(tidy_label(x.typed))
+      and not b.audience->'labels' ? had.typed);
 update broadcasts b set audience=jsonb_set(audience,'{labels}',(
     select jsonb_agg(distinct typed_label(b.workspace_id,tidy_label(x.typed)))
     from jsonb_array_elements_text(b.audience->'labels') x(typed)))
