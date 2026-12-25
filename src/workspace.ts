@@ -85,6 +85,8 @@ const escalationPolicySchema = z
     holidays: z.iso.date().array().max(366),
     warningMinutes: z.number().int().min(1).max(1440),
     escalationMinutes: z.number().int().min(2).max(1440),
+    /** A chat whose reply is overdue goes to the next free person. */
+    reassign: z.boolean().optional(),
   })
   .refine(({ warningMinutes, escalationMinutes }) => warningMinutes < escalationMinutes);
 export type EscalationPolicy = z.infer<typeof escalationPolicySchema>;

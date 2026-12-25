@@ -51,7 +51,7 @@
       "phone-notices.spec.ts",
       "phone-app.spec.ts"
     ],
-    "note": "Works for every kind in src/notice-kinds.ts, and once through a real browser push service. Open: the kinds for a reply due or overdue, which need one line there, a real iPhone and the live server’s key pair."
+    "note": "Works for every kind in src/notice-kinds.ts, a reply due and overdue among them, and once through a real browser push service. Open: a real iPhone and the live server’s key pair."
   },
   {
     "id": "PH-M7",
@@ -63,7 +63,7 @@
       "interface.spec.ts",
       "shaky-line.spec.ts"
     ],
-    "note": "Reply due and overdue join by one line in src/notice-kinds.ts."
+    "note": "Replies that are due or overdue have a list of their own in Today."
   },
   {
     "id": "PH-M8",
@@ -408,15 +408,15 @@
     "id": "PH-S5",
     "title": "First human reply time: working time from first message requiring a person OR handover request to first successful human reply; also total elapsed from first customer message; exclude AI replies and internal notes.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["reply-times.spec.ts", "reply-screens.spec.ts"],
+    "note": "A person is asked for by setting needs_answer on the customer’s message, which starts the wait. Open: the AI agent that asks."
   },
   {
     "id": "PH-S6",
     "title": "Subsequent reply timers: new timer at first customer message after each human reply; consecutive customer messages grouped; show elapsed time and responding rep for EVERY reply in the thread.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["reply-times.spec.ts", "reply-screens.spec.ts"],
+    "note": "Worked out from the messages in src/waits.ts and not stored. A reply from the business phone names nobody."
   },
   {
     "id": "PH-S7",
@@ -441,9 +441,9 @@
   {
     "id": "PH-S9",
     "title": "Response alerts: target five working minutes, per-business thresholds; warn assigned rep BEFORE deadline; escalate overdue to manager or auto reassign.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["reply-alerts.spec.ts", "reply-screens.spec.ts", "reply-upgrade.spec.ts", "postgres.spec.ts"],
+    "note": "New businesses start with a target of five working minutes and a warning after three. Older ones keep their times."
   },
   {
     "id": "PH-S10",

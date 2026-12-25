@@ -44,6 +44,7 @@ const settled = [
   'ai_services',
   'conversation_consent_events',
   'conversation_transfers',
+  'reply_policies',
   'tenant_audit',
   'subscriptions',
   'platform_invoices',

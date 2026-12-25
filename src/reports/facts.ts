@@ -62,7 +62,7 @@ export const facts = `bounds as (
     case when c.assigned_at between a.at and h.created_at then c.assigned_at end given_at
   from arrivals a join chats c on c.id=a.conversation_id cross join bounds b left join lateral (
     select m.actor,m.created_at from messages m where m.workspace_id=$1 and m.conversation_id=a.conversation_id and ${human}
-      and m.created_at>=a.at order by m.created_at,m.id limit 1) h on true
+      and has_left(m.state) and m.created_at>=a.at order by m.created_at,m.id limit 1) h on true
   where a.at>=b.start_at and a.at<b.end_at
     and ${by('case when h.created_at is null then c.assignee else h.actor end')}
 ), waiting as (

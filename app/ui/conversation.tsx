@@ -30,7 +30,7 @@ import { useReadOnly } from './support';
 import { OtherTasks } from './tasks';
 import { EventLine } from './thread-event';
 import { ThreadLoader } from './thread-line';
-import { TimeLeft } from './time-left';
+import { ReplyDue, TimeLeft } from './time-left';
 
 export function Conversation({ id }: { id: string }) {
   const t = useText();
@@ -121,6 +121,7 @@ function OpenConversation({
           <div className="thread-facts">
             <span className="muted small">{channelName(conversation.channel)}</span>
             {conversation.live && <TimeLeft until={conversation.window_until} />}
+            {record.waiting && <ReplyDue {...record.waiting} />}
             <CustomerTime zone={contact.time_zone} />
             <Handler record={record} silent={readOnly} />
             <AlsoHere {...present} />

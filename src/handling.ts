@@ -11,6 +11,7 @@ export type Cause =
   | 'handed_over'
   | 'returned'
   | 'routed'
+  | 'overdue'
   | 'staff_left'
   /** The business named a team for what the customer writes about. */
   | 'topic'
@@ -43,8 +44,21 @@ export type Reach = {
   until?: Date;
 };
 
-const answers = (message: string) => `${message}.direction='outgoing' and not ${message}.automated
-  and not ${message}.imported and ${message}.state is distinct from 'failed'`;
+/** What a person wrote to the customer, unless it is known to have failed. */
+export const answers = (message: string) => `${message}.direction='outgoing' and not ${message}.automated
+  and not ${message}.by_ai and not ${message}.imported and ${message}.state is distinct from 'failed'`;
+
+/**
+ * The moments at which somebody closed chat `c`, which end a wait without a reply. One that a colleague opened again,
+ * with no reply in between, does not count. `c.subject` is the id as text and $1 the business.
+ */
+export const closings = `select a.occurred_at at from tenant_audit a
+        where a.workspace_id=$1 and a.subject=c.subject and a.action='conversation.resolved'
+        and not exists (select 1 from tenant_audit r where r.workspace_id=$1 and r.subject=c.subject
+          and r.action='conversation.reopened' and r.detail->>'reason' is null and r.occurred_at>a.occurred_at
+          and not exists (select 1 from messages m where m.workspace_id=$1 and m.conversation_id=c.id
+            and (${answers('m')} and m.created_at>a.occurred_at and m.created_at<=r.occurred_at
+              or m.direction='outgoing' and m.created_at=r.occurred_at)))`;
 
 /**
  * Every wait, split by who had the chat while the customer waited. A wait begins with the first message that needs an
@@ -63,13 +77,7 @@ const stretches = (reach: string) => `with chats as materialized (
     with marks as (
       select m.created_at at,m.direction='outgoing' ends from messages m where m.workspace_id=$1 and m.conversation_id=c.id
         and ((${answers('m')}) or (m.direction='incoming' and not m.imported and m.needs_answer))
-      union all select a.occurred_at,true from tenant_audit a
-        where a.workspace_id=$1 and a.subject=c.subject and a.action='conversation.resolved'
-        and not exists (select 1 from tenant_audit r where r.workspace_id=$1 and r.subject=c.subject
-          and r.action='conversation.reopened' and r.detail->>'reason' is null and r.occurred_at>a.occurred_at
-          and not exists (select 1 from messages m where m.workspace_id=$1 and m.conversation_id=c.id
-            and (${answers('m')} and m.created_at>a.occurred_at and m.created_at<=r.occurred_at
-              or m.direction='outgoing' and m.created_at=r.occurred_at)))
+      union all select at,true from (${closings}) closed
     ), rounds as (
       select *,count(*) filter (where ends) over (order by at,ends rows unbounded preceding)-ends::int round from marks
     ), waits as (

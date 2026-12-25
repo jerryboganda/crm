@@ -43,6 +43,7 @@ import { isLead, type Lead, leadJson, leadOf } from './leads.ts';
 import { handlingIn } from './handling.ts';
 import { forAgent, type NextStep, nextStep, type Outcome } from './tasks.ts';
 import { eventsIn, type SenderKind, senderKind, type ThreadEvent } from './trail.ts';
+import { dueFor, type Wait, waitsOf } from './waits.ts';
 
 export type Delivery = 'queued' | 'sending' | 'sent' | 'delivered' | 'read' | 'failed' | 'unsure';
 export type MessageFile = {
@@ -85,6 +86,8 @@ type Message = {
   corrections: { excerpt: string; correction: string | null; category: Category }[];
   /** What happened to the chat between the message before this one and this one. */
   events: ThreadEvent[];
+  /** On the reply that ended a wait: how long the customer had waited, in seconds. */
+  waited: Pick<Wait, 'first' | 'asked' | 'elapsed' | 'working' | 'late'> | null;
   /** What a letter says besides its words. Null on any other message. */
   mail: ShownMail | null;
 };
@@ -474,7 +477,23 @@ export function readConversation(actor: string, workspace: string, id: string, b
         found[messagePage]?.id ?? null,
         before ? (messages.at(-1)?.id ?? before) : null,
       );
-      for (const message of messages) message.events = events.get(message.id) ?? [];
+      const waits = new Map(
+        (await waitsOf(tx, workspace, { chats: [id] })).map((wait) => [wait.reply, wait]),
+      );
+      for (const message of messages) {
+        message.events = events.get(message.id) ?? [];
+        const wait = waits.get(message.id);
+        message.waited = wait
+          ? {
+              first: wait.first,
+              asked: wait.asked,
+              elapsed: wait.elapsed,
+              working: wait.working,
+              late: wait.late,
+            }
+          : null;
+      }
+      const handling = await handlingIn(tx, workspace, id);
       const latest = (
         await tx.query<{ id: string }>(
           'select id from messages where conversation_id=$1 order by arrival desc limit 1',
@@ -497,7 +516,12 @@ export function readConversation(actor: string, workspace: string, id: string, b
         site,
         heard: await touchesIn(tx, [id]),
         outreach: await outreachIn(tx, id),
-        handling: await handlingIn(tx, workspace, id),
+        handling,
+        /** Since when the customer waits for a person, and by when the business wants to have answered. */
+        waiting: handling.now && {
+          since: handling.now.since,
+          due: await dueFor(tx, workspace, handling.now.since),
+        },
         /** Which kinds of help are switched on here, so a screen offers only what works. */
         ai: await helpIn(tx),
         /** Approved wording for writing to this customer after the reply window has closed. */

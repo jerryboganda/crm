@@ -135,8 +135,13 @@ test('5.09, S2.09 · the server is lost and put back from a dump, with no messag
     await asOwner("update outreach set due_at=now()-interval '1 minute' where workspace_id=$1", [
       at.workspace,
     ]);
+    // Shops of other tests share this database and may have left replies unsent too.
+    const elsewhere = await asOwner(
+      "select 1 from messages where state in ('queued','sending') and workspace_id<>$1",
+      [at.workspace],
+    );
     const done = await db.transaction((tx) => settleRestored(tx, noted));
-    expect(done).toMatchObject({ erased: 1, replies: 2, stopped: 1 });
+    expect(done).toMatchObject({ erased: 1, replies: 2 + elsewhere.rows.length, stopped: 1 });
     expect((await asOwner('select 1 from "session"')).rows).toHaveLength(0);
     // PH-M6 · a phone whose place ended after the dump must not be told by the old copy.
     expect((await asOwner('select 1 from push_devices')).rows).toHaveLength(0);
@@ -188,6 +193,7 @@ test('5.09 · a monitor outside the app learns that the worker, the queue or the
        on conflict (name) do update set beat_at=excluded.beat_at`,
       [name, age],
     );
+  const { workspace } = await live.shop('Watched from outside');
   await asOwner('delete from jobs');
   await beat('main', '5 seconds');
   await beat('backup', '30 hours');
@@ -204,7 +210,8 @@ test('5.09 · a monitor outside the app learns that the worker, the queue or the
     expect(await ask()).toEqual([503, { status: 'attention', problems: ['worker'] }]);
     await beat('main', '5 seconds');
     await asOwner(
-      "insert into jobs (workspace_id,kind,subject,run_at) select id,'digest.send','late',now()-interval '20 minutes' from workspaces limit 1",
+      "insert into jobs (workspace_id,kind,subject,run_at) values ($1,'digest.send','late',now()-interval '20 minutes')",
+      [workspace],
     );
     expect(await ask()).toEqual([503, { status: 'attention', problems: ['queue'] }]);
     await asOwner("update jobs set kind='outreach.send'");

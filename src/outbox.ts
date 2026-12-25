@@ -51,8 +51,16 @@ type Outgoing = {
   introduces: boolean;
 };
 
-const outgoing = async (tx: Transaction, id: string) =>
-  (
+/** A new state of a reply can settle the chat's wait. Everything takes the chat first, so nobody waits in a circle. */
+const holdChat = (tx: Transaction, message: string) =>
+  tx.query(
+    'select 1 from conversations where id=(select conversation_id from messages where id=$1) for no key update',
+    [message],
+  );
+
+const outgoing = async (tx: Transaction, id: string) => {
+  await holdChat(tx, id);
+  return (
     await tx.query<Outgoing>(
       `select m.id,m.conversation_id,m.external_id::text,m.text,m.direction,m.state,m.attempted_at,m.failure,m.outreach_id,m.template,
          m.by_ai and m.automated alone,m.introduces,
@@ -66,6 +74,7 @@ const outgoing = async (tx: Transaction, id: string) =>
       [id],
     )
   ).rows[0];
+};
 
 type OutgoingFile = { id: string; name: string; media_type: string; byte_count: number; voice: boolean };
 const filesOf = async (tx: Transaction, id: string) =>
@@ -85,13 +94,15 @@ export const mark = (
   state: 'failed' | 'unsure',
   failure: string | null = null,
 ) =>
-  scoped('', workspace, (tx) =>
-    tx.query('update messages set state=$2,failure=$3 where id=$1', [id, state, failure]),
-  );
+  scoped('', workspace, async (tx) => {
+    await holdChat(tx, id);
+    await tx.query('update messages set state=$2,failure=$3 where id=$1', [id, state, failure]);
+  });
 
 const settle = (workspace: string, id: string, kind: ChannelKind | null, found: WireMessage) =>
-  scoped('', workspace, (tx) =>
-    tx.query(
+  scoped('', workspace, async (tx) => {
+    await holdChat(tx, id);
+    await tx.query(
       `update messages set external_id=$2,source_id=coalesce(source_id,$3),
          state=next_state(state,$4),failure=case when next_state(state,$4)='failed' then coalesce($5,failure) end where id=$1`,
       [
@@ -101,8 +112,8 @@ const settle = (workspace: string, id: string, kind: ChannelKind | null, found: 
         found.status ?? 'sent',
         found.status === 'failed' ? failureOf(found, kind) : null,
       ],
-    ),
-  );
+    );
+  });
 
 /** Reads back from the newest message until it passes the moment of the first try. */
 async function findSent(server: Chatwoot, { account, token, chat }: Route, marker: string, since: Date) {
@@ -286,9 +297,9 @@ export async function checkMessage({ workspace_id: workspace, subject: id }: Job
 export async function retryMessage({ workspace_id: workspace, subject: id, attempts }: Job) {
   const work = await scoped('', workspace, async (tx) => {
     const message = await outgoing(tx, id);
-    return message?.state === 'sending' && message.external_id
-      ? { message, route: await link(tx, workspace, message) }
-      : null;
+    if (message?.state !== 'sending' || !message.external_id) return null;
+    await tx.query('update messages set resent_at=now() where id=$1', [id]);
+    return { message, route: await link(tx, workspace, message) };
   });
   if (!work) return;
   if (!work.route) return void (await mark(workspace, id, 'failed', 'channelOff'));
@@ -302,9 +313,10 @@ export async function retryMessage({ workspace_id: workspace, subject: id, attem
     if (refused || attempts >= tries) return void (await mark(workspace, id, 'unsure'));
     throw error;
   }
-  await scoped('', workspace, (tx) =>
-    tx.query("update messages set state='sent',failure=null where id=$1 and state='sending'", [id]),
-  );
+  await scoped('', workspace, async (tx) => {
+    await holdChat(tx, id);
+    await tx.query("update messages set state='sent',failure=null where id=$1 and state='sending'", [id]);
+  });
 }
 
 /** True where a reply on conversation `c` through channel `h` can really be sent. */

@@ -315,6 +315,9 @@ a.line:hover {
   font-size: var(--meta);
   overflow-wrap: anywhere;
 }
+.message .waited {
+  display: block;
+}
 .mail-subject {
   margin-bottom: var(--s1);
 }

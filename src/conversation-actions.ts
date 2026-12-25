@@ -591,6 +591,10 @@ export const noticesFor = async (
            when 'assigned' then n.message_id is not null or not exists (select 1 from notifications later
              where later.user_id=$1 and later.conversation_id=c.id and later.kind='message' and later.read_at is null
                and c.waiting_since is not null)
+           when 'reply-due' then (c.assignee=$1 or c.assignee is null) and exists (select 1 from inbox_escalations e
+             where e.conversation_id=c.id and e.warned_at is not null)
+           when 'reply-overdue' then exists (select 1 from inbox_escalations e
+             where e.conversation_id=c.id and e.escalated_at is not null)
            else true end
        order by n.created_at desc,n.id limit 50`,
       [actor, worksInbox(member.role), can(member, 'verify_payments'), conversation],

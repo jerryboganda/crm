@@ -21,13 +21,16 @@ function useNoticeText() {
 /** Where the work that a notice asks for is done. */
 const placeOf = ({ kind, conversation }: Notice) => noticeKind(kind).page ?? conversationLink(conversation);
 
-/** What was addressed to this person and not opened yet. Due follow-ups have a list of their own beside this one. */
+/** These have lists of their own beside this one, which stay until the work is done. */
+const listedElsewhere = ['task', 'reply-due', 'reply-overdue'];
+
+/** What was addressed to this person and not opened yet. */
 export function ForYou() {
   const t = useText();
   const text = useNoticeText();
   const { active, snapshot, busy, run, post, refresh } = useWorkspace();
   const { date } = useFormats(active.time_zone);
-  const notices = snapshot.notices.filter(({ kind }) => kind !== 'task');
+  const notices = snapshot.notices.filter(({ kind }) => !listedElsewhere.includes(kind));
   if (!notices.length) return null;
   return (
     <section className="panel stack tight" aria-label={t.alerts}>

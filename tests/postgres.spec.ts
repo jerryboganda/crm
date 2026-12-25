@@ -5,7 +5,7 @@ import { act, sell, shop } from './commerce';
 import { asOwner, person, type User } from './people';
 import { membership } from '../src/access';
 import { readAttendance } from '../src/attendance';
-import { scoped } from '../src/db';
+import { scoped, type Transaction } from '../src/db';
 import { stretchesOf } from '../src/handling';
 import { follow, type LiveUpdate } from '../src/live';
 import { actCase, caseAction, caseCategories } from '../src/cases';
@@ -14,6 +14,7 @@ import { actWorkspace, readWorkspace } from '../src/workspace';
 import { salesStages, stageAction } from '../src/stages';
 import { migratePostgres } from '../scripts/migrate-postgres.mjs';
 import { leave, leaveLinks } from '../src/unsubscribe';
+import { waitsOf } from '../src/waits';
 import { whole } from './whole';
 
 test('S1.05 and S1.06 · PostgreSQL rejects cross-workspace ownership and clears a reused connection after rollback', async ({
@@ -125,6 +126,9 @@ test('3.03 · a warning reaches the assigned agent before the manager can reassi
     ).toBe(400);
     await page.goto('/settings/hours');
     await page.getByLabel('Holidays (YYYY-MM-DD, one per line)').fill('2026-03-09');
+    // A new business starts with shorter times than this story needs.
+    await page.getByLabel('Warn after (working minutes)').fill('5');
+    await page.getByLabel('Reply target (working minutes)').fill('10');
     await page.getByRole('button', { name: 'Save escalation settings' }).click();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     expect((await state(request)).escalationPolicy).toEqual(policy);
@@ -495,7 +499,7 @@ test('PH-S7 · the app adds to the log of transfers and can never change it, and
   expect(await at.transfers()).toEqual(written);
 });
 
-test('PH-S7 · the waits of a whole business are split in seconds, whatever number of chats the planner expects', async () => {
+test('PH-S6 PH-S7 · the waits of a whole business are split in seconds, whatever number of chats the planner expects', async () => {
   test.setTimeout(120_000);
   const owner = await person('Busy Owner');
   const at = await shop(owner, 'Busy shop');
@@ -511,13 +515,18 @@ test('PH-S7 · the waits of a whole business are split in seconds, whatever numb
        from conversations where workspace_id=$1 and channel<>'Inbox' and channel like 'Inbox %'`,
       [at.id, day % 2 ? 'outgoing' : 'incoming', day],
     );
-  const found = await scoped(owner.id, at.id, async (tx) => {
-    await membership(tx, at.id, owner.id);
-    await tx.query("set local statement_timeout='4s'");
-    return stretchesOf(tx, at.id, { from: new Date(Date.now() - 30 * 86_400_000) });
-  });
+  const from = new Date(Date.now() - 30 * 86_400_000);
+  const quickly = <T>(read: (tx: Transaction) => Promise<T>) =>
+    scoped(owner.id, at.id, async (tx) => {
+      await membership(tx, at.id, owner.id);
+      await tx.query("set local statement_timeout='4s'");
+      return read(tx);
+    });
+  const found = await quickly((tx) => stretchesOf(tx, at.id, { from }));
   const days = found.filter(({ open, elapsed }) => !open && Math.abs(elapsed - 86_400) < 60);
   expect(days).toHaveLength(6000);
+  const waits = await quickly((tx) => waitsOf(tx, at.id, { from }));
+  expect(waits.filter(({ reply, elapsed }) => reply && Math.abs(elapsed - 86_400) < 60)).toHaveLength(6000);
 });
 
 test('PH-C13 · two supervisors hand on one chat at the same moment, only the first choice stands', async () => {

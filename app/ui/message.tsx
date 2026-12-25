@@ -95,9 +95,32 @@ export function MessageContent({ message, record }: { message: Message; record: 
           </span>
         )}
       </span>
+      {message.waited && <Waited {...message.waited} />}
       {(state === 'failed' || state === 'unsure') && <Undelivered message={message} record={record} />}
       {message.corrections.length > 0 && <Corrected message={message} />}
     </>
+  );
+}
+
+/** How long the customer had waited when this reply left. */
+function Waited({ first, asked, elapsed, working, late }: NonNullable<Message['waited']>) {
+  const t = useText();
+  const { active } = useWorkspace();
+  const { wait } = useFormats(active.time_zone);
+  const open = wait(working);
+  return (
+    <span className="meta waited">
+      {fill(first ? t.firstReplyAfter : t.replyAfter, { time: wait(elapsed) })}
+      {asked
+        ? ` · ${fill(t.waitedAsked, { time: open })}`
+        : open !== wait(elapsed) && ` · ${working < 1 ? t.waitedClosed : fill(t.waitedOpen, { time: open })}`}
+      {late && (
+        <>
+          {' · '}
+          <strong className="unowned">{t.replyWasLate}</strong>
+        </>
+      )}
+    </span>
   );
 }
 
