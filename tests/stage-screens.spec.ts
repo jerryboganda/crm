@@ -299,7 +299,8 @@ for (const [locale, theme, t] of [
     await page.reload();
     await expect(paid.locator('.stage')).toHaveText(t.paidStage);
     await expect(paid.getByText(t.checkActivation)).toHaveCount(0);
-    await page.unroute(thread);
+    // The open chat also reads by itself, so an answer may still be on its way through the route.
+    await page.unrouteAll({ behavior: 'wait' });
     await page.reload();
     await sees(t.checkActivation, paid);
     await press(button(t.markActive, paid), () => expect(paid.locator('.stage')).toHaveText(t.activeStage));

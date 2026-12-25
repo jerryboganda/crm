@@ -276,10 +276,7 @@ test('0.06 and 1.06 · direct links open for permitted staff on desktop and phon
   }
 });
 
-test('0.06 · failures say what to do, and a phone, 200% zoom and light Arabic all stay usable', async ({
-  browser,
-  page,
-}) => {
+test('0.06 · failures say what to do, and 200% zoom stays usable', async ({ page }) => {
   await signUp(page.request, 'Sturdy Staff');
   const { conversation, contact } = await shop(page.request);
   for (const [address, request] of [
@@ -317,7 +314,11 @@ test('0.06 · failures say what to do, and a phone, 200% zoom and light Arabic a
   const sent = page.locator('.timeline').getByText('Typed at double size');
   await sent.scrollIntoViewIfNeeded();
   await expect(sent).toBeInViewport();
+});
 
+test('0.06 · a phone in light Arabic drags the customer sheet open and shut', async ({ browser, page }) => {
+  await signUp(page.request, 'Sturdy Phone');
+  const { conversation } = await shop(page.request);
   const phone = await browser.newContext({
     viewport: { width: 390, height: 844 },
     colorScheme: 'light',
