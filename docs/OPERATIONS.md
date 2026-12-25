@@ -165,3 +165,17 @@ On a new server, copy the saved `env` folder or its keys into place and run `up.
 - **The server's encryption key leaked.** Add a new highest version to `CRM_CREDENTIAL_KEYS`, keep the old one, restart, and have each client replace what was stored under the old one.
 - **The key that signs notifications leaked.** Make a new pair as under [Notifications on phones](#notifications-on-phones). It shows nobody what was sent.
 - **The message server's platform token leaked.** Replace it in Chatwoot's console, then in `env/app.env`.
+- **`AUTH_SECRET` leaked.** Turn off your own authenticator first, because the stored ones cannot be read with a new secret. Then replace the value in `env/app.env` and restart. Everyone signs in again, and people with an authenticator need a reset. Unsubscribe links in emails already sent stop working too, because the same secret signs them.
+- **The secret of the Meta app leaked.** Reset it in Meta's app settings and replace `CRM_META_APP_SECRET` and the message server's `WHATSAPP_APP_SECRET` together. The verify token under **Public pages** changes with it. Meta asks for it only when you save the webhook address again.
+
+## Requests from Meta
+
+**Service console → Public pages** lists the last 20. Nothing there needs an answer from you.
+
+| Shown | Meaning |
+| --- | --- |
+| **removed** | That many connections ended because of the request |
+| **still being removed** | The message server has not let go of them yet. This normally takes minutes. If it stays, look at the stopped jobs in the console |
+| **nothing stored under this person** | No connected account is known under that person's number at Meta. Every connected key is then checked, and one that was removed at Meta is disconnected. The status page says so too |
+
+A person who writes to you with a code can read its state at `/data-deletion`. Whoever wrote to a business as a customer has to ask that business, which removes them under **Settings → Your data**.

@@ -7,6 +7,7 @@ import { scoped } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { credentialsFor, disconnect } from './integrations.ts';
 import { enqueue, type Job } from './jobs.ts';
+import { clearGrants } from './meta-access.ts';
 import { objectStore } from './object-store.ts';
 import { noteErasure } from './recover.ts';
 import { asking, stripeClient } from './platform/stripe.ts';
@@ -158,6 +159,7 @@ export async function finishClosing({ workspace_id: workspace }: Job) {
         ),
       );
   await scoped('', workspace, async (tx) => {
+    if (token) await clearGrants(tx, null);
     if (found.api) await disconnect(tx, found.api.id);
     if (found.paid) await enqueue(tx, workspace, 'billing.sync', workspace);
     await audit(tx, workspace, 'system', 'data.closed', workspace);

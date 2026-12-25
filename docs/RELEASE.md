@@ -7,8 +7,8 @@ What checks S2.10 and 5.10 ask for, what there is, and who has to act. An open l
 | Needed | State | Who acts |
 | --- | --- | --- |
 | Licence evidence | Ready to review: [decisions](REUSE.md), [software list](sbom.cdx.json), [Chatwoot licence](CHATWOOT-LICENSE.txt) | Reviewer |
-| Privacy and processing terms | Open. The facts for the lawyer are in [DATA.md](DATA.md) | Owner and lawyer |
-| Provider approvals | Open. [What each one must grant](PROVIDERS.md#channels-and-what-each-provider-must-grant) | Owner, at Meta |
+| Privacy and processing terms | The public pages are built and stay closed until the owner fills them in. A lawyer's reading and the processing terms are open. The facts are in [DATA.md](DATA.md) | Owner and lawyer |
+| Provider approvals | Open. [What each one must grant](PROVIDERS.md#channels-and-what-each-provider-must-grant) and [what a review by Meta needs](PROVIDERS.md#what-a-review-by-meta-needs) | Owner, at Meta |
 | Cost report | [Measured without real clients](COSTS.md). Real use is open | Owner, after the pilots |
 | Support route | Built: approved, read-only, logged. The support address and hours are open | Owner |
 | Monitoring | Built and rehearsed: [what the keeper tells you](OPERATIONS.md#what-the-keeper-tells-you) | Operator |

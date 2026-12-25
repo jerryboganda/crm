@@ -91,6 +91,7 @@ export const withheld = [
   'chatwoot_events',
   'chatwoot_provisioning',
   'channel_access',
+  'meta_grants',
   'contact_sources',
   'exports',
   'subscriptions',

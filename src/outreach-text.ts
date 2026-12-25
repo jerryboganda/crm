@@ -69,6 +69,15 @@ export const stopLine: Record<Language, string> = {
   ar: 'للتوقف عن استقبال هذه الرسائل اكتب: وقف',
 };
 
+/** Goes under every automatic email, where writing back is more work than one press. */
+export const leaveLine: Record<Language, string> = {
+  en: 'To stop these emails, open: {page}',
+  ar: 'لإيقاف هذه الرسائل افتح: {page}',
+};
+
+/** The preview has no customer yet, so it has no link of theirs either. */
+export const sampleLeaveLine = (language: Language) => leaveLine[language].replace('{page}', 'https://…');
+
 export type Values = Partial<Record<Field, string>>;
 export const fieldsIn = (text: string) => [...text.matchAll(/\{([a-z]+)\}/g)].map((match) => match[1]);
 

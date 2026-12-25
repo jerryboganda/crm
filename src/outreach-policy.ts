@@ -7,6 +7,7 @@ import { canSend, replyWindowHours, windowed } from './outbox.ts';
 import {
   type Field,
   type Language,
+  leaveLine,
   type OutreachKind,
   priced,
   properName,
@@ -17,6 +18,7 @@ import {
 import { homeOf } from './places.ts';
 import { fillTemplate, findTemplate, plannedTemplate, suits, type TemplateUse } from './templates.ts';
 import { planStops } from './platform/usage.ts';
+import { leaveLinks } from './unsubscribe.ts';
 
 const time = z.iso.time({ precision: -1 });
 export const policySchema = z
@@ -319,8 +321,15 @@ async function judge(
   // Everyone on WhatsApp gets the wording it approved, whether or not they wrote today.
   if (open && !(broadcast && facts.kind === 'whatsapp')) {
     const wording = plan.text ?? rules?.[`text_${spoken}`];
-    const text = render(wording!, values);
-    return { do: 'send', text: broadcast ? `${text}\n\n${stopLine[spoken]}` : text, template: null, live };
+    const text = [render(wording!, values)];
+    if (facts.kind === 'email') {
+      const { page } = await leaveLinks(
+        { workspace: facts.workspace_id, conversation: plan.conversation_id },
+        await homeOf(tx),
+      );
+      text.push(leaveLine[spoken].replace('{page}', page));
+    } else if (broadcast) text.push(stopLine[spoken]);
+    return { do: 'send', text: text.join('\n\n'), template: null, live };
   }
   if (facts.kind !== 'whatsapp')
     return unasked ? stop('windowClosed') : { do: 'task', reason: 'windowClosed' };

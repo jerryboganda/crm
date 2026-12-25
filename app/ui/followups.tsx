@@ -11,6 +11,7 @@ import {
   type OutreachKind,
   priced,
   render,
+  sampleLeaveLine,
   type Values,
   type WorkflowKind,
 } from '../../src/outreach-text';
@@ -233,6 +234,9 @@ function FlowForm({ flow, settings }: { flow: WorkflowView; settings: OutreachSe
     link: `${window.location.origin}/pay/…`,
   });
   const whatsapp = settings.channels.some(({ kind }) => kind === 'whatsapp');
+  const email = settings.channels.some(
+    ({ id, kind }) => kind === 'email' && (!draft.channels.length || draft.channels.includes(id)),
+  );
   return (
     <form className="stack" onSubmit={send_}>
       <div className="fields">
@@ -309,6 +313,11 @@ function FlowForm({ flow, settings }: { flow: WorkflowView; settings: OutreachSe
               language={language}
               text={render(draft[language], sample(language))}
             />
+            {email && (
+              <p className="hint">
+                {t.leaveAdded} <bdi lang={language}>{sampleLeaveLine(language)}</bdi>
+              </p>
+            )}
             {whatsapp && (
               <TemplateChoice
                 workflow={flow.kind}

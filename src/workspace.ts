@@ -36,6 +36,7 @@ import { allowOpen, prepareOffer, quoteAction, requireOpportunity } from './offe
 import type { PauseTarget, Trouble } from './operators.ts';
 import { usualPermissions } from './permissions.ts';
 import { memberPasswordLink, resetMember } from './recovery.ts';
+import { readRemoval, removalNotices } from './meta-access.ts';
 import { linkNotices, readLinkNotice, supportState } from './support.ts';
 import { askedBroadcasts } from './broadcasts.ts';
 import { spendingNotice } from './charges/watch.ts';
@@ -151,6 +152,7 @@ export const actions = z.discriminatedUnion('action', [
   z.object({ action: z.literal('reset-authenticator'), member: z.string().min(1).max(100) }),
   z.object({ action: z.literal('password-link'), member: z.string().min(1).max(100) }),
   z.object({ action: z.literal('read-link-notice'), notice: uuid }),
+  z.object({ action: z.literal('read-removal'), channel: uuid }),
 ]);
 type Action = z.infer<typeof actions>;
 type Product = {
@@ -400,6 +402,8 @@ async function snapshotOf(
       /** Broadcasts that wait for this owner's word. */
       broadcasts: owns ? await askedBroadcasts(directory) : 0,
       linkNotices: owns ? await linkNotices(directory, active.id, actor) : [],
+      /** Channels that Meta says are no longer ours to use. */
+      removals: owns ? await removalNotices(directory, active.id, actor) : [],
       invitations: owns ? await listInvitations(directory) : [],
       setup: owns ? await readSetup(directory, active.id) : null,
       active: checked,
@@ -636,6 +640,10 @@ export async function actWorkspace(
           if (member.role !== 'owner') throw new ClientError(403, 'denied');
           await readLinkNotice(tx, workspace, actor, action.notice);
           return { id: action.notice };
+        case 'read-removal':
+          if (member.role !== 'owner') throw new ClientError(403, 'denied');
+          await readRemoval(tx, workspace, actor, action.channel);
+          return { id: action.channel };
         case 'pipeline':
         case 'test-channel':
         case 'skip-setup':

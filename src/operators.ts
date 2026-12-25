@@ -9,7 +9,7 @@ import { cancelReset, passwordLink, requestReset, waitingResets } from './recove
 import { operatorGrants, requestSupport, supportRequest } from './support.ts';
 import { digestOf, newToken } from './tokens.ts';
 
-async function onlyOperators(tx: Transaction) {
+export async function onlyOperators(tx: Transaction) {
   const { rows } = await tx.query<{ yes: boolean }>('select acting_operator() yes');
   if (!rows[0].yes) throw new ClientError(403, 'denied');
 }

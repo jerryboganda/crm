@@ -45,6 +45,9 @@ const jobNames: Record<string, keyof typeof en> = {
   'digest.send': 'jobDigest',
   'push.send': 'jobPhones',
   'push.alert': 'jobPhones',
+  'meta.check': 'jobMeta',
+  'channel.remove': 'jobMeta',
+  'channel.tell': 'jobMeta',
 };
 /** The worker reports every few seconds. Two silent minutes mean it stopped, not that it is slow. */
 const silence = 120_000;
@@ -118,6 +121,15 @@ export function OperatorConsole() {
             <p>
               <Link href="/operator/plans" className="line-link">
                 {t.opsPlans}
+              </Link>
+            </p>
+          </section>
+          <section className="section">
+            <h2>{t.pagesTitle}</h2>
+            <p className="muted">{t.pagesHelp}</p>
+            <p>
+              <Link href="/operator/pages" className="line-link">
+                {t.pagesTitle}
               </Link>
             </p>
           </section>

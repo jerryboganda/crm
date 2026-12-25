@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { createTransport, type Transporter } from 'nodemailer';
 import { isProduction, mailUrl, sendsMail } from './config.ts';
 import { PermanentFailure } from './jobs.ts';
+import type { LeaveLinks } from './unsubscribe.ts';
 import type { Trouble } from './watch.ts';
 
 type Copy = { subject: string; en: string; ar: string };
@@ -87,6 +88,11 @@ const copy = {
     en: `One of the connections for ${business} stopped working, so messages or orders may not arrive. See which one and fix it here:`,
     ar: `توقف أحد اتصالات ${business} عن العمل، وقد لا تصل الرسائل أو الطلبات. اعرف أيها وأصلحه من هنا:`,
   }),
+  'channel-removed': (business: string) => ({
+    subject: `Meta ended a connection for ${business} · أنهت ميتا اتصالًا لدى ${business}`,
+    en: `Meta told us that we may no longer use one of the channels of ${business}. We disconnected it, so new messages no longer arrive here. Your earlier messages and customers stay. See which channel it was and connect it again here:`,
+    ar: `أبلغتنا ميتا بأنه لم يعد يحق لنا استخدام إحدى قنوات ${business}. فصلنا القناة، ولن تصل رسائلها الجديدة إلى هنا. تبقى رسائلك السابقة وعملاؤك. اعرف القناة وأعد ربطها من هنا:`,
+  }),
   'client-trouble': (business: string) => ({
     subject: `${business} needs a look · ${business} يحتاج إلى مراجعة`,
     en: `Something went wrong for ${business}. The service console says what:`,
@@ -141,7 +147,13 @@ const digestLines: Record<DigestLine['name'], [en: string, ar: string]> = {
   sales: ['Paid yesterday', 'المدفوع أمس'],
 };
 
-export function sendDigest(to: string, url: string, business: string, lines: DigestLine[]) {
+export function sendDigest(
+  to: string,
+  url: string,
+  business: string,
+  lines: DigestLine[],
+  leave: LeaveLinks,
+) {
   const list = (language: 0 | 1) =>
     lines
       .map(
@@ -156,10 +168,11 @@ export function sendDigest(to: string, url: string, business: string, lines: Dig
     url,
     {
       subject: `${name} today · ${name} اليوم`,
-      en: `${list(0)}\n\nOpen today’s work, or stop this email under Settings, My preferences:`,
-      ar: `${list(1)}\n\nافتح عمل اليوم، أو أوقف هذه الرسالة من الإعدادات ثم تفضيلاتي:`,
+      en: `${list(0)}\n\nOpen today’s work:`,
+      ar: `${list(1)}\n\nافتح عمل اليوم:`,
     },
     '',
+    leave,
   );
 }
 
@@ -242,8 +255,21 @@ export function sendTrouble(
 export const sendMail = (purpose: MailPurpose, to: string, url: string, business = '', sender = business) =>
   deliver(purpose, to, url, copy[purpose](oneLine(business)), sender);
 
-async function deliver(purpose: string, to: string, url: string, { subject, en, ar }: Copy, sender: string) {
+async function deliver(
+  purpose: string,
+  to: string,
+  url: string,
+  { subject, en, ar }: Copy,
+  sender: string,
+  leave?: LeaveLinks,
+) {
   if (!sendsMail()) return false;
+  const last = leave ? `\n\nStop this email · إيقاف هذه الرسالة\n${leave.page}\n` : '\n';
+  // Gmail and others show their own unsubscribe button for these two (RFC 8058).
+  const headers = leave && {
+    'List-Unsubscribe': `<${leave.click}>`,
+    'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+  };
   const from = senderOf(process.env.CRM_MAIL_FROM ?? '', oneLine(sender));
   if (isProduction()) {
     try {
@@ -251,7 +277,8 @@ async function deliver(purpose: string, to: string, url: string, { subject, en, 
         from,
         to,
         subject,
-        text: `${en}\n${url}\n\n${ar}\n${url}\n`,
+        headers,
+        text: `${en}\n${url}\n\n${ar}\n${url}${last}`,
       });
     } catch (error) {
       const { responseCode } = error as { responseCode?: number };
@@ -268,7 +295,7 @@ async function deliver(purpose: string, to: string, url: string, { subject, en, 
   await mkdir(directory, { recursive: true, mode: 0o700 });
   await writeFile(
     join(directory, `${crypto.randomUUID()}.json`),
-    JSON.stringify({ purpose, to, url, subject, sender: from.name, text: en }),
+    JSON.stringify({ purpose, to, url, subject, sender: from.name, headers, text: `${en}${last}`.trimEnd() }),
     { flag: 'wx', mode: 0o600 },
   );
   return true;

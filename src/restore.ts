@@ -39,6 +39,7 @@ const settled = [
   'integrations',
   'integration_credentials',
   'channels',
+  'meta_grants',
   'ai_services',
   'conversation_consent_events',
   'tenant_audit',

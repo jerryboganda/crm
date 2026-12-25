@@ -5,6 +5,7 @@ import { enqueue, type Job } from './jobs.ts';
 import { sendDigest, type DigestLine } from './mail.ts';
 import { currencyDigits } from './money.ts';
 import { homeOf } from './places.ts';
+import { leaveLinks } from './unsubscribe.ts';
 
 /** Once a morning in each business's own time zone, for the people who asked for it. */
 export async function scheduleDigests() {
@@ -73,6 +74,7 @@ export async function sendDigests({ workspace_id: workspace }: Job) {
     const { lines, business, url } = await digestFor(user_id, workspace);
     // A quiet day needs no email.
     if (!lines.length) continue;
-    for (const email of await addressesOf([user_id])) await sendDigest(email, url, business, lines);
+    const leave = await leaveLinks({ workspace, digest: user_id });
+    for (const email of await addressesOf([user_id])) await sendDigest(email, url, business, lines, leave);
   }
 }

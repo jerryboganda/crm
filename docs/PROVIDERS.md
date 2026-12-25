@@ -102,10 +102,47 @@ To turn it on:
 2. In the Meta app, add Facebook Login for Business. Under its settings turn on the JavaScript SDK sign-in, and list the app's public address under both **Allowed domains** and **Valid OAuth redirect URIs**.
 3. Create a login configuration of the type WhatsApp Embedded Signup and copy its ID.
 4. Set `CRM_META_APP_ID`, `CRM_META_CONFIG_ID` and `CRM_META_APP_SECRET` for the app, and the same values as `WHATSAPP_APP_ID`, `WHATSAPP_CONFIGURATION_ID` and `WHATSAPP_APP_SECRET` for the message server. Both need a restart.
+5. Fill in and show the public pages, and copy the addresses below into the Meta app. [What a review needs](#what-a-review-by-meta-needs) has the list.
 
 Meta's script runs on `/connect/whatsapp` alone. That page shows no customer data, has its own security headers, and is left by a full page load. A client who uses their own web address opens this one page on the shared address, because Meta accepts only listed addresses.
 
 It was tested with stand-ins for Meta's window and the message server. No real number has joined this way yet.
+
+### What a review by Meta needs
+
+Checked in Meta's documentation on 2026-12-25. Meta changes these pages without notice, so read them again before you send the app in. This product never sends anything to Meta for review. The owner does that, from the owner's own account.
+
+| Meta asks for | Where it goes in the Meta app | What this product gives | Still with the owner |
+| --- | --- | --- | --- |
+| A privacy policy at a public address that Meta's crawler can read, not limited by country. It says which data is processed, how, why and how to have it deleted ([Platform Terms](https://developers.facebook.com/terms/), section 4, version of 3 February 2026) | App settings, Basic | `/privacy`, in English and Arabic | Fill in the facts, have a lawyer read both languages, show the pages |
+| Terms of service | App settings, Basic | `/terms` | The same |
+| A data deletion address: instructions, or a [callback](https://developers.facebook.com/docs/development/create-an-app/app-dashboard/data-deletion-callback/) that answers with a status address and a code | App settings, Basic | `/api/meta/data-deletion`, with a status page for each code. `/data-deletion` has the instructions | Copy the address |
+| An address that hears when someone removes the app | Facebook Login for Business, Settings | `/api/meta/deauthorize` | Copy the address |
+| An address for WhatsApp account events | Webhooks, WhatsApp Business Account, field `account_update` | `/api/webhooks/meta` and its verify token | Copy both, and subscribe to the field |
+| An icon of 512 to 1024 pixels without Meta's logos, a category, and a data protection contact for business in the EU | App settings, Basic | A place for the contact on the privacy page | All of it |
+| [Business verification](https://developers.facebook.com/docs/development/release/business-verification/), access verification for a Tech Provider, and the data handling questions | App review | The answers are in [DATA.md](DATA.md) | All of it |
+| A reason and a screen recording for each permission in the table above | App review | The permissions and what each is used for | Record it with a test account |
+
+The addresses, the verify token and what is still missing stand under **Service console → Public pages**. Until every fact is there, visitors read that the pages are not published, and Meta's crawler gets a 404.
+
+**When permission ends at Meta.** The channel stops here at once, its key is deleted from the message server, and every owner gets an email and a notice on **Today** and under **Channels**. Conversations and customers stay. News of it comes three ways, because Meta does not promise one of them for every account:
+
+- the deauthorize or deletion callback, which names the person,
+- the events `PARTNER_REMOVED`, `PARTNER_APP_UNINSTALLED` and `ACCOUNT_DELETED` of `account_update`, which name the WhatsApp account,
+- a daily look at each key, which Meta refuses with subcode 458 once the app is gone.
+
+**Limits, as of the same date:**
+
+- Meta's pages do not say whether the deauthorize callback also comes for a WhatsApp key that belongs to a business's system user. The other two ways cover it. Test this with a real account before you rely on it.
+- A number connected with the client's own keys uses the client's own Meta app. Removals of that app are not reported here. The message server marks the channel when its key stops working.
+- About every three weeks Meta can put a list of people to delete in the app's alerts. Each of them also came through the callback, so an unknown number needs no action.
+- When a channel ends, the pinned message server also asks Meta to stop sending events for that account. Its source ignores a refusal, which is what a removed app gets.
+
+### Unsubscribing by email
+
+Mail programs show an unsubscribe button when a message has the headers `List-Unsubscribe` and `List-Unsubscribe-Post` and a DKIM signature that covers both ([RFC 8058](https://www.rfc-editor.org/rfc/rfc8058), [Gmail's rules](https://support.google.com/mail/answer/81126), read on 2026-12-25). The morning email to staff has both headers and a link in its text.
+
+Automatic emails to customers leave through the message server, and the pinned version cannot add these headers. They carry the link in the text instead. One press on its page stops them. Opening the link changes nothing, because mail scanners open every link.
 
 ### Approved WhatsApp templates
 

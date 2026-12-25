@@ -9,6 +9,7 @@ import { type HandedOver, handedOver } from './trail.ts';
 const names = [
   ['access.denied', 'denied', 'access'],
   ['access.notice_read', 'noticeRead', 'access'],
+  ['channel.notice_read', 'removalRead', 'access'],
   ['activity.viewed', 'activity', 'access'],
   ['contact.viewed', 'contactOpened', 'access'],
   ['attachment.download_authorized', 'fileOpened', 'access'],
@@ -100,6 +101,7 @@ const names = [
   ['saved_reply.', 'savedReply', 'settings'],
   ['saved_view.', 'savedView', 'settings'],
   ['field.', 'field', 'settings'],
+  ['channel.access-removed', 'channelEnded', 'settings'],
   ['channel.', 'channel', 'settings'],
   ['integration.', 'connection', 'settings'],
   ['developer.', 'developer', 'settings'],

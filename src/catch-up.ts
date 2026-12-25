@@ -7,6 +7,7 @@ import { ClientError } from './http.ts';
 import { applyMessage, channelFields, type Channel } from './inbound.ts';
 import { credentialsFor } from './integrations.ts';
 import type { Job } from './jobs.ts';
+import { recordGrant } from './meta-access.ts';
 import { recordTemplates } from './templates.ts';
 
 const everySeconds = 60;
@@ -133,7 +134,10 @@ export async function catchUp({ workspace_id: workspace }: Job) {
   const inboxes = await server.inboxes(account, token);
   for (const inbox of inboxes) {
     try {
-      await scoped('', workspace, (tx) => recordChannel(tx, workspace, integration, inbox));
+      await scoped('', workspace, async (tx) => {
+        await recordChannel(tx, workspace, integration, inbox);
+        await recordGrant(tx, workspace, integration, inbox);
+      });
     } catch (error) {
       if (!(error instanceof ClientError)) throw error;
       console.error('A message inbox was not adopted', error.code);

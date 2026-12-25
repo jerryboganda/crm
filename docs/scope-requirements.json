@@ -642,8 +642,8 @@
     "id": "PH-W8",
     "title": "Meta Embedded Signup with the product owner's developer app; businesses keep their assets and can revoke access.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["meta-review.spec.ts", "meta-review-screens.spec.ts"],
+    "note": "Sign-in for WhatsApp, public pages, deletion and removal requests and unsubscribing are built. Meta's review, business verification and a try with a real app stay with the owner. Instagram and Messenger cannot sign in yet."
   },
   {
     "id": "PH-W9",

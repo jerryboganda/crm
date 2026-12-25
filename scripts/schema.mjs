@@ -16,7 +16,7 @@ const areas = {
     'attachments conversation_consent_events conversation_presence notifications inbox_escalations saved_replies saved_views',
   ],
   'Channels and connections': [
-    'integrations integration_credentials channels channel_access chatwoot_events chatwoot_provisioning',
+    'integrations integration_credentials channels channel_access meta_grants chatwoot_events chatwoot_provisioning',
     'history_imports customer_accounts account_requests api_keys webhook_endpoints webhook_deliveries',
   ],
   'Sales and payments': [
@@ -37,7 +37,7 @@ const areas = {
   'Reports and advertising': ['touches campaigns campaign_keys ad_spend fx_rates exports'],
   'Plans and operation': [
     'workspace_billing platform_plans subscriptions platform_invoices usage_periods platform_costs erased_income',
-    'service_pauses health_alerts jobs worker_beats request_limits schema_migrations',
+    'service_pauses health_alerts jobs worker_beats request_limits service_pages meta_requests schema_migrations',
   ],
 };
 

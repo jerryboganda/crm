@@ -18,7 +18,7 @@ The app starts in production only when every setting below is present and valid.
 | `CRM_CHATWOOT_PUBLIC_URL` | Public `https` address of the message server, for Meta. Needed when `CRM_CHATWOOT_URL` is a private address |
 | `CRM_CONTACT_EMAIL` | Optional. Shown on the public front page |
 | `CRM_VAPID_PUBLIC_KEY`, `CRM_VAPID_PRIVATE_KEY` | Optional pair. Signs notifications to staff phones. Without it the app says that this server cannot send any. [OPERATIONS.md](OPERATIONS.md#notifications-on-phones) shows how to make one |
-| `CRM_META_APP_SECRET` | Optional. Secret of the platform's Meta app. Checks deliveries of past WhatsApp chats |
+| `CRM_META_APP_SECRET` | Optional. Secret of the platform's Meta app. Checks deliveries of past WhatsApp chats, and Meta's messages about deleted data and removed permission. Without it those messages are refused |
 | `CRM_META_APP_ID`, `CRM_META_CONFIG_ID` | Optional pair, with the secret above. Lets owners connect a WhatsApp number by signing in with Facebook. [PROVIDERS.md](PROVIDERS.md#signing-in-with-facebook) lists what Meta needs first |
 | `CRM_STRIPE_SECRET_KEY`, `CRM_STRIPE_WEBHOOK_SECRET` | Optional pair. The product's own Stripe account, for what clients pay for this product. Without them nobody is charged and no plan is on offer. A test key shows a test notice on every plan |
 | `CRM_CLIENT_DOMAIN` | Optional. Parent of one address per client, such as `clients.example.com`. Needs a wildcard DNS record and certificate |
@@ -54,6 +54,14 @@ npm run operator -- list
 The command uses `CRM_MIGRATION_DATABASE_URL`, because the app's own logins cannot add an operator. The console at `/operator` shows health, stopped jobs and totals for each business. It holds no messages or customer details. To look inside a business, an operator gives a reason and the owner approves it. Access is read only, ends by itself after the hours the request named, 24 at most, and both sides can end it sooner. A request nobody answers closes after seven days. Each request, approval, opened record and ending is in that business's audit log.
 
 An operator can also approve a new owner while registration is closed, make a password link for someone who owns a business on a server without mail, and start the reset of a lost authenticator. The reset waits 24 hours, warns the person by email, and stops if they object or sign in with the authenticator.
+
+## Public pages
+
+`/privacy`, `/terms` and `/data-deletion` are for visitors and for Meta. Fill them in under **Service console → Public pages**. Until every fact is there in both languages, **Save and show the pages** is refused and visitors read that the pages are not published. The same page holds the addresses to copy into the Meta app and the requests that came from Meta. [What a review by Meta needs](PROVIDERS.md#what-a-review-by-meta-needs).
+
+## Mail that can be stopped
+
+The morning email carries `List-Unsubscribe` and `List-Unsubscribe-Post`. Gmail shows its button only if the DKIM signature covers both headers, so check that with your mail provider. Send yourself one, open **Show original** and look for both names in `h=` of the signature. The proxy must pass `POST /api/unsubscribe/` without a login or a challenge page.
 
 ## Client connections
 
@@ -130,6 +138,7 @@ Migrations run forward only. Take a dump before upgrading.
 | `053-sales-stages` | Additive. The earlier app shows the usual stage names and writes only the kind of a stage. A trigger then picks the stage of the business, so nothing has to be put right after going forward again |
 | `054-qualified-deals` | Additive. Its triggers keep noting when a deal qualifies, also under the earlier app. That app divides paid deals by all deals and counts the ones left out, so conversion looks lower there |
 | `100-phone-notices` | Additive. Stop the worker first, then empty `push_devices` and delete the rows of kind `message` and `task` from `notifications`. The earlier app has no words for those two kinds, and its worker cannot tell a phone. Afterwards each person turns notifications on again |
+| `114-service-pages-and-meta-access` | Additive. The earlier app has no public pages and answers 404 to Meta's requests and to the unsubscribe links in emails already sent. Who unsubscribed stays unsubscribed. Take the addresses out of the Meta app if the newer app will not return |
 | `139-message-charges`, `140-message-spending`, `141-message-invoices` | Additive. Their triggers keep counting under the earlier app, and prices, limits and invoices stay stored. The earlier app shows none of them, holds no follow-up back at the limit and ignores the switch for paid follow-ups. Pause broadcasts and automatic follow-ups first in a business that relies on either |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

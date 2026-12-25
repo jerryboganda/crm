@@ -11,6 +11,7 @@ import { forgetUnseen } from './devices.ts';
 import { buildExport, expireExport } from './exports.ts';
 import { askForHistory, finishHistory } from './history.ts';
 import { sendInvitation } from './invitations.ts';
+import { checkGrant, tellRemoved } from './meta-access.ts';
 import { provisionChatwoot } from './provisioning.ts';
 import { jobPool, type Handler } from './jobs.ts';
 import { checkOrder } from './orders.ts';
@@ -44,6 +45,8 @@ export const handlers: Record<string, Handler> = {
   'inbox.catch-up': catchUp,
   'queue.drain': drainQueue,
   'channel.remove': removeChannel,
+  'channel.tell': tellRemoved,
+  'meta.check': checkGrant,
   'history.request': askForHistory,
   'history.finish': finishHistory,
   'order.check': checkOrder,

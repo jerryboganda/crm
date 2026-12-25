@@ -1,6 +1,8 @@
 # What is stored, where, and for how long
 
-Facts for the person who writes the privacy notice and the processing agreement. This page is not a legal text, and nothing here has been approved by a lawyer.
+Facts for the person who checks the privacy notice and writes the processing agreement. This page is not a legal text, and nothing here has been approved by a lawyer.
+
+The service has a public privacy notice, terms and a page about deleting data, in English and Arabic. The fixed sentences are in `app/legal-text.ts` and follow this page, so change both together. The operator fills in the rest under **Service console → Public pages**.
 
 ## Who decides
 
@@ -17,9 +19,12 @@ Each client business decides what it does with its customers' data. The operator
 | Offers, orders, payments, refunds, delivery address | Customers | With the customer. Sales figures stay without a name |
 | Opportunities: the stage, what the customer wants, and why one is left out of conversion | Customers | With the customer. After the customer is removed, figures without the reason stay |
 | Agreement to marketing and follow-ups | Customers | With the customer |
+| The advert or link that brought someone, with its click ID | Customers | With the customer |
+| The number of a connected account at Meta, and the number Meta uses for the person who connected it | Staff and the client | The person's number until the channel is disconnected, the account's number while the business exists |
+| Deletion requests and removed permissions that Meta reports: a code, the kind and the time. No name and no Meta number | People who connected an account | With the service, so the status page keeps working |
 | Which WhatsApp messages were delivered, when, to which country, of which kind and whether free | Customers | The count stays after a customer is removed, without a name, a number or words |
 | WhatsApp prices, monthly limits and the provider's invoices with their reasons | The client | While the business exists |
-| Name, email, password hash, authenticator secret, sessions | Staff | Until the account is removed |
+| Name, email, password hash, authenticator secret, sessions with their IP address and browser | Staff | Until the account is removed |
 | Devices with notifications on: the browser's name and its address at the push service, which is encrypted | Staff | Until the person turns it off, signs out, changes the password or loses access, or two weeks after the app was last opened there |
 | Which notifications a person wants, and their quiet hours | Staff | As long as the account |
 | Who did what | Staff | While the business exists |
@@ -35,6 +40,7 @@ Card numbers never reach this product. Clients' keys are encrypted with a key th
 | The operator's backup space | An encrypted copy of everything | Every night, kept 30 days unless changed |
 | The operator's mail provider | Staff names, emails and the subject of an alert | Invitations, sign-in help and alerts |
 | The push service of the browser's maker, such as Google, Apple or Mozilla | A notification that only the device can open, and the time it was sent. It names the business and what happened. The customer's name and first words are in it only when the owner allows that | Only for a device where the person turned notifications on |
+| Meta | The access key of a connected account, to ask whose it is and whether it still works | Once a day for accounts connected with Facebook sign-in, and when Meta reports a removal |
 | Meta, Telegram or the client's mail server | Messages and files of that channel | Only for channels the client connects |
 | Facebook sign-in | Meta's script sees the visit of the owner who opens the WhatsApp sign-in page | Only on that page, which shows no customer data |
 | The client's AI provider | Recent messages with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded | Only after the client connects one |
@@ -47,15 +53,24 @@ There are no advertising or analytics trackers.
 
 - **A copy.** Owners take a full copy under **Settings → Your data**.
 - **Removal of one customer.** An owner removes them there. It also reaches the files and the message server.
+- **A request that comes through Meta.** Someone who connected an account can ask Meta to have their data deleted. The channel is disconnected at once. Then the key and the person's number are deleted. They get a code and a page that says how far it is. The conversations stay with the business, and that page says why.
+- **No more messages.** A customer answers with a stop word, or presses the link in an email. Staff stop the morning email from the email itself.
 - **Closing.** 30 days to change your mind, then the business, its files and its message account are erased.
-- **Backups.** Removed data leaves the backups when the copies age out. After a restore, every removal is repeated before work goes on.
+- **Backups.** Removed data leaves the backups when the copies age out. After a restore, every removal is repeated before work goes on, also a channel whose permission had ended at Meta.
 - **Support staff** see totals only, such as how many WhatsApp messages a business had delivered. They see no message costs. Reading a business needs the owner's approval, a reason and an end time, and every page opened is logged.
 
 ## To decide before paying clients come in
 
+Under **Public pages**, which stay closed to visitors until every one of these is filled in, in both languages:
+
 1. The operator's legal name, address and contact for privacy questions.
-2. The country of the server and of the backup space, and the ground for any transfer abroad.
-3. The number of days backups are kept.
-4. Terms with each receiver above, and a list of them for clients.
-5. How a leak is reported, by whom and how fast.
-6. Support hours and what support may do.
+2. The country whose law applies, and where the server and the backup space are.
+3. The number of days backups are kept. Enter the same number as `CRM_BACKUP_DAYS`.
+4. The companies that process data for the operator.
+
+Outside the app:
+
+5. Terms with each receiver above, and the ground for any transfer abroad.
+6. How a leak is reported, by whom and how fast.
+7. Support hours and what support may do.
+8. A lawyer's reading of both languages of the public pages.

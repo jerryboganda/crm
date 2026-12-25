@@ -1444,6 +1444,78 @@ details > .guide-head {
 .pay > header {
   margin-bottom: var(--s4);
 }
+.legal > main {
+  max-width: 44rem;
+  margin: var(--s6) auto;
+  gap: var(--s5);
+}
+.legal h1 {
+  font-size: var(--display);
+}
+.legal h1 + .muted {
+  margin-top: calc(-1 * var(--s3));
+}
+.legal section,
+.legal-preview > section {
+  display: grid;
+  gap: var(--s3);
+}
+.legal section ul,
+.legal-preview section ul {
+  display: grid;
+  gap: var(--s2);
+  padding-inline-start: 1.25rem;
+  list-style: disc;
+}
+.legal section :is(p, li),
+.legal-preview :is(p, li) {
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+}
+.legal > footer,
+.entry > footer {
+  padding-top: var(--s5);
+}
+.legal > footer {
+  max-width: 44rem;
+  margin-inline: auto;
+  border-top: 1px solid var(--hairline);
+}
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s5);
+}
+.legal-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.legal-links a[aria-current] {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+.legal-preview {
+  padding-block: var(--s3);
+}
+.pages-fact > legend {
+  margin-bottom: var(--s2);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.pages-fact > .hint {
+  margin-top: calc(-1 * var(--s2));
+}
+#pages-missing {
+  padding: var(--s4);
+  border-radius: var(--r-control);
+  background: var(--sunken);
+}
+#pages-missing > ul {
+  columns: 2 14rem;
+  margin-top: var(--s2);
+}
 .pay .demo {
   margin: 0;
 }

@@ -37,6 +37,8 @@ export type Flags = {
   demo: boolean;
   /** What a browser needs to accept notifications from this server. Null while the server has no keys. */
   push: string | null;
+  /** The privacy notice, the terms and the deletion page are published. */
+  pages: boolean;
   /** The business whose own web address this is. The shared address has none. */
   place: Business | null;
 };

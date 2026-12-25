@@ -15,15 +15,16 @@ type ConsentEvent = Pick<RecordInput, 'purpose' | 'status' | 'source'> & {
   id: string;
   verifiedAt: string;
   recordedAt: string;
-  /** Null when the customer's own message is the record. */
+  /** Null when the customer asked for it, in a message or with the link in an email. */
   recordedBy: string | null;
+  byLink: boolean;
 };
 export type ConsentView = {
   current: Record<RecordInput['purpose'], ConsentEvent | null>;
   history: ConsentEvent[];
 };
 
-const fields = `e.id,e.purpose,e.status,e.source,e.verified_at as "verifiedAt",e.recorded_at as "recordedAt",m.name as "recordedBy"`;
+const fields = `e.id,e.purpose,e.status,e.source,e.verified_at as "verifiedAt",e.recorded_at as "recordedAt",m.name as "recordedBy",e.by_link as "byLink"`;
 const records = `from conversation_consent_events e left join memberships m
   on (e.workspace_id,e.recorded_by)=(m.workspace_id,m.user_id) where e.workspace_id=$1 and e.conversation_id=$2`;
 
@@ -59,6 +60,22 @@ export async function recordStop(tx: Transaction, workspace: string, conversatio
      select workspace_id,conversation_id,gen_random_uuid(),unnest(array['marketing','sales-followup']),'opt-out',
        'Customer message',least(created_at,now()),id from messages where id=$1`,
     [message],
+  );
+  await stopContact(tx, conversation, true);
+  await audit(tx, workspace, 'system', 'consent.stopped', conversation);
+}
+
+export async function hasLeft(tx: Transaction, workspace: string, conversation: string) {
+  const { current } = await readConsent(tx, workspace, conversation);
+  return Object.values(current).every((choice) => choice?.status === 'opt-out');
+}
+
+/** The customer used the link in an email. It counts like their own words in the chat. */
+export async function recordLeave(tx: Transaction, workspace: string, conversation: string) {
+  await tx.query(
+    `insert into conversation_consent_events (workspace_id,conversation_id,id,purpose,status,source,verified_at,by_link)
+     select $1,$2,gen_random_uuid(),unnest(array['marketing','sales-followup']),'opt-out','Link in an email',now(),true`,
+    [workspace, conversation],
   );
   await stopContact(tx, conversation, true);
   await audit(tx, workspace, 'system', 'consent.stopped', conversation);

@@ -24,6 +24,7 @@ const text = {
     history: 'Recent consent history',
     policy: 'Every automatic follow-up checks this first. Recording consent sends no messages.',
     customer: 'The customer asked in this conversation',
+    link: 'The customer used the link in an email',
   },
   ar: {
     title: 'الموافقة على التواصل',
@@ -45,6 +46,7 @@ const text = {
     history: 'سجل الموافقة الأخير',
     policy: 'تُراجَع هذه الموافقة قبل كل متابعة تلقائية. تسجيلها لا يرسل أي رسائل.',
     customer: 'طلب العميل ذلك في هذه المحادثة',
+    link: 'استخدم العميل الرابط في رسالة بريد',
   },
 };
 const purposes = ['marketing', 'sales-followup'] as const;
@@ -166,7 +168,7 @@ export default function Consent({
                       <li key={entry.id}>
                         <p>
                           {t[entry.purpose]} · {t[entry.status]} ·{' '}
-                          {entry.recordedBy === null ? t.customer : entry.source}
+                          {entry.byLink ? t.link : entry.recordedBy === null ? t.customer : entry.source}
                         </p>
                         <p className="small muted">
                           {t.verified} <bdi>{date.format(new Date(entry.verifiedAt))}</bdi> · {t.recorded}{' '}
