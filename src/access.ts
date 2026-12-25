@@ -121,11 +121,16 @@ export const nameOf = async (tx: Transaction, member: string) =>
  * somebody's from the start was never in that queue, so nothing is said about it. A subject means the attempt is
  * logged, except in the first minutes after the chat was taken, when a screen drawn earlier explains it.
  */
-export async function outOfReach(tx: Transaction, id: string): Promise<{ owner?: string; subject?: string }> {
+export async function outOfReach(
+  tx: Transaction,
+  id: string,
+  table: 'conversations' | 'comment_threads' = 'conversations',
+): Promise<{ owner?: string; subject?: string }> {
+  const taken = table === 'conversations' ? 'c.assigned_at' : 'c.by_hand_at';
   const { rows } = await tx.query<{ assignee: string; recent: boolean }>(
-    `select c.assignee,c.assigned_at>now()-interval '15 minutes' recent from conversations c
+    `select c.assignee,${taken}>now()-interval '15 minutes' recent from ${table} c
      where id=$1 and current_setting('crm.scope',true) in ('own','teams') and c.assignee is not null
-       and c.assigned_at is not null and (${teamOf('c')} is null or ${teamHas('c', reader.person)})`,
+       and ${taken} is not null and (${teamOf('c')} is null or ${teamHas('c', reader.person)})`,
     [id],
   );
   if (!rows[0]) return { subject: id };

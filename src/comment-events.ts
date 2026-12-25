@@ -8,14 +8,16 @@ import { enqueue, type Job } from './jobs.ts';
 import { MetaCommentError, metaLink } from './meta-comments.ts';
 
 const id = z.coerce.string().min(1).max(100);
+/** The database refuses this character, and one refused delivery would hold up everybody's. */
+const words = z.string().transform((text) => text.replaceAll('\0', ''));
 const inFeed = z.looseObject({
   item: z.literal('comment'),
   verb: z.enum(['add', 'edit', 'edited', 'remove', 'delete', 'hide', 'unhide']),
   comment_id: id,
   post_id: id,
   parent_id: id.optional(),
-  from: z.looseObject({ id, name: z.string().optional() }).optional(),
-  message: z.string().optional(),
+  from: z.looseObject({ id, name: words.optional() }).optional(),
+  message: words.optional(),
   created_time: z.number().positive().optional(),
   post: z
     .looseObject({ is_published: z.boolean().optional(), permalink_url: z.string().optional() })
@@ -24,8 +26,8 @@ const inFeed = z.looseObject({
 });
 const onInstagram = z.looseObject({
   id,
-  text: z.string().optional(),
-  from: z.looseObject({ id, username: z.string().optional() }).optional(),
+  text: words.optional(),
+  from: z.looseObject({ id, username: words.optional() }).optional(),
   parent_id: id.optional(),
   media: z.looseObject({
     id,
@@ -133,6 +135,14 @@ export const recount = (tx: Transaction, thread: string) =>
     [thread],
   );
 
+/** Meta takes the answers under a first comment along with it. */
+export const removed = (tx: Transaction, workspace: string, comment: string) =>
+  tx.query(
+    `select forget_comments($1,array(select o.id from comments c join comment_threads t on (t.workspace_id,t.id)=(c.workspace_id,c.thread_id)
+       join comments o on o.id=c.id or (o.thread_id=t.id and c.external_id=t.root) where c.id=$2))`,
+    [workspace, comment],
+  );
+
 async function threadFor(tx: Transaction, workspace: string, channel: string, news: News) {
   const { rows: posts } = await tx.query<{ id: string; looked_at: Date | null }>(
     `insert into comment_posts as p (workspace_id,channel_id,platform,external_id,placement,ad_id,url)
@@ -164,8 +174,7 @@ async function record(tx: Transaction, workspace: string, channel: string, news:
     [channel, news.comment],
   );
   if (known[0]) {
-    if (news.verb === 'remove')
-      await tx.query('select forget_comments($1,$2::uuid[])', [workspace, [known[0].id]]);
+    if (news.verb === 'remove') await removed(tx, workspace, known[0].id);
     else if (news.verb !== 'add')
       await tx.query(
         `update comments set text=case when $2='edit' then $3 else text end,
@@ -211,7 +220,7 @@ async function ownReply(tx: Transaction, thread: string, news: News) {
   const { rows } = await tx.query(
     `update comment_actions set state='sent',failure=null,external_id=$2,settled_at=now() where id=(
        select a.id from comment_actions a join comments c on (c.workspace_id,c.id)=(a.workspace_id,a.comment_id)
-       where c.thread_id=$1 and a.kind='reply' and a.state in ('sending','unsure') and a.attempted_at is not null
+       where c.thread_id=$1 and a.kind='reply' and a.state<>'failed' and a.attempted_at is not null
          and a.external_id is null and btrim(a.text)=btrim($3) order by a.attempted_at limit 1) returning id`,
     [thread, news.comment, news.text],
   );
@@ -233,8 +242,10 @@ export async function lookAtPost({ workspace_id: workspace, subject: post }: Job
     if (!(error instanceof MetaCommentError)) throw error;
     if (error.kind === 'busy' || error.kind === 'unknown') throw error;
     if (error.kind === 'token') await keyRefused(workspace, found.channel_id);
-    return null;
+    // Once an owner has signed in again, the next comment makes it look once more.
+    return error.kind === 'token' || error.kind === 'permission' ? 'later' : null;
   });
+  if (look === 'later') return;
   await scoped('', workspace, (tx) =>
     tx.query(
       `update comment_posts set looked_at=now(),excerpt=coalesce($2,excerpt),url=coalesce($3,url),

@@ -163,7 +163,9 @@ function List({ filters, open }: { filters: Filters; open?: string }) {
                       </>
                     )}
                   </span>
-                  <span dir="auto">{row.text}</span>
+                  <span dir="auto">
+                    {row.text === null ? t.commentWasDeleted : row.text || t.commentNoText}
+                  </span>
                 </span>
                 <span className="when">
                   <time dateTime={row.at}>{date(row.at)}</time>
@@ -258,10 +260,10 @@ function Thread({ record }: { record: CommentRecord }) {
   const theirs = !!thread.assignee && thread.assignee !== snapshot.viewer;
   const writable = !readOnly && !theirs;
   const open = comments.filter(({ own, gone }) => !own && !gone);
-  const [chosen, setChosen] = useState<string>();
-  const about = open.find(({ id }) => id === chosen) ?? open.at(-1);
   const field = useRef<HTMLTextAreaElement>(null);
   const draft = useWords(thread.id);
+  // Words for a comment that is gone wait until somebody chooses whom they are for.
+  const about = open.find(({ id }) => id === draft.about) ?? (draft.text ? undefined : open.at(-1));
   const name = comments.find(({ own, author }) => !own && author)?.author ?? t.commentSomeone;
   useEffect(() => {
     document.title = `${name} · ${t.brand}`;
@@ -339,16 +341,15 @@ function Thread({ record }: { record: CommentRecord }) {
               act={act}
               writable={writable}
               onAnswer={
-                writable && open.length > 1 && comment.id !== about?.id
+                writable && !comment.own && comment.id !== about?.id
                   ? () => {
-                      setChosen(comment.id);
+                      draft.set({ text: draft.text, about: comment.id });
                       field.current?.focus();
                     }
                   : undefined
               }
-              onReuse={(text) => {
-                draft.setText(text);
-                if (open.some(({ id }) => id === comment.id)) setChosen(comment.id);
+              onReuse={({ text, kind }) => {
+                draft.set({ text, about: comment.id, place: kind === 'private' ? 'private' : 'public' });
                 field.current?.focus();
               }}
             />
@@ -376,15 +377,19 @@ function Thread({ record }: { record: CommentRecord }) {
   );
 }
 
-/** What somebody has typed, kept through a reload of this tab. */
+type Words = { text: string; about?: string; place?: 'public' | 'private' };
+/**
+ * What somebody has typed, for which comment and for whose eyes, kept through a reload of this tab. A comment that
+ * comes in meanwhile must not turn it into an answer to somebody else, or a private one into a public one.
+ */
 function useWords(thread: string) {
-  const place = usePlace<string>(`comment:${thread}`);
-  const [text, set] = useState(() => place.read() ?? '');
+  const kept = usePlace<Words>(`comment:${thread}`);
+  const [words, setWords] = useState<Words>(() => kept.read() ?? { text: '' });
   return {
-    text,
-    setText(next: string) {
-      place.keep(next || null);
-      set(next);
+    ...words,
+    set(next: Words) {
+      kept.keep(next.text || next.about ? next : null);
+      setWords(next);
     },
   };
 }
@@ -427,7 +432,7 @@ function Comment({
   act: Act;
   writable: boolean;
   onAnswer?: () => void;
-  onReuse: (text: string) => void;
+  onReuse: (entry: CommentEntry) => void;
 }) {
   const t = useText();
   const { active, busy, ask } = useWorkspace();
@@ -446,7 +451,7 @@ function Comment({
       <strong className="small" dir="auto">
         {comment.own ? (comment.by ?? t.commentUs) : (comment.author ?? t.commentSomeone)}
       </strong>
-      <p dir="auto">{comment.text}</p>
+      {comment.text ? <p dir="auto">{comment.text}</p> : <p className="muted">{t.commentNoText}</p>}
       <p className="meta">
         <time dateTime={comment.at}>{date(comment.at)}</time>
         {comment.topic && ` · ${fill(t.commentByTopic, { name: `\u2068${comment.topic}\u2069` })}`}
@@ -543,7 +548,7 @@ function Entry({
   link: string;
   act: Act;
   writable: boolean;
-  onReuse: (text: string) => void;
+  onReuse: (entry: CommentEntry) => void;
 }) {
   const t = useText();
   const { active, busy } = useWorkspace();
@@ -590,7 +595,7 @@ function Entry({
             </>
           )}
           {writable && state === 'failed' && text && (
-            <button className="quiet" onClick={() => onReuse(text)}>
+            <button className="quiet" onClick={() => onReuse(entry)}>
               {t.commentReuse}
             </button>
           )}
@@ -620,16 +625,18 @@ function Answer({
   const { needs } = useWhy(record);
   const used = about.entries.some(({ kind, state }) => kind === 'private' && state !== 'failed');
   const late = Date.parse(about.private_until) < serverNow();
-  const [wanted, setPlace] = useState<'public' | 'private'>(
-    about.personal && !used && !late ? 'private' : 'public',
-  );
-  const place = used || late ? 'public' : wanted;
+  const closed = used || late;
+  const place = draft.place ?? (about.personal && !closed ? 'private' : 'public');
+  const write = (change: Partial<Words>) =>
+    draft.set({ text: draft.text, about: about.id, place, ...change });
   const suggesting = useSuggestion({ action: 'draft-comment', comment: about.id, place });
   const [suggestion, setSuggestion] = useState<string>();
   // Sending the same words again after a lost answer uses the same name, so nothing goes twice.
   const tried = useRef<{ request: string; what: string }>(undefined);
   const step = place === 'public' ? 'reply' : 'private';
   const lacks = record.missing[step].length > 0;
+  // Words written for one person never turn public by themselves.
+  const stopped = lacks || (place === 'private' && closed);
 
   if (record.access !== 'on')
     return (
@@ -660,7 +667,7 @@ function Answer({
     if (!sent) return;
     tried.current = undefined;
     setSuggestion(undefined);
-    draft.setText('');
+    draft.set({ text: '' });
   }
   const option = (value: 'public' | 'private', label: string, hint: string, disabled = false) => (
     <label className="choice">
@@ -671,7 +678,7 @@ function Answer({
         disabled={disabled}
         onChange={() => {
           suggesting.close();
-          setPlace(value);
+          write({ place: value });
         }}
       />
       <span>
@@ -703,7 +710,7 @@ function Answer({
         onUse={({ id, text }) => {
           const next = draft.text ? `${draft.text}\n\n${text}` : text;
           if (next.length > longest) return false;
-          draft.setText(next);
+          write({ text: next });
           setSuggestion(id);
           suggesting.close(true);
           field.current?.focus();
@@ -728,7 +735,7 @@ function Answer({
               : late
                 ? t.commentPrivateLate
                 : fill(t.commentPrivateHint, { time: date(about.private_until) }),
-            used || late,
+            closed,
           )}
         </fieldset>
         {lacks && (
@@ -745,16 +752,16 @@ function Answer({
             rows={3}
             maxLength={longest}
             value={draft.text}
-            onChange={(event) => draft.setText(event.target.value)}
+            onChange={(event) => write({ text: event.target.value })}
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
               event.preventDefault();
-              if (!busy && !lacks && draft.text.trim()) event.currentTarget.form?.requestSubmit();
+              if (!busy && !stopped && draft.text.trim()) event.currentTarget.form?.requestSubmit();
             }}
           />
         </label>
         <div className="row">
-          <button className="primary" disabled={busy || lacks || !draft.text.trim()}>
+          <button className="primary" disabled={busy || stopped || !draft.text.trim()}>
             {place === 'public' ? t.commentSendPublic : t.commentSendPrivate}
           </button>
         </div>

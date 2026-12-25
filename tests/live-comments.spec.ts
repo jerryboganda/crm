@@ -81,6 +81,7 @@ for (const [locale, theme, t] of [
     await expect(page.getByText(t.topicOff)).toBeVisible();
     await page.getByRole('button', { name: t.topicApprove }).click();
     await expect(page.getByText(/Mona Owner/).first()).toBeVisible();
+    await expect(page.getByText(/hours/).first()).toBeVisible();
     await screen('settings');
 
     const answers = (comment: string) =>
@@ -155,6 +156,20 @@ for (const [locale, theme, t] of [
     await expect(thread.getByText(t.commentHidden)).toBeVisible({ timeout: 30_000 });
     expect(meta.comments.get(shown.id)!.hidden).toBe(true);
 
+    // Another comment comes in while somebody writes. The words stay for the same person, and stay private.
+    await box.fill('Omar, we call you.');
+    const cut = onFacebook({ page: place }, '', {
+      ...{ post: shown.post, under: shown.id, from: '900100202', name: 'Nadia Fathy' },
+    });
+    await deliver(cut);
+    await expect(thread.getByText(t.commentNoText)).toBeVisible({ timeout: 30_000 });
+    await expect(thread.getByText(fill(t.commentAnswering, { name: '\u2068Omar Said\u2069' }))).toBeVisible();
+    await expect(thread.getByRole('radio', { name: t.commentPrivate })).toBeChecked();
+    await page.reload();
+    await expect(box).toHaveValue('Omar, we call you.');
+    await expect(thread.getByText(fill(t.commentAnswering, { name: '\u2068Omar Said\u2069' }))).toBeVisible();
+    await expect(thread.getByRole('radio', { name: t.commentPrivate })).toBeChecked();
+
     // Meta says no, and the screen says which permission is missing and offers its own page.
     meta.refuse(10);
     await thread.getByRole('radio', { name: t.commentPublic }).check();
@@ -189,10 +204,11 @@ for (const [locale, theme, t] of [
 
     await button(thread, t.commentDone).click();
     await expect(page.getByText(t.commentSettled)).toBeVisible();
-    await thread.locator('summary').filter({ hasText: t.commentMore }).click();
+    await thread.locator('summary').filter({ hasText: t.commentMore }).first().click();
     await button(thread, t.commentDelete).click();
     await button(page.getByRole('dialog'), t.commentDelete).click();
-    await expect(thread.getByText(t.commentWasDeleted)).toBeVisible({ timeout: 30_000 });
+    // The answers under it go along, as they do at Meta.
+    await expect(thread.getByText(t.commentWasDeleted)).toHaveCount(2, { timeout: 30_000 });
     expect(meta.comments.get(shown.id)!.gone).toBe(true);
 
     // On a phone the waiting comments are one tap from the inbox and from the menu.

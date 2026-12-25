@@ -26,3 +26,9 @@ Found by this gate and fixed:
 - On a phone the two ways to answer stood under each other and left little room for the comment. They now stand side by side.
 - On a phone the names of permissions broke in the middle of a word. Each now has its own line.
 - Hiding a comment took it off the list of those that wait, although nobody had answered it. It now waits until somebody answers it or marks it as answered.
+- A comment that came in while somebody wrote took over the answer box: the words would have gone to another person, and a private answer turned public. The words now keep their comment and their audience, also through a reload.
+- A failed private answer came back as a public one with "Use this text again". It now stays private.
+- A comment with only a picture was an empty bubble. It now says so.
+- A topic did not show which words and places it answers, so a manager approved it without seeing them.
+
+The second pass looked at each screen in both languages, in both themes, at 360, 390 and 1440px.

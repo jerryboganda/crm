@@ -1,6 +1,6 @@
 import { automaticFor } from './comment-answers.ts';
 import { keyRefused, reach } from './comment-access.ts';
-import { recount } from './comment-events.ts';
+import { recount, removed } from './comment-events.ts';
 import { missingFor, privateDays, type CommentPlatform } from './comment-support.ts';
 import { scoped, type Transaction } from './db.ts';
 import type { Job } from './jobs.ts';
@@ -40,27 +40,37 @@ async function fail(workspace: string, id: string, failure: string, state: 'fail
 }
 
 /** Puts on record what Meta did, with our own answer as a comment of its own. */
-async function settle(workspace: string, { id, kind, text, comment, thread, channel }: Work, made?: string) {
-  await scoped('', workspace, async (tx) => {
-    await tx.query(
-      `update comment_actions set state='sent',failure=null,external_id=coalesce(external_id,$2),settled_at=now()
+export async function settle(
+  tx: Transaction,
+  workspace: string,
+  {
+    id,
+    kind,
+    text,
+    comment,
+    thread,
+    channel,
+  }: Pick<Work, 'id' | 'kind' | 'text' | 'comment' | 'thread' | 'channel'>,
+  made?: string,
+) {
+  await tx.query(
+    `update comment_actions set state='sent',failure=null,external_id=coalesce(external_id,$2),settled_at=now()
        where id=$1 and state<>'sent'`,
-      [id, made ?? null],
-    );
-    if (kind === 'reply' && made)
-      await tx.query(
-        `insert into comments (workspace_id,thread_id,channel_id,external_id,text,own,written_at,changed_at)
+    [id, made ?? null],
+  );
+  if (kind === 'reply' && made)
+    await tx.query(
+      `insert into comments (workspace_id,thread_id,channel_id,external_id,text,own,written_at,changed_at)
          values ($1,$2,$3,$4,$5,true,now(),now()) on conflict (workspace_id,channel_id,external_id) do nothing`,
-        [workspace, thread, channel, made, text],
-      );
-    if (kind === 'hide' || kind === 'unhide')
-      await tx.query('update comments set hidden=$2,changed_at=now() where id=$1 and gone_at is null', [
-        comment,
-        kind === 'hide',
-      ]);
-    if (kind === 'delete') await tx.query('select forget_comments($1,$2::uuid[])', [workspace, [comment]]);
-    await recount(tx, thread);
-  });
+      [workspace, thread, channel, made, text],
+    );
+  if (kind === 'hide' || kind === 'unhide')
+    await tx.query('update comments set hidden=$2,changed_at=now() where id=$1 and gone_at is null', [
+      comment,
+      kind === 'hide',
+    ]);
+  if (kind === 'delete') await removed(tx, workspace, comment);
+  await recount(tx, thread);
 }
 
 /** Meta has no request keys, so an answer that may have been written already is looked for by its words. */
@@ -93,7 +103,8 @@ const load = async (tx: Transaction, id: string) =>
       `select a.id,a.kind,a.text,a.actor,a.topic_id,a.attempted_at,c.id comment,c.external_id,t.id thread,t.root,c.channel_id channel,
          p.platform,c.gone_at is not null gone,c.written_at<now()-make_interval(days=>${privateDays}) late,
          a.actor is null or exists (select 1 from memberships m where m.workspace_id=a.workspace_id and m.user_id=a.actor
-           and m.revoked_at is null and m.role<>'finance') allowed
+           and m.revoked_at is null and m.role<>'finance'
+             and (a.kind<>'delete' or m.role in ('owner','manager'))) allowed
        from comment_actions a join comments c on (c.workspace_id,c.id)=(a.workspace_id,a.comment_id)
          join comment_threads t on (t.workspace_id,t.id)=(c.workspace_id,c.thread_id)
          join comment_posts p on (p.workspace_id,p.id)=(t.workspace_id,t.post_id)
@@ -121,6 +132,7 @@ export async function actOnComment({ workspace_id: workspace, subject: id, attem
     return fail(workspace, id, 'permission');
   if (kind === 'private' && work.late && !tried) return fail(workspace, id, 'tooLate');
   const { client } = to;
+  const done = (made?: string) => scoped('', workspace, (tx) => settle(tx, workspace, work, made));
   let asked = !!tried;
   try {
     if (tried && kind === 'reply') {
@@ -128,16 +140,17 @@ export async function actOnComment({ workspace_id: workspace, subject: id, attem
       const mine = fresh.find(
         (one) => one.text.trim() === work.text.trim() && one.at.getTime() >= tried.getTime() - 120_000,
       );
-      if (mine) return void (await settle(workspace, work, mine.id));
+      if (mine) return void (await done(mine.id));
       if (Date.now() - tried.getTime() < settleSeconds * 1000)
         throw new Error('An earlier try has not settled');
     }
-    if (!work.actor && !tried) {
-      // Somebody may have answered on Meta's own pages while no news of it came.
+    if (!work.actor) {
       const answer = await automaticFor(workspace, work.comment, id);
       if (!answer || answer.text !== work.text || answer.kind !== kind || answer.topic !== work.topic_id)
-        return fail(workspace, id, 'changed');
-      if ((await findWritten(workspace, client, work)).own.length) return fail(workspace, id, 'answered');
+        return fail(workspace, id, 'changed', tried && kind === 'private' ? 'unsure' : 'failed');
+      // Somebody may have answered on Meta's own pages while no news of it came.
+      if (!tried && (await findWritten(workspace, client, work)).own.length)
+        return fail(workspace, id, 'answered');
     }
     const { rows } = await scoped('', workspace, (tx) =>
       tx.query(
@@ -153,13 +166,13 @@ export async function actOnComment({ workspace_id: workspace, subject: id, attem
     else if (kind === 'private') made = await client.privately(comment, work.text);
     else if (kind === 'delete') await client.remove(comment);
     else await client.hide(comment, kind === 'hide');
-    await settle(workspace, work, made);
+    await done(made);
   } catch (error) {
     if (error instanceof MetaCommentError && error.kind !== 'unknown') {
       const { kind: why, code } = error;
       // One private reply is all that Meta takes, so a second refusal means that the first try arrived.
-      if (why === 'repeated' && tried) return void (await settle(workspace, work));
-      if (why === 'gone' && tried && kind === 'delete') return void (await settle(workspace, work));
+      if (why === 'repeated' && tried) return void (await done());
+      if (why === 'gone' && tried && kind === 'delete') return void (await done());
       if (why === 'busy' && attempts < tries) {
         await scoped('', workspace, (tx) =>
           tx.query(
@@ -183,7 +196,12 @@ export async function actOnComment({ workspace_id: workspace, subject: id, attem
       );
     }
     if (attempts >= tries)
-      return fail(workspace, id, 'neverLeft', asked && kind === 'reply' ? 'unsure' : 'failed');
+      return fail(
+        workspace,
+        id,
+        'neverLeft',
+        asked && (kind === 'reply' || kind === 'private') ? 'unsure' : 'failed',
+      );
     throw error;
   }
 }

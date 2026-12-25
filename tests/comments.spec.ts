@@ -74,6 +74,10 @@ const says = (at: Shop, action: string, comment: string, text?: string, by?: Use
   act(at, { action, comment, ...(text && { text }), request: crypto.randomUUID() }, by);
 const topic = (at: Shop, action: object, by: User = at.owner) =>
   commentSettings(by.id, at.workspace, topicAction.parse(action));
+const approve = async (at: Shop, id: string) => {
+  const { version } = (await commentSettings(at.owner.id, at.workspace)).topics.find((one) => one.id === id)!;
+  return topic(at, { action: 'approve', topic: id, version });
+};
 async function approved(at: Shop, fields: object = {}) {
   const { topics } = await topic(at, {
     ...{ action: 'save', name: 'Opening hours', words: ['open', 'hours', 'مواعيد'] },
@@ -81,7 +85,7 @@ async function approved(at: Shop, fields: object = {}) {
     ...fields,
   });
   const { id } = topics.find(({ name }) => name === ((fields as { name?: string }).name ?? 'Opening hours'))!;
-  await topic(at, { action: 'approve', topic: id });
+  await approve(at, id);
   return id;
 }
 /** What Meta holds under one comment from the business itself. */
@@ -277,7 +281,9 @@ test('PH-B04 · a try that never arrived is repeated once, and one that stays un
     'Of course you can.',
     'And a spare one.',
   ]);
-  await expect(act(at, { action: 'again', entry: entry.id })).rejects.toMatchObject({ code: 'changed' });
+  await expect(act(at, { action: 'again', entry: entry.id })).rejects.toMatchObject({
+    code: 'commentCleared',
+  });
 });
 
 test('PH-B04 · staff answer in public and once in private, hide and delete, and a colleague has to take over first', async () => {
@@ -298,9 +304,9 @@ test('PH-B04 · staff answer in public and once in private, hide and delete, and
   expect(after.thread).toMatchObject({ assignee: sara.id, holder: 'Sara', by_hand: true, waiting: false });
   expect(after.comments[1]).toMatchObject({ own: true, by: 'Sara', text: words.text });
 
-  await expect(says(at, 'reply', id, 'Hello', omar)).rejects.toMatchObject({ status: 404 });
+  await expect(says(at, 'reply', id, 'Hello', omar)).rejects.toMatchObject({ code: 'commentOwned' });
   await act(at, { action: 'take', thread: thread.id });
-  await expect(says(at, 'reply', id, 'Hello', sara)).rejects.toMatchObject({ status: 404 });
+  await expect(says(at, 'reply', id, 'Hello', sara)).rejects.toMatchObject({ code: 'commentOwned' });
   await act(at, { action: 'take', thread: thread.id });
 
   await says(at, 'private', id, 'Please tell us your order number here.');
@@ -380,7 +386,7 @@ test('PH-B04 · only a text that a manager approved for one topic goes out by it
   };
   const { topics } = await topic(at, { action: 'save', ...texts });
   expect(await ask('What are your hours?')).toEqual([]);
-  await topic(at, { action: 'approve', topic: topics[0].id });
+  await approve(at, topics[0].id);
   expect(await ask('What are your HOURS?')).toEqual(['We open at ten.']);
   expect(await ask('I love this bicycle')).toEqual([]);
   // It has no Arabic text, so a person answers.
@@ -389,7 +395,7 @@ test('PH-B04 · only a text that a manager approved for one topic goes out by it
   expect(await ask('Your hours?', { ago: 30 * 3_600_000 })).toEqual([]);
   await topic(at, { action: 'save', ...texts, topic: topics[0].id, en: 'We open at nine.' });
   expect(await ask('And your hours?')).toEqual([]);
-  await topic(at, { action: 'approve', topic: topics[0].id });
+  await approve(at, topics[0].id);
   await approved(at, { name: 'Delivery', words: ['delivery'], en: 'We deliver.', ar: null });
   expect(await ask('What are the hours for delivery?')).toEqual([]);
   await topic(at, { action: 'pause', topic: topics[0].id });
@@ -412,7 +418,7 @@ test('PH-B04 · an automatic answer never holds a typed price, and one with a pr
   await expect(save({ en: 'Call 01005550147' })).rejects.toMatchObject({ code: 'topicPersonal' });
   await expect(save({ en: 'It costs {price}.' })).rejects.toMatchObject({ code: 'topicProduct' });
   const { topics } = await save({ en: 'The city bicycle costs {price} today.', product });
-  await topic(at, { action: 'approve', topic: topics[0].id });
+  await approve(at, topics[0].id);
   const first = onInstagram(at, 'How much is it?');
   await send(first.body);
   await live.work();
@@ -596,7 +602,9 @@ test('PH-B04 · a team sees its own comments, others see none, and a member who 
   await write({ action: 'member', member: nora.id, scope: 'teams' });
   expect((await list(at, {}, nora)).rows).toEqual([]);
   await expect(readComments(nora.id, at.workspace, thread.id)).rejects.toMatchObject({ status: 404 });
-  await expect(act(at, { action: 'take', thread: thread.id }, nora)).rejects.toMatchObject({ status: 404 });
+  await expect(act(at, { action: 'take', thread: thread.id }, nora)).rejects.toMatchObject({
+    code: 'commentOwned',
+  });
   await actWorkspace(at.owner, at.workspace, { action: 'revoke', member: sara.id } as never);
   expect((await open(at)).thread).toMatchObject({ assignee: null, holder: null });
 });
@@ -638,6 +646,208 @@ test('PH-B04 · a draft uses the approved answers, sends nothing, and leaves the
   } finally {
     await service.stop();
   }
+});
+
+const later = async (at: Shop) => {
+  await live.query(
+    at.workspace,
+    "update comment_actions set attempted_at=attempted_at-interval '1 minute' where attempted_at is not null",
+  );
+  await settle(at, 1);
+};
+
+test('PH-B04 · an automatic answer that stayed unclear goes out when a person says that it is not there', async () => {
+  const at = await commented('Again shop');
+  await approved(at);
+  const one = onFacebook(at, 'What are your hours?');
+  for (let round = 0; round < 5; round++) meta.refuse(2);
+  await send(one.body);
+  await live.work();
+  for (let round = 0; round < 5; round++) await later(at);
+  const [entry] = (await open(at)).comments[0].entries;
+  expect(entry).toMatchObject({ state: 'unsure', topic: 'Opening hours' });
+  await act(at, { action: 'again', entry: entry.id });
+  await live.work();
+  expect(answers(one.id, at.page.id)).toHaveLength(1);
+  expect((await open(at)).comments[1]).toMatchObject({ own: true, by: 'Again shop owner' });
+});
+
+test('PH-B04 · an automatic answer that broke off is not tried again after a person took over', async () => {
+  const at = await commented('Broken shop');
+  await approved(at);
+  const one = onFacebook(at, 'What are your hours?');
+  meta.refuse(2);
+  await send(one.body);
+  await live.work();
+  await act(at, { action: 'take', thread: (await open(at)).thread.id });
+  for (let round = 0; round < 3; round++) await later(at);
+  expect(answers(one.id, at.page.id)).toEqual([]);
+  expect((await open(at)).comments[0].entries[0]).toMatchObject({ state: 'failed', failure: 'changed' });
+});
+
+test('PH-B04 · an answer that somebody saw on Meta stays on the screen, and the news about it adds no second one', async () => {
+  const at = await commented('Seen shop');
+  const one = onFacebook(at, 'Is it open?');
+  await send(one.body);
+  const [{ id }] = (await open(at)).comments;
+  for (let round = 0; round < 5; round++) meta.refuse(2);
+  await says(at, 'reply', id, 'Yes, it is.');
+  await live.work();
+  for (let round = 0; round < 5; round++) await later(at);
+  const [entry] = (await open(at)).comments[0].entries;
+  const seen = await act(at, { action: 'arrived', entry: entry.id });
+  expect(seen.thread.waiting).toBe(false);
+  expect(seen.comments[0].entries).toMatchObject([{ kind: 'reply', state: 'sent', text: 'Yes, it is.' }]);
+  await send(onFacebook(at, 'Yes, it is.', { post: one.post, under: one.id, from: at.page.id }).body);
+  const after = await open(at);
+  expect(after.comments[0].entries).toEqual([]);
+  expect(after.comments[1]).toMatchObject({ own: true, by: 'Seen shop owner', text: 'Yes, it is.' });
+});
+
+test('PH-B04 · news of an answer settles it even while the next try waits for its turn', async () => {
+  const at = await commented('Busy shop');
+  const one = onFacebook(at, 'Do you sell bells?');
+  await send(one.body);
+  meta.hangUp();
+  await says(at, 'reply', (await open(at)).comments[0].id, 'We do.');
+  await live.work();
+  await live.query(at.workspace, "update comment_actions set state='queued'");
+  const [mine] = answers(one.id, at.page.id);
+  await send(
+    onFacebook(at, mine.text, { post: one.post, id: mine.id, under: one.id, from: at.page.id }).body,
+  );
+  for (let round = 0; round < 3; round++) await later(at);
+  expect(answers(one.id, at.page.id)).toHaveLength(1);
+});
+
+test('PH-B04 · a private answer that stayed unclear is not called unsent', async () => {
+  const at = await commented('Quiet shop');
+  await send(onFacebook(at, 'My order is late').body);
+  for (let round = 0; round < 5; round++) meta.refuse(2);
+  await says(at, 'private', (await open(at)).comments[0].id, 'Which order is it?');
+  await live.work();
+  for (let round = 0; round < 5; round++) await later(at);
+  expect((await open(at)).comments[0].entries[0]).toMatchObject({ kind: 'private', state: 'unsure' });
+});
+
+test('PH-B04 · deleting a comment takes the answers under it along, here and when Meta reports it', async () => {
+  const at = await commented('Under shop');
+  for (const how of ['here', 'at Meta']) {
+    const one = onFacebook(at, `First ${how}`);
+    await send(one.body);
+    await send(onFacebook(at, 'Me too', { post: one.post, under: one.id, from: '900100300' }).body);
+    const shown = await open(at);
+    if (how === 'here') {
+      await says(at, 'delete', shown.comments[0].id);
+      await live.work();
+    } else await send(onFacebook(at, '', { post: one.post, id: one.id, verb: 'remove' }).body);
+    const after = await readComments(at.owner.id, at.workspace, shown.thread.id);
+    expect(after.comments.map(({ gone }) => gone)).toEqual([true, true]);
+    expect(after.thread.waiting).toBe(false);
+  }
+});
+
+test('PH-B04 · erasing a person also takes out what was answered to them', async () => {
+  const at = await commented('Words shop');
+  const one = onFacebook(at, 'I am Mona');
+  await send(one.body);
+  const [{ id }] = (await open(at)).comments;
+  await says(at, 'reply', id, 'Hello Mona Adel');
+  await live.work();
+  await act(at, { action: 'forget', comment: id });
+  expect(await live.query(at.workspace, "select 1 from comments where text like '%Mona%'")).toEqual([]);
+  expect(await live.query(at.workspace, "select 1 from comment_actions where text like '%Mona%'")).toEqual(
+    [],
+  );
+});
+
+test('PH-B04 · a deletion does not leave once the person may no longer delete', async () => {
+  const at = await commented('Demoted shop');
+  const nora = await live.colleague(at, 'Nora', 'manager');
+  const one = onFacebook(at, 'Rude words');
+  await send(one.body);
+  await says(at, 'delete', (await open(at)).comments[0].id, undefined, nora);
+  await asOwner("update memberships set role='agent' where workspace_id=$1 and user_id=$2", [
+    at.workspace,
+    nora.id,
+  ]);
+  await live.work();
+  expect(meta.comments.get(one.id)!.gone).toBe(false);
+  expect((await open(at)).comments[0].entries[0]).toMatchObject({ state: 'failed', failure: 'cancelled' });
+});
+
+test('PH-B04 · the settings say so when Meta did not agree to report comments', async () => {
+  meta.refuseComments(true);
+  try {
+    const at = await commented('Silent shop');
+    const { lines } = await commentSettings(at.owner.id, at.workspace);
+    expect(lines.map(({ platform, state }) => [platform, state])).toEqual([
+      ['facebook', 'silent'],
+      ['instagram', 'ready'],
+    ]);
+  } finally {
+    meta.refuseComments(false);
+  }
+});
+
+test('PH-B04 · a manager approves the text on the screen, not one that changed meanwhile', async () => {
+  const at = await commented('Version shop');
+  const save = { action: 'save', name: 'Hours', words: ['hours'] };
+  const [seen] = (await topic(at, { ...save, en: 'We open at ten.' })).topics;
+  await topic(at, { ...save, topic: seen.id, en: 'We never open.' });
+  const agree = (version: string) => topic(at, { action: 'approve', topic: seen.id, version });
+  await expect(agree(seen.version)).rejects.toMatchObject({ code: 'topicChanged' });
+  const [fresh] = (await topic(at, { ...save, topic: seen.id, en: 'We open at nine.' })).topics;
+  expect((await agree(fresh.version)).topics[0].approved_by).toBe('Version shop owner');
+});
+
+test('PH-B04 · a post that could not be read is read once the Page is signed in again', async () => {
+  const at = await commented('Look shop');
+  const one = onFacebook(at, 'Nice');
+  meta.posts.set(one.post, { message: 'New bells', is_published: true });
+  meta.refuseLooks(190);
+  await send(one.body);
+  await live.work();
+  expect((await open(at)).access).toBe('token');
+  meta.refuseLooks(0);
+  await at.renew({ action: 'sign-in-page', ticket: await ticket(at), page: at.page.id });
+  await send(onFacebook(at, 'Very nice', { post: one.post }).body);
+  await live.work();
+  expect((await list(at)).rows.map(({ excerpt }) => excerpt)).toEqual(['New bells', 'New bells']);
+});
+
+test('PH-B04 · a long thread shows its newest comments', async () => {
+  const at = await commented('Long shop');
+  await send(onFacebook(at, 'First').body);
+  await live.query(
+    at.workspace,
+    `insert into comments (workspace_id,thread_id,channel_id,external_id,text,written_at,changed_at)
+     select workspace_id,thread_id,channel_id,'more_'||n,'Number '||n,now()+make_interval(secs=>n),now()
+     from comments,generate_series(1,501) n`,
+  );
+  const { comments } = await open(at);
+  expect(comments).toHaveLength(500);
+  expect(comments.at(-1)!.text).toBe('Number 501');
+});
+
+test('PH-B04 · whoever comes second hears who has the comment', async () => {
+  const at = await commented('Second shop');
+  const [sara, omar] = [await live.colleague(at, 'Sara'), await live.colleague(at, 'Omar')];
+  await send(onFacebook(at, 'Hello').body);
+  const { thread, comments } = await open(at, sara);
+  await act(at, { action: 'take', thread: thread.id }, omar);
+  await expect(readComments(sara.id, at.workspace, thread.id)).rejects.toMatchObject({
+    ...{ status: 404, detail: { owner: 'Omar' } },
+  });
+  await expect(says(at, 'reply', comments[0].id, 'Hi', sara)).rejects.toMatchObject({
+    ...{ status: 409, code: 'commentOwned', detail: { owner: 'Omar' } },
+  });
+});
+
+test('PH-B04 · a character that the database cannot keep does not stop the deliveries', async () => {
+  const at = await commented('Odd shop');
+  await send(onFacebook(at, 'Odd\u0000 words', { name: 'O\u0000dd' }).body);
+  expect((await list(at)).rows).toMatchObject([{ text: 'Odd words', author: 'Odd' }]);
 });
 
 test('PH-B04 · the documented table is the one the product uses', async () => {

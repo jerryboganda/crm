@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { audit, inScope, inTurn, membership, nameOf, readsInbox, worksInbox } from './access.ts';
+import { audit, inScope, inTurn, membership, nameOf, outOfReach, readsInbox, worksInbox } from './access.ts';
 import { settingsOf } from './ai/gateway.ts';
 import { ownAddresses, personalIn, recount } from './comment-events.ts';
-import type { ActionKind } from './comment-sending.ts';
+import { settle, type ActionKind } from './comment-sending.ts';
 import {
   byHand,
   commentSteps,
@@ -46,7 +46,8 @@ export type CommentRow = {
   platform: CommentPlatform;
   placement: Placement;
   author: string | null;
-  text: string;
+  /** Null when nothing is left of what somebody wrote. */
+  text: string | null;
   excerpt: string | null;
   campaign: string | null;
   assignee: string | null;
@@ -181,7 +182,7 @@ export function readComments(actor: string, workspace: string, id: string) {
       const member = await membership(tx, workspace, actor);
       if (!readsInbox(member.role)) throw new ClientError(403, 'denied');
       const found = await threadOf(tx, id);
-      if (!found) throw new ClientError(404, 'missing', { subject: id });
+      if (!found) throw new ClientError(404, 'missing', await outOfReach(tx, id, 'comment_threads'));
       const { granted, failure, open, live, post, post_ref, channel: _, url, ...thread } = found;
       const { rows: comments } = await tx.query<Said>(
         `select c.id,c.external_id,c.author_name author,c.text,c.own,m.name "by",r.name topic,c.hidden,c.gone_at is not null gone,
@@ -189,7 +190,7 @@ export function readComments(actor: string, workspace: string, id: string) {
          from comments c left join comment_actions a on (a.workspace_id,a.external_id)=(c.workspace_id,c.external_id) and a.kind='reply'
            left join memberships m on (m.workspace_id,m.user_id)=(a.workspace_id,a.actor)
            left join comment_topics r on (r.workspace_id,r.id)=(a.workspace_id,a.topic_id)
-         where c.thread_id=$1 order by c.written_at,c.received_at,c.id limit 500`,
+         where c.thread_id=$1 order by c.written_at desc,c.received_at desc,c.id desc limit 500`,
         [id],
       );
       const { rows: entries } = await tx.query<CommentEntry & { comment: string }>(
@@ -197,7 +198,7 @@ export function readComments(actor: string, workspace: string, id: string) {
          from comment_actions a join comments c on (c.workspace_id,c.id)=(a.workspace_id,a.comment_id)
            left join memberships m on (m.workspace_id,m.user_id)=(a.workspace_id,a.actor)
            left join comment_topics r on (r.workspace_id,r.id)=(a.workspace_id,a.topic_id)
-         where c.thread_id=$1 and not (a.kind='reply' and a.state='sent') order by a.created_at,a.id`,
+         where c.thread_id=$1 and not (a.kind='reply' and a.state='sent' and a.external_id is not null) order by a.created_at,a.id`,
         [id],
       );
       const ai = await settingsOf(tx);
@@ -218,7 +219,7 @@ export function readComments(actor: string, workspace: string, id: string) {
         missing: steps,
         mayDelete: member.role === 'owner' || member.role === 'manager',
         drafts: !!ai?.drafts && !ai.paused_at,
-        comments: comments.map(({ external_id, ...comment }) => ({
+        comments: comments.reverse().map(({ external_id, ...comment }) => ({
           ...comment,
           link: byHand(found.platform, { url, external_id: post_ref }, external_id),
           /** It holds an email address or a phone number that everybody can read. */
@@ -240,7 +241,10 @@ async function hold(tx: Transaction, workspace: string, actor: string, id: strin
     `select t.id,t.assignee from comment_threads t where t.id=$1 and ${inScope('t')} for no key update`,
     [id],
   );
-  if (!rows[0]) throw new ClientError(404, 'missing', { subject: id });
+  if (!rows[0]) {
+    const why = await outOfReach(tx, id, 'comment_threads');
+    throw why.owner ? new ClientError(409, 'commentOwned', why) : new ClientError(404, 'missing', why);
+  }
   const { assignee } = rows[0];
   if (assignee === actor) return;
   if (assignee && !take) throw new ClientError(409, 'commentOwned', { owner: await nameOf(tx, assignee) });
@@ -302,8 +306,7 @@ export async function actComments(actor: string, workspace: string, action: Comm
           break;
         case 'arrived':
         case 'again':
-          await clear(tx, workspace, action.entry, action.action === 'arrived');
-          await recount(tx, id);
+          await clear(tx, workspace, actor, id, action.entry, action.action === 'arrived');
           await audit(tx, workspace, actor, `comments.${action.action}`, action.entry);
           break;
         case 'forget':
@@ -365,22 +368,32 @@ async function queue(
   await audit(tx, workspace, actor, `comments.${kind}`, comment);
 }
 
-/** Somebody looked on Meta's page: the answer stands there, or it does not and goes once more. */
-async function clear(tx: Transaction, workspace: string, entry: string, arrived: boolean) {
-  const { rows } = await tx.query<{ kind: ActionKind }>(
-    `update comment_actions set state=case when $2 then 'sent' else 'queued' end,failure=null,
-       settled_at=case when $2 then now() end,attempted_at=case when $2 then attempted_at end
-     where id=$1 and state='unsure' returning kind`,
-    [entry, arrived],
+/** Somebody looked on Meta's page: the answer stands there, or it does not and goes once more, in this person's name. */
+async function clear(
+  tx: Transaction,
+  workspace: string,
+  actor: string,
+  thread: string,
+  entry: string,
+  arrived: boolean,
+) {
+  const { rows } = await tx.query<{ kind: ActionKind; text: string; comment: string; channel: string }>(
+    `select a.kind,a.text,a.comment_id comment,c.channel_id channel from comment_actions a
+       join comments c on (c.workspace_id,c.id)=(a.workspace_id,a.comment_id) where a.id=$1 and a.state='unsure' for update of a`,
+    [entry],
   );
-  if (!rows.length) throw new ClientError(409, 'changed');
-  if (!arrived) return enqueue(tx, workspace, 'comment.act', entry);
-  if (rows[0].kind === 'reply')
-    // Our own words are news when Meta reports them. Until then this answer counts as given.
+  if (!rows[0]) throw new ClientError(409, 'commentCleared');
+  if (!arrived) {
     await tx.query(
-      'update comment_threads set done_at=now() where id=(select thread_id from comments c join comment_actions a on a.comment_id=c.id where a.id=$1)',
-      [entry],
+      `update comment_actions set state='queued',failure=null,settled_at=null,attempted_at=null,actor=$2,topic_id=null where id=$1`,
+      [entry, actor],
     );
+    return enqueue(tx, workspace, 'comment.act', entry);
+  }
+  // Our own words are news when Meta reports them. Until then this answer counts as given.
+  if (rows[0].kind === 'reply')
+    await tx.query('update comment_threads set done_at=now() where id=$1', [thread]);
+  await settle(tx, workspace, { id: entry, thread, ...rows[0] });
 }
 
 /** Takes out everything one person wrote here. What stands on Meta's pages is theirs or the Page's to delete. */

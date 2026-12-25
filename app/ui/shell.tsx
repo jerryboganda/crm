@@ -156,7 +156,9 @@ function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
         {snapshot.comments?.on && (
           <Link href="/comments" className="line-link" onClick={close}>
             {snapshot.comments.waiting
-              ? fill(t.commentsWaiting, { count: String(snapshot.comments.waiting) })
+              ? fill(t.commentsWaiting, {
+                  count: new Intl.NumberFormat(locale).format(snapshot.comments.waiting),
+                })
               : t.comments}
           </Link>
         )}

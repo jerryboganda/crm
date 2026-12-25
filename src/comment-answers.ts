@@ -31,7 +31,8 @@ export const topicAction = z.discriminatedUnion('action', [
     ar: wording,
     product: uuid.nullable().default(null),
   }),
-  z.object({ action: z.literal('approve'), topic: uuid }),
+  /** `version` is the one on the screen, so nobody approves a text that they have not seen. */
+  z.object({ action: z.literal('approve'), topic: uuid, version: z.string().max(40) }),
   z.object({ action: z.literal('pause'), topic: uuid }),
   z.object({ action: z.literal('remove'), topic: uuid }),
 ]);
@@ -46,6 +47,7 @@ export type CommentTopic = {
   en: string | null;
   ar: string | null;
   product: string | null;
+  version: string;
   approved_by: string | null;
   approved_at: string | null;
   sent: number;
@@ -54,8 +56,8 @@ export type CommentLine = {
   channel: string;
   platform: CommentPlatform;
   name: string;
-  /** `off` until an owner signs in again and lets this service read comments. */
-  state: 'off' | 'token' | 'missing' | 'ready';
+  /** `off` until an owner signs in again and lets this service read comments, `silent` when Meta will not report them. */
+  state: 'off' | 'token' | 'missing' | 'silent' | 'ready';
   missing: string[];
   last_at: string | null;
 };
@@ -72,7 +74,7 @@ export function commentSettings(actor: string, workspace: string, action?: Topic
       if (!readsInbox(member.role) || (action && !mayEdit)) throw new ClientError(403, 'denied');
       if (action) await act(tx, workspace, actor, action);
       const { rows: topics } = await tx.query<CommentTopic>(
-        `select r.id,r.name,r.words,r.platform,r.placement,r.text_en en,r.text_ar ar,r.product_id product,m.name approved_by,
+        `select r.id,r.name,r.words,r.platform,r.placement,r.text_en en,r.text_ar ar,r.product_id product,r.changed_at::text "version",m.name approved_by,
            r.approved_at,(select count(*)::int from comment_actions a where a.topic_id=r.id and a.state='sent') sent
          from comment_topics r left join memberships m on (m.workspace_id,m.user_id)=(r.workspace_id,r.approved_by)
          where r.archived_at is null order by lower(r.name),r.id`,
@@ -95,9 +97,11 @@ async function linesOf(tx: Transaction) {
     open: boolean;
     granted: string[] | null;
     failure: string | null;
+    followed: boolean;
     last_at: string | null;
   }>(
     `select h.id channel,l.platform,l.name,a.channel_id is not null and l.reachable open,a.granted,a.failure,
+         l.platform='instagram' or coalesce(a.followed,false) followed,
        (select max(c.received_at) from comments c join comment_threads t on (t.workspace_id,t.id)=(c.workspace_id,c.thread_id)
           join comment_posts p on (p.workspace_id,p.id)=(t.workspace_id,t.post_id)
           where c.channel_id=h.id and p.platform=l.platform) last_at
@@ -108,14 +112,14 @@ async function linesOf(tx: Transaction) {
          union all select 'instagram',coalesce(h.name,h.address,'Instagram'),false where h.kind='instagram') l
      where h.archived_at is null order by h.connected_at,h.id,l.platform`,
   );
-  return rows.map(({ open, granted, failure, ...line }): CommentLine => {
+  return rows.map(({ open, granted, failure, followed, ...line }): CommentLine => {
     const missing = [
       ...new Set(commentSteps.flatMap((step) => (open ? missingFor(line.platform, step, granted) : []))),
     ];
     return {
       ...line,
       missing,
-      state: !open ? 'off' : failure ? 'token' : missing.length ? 'missing' : 'ready',
+      state: !open ? 'off' : failure ? 'token' : missing.length ? 'missing' : followed ? 'ready' : 'silent',
     };
   });
 }
@@ -148,20 +152,27 @@ async function act(tx: Transaction, workspace: string, actor: string, action: To
       [workspace, id, name, words, platform, placement, en, ar, product, actor],
     );
     if (!rows.length) throw new ClientError(404, 'missing');
-    return void (await audit(tx, workspace, actor, 'comments.topic-saved', id));
+    return void (await audit(tx, workspace, actor, 'comments.topic.saved', id));
   }
   const change = {
     approve: 'approved_by=$2,approved_at=now()',
     pause: 'approved_by=null,approved_at=null',
     remove: 'approved_by=null,approved_at=null,archived_at=now()',
   }[action.action];
+  if (action.action === 'approve') {
+    const { rows: seen } = await tx.query<{ version: string }>(
+      'select changed_at::text "version" from comment_topics where id=$1 and archived_at is null for update',
+      [action.topic],
+    );
+    if (seen[0] && seen[0].version !== action.version) throw new ClientError(409, 'topicChanged');
+  }
   const { rows } = await tx.query(
     `update comment_topics set ${change},changed_at=now() where id=$1 and archived_at is null and $2::text is not null returning id`,
     [action.topic, actor],
   );
   if (!rows.length) throw new ClientError(404, 'missing');
   const done = { approve: 'approved', pause: 'paused', remove: 'removed' }[action.action];
-  await audit(tx, workspace, actor, `comments.topic-${done}`, action.topic);
+  await audit(tx, workspace, actor, `comments.topic.${done}`, action.topic);
 }
 
 type Topic = {

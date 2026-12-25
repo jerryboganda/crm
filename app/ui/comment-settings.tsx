@@ -70,6 +70,7 @@ function Lines({ lines }: { lines: Settings['lines'] }) {
       ready: t.commentLineReady,
       off: t.commentLineOff,
       token: t.commentWhyToken,
+      silent: t.commentLineSilent,
       missing: fill(t.commentLineMissing, { names: names(missing) }),
     })[state];
   return (
@@ -128,11 +129,21 @@ function Topic({ topic, settings }: { topic: CommentTopic; settings: Settings })
   const t = useText();
   const { active, busy, run, ask } = useWorkspace();
   const { date, count } = useFormats(active.time_zone);
+  const { locale } = usePreferences();
   const send = useSend();
   const on = !!topic.approved_at;
   return (
     <>
       <h3 dir="auto">{topic.name}</h3>
+      <p className="small muted">
+        {fill(t.topicFor, {
+          words: `\u2068${topic.words.join(locale === 'ar' ? '، ' : ', ')}\u2069`,
+          platform: topic.platform ? t[platformNames[topic.platform]] : t.commentsBoth,
+          where: topic.placement
+            ? t[topic.placement === 'ad' ? 'commentsOnAds' : 'commentsOnPosts']
+            : t.commentsAnywhere,
+        })}
+      </p>
       {topic.en && (
         <p className="reply-body" lang="en" dir="ltr">
           {topic.en}
@@ -158,7 +169,14 @@ function Topic({ topic, settings }: { topic: CommentTopic; settings: Settings })
             <button
               className={on ? 'quiet' : 'primary'}
               disabled={busy}
-              onClick={() => void run(() => send({ action: on ? 'pause' : 'approve', topic: topic.id }))}
+              onClick={() =>
+                void run(() =>
+                  send({
+                    topic: topic.id,
+                    ...(on ? { action: 'pause' } : { action: 'approve', version: topic.version }),
+                  }),
+                )
+              }
             >
               {on ? t.topicPause : t.topicApprove}
               <span className="sr-only">: {topic.name}</span>

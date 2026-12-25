@@ -20,6 +20,9 @@ export async function fakeMeta(port = 0) {
   const subscribed: { page: string; fields: string[]; token: string }[] = [];
   const asked: string[] = [];
   let refusesReferrals = false;
+  let refusesComments = false;
+  /** The code that every look at a post is refused with. */
+  let looksRefused = 0;
   const comments = new Map<string, FakeComment>();
   const posts = new Map<string, object>();
   /** What the person allowed. Null when Meta does not say. */
@@ -90,6 +93,7 @@ export async function fakeMeta(port = 0) {
                 : { text, timestamp: new Date(at).toISOString() }),
             })),
         });
+      if (request.method === 'GET' && looksRefused) return say(400, { error: { code: looksRefused } });
       if (request.method === 'GET' && posts.has(about)) return say(200, { id: about, ...posts.get(about) });
       if (!one || one.gone) return say(400, { error: { code: 100, error_subcode: 33 } });
       if (edge) {
@@ -115,6 +119,7 @@ export async function fakeMeta(port = 0) {
     if (page && request.method === 'POST') {
       if (refusesReferrals) return no();
       const fields = new URLSearchParams(body).get('subscribed_fields')!.split(',');
+      if (refusesComments && fields.includes('feed')) return no();
       subscribed.push({ page, fields, token });
       return say(200, { success: true });
     }
@@ -136,6 +141,8 @@ export async function fakeMeta(port = 0) {
     refuse: (code: number, error_subcode?: number) => void refusals.push({ code, error_subcode }),
     /** Does what it is asked and breaks the line before it says so. */
     hangUp: (times = 1) => void (hangsUp = times),
+    refuseComments: (refuses: boolean) => void (refusesComments = refuses),
+    refuseLooks: (code: number) => void (looksRefused = code),
     refuseReferrals: (refuses: boolean) => void (refusesReferrals = refuses),
     close: () =>
       new Promise<unknown>((resolve) => {

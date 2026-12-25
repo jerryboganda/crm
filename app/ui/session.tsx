@@ -88,6 +88,8 @@ const outdated = [
   'commentGone',
   'alreadyPrivate',
   'commentBusy',
+  'commentCleared',
+  'topicChanged',
   // The boxes check themselves, so these mean that the business changed a field meanwhile.
   'fieldRequired',
   'fieldValue',
