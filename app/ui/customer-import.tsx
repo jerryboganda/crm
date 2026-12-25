@@ -21,6 +21,7 @@ const problems: Record<ImportIssue['code'], keyof typeof en> = {
   duplicate: 'importDuplicate',
   formula: 'importFormula',
   value: 'importValue',
+  label: 'importLabel',
 };
 
 /** Shows what a sheet would change before anything is saved. */
@@ -55,7 +56,8 @@ export function CustomerImport() {
         setSeen(undefined);
         throw error;
       });
-      setSeen(undefined);
+      setSeen(done.status === 'invalid' ? done : undefined);
+      if (done.status === 'invalid') return;
       setChanged(done.changed);
       await refresh();
       notify('saved');
@@ -110,6 +112,9 @@ export function CustomerImport() {
             ))}
           </ul>
         </div>
+      )}
+      {seen?.status === 'ready' && seen.labels.length > 0 && (
+        <p>{fill(t.importLabels, { names: seen.labels.join(' · ') })}</p>
       )}
       {seen?.status === 'ready' && seen.rows.length === 0 && <p role="status">{t.importSame}</p>}
       {seen?.status === 'ready' && seen.rows.length > 0 && (

@@ -282,8 +282,8 @@
   {
     "id": "PH-D7",
     "title": "Labels: admins set label names AND colours; labels cannot change payment status or create revenue.",
-    "status": "partial",
-    "tests": [],
+    "status": "implemented",
+    "tests": ["labels.spec.ts", "label-screens.spec.ts"],
     "note": ""
   },
   {
@@ -573,8 +573,8 @@
     "id": "PH-W2",
     "title": "Company admin manages branding, language, hours, teams, SALES STAGES, LABELS, TARGETS, approved answers, export rights; connects only that company's channels.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["labels.spec.ts", "label-screens.spec.ts"],
+    "note": "Built: owners, and managers of the whole business, define labels with names and colours. Open: sales stages, targets and the company admin role."
   },
   {
     "id": "PH-W3",

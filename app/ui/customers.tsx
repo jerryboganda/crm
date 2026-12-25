@@ -13,6 +13,7 @@ import { useList, useRecord } from './data';
 import { Stage } from './deals';
 import { HowTheyFoundUs } from './heard';
 import { SalesOnly } from './inbox';
+import { ContactLabels, LabelChips, LabelFilter } from './labels';
 import { Page, Person } from './frame';
 import { OrderCard } from './order-card';
 import { fill, useChannelName, useText } from './preferences';
@@ -32,8 +33,10 @@ function CustomerList() {
   const { date } = useFormats(active.time_zone);
   const [typed, setTyped] = useState((cache.get('customers:search') as string | undefined) ?? '');
   const [chosen, setChosen] = useState((cache.get('customers:fields') as FieldFilter[] | undefined) ?? []);
+  const [label, setLabel] = useState((cache.get('customers:label') as string | undefined) ?? '');
   const query = new URLSearchParams({
     q: typed.trim(),
+    ...(label && { label }),
     ...(chosen.length && { fields: JSON.stringify(chosen) }),
   });
   const wanted = `/api/contacts?${query}`;
@@ -43,9 +46,11 @@ function CustomerList() {
   const { count } = useFormats(active.time_zone);
   /** A new count of this empties the boxes, which keep what was typed. */
   const [cleared, setCleared] = useState(0);
-  const narrowed = !!typed.trim() || chosen.length > 0;
+  const filtered = !!label || chosen.length > 0;
+  const narrowed = !!typed.trim() || filtered;
   const clear = () => {
     setTyped('');
+    setLabel('');
     setChosen([]);
     setCleared(cleared + 1);
   };
@@ -53,10 +58,11 @@ function CustomerList() {
 
   useEffect(() => {
     cache.set('customers:search', typed);
+    cache.set('customers:label', label);
     cache.set('customers:fields', chosen);
     const timer = window.setTimeout(() => setPath(wanted), 200);
     return () => window.clearTimeout(timer);
-  }, [typed, chosen, wanted, cache]);
+  }, [typed, label, chosen, wanted, cache]);
   useEffect(() => {
     if (!ready) return;
     window.scrollTo(0, (cache.get('scroll:customers') as number | undefined) ?? 0);
@@ -67,15 +73,18 @@ function CustomerList() {
 
   return (
     <Page title={t.customers}>
-      <label>
-        {t.searchCustomers}
-        <input
-          type="search"
-          maxLength={140}
-          value={typed}
-          onChange={(event) => setTyped(event.target.value)}
-        />
-      </label>
+      <div className="fields">
+        <label>
+          {t.searchCustomers}
+          <input
+            type="search"
+            maxLength={140}
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+        </label>
+        <LabelFilter chosen={label} onChange={setLabel} />
+      </div>
       {(chosen.length > 0 || fields?.rows.some(({ archived }) => !archived)) && (
         <details>
           <summary>
@@ -121,11 +130,7 @@ function CustomerList() {
                         </>
                       )}
                     </span>
-                    {row.labels.length > 0 && (
-                      <span className="small" dir="auto">
-                        {row.labels.join(' · ')}
-                      </span>
-                    )}
+                    <LabelChips labels={row.labels} />
                   </span>
                   <time className="small muted" dateTime={row.at}>
                     {date(row.at)}
@@ -141,7 +146,7 @@ function CustomerList() {
           <div className="stack tight">
             <p className="muted">{t.customersNoMatch}</p>
             <button className="quiet" onClick={clear}>
-              {chosen.length ? t.customersShowAll : t.clearSearch}
+              {filtered ? t.customersShowAll : t.clearSearch}
             </button>
           </div>
         ) : (
@@ -211,6 +216,7 @@ export function Customer({ id }: { id: string }) {
         </div>
       )}
       {!value && !error && <ThreadLoader label={t.loading} />}
+      {value && <ContactLabels contact={value.contact} heading="h2" />}
       {value && (
         <div className="customer">
           <div className="stack">

@@ -9,6 +9,7 @@ import type { en } from '../language';
 import { stageLabels } from '../stages';
 import { type ListPlace, useList, usePlace, useScrollMemory } from './data';
 import { Person } from './frame';
+import { LabelFilter } from './labels';
 import { priorityLabels, useLeadReasons } from './lead';
 import { useChannelName, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
@@ -164,6 +165,7 @@ function Narrow({ filters, onChange }: { filters: Filters; onChange: (filters: F
   const t = useText();
   const { locale } = usePreferences();
   const { active, snapshot } = useWorkspace();
+  const [opened, setOpened] = useState(false);
   const [views, setViews] = useState<SavedView[]>();
   const [chosen, setChosen] = useState('');
   const [notice, setNotice] = useState<'viewError' | 'viewLimit' | 'viewSaved' | 'viewRemoved'>();
@@ -208,7 +210,9 @@ function Narrow({ filters, onChange }: { filters: Filters; onChange: (filters: F
   return (
     <details
       onToggle={(event) => {
-        if (event.currentTarget.open && !views && !readOnly) void send();
+        if (!event.currentTarget.open) return;
+        setOpened(true);
+        if (!views && !readOnly) void send();
       }}
     >
       <summary>
@@ -296,6 +300,7 @@ function Narrow({ filters, onChange }: { filters: Filters; onChange: (filters: F
             </select>
           </label>
         )}
+        {opened && <LabelFilter chosen={filters.label} onChange={(label) => pick('label', label)} />}
         <label className="toggle">
           <input
             type="checkbox"

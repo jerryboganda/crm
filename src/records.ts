@@ -17,6 +17,7 @@ import {
   meetsFilters,
   saveFields,
 } from './custom-fields.ts';
+import { hasLabel, type Label, labelContact, labelsOf } from './labels.ts';
 import { isZone, likelyZone } from './zones.ts';
 import { readyTemplates, suits } from './templates.ts';
 import { settingsOf } from './ai/gateway.ts';
@@ -126,7 +127,7 @@ export type Contact = {
   /** What this business keeps about its customers, in its own order. */
   fields: ContactField[];
   interests: string[];
-  labels: string[];
+  labels: Label[];
   updated_at: string;
   /** Removed at the owner's request. Only sales figures are left. */
   erased: boolean;
@@ -156,7 +157,7 @@ export const requireInbox = (actor: string, workspace: string) =>
 
 async function contactIn(tx: Transaction, id: string): Promise<Contact> {
   const { rows } = await tx.query<Omit<Contact, 'likely_zone'>>(
-    `select p.id,p.name,p.country,p.language,p.time_zone,p.interests,p.labels,p.erased_at is not null erased,${fieldsOf('p')} fields,
+    `select p.id,p.name,p.country,p.language,p.time_zone,p.interests,${labelsOf('p')} labels,p.erased_at is not null erased,${fieldsOf('p')} fields,
       to_char(p.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') updated_at,
       coalesce((select json_agg(json_build_object('id',i.id,'kind',i.kind,'value',i.value,'verified',i.verified_at is not null)
         order by i.created_at,i.id) from contact_identities i where i.contact_id=p.id),'[]'::json) identities,
@@ -491,7 +492,6 @@ export const contactChange = z.discriminatedUnion('action', [
     /** Values by the id of their field. A field that is not named keeps what it has. */
     fields: z.record(uuid, z.union([z.string().max(1000), z.number()]).nullable()).default({}),
     interests: terms,
-    labels: terms,
   }),
   z.object({
     action: z.literal('add-phone'),
@@ -509,6 +509,8 @@ export const contactChange = z.discriminatedUnion('action', [
   z.object({ action: z.literal('remove-identity'), id: uuid }),
   /** Agrees to the suggested zone in one step. It never replaces one that somebody chose. */
   z.object({ action: z.literal('time-zone'), value: z.string().refine(isZone) }),
+  z.object({ action: z.literal('add-label'), label: uuid }),
+  z.object({ action: z.literal('remove-label'), label: uuid }),
 ]);
 
 export function changeContact(
@@ -531,16 +533,15 @@ export function changeContact(
       if (!held.rows.length) throw new ClientError(404, 'missing', { subject: id });
       if (change.action === 'profile') {
         const saved = await tx.query(
-          `update contacts set name=$2,country=$3,language=$4,interests=$5,labels=$6,updated_at=clock_timestamp(),
-             time_zone=case when $8 then $9 else time_zone end
-           where id=$1 and updated_at=$7::timestamptz returning id`,
+          `update contacts set name=$2,country=$3,language=$4,interests=$5,updated_at=clock_timestamp(),
+             time_zone=case when $7 then $8 else time_zone end
+           where id=$1 and updated_at=$6::timestamptz returning id`,
           [
             id,
             change.name,
             change.country,
             change.language,
             change.interests,
-            change.labels,
             change.revision,
             change.timeZone !== undefined,
             change.timeZone ?? null,
@@ -554,6 +555,15 @@ export function changeContact(
           [id, change.value],
         );
         if (!rows.length) return contactIn(tx, id);
+      } else if (change.action === 'add-label' || change.action === 'remove-label') {
+        // The form of this customer goes by `updated_at`, which stays, so a tap never spoils an edit.
+        const changed = await labelContact(tx, workspace, id, {
+          label: change.label,
+          on: change.action === 'add-label',
+        });
+        if (!changed) return contactIn(tx, id);
+        await audit(tx, workspace, actor, `contact.${change.action}`, id, { after: { label: change.label } });
+        return contactIn(tx, id);
       } else if (change.action === 'remove-identity') {
         const removed = await tx.query(
           'delete from contact_identities where id=$1 and contact_id=$2 and verified_at is null returning id',
@@ -595,6 +605,7 @@ export const contactFilters = z
       .transform((text) => JSON.parse(text) as unknown)
       .pipe(fieldFilters)
       .optional(),
+    label: uuid.optional(),
     cursor: cursor.optional(),
   })
   .strict();
@@ -602,7 +613,7 @@ export type ContactRow = {
   id: string;
   name: string;
   phone: string | null;
-  labels: string[];
+  labels: Label[];
   channels: string[];
   at: string;
 };
@@ -621,7 +632,7 @@ export function listContacts(actor: string, workspace: string, filters: z.infer<
         `with mine as (select c.contact_id id,max(coalesce(c.last_message_at,c.created_at)) at,
             array_agg(distinct c.channel order by c.channel) channels
           from conversations c where ${inScope('c')} group by c.contact_id)
-         select p.id,p.name,p.labels,mine.channels,
+         select p.id,p.name,${labelsOf('p')} labels,mine.channels,
           (select value from contact_identities i where i.contact_id=p.id and i.kind='phone'
             order by i.created_at,i.id limit 1) phone,
           to_char(mine.at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at
@@ -631,9 +642,17 @@ export function listContacts(actor: string, workspace: string, filters: z.infer<
               or (i.kind='phone' and regexp_replace(i.value,'\\D','','g') like $2)))
             or ${fieldsMatch('p', '$1')})
           and ${meetsFilters('p', '$5::jsonb')}
+          and ($6::uuid is null or ${hasLabel('p', 'array[$6::uuid]')})
           and ($3::timestamptz is null or (mine.at,p.id)<($3::timestamptz,$4::uuid))
          order by mine.at desc,p.id desc limit ${contactPage + 1}`,
-        [pattern, digits, filters.cursor?.[0] ?? null, filters.cursor?.[1] ?? null, JSON.stringify(asked)],
+        [
+          pattern,
+          digits,
+          filters.cursor?.[0] ?? null,
+          filters.cursor?.[1] ?? null,
+          JSON.stringify(asked),
+          filters.label ?? null,
+        ],
       );
       const page = rows.slice(0, contactPage);
       const last = page.at(-1);

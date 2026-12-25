@@ -289,6 +289,11 @@ test('S2.08 · an owner takes the whole business away in files that open, withou
        select $1,$2,id,$3 from custom_fields`,
       [shop.id, shop.contact, value],
     );
+    await shop.query(
+      `with l as (insert into labels (workspace_id,name,colour) values ($1,$3,'#1f6f8b') returning id)
+       insert into contact_labels (workspace_id,contact_id,label_id) select $1,$2,id from l`,
+      [shop.id, shop.contact, value],
+    );
   }
   await developers(
     owner.id,
@@ -326,6 +331,8 @@ test('S2.08 · an owner takes the whole business away in files that open, withou
   expect(lines('contact_field_values.jsonl')).toMatchObject([
     { contact_id: at.contact, text_value: 'Harbour' },
   ]);
+  expect(lines('labels.jsonl')).toMatchObject([{ name: 'Harbour', colour: '#1f6f8b' }]);
+  expect(lines('contact_labels.jsonl')).toMatchObject([{ contact_id: at.contact, removed_at: null }]);
   for (const [name, content] of Object.entries(files)) {
     expect(content.includes(other.id), name).toBe(false);
     if (name.endsWith('.jsonl') && name !== 'workspaces.jsonl')

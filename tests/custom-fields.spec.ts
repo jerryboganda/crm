@@ -16,6 +16,7 @@ import { scoped } from '../src/db';
 import { developerAction, developers } from '../src/developers';
 import { actExports, buildExport, openExport } from '../src/exports';
 import { runJobs } from '../src/jobs';
+import { labelAction, labels } from '../src/labels';
 import { decide } from '../src/outreach-policy';
 import {
   changeContact,
@@ -49,7 +50,7 @@ const fill = async (at: Shop, fields: Record<string, unknown>, extra: object = {
     contactChange.parse({
       ...{ action: 'profile', revision: contact.updated_at, name: contact.name },
       ...{ country: contact.country, language: contact.language },
-      ...{ interests: contact.interests, labels: contact.labels, fields, ...extra },
+      ...{ interests: contact.interests, fields, ...extra },
     }),
   );
 };
@@ -262,12 +263,7 @@ test('PH-D5 · the customer list is searched and narrowed by what the fields hol
   const filled = async (id: string, fields: Record<string, unknown>) => {
     const { updated_at: revision, name } = await contactOf(at, at.owner, id);
     const profile = { action: 'profile', revision, name, country: null, language: null };
-    await changeContact(
-      at.owner.id,
-      at.id,
-      id,
-      contactChange.parse({ ...profile, interests: [], labels: [], fields }),
-    );
+    await changeContact(at.owner.id, at.id, id, contactChange.parse({ ...profile, interests: [], fields }));
   };
   await filled(at.contact, {
     ...{ [area.id]: 'Harbour', [height.id]: 172.5, [service.id]: '2027-03-09', [bike.id]: 'City bike' },
@@ -343,7 +339,8 @@ test('PH-D5 · the fields go into the customer file and come back in from one', 
     changed: 2,
   });
   const contact = await contactOf(at);
-  expect(contact).toMatchObject({ country: 'EG', time_zone: 'Africa/Cairo', labels: ['Club', 'Returning'] });
+  expect(contact).toMatchObject({ country: 'EG', time_zone: 'Africa/Cairo' });
+  expect(contact.labels.map(({ name }) => name)).toEqual(['Club', 'Returning']);
   expect(held(contact)).toEqual({
     height_in_cm: 172.5,
     next_service: '2027-03-09',
@@ -503,8 +500,13 @@ test('PH-D5 · a corrected customer file changes only what was corrected', async
   await fill(
     at,
     { [note.id]: '＋1 helmet', [height.id]: 172.5, [gears.id]: '+10 gears' },
-    { labels: ['24/7', 'Club'], interests: ['A/B'], country: 'EG' },
+    { interests: ['A/B'], country: 'EG' },
   );
+  for (const name of ['24/7', 'Club']) {
+    const action = labelAction.parse({ action: 'create', name, colour: '#1f6f8b' });
+    const { id: label } = (await labels(at.owner.id, at.id, action)).rows.find((row) => row.name === name)!;
+    await changeContact(at.owner.id, at.id, at.contact, { action: 'add-label', label });
+  }
   const { id } = await actExports(at.owner.id, at.id, {
     ...{ action: 'request' as const, kind: 'customers' as const, filters: { grain: 'day' as const } },
     fullContacts: false,

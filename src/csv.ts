@@ -2,6 +2,8 @@ import { parse } from 'csv-parse/sync';
 
 export const unsafeCell = (value: string) => /^[=+\-@]/u.test(value.normalize('NFKC').trimStart());
 export const controls = /[\u0000-\u001f\u007f]/u;
+/** What stands between the parts of one cell, in the files this app writes and in those people make. */
+export const separators = /\s+\/\s+|\s*[,،]\s*/;
 
 export type TableIssue<Field extends string> = {
   record?: number;

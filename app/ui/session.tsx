@@ -64,6 +64,8 @@ const outdated = [
   'changed',
   'contactChanged',
   'fieldChanged',
+  'labelChanged',
+  'labelGone',
   // The boxes check themselves, so these mean that the business changed a field meanwhile.
   'fieldRequired',
   'fieldValue',

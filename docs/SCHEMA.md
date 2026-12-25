@@ -52,6 +52,7 @@ erDiagram
   channels ||--o{ conversations : has
   contacts ||--o{ contact_field_values : has
   contacts ||--o{ contact_identities : has
+  contacts ||--o{ contact_labels : has
   contacts ||--o{ contact_sources : has
   contacts ||--o{ conversations : has
   conversations ||--o{ attachments : has
@@ -62,6 +63,7 @@ erDiagram
   conversations ||--o{ notifications : has
   custom_fields ||--o{ contact_field_values : has
   integrations ||--o{ contact_sources : has
+  labels ||--o{ contact_labels : has
   messages ||--o{ attachments : has
   messages ||--o{ conversation_consent_events : has
   messages ||--o{ message_mentions : has
@@ -72,10 +74,12 @@ erDiagram
 
 | Table | Kept for | Columns |
 | --- | --- | --- |
-| `contacts` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `created_at` timestamptz, `country` text?, `language` text?, `interests` text[], `labels` text[], `updated_at` timestamptz, `erased_at` timestamptz?, `time_zone` text? |
+| `contacts` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `created_at` timestamptz, `country` text?, `language` text?, `interests` text[], `updated_at` timestamptz, `erased_at` timestamptz?, `time_zone` text? |
 | `contact_identities` | One business. In its copy | `workspace_id` uuid, `id` uuid, `contact_id` uuid, `kind` text, `value` text, `verified_at` timestamptz?, `created_at` timestamptz |
 | `custom_fields` | One business. In its copy | `workspace_id` uuid, `id` uuid, `key` text, `label_en` text, `label_ar` text, `type` text, `options` jsonb, `required` boolean, `position` integer, `created_at` timestamptz, `updated_at` timestamptz, `archived_at` timestamptz? |
 | `contact_field_values` | One business. In its copy | `workspace_id` uuid, `contact_id` uuid, `field_id` uuid, `text_value` text?, `number_value` numeric(15,4)?, `date_value` date?, `updated_at` timestamptz |
+| `labels` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `colour` text, `created_at` timestamptz, `updated_at` timestamptz, `archived_at` timestamptz? |
+| `contact_labels` | One business. In its copy | `workspace_id` uuid, `contact_id` uuid, `label_id` uuid, `applied_at` timestamptz, `removed_at` timestamptz? |
 | `contact_sources` | One business. Left out of its copy | `workspace_id` uuid, `integration_id` uuid, `external_id` bigint, `contact_id` uuid |
 | `conversations` | One business. In its copy | `workspace_id` uuid, `id` uuid, `channel` text, `assignee` text?, `created_at` timestamptz, `contact_id` uuid, `team_id` uuid?, `last_message_at` timestamptz?, `first_reply_at` timestamptz?, `waiting_since` timestamptz?, `channel_id` uuid?, `external_id` bigint?, `person_key` text?, `language` text?, `assigned_at` timestamptz?, `away_replied_at` timestamptz?, `imported` boolean, `resolved_at` timestamptz?, `resolved_by` text?, `resolved_arrival` bigint?, `outreach_held_at` timestamptz?, `outreach_held_by` text?, `priority` text?, `priority_reason` text?, `priority_by` text?, `priority_at` timestamptz?, `erased_at` timestamptz?, `customer_typing_until` timestamptz? |
 | `messages` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `direction` text, `actor` text?, `text` text, `created_at` timestamptz, `request_id` uuid?, `arrival` bigint, `external_id` bigint?, `source_id` text?, `automated` boolean, `imported` boolean, `sent_from` text?, `state` text?, `failure` text?, `attempted_at` timestamptz?, `outreach_id` uuid?, `template` jsonb?, `needs_answer` boolean, `sender_name` text?, `by_ai` boolean |

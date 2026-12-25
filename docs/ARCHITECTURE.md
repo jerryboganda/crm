@@ -150,6 +150,18 @@ A business defines its own customer fields in `custom_fields`: text, number, dat
 
 `contacts.time_zone` is empty until a person accepts the suggestion or chooses a zone. `src/zones.ts` suggests one only when every part of the stated country keeps the same time, or when no country is stated and every phone number points to one such country. Quiet hours use the customer's zone, and the zone of the business when it is empty.
 
+### Labels
+
+`labels` holds the name and the colour, `contact_labels` who has one. `src/labels.ts` is the only code that writes either. Owners, and managers who see the whole business, decide which labels there are. Whoever may work on a customer can put one on or take it off.
+
+- One name is one label, whatever its capitals and spaces, archived ones included. A lock for each business keeps two people from taking the same name at once. The database has no rule for it, so that an old backup can always be restored.
+- A label that was taken off keeps its row with the time. A restore of one business then does not put it back.
+- An archived label leaves the customers, lists, files and the API, and returns to everyone who had it. Saved views and saved broadcasts hold the label's id, so a new name or an archive does not change whom they find.
+- A tap on a label does not count as an edit of the customer's details, so it never blocks a colleague who has the form open. Client programs hear `contact.changed`.
+- A file may add a label only if the person who imports it may add labels. The preview names it first.
+- Nothing about money, stages or reports reads a label.
+- The colour goes through `accentTokens` in `src/accent.ts`, which finds a readable shade for each theme. The name is always beside it.
+
 ## Live updates
 
 Triggers announce the names of changed records with `NOTIFY`. Each open screen holds one stream at `/api/live`, and each change passes through that person's own access rules before its ID is sent. The screen then loads the record as usual. Losing access ends the stream at once, and the database deletes that person's sign-in sessions in the same step. If the stream is down, the screen asks every 15 seconds.

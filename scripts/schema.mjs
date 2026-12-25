@@ -11,7 +11,7 @@ const areas = {
     'owner_approvals authenticator_resets password_links workspace_closures retention_rules erased_workspaces tenant_audit',
   ],
   'Customers and conversations': [
-    'contacts contact_identities custom_fields contact_field_values contact_sources conversations messages message_mentions',
+    'contacts contact_identities custom_fields contact_field_values labels contact_labels contact_sources conversations messages message_mentions',
     'attachments conversation_consent_events conversation_presence notifications inbox_escalations saved_replies saved_views',
   ],
   'Channels and connections': [

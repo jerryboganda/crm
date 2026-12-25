@@ -14,6 +14,7 @@ import { Deals } from './deals';
 import { HowTheyFoundUs } from './heard';
 import { useQueue } from './inbox';
 import { Person } from './frame';
+import { ContactLabels } from './labels';
 import { LeadPriority } from './lead';
 import { type Message, MessageContent } from './message';
 import { HandOver, Handler } from './ownership';
@@ -306,6 +307,7 @@ function Context({
   const others = record.contact.conversations.filter(({ id }) => id !== record.conversation.id);
   return (
     <div className="context">
+      <ContactLabels contact={record.contact} />
       <Deals
         record={record}
         focus={deal}

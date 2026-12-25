@@ -53,7 +53,9 @@ Open **Customer fields** and press **Add a field**. Give it a name in both langu
 
 Press **Archive** when you no longer need a field. What was filled in is kept, and returns if you restore it.
 
-To fill in many customers at once, use **Fill in details from a file**. It shows what the file changes before you save. It never adds a new customer.
+Open **Labels** and press **Add a label** for the short words that sort your customers, such as wholesale or waiting for parts. Give each one a name and a colour. Your team then puts it on a customer with one tap, and you can find customers and conversations by it. A label never changes an offer, a payment or a sales figure. If you archive one, it leaves every customer, and it comes back to them when you restore it.
+
+To fill in many customers at once, use **Fill in details from a file**. It shows what the file changes before you save, and names any new label it would add. It never adds a new customer.
 
 ## Write to many customers at once
 

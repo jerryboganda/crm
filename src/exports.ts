@@ -6,6 +6,7 @@ import { type FieldValue, fieldsInUse, valuesOf } from './custom-fields.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue, PermanentFailure, type Job } from './jobs.ts';
+import { labelNames } from './labels.ts';
 import { limit } from './limits.ts';
 import { currencyDigits } from './money.ts';
 import { objectStore } from './object-store.ts';
@@ -282,7 +283,7 @@ const customers: Builder = async (tx, workspace, member, filters, full) => {
     net: { currency: string; net: number }[];
     marketing: string | null;
   }>(
-    `select n.id,n.name,n.country,n.language,n.time_zone,n.interests,n.labels,n.created_at,${valuesOf('n')} fields,
+    `select n.id,n.name,n.country,n.language,n.time_zone,n.interests,${labelNames('n')} labels,n.created_at,${valuesOf('n')} fields,
        array(select value from contact_identities i where i.workspace_id=$1 and i.contact_id=n.id and i.kind='phone' order by value) phones,
        array(select value from contact_identities i where i.workspace_id=$1 and i.contact_id=n.id and i.kind='email' order by value) emails,
        c.last_at,c.chats,c.deals,coalesce(o.orders,0) orders,coalesce(o.net,'[]'::json) net,

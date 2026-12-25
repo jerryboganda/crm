@@ -34,9 +34,10 @@ import {
 } from '../src/outreach-settings';
 import { readPayPage } from '../src/pay';
 import { tenantTables } from '../src/postgres';
-import { listContacts, readContact, readConversation } from '../src/records';
+import { changeContact, listContacts, readContact, readConversation } from '../src/records';
 import { readRepairs } from '../src/repair';
 import { campaignReport } from '../src/reports/campaigns';
+import { labelAction, labels } from '../src/labels';
 import { lossReport } from '../src/reports/losses';
 import { overview } from '../src/reports/overview';
 import { recordFilters, reportRecords } from '../src/reports/records';
@@ -93,6 +94,9 @@ async function business(owner: User, template: 'education' | 'retail', mark: str
     );
     await enqueue(tx, id, 'isolation.probe', 'SHARED');
   });
+  const tag = { action: 'create', name: `${mark} label`, colour: '#1f6f8b' };
+  const label = (await labels(owner.id, id, labelAction.parse(tag))).rows[0].id;
+  await changeContact(owner.id, id, contact, { action: 'add-label', label });
   const { products } = (await readWorkspace(owner.id, id)) as any;
   const deal = await act(owner, id, { action: 'opportunity', conversation, name: `${mark} deal` });
   await act(owner, id, {
@@ -219,6 +223,7 @@ async function business(owner: User, template: 'education' | 'retail', mark: str
     broadcast,
     channel,
     advert: advert.id!,
+    label,
     product: products[0],
     pay,
     key,
@@ -275,6 +280,7 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
         report: await overview(reader.id, mine.id, { grain: 'day' }),
         replies: await savedReplies(reader.id, mine.id),
         views: await savedViews(reader.id, mine.id),
+        labels: await labels(reader.id, mine.id),
         sales: await sales(reader, mine.id),
         board: await sales(reader, mine.id, { view: 'board' }),
         repairs: await readRepairs(reader.id, mine.id),
@@ -316,6 +322,7 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
           theirs.broadcast,
           theirs.channel,
           theirs.advert,
+          theirs.label,
           ...files.get(theirs.id)!,
           theirs.product.id,
         ])
@@ -324,6 +331,10 @@ test('S1.06 · two businesses with the same phone, order number and SKU never se
       expect((seen.search as { rows: unknown[] }).rows).toHaveLength(1);
       expect((seen.customers as { rows: unknown[] }).rows).toHaveLength(1);
       const missing = { status: 404 };
+      const theirLabel = { action: 'add-label' as const, label: theirs.label };
+      await expect(changeContact(reader.id, mine.id, mine.contact, theirLabel)).rejects.toMatchObject(
+        missing,
+      );
       await expect(readContact(reader.id, mine.id, theirs.contact)).rejects.toMatchObject(missing);
       await expect(readConversation(reader.id, mine.id, theirs.conversation)).rejects.toMatchObject(missing);
       await expect(listAttachments(reader.id, mine.id, theirs.conversation)).rejects.toMatchObject(missing);

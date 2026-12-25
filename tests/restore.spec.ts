@@ -8,6 +8,7 @@ import { shop, type Shop } from './commerce';
 import { asOwner, person } from './people';
 import { customFieldAction, customFields } from '../src/custom-fields';
 import { database, type Transaction } from '../src/db';
+import { labelAction, labels } from '../src/labels';
 import { pgTransaction, poolFor, tenantTables } from '../src/postgres';
 import { changeContact, contactChange, readContact } from '../src/records';
 import { deliberate, restoreWorkspace, type RestoreOptions } from '../src/restore';
@@ -241,7 +242,6 @@ test('PH-D5 · lost customer details come back, and one that staff emptied or ch
       country: '',
       language: '',
       interests: [],
-      labels: [],
     };
     await changeContact(one.owner.id, one.id, one.contact, contactChange.parse({ ...profile, fields }));
   };
@@ -256,6 +256,37 @@ test('PH-D5 · lost customer details come back, and one that staff emptied or ch
     ['note', null],
     ['height_in_cm', 180],
     ['next_service', '2027-03-09'],
+  ]);
+});
+
+test('PH-D7 · lost labels come back with who had them, and one taken off or renamed since stays that way', async () => {
+  const one = await shop(await person('Labels Back Owner'), 'Labels back', 'retail');
+  const define = async (data: object) => (await labels(one.owner.id, one.id, labelAction.parse(data))).rows;
+  const add = async (name: string) =>
+    (await define({ action: 'create', name, colour: '#1f6f8b' })).find((row) => row.name === name)!;
+  const [vip, club, spare] = [await add('VIP'), await add('Club'), await add('Spare')];
+  const tap = (action: 'add-label' | 'remove-label', label: string) =>
+    changeContact(one.owner.id, one.id, one.contact, { action, label });
+  for (const { id } of [vip, club, spare]) await tap('add-label', id);
+  const saved = await backup();
+  await tap('remove-label', vip.id);
+  await define({
+    action: 'change',
+    id: club.id,
+    revision: club.revision,
+    name: 'Regular',
+    colour: '#2e7d32',
+  });
+  // Someone starts over under a name that the backup holds too.
+  await damage('delete from contact_labels where workspace_id=$1 and label_id=$2', [one.id, spare.id]);
+  await damage('delete from labels where workspace_id=$1 and id=$2', [one.id, spare.id]);
+  await add('Spare');
+  await restore(saved, { workspace: one.id });
+  await saved.close();
+  const { contact } = await readContact(one.owner.id, one.id, one.contact);
+  expect(contact.labels).toEqual([
+    { id: club.id, name: 'Regular', colour: '#2e7d32' },
+    { id: spare.id, name: 'Spare', colour: '#1f6f8b' },
   ]);
 });
 

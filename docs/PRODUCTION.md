@@ -115,5 +115,6 @@ Migrations run forward only. Take a dump before upgrading.
 | `038-sessions-end-with-access` | Additive. Its trigger keeps ending the sessions of people who lose access, also under the earlier app |
 | `039-password-link-notices` | Additive. The earlier app tells no owner about a password link, so use `operator.mjs` and the console for one only when you have to |
 | `048-customer-fields` | Restore the dump, or fix forward. It moves each customer's profession into a field of the business and drops the old column, so the earlier app cannot open a customer. It also rewrites the people chosen in saved broadcasts |
+| `051-labels` | Restore the dump, or fix forward. It moves the labels typed on each customer into labels of the business and drops the old column, so the earlier app cannot open a customer. Labels that differed only in capitals or spaces become one. It also rewrites the people chosen in saved broadcasts |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

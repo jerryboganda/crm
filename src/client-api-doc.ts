@@ -23,7 +23,9 @@ export const records = {
     language: some,
     timeZone: some.meta({ description: 'An IANA name such as Africa/Cairo. Null while nobody has said.' }),
     interests: z.array(text),
-    labels: z.array(text),
+    labels: z.array(text).meta({
+      description: 'The names of the labels on this contact, by name. Archived labels are left out.',
+    }),
     fields: z.record(text, z.union([text, z.number()])).meta({
       description:
         'The fields this business added, by the key shown in its settings. A field nobody filled in is left out. Dates are plain days such as 2026-03-09, without a time zone.',
