@@ -51,6 +51,7 @@ const good: Notice[] = [
   'undone',
   'comparing',
   'paymentSentToReview',
+  'claimSent',
   'accountLinked',
   'stockSaved',
   'siteStarts',
@@ -71,6 +72,8 @@ const outdated = [
   'stagesChanged',
   'stageHoldsDeals',
   'taskClosed',
+  'caseClosed',
+  'categoryHidden',
   'fieldChanged',
   // The boxes check themselves, so these mean that the business changed a field meanwhile.
   'fieldRequired',

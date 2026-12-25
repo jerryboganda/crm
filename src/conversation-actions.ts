@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
   audit,
+  can,
+  inMoneyScope,
   inScope,
   inTurn,
   isColleague,
@@ -12,6 +14,7 @@ import {
   requireConversation,
   requireOwnChat,
   teamOf,
+  worksInbox,
 } from './access.ts';
 import { messagesOf, refusalOf, type Variant } from './channel-files.ts';
 import type { Transaction } from './db.ts';
@@ -92,6 +95,8 @@ export const conversationActions = [
   z.object({
     action: z.literal('read-notices'),
     conversation: uuid.optional(),
+    /** Whoever opens their cases has read about those, and about nothing else. */
+    kind: z.literal('case').optional(),
   }),
   z.object({
     action: z.literal('routing'),
@@ -475,8 +480,8 @@ export async function actConversation(
     case 'read-notices':
       await tx.query(
         `update notifications set read_at=now() where user_id=$1 and read_at is null
-           and ($2::uuid is null or conversation_id=$2)`,
-        [actor, action.conversation ?? null],
+           and ($2::uuid is null or conversation_id=$2) and ($3::text is null or kind=$3)`,
+        [actor, action.conversation ?? null, action.kind ?? null],
       );
       return { id: actor };
     case 'routing': {
@@ -506,22 +511,27 @@ export type Notice = {
     | 'access'
     | 'rating'
     | 'followup'
-    | 'correction';
+    | 'correction'
+    | 'claim'
+    | 'case';
   conversation: string;
-  name: string;
+  /** Null when this person checks payments and may not open the chat. */
+  name: string | null;
   by: string | null;
   at: string;
 };
-/** Unread alerts about chats this person can still open. */
-export const noticesFor = async (tx: Transaction, actor: string) =>
+/** Unread alerts about chats this person can still open, and about payments they may check and cases they have. */
+export const noticesFor = async (tx: Transaction, actor: string, member: Membership) =>
   (
     await tx.query<Notice>(
-      `select n.id,n.kind,n.conversation_id conversation,p.name,b.name "by",n.created_at at from notifications n
+      `select n.id,n.kind,n.conversation_id conversation,case when n.kind='case' or ($2::boolean and ${inScope('c')}) then p.name end "name",b.name "by",n.created_at at from notifications n
          join conversations c on (c.workspace_id,c.id)=(n.workspace_id,n.conversation_id)
          join contacts p on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id)
          left join messages m on (m.workspace_id,m.id)=(n.workspace_id,n.message_id)
          left join memberships b on (b.workspace_id,b.user_id)=(m.workspace_id,m.actor) and b.user_id<>$1
-       where n.user_id=$1 and n.read_at is null and ${inScope('c')} order by n.created_at desc,n.id limit 50`,
-      [actor],
+       where n.user_id=$1 and n.read_at is null and (($2::boolean and ${inScope('c')})
+         or (n.kind='claim' and $3::boolean and ${inMoneyScope('c')}) or (n.kind='case' and exists (select 1 from customer_cases k
+           where k.conversation_id=c.id and k.owner_id=$1 and k.status<>'closed'))) order by n.created_at desc,n.id limit 50`,
+      [actor, worksInbox(member.role), can(member, 'verify_payments')],
     )
   ).rows;

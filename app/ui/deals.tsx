@@ -238,7 +238,7 @@ function DealCard({
         </details>
       )}
       {orders.map((order) => (
-        <OrderCard key={order.ref} order={order} />
+        <OrderCard key={order.ref} order={order} conversation={deal.conversation_id} />
       ))}
       {tasks.map((task) => (
         <TaskLine key={task.id} task={task} helpers={record.helpers} />

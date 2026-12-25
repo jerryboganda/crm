@@ -20,7 +20,7 @@ const paid = (ref: string, orderId: string, amount = 10000) => ({
 const product = async (owner: string, workspace: string, sku = 'SAMPLE-001') =>
   (await readWorkspace(owner, workspace)).products!.find((row) => row.sku === sku)!;
 
-test('2.03, 2.06 · paid is not active, and late access is given to the person who sold it', async () => {
+test('2.03, 2.06, PH-D11 · paid is not active, and late access opens a case for the person who sold it', async () => {
   const [owner, seller] = await Promise.all(['Access owner', 'Access seller'].map(person));
   const business = await shop(owner, 'Access');
   await business.join(seller, 'agent');
@@ -41,8 +41,14 @@ test('2.03, 2.06 · paid is not active, and late access is given to the person w
     await runJobs({ 'order.check': checkOrder });
   };
   await late();
-  const [issue] = (await readRepairs(owner.id, business.id)).issues;
-  expect(issue).toMatchObject({ kind: 'access', code: 'late', ref: quote.ref, owner_id: seller.id });
+  await late();
+  const cases = async () => (await business.chat(seller)).cases;
+  expect(await cases()).toMatchObject([
+    { late: true, status: 'open', order: { ref: quote.ref }, owner_id: seller.id, opened_by: null },
+  ]);
+  expect(await cases()).toHaveLength(1);
+  // It is a matter of service and not of money, so nobody has it on two lists.
+  expect((await readRepairs(owner.id, business.id)).issues).toEqual([]);
   const notices = (await readWorkspace(seller.id, business.id)).notices;
   expect(notices!.map(({ kind }) => kind)).toEqual(['access', 'paid', 'assigned']);
   expect((await business.order(quote.ref)).late).toBe(true);
@@ -52,7 +58,7 @@ test('2.03, 2.06 · paid is not active, and late access is given to the person w
   ).toBe('applied');
   expect(await business.stage(first)).toBe('Active');
   expect(await business.order(quote.ref)).toMatchObject({ status: 'fulfilled', late: false });
-  expect((await readRepairs(owner.id, business.id)).issues).toEqual([]);
+  expect(await cases()).toMatchObject([{ status: 'closed', closed_at: expect.any(Object) }]);
   expect(await business.event({ event: 'expiry', orderId: 'o-1' })).toBe('applied');
   expect((await business.order(quote.ref)).access_ended_at).not.toBeNull();
 });

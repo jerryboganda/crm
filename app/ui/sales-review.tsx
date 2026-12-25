@@ -4,12 +4,13 @@ import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
-import type { RepairItem, Repairs, WaitingPayment } from '../../src/repair';
+import type { PaymentClaim, RepairItem, Repairs, WaitingPayment } from '../../src/repair';
 import type { SalesOverview } from '../../src/sales';
 import type { en } from '../language';
+import { OrderName, ProofLink } from './claims';
 import { load, useRecord } from './data';
 import { Page } from './frame';
-import { paymentMethods, useSell } from './order-card';
+import { PaymentFields, paymentIn, paymentMethods, useSell } from './order-card';
 import { fill, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useFormats, useWorkspace } from './session';
@@ -19,7 +20,6 @@ const kinds: Record<RepairItem['kind'], keyof typeof en> = {
   payment: 'issuePayment',
   refund: 'issueRefund',
   duplicate: 'issueDuplicate',
-  access: 'issueAccess',
   stock: 'issueStock',
   account: 'issueAccount',
   missing: 'issueMissing',
@@ -40,7 +40,6 @@ const reasons: Record<string, keyof typeof en> = {
   afterExpiry: 'whyAfterExpiry',
   refundDiffers: 'whyRefundDiffers',
   refundTooLarge: 'whyRefundTooLarge',
-  late: 'whyLate',
   oversold: 'whyOversold',
   noPayment: 'whyNoPayment',
   unreadableEvents: 'whyUnreadable',
@@ -85,7 +84,16 @@ export function SalesReview() {
       {!value && !error && <ThreadLoader label={t.loading} />}
       {value && (
         <>
-          {!value.payments.length && !value.issues.length && <p>{t.nothingToReview}</p>}
+          {!value.claims.length && !value.payments.length && !value.issues.length && (
+            <p>{t.nothingToReview}</p>
+          )}
+          <Group title={t.claimsTitle} count={value.claims.length}>
+            {value.claims.map((claim) => (
+              <Entry key={claim.id}>
+                <Claim claim={claim} />
+              </Entry>
+            ))}
+          </Group>
           <Group title={t.recordedByHand} count={value.payments.length}>
             {value.payments.map((payment) => (
               <Entry key={payment.id}>
@@ -149,7 +157,7 @@ function DealLink({
   opportunity,
   name,
   open,
-}: Record<'conversation' | 'opportunity' | 'name', string> & { open: boolean }) {
+}: Record<'conversation' | 'name', string> & { opportunity?: string; open: boolean }) {
   return open ? (
     <Link href={conversationLink(conversation, 'all', opportunity)} prefetch={false} dir="auto">
       {name}
@@ -193,24 +201,81 @@ function ReasonForm({
   );
 }
 
-function Recorded({ payment }: { payment: WaitingPayment }) {
+/** Confirms a payment. The website may have reported one that looks the same, and only a person can tell. */
+function useConfirm() {
   const t = useText();
-  const { active, busy, run, post, refresh, notify, ask } = useWorkspace();
-  const { money, date } = useFormats(active.time_zone);
-  const sell = useSell();
-  const confirm = () =>
+  const { run, post, refresh, notify, ask } = useWorkspace();
+  return (actionFor: (separate?: true) => object) =>
     void run(async () => {
-      const action = { action: 'review-payment', payment: payment.id, approve: true };
       try {
-        await post('/api/sales', action);
+        await post('/api/sales', actionFor());
       } catch (error) {
         if (!(error instanceof Error) || error.message !== 'matchingOnline') throw error;
         if (!(await ask({ title: t.twoPayments, confirm: t.countBoth }))) return;
-        await post('/api/sales', { ...action, separate: true });
+        await post('/api/sales', actionFor(true));
       }
       await refresh();
       notify('saved');
     });
+}
+
+/** The customer's word. Whoever looked either found the payment or says why there is none. */
+function Claim({ claim }: { claim: PaymentClaim }) {
+  const t = useText();
+  const { active, busy } = useWorkspace();
+  const { money, date } = useFormats(active.time_zone);
+  const sell = useSell();
+  const confirm = useConfirm();
+  return (
+    <>
+      <div className="deal-head">
+        <DealLink {...claim} />
+        <bdi className="money-sum">{money(claim.amount, claim.currency)}</bdi>
+      </div>
+      <p className="small muted">
+        {claim.customer && <>\u2068{claim.customer}\u2069 · </>}
+        <OrderName order={{ ref: claim.ref, reference: null, owner: null }} />
+      </p>
+      <p>{fill(t.claimBy, { name: claim.claimed_by, time: date(claim.claimed_at) })}</p>
+      {claim.file && <ProofLink file={claim.file} />}
+      {claim.mine && <p className="hint">{t.claimMine}</p>}
+      <details>
+        <summary>{t.claimFound}</summary>
+        <form
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const found = paymentIn(new FormData(event.currentTarget), active.time_zone);
+            confirm((separate) => ({
+              action: 'settle-claim',
+              claim: claim.id,
+              found: { ...found, separate },
+            }));
+          }}
+        >
+          <PaymentFields />
+          <div>
+            <button className="primary" disabled={busy}>
+              {t.confirmPayment}
+            </button>
+          </div>
+        </form>
+      </details>
+      <ReasonForm
+        label={t.claimNotFound}
+        question={t.claimNotFoundWhy}
+        onSubmit={(reason) => void sell({ action: 'settle-claim', claim: claim.id, reason })}
+      />
+    </>
+  );
+}
+
+function Recorded({ payment }: { payment: WaitingPayment }) {
+  const t = useText();
+  const { active, busy } = useWorkspace();
+  const { money, date } = useFormats(active.time_zone);
+  const sell = useSell();
+  const confirm = useConfirm();
   return (
     <>
       <div className="deal-head">
@@ -235,11 +300,23 @@ function Recorded({ payment }: { payment: WaitingPayment }) {
         {fill(t.paidOn, { time: date(payment.paid_at) })}.{' '}
         {fill(t.recordedBy, { name: payment.recorder, time: date(payment.recorded_at) })}.
       </p>
+      {payment.file && <ProofLink file={payment.file} />}
       {payment.settled ? (
         <p>{t.alreadyPaid}</p>
       ) : (
         <div>
-          <button className="primary" disabled={busy} onClick={confirm}>
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() =>
+              confirm((separate) => ({
+                action: 'review-payment',
+                payment: payment.id,
+                approve: true,
+                separate,
+              }))
+            }
+          >
             {t.confirmPayment}
           </button>
         </div>

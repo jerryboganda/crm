@@ -85,11 +85,20 @@ sequenceDiagram
 | Price, eligibility, stock from a website | Client's website | Read again for each offer. No answer means no offer |
 | Payment, access, refund | Client's website or payment provider | A signed event counts. A mismatch waits in **Payments to review** |
 | Payment made offline | Two people in the business | Counts after the second confirms |
+| Payment a customer reports | Nobody, until someone finds it | Reminders pause. It counts once a person finds the payment and enters its reference, or a signed event arrives |
 | What a client pays for this service | Stripe | Read again from Stripe after each event |
 
 Calls to a client's website run outside database transactions. An offer reads the price at that moment and stores its lines. When the website does not answer, no offer is made. A phone number alone never links an account: the customer signs in on the website and agrees, or a confirmed email matches exactly one account.
 
-Paid and active are separate states. An order still without access after the owner's limit alerts the seller, then supervisors. Renewals and top-ups are orders of their own under the first one and keep its seller. An offline payment counts after a second person confirms it, unless nobody else can. Once a day the worker reads the website's changes. What it cannot match waits in a review queue with a repair action.
+Paid and active are separate states. An order still without access after the owner's limit opens a case for the seller and alerts them, or the supervisors when nobody sells it any more. Giving the order or paying it back closes that case. Renewals and top-ups are orders of their own under the first one and keep its seller. An offline payment counts after a second person confirms it, unless nobody else can. Once a day the worker reads the website's changes. What it cannot match waits in a review queue with a repair action.
+
+A sale belongs to whoever owned the opportunity when the money was confirmed. `settleOrder` writes that to `orders.owner_id`, and the order card, the sales list, the reports and the export read it from there. A chat or an opportunity that changes hands later leaves the sale where it was.
+
+### What a customer reports
+
+"I have paid" is a row in `payment_claims`, never a payment. While it is open, no purchase reminder leaves for that customer, and the people with the right to verify payments see it in **Payments to review**. It ends as verified, with a reference, or as not found, with a reason. Whoever passed it on cannot confirm it, unless nobody else can. A signed event or a payment recorded by hand for the same order ends it too. The screenshot is a file beside it that no rule reads.
+
+A case in `customer_cases` is anything else that is wrong: a category the business names, a person, a due time and a history in `case_entries` that is only added to. `src/case-hold.ts` holds every follow-up, offer reminder and broadcast to that customer while one of their cases is open, in any of their chats, with the reason `caseOpen`. The last case to close lets them go on. Whoever has a case sees it and can work on it, also without the chat. `sales_issues` stays for money that does not add up, which only those who check payments can settle.
 
 ## Messages
 

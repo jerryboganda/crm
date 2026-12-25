@@ -13,6 +13,7 @@ import { FieldFilters, fieldsPath } from './custom-fields';
 import { useList, useRecord } from './data';
 import { DealFacts } from './deal-facts';
 import { Stage } from './deals';
+import { Cases } from './cases';
 import { HowTheyFoundUs } from './heard';
 import { SalesOnly } from './inbox';
 import { Page, Person } from './frame';
@@ -263,12 +264,18 @@ export function Customer({ id }: { id: string }) {
                     {value.orders
                       .filter((order) => order.opportunity_id === deal.id)
                       .map((order) => (
-                        <OrderCard key={order.ref} order={order} />
+                        <OrderCard key={order.ref} order={order} conversation={deal.conversation_id} />
                       ))}
                   </article>
                 ))}
               </section>
             )}
+            <Cases
+              cases={value.cases}
+              held={value.inCase}
+              about={value.contact.erased ? null : { contact: id }}
+              orders={value.orders}
+            />
             <OtherTasks
               tasks={value.tasks}
               about={value.contact.erased ? null : { contact: id }}

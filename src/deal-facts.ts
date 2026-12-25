@@ -5,6 +5,10 @@ import { ClientError } from './http.ts';
 /** The one rule for whose deal it is: who was given it, or else whoever holds the chat. */
 export const ownerOf = (deal: string, chat: string) => `coalesce(${deal}.sales_owner,${chat}.assignee)`;
 
+/** What an order was paid under: the reference that was checked by hand, or the number the website gave. */
+export const paidUnder = (order: string) => `coalesce((select m.reference from manual_payments m
+  where (m.workspace_id,m.ref)=(${order}.workspace_id,${order}.ref) and m.state='approved'),${order}.provider_ref)`;
+
 /** The visit a deal came with, as the person reading it should know it. */
 export type DealSource = {
   source: string;

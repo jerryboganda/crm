@@ -1,5 +1,13 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { audit, membership, readsInbox, requireConversation, worksInbox } from './access.ts';
+import {
+  audit,
+  can,
+  inMoneyScope,
+  membership,
+  readsInbox,
+  requireConversation,
+  worksInbox,
+} from './access.ts';
 import { refusalOf, type Variant } from './channel-files.ts';
 import type { ChannelKind } from './channels.ts';
 import { Chatwoot } from './chatwoot.ts';
@@ -128,15 +136,28 @@ export async function uploadAttachment(
   });
 }
 
+/** A screenshot of a payment is for whoever checks payments, though they may not read the chat it came from. */
+const shows = async (tx: Transaction, id: string) =>
+  !!(
+    await tx.query(
+      `select 1 from payment_claims k join attachments f on (f.workspace_id,f.id)=(k.workspace_id,k.attachment_id)
+         join conversations c on (c.workspace_id,c.id)=(f.workspace_id,f.conversation_id)
+       where k.attachment_id=$1 and ${inMoneyScope('c')} limit 1`,
+      [id],
+    )
+  ).rows.length;
+
 async function visible(tx: Transaction, actor: string, workspace: string, id: string) {
-  if (!readsInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
+  const member = await membership(tx, workspace, actor);
+  const proof = can(member, 'verify_payments') && (await shows(tx, id));
+  if (!proof && !readsInbox(member.role)) throw new ClientError(403, 'denied');
   const { rows } = await tx.query<Attachment>(
     `select ${fields} from attachments where workspace_id=$1
     and id=$2 and ready_at is not null`,
     [workspace, id],
   );
   if (!rows[0]) throw new ClientError(404, 'missing', { subject: id });
-  await requireConversation(tx, rows[0].conversation_id);
+  if (!proof) await requireConversation(tx, rows[0].conversation_id);
   return rows[0];
 }
 

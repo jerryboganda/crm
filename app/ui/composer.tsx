@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Presence } from '../../src/live';
 import type { ConversationRecord } from '../../src/records';
 import Attachments from './attachments';
+import { SaysPaid } from './claims';
 import { load } from './data';
 import { type FileSummary, useFileAddress, useUpload } from './files';
 import { TakeOver, useHolder } from './ownership';
@@ -322,6 +323,7 @@ export function Composer({
             {t.suggestReply}
           </button>
         )}
+        {!draft.note && <SaysPaid record={record} />}
         {!draft.note && <SavedReplies onInsert={(reply) => draft.insert(reply)} />}
         <Attachments
           conversation={id}

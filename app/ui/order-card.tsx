@@ -6,6 +6,7 @@ import { can } from '../../src/permissions';
 import type { Order } from '../../src/records';
 import type { en } from '../language';
 import { useCheckout } from './checkout';
+import { ClaimState, OrderName } from './claims';
 import { instantOf, localOf } from './clock';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
@@ -69,7 +70,7 @@ function useOrderFacts() {
 }
 
 /** One order: what was sold, how far it got, and the next thing a person can do about it. */
-export function OrderCard({ order }: { order: Order }) {
+export function OrderCard({ order, conversation }: { order: Order; conversation: string }) {
   const t = useText();
   const { active, busy } = useWorkspace();
   const { money } = useFormats(active.time_zone);
@@ -89,6 +90,9 @@ export function OrderCard({ order }: { order: Order }) {
       {order.kind !== 'initial' && (
         <p className="small muted">{order.kind === 'renewal' ? t.kindRenewal : t.kindTopUp}</p>
       )}
+      <p className="small muted">
+        <OrderName order={order} />
+      </p>
       <ul className="small muted">
         {facts.map(({ text, late }) => (
           <li key={text} className={late ? 'is-late' : undefined}>
@@ -101,6 +105,7 @@ export function OrderCard({ order }: { order: Order }) {
           </li>
         )}
       </ul>
+      <ClaimState order={order} conversation={conversation} />
       <div className="row">
         {order.sent_at && (
           <button className="quiet" onClick={() => checkout.open(order.ref)}>
@@ -124,7 +129,7 @@ export function OrderCard({ order }: { order: Order }) {
       )}
       {awaiting && order.recorded?.state !== 'waiting' && !readOnly && (
         <Step label={t.recordPayment}>
-          <PaymentForm order={order} />
+          <PaymentForm order={order.ref} />
         </Step>
       )}
       {order.manual && reviews && !awaiting && order.refunded < order.amount && (
@@ -178,30 +183,13 @@ function DispatchForm({ order }: { order: Order }) {
   );
 }
 
-function PaymentForm({ order }: { order: Order }) {
+/** What is known about a payment that did not come through the website. */
+export function PaymentFields() {
   const t = useText();
-  const { active, busy } = useWorkspace();
-  const sell = useSell();
+  const { active } = useWorkspace();
   const [now] = useState(() => localOf(Date.now(), active.time_zone));
   return (
-    <form
-      className="stack"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
-        void sell(
-          {
-            action: 'record-payment',
-            ref: order.ref,
-            method: fields.get('method'),
-            reference: filled(fields, 'reference'),
-            paidAt: instantOf(String(fields.get('paidAt')), active.time_zone),
-            note: filled(fields, 'note'),
-          },
-          'paymentSentToReview',
-        );
-      }}
-    >
+    <>
       <label>
         {t.paymentMethod}
         <select name="method">
@@ -223,6 +211,38 @@ function PaymentForm({ order }: { order: Order }) {
       <p className="small muted">
         <bdi>{active.time_zone}</bdi>
       </p>
+    </>
+  );
+}
+
+export const paymentIn = (fields: FormData, timeZone: string) => ({
+  method: fields.get('method'),
+  reference: filled(fields, 'reference'),
+  paidAt: instantOf(String(fields.get('paidAt')), timeZone),
+});
+
+function PaymentForm({ order }: { order: string }) {
+  const t = useText();
+  const { active, busy } = useWorkspace();
+  const sell = useSell();
+  return (
+    <form
+      className="stack"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        void sell(
+          {
+            action: 'record-payment',
+            ref: order,
+            ...paymentIn(fields, active.time_zone),
+            note: filled(fields, 'note'),
+          },
+          'paymentSentToReview',
+        );
+      }}
+    >
+      <PaymentFields />
       <label>
         {t.paymentNote}
         <textarea name="note" rows={2} maxLength={1000} dir="auto" />

@@ -1,21 +1,51 @@
 import { z } from 'zod';
-import { audit, can, inMoneyScope, inScope, leadsAll, membership, opensFor, worksInbox } from './access.ts';
+import { audit, can, inMoneyScope, inScope, leadsAll, membership, worksInbox } from './access.ts';
+import { closeClaim, verifiers } from './claims.ts';
 import { checkoutRef } from './connector.ts';
 import type { Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
-import { requireReviewer, settleIssues } from './issues.ts';
+import { closeLateCase } from './case-hold.ts';
+import { requireReviewer } from './issues.ts';
 import { dispatchOrder, fulfilOrder, lockOrder, type Order, settleOrder } from './orders.ts';
+import { resumeOutreach } from './outreach-stop.ts';
+import { notify } from './routing.ts';
 import { commerceOf } from './site.ts';
 
 const words = (longest: number) => z.string().trim().min(1).max(longest);
+const money = {
+  method: z.enum(['bank', 'cash', 'card', 'wallet', 'other']),
+  reference: z.string().trim().min(3).max(120),
+  paidAt: z.iso.datetime({ offset: true }),
+};
+/** Says that a similar online payment was looked at and is a different one. */
+const separate = z.boolean().optional();
 export const paymentActions = [
+  z
+    .object({
+      action: z.literal('claim-payment'),
+      ref: checkoutRef,
+      /** A picture or a PDF from the same chat. It proves nothing. */
+      attachment: uuid.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('settle-claim'),
+      claim: uuid,
+      /** The payment that was found. Without it there has to be a reason why none was. */
+      found: z
+        .object({ ...money, separate })
+        .strict()
+        .optional(),
+      reason: words(500).optional(),
+    })
+    .strict()
+    .refine(({ found, reason }) => !found !== !reason),
   z
     .object({
       action: z.literal('record-payment'),
       ref: checkoutRef,
-      method: z.enum(['bank', 'cash', 'card', 'wallet', 'other']),
-      reference: z.string().trim().min(3).max(120),
-      paidAt: z.iso.datetime({ offset: true }),
+      ...money,
       note: words(1000).optional(),
     })
     .strict(),
@@ -25,8 +55,7 @@ export const paymentActions = [
       payment: uuid,
       approve: z.boolean(),
       reason: words(500).optional(),
-      /** Says that a similar online payment was looked at and is a different one. */
-      separate: z.boolean().optional(),
+      separate,
     })
     .strict()
     .refine(({ approve, reason }) => approve || reason),
@@ -70,15 +99,8 @@ async function requireOrder(tx: Transaction, ref: string, reach = inScope) {
 
 /** A second person confirms money that no system reported. A business of one has nobody else, so its owner may. */
 async function requireOtherPerson(tx: Transaction, order: Order, actor: string, recordedBy: string) {
-  if (actor !== recordedBy) return;
-  // The supervisor of another team cannot reach this order, so waiting for them would last forever.
-  const { rows } = await tx.query(
-    `select 1 from memberships m join conversations c on c.workspace_id=m.workspace_id and c.id=$1
-     where m.user_id<>$2 and m.revoked_at is null and (m.role='owner' or ('verify_payments'=any(m.permissions)
-       and (m.role<>'manager' or ${opensFor('m', 'c')}))) limit 1`,
-    [order.conversation_id, actor],
-  );
-  if (rows.length) throw new ClientError(409, 'needsOtherReviewer');
+  if (actor === recordedBy && (await verifiers(tx, order.conversation_id)).some((id) => id !== actor))
+    throw new ClientError(409, 'needsOtherReviewer');
 }
 
 /** A payment the website reported that could be this same money. */
@@ -104,15 +126,135 @@ const duplicateReference = (error: unknown) => {
   throw error;
 };
 
+const requirePast = (paidAt: string) => {
+  if (Date.parse(paidAt) > Date.now() + 300_000) throw new ClientError(400, 'inFuture');
+};
+/** An order cannot be paid before it was made, whatever the date on the receipt says. */
+const settledAt = (order: Order, paidAt: Date) =>
+  new Date(Math.max(paidAt.getTime(), order.created_at.getTime()));
+
+/** The customer's word that they paid. Reminders stop at once, and nothing else changes until somebody has looked. */
+async function claimPayment(
+  tx: Transaction,
+  workspace: string,
+  actor: string,
+  { ref, attachment }: Extract<PaymentAction, { action: 'claim-payment' }>,
+) {
+  const order = await requireOrder(tx, ref);
+  if (order.status !== 'awaiting') throw new ClientError(409, 'alreadyPaid');
+  if (attachment) {
+    const { rows } = await tx.query<{ media_type: string }>(
+      'select media_type from attachments where id=$1 and conversation_id=$2 and ready_at is not null',
+      [attachment, order.conversation_id],
+    );
+    if (!rows[0]) throw new ClientError(404, 'missing', { subject: attachment });
+    if (!/^image\/|^application\/pdf$/.test(rows[0].media_type))
+      throw new ClientError(415, 'unsupportedFile');
+  }
+  const { rows: known } = await tx.query<{ id: string }>(
+    `update payment_claims set attachment_id=coalesce($2,attachment_id) where ref=$1 and state='open' returning id`,
+    [ref, attachment ?? null],
+  );
+  if (known[0]) return { id: known[0].id };
+  const recorded = await tx.query("select 1 from manual_payments where ref=$1 and state='waiting'", [ref]);
+  if (recorded.rows.length) throw new ClientError(409, 'paymentRecorded');
+  const { rows } = await tx.query<{ id: string }>(
+    'insert into payment_claims (workspace_id,ref,claimed_by,attachment_id) values ($1,$2,$3,$4) returning id',
+    [workspace, ref, actor, attachment ?? null],
+  );
+  await tx.query('update opportunities set sales_owner=coalesce(sales_owner,$2) where id=$1', [
+    order.opportunity_id,
+    actor,
+  ]);
+  await tx.query(
+    "update outreach set reason='paymentInReview' where opportunity_id=$1 and state='scheduled' and workflow<>'broadcast'",
+    [order.opportunity_id],
+  );
+  const people = (await verifiers(tx, order.conversation_id)).filter((id) => id !== actor);
+  await notify(tx, workspace, people, 'claim', order.conversation_id);
+  await audit(tx, workspace, actor, 'payment.claimed', ref, {
+    after: { amount: order.amount, currency: order.currency, screenshot: !!attachment },
+  });
+  return { id: rows[0].id };
+}
+
+/** No payment was found, so reminders go on. The days it took to look do not make them late. */
+async function denyClaim(tx: Transaction, workspace: string, actor: string, order: Order, reason: string) {
+  await closeClaim(tx, order, { state: 'not_found', reason }, actor);
+  await tx.query(
+    `update outreach set first_due_at=greatest(first_due_at,now())
+     where opportunity_id=$1 and state='scheduled' and reason='paymentInReview'`,
+    [order.opportunity_id],
+  );
+  await resumeOutreach(tx, workspace, { opportunity: order.opportunity_id }, 'paymentInReview');
+}
+
+async function settleClaim(
+  tx: Transaction,
+  workspace: string,
+  actor: string,
+  { claim, found, reason }: Extract<PaymentAction, { action: 'settle-claim' }>,
+) {
+  await requireReviewer(tx, workspace, actor);
+  const { rows } = await tx.query<{ ref: string }>('select ref from payment_claims where id=$1', [claim]);
+  if (!rows[0]) throw new ClientError(404, 'missing', { subject: claim });
+  // The order first, as everything that settles one takes them.
+  const order = await requireOrder(tx, rows[0].ref, inMoneyScope);
+  const { rows: open } = await tx.query<{ claimed_by: string }>(
+    "select claimed_by from payment_claims where id=$1 and state='open' for update",
+    [claim],
+  );
+  if (!open[0]) throw new ClientError(409, 'changed');
+  if (!found) {
+    await denyClaim(tx, workspace, actor, order, reason!);
+    await audit(tx, workspace, actor, 'payment.not_found', order.ref, {
+      before: { state: 'open' },
+      after: { state: 'not_found' },
+      reason,
+    });
+    return { id: claim };
+  }
+  requirePast(found.paidAt);
+  await requireOtherPerson(tx, order, actor, open[0].claimed_by);
+  if (order.status !== 'awaiting') throw new ClientError(409, 'alreadyPaid');
+  const paidAt = new Date(found.paidAt);
+  if (!found.separate && (await onlineTwin(tx, { ...order, reference: found.reference, paidAt })))
+    throw new ClientError(409, 'matchingOnline');
+  const id = crypto.randomUUID();
+  await tx
+    .query(
+      `insert into manual_payments (workspace_id,id,ref,method,reference,paid_at,recorded_by,state,reviewed_by,reviewed_at)
+       values ($1,$2,$3,$4,$5,$6,$7,'approved',$8,now())`,
+      [workspace, id, order.ref, found.method, found.reference, found.paidAt, open[0].claimed_by, actor],
+    )
+    .catch(duplicateReference);
+  await audit(tx, workspace, actor, 'payment.approved', order.ref, {
+    before: { state: 'open' },
+    after: { state: 'verified', method: found.method },
+    reason: actor === open[0].claimed_by ? 'No other reviewer' : undefined,
+  });
+  await settleOrder(tx, workspace, order, {
+    provider: `manual:${id}`,
+    at: settledAt(order, paidAt),
+    by: actor,
+  });
+  return { id: claim };
+}
+
 export async function actPayment(tx: Transaction, workspace: string, actor: string, action: PaymentAction) {
   const member = await membership(tx, workspace, actor);
   switch (action.action) {
+    case 'claim-payment':
+      if (!worksInbox(member.role)) throw new ClientError(403, 'denied');
+      return claimPayment(tx, workspace, actor, action);
+    case 'settle-claim':
+      return settleClaim(tx, workspace, actor, action);
     case 'record-payment': {
       // Whoever talks to the customer may pass on what they were told. It counts for nothing until it is verified.
       if (!worksInbox(member.role) && !can(member, 'verify_payments')) throw new ClientError(403, 'denied');
       const order = await requireOrder(tx, action.ref);
       if (order.status !== 'awaiting') throw new ClientError(409, 'alreadyPaid');
-      if (Date.parse(action.paidAt) > Date.now() + 300_000) throw new ClientError(400, 'inFuture');
+      requirePast(action.paidAt);
       const id = crypto.randomUUID();
       await tx
         .query(
@@ -182,9 +324,10 @@ export async function actPayment(tx: Transaction, workspace: string, actor: stri
       if (action.approve)
         await settleOrder(tx, workspace, order, {
           provider: `manual:${action.payment}`,
-          at: new Date(Math.max(payment.paid_at.getTime(), order.created_at.getTime())),
+          at: settledAt(order, payment.paid_at),
           by: actor,
         });
+      else await denyClaim(tx, workspace, actor, order, action.reason!);
       return { id: action.payment };
     }
     case 'record-refund': {
@@ -200,8 +343,7 @@ export async function actPayment(tx: Transaction, workspace: string, actor: stri
       );
       if (!made.rows.length) throw new ClientError(409, 'referenceUsed');
       await tx.query('update orders set refunded=refunded+$2 where ref=$1', [action.ref, action.amount]);
-      if (order.refunded + action.amount === order.amount)
-        await settleIssues(tx, 'access', action.ref, 'Refunded');
+      if (order.refunded + action.amount === order.amount) await closeLateCase(tx, workspace, action.ref);
       await audit(tx, workspace, actor, 'refund', action.ref, {
         before: { refunded: order.refunded },
         after: { refunded: order.refunded + action.amount },

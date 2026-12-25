@@ -7,6 +7,7 @@ import { syncChatwootTeams } from './integrations.ts';
 import { type Permission, permissions, usualPermissions } from './permissions.ts';
 import { releaseDeals } from './deal-facts.ts';
 import { changeHands, freeUp } from './routing.ts';
+import { releaseCases } from './cases.ts';
 import { releaseTasks } from './tasks.ts';
 
 const person = z.string().min(1).max(100);
@@ -71,6 +72,7 @@ async function handOff(tx: Transaction, workspace: string, actor: string, member
   // Deals before tasks, in the order that losing or paying for a deal locks them.
   await releaseDeals(tx, workspace, actor, member);
   await releaseTasks(tx, workspace, actor, member);
+  await releaseCases(tx, workspace, actor, member);
 }
 
 const teamsOf = async (tx: Transaction, member: string) =>

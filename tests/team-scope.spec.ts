@@ -5,6 +5,7 @@ import { answerAction, approvedAnswers } from '../src/ai/answers';
 import { aiSettings } from '../src/ai/settings';
 import { readReviews, reviewFilters } from '../src/ai/reviews';
 import { listAttachments } from '../src/attachments';
+import { actCase, caseAction, caseCategories, caseFilters, readCases } from '../src/cases';
 import { conversationConsent } from '../src/consent';
 import { digestFor } from '../src/digest';
 import { actExports, buildExport, exportAction, openExport } from '../src/exports';
@@ -314,7 +315,7 @@ test('PH-W3 · performance, sales, payments and files hold the supervisor’s ow
   // A problem with another team's order, and one with no order at all, stay with those who can see it.
   const issue = (ref: string | null) =>
     scoped('', id, (tx) =>
-      openIssue(tx, id, { kind: 'access', subject: ref ?? 'nobody', code: 'late', ref }),
+      openIssue(tx, id, { kind: 'duplicate', subject: ref ?? 'nobody', code: 'paidTwice', ref }),
     );
   const [northern1, southern1, loose] = [
     (await issue(waits.north.ref))!,
@@ -364,6 +365,13 @@ test('PH-W3 · no page or action opens another team, its people or its customers
   const deal = await act(sara, id, { action: 'opportunity', conversation: both, name: 'South city bike' });
   await act(sara, id, { ...task, opportunity: deal.id });
   await act(sara, id, { ...task, conversation: both });
+  const quote = await act(sara, id, { action: 'quote', opportunity: deal.id, product: first.item.id });
+  await sell(sara, id, { action: 'claim-payment', ref: quote.ref });
+  const change = (user: User, data: object) => actCase(user.id, id, caseAction.parse(data));
+  const { categories } = await caseCategories(owner.id, id);
+  const problem = { category: categories[0].id, note: 'South never answered', due: 'tomorrow' };
+  await change(sara, { action: 'open', conversation: both, ...problem });
+  await change(sara, { action: 'open', ref: first.ref, ...problem, owner: null });
 
   const { northTeam } = chats;
   const period = { from: today(), through: today() };
@@ -376,6 +384,8 @@ test('PH-W3 · no page or action opens another team, its people or its customers
     conversation: () => readConversation(north.id, id, northTeam.conversation),
     sales: () => sales(north, id),
     repairs: () => readRepairs(north.id, id),
+    cases: () => readCases(north.id, id, caseFilters.parse({})),
+    'open cases': () => readCases(north.id, id, caseFilters.parse({ view: 'open' })),
     digest: () => digestFor(north.id, id),
     overview: () => overview(north.id, id, filters()),
     campaigns: () => campaignReport(north.id, id, filters()),
@@ -394,7 +404,9 @@ test('PH-W3 · no page or action opens another team, its people or its customers
   for (const [name, read] of Object.entries(readers))
     expect(JSON.stringify(await read()), name).not.toMatch(theirs);
   // Knowing the ids does not help either.
-  const [{ id: tasked }] = (await readConversation(sara.id, id, both)).tasks;
+  const { tasks, cases } = await readConversation(sara.id, id, both);
+  const [[{ id: tasked }], [{ id: theirCase }]] = [tasks, cases];
+  const [{ id: claim }] = (await readRepairs(south.id, id)).claims;
   const { deal: theirDeal, ref, item } = first;
   const paidAt = new Date().toISOString();
   const cash = { method: 'cash', reference: 'NORTH-2', paidAt };
@@ -420,8 +432,18 @@ test('PH-W3 · no page or action opens another team, its people or its customers
     { action: 'record-refund', ref, amount: 100, reference: 'BACK-1', reason: 'Scratched' },
     { action: 'dispatch', ref },
     { action: 'complete-order', ref },
+    { action: 'claim-payment', ref: quote.ref },
+    { action: 'settle-claim', claim, reason: 'Not on the statement' },
   ])
     await expect(sell(north, id, data), data.action).rejects.toMatchObject(missing);
+  for (const data of [
+    { action: 'open', conversation: both, ...problem },
+    { action: 'open', contact: chats.southTeam.contact, ...problem },
+    { action: 'open', ref: first.ref, ...problem },
+    { action: 'update', case: theirCase, note: 'Mine now' },
+    { action: 'update', case: theirCase, owner: nick.id },
+  ])
+    await expect(change(north, data), data.action).rejects.toMatchObject(missing);
   // The same page holds all of it for those it belongs to.
   for (const who of [south, owner])
     expect(JSON.stringify(await readContact(who.id, id, northTeam.contact))).toMatch(/South tandem/);

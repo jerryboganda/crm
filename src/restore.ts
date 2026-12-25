@@ -50,6 +50,7 @@ const settled = [
   'refunds',
   'merchant_events',
   'manual_payments',
+  'payment_claims',
   'message_charges',
   'message_spending',
 ];

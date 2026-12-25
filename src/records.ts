@@ -15,7 +15,10 @@ import type { ChannelKind } from './channels.ts';
 import { ClientError, uuid } from './http.ts';
 import { canSend, replyWindowHours, windowed } from './outbox.ts';
 import { type Account, accountsOf } from './accounts.ts';
-import { type DealSource, ownerOf, sourceOf } from './deal-facts.ts';
+import { inCase } from './case-hold.ts';
+import { casesOf } from './cases.ts';
+import { fileOf, type ProofFile } from './claims.ts';
+import { type DealSource, ownerOf, paidUnder, sourceOf } from './deal-facts.ts';
 import { type Exclusion, type Intent, twin, type Twin } from './deals.ts';
 import type { SaleKind } from './orders.ts';
 import { cursor, encodeCursor, searchPatterns } from './inbox.ts';
@@ -161,7 +164,21 @@ export type Order = {
   tracking: string | null;
   /** A payment someone recorded by hand that a reviewer has not settled, or has turned down. */
   recorded: { state: 'waiting' | 'rejected'; reference: string; reason: string | null } | null;
+  /** Nothing was given in time, and the case about it is still open. */
   late: boolean;
+  /** What it was paid under, and whose sale it is. Both stand from the payment on. */
+  reference: string | null;
+  owner: string | null;
+  /** The last time the customer said they paid, and what came of it. */
+  claim: {
+    state: 'open' | 'verified' | 'not_found';
+    at: string;
+    by: string;
+    file: ProofFile | null;
+    reference: string | null;
+    reason: string | null;
+    closed_by: string | null;
+  } | null;
 };
 export type Contact = {
   id: string;
@@ -232,7 +249,13 @@ const named = (person: string) =>
 const ownerOfDeal = ownerOf('p', 'c');
 
 /** The deals of these chats, and the tasks about them, about the chats and about their customer. */
-async function dealsIn(tx: Transaction, conversations: string[], contact: string, assignment: string | null) {
+async function dealsIn(
+  tx: Transaction,
+  conversations: string[],
+  contact: string,
+  actor: string,
+  assignment: string | null,
+) {
   const opportunities = (
     await tx.query<Opportunity>(
       `select p.id,p.conversation_id,p.name,p.stage,p.stage_id,p.sales_owner,p.lost_reason,p.intent,p.qualified_at,p.excluded_as,
@@ -273,7 +296,14 @@ async function dealsIn(tx: Transaction, conversations: string[], contact: string
            and i.endpoint is not null) managed,
          (select json_build_object('state',m.state,'reference',m.reference,'reason',m.reason) from manual_payments m
            where m.ref=o.ref and m.state<>'approved' order by m.recorded_at desc,m.id limit 1) recorded,
-         exists (select 1 from sales_issues s where s.kind='access' and s.subject=o.ref and s.resolved_at is null) late
+         o.status='paid' and exists (select 1 from customer_cases k where k.cause='late' and k.ref=o.ref and k.status<>'closed') late,
+         case when o.settled_at is not null then ${paidUnder('o')} end reference,
+         (select m.name from memberships m where (m.workspace_id,m.user_id)=(o.workspace_id,o.owner_id)) "owner",
+         (select json_build_object('state',k.state,'at',k.claimed_at,'by',(select m.name from memberships m
+             where (m.workspace_id,m.user_id)=(k.workspace_id,k.claimed_by)),'file',${fileOf('(k.workspace_id,k.attachment_id)')},
+             'reference',k.reference,'reason',k.reason,'closed_by',(select m.name from memberships m
+             where (m.workspace_id,m.user_id)=(k.workspace_id,k.closed_by)))
+           from payment_claims k where k.ref=o.ref order by k.claimed_at desc,k.id limit 1) claim
        from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
        where q.opportunity_id=any($1::uuid[]) order by q.created_at desc,o.ref`,
       [ids],
@@ -291,6 +321,9 @@ async function dealsIn(tx: Transaction, conversations: string[], contact: string
     opportunities,
     tasks,
     orders,
+    cases: await casesOf(tx, contact, actor),
+    /** Sales messages wait while a case is open, also one that this person may not see. */
+    inCase: (await tx.query<{ held: boolean }>(`select ${inCase('$1::uuid')} held`, [contact])).rows[0].held,
     /** Who can open one of these chats, and so can be given a follow-up about them. */
     helpers: people.map(({ user_id }) => user_id),
   };
@@ -463,7 +496,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
         /** What happened to the chat since its newest message. */
         events: events.get(null) ?? [],
         earlier: found.length > messagePage,
-        ...(await dealsIn(tx, [id], conversation.contact_id, member.role === 'agent' ? actor : null)),
+        ...(await dealsIn(tx, [id], conversation.contact_id, actor, member.role === 'agent' ? actor : null)),
       };
     },
     'conversation.read',
@@ -545,7 +578,7 @@ export function readContact(actor: string, workspace: string, id: string) {
         accounts: await linkedTo(tx, id),
         site: await sellsOnline(tx),
         heard: await touchesIn(tx, conversations),
-        ...(await dealsIn(tx, conversations, id, member.role === 'agent' ? actor : null)),
+        ...(await dealsIn(tx, conversations, id, actor, member.role === 'agent' ? actor : null)),
       };
     },
     'contact.read',

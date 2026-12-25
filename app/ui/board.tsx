@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { DealRow, SalesOverview } from '../../src/sales';
 import { settledStages } from '../stages';
+import { OrderName } from './claims';
 import { LeaveOutForm } from './deals';
 import { Dialog } from './dialog';
 import { NextOf, SourceOf } from './deal-facts';
@@ -260,11 +261,16 @@ export function DealMoney({ deal }: { deal: DealRow }) {
   ) : null;
 }
 
-/** Where the customer came from and, while the opportunity is open, what happens next. */
+/** What was paid for, where the customer came from and, while the opportunity is open, what happens next. */
 export function DealTrail({ deal }: { deal: DealRow }) {
   const t = useText();
   return (
     <>
+      {deal.order && (
+        <span className="small muted">
+          <OrderName order={deal.order} />
+        </span>
+      )}
       <span className="small muted">
         {t.repSource}: <SourceOf source={deal.source} />
       </span>

@@ -36,6 +36,7 @@ export function Shell({ children }: { children: ReactNode }) {
       ? ([
           { href: inbox, name: 'inbox', count: snapshot.counts?.unanswered },
           { href: '/customers', name: 'customers' },
+          { href: '/cases', name: 'cases', count: snapshot.cases.count },
         ] as const)
       : []),
     { href: '/sales', name: 'sales' },
@@ -95,7 +96,9 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span>{t[name]}</span>
                 {!!count && (
                   <span className="tab-count">
-                    <span className="sr-only">{name === 'today' ? t.alerts : t.unread}: </span>
+                    <span className="sr-only">
+                      {name === 'today' ? t.alerts : name === 'cases' ? t.casesMine : t.unread}:{' '}
+                    </span>
                     <Rolling value={count} />
                   </span>
                 )}
@@ -111,7 +114,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {t.account}
         </button>
       </aside>
-      <Account switcher={!flags.place && switcher('account-workspace')} leads={leads} />
+      <Account switcher={!flags.place && switcher('account-workspace')} sells={sells} leads={leads} />
       <main id="main" tabIndex={-1} className="content">
         <div className="line-place" role="status">
           {line !== 'ok' && (
@@ -132,7 +135,7 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
+function Account({ switcher, sells, leads }: { switcher: ReactNode; sells: boolean; leads: boolean }) {
   const t = useText();
   const { locale, setLocale } = usePreferences();
   const { flags, snapshot, run, busy, post, forget } = useWorkspace();
@@ -142,6 +145,11 @@ function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
     <div id="account" popover="auto" ref={box} className="account stack" role="group" aria-label={t.account}>
       <div className="account-extra stack">
         {switcher}
+        {sells && (
+          <Link href="/cases" className="line-link" onClick={close}>
+            {t.cases}
+          </Link>
+        )}
         {leads && (
           <Link href="/overview" className="line-link" onClick={close}>
             {t.overview}

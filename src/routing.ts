@@ -16,7 +16,17 @@ export async function notify(
   tx: Transaction,
   workspace: string,
   people: string[],
-  kind: 'mention' | 'assigned' | 'unassigned' | 'paid' | 'access' | 'rating' | 'followup' | 'correction',
+  kind:
+    | 'mention'
+    | 'assigned'
+    | 'unassigned'
+    | 'paid'
+    | 'access'
+    | 'rating'
+    | 'followup'
+    | 'correction'
+    | 'claim'
+    | 'case',
   conversation: string,
   message: string | null = null,
 ) {

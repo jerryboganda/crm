@@ -237,8 +237,9 @@ const sales: Builder = async (tx, workspace, member, filters) => {
     journey: string | null;
     campaign: string | null;
     origin: string;
+    reference: string | null;
   }>(
-    `with ${facts} select x.id,n.name customer,x.label,x.kind,x.at,x.amount::float8,x.refunded::float8,x.currency,s.name staff,
+    `with ${facts} select x.id,x.reference,n.name customer,x.label,x.kind,x.at,x.amount::float8,x.refunded::float8,x.currency,s.name staff,
        t.name team,c.channel,x.journey,coalesce(g.name,x.campaign_name) campaign,x.origin
      from sale x join conversations c on c.workspace_id=$1 and c.id=x.conversation_id
        join contacts n on (n.workspace_id,n.id)=(c.workspace_id,c.contact_id)
@@ -264,6 +265,7 @@ const sales: Builder = async (tx, workspace, member, filters) => {
       'source',
       'campaign',
       'recorded',
+      'reference',
     ],
     rows.map((row) => [
       row.id,
@@ -281,6 +283,7 @@ const sales: Builder = async (tx, workspace, member, filters) => {
       row.journey ?? 'unknown',
       row.campaign,
       row.origin,
+      row.reference,
     ]),
   );
 };

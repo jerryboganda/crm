@@ -94,7 +94,7 @@ function ToReview() {
   const { active } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   const { value } = useRecord<Repairs>('/api/sales?view=repairs');
-  const waiting = (value?.payments.length ?? 0) + (value?.issues.length ?? 0);
+  const waiting = value ? value.claims.length + value.payments.length + value.issues.length : 0;
   return (
     <Link href="/sales/review" className={waiting ? 'setup-prompt' : 'line-link'}>
       <strong>{t.toReview}</strong>
@@ -132,7 +132,7 @@ function Narrow({
     <div className="stack tight">
       <div className="narrow">
         <label>
-          {active.role === 'finance' ? t.dealName : t.searchDeals}
+          {active.role === 'finance' ? t.searchOrders : t.searchDeals}
           <input
             type="search"
             value={typed}
