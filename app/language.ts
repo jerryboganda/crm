@@ -119,6 +119,8 @@ export const en = {
   saved: 'Saved',
   unavailable: 'Something went wrong. Try again.',
   noAnswer: 'No answer came back from the service. Check your connection, then try again.',
+  broadcastChanged:
+    'This broadcast changed after you opened it. Look at it again before you go on. If you were editing it, copy your words, close the form and open it again.',
   changed: 'The conversation changed. Review the latest messages and try again. Your draft is saved.',
   reviewLatest: 'I reviewed the latest messages',
   denied: 'You don’t have permission for this workspace or action.',
@@ -3137,6 +3139,8 @@ export const ar: typeof en = {
   saved: 'تم الحفظ',
   unavailable: 'حدث خطأ. حاول مرة أخرى.',
   noAnswer: 'لم يصل رد من الخدمة. تحقق من اتصالك ثم حاول مرة أخرى.',
+  broadcastChanged:
+    'تغيرت هذه الرسالة الجماعية بعد أن فتحتها. راجعها من جديد قبل أن تتابع. إذا كنت تعدلها فانسخ كلماتك ثم أغلق النموذج وافتحه من جديد.',
   changed: 'تغيرت المحادثة. راجع الرسائل الجديدة وحاول مرة أخرى. تم حفظ المسودة.',
   reviewLatest: 'راجعت أحدث الرسائل',
   denied: 'ليس لديك صلاحية للوصول إلى هذه المساحة أو لتنفيذ هذا الإجراء.',

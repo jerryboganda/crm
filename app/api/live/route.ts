@@ -1,6 +1,6 @@
 import { requireUser } from '../../../src/auth';
 import { jsonRoute, uuid } from '../../../src/http';
-import { follow, type LiveUpdate } from '../../../src/live';
+import { countWaiting, follow, type LiveUpdate } from '../../../src/live';
 import { requested } from '../../../src/places';
 import { requireInbox } from '../../../src/records';
 
@@ -26,6 +26,7 @@ export function GET(request: Request) {
           controller.enqueue(text.encode(value));
         };
         let unfollow = () => {};
+        let waiting = 0;
         let open = true;
         const timers: NodeJS.Timeout[] = [];
         close = () => {
@@ -45,12 +46,14 @@ export function GET(request: Request) {
             (update: LiveUpdate) => write(`data: ${JSON.stringify(update)}\n\n`),
             () => close(),
           );
+          waiting = await countWaiting(actor, workspace);
         } catch {
           // The line to the database is down. A stream that ends before `ready` makes the screen say so.
           return close();
         }
         if (!open) return unfollow();
-        write('event: ready\ndata: {}\n\n');
+        // A hidden page loads nothing, so it hears here what came while it had no line.
+        write(`event: ready\ndata: ${JSON.stringify({ waiting })}\n\n`);
         timers.push(
           setInterval(() => write('event: beat\ndata: {}\n\n'), beat),
           setTimeout(() => close(), longest),

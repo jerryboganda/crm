@@ -19,7 +19,7 @@ import { ConfirmDialog, type Question } from './dialog';
 import { Gate } from './gate';
 import { type Heard, type Line, useLive } from './live';
 import { usePreferences, useText } from './preferences';
-import { Refused } from './refused';
+import { isFinal, Refused } from './refused';
 import { Shell } from './shell';
 import { ThreadLoader } from './thread-line';
 import { useTitleCount } from './title-count';
@@ -67,6 +67,7 @@ const good: Notice[] = [
 /** Refusals that mean this screen shows something old. */
 const outdated = [
   'changed',
+  'broadcastChanged',
   'contactChanged',
   'alreadyTaken',
   'ownedByOther',
@@ -97,9 +98,15 @@ type Session = {
   /** `undo` adds a button to the message that takes the change back. */
   notify: (notice?: Notice, undo?: () => void) => void;
   undo?: () => void;
+  /**
+   * Loads the open business again, or opens another. A load that fails takes nothing off the screen and is asked for
+   * again, so what was just saved is not called a failure.
+   */
   refresh: (workspace?: string) => Promise<Snapshot | undefined>;
   forget: () => void;
   run: (work: () => Promise<void>) => Promise<boolean>;
+  /** Says what went wrong, for work that runs beside the rest. */
+  fail: (error: unknown) => Promise<void>;
   submit: (event: FormEvent<HTMLFormElement>, work: (fields: FormData) => Promise<void>) => void;
   post: (path: string, body: object, workspace?: string) => Promise<any>;
   write: (action: object) => Promise<any>;
@@ -225,7 +232,7 @@ export function SessionProvider({
   const texts = useRef(t);
   texts.current = t;
 
-  const refresh = useCallback(
+  const reload = useCallback(
     async (workspace = current.current) => {
       const turn = ++turns.current.asked;
       const order = new URLSearchParams(window.location.search).get('checkout');
@@ -235,17 +242,19 @@ export function SessionProvider({
       });
       if (response.status === 401) {
         cache.clear();
+        cached.current = '';
         setSnapshot(null);
         return;
       }
       const result = await response.json();
       if (!response.ok) {
         if (result.error === 'mfaSignIn') {
+          cached.current = '';
           setSnapshot(null);
           setMfa(result.error);
           return;
         }
-        throw new Error(result.error);
+        throw new Refused(response.status, result);
       }
       const loaded: Snapshot = result;
       // Two loads can answer out of order, and the older one must not put old counts back.
@@ -263,6 +272,20 @@ export function SessionProvider({
       return loaded;
     },
     [cache],
+  );
+
+  const behind = useRef(() => {});
+  const refresh = useCallback(
+    async (workspace?: string) => {
+      if (workspace !== undefined || !cached.current) return reload(workspace);
+      try {
+        return await reload();
+      } catch (error) {
+        if (isFinal(error)) throw error;
+        behind.current();
+      }
+    },
+    [reload],
   );
 
   /** New messages change the lists, the counts and their own chat. The rest of the screen can wait a few seconds. */
@@ -293,10 +316,13 @@ export function SessionProvider({
     const last = localStorage.getItem('crm:active') ?? '';
     for (const business of new Set(!operator && asked ? [asked, last, ''] : [last, '']))
       try {
-        return void (await refresh(business));
-      } catch {}
+        return void (await reload(business));
+      } catch (error) {
+        // A service that is slow for a moment is no reason to open another business.
+        if (!isFinal(error)) break;
+      }
     setNotice('loadError');
-  }, [refresh, operator, setNotice]);
+  }, [reload, operator, setNotice]);
 
   useEffect(() => void load(), [load]);
 
@@ -311,7 +337,7 @@ export function SessionProvider({
     // Anything else that loads meanwhile must not bring the old business back.
     current.current = asked;
     try {
-      await refresh(asked);
+      await reload(asked);
       sessionStorage.removeItem(inboxPlace);
     } catch (error) {
       current.current = open;
@@ -319,7 +345,7 @@ export function SessionProvider({
       setNotice('otherBusiness');
       router.replace('/today');
     }
-  }, [asked, open, refresh, router, setNotice]);
+  }, [asked, open, reload, router, setNotice]);
   useEffect(() => {
     if (operator || !asked || !open) return;
     if (asked !== open) return void goThere();
@@ -334,8 +360,9 @@ export function SessionProvider({
   useEffect(() => setCounted(undefined), [snapshot]);
   useTitleCount(
     snapshot?.active
-      ? (counted ?? snapshot.notices.filter(({ conversation }) => conversation !== chat).length) +
-          snapshot.linkNotices.length
+      ? (counted ??
+          snapshot.notices.filter(({ conversation }) => conversation !== chat).length +
+            snapshot.linkNotices.length)
       : 0,
   );
 
@@ -346,20 +373,34 @@ export function SessionProvider({
     async look({ all, chats }: Heard) {
       try {
         if (!all && (await lookAt(chats))) return true;
-        await refresh();
+        await reload();
         return true;
       } catch (error) {
         // Access that ended takes its open records off the screen. A lost connection keeps them.
         if (!(error instanceof Error) || error.message !== 'denied') return false;
-        return refresh('').then(
+        return reload('').then(
           () => true,
           () => false,
         );
       }
     },
     count: setCounted,
+    behind,
   });
 
+  const fail = useCallback(
+    async (error: unknown) => {
+      const key = error instanceof Error ? error.message : 'unavailable';
+      if (key === 'mfaSignIn') setMfa(key);
+      setNotice(
+        !navigator.onLine ? 'offline' : Object.hasOwn(texts.current, key) ? (key as Notice) : 'unavailable',
+        undefined,
+        error instanceof Refused ? error.owner : undefined,
+      );
+      if (outdated.includes(key)) await refresh().catch(() => {});
+    },
+    [refresh, setNotice],
+  );
   const run = useCallback(
     async (work: () => Promise<void>) => {
       setBusy(true);
@@ -368,20 +409,13 @@ export function SessionProvider({
         await work();
         return true;
       } catch (error) {
-        const key = error instanceof Error ? error.message : 'unavailable';
-        if (key === 'mfaSignIn') setMfa(key);
-        setNotice(
-          !navigator.onLine ? 'offline' : Object.hasOwn(texts.current, key) ? (key as Notice) : 'unavailable',
-          undefined,
-          error instanceof Refused ? error.owner : undefined,
-        );
-        if (outdated.includes(key)) await refresh().catch(() => {});
+        await fail(error);
         return false;
       } finally {
         setBusy(false);
       }
     },
-    [refresh],
+    [fail, setNotice],
   );
 
   const post = useCallback(async (address: string, body: object, workspace = current.current) => {
@@ -416,7 +450,7 @@ export function SessionProvider({
 
   const forget = useCallback(() => {
     cache.clear();
-    current.current = '';
+    current.current = cached.current = '';
     for (const key of Object.keys(localStorage))
       if (key === 'crm:active' || key.startsWith('crm:draft:')) localStorage.removeItem(key);
     for (const key of Object.keys(sessionStorage)) if (key.startsWith('crm:')) sessionStorage.removeItem(key);
@@ -439,6 +473,7 @@ export function SessionProvider({
     refresh,
     forget,
     run,
+    fail,
     submit(event, work) {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);

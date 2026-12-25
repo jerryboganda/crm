@@ -4,6 +4,7 @@ import { inScope, membership, readsInbox, worksInbox } from './access.ts';
 import { noticesFor } from './conversation-actions.ts';
 import { database, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
+import { linkNotices } from './support.ts';
 
 type Change = {
   w: string;
@@ -98,6 +99,16 @@ type Sight = { open: Set<string>; waiting?: number };
 /** An answer or a hand-over settles notices, so these change how many wait. */
 const recounts = ({ k }: Change) => k === 'notice' || k === 'message' || k === 'conversation';
 
+/** The same number that a page shows in its title once it loads. */
+async function waitingFor(tx: Transaction, workspace: string, actor: string, role: string) {
+  const links = role === 'owner' ? await linkNotices(tx, workspace, actor) : [];
+  return (await noticesFor(tx, actor)).length + links.length;
+}
+export const countWaiting = (actor: string, workspace: string) =>
+  scoped(actor, workspace, async (tx) =>
+    waitingFor(tx, workspace, actor, (await membership(tx, workspace, actor, false)).role),
+  );
+
 async function sightOf(
   tx: Transaction,
   workspace: string,
@@ -116,7 +127,7 @@ async function sightOf(
     : { rows: [] };
   return {
     open: new Set(rows.map(({ id }) => id)),
-    ...(counts && { waiting: (await noticesFor(tx, actor)).length }),
+    ...(counts && { waiting: await waitingFor(tx, workspace, actor, role) }),
   };
 }
 

@@ -25,6 +25,11 @@ export type Quote = {
 };
 type Attached = { id: string; name: string };
 type AttachedFile = Attached & { type: string };
+/**
+ * Something sent whose arrival is not certain yet. Sending the same again uses the same name, so nothing goes twice,
+ * and once it shows in the chat only this part leaves the draft. What was written after it stays.
+ */
+type Tried = { request: string; text: string; parts: string[] };
 type Stored = {
   text: string;
   base: string | null;
@@ -32,18 +37,9 @@ type Stored = {
   files: AttachedFile[];
   /** The suggestion this reply grew from. */
   suggestion: string | null;
-  /** Names the attempt to send exactly this, so trying again after a lost answer sends nothing twice. */
-  attempt: string | null;
+  tried: Tried[];
 };
-const nothing: Stored = {
-  text: '',
-  base: null,
-  offers: [],
-  files: [],
-  suggestion: null,
-  attempt: null,
-};
-type Note = { text: string; mentions: Attached[]; attempt: string | null };
+type Note = { text: string; mentions: Attached[]; tried: Tried[] };
 
 const isolated = (name: string) => `\u2068${name}\u2069`;
 const longest = 4000;
@@ -51,6 +47,15 @@ const mostFiles = 10;
 const without = <T extends Attached>(items: T[], id: string) => items.filter((item) => item.id !== id);
 const started = ({ text, files }: Stored) => !!text || files.length > 0;
 const jotted = ({ text, mentions }: Note) => !!text || mentions.length > 0;
+const partsOf = (...lists: Attached[][]) =>
+  lists
+    .flat()
+    .map(({ id }) => id)
+    .sort();
+/** The words that are left once these were sent. Words that were changed in the middle are not taken apart. */
+const beyond = (text: string, sent: string) =>
+  text.startsWith(sent) ? text.slice(sent.length).trimStart() : text;
+const mostTried = 5;
 const asList = (items: unknown[]) => (items.length ? JSON.stringify(items) : '');
 function put(values: Record<string, string | null>) {
   for (const [name, value] of Object.entries(values))
@@ -77,16 +82,17 @@ export function useDraft(conversation: string, shown: string, messages: Conversa
     offers: list('offers'),
     files: list('files'),
     suggestion: localStorage.getItem(`${key}:suggestion`),
-    attempt: localStorage.getItem(`${key}:attempt`),
+    tried: list('tried'),
   }));
   const [aside, setAside] = useState<Note>(() => ({
     text: localStorage.getItem(`${key}:note`) ?? '',
     mentions: list('note:mentions'),
-    attempt: localStorage.getItem(`${key}:note:attempt`),
+    tried: list('note:tried'),
   }));
   const [note, showNote] = useState(() => localStorage.getItem(`${key}:mode`) === 'note');
   // An upload can finish after more was typed, so changes start from the newest draft and not the one on screen.
   const newest = useRef(stored);
+  const newestNote = useRef(aside);
 
   function save(next: Stored) {
     put({
@@ -95,17 +101,18 @@ export function useDraft(conversation: string, shown: string, messages: Conversa
       [`${key}:offers`]: asList(next.offers),
       [`${key}:files`]: asList(next.files),
       [`${key}:suggestion`]: next.suggestion,
-      [`${key}:attempt`]: next.attempt,
+      [`${key}:tried`]: asList(next.tried),
     });
     newest.current = next;
     setStored(next);
   }
   function change(part: (held: Stored) => Partial<Stored>) {
     const held = newest.current;
-    const next = { ...held, attempt: null, ...part(held) };
+    const next = { ...held, ...part(held) };
     next.offers = next.offers.filter(({ name }) => next.text.includes(name));
     if (!next.text.trim()) next.suggestion = null;
     next.base = started(next) ? (started(held) ? held.base : latest) : null;
+    if (!started(next) && !busy) next.tried = [];
     save(next);
   }
   function setNote(on: boolean) {
@@ -113,27 +120,54 @@ export function useDraft(conversation: string, shown: string, messages: Conversa
     showNote(on);
   }
   function jot(part: Partial<Note>) {
-    const next = { ...aside, attempt: null, ...part };
+    const next = { ...newestNote.current, ...part };
+    if (!jotted(next) && !busy) next.tried = [];
     put({
       [`${key}:note`]: next.text,
       [`${key}:note:mentions`]: asList(next.mentions),
-      [`${key}:note:attempt`]: next.attempt,
+      [`${key}:note:tried`]: asList(next.tried),
       [`${key}:mode`]: jotted(next) ? 'note' : null,
     });
+    newestNote.current = next;
     setAside(next);
   }
 
-  // The service took this draft although its answer got lost on the way back.
-  const taken = (attempt: string | null) =>
-    !busy && !!attempt && messages.some(({ request }) => request === attempt);
-  const [replyTaken, noteTaken] = [taken(stored.attempt), taken(aside.attempt)];
-  const clear = useRef({ reply() {}, note() {} });
-  clear.current = { reply: () => save(nothing), note: () => jot({ text: '', mentions: [] }) };
+  /** The reply that went out leaves the draft. What was added since then answers `id`, the message it became. */
+  function sentReply(request: string, id: string) {
+    const held = newest.current;
+    const one = held.tried.find((tried) => tried.request === request);
+    if (!one) return;
+    const left = (items: Attached[]) => items.filter((item) => !one.parts.includes(item.id));
+    const next = {
+      text: beyond(held.text, one.text),
+      offers: left(held.offers),
+      files: left(held.files) as AttachedFile[],
+      suggestion: null,
+      tried: held.tried.filter((tried) => tried !== one),
+    };
+    save({ ...next, base: started({ ...next, base: null }) ? id : null });
+  }
+  function sentNote(request: string) {
+    const held = newestNote.current;
+    const one = held.tried.find((tried) => tried.request === request);
+    if (!one) return;
+    jot({
+      text: beyond(held.text, one.text),
+      mentions: held.mentions.filter((person) => !one.parts.includes(person.id)),
+      tried: held.tried.filter((tried) => tried !== one),
+    });
+  }
+  // The service took these although its answer got lost on the way back.
+  const taken = (tried: Tried[]) =>
+    busy ? undefined : messages.find(({ request }) => tried.some((one) => one.request === request));
+  const [replyTaken, noteTaken] = [taken(stored.tried), taken(aside.tried)];
+  const settle = useRef({ sentReply, sentNote });
+  settle.current = { sentReply, sentNote };
   useEffect(() => {
-    if (replyTaken) clear.current.reply();
+    if (replyTaken) settle.current.sentReply(replyTaken.request!, replyTaken.id);
   }, [replyTaken]);
   useEffect(() => {
-    if (noteTaken) clear.current.note();
+    if (noteTaken) settle.current.sentNote(noteTaken.request!);
   }, [noteTaken]);
 
   return {
@@ -150,23 +184,26 @@ export function useDraft(conversation: string, shown: string, messages: Conversa
     /** Someone wrote after this draft was started. */
     stale: started(stored) && (stored.base ?? '') !== latest,
     review: () => save({ ...newest.current, base: latest }),
-    /** The name of this attempt. It stays the same until the reply, or the note, changes. */
+    /** The name of this attempt. Exactly the same reply, or note, keeps it. */
     attemptOf() {
-      const held = note ? aside.attempt : newest.current.attempt;
-      if (held) return held;
-      const attempt = crypto.randomUUID();
-      if (note) jot({ attempt });
-      else save({ ...newest.current, attempt });
-      return attempt;
+      const held = note ? newestNote.current : newest.current;
+      const parts = 'mentions' in held ? partsOf(held.mentions) : partsOf(held.offers, held.files);
+      const same = held.tried.find((one) => one.text === held.text && one.parts.join() === parts.join());
+      if (same) return same.request;
+      const request = crypto.randomUUID();
+      const tried = [...held.tried, { request, text: held.text, parts }].slice(-mostTried);
+      if (note) jot({ tried });
+      else save({ ...newest.current, tried });
+      return request;
     },
-    finish(id: string) {
+    finish(id: string, request: string) {
       setSent({ after: shown, id });
-      save(nothing);
+      sentReply(request, id);
     },
     /** A reply that had seen everything `before` this note does not wait for a look at the note. */
-    finishNote(id: string, before: string | null) {
+    finishNote(id: string, request: string, before: string | null) {
       setSent({ after: shown, id });
-      jot({ text: '', mentions: [] });
+      sentNote(request);
       const held = newest.current;
       if (started(held) && (held.base || null) === before) save({ ...held, base: id });
     },
@@ -209,12 +246,13 @@ export function Composer({
 }) {
   const t = useText();
   const { locale } = usePreferences();
-  const { active, snapshot, busy, notice, run, submit, write, notify } = useWorkspace();
+  const { active, snapshot, busy, notice, fail, submit, write, notify } = useWorkspace();
   const channelName = useChannelName();
   const { id, kind, live, channel, window_until: until } = record.conversation;
   const upload = useUpload(id);
   const address = useFileAddress();
-  const [adding, setAdding] = useState('');
+  // An upload can take minutes on a slow line, so it holds back this reply and nothing else in the app.
+  const [adding, setAdding] = useState<string[]>([]);
   const [refused, setRefused] = useState<string[]>([]);
   const [over, setOver] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -226,7 +264,9 @@ export function Composer({
   const blocked = draft.note ? null : (off ?? closed);
   const holder = useHolder(record);
   const theirs = !draft.note && holder !== null;
-  const ready = draft.note ? !!draft.aside.text.trim() : !!draft.text.trim() || draft.files.length > 0;
+  const ready = draft.note
+    ? !!draft.aside.text.trim()
+    : (!!draft.text.trim() || draft.files.length > 0) && !adding.length;
   const colleagues = snapshot.colleagues.filter(
     ({ user_id }) =>
       user_id !== snapshot.viewer && !draft.aside.mentions.some((person) => person.id === user_id),
@@ -235,12 +275,13 @@ export function Composer({
   function attach(chosen: { file: Blob; name: string; voice?: boolean }[]) {
     if (!chosen.length) return;
     if (draft.note) return notify('noteTextOnly');
-    if (draft.files.length + chosen.length > mostFiles) return notify('tooManyFiles');
+    if (draft.files.length + adding.length + chosen.length > mostFiles) return notify('tooManyFiles');
     setRefused([]);
-    void run(async () => {
+    notify(undefined);
+    setAdding((names) => [...names, ...chosen.map(({ name }) => name)]);
+    void (async () => {
       let problem: unknown;
       for (const { file, name, voice } of chosen) {
-        setAdding(name);
         try {
           draft.addFile(await upload(file, name, { voice, reply: true }));
         } catch (error) {
@@ -248,9 +289,10 @@ export function Composer({
           problem ??= error;
           setRefused((names) => [...names, name]);
         }
+        setAdding((names) => names.filter((_, at) => at !== names.indexOf(name)));
       }
-      if (problem) throw problem;
-    }).finally(() => setAdding(''));
+      if (problem) await fail(problem);
+    })();
   }
   const named = (files: FileList) => [...files].map((file) => ({ file, name: file.name }));
   async function saveNote() {
@@ -272,10 +314,11 @@ export function Composer({
       before = (await load<ConversationRecord>(`/api/conversations/${id}`, active.id)).latest;
       return attempt();
     });
-    draft.finishNote(saved.id, before);
+    draft.finishNote(saved.id, request, before);
   }
   async function sendReply() {
     if (draft.stale) throw new Error('changed');
+    const request = draft.attemptOf();
     const sent = await write({
       action: 'reply',
       private: false,
@@ -285,9 +328,9 @@ export function Composer({
       files: draft.files.map((file) => file.id),
       ...(draft.suggestion && { draft: draft.suggestion }),
       lastMessage: draft.base || null,
-      request: draft.attemptOf(),
+      request,
     });
-    draft.finish(sent.id);
+    draft.finish(sent.id, request);
     setRefused([]);
   }
 
@@ -295,7 +338,7 @@ export function Composer({
     <div
       className={`composer ${draft.note ? 'is-note' : ''} ${over ? 'is-over' : ''}`}
       onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes('Files') || busy) return;
+        if (!event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
         setOver(!draft.note);
       }}
@@ -409,8 +452,8 @@ export function Composer({
         <p className="small muted" role="status">
           {over
             ? t.dropFile
-            : adding
-              ? fill(t.attaching, { name: isolated(adding) })
+            : adding.length
+              ? fill(t.attaching, { name: isolated(adding[0]) })
               : refused.length > 0 &&
                 fill(t.notAttached, {
                   names: new Intl.ListFormat(locale).format(refused.map(isolated)),
@@ -485,7 +528,6 @@ export function Composer({
                         type="file"
                         multiple
                         className="sr-only"
-                        disabled={busy}
                         onChange={(event) => {
                           attach(named(event.target.files!));
                           event.target.value = '';

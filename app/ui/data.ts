@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Refused } from './refused';
+import { isFinal, Refused } from './refused';
 import { useWorkspace } from './session';
 import { useMedia } from './sheet';
 
@@ -53,6 +53,21 @@ function useAnswers(path: string, workspace: string) {
   );
 }
 
+/** Asks again after each load that failed. A hidden page need not, because its return loads everything. */
+function useAnotherTry(failure: object | undefined, retry: () => void) {
+  const act = useRef(retry);
+  act.current = retry;
+  useEffect(() => {
+    if (!failure) return;
+    const timer = window.setTimeout(
+      () => document.visibilityState === 'visible' && act.current(),
+      // Spread out, so that all screens do not come back to a tired service in the same moment.
+      5000 + Math.random() * 3000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [failure]);
+}
+
 /** Shows the last known copy at once, then replaces it with a fresh one. A chat also loads when it has news. */
 export function useRecord<T>(path: string, chat?: string) {
   const { active, version, news, cache } = useWorkspace();
@@ -76,13 +91,19 @@ export function useRecord<T>(path: string, chat?: string) {
           setState({ path, began });
         },
         (error) => {
-          const missing = error instanceof Refused && [400, 403, 404].includes(error.status);
+          const missing = isFinal(error);
           if (missing) cache.delete(path);
-          setState({ path, error: missing ? 'missing' : 'failed', owner: missing ? error.owner : undefined });
+          setState({
+            path,
+            error: missing ? 'missing' : 'failed',
+            owner: missing ? (error as Refused).owner : undefined,
+          });
         },
       ),
     [path, active.id, version, stirred, attempt, cache, answers],
   );
+  const retry = () => setAttempt((count) => count + 1);
+  useAnotherTry(state.path === path && state.error === 'failed' ? state : undefined, retry);
 
   return {
     value,
@@ -91,7 +112,7 @@ export function useRecord<T>(path: string, chat?: string) {
     error: state.path === path ? state.error : undefined,
     /** The colleague who has a chat that this person can no longer open. */
     owner: state.path === path ? state.owner : undefined,
-    retry: () => setAttempt((count) => count + 1),
+    retry,
   };
 }
 
@@ -104,7 +125,7 @@ type Page<T> = { rows: T[]; next: string | null };
 export function useList<T, Extra = unknown>(path: string, { held = 0, live = false } = {}) {
   const { active, version, news, cache } = useWorkspace();
   const [shown, setShown] = useState<{ path: string; began?: number }>({ path });
-  const [failed, setFailed] = useState('');
+  const [failed, setFailed] = useState<{ path: string; final: boolean }>();
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const answers = useAnswers(path, active.id);
@@ -135,13 +156,15 @@ export function useList<T, Extra = unknown>(path: string, { held = 0, live = fal
         },
         (fresh, began) => {
           cache.set(path, fresh);
-          setFailed('');
+          setFailed(undefined);
           setShown({ path, began });
         },
-        () => setFailed(path),
+        (error) => setFailed({ path, final: isFinal(error) }),
       ),
     [path, version, stirred, attempt, cache, fetchPage, answers],
   );
+  const retry = () => setAttempt((count) => count + 1);
+  useAnotherTry(failed?.path === path && !failed.final ? failed : undefined, retry);
 
   return {
     /** The newest first page whole, with whatever totals the server sent beside the rows. */
@@ -150,8 +173,8 @@ export function useList<T, Extra = unknown>(path: string, { held = 0, live = fal
     began: shown.path === path ? shown.began : undefined,
     more: !!page?.next,
     busy,
-    failed: failed === path,
-    retry: () => setAttempt((count) => count + 1),
+    failed: failed?.path === path,
+    retry,
     async showMore() {
       if (!page?.next) return;
       setBusy(true);
@@ -162,8 +185,8 @@ export function useList<T, Extra = unknown>(path: string, { held = 0, live = fal
           cache.set(path, { ...held, rows: [...held.rows, ...added.rows], next: added.next });
           setShown((now) => ({ ...now }));
         }
-      } catch {
-        setFailed(path);
+      } catch (error) {
+        setFailed({ path, final: isFinal(error) });
       } finally {
         setBusy(false);
       }
