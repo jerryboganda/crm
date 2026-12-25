@@ -1172,6 +1172,9 @@ details > .guide-head {
 .line-field {
   min-width: 0;
 }
+.line > .line-field:only-child {
+  flex: 1;
+}
 .between {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

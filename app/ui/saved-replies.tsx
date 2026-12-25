@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { SavedReply } from '../../src/saved-replies';
-import { usePreferences } from './preferences';
+import { fill, usePreferences } from './preferences';
 import { useWorkspace } from './session';
 
 const copy = {
@@ -15,6 +15,12 @@ const copy = {
     title: 'Reply title',
     message: 'Reply text',
     save: 'Approve and save',
+    add: 'Add a saved reply',
+    edit: 'Edit',
+    editNamed: 'Edit \u2068{name}\u2069',
+    editHelp: 'The new text is used from now on. Messages that were already sent do not change.',
+    change: 'Save changes',
+    cancel: 'Cancel',
     archive: 'Archive',
     insert: 'Insert into draft',
     empty: 'No saved replies yet.',
@@ -26,6 +32,9 @@ const copy = {
     inserted: 'Inserted. Review the draft before sending.',
     approved: 'Saved as an approved workspace reply.',
     archived: 'Reply archived.',
+    updated: 'Saved. Everyone now uses the new text.',
+    changed:
+      'Somebody else changed or archived this reply. Copy your text if you need it, then press Cancel to see the current replies.',
   },
   ar: {
     library: 'الردود المحفوظة',
@@ -36,6 +45,12 @@ const copy = {
     title: 'عنوان الرد',
     message: 'نص الرد',
     save: 'اعتماد وحفظ',
+    add: 'إضافة رد محفوظ',
+    edit: 'تعديل',
+    editNamed: 'تعديل \u2068{name}\u2069',
+    editHelp: 'يُستخدم النص الجديد من الآن. الرسائل التي أُرسلت من قبل لا تتغير.',
+    change: 'حفظ التعديلات',
+    cancel: 'إلغاء',
     archive: 'أرشفة',
     insert: 'إدراج في المسودة',
     empty: 'لا توجد ردود محفوظة بعد.',
@@ -47,7 +62,15 @@ const copy = {
     inserted: 'تم الإدراج. راجع المسودة قبل الإرسال.',
     approved: 'حُفظ كَرَد معتمد في مساحة العمل.',
     archived: 'تمت أرشفة الرد.',
+    updated: 'تم الحفظ. يستخدم الجميع النص الجديد الآن.',
+    changed: 'غيّر شخص آخر هذا الرد أو أرشفه. انسخ نصك إن احتجت إليه، ثم اضغط إلغاء لترى الردود الحالية.',
   },
+};
+/** Every other refusal reads as a failed save. */
+const refusals: Record<string, 'duplicate' | 'limit' | 'changed'> = {
+  replyExists: 'duplicate',
+  replyLimit: 'limit',
+  replyChanged: 'changed',
 };
 
 function useReplies(open: boolean) {
@@ -57,6 +80,7 @@ function useReplies(open: boolean) {
   const [replies, setReplies] = useState<SavedReply[]>();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     if (!open) return;
@@ -70,7 +94,7 @@ function useReplies(open: boolean) {
         if (!controller.signal.aborted) setStatus(t.failed);
       });
     return () => controller.abort();
-  }, [open, workspace, t.failed]);
+  }, [open, workspace, t.failed, round]);
 
   async function write(action: object) {
     setBusy(true);
@@ -83,9 +107,7 @@ function useReplies(open: boolean) {
       });
       const result = await response.json();
       if (!response.ok) {
-        setStatus(
-          result.error === 'replyExists' ? t.duplicate : result.error === 'replyLimit' ? t.limit : t.failed,
-        );
+        setStatus(t[refusals[result.error] ?? 'failed']);
         return undefined;
       }
       return result;
@@ -97,7 +119,8 @@ function useReplies(open: boolean) {
     }
   }
 
-  return { t, locale, replies, setReplies, busy, status, setStatus, write };
+  const reload = () => setRound((count) => count + 1);
+  return { t, locale, replies, setReplies, busy, status, setStatus, write, reload };
 }
 type Replies = ReturnType<typeof useReplies>;
 
@@ -106,23 +129,32 @@ function ReplyList({
   replies,
   status,
   action,
-}: Pick<Replies, 't' | 'replies' | 'status'> & { action: (reply: SavedReply) => ReactNode }) {
+  instead,
+}: Pick<Replies, 't' | 'replies' | 'status'> & {
+  action: (reply: SavedReply) => ReactNode;
+  /** What stands in the place of a reply, such as the form that edits it. */
+  instead?: (reply: SavedReply) => ReactNode;
+}) {
   return (
     <>
       {replies && replies.length > 0 && (
         <ul className="lines">
           {replies.map((reply) => (
             <li className="line" key={reply.id}>
-              <div>
-                <strong>
-                  <bdi>{reply.title}</bdi>
-                </strong>
-                <p className="small muted">{t[reply.language]}</p>
-                <p dir="auto" className="reply-body">
-                  {reply.body}
-                </p>
-              </div>
-              {action(reply)}
+              {instead?.(reply) || (
+                <>
+                  <div>
+                    <strong>
+                      <bdi>{reply.title}</bdi>
+                    </strong>
+                    <p className="small muted">{t[reply.language]}</p>
+                    <p dir="auto" className="reply-body">
+                      {reply.body}
+                    </p>
+                  </div>
+                  {action(reply)}
+                </>
+              )}
             </li>
           ))}
         </ul>
@@ -169,8 +201,41 @@ export default function SavedReplies({ onInsert }: { onInsert: (text: string) =>
   );
 }
 
+function ReplyFields({ t, locale, reply }: Pick<Replies, 't' | 'locale'> & { reply?: SavedReply }) {
+  return (
+    <>
+      <label>
+        {t.language}
+        <select name="language" defaultValue={reply?.language ?? locale}>
+          <option value="en">{t.en}</option>
+          <option value="ar">{t.ar}</option>
+        </select>
+      </label>
+      <label>
+        {t.title}
+        <input name="title" maxLength={100} required autoFocus={!!reply} defaultValue={reply?.title} />
+      </label>
+      <label>
+        {t.message}
+        <textarea
+          name="body"
+          dir="auto"
+          maxLength={4000}
+          rows={reply ? 5 : 3}
+          required
+          defaultValue={reply?.body}
+        />
+      </label>
+    </>
+  );
+}
+
 export function ManageReplies() {
-  const { t, locale, replies, setReplies, busy, status, setStatus, write } = useReplies(true);
+  const library = useReplies(true);
+  const { t, replies, setReplies, busy, status, setStatus, write, reload } = library;
+  const [editing, setEditing] = useState('');
+  /** The reply whose form has just closed. The keyboard goes back to its button. */
+  const [left, setLeft] = useState('');
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -182,45 +247,91 @@ export function ManageReplies() {
     form.reset();
   }
 
+  async function change(event: FormEvent<HTMLFormElement>, id: string) {
+    event.preventDefault();
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    const result: SavedReply | undefined = await write({ action: 'update', id, ...fields });
+    if (!result) return;
+    setReplies((current) => current?.map((reply) => (reply.id === id ? result : reply)));
+    setStatus(t.updated);
+    close(result.id);
+  }
+  function close(id: string) {
+    setEditing('');
+    setLeft(id);
+  }
+
   async function archive(id: string) {
     if (!(await write({ action: 'archive', id }))) return;
     setReplies((current) => current?.filter((reply) => reply.id !== id));
     setStatus(t.archived);
   }
 
+  const said = status && (
+    <p className="small" role="status">
+      {status}
+    </p>
+  );
   return (
     <>
       <ReplyList
         t={t}
         replies={replies}
         status={status}
+        instead={(reply) =>
+          reply.id === editing && (
+            <form
+              className="stack line-field"
+              aria-label={fill(t.editNamed, { name: reply.title })}
+              onSubmit={(event) => void change(event, reply.id)}
+            >
+              <ReplyFields {...library} reply={reply} />
+              <p className="hint">{t.editHelp}</p>
+              {said}
+              <div className="row">
+                <button className="primary" disabled={busy}>
+                  {t.change}
+                </button>
+                <button
+                  type="button"
+                  className="quiet"
+                  onClick={() => {
+                    setStatus('');
+                    close(reply.id);
+                    reload();
+                  }}
+                >
+                  {t.cancel}
+                </button>
+              </div>
+            </form>
+          )
+        }
         action={(reply) => (
-          <button className="quiet" type="button" disabled={busy} onClick={() => void archive(reply.id)}>
-            {t.archive}
-          </button>
+          <div className="row">
+            <button
+              className="quiet"
+              type="button"
+              aria-label={fill(t.editNamed, { name: reply.title })}
+              autoFocus={reply.id === left}
+              disabled={busy}
+              onClick={() => {
+                setStatus('');
+                setEditing(reply.id);
+              }}
+            >
+              {t.edit}
+            </button>
+            <button className="quiet" type="button" disabled={busy} onClick={() => void archive(reply.id)}>
+              {t.archive}
+            </button>
+          </div>
         )}
       />
-      {status && (
-        <p className="small" role="status">
-          {status}
-        </p>
-      )}
-      <form className="section" onSubmit={(event) => void save(event)}>
-        <label>
-          {t.language}
-          <select name="language" defaultValue={locale}>
-            <option value="en">{t.en}</option>
-            <option value="ar">{t.ar}</option>
-          </select>
-        </label>
-        <label>
-          {t.title}
-          <input name="title" maxLength={100} required />
-        </label>
-        <label>
-          {t.message}
-          <textarea name="body" dir="auto" maxLength={4000} rows={3} required />
-        </label>
+      {!editing && said}
+      <form className="section" aria-label={t.add} onSubmit={(event) => void save(event)}>
+        <h2>{t.add}</h2>
+        <ReplyFields {...library} />
         <div>
           <button className="primary" disabled={busy || !replies}>
             {t.save}
