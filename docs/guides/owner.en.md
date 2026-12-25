@@ -96,7 +96,7 @@ AI suggests replies, writes down voice notes and checks what was sent. It never 
 ## Watch the business
 
 - **Payments to review**: payments recorded by hand, and website reports that match no order.
-- **Overview**: sales, waiting times and lost opportunities. Every figure opens the records behind it. Currencies are not added together unless you enter **Exchange rates**. Conversion looks only at **Qualified opportunities**, the ones that moved on from a new enquiry. **Duplicates and support left out** opens those your team marked.
+- **Overview**: sales, waiting times and lost opportunities. Most counts open the records behind them. Currencies are not added together unless you enter **Exchange rates**. Conversion looks only at **Qualified opportunities**, the ones that moved on from a new enquiry. **Duplicates and support left out** opens those your team marked.
 - **Replies to review**: replies that may hold a wrong price or fact. You decide. Nobody is told by a machine.
 - **Activity**: who changed what, and when. For a conversation it also says who had it before.
 

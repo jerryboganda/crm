@@ -31,7 +31,7 @@ The browser sends a requested workspace ID. The server checks and locks active m
 | Admin | Stored as `role='owner'` with `deputy`. Does what the owner does, except closing the business and handing it over |
 | Manager | Workspace conversations, assignment, offers, tasks and sandbox checkout. A manager can be limited to their own teams |
 | Agent | Assigned conversations, attached opportunities, messages and tasks |
-| Finance | Read-only sales and catalogue. Conversation text, customer details and mutations are restricted |
+| Finance | Read-only sales and catalogue. Conversation text, customer details and mutations are restricted. Confirms payments and downloads the sales file, unless the owner takes that away |
 | Support | An operator during approved access. Reads conversations and customers, and cannot change, download or export |
 | Platform operator | Health, stopped jobs and totals for each business. No messages or customer details |
 
@@ -210,7 +210,7 @@ Platform tokens for the message server stay in the worker and the server setting
 
 ## Internal reminders
 
-The owner selects an IANA business time zone. Follow-up presets use that zone and the app stores UTC instants. Manually entered ambiguous or skipped times are rejected with a staff-facing error. The PostgreSQL worker reads only due job identifiers across workspaces. It processes each under its own tenant context, locks the scheduled task and records its alert in the same transaction that acknowledges the job. Concurrent workers cannot emit a second alert for the same schedule. Rescheduling replaces the pending job and resets the alert, while cancellation removes the job. The Today drill-down lists each task with its conversation. The internal worker does not send customer messages or apply working-hours escalation rules.
+The owner selects an IANA business time zone. Follow-up presets use that zone and the app stores UTC instants. Manually entered ambiguous or skipped times are rejected with a staff-facing error. The PostgreSQL worker reads only due job identifiers across workspaces. It processes each under its own tenant context, locks the scheduled task and records its alert in the same transaction that acknowledges the job. Concurrent workers cannot emit a second alert for the same schedule. Rescheduling replaces the pending job and resets the alert, while cancellation removes the job. The Today drill-down lists each task with its conversation. The same worker sends customer messages and raises escalations, as described under Background jobs.
 
 ## Local data
 

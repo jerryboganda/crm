@@ -70,3 +70,11 @@ test('S2.09 · fixture records survive restart and restore with row security ena
 test('B.102 · the table reference matches the migrations', () => {
   execFileSync(process.execPath, ['scripts/schema.mjs', 'check'], { stdio: 'pipe' });
 });
+
+test('PH-H4 · the guide says how to go back from every migration since the last release', async () => {
+  const guide = await readFile('docs/PRODUCTION.md', 'utf8');
+  const missing = readdirSync('migrations')
+    .filter((name) => /^\d{3}-.+\.sql$/.test(name) && Number(name.slice(0, 3)) > 34)
+    .filter((name) => !guide.includes(`\`${name.slice(0, -4)}\``));
+  expect(missing).toEqual([]);
+});
