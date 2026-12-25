@@ -817,7 +817,13 @@
     "id": "PH-H3",
     "title": "95% of messages visible within 2s of server receipt, zero loss/duplicates; latency measured; disconnect simulation recovers each message once and shows delivery status.",
     "status": "partial",
-    "tests": ["delivery.spec.ts", "live-line.spec.ts", "guard.spec.ts"],
+    "tests": [
+      "delivery.spec.ts",
+      "live-line.spec.ts",
+      "guard.spec.ts",
+      "postgres.spec.ts",
+      "restore.spec.ts"
+    ],
     "note": "Needs the load test for the 95% figure."
   },
   {

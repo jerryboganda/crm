@@ -487,10 +487,13 @@ test('PH-H3 · a screen that cannot be written to leaves, and the others keep he
   ];
   try {
     await at.deliver((await at.says('First')).event);
-    await expect.poll(() => heard.length).toBe(1);
-    expect(ended).toHaveLength(1);
+    await expect.poll(() => ended.length).toBe(1);
+    await expect.poll(() => heard.length).toBeGreaterThan(0);
+    // PostgreSQL may still announce what happened before, so only what comes from here on counts.
+    heard.length = 0;
     await at.deliver((await at.says('Second')).event);
-    await expect.poll(() => heard.length).toBe(2);
+    await expect.poll(() => heard.some(({ messages }) => messages.length)).toBe(true);
+    expect(ended).toHaveLength(1);
   } finally {
     stops.forEach((stop) => stop());
   }

@@ -316,18 +316,11 @@ test('PH-H3 · every screen is sent away when the line to the database breaks, a
     template: 'retail',
   })) as { id: string };
   const runtime = poolFor(process.env.CRM_TEST_DATABASE_URL!, 1);
-  const listening = async () =>
-    (
-      await runtime.query<{ pid: number }>(
-        "select pid from pg_stat_activity where datname=current_database() and query='listen crm_live'",
-      )
-    ).rows.map(({ pid }) => pid);
   const heard: LiveUpdate[] = [];
   const join = (ended: (reason: unknown) => void) =>
     follow(user.id, workspace, (update) => heard.push(update), ended, 10);
   let stop = () => {};
   try {
-    const others = await listening();
     let atOnce: Promise<string> | undefined;
     await join(() => {
       // A screen that asks again before the line is back must not be told that all is well.
@@ -336,8 +329,11 @@ test('PH-H3 · every screen is sent away when the line to the database breaks, a
         () => 'refused',
       );
     });
-    const [own] = (await listening()).filter((pid) => !others.includes(pid));
-    await runtime.query('select pg_terminate_backend($1)', [own]);
+    const { rowCount } = await runtime.query(
+      'select pg_terminate_backend(pid) from pg_stat_activity where datname=current_database() and application_name=$1',
+      [`crm-live-${process.pid}`],
+    );
+    expect(rowCount).toBe(1);
     await expect.poll(() => atOnce).toBeDefined();
     expect(await atOnce).toBe('refused');
     await expect

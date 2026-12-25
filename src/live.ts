@@ -48,7 +48,12 @@ async function connect(attempt = 0) {
     hearing = true;
     return;
   }
-  const client = new Client({ connectionString: process.env.CRM_DATABASE_URL, keepAlive: true });
+  const client = new Client({
+    connectionString: process.env.CRM_DATABASE_URL,
+    keepAlive: true,
+    // Tells the operator, in `pg_stat_activity`, which connection of which process this is.
+    application_name: `crm-live-${process.pid}`,
+  });
   let lost = false;
   const again = () => {
     if (lost) return;
