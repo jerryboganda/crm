@@ -87,6 +87,7 @@ for (const [locale, theme, t] of looks)
     await checkScreen(page, 'held-by-another', shot);
     await composer.getByLabel(t.note, { exact: true }).check();
     await expect(composer.getByRole('button', { name: t.takeOver })).toHaveCount(0);
+    await composer.getByRole('textbox').fill('Ask Rana before promising a day.');
     await expect(button(page, t.saveNote)).toBeEnabled();
     await composer.getByRole('checkbox').uncheck();
     await composer.getByRole('button', { name: t.takeOver, exact: true }).click();
