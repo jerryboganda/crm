@@ -37,6 +37,20 @@ export async function settleRestored(
   let erased = 0;
   for (const { workspace, subject } of erasures) {
     const whole = workspace === subject;
+    // A channel is noted only when permission for it had ended at Meta.
+    const { rows: channels } = await tx.query(
+      `update channels c set archived_at=coalesce(archived_at,now()),asset=null
+       where workspace_id=$1 and id::text=$2 and not exists (select 1 from meta_grants g
+         where (g.workspace_id,g.channel_id)=(c.workspace_id,c.id) and g.cleared_at is not null) returning 1`,
+      [workspace, subject],
+    );
+    if (channels.length)
+      await tx.query(
+        `update meta_grants set ended_at=coalesce(ended_at,now()),ended_how=coalesce(ended_how,'permission')
+         where workspace_id=$1 and channel_id::text=$2`,
+        [workspace, subject],
+      );
+    const kind = whole ? 'workspace.erase' : channels.length ? 'channel.remove' : 'customer.forget';
     if (whole)
       await tx.query(
         `insert into workspace_closures (workspace_id,requested_by,requested_at,erase_at)
@@ -47,11 +61,11 @@ export async function settleRestored(
       );
     erased += await count(
       `insert into jobs (workspace_id,kind,subject)
-       select w.id,$2::text,$3::text from workspaces w where w.id=$1 and ($2::text='workspace.erase'
+       select w.id,$2::text,$3::text from workspaces w where w.id=$1 and ($2::text<>'customer.forget'
          or exists (select 1 from contacts c where c.workspace_id=w.id and c.id::text=$3::text and c.erased_at is null))
        on conflict (workspace_id,kind,subject) do update set run_at=now(),attempts=0,failed_at=null,last_error=null
        returning 1`,
-      [workspace, whole ? 'workspace.erase' : 'customer.forget', subject],
+      [workspace, kind, subject],
     );
   }
   // An earlier try makes the worker look on the message server before it sends.

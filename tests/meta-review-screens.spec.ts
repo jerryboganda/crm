@@ -304,8 +304,8 @@ for (const look of looks) {
       createHmac('sha256', 'x').update(code).digest('hex'),
     ]);
     await asOwner(
-      `insert into meta_grants (workspace_id,channel_id,account,person,ended_at,ended_how,request)
-       values ($1,$2,'100200300','400500600',now(),'deletion',$3)`,
+      `insert into meta_grants (workspace_id,channel_id,account,person,opened_at,ended_at,ended_how,request)
+       values ($1,$2,'100200300','400500600',now(),now(),'deletion',$3)`,
       [workspace, channel, code],
     );
 

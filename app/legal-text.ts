@@ -32,8 +32,8 @@ const en = {
       title: 'What we hold, and why',
       body: [
         [
-          'Customers of a business: name, phone number, email address, profession, country, language, interests, labels and delivery address. Also messages, files, voice notes, offers, orders, payments, refunds and the choice to receive offers or not. The business needs these to answer, sell and deliver.',
-          'Staff of a business: name, email address, a scrambled form of the password, the sign-in code secret, open sessions and a record of who did what. They are needed to sign in safely and to answer for changes.',
+          'Customers of a business: name, phone number, email address, country, language, interests, labels, delivery address and other details the business adds. Also messages, files, voice notes, notes staff write about the customer, the advert or link that brought them, offers, orders, payments, refunds and the choice to receive offers or not. The business needs these to answer, sell and deliver.',
+          'Staff of a business: name, email address, a scrambled form of the password, the sign-in code secret, open sessions with their IP address and browser, and a record of who did what. They are needed to sign in safely and to answer for changes.',
           'People who connect an account at Meta: the number of that account, the number Meta uses for the person in our app, and the access key Meta gives us. We need them to receive and send the messages of the business.',
           'The business itself: its name, plan, invoices and what its WhatsApp messages cost.',
         ],
@@ -205,8 +205,8 @@ const ar: typeof en = {
       title: 'ما نحتفظ به، ولماذا',
       body: [
         [
-          'عملاء النشاط: الاسم ورقم الهاتف والبريد الإلكتروني والمهنة والبلد واللغة والاهتمامات والتصنيفات وعنوان التوصيل. ومعها الرسائل والملفات والرسائل الصوتية والعروض والطلبات والمدفوعات والمبالغ المستردة، وقبول العميل للعروض أو رفضه لها. يحتاج النشاط إليها ليرد ويبيع ويسلّم.',
-          'موظفو النشاط: الاسم والبريد الإلكتروني وصيغة مشفّرة من كلمة المرور وسر رمز الدخول والجلسات المفتوحة وسجل بمن فعل ماذا. نحتاج إليها ليكون الدخول آمنًا ويُعرف من أجرى كل تغيير.',
+          'عملاء النشاط: الاسم ورقم الهاتف والبريد الإلكتروني والبلد واللغة والاهتمامات والتصنيفات وعنوان التوصيل وتفاصيل أخرى يضيفها النشاط. ومعها الرسائل والملفات والرسائل الصوتية وما يكتبه الموظفون عن العميل من ملاحظات والإعلان أو الرابط الذي جاء منه والعروض والطلبات والمدفوعات والمبالغ المستردة، وقبول العميل للعروض أو رفضه لها. يحتاج النشاط إليها ليرد ويبيع ويسلّم.',
+          'موظفو النشاط: الاسم والبريد الإلكتروني وصيغة مشفّرة من كلمة المرور وسر رمز الدخول والجلسات المفتوحة مع عنوان IP والمتصفح لكل منها وسجل بمن فعل ماذا. نحتاج إليها ليكون الدخول آمنًا ويُعرف من أجرى كل تغيير.',
           'من يربط حسابًا لدى ميتا: رقم ذلك الحساب، والرقم الذي تعرّف به ميتا الشخص في تطبيقنا، ومفتاح الوصول الذي تعطينا إياه. نحتاج إليها لاستقبال رسائل النشاط وإرسالها.',
           'النشاط نفسه: اسمه وخطته وفواتيره وتكلفة رسائله على واتساب.',
         ],

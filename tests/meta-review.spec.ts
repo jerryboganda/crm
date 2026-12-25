@@ -13,7 +13,7 @@ import { channelAction, channelSettings } from '../src/channel-settings';
 import { receiveChatwoot } from '../src/chatwoot-webhook';
 import { businessData, dataAction } from '../src/closure';
 import { conversationConsent } from '../src/consent';
-import { origin, scoped } from '../src/db';
+import { database, origin, scoped } from '../src/db';
 import { credentialsFor } from '../src/integrations';
 import { runJobs } from '../src/jobs';
 import { sendDigest } from '../src/mail';
@@ -22,6 +22,7 @@ import { removalNotices, requestStatus, takeMetaRequest } from '../src/meta-acce
 import { decide } from '../src/outreach-policy';
 import { outreachSettings, outreachSettingsAction } from '../src/outreach-settings';
 import { blankPages, missingFrom } from '../src/pages-fields';
+import { erasuresNoted, settleRestored } from '../src/recover';
 import { operatorPages, pagesAction, publicPages } from '../src/service-pages';
 import { leave, leaveLinks, leaveView } from '../src/unsubscribe';
 import { handlers } from '../src/worker';
@@ -36,8 +37,11 @@ let server: Awaited<ReturnType<typeof fakeChatwoot>>;
 const keys = new Map<string, object>();
 const asked: { path: string; token: string }[] = [];
 let metaDown = false;
-const meta = createServer((request, response) => {
+/** Something that happens here while Meta is still thinking. */
+let meanwhile = async () => {};
+const meta = createServer(async (request, response) => {
   request.resume();
+  await meanwhile();
   const url = new URL(request.url!, 'http://local');
   asked.push({ path: url.pathname, token: request.headers.authorization ?? '' });
   if (metaDown) return void response.writeHead(503).end();
@@ -103,7 +107,12 @@ async function shop(name: string) {
   const account = Number(external_id);
   const catchUpNow = () => catchUp({ workspace_id: workspace } as never);
   /** Signs a number in, the way an owner does it with Meta's own window. */
-  const signIn = async (who: string, waba = digits(), phone = `+2011${digits(8)}`) => {
+  const signIn = async (
+    who: string,
+    waba = digits(),
+    phone = `+2011${digits(8)}`,
+    renews: string | null = null,
+  ) => {
     const code = `code-${crypto.randomUUID()}`;
     server.signIns.set(code, phone);
     keys.set(`key-from-${code}`, { is_valid: true, app_id: '1234567890', user_id: who });
@@ -113,9 +122,9 @@ async function shop(name: string) {
       businessAccountId: waba,
       phoneNumberId: digits(9),
       phoneApp: false,
-      channel: null,
+      channel: renews,
     });
-    await work();
+    if (!renews) await work();
     const channel = (await live()).find(({ address }) => address === phone)!;
     return { channel: channel.id, phone, waba, key: `key-from-${code}` };
   };
@@ -202,6 +211,21 @@ test('PH-W8 · the public pages stay shut until every fact is there, and shut ag
   expect(await publicPages()).not.toBeNull();
   await save(staff, half, false);
   expect(await publicPages()).toBeNull();
+
+  // The date on a page is the day its words changed, not the day someone pressed the button again.
+  const dayOf = async (details: object) => (await save(staff, details, true)).changed_at;
+  const written = await dayOf(facts);
+  expect(await dayOf(facts)).toEqual(written);
+  expect(await dayOf({ ...facts, backupDays: 14 })).not.toEqual(written);
+  // The longest facts the form takes fit, whatever they are written in.
+  const longest = Object.fromEntries(
+    Object.entries({ company: 200, address: 300, law: 200, hosting: 300, suppliers: 2000 }).map(
+      ([name, most]) => [name, { en: '車'.repeat(most), ar: '車'.repeat(most) }],
+    ),
+  );
+  const extra = { en: '車'.repeat(5000), ar: '車'.repeat(5000) };
+  await save(staff, { ...facts, ...longest, privacyExtra: extra, termsExtra: extra }, false);
+  await save(staff, half, false);
 
   // Even a row that was shown by some other way is not served half empty.
   await asOwner('update service_pages set shown=true');
@@ -364,7 +388,9 @@ test('PH-W8 · a repeated or late request leaves a newer connection alone', asyn
   const first = await erased(request);
   await work();
   const later = await at.signIn(who);
-  await asOwner("update channels set connected_at=now()+interval '10 minutes' where id=$1", [later.channel]);
+  await asOwner("update meta_grants set opened_at=now()+interval '10 minutes' where channel_id=$1", [
+    later.channel,
+  ]);
   expect((await erased(request)).confirmation_code).toBe(first.confirmation_code);
   // Meta may hold a message back for hours. What it speaks about is what was connected then.
   await removed(signed(about(who, Date.now() - 3_600_000)));
@@ -372,6 +398,42 @@ test('PH-W8 · a repeated or late request leaves a newer connection alone', asyn
   expect(await requestStatus(first.confirmation_code)).toMatchObject({ held: 1, waiting: 0 });
   await removed(signed(about(who, Date.now() + 3_600_000)));
   expect((await at.live()).some(({ id }) => id === later.channel)).toBe(true);
+});
+
+test('PH-W8 · news about a key that was renewed since leaves the renewed channel alone', async () => {
+  const at = await shop('Renewal shop');
+  const who = digits();
+  const { channel, phone, waba } = await at.signIn(who);
+  await asOwner("update channels set connected_at=now()-interval '3 days' where id=$1", [channel]);
+  await asOwner("update meta_grants set opened_at=now()-interval '3 days' where channel_id=$1", [channel]);
+  await at.signIn(who, waba, phone, channel);
+  await work();
+  const anHourAgo = Date.now() - 3_600_000;
+  await removed(signed(about(who, anHourAgo)));
+  await delivered(event({ event: 'PARTNER_REMOVED', waba_info: { waba_id: waba } }, waba, anHourAgo / 1000));
+  await work();
+  expect((await at.live()).some(({ id }) => id === channel)).toBe(true);
+
+  // Meta answers about the old key while the owner signs in again.
+  const held = at.inbox(phone)!.provider_config!.api_key as string;
+  keys.set(held, { is_valid: false, app_id: '1234567890', error: { code: 190, subcode: 458 } });
+  await asOwner('update meta_grants set checked_at=null where channel_id=$1', [channel]);
+  await at.catchUpNow();
+  let renewed = false;
+  meanwhile = async () => {
+    if (renewed) return;
+    renewed = true;
+    await at.signIn(who, waba, phone, channel);
+  };
+  try {
+    await work();
+  } finally {
+    meanwhile = async () => {};
+  }
+  await work();
+  expect(renewed).toBe(true);
+  expect((await at.live()).some(({ id }) => id === channel)).toBe(true);
+  expect(await grant(at, channel)).toMatchObject({ person: who, ended_how: null });
 });
 
 test('PH-W8 · the keys are looked at daily and whenever Meta names a stranger, so a quiet removal is noticed', async () => {
@@ -460,6 +522,19 @@ test('PH-W8 · a business that is closing still answers a deletion request truth
   expect(await requestStatus(confirmation_code)).toMatchObject({ held: 1, waiting: 0 });
   expect(await grant(at, channel)).toMatchObject({ person: null });
   expect(await mails('channel-removed', at.owner.email)).toEqual([]);
+
+  // Once the business is erased, nothing about the account is left. The code still gets an answer.
+  await asOwner(
+    "update workspace_closures set requested_at=now()-interval '31 days',erase_at=now()-interval '1 day' where workspace_id=$1",
+    [at.workspace],
+  );
+  await asOwner("update jobs set run_at=now() where workspace_id=$1 and kind='workspace.erase'", [
+    at.workspace,
+  ]);
+  await work();
+  expect((await asOwner('select 1 from workspaces where id=$1', [at.workspace])).rows).toEqual([]);
+  expect((await asOwner('select 1 from meta_grants where channel_id=$1', [channel])).rows).toEqual([]);
+  expect(await requestStatus(confirmation_code)).toMatchObject({ held: 0, waiting: 0 });
 });
 
 const event = (value: object, id: string, time = Math.floor(Date.now() / 1000)) =>
@@ -752,9 +827,48 @@ test('PH-W8 · both languages say the same things, with every fact in its place 
       expect(text).toContain(facts.email);
     }
   }
+  for (const word of ['notes staff write', 'IP address', 'advert'])
+    expect(said('privacy', 'en').join()).toContain(word);
   expect(said('privacy', 'en').slice(-2)).toEqual(['First extra.', 'Second extra.']);
   expect(said('privacy', 'en').join()).toContain('The privacy desk');
   expect(said('privacy', 'en').join()).toContain('within 30 days.');
   expect(said('deletion', 'ar').join()).toContain('خلال 30 يومًا.');
   expect(said('deletion', 'ar', { ...full, backupDays: 7 }).join()).toContain('خلال 7 أيام.');
+});
+
+test('PH-W8 · a server put back from a backup removes again what Meta had ended', async () => {
+  test.skip(!!process.env.CRM_TEST_OWNER_URL, 'settles the whole database, which other specs share');
+  const at = await shop('Backup shop');
+  const who = digits();
+  const [ended, early, kept] = [await at.signIn(who), await at.signIn(who), await at.signIn(digits())];
+  await erased(signed(about(who)));
+  await at.act({ action: 'remove-channel', id: kept.channel });
+  await work();
+  const noted = (await erasuresNoted())
+    .filter(({ workspace }) => workspace === at.workspace)
+    .sort((one) => (one.subject === ended.channel ? -1 : 1));
+  // What an owner removed is no request to forget anybody.
+  expect(noted).toEqual([ended, early].map(({ channel }) => ({ workspace: at.workspace, subject: channel })));
+
+  // As the backup of the night before had it.
+  await asOwner("update channels set archived_at=null,asset='whatsapp:'||address where id=any($1)", [
+    [ended.channel, early.channel],
+  ]);
+  // That backup may be from before anything was written down about the key.
+  await asOwner('delete from meta_grants where channel_id=$1', [early.channel]);
+  await asOwner(
+    'update meta_grants set person=$2,ended_at=null,ended_how=null,request=null,cleared_at=null where channel_id=$1',
+    [ended.channel, who],
+  );
+  const running = await database();
+  if (running.mode === 'postgres') return;
+  await asOwner('delete from worker_beats');
+  await running.db.transaction((tx) => settleRestored(tx, noted));
+  expect((await at.live()).filter(({ kind }) => kind === 'whatsapp')).toEqual([]);
+  await work();
+  expect(await grant(at, ended.channel)).toMatchObject({
+    person: null,
+    ended_how: 'permission',
+    cleared_at: expect.anything(),
+  });
 });

@@ -4,6 +4,7 @@ import { Client } from 'pg';
 import { act, shop } from './commerce';
 import { asOwner, person, type User } from './people';
 import { deliverInboxEscalations, deliverStaffReminders } from '../src/reminders';
+import { leave, leaveLinks } from '../src/unsubscribe';
 import { whole } from './whole';
 
 test('S1.05 and S1.06 · PostgreSQL rejects cross-workspace ownership and clears a reused connection after rollback', async ({
@@ -467,4 +468,17 @@ test('PH-H4 · two people answer one waiting customer at the same moment, one an
   ).toEqual([`Hello from ${people[winner].name}`]);
   expect(await at.plans()).toEqual({ unanswered: 'staffWrote', manual: 'scheduled' });
   expect(await at.refusals()).toEqual([]);
+});
+
+test('PH-W8 · the button in a mail program and the page in the email are pressed together, and it counts once', async () => {
+  const at = await waitingChat('Leave race');
+  const token = (await leaveLinks({ workspace: at.id, conversation: at.conversation })).click
+    .split('/')
+    .at(-1)!;
+  const press = () => leave(token);
+  const results = await race(at.conversation, [press, press]);
+  for (const result of results) expect(result).toMatchObject({ status: 'fulfilled', value: { left: true } });
+  expect(
+    await at.query('select purpose from conversation_consent_events where by_link order by purpose'),
+  ).toEqual([{ purpose: 'marketing' }, { purpose: 'sales-followup' }]);
 });

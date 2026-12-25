@@ -11,6 +11,7 @@ import { credentialsFor } from './integrations.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { clearGrants, recordGrant } from './meta-access.ts';
 import { assertRoom } from './platform/usage.ts';
+import { noteErasure } from './recover.ts';
 
 export const managedKinds = ['whatsapp', 'instagram', 'messenger', 'web', 'email', 'telegram'] as const;
 export type ManagedKind = (typeof managedKinds)[number];
@@ -296,16 +297,24 @@ async function change(tx: Transaction, workspace: string, actor: string, action:
 /** Lets go of the number or bot on the message server too, or nobody could connect it again. */
 export async function removeChannel({ workspace_id: workspace, subject: id }: Job) {
   const target = await scoped('', workspace, async (tx) => {
-    const { rows } = await tx.query<{ external_id: string }>(
-      'select external_id from channels where id=$1 and archived_at is not null',
+    const { rows } = await tx.query<{ external_id: string; asked: boolean }>(
+      `select external_id,exists (select 1 from meta_grants g where g.channel_id=channels.id
+         and g.ended_how in ('permission','deletion')) asked from channels where id=$1 and archived_at is not null`,
       [id],
     );
     const api = await credentialsFor(tx, workspace, 'chatwoot', 'api');
     return rows[0] && api?.secrets[0]
-      ? { inbox: Number(rows[0].external_id), account: Number(api.external_id), token: api.secrets[0] }
+      ? {
+          ...rows[0],
+          inbox: Number(rows[0].external_id),
+          account: Number(api.external_id),
+          token: api.secrets[0],
+        }
       : null;
   });
   if (!target) return;
+  // The person at Meta asked for this, so a server put back from a backup has to do it again.
+  if (target.asked) await noteErasure(workspace, id);
   try {
     await new Chatwoot(chatwootServer()).deleteInbox(target.account, target.token, target.inbox);
   } catch (error) {

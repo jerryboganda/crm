@@ -1,7 +1,7 @@
 -- What the service says about itself on its public pages. There is one service, so there is one row.
 create table service_pages (
   one boolean primary key default true check (one),
-  details jsonb not null check (jsonb_typeof(details)='object' and octet_length(details::text)<=60000),
+  details jsonb not null check (jsonb_typeof(details)='object' and octet_length(details::text)<=120000),
   shown boolean not null default false,
   changed_at timestamptz not null default now(),
   changed_by text not null
@@ -21,7 +21,8 @@ create function save_pages(told jsonb,visible boolean) returns timestamptz
   language sql security definer set search_path=pg_catalog,public,pg_temp as $$
     insert into public.service_pages (details,shown,changed_by)
       select told,visible,current_setting('crm.actor',true) where public.acting_operator()
-      on conflict (one) do update set details=excluded.details,shown=excluded.shown,changed_by=excluded.changed_by,changed_at=now()
+      on conflict (one) do update set details=excluded.details,shown=excluded.shown,changed_by=excluded.changed_by,
+        changed_at=case when service_pages.details=excluded.details then service_pages.changed_at else now() end
       returning changed_at
   $$;
 
@@ -41,6 +42,8 @@ create table meta_grants (
   channel_id uuid not null,
   account text not null check (account ~ '^\d{5,30}$'),
   person text check (person ~ '^\d{3,40}$'),
+  -- The channel's present key is from this moment. News from before it is about an older key.
+  opened_at timestamptz not null,
   checked_at timestamptz,
   ended_at timestamptz,
   ended_how text check (ended_how in ('owner','permission','deletion','account')),
@@ -63,14 +66,12 @@ grant select,insert,update on meta_grants to crm_runtime;
 
 -- These lookups span businesses, so they answer with ids and counts only.
 grant select on meta_requests to crm_directory_reader;
-grant select (workspace_id,channel_id,account,person,ended_at,request,cleared_at) on meta_grants to crm_directory_reader;
+grant select (workspace_id,channel_id,account,person,opened_at,ended_at,request,cleared_at) on meta_grants to crm_directory_reader;
 create policy directory_read on meta_grants for select to crm_directory_reader using (true);
-grant select (connected_at) on channels to crm_directory_reader;
 create function meta_grants_of(who text,held text,made_before timestamptz) returns table (workspace_id uuid,channel_id uuid)
   language sql stable security definer set search_path=pg_catalog,public,pg_temp as $$
     select g.workspace_id,g.channel_id from public.meta_grants g
-      join public.channels c on c.workspace_id=g.workspace_id and c.id=g.channel_id
-    where g.cleared_at is null and (g.person=who or g.account=held) and c.connected_at<=made_before
+    where g.cleared_at is null and (g.person=who or g.account=held) and g.opened_at<=made_before
     order by g.workspace_id,g.channel_id
   $$;
 create function meta_grants_open() returns table (workspace_id uuid,channel_id uuid)

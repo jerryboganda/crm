@@ -153,6 +153,6 @@ On a new server, copy the saved `env` folder or its keys into place and run `up.
 | --- | --- |
 | **removed** | That many connections ended because of the request |
 | **still being removed** | The message server has not let go of them yet. This normally takes minutes. If it stays, look at the stopped jobs in the console |
-| **nothing was stored** | No connected account belonged to that person. The status page says so too |
+| **nothing stored under this person** | No connected account is known under that person's number at Meta. Every connected key is then checked, and one that was removed at Meta is disconnected. The status page says so too |
 
 A person who writes to you with a code can read its state at `/data-deletion`. Whoever wrote to a business as a customer has to ask that business, which removes them under **Settings → Your data**.

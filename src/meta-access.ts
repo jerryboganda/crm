@@ -41,10 +41,12 @@ export async function recordGrant(
     config?.source === 'embedded_signup' ? config.business_account_id : (inbox.page_id ?? inbox.instagram_id);
   if (typeof account !== 'string' || !/^\d{5,30}$/.test(account)) return;
   await tx.query(
-    `insert into meta_grants as g (workspace_id,channel_id,account)
-     select workspace_id,id,$3 from channels where integration_id=$1 and external_id=$2 and archived_at is null
-     on conflict (workspace_id,channel_id) do update set account=excluded.account where g.account<>excluded.account`,
-    [integration, String(inbox.id), account],
+    `insert into meta_grants as g (workspace_id,channel_id,account,opened_at)
+     select workspace_id,id,$3,case when $4 then now() else connected_at end from channels
+     where integration_id=$1 and external_id=$2 and archived_at is null
+     on conflict (workspace_id,channel_id) do update set account=excluded.account,opened_at=now()
+       where g.ended_at is null and ($4 or g.account<>excluded.account)`,
+    [integration, String(inbox.id), account, renewed],
   );
   if (!metaSignIn()) return;
   const { rows } = await tx.query<{ channel_id: string }>(
@@ -74,8 +76,8 @@ export async function checkGrant({ workspace_id: workspace, subject: channel }: 
   const app = metaSignIn();
   if (!app) return;
   const found = await scoped('', workspace, async (tx) => {
-    const { rows } = await tx.query<{ external_id: string }>(
-      `select c.external_id from meta_grants g join channels c on (c.workspace_id,c.id)=(g.workspace_id,g.channel_id)
+    const { rows } = await tx.query<{ external_id: string; opened: string }>(
+      `select c.external_id,g.opened_at::text opened from meta_grants g join channels c on (c.workspace_id,c.id)=(g.workspace_id,g.channel_id)
        where g.channel_id=$1 and g.ended_at is null and c.archived_at is null`,
       [channel],
     );
@@ -100,6 +102,12 @@ export async function checkGrant({ workspace_id: workspace, subject: channel }: 
   const { app_id, is_valid, user_id, error } = said.data.data;
   if (app_id && app_id !== app.app) return;
   await scoped('', workspace, async (tx) => {
+    // The owner may have signed in again while Meta was asked, and the answer is about the key from before.
+    const { rows } = await tx.query(
+      'select 1 from meta_grants where channel_id=$1 and opened_at=$2::timestamptz for update',
+      [channel, found.opened],
+    );
+    if (!rows.length) return;
     if (!is_valid) {
       if (error?.subcode === notInstalled) await endGrant(tx, workspace, channel, 'permission');
     } else if (user_id)

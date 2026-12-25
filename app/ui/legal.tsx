@@ -61,8 +61,8 @@ function Words({ body, email }: { body: LegalBody; email: string }) {
   if (Array.isArray(body))
     return (
       <ul>
-        {body.map((line) => (
-          <li key={line}>{line}</li>
+        {body.map((line, index) => (
+          <li key={index}>{line}</li>
         ))}
       </ul>
     );

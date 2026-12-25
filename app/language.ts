@@ -2693,8 +2693,9 @@ export const en = {
   deletionLook: 'Show the status',
   requestUnknown: 'We do not know this code',
   requestUnknownHelp: 'Compare it with the code Meta showed you.',
-  requestNothing: 'There was nothing to delete',
-  requestNothingHelp: 'Your request came in on {date}. Nothing was stored here under your number at Meta.',
+  requestNothing: 'Nothing is stored here under your number at Meta',
+  requestNothingHelp:
+    'Your request came in on {date}. If you connected an account for a business, we also ask Meta whether its key still works, and delete every key that was removed there.',
   requestWaiting: 'We are deleting your data',
   requestWaitingHelp:
     'Your request came in on {date}. Your account is disconnected. We are now deleting the access key Meta gave us, which usually takes a few minutes.',
@@ -2779,7 +2780,7 @@ export const en = {
   metaAppNoRequests: 'Meta has sent no request yet.',
   metaAppAskedDeletion: 'Delete a person’s data',
   metaAppAskedRemoval: 'A person removed the app',
-  metaAppNothing: 'nothing was stored',
+  metaAppNothing: 'nothing stored under this person',
   metaAppWaiting: '{count} still being removed',
   metaAppDone: '{count} removed',
   metaAppStatus: 'Status page',
@@ -5439,8 +5440,9 @@ export const ar: typeof en = {
   deletionLook: 'اعرض الحالة',
   requestUnknown: 'لا نعرف هذا الرمز',
   requestUnknownHelp: 'قارنه بالرمز الذي أظهرته لك ميتا.',
-  requestNothing: 'لم يكن هناك ما يُحذف',
-  requestNothingHelp: 'وصل طلبك في {date}. لم يكن محفوظًا هنا أي شيء تحت رقمك لدى ميتا.',
+  requestNothing: 'لا شيء محفوظ هنا تحت رقمك لدى ميتا',
+  requestNothingHelp:
+    'وصل طلبك في {date}. وإذا كنت قد ربطت حسابًا لنشاط، فإننا نسأل ميتا أيضًا هل ما زال مفتاحه ساريًا، ونحذف كل مفتاح أُلغي لديها.',
   requestWaiting: 'نحذف بياناتك الآن',
   requestWaitingHelp:
     'وصل طلبك في {date}. فصلنا حسابك، ونحذف الآن مفتاح الوصول الذي أعطتنا إياه ميتا. يستغرق ذلك عادة بضع دقائق.',
@@ -5518,7 +5520,7 @@ export const ar: typeof en = {
   metaAppNoRequests: 'لم ترسل ميتا أي طلب بعد.',
   metaAppAskedDeletion: 'حذف بيانات شخص',
   metaAppAskedRemoval: 'أزال شخص التطبيق',
-  metaAppNothing: 'لم يكن هناك شيء محفوظ',
+  metaAppNothing: 'لا شيء محفوظ لهذا الشخص',
   metaAppWaiting: 'قيد الإزالة: {count}',
   metaAppDone: 'أُزيل: {count}',
   metaAppStatus: 'صفحة الحالة',

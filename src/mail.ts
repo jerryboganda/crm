@@ -90,8 +90,8 @@ const copy = {
   }),
   'channel-removed': (business: string) => ({
     subject: `Meta ended a connection for ${business} · أنهت ميتا اتصالًا لدى ${business}`,
-    en: `Meta told us that our permission for one of the channels of ${business} was removed. We disconnected it, so new messages no longer arrive here. Your earlier messages and customers stay. See which channel it was and connect it again here:`,
-    ar: `أبلغتنا ميتا بإلغاء الإذن الخاص بإحدى قنوات ${business}. فصلنا القناة، ولن تصل رسائلها الجديدة إلى هنا. تبقى رسائلك السابقة وعملاؤك. اعرف القناة وأعد ربطها من هنا:`,
+    en: `Meta told us that we may no longer use one of the channels of ${business}. We disconnected it, so new messages no longer arrive here. Your earlier messages and customers stay. See which channel it was and connect it again here:`,
+    ar: `أبلغتنا ميتا بأنه لم يعد يحق لنا استخدام إحدى قنوات ${business}. فصلنا القناة، ولن تصل رسائلها الجديدة إلى هنا. تبقى رسائلك السابقة وعملاؤك. اعرف القناة وأعد ربطها من هنا:`,
   }),
   'client-trouble': (business: string) => ({
     subject: `${business} needs a look · ${business} يحتاج إلى مراجعة`,

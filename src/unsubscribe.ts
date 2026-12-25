@@ -87,6 +87,9 @@ export async function leave(token: string): Promise<LeaveView> {
   const view =
     reader &&
     (await scoped('', reader.workspace, async (tx) => {
+      // The mail program's button and the page can be pressed together. The second one finds it done.
+      if ('conversation' in reader)
+        await tx.query('select 1 from conversations where id=$1 for update', [reader.conversation]);
       const before = await viewOf(tx, reader);
       if (!before || before.left) return before;
       if ('digest' in reader)

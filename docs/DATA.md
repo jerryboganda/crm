@@ -18,11 +18,12 @@ Each client business decides what it does with its customers' data. The operator
 | Inbox searches and reading places | Customers and staff | Only in that browser tab, until it closes or the person signs out |
 | Offers, orders, payments, refunds, delivery address | Customers | With the customer. Sales figures stay without a name |
 | Agreement to marketing and follow-ups | Customers | With the customer |
+| The advert or link that brought someone, with its click ID | Customers | With the customer |
 | The number of a connected account at Meta, and the number Meta uses for the person who connected it | Staff and the client | The person's number until the channel is disconnected, the account's number while the business exists |
 | Deletion requests and removed permissions that Meta reports: a code, the kind and the time. No name and no Meta number | People who connected an account | With the service, so the status page keeps working |
 | Which WhatsApp messages were delivered, when, to which country, of which kind and whether free | Customers | The count stays after a customer is removed, without a name, a number or words |
 | WhatsApp prices, monthly limits and the provider's invoices with their reasons | The client | While the business exists |
-| Name, email, password hash, authenticator secret, sessions | Staff | Until the account is removed |
+| Name, email, password hash, authenticator secret, sessions with their IP address and browser | Staff | Until the account is removed |
 | Who did what | Staff | While the business exists |
 | Plan and invoices of the client | The client | After closing: the date, an anonymous number and what was paid |
 
@@ -51,7 +52,7 @@ There are no advertising or analytics trackers.
 - **A request that comes through Meta.** Someone who connected an account can ask Meta to have their data deleted. The channel is disconnected at once. Then the key and the person's number are deleted. They get a code and a page that says how far it is. The conversations stay with the business, and that page says why.
 - **No more messages.** A customer answers with a stop word, or presses the link in an email. Staff stop the morning email from the email itself.
 - **Closing.** 30 days to change your mind, then the business, its files and its message account are erased.
-- **Backups.** Removed data leaves the backups when the copies age out. After a restore, every removal is repeated before work goes on.
+- **Backups.** Removed data leaves the backups when the copies age out. After a restore, every removal is repeated before work goes on, also a channel whose permission had ended at Meta.
 - **Support staff** see totals only, such as how many WhatsApp messages a business had delivered. They see no message costs. Reading a business needs the owner's approval, a reason and an end time, and every page opened is logged.
 
 ## To decide before paying clients come in
