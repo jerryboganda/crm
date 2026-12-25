@@ -222,7 +222,7 @@
     "title": "Protect existing WhatsApp number: coexistence test incl. message sync and ad referrals; migration and rollback plan (docs and in-product handling).",
     "status": "partial",
     "tests": ["channel-checks.spec.ts", "live-channels.spec.ts"],
-    "note": "The question, the recorded approval and docs/WHATSAPP_NUMBER.md are there. The test on a real number and a real advert is still to do. The app does not show when a change of phone ends coexistence."
+    "note": "The question, the recorded approval and docs/WHATSAPP_NUMBER.md are there. The test on a real number and a real advert is still to do. A change of phone that pauses the number shows on its card."
   },
   {
     "id": "PH-B04",

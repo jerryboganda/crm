@@ -2,7 +2,7 @@
 
 Scoped report. Covers the live check, the question about a number on a phone, the TikTok card, the greeting and the Telegram token under **Settings → Channels**, the page that connects a Facebook Page, and the account and story shown in a chat. Mode: during. Direction: `DESIGN.md`, ENERGY 3 / RHYTHM 2 / MOTION 3.
 
-Evidence comes from `live-channels.spec.ts`, once in English with the light theme and once in Arabic with the dark theme, against stand-ins for Meta and the message server. The pictures at 390px were then looked at.
+Evidence comes from `live-channels.spec.ts`, once in English with the light theme and once in Arabic with the dark theme, against stand-ins for Meta and the message server. The pictures at 390px and 1440px, and once more with the themes swapped at 360px and 1280px, were then looked at.
 
 | Rule | Result | Evidence |
 | --- | --- | --- |
@@ -23,3 +23,5 @@ Found by this gate and fixed:
 
 - The words about moving a number said that its chats stay on the phone. Meta says they are lost with the account, so the words now ask for a backup.
 - The answer about the number was lost when Meta refused the sign-in. The form now stays in the page.
+- A channel that had stopped still said that it can be used meanwhile. It no longer does.
+- Nobody could see who had agreed to move a number. The card now names the person and the time.

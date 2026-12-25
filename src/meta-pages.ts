@@ -187,7 +187,8 @@ async function keep(
     const holder = linked && (await channelAtMeta(tx, 'instagram', linked.id));
     const free = linked && (!holder || holder.channel_id === channel) ? linked : null;
     await tx.query(
-      `update channels set linked_id=$2,linked_name=$3,referrals_at=case when $4 then now() end where id=$1`,
+      `update channels set linked_id=$2,linked_name=$3,referrals_at=case when $4 then now() end,
+         linked_checks_from=case when linked_id is distinct from $2 then now() else linked_checks_from end where id=$1`,
       [channel, free?.id ?? null, free?.username ?? null, referrals],
     );
     await recordGrant(tx, workspace, integration, inbox, true);

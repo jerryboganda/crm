@@ -69,7 +69,7 @@ Afterwards remove the channel under **Settings → Channels**, then write to the
 
 ## What can end coexistence by itself
 
-- A new phone, a new installation of the app or a new registration of the number. Meta then takes the service off and joins it again when the box for this stays ticked during set-up on the phone. The product does not show this state yet: when no message arrives after a change of phone, connect the number again.
+- A new phone, a new installation of the app or a new registration of the number. Meta then takes the service off and joins it again when the box for this stays ticked during set-up on the phone. A number that joined with Facebook then says **Needs attention** under **Channels** until Meta reports it back. When it does not come back by itself, sign in again there. A number connected with your own keys shows nothing, because Meta tells only the app that owns the keys: when no message arrives after a change of phone, connect it again.
 - About 14 days in which the phone is not used.
 - Somebody else who connects the same number to another service.
 

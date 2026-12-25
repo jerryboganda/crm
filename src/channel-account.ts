@@ -56,7 +56,13 @@ export async function settlePlan(
   use: NumberPlan['use'],
   move: string | null = null,
 ) {
-  await tx.query('update channels set phone_use=$2 where id=$1', [channel, use]);
+  // Only an answer from the app proves a number that stays there, so what was seen before proves nothing about it.
+  await tx.query(
+    `update channels set phone_use=$2,
+       checks_from=case when coalesce(phone_use='stays',false)<>($2='stays') then clock_timestamp() else checks_from end
+     where id=$1`,
+    [channel, use],
+  );
   if (move)
     await tx.query(
       `update number_moves set channel_id=$2,phone=(select address from channels where id=$2 and address ~ '^\\+\\d{7,15}$')

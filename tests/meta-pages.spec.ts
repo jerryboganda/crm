@@ -3,11 +3,13 @@ import { expect, test } from '@playwright/test';
 import { fakeMeta, type MetaPage } from './fake-meta';
 import { liveShops } from './live-shop';
 import { asOwner, takesTurns } from './people';
+import { uploadAttachment } from '../src/attachments';
 import { catchUp } from '../src/catch-up';
 import { channelAction, channelSettings, type ChannelSettings } from '../src/channel-settings';
 import { receiveMeta } from '../src/meta-events';
 import { readConversation } from '../src/records';
 import { seal } from '../src/vault';
+import { actWorkspace } from '../src/workspace';
 
 takesTurns(test);
 const live = liveShops(test);
@@ -329,6 +331,90 @@ test('PH-C5 · a story reply on Instagram keeps its story, and the chat says whi
       first.conversation.id,
     ]),
   ).toEqual([{ context: null }]);
+});
+
+test('PH-C5 · an Instagram chat through a Page takes the files that Instagram takes', async () => {
+  const at = await live.shop('Picture shop');
+  const mine = page('Picture page', 'picture.shop');
+  await join(at, mine);
+  const { id: inbox } = inboxOf(mine);
+  const direct = await arrives(at, inbox, 'mid.files', 'Hi', {}, 'instagram_direct_message');
+  const own = await arrives(at, inbox, 'mid.files2', 'Hi');
+  const upload = (chat: string, reply: boolean) =>
+    uploadAttachment(
+      new Request('http://127.0.0.1/up', {
+        method: 'POST',
+        body: 'size,price\n26,120',
+        headers: { 'x-file-name': 'list.csv', ...(reply && { 'x-reply': '1' }) },
+      }),
+      at.owner.id,
+      at.workspace,
+      chat,
+    );
+  await expect(upload(direct.conversation.id, true)).rejects.toMatchObject({ code: 'fileNotCarried' });
+  const kept = await upload(direct.conversation.id, false);
+  await expect(
+    actWorkspace(at.owner, at.workspace, {
+      ...{ action: 'reply', conversation: direct.conversation.id, text: 'Look', files: [kept.id] },
+      ...{ lastMessage: direct.messages.at(-1)!.id, request: crypto.randomUUID() },
+    } as never),
+  ).rejects.toMatchObject({ code: 'fileNotCarried' });
+  expect(await upload(own.conversation.id, true)).toMatchObject({ sendable: true });
+});
+
+test('PH-C5 · an Instagram check belongs to its account, and starting it again leaves the Page alone', async () => {
+  const at = await live.shop('Two account shop');
+  const mine = page('Two account page', 'first.account');
+  const [{ id }] = messengers((await join(at, mine)).seen);
+  const inbox = inboxOf(mine).id;
+  await arrives(at, inbox, 'mid.page', 'To the Page');
+  await arrives(at, inbox, 'mid.insta', 'To Instagram', {}, 'instagram_direct_message');
+  for (const surface of [null, 'instagram'])
+    await act(at, { action: 'check-channel', id, step: 'in', surface, worked: true, note: '' });
+  const states = async () =>
+    messengers(await view(at))[0].checks.map(({ steps }) => steps.find(({ step }) => step === 'in')!.state);
+  expect(await states()).toEqual(['passed', 'passed']);
+  await act(at, { action: 'restart-checks', id, surface: 'instagram' });
+  expect(await states()).toEqual(['passed', 'waiting']);
+
+  await arrives(at, inbox, 'mid.insta2', 'Again', {}, 'instagram_direct_message');
+  await live.query(at.workspace, "update channels set linked_checks_from=now()-interval '1 minute'");
+  await act(at, { action: 'check-channel', id, step: 'in', surface: 'instagram', worked: true, note: '' });
+  await join(at, mine);
+  expect(await states()).toEqual(['passed', 'passed']);
+  const other = { ...mine, instagram: { id: digits(15), username: 'second.account' } };
+  await join(at, other);
+  expect(await states()).toEqual(['passed', 'waiting']);
+});
+
+test('PH-C5 · an advert that cannot be kept does not hold up the message it came with', async () => {
+  const at = await live.shop('Long advert shop');
+  const mine = page('Long advert page');
+  await join(at, mine);
+  const referral = { source: 'ADS', ad_id: '4455', ref: 'x'.repeat(9000) };
+  const body = event(
+    'page',
+    mine.id,
+    from(digits(16), mine.id, { message: { mid: 'mid.long', text: 'Hi', referral } }),
+  );
+  const before = relayed('/bot');
+  expect(await delivery(body)).toEqual({ status: 'received' });
+  expect(relayed('/bot')).toBe(before + 1);
+});
+
+test('PH-C5 · a chat from before this service told the two apart is marked with its next Instagram message', async () => {
+  const at = await live.shop('Older chat shop');
+  const mine = page('Older page', 'older.account');
+  await join(at, mine);
+  const chat = live.server.chat(at.account, inboxOf(mine).id, { id: 4242, name: 'Mona Adel' });
+  const say = async (content: string) =>
+    at.deliver(live.server.event('message_created', chat, live.server.addMessage(chat, { content })));
+  await say('Before');
+  chat.additional_attributes = { type: 'instagram_direct_message' };
+  await say('After');
+  expect(
+    await live.query(at.workspace, 'select surface from conversations where channel_id is not null'),
+  ).toEqual([{ surface: 'instagram' }]);
 });
 
 test('PH-C5 · while the message server is away Meta is asked to send again, and nothing is counted twice', async () => {

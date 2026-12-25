@@ -118,7 +118,7 @@ export const channelAction = z.discriminatedUnion('action', [
     phoneNumberId: digits.nullable(),
     phoneApp: z.boolean(),
     channel: uuid.nullable(),
-    /** Asked for every number that is not here yet. */
+    /** Asked for every number whose use on a phone nobody has told yet. */
     number: numberPlan.optional(),
   }),
   z.object({ action: z.literal('list-pages'), code }),
@@ -134,7 +134,11 @@ export const channelAction = z.discriminatedUnion('action', [
     worked: z.boolean(),
     note: z.string().trim().max(500),
   }),
-  z.object({ action: z.literal('restart-checks'), id: uuid }),
+  z.object({
+    action: z.literal('restart-checks'),
+    id: uuid,
+    surface: z.literal('instagram').nullable().default(null),
+  }),
   z.object({
     action: z.literal('channel'),
     id: uuid,
@@ -175,6 +179,10 @@ export type ConnectedChannel = {
   history: HistoryImport | null;
   greeting: string | null;
   phone_use: NumberPlan['use'] | null;
+  /** Who agreed that the number leaves its phone, while it counts as moved. */
+  move: { approver: string; at: string } | null;
+  /** The app is being set up again on a phone, and Meta sends nothing here meanwhile. */
+  phone_off: boolean;
   /** The Instagram account that writes through this Page. */
   linked_name: string | null;
   linked: boolean;
@@ -353,19 +361,20 @@ async function signIn(actor: string, workspace: string, action: SignIn) {
       await requireOwner(tx, workspace, actor);
       if (!metaSignIn()) throw new ClientError(409, 'signInOff');
       if (!action.channel) await assertRoom(tx, workspace, 'channel');
-      const { rows } = await tx.query<{ external_id: string }>(
-        "select external_id from channels where id=$1 and kind='whatsapp' and archived_at is null",
+      const { rows } = await tx.query<{ external_id: string; phone_use: NumberPlan['use'] | null }>(
+        "select external_id,phone_use from channels where id=$1 and kind='whatsapp' and archived_at is null",
         [action.channel],
       );
       if (action.channel && !rows[0]) throw new ClientError(404, 'missing');
-      if (!action.channel && !action.number) throw new ClientError(409, 'numberAsk');
-      return { ...(await accountOf(tx, workspace)), inbox: rows[0] && Number(rows[0].external_id) };
+      const use = action.number?.use ?? rows[0]?.phone_use;
+      if (!use) throw new ClientError(409, 'numberAsk');
+      return { ...(await accountOf(tx, workspace)), use, inbox: rows[0] && Number(rows[0].external_id) };
     },
     'channel.sign-in-whatsapp',
   );
   // In Meta's window the number was taken off its phone, although the owner said that it stays there. Nothing is
   // registered before this app passes the code on, so the phone goes on working.
-  if (action.number?.use === 'stays' && !action.phoneApp) throw new ClientError(409, 'numberWouldMove');
+  if (target.use === 'stays' && !action.phoneApp) throw new ClientError(409, 'numberWouldMove');
   const move =
     action.number &&
     !action.phoneApp &&
@@ -389,6 +398,10 @@ async function signIn(actor: string, workspace: string, action: SignIn) {
     const inbox = (await server.inboxes(account, token)).find((one) => one.id === id);
     if (!inbox) throw new ClientError(503, 'signInUnknown');
     await scoped(actor, workspace, async (tx) => {
+      await tx.query('update channels set phone_off=false where integration_id=$1 and external_id=$2', [
+        integration,
+        String(inbox.id),
+      ]);
       await recordChannel(tx, workspace, integration, inbox);
       await recordGrant(tx, workspace, integration, inbox, true);
       const channel = await channelIdOf(tx, integration, id);
@@ -432,13 +445,13 @@ async function apply(tx: Transaction, workspace: string, actor: string, action: 
     return audit(tx, workspace, actor, 'channel.access', action.kind);
   }
   const { rows } = await tx.query<Checked>(
-    'select id,kind,address,linked_id,linked_name,checks_from from channels where id=$1 and archived_at is null for update',
+    'select id,kind,address,linked_id,linked_name,checks_from,linked_checks_from from channels where id=$1 and archived_at is null for update',
     [action.id],
   );
   const channel = rows[0];
   if (!channel) throw new ClientError(404, 'missing', { subject: action.id });
   if (action.action === 'check-channel') return recordCheck(tx, workspace, actor, channel, action);
-  if (action.action === 'restart-checks') await restartChecks(tx, channel.id);
+  if (action.action === 'restart-checks') await restartChecks(tx, channel.id, action.surface);
   else if (action.action === 'channel-number') {
     if (channel.kind !== 'whatsapp') throw new ClientError(409, 'closed');
     const move = await recordPlan(tx, workspace, actor, action.number, channel.address, channel.id);
@@ -546,7 +559,9 @@ export async function channelSettings(actor: string, workspace: string, action?:
           Checked & { referrals: boolean }
       >(
         `select h.id,h.kind,h.name,h.address,h.state,${teamOf('h')} team_id,h.connected_at,h.snippet,h.signature,
-             h.greeting,h.phone_use,h.linked_id,h.linked_name,h.referrals_at is not null referrals,h.checks_from
+             h.greeting,h.phone_use,h.phone_off,
+             case when h.phone_use='moves' then (select json_build_object('approver',m.approver,'at',m.recorded_at) from number_moves m
+               where m.channel_id=h.id order by m.recorded_at desc limit 1) end move,h.linked_id,h.linked_name,h.referrals_at is not null referrals,h.checks_from,h.linked_checks_from
            from channels h
            join integrations i on (i.workspace_id,i.id)=(h.workspace_id,h.integration_id)
          where h.archived_at is null and i.status='active' order by h.kind,h.connected_at,h.id`,
@@ -556,12 +571,12 @@ export async function channelSettings(actor: string, workspace: string, action?:
       );
       const history = await historyFor(tx);
       const listed: ConnectedChannel[] = [];
-      for (const { linked_id, checks_from, ...row } of channels.rows)
+      for (const { linked_id, checks_from, linked_checks_from, ...row } of channels.rows)
         listed.push({
           ...row,
           linked: !!linked_id,
           history: history.find(({ channel_id }) => channel_id === row.id) ?? null,
-          checks: await checklistsFor(tx, { ...row, linked_id, checks_from }),
+          checks: await checklistsFor(tx, { ...row, linked_id, checks_from, linked_checks_from }),
         });
       return {
         ready: !!(await credentialsFor(tx, workspace, 'chatwoot', 'api'))?.secrets[0],

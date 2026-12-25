@@ -87,6 +87,13 @@ test('PH-H1 · a channel is pending until a person has seen all six steps work, 
   const done = whatsapp(await check('name')).checks[0];
   expect(done.proven_at).not.toBeNull();
   expect(done.steps.every(({ by, at }) => by && at)).toBe(true);
+  // What showed a step stays one press away after it was confirmed, in the list too.
+  const { conversation } = await live.only(at);
+  expect(done.steps.find(({ step }) => step === 'text')!.proof).toMatchObject({
+    message: answer,
+    conversation: conversation.id,
+  });
+  expect(done.past.find(({ step }) => step === 'text')!.conversation).toBe(conversation.id);
   // The defect, its fix and the new try stay in order.
   expect(done.past.filter(({ step }) => step === 'name')).toMatchObject([
     { worked: true, account: at.inbox.phone_number },
@@ -151,6 +158,7 @@ test('PH-C14 · a number is asked about before it is touched, and moving one nee
   const settings = await act(at, keys(mine, plan));
   const moved = settings.channels.find(({ address }) => address === mine)!;
   expect(moved.phone_use).toBe('moves');
+  expect(moved.move).toMatchObject({ approver: expect.any(String), at: expect.any(String) });
   expect((await moves())[1]).toMatchObject({ phone: mine, channel_id: moved.id });
 
   // A number that was here before the question existed can be described later.
@@ -202,6 +210,52 @@ test('PH-C14 · signing in stops before the number is registered when it would l
   } finally {
     for (const name of Object.keys(settings)) delete process.env[name];
   }
+});
+
+test('PH-C14 · signing in again never takes a number off the phone it stays on, and asks when nobody has said', async () => {
+  const at = await live.shop('Renewed coexist shop');
+  const { id } = whatsapp(await view(at));
+  live.server.signIns.set('again-code', at.inbox.phone_number);
+  const again = (more: object = {}) => ({
+    ...{ action: 'sign-in-whatsapp', code: 'again-code', businessAccountId: '987654321' },
+    ...{ phoneNumberId: '123456789', phoneApp: false, channel: id },
+    ...more,
+  });
+  const settings = {
+    CRM_META_APP_ID: '1234567890',
+    CRM_META_CONFIG_ID: '9876543210',
+    CRM_META_APP_SECRET: 'local-only-app-secret',
+  };
+  Object.assign(process.env, settings);
+  try {
+    await expect(act(at, again())).rejects.toMatchObject({ code: 'numberAsk' });
+    await act(at, { action: 'channel-number', id, number: { use: 'stays' } });
+    await expect(act(at, again())).rejects.toMatchObject({ code: 'numberWouldMove' });
+    // The code was not used up by either, and the app's own number goes through.
+    expect(whatsapp(await act(at, again({ phoneApp: true }))).phone_use).toBe('stays');
+    live.server.signIns.set('again-code', at.inbox.phone_number);
+    await act(at, { action: 'channel-number', id, number: { use: 'unused' } });
+    expect(whatsapp(await act(at, again())).phone_use).toBe('unused');
+  } finally {
+    for (const name of Object.keys(settings)) delete process.env[name];
+  }
+});
+
+test('PH-H1 · a number that now stays on its phone, and an account with a new name, have to be seen again', async () => {
+  const at = await live.shop('Changed shop');
+  const { id } = whatsapp(await view(at));
+  const check = (step: string) =>
+    act(at, { action: 'check-channel', id, step, surface: null, worked: true, note: '' });
+  await at.deliver((await at.says('Hello')).event);
+  await check('in');
+  await check('name');
+  // Naming no phone changes nothing about what was seen.
+  await act(at, { action: 'channel-number', id, number: { use: 'unused' } });
+  expect(states(await view(at))).toMatchObject({ in: 'passed', name: 'passed' });
+  await live.query(at.workspace, "update channels set address='+201099999999' where id=$1", [id]);
+  expect(states(await view(at))).toMatchObject({ in: 'passed', name: 'ready' });
+  await act(at, { action: 'channel-number', id, number: { use: 'stays' } });
+  expect(states(await view(at))).toMatchObject({ in: 'waiting', phone: 'waiting' });
 });
 
 test('PH-C6 · TikTok is off with a reason and a date, and the owner can write their own', async () => {

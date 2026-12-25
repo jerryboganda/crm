@@ -146,11 +146,17 @@ async function conversationFor(
   await tx.query('select pg_advisory_xact_lock(hashtextextended($1,230023))', [
     `${channel.integration_id}:${contact ? `person:${contact.id}` : `chat:${external}`}`,
   ]);
-  const known = await tx.query<{ id: string }>(
-    'select id from conversations where channel_id=$1 and external_id=$2',
+  const known = await tx.query<{ id: string; surface: string | null }>(
+    'select id,surface from conversations where channel_id=$1 and external_id=$2',
     [channel.id, external],
   );
-  if (known.rows[0]) return known.rows[0].id;
+  if (known.rows[0]) {
+    const { id } = known.rows[0];
+    // Chats from before this app told Instagram apart from the Page.
+    if (surface && !known.rows[0].surface)
+      await tx.query('update conversations set surface=$2 where id=$1', [id, surface]);
+    return id;
+  }
   const key = personKey(contact);
   if (key) {
     const earlier = await tx.query<{ id: string; contact_id: string }>(

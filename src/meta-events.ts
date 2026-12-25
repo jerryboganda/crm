@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
 import { ClientError, rawBody } from './http.ts';
-import { endGrants, metaSecret } from './meta-access.ts';
+import { endGrants, metaSecret, notePhone } from './meta-access.ts';
 import { takeMessages } from './meta-messages.ts';
 import { sameText } from './tokens.ts';
 
@@ -69,6 +69,8 @@ export async function receiveMeta(request: Request) {
         if (event === 'PARTNER_REMOVED' || event === 'PARTNER_APP_UNINSTALLED')
           await endGrants({ account }, 'permission', madeBefore);
         else if (event === 'ACCOUNT_DELETED') await endGrants({ account }, 'account', madeBefore);
+        else if (event === 'ACCOUNT_OFFBOARDED' || event === 'ACCOUNT_RECONNECTED')
+          await notePhone(account, event === 'ACCOUNT_OFFBOARDED', time ? new Date(time * 1000) : new Date());
       }
   return { status: (await takeMessages(object, entry, raw)) ? 'received' : 'duplicate' };
 }

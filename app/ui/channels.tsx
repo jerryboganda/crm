@@ -243,7 +243,7 @@ function Linked({ page }: { page: ConnectedChannel }) {
         {list && (
           <>
             <br />
-            <Unproven list={list} />
+            <Unproven list={list} stopped={attention} />
           </>
         )}
       </p>
@@ -303,12 +303,16 @@ function Connected({ channel, signIn }: { channel: ConnectedChannel; signIn?: st
         )}
         <br />
         <span className="small muted">
-          {attention ? t.channelReconnect : fill(t.channelSince, { time: date(channel.connected_at) })}
+          {channel.phone_off
+            ? t.numberAway
+            : attention
+              ? t.channelReconnect
+              : fill(t.channelSince, { time: date(channel.connected_at) })}
         </span>
         {list && (
           <>
             <br />
-            <Unproven list={list} />
+            <Unproven list={list} stopped={attention} />
           </>
         )}
       </p>
@@ -445,13 +449,20 @@ const uses = { stays: 'numberIsStays', moves: 'numberIsMoves', unused: 'numberIs
 /** Whether the number goes on working on its phone, and who agreed when it does not. */
 function NumberUse({ channel }: { channel: ConnectedChannel }) {
   const t = useText();
-  const { busy, submit } = useWorkspace();
+  const { active, busy, submit } = useWorkspace();
   const send = useSend();
-  const { id, phone_use: use } = channel;
+  const { date } = useFormats(active.time_zone);
+  const { id, phone_use: use, move } = channel;
   return (
     <>
       <p className="small">
         {t.numberNow} {t[use ? uses[use] : 'numberIsUnknown']}
+        {move && (
+          <>
+            {'. '}
+            {fill(t.numberAgreedBy, { name: `\u2068${move.approver}\u2069`, time: date(move.at) })}
+          </>
+        )}
       </p>
       <details>
         <summary>

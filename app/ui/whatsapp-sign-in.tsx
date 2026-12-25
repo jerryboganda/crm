@@ -21,7 +21,7 @@ export function WhatsappSignIn({ app, config, version }: { app: string; config: 
   );
   const [problem, setProblem] = useState('');
   const place = useRef({ workspace: '', channel: null as string | null });
-  const [renews, setRenews] = useState(false);
+  const [asks, setAsks] = useState(true);
   const plan = useRef<object>(undefined);
   const found = useRef<{ code?: string; account?: string; number?: string | null; phoneApp?: boolean }>({});
   const timer = useRef(0);
@@ -63,15 +63,16 @@ export function WhatsappSignIn({ app, config, version }: { app: string; config: 
     const asked = placeAsked();
     if (!asked) return setStep('closed');
     place.current = asked;
-    setRenews(!!asked.channel);
     channelsOf(asked.workspace).then(
-      ({ ready }) =>
-        ready
-          ? loadFacebook(app, version).then(
-              () => setStep('ready'),
-              () => setStep('blocked'),
-            )
-          : setStep('closed'),
+      ({ ready, channels }) => {
+        if (!ready) return setStep('closed');
+        // A number that is here and was described already is not asked about again.
+        setAsks(!channels.find(({ id }) => id === asked.channel)?.phone_use);
+        return loadFacebook(app, version).then(
+          () => setStep('ready'),
+          () => setStep('blocked'),
+        );
+      },
       () => setStep('closed'),
     );
   }, [app, version]);
@@ -155,11 +156,11 @@ export function WhatsappSignIn({ app, config, version }: { app: string; config: 
           hidden={step === 'connecting'}
           onSubmit={(event) => {
             event.preventDefault();
-            plan.current = renews ? undefined : planIn(new FormData(event.currentTarget));
+            plan.current = asks ? planIn(new FormData(event.currentTarget)) : undefined;
             start();
           }}
         >
-          {!renews && <NumberQuestion />}
+          {asks && <NumberQuestion />}
           <div>
             <button className="primary">{step === 'waiting' ? t.waAgain : t.waStart}</button>
           </div>

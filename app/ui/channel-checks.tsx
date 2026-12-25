@@ -31,7 +31,7 @@ export function CheckMark({ list }: { list: Checklist }) {
 }
 
 /** What nobody has seen work yet, in one line. */
-export function Unproven({ list }: { list: Checklist }) {
+export function Unproven({ list, stopped }: { list: Checklist; stopped: boolean }) {
   const t = useText();
   const { locale } = usePreferences();
   const { active } = useWorkspace();
@@ -42,7 +42,7 @@ export function Unproven({ list }: { list: Checklist }) {
   const steps = new Intl.ListFormat(locale, { type: 'conjunction' }).format(missing);
   return (
     <span className="small muted">
-      {fill(t.checkMissing, { steps })} {t.checkFree}
+      {fill(t.checkMissing, { steps })} {!stopped && t.checkFree}
     </span>
   );
 }
@@ -116,6 +116,12 @@ export function LiveCheck({
                         <bdi>{one.note}</bdi>
                       </>
                     )}
+                    {one.conversation && (
+                      <>
+                        {' '}
+                        <Link href={`/inbox/${one.conversation}`}>{t.checkOpen}</Link>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -128,7 +134,10 @@ export function LiveCheck({
                 onClick={() =>
                   void ask({ title: account, detail: t.checkRestartConfirm, confirm: t.checkRestart }).then(
                     (agreed) => {
-                      if (agreed) void run(() => send({ action: 'restart-checks', id: channel.id }));
+                      if (agreed)
+                        void run(() =>
+                          send({ action: 'restart-checks', id: channel.id, surface: list.surface }),
+                        );
                     },
                   )
                 }
@@ -182,7 +191,7 @@ function Step({
               <bdi>{written}</bdi>
             </>
           )}
-          {state !== 'passed' && proof && (
+          {proof && (
             <>
               {settled && ' '}
               {fill(t.checkSeen, { time: date(proof.at) })}{' '}

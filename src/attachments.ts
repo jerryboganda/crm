@@ -39,10 +39,11 @@ async function access(tx: Transaction, actor: string, workspace: string, convers
   await requireConversation(tx, conversation);
 }
 
+/** The app the customer uses. Instagram through a Page takes what Instagram takes, not what Messenger does. */
 const channelOf = async (tx: Transaction, conversation: string) =>
   (
     await tx.query<{ kind: ChannelKind }>(
-      `select h.kind from conversations c join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
+      `select coalesce(c.surface,h.kind) kind from conversations c join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
        where c.id=$1`,
       [conversation],
     )

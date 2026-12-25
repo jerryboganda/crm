@@ -48,6 +48,8 @@ export type PastCheck = {
   by: string;
   note: string | null;
   account: string | null;
+  /** Where the message that showed it is. */
+  conversation: string | null;
 };
 export type Checklist = {
   surface: Surface;
@@ -61,6 +63,9 @@ export type Checklist = {
   past: PastCheck[];
 };
 
+/** Column of channel `h`: from when on a check of this surface counts. */
+const countsFrom = (surface: Surface) => (surface ? 'linked_checks_from' : 'checks_from');
+
 const proofOf = async (tx: Transaction, channel: string, surface: Surface, step: CheckStep) =>
   step === 'name'
     ? null
@@ -69,7 +74,7 @@ const proofOf = async (tx: Transaction, channel: string, surface: Surface, step:
           `select m.id message,c.id conversation,m.created_at at,m.failure from messages m
              join conversations c on (c.workspace_id,c.id)=(m.workspace_id,m.conversation_id)
              join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
-           where h.id=$1 and c.surface is not distinct from $2 and not m.imported and m.created_at>=h.checks_from
+           where h.id=$1 and c.surface is not distinct from $2 and not m.imported and m.created_at>=h.${countsFrom(surface)}
              and ${shown[step]} order by m.created_at desc,m.id limit 1`,
           [channel, surface],
         )
@@ -82,6 +87,7 @@ export type Checked = {
   linked_id: string | null;
   linked_name: string | null;
   checks_from: string;
+  linked_checks_from: string;
 };
 /** An Instagram account behind a Page is a channel of its own to the customer, so it is proved on its own. */
 const surfacesOf = (channel: Checked): Surface[] => (channel.linked_id ? [null, 'instagram'] : [null]);
@@ -91,9 +97,20 @@ const nameOn = (channel: Checked, surface: Surface) =>
 export async function checklistsFor(tx: Transaction, channel: Checked): Promise<Checklist[]> {
   const steps = stepsFor(channel.kind);
   if (!steps.length) return [];
-  const { rows } = await tx.query<PastCheck & { surface: Surface; counts: boolean }>(
-    `select k.surface,k.step,k.worked,k.checked_at at,s.name "by",k.note,k.account,k.checked_at>=h.checks_from counts
+  const { rows } = await tx.query<
+    PastCheck & {
+      surface: Surface;
+      counts: boolean;
+      message: string | null;
+      seen: string;
+      failure: string | null;
+    }
+  >(
+    `select k.surface,k.step,k.worked,k.checked_at at,s.name "by",k.note,k.account,
+       k.checked_at>=case when k.surface is null then h.checks_from else h.linked_checks_from end counts,
+       m.id message,m.conversation_id conversation,m.created_at seen,m.failure
      from channel_checks k join channels h on (h.workspace_id,h.id)=(k.workspace_id,k.channel_id)
+       left join messages m on (m.workspace_id,m.id)=(k.workspace_id,k.message_id)
        join memberships s on (s.workspace_id,s.user_id)=(k.workspace_id,k.checked_by)
      where k.channel_id=$1 order by k.checked_at desc,k.id limit 200`,
     [channel.id],
@@ -101,10 +118,19 @@ export async function checklistsFor(tx: Transaction, channel: Checked): Promise<
   const lists: Checklist[] = [];
   for (const surface of surfacesOf(channel)) {
     const mine = rows.filter((row) => row.surface === surface);
+    const account = nameOn(channel, surface) || null;
     const states: StepState[] = [];
     for (const step of steps) {
-      const last = mine.find((row) => row.step === step && row.counts);
-      const proof = last?.worked ? null : await proofOf(tx, channel.id, surface, step);
+      // A name that was right says nothing about the one that customers see now.
+      const last = mine.find(
+        (row) =>
+          row.step === step && row.counts && (step !== 'name' || !row.worked || row.account === account),
+      );
+      const proof: Proof | null = !last?.worked
+        ? await proofOf(tx, channel.id, surface, step)
+        : last.message && last.conversation
+          ? { message: last.message, conversation: last.conversation, at: last.seen, failure: last.failure }
+          : null;
       states.push({
         step,
         state: last ? (last.worked ? 'passed' : 'failed') : proof || step === 'name' ? 'ready' : 'waiting',
@@ -117,13 +143,15 @@ export async function checklistsFor(tx: Transaction, channel: Checked): Promise<
     const passed = states.every(({ state }) => state === 'passed');
     lists.push({
       surface,
-      account: nameOn(channel, surface) || null,
+      account,
       steps: states,
       proven_at: passed
         ? states.map(({ at }) => at!).reduce((last, at) => (new Date(at) > new Date(last) ? at : last))
         : null,
-      since: channel.checks_from,
-      past: mine.map(({ step, worked, at, by, note, account }) => ({ step, worked, at, by, note, account })),
+      since: surface ? channel.linked_checks_from : channel.checks_from,
+      past: mine.map(({ step, worked, at, by, note, account, conversation }) => ({
+        ...{ step, worked, at, by, note, account, conversation },
+      })),
     });
   }
   return lists;
@@ -154,6 +182,6 @@ export async function recordCheck(
   await audit(tx, workspace, actor, 'channel.checked', channel.id, { after: { step, worked, surface } });
 }
 
-/** Everything counts from now on. What was written down before stays readable. */
-export const restartChecks = (tx: Transaction, channel: string) =>
-  tx.query('update channels set checks_from=clock_timestamp() where id=$1', [channel]);
+/** The check counts from now on. What was written down before stays readable. */
+export const restartChecks = (tx: Transaction, channel: string, surface: Surface) =>
+  tx.query(`update channels set ${countsFrom(surface)}=clock_timestamp() where id=$1`, [channel]);

@@ -259,7 +259,7 @@ export function Composer({
   const { locale } = usePreferences();
   const { active, snapshot, busy, notice, fail, submit, write, notify } = useWorkspace();
   const channelName = useChannelName();
-  const { id, kind, live, channel, window_until: until } = record.conversation;
+  const { id, kind, surface, live, channel, window_until: until } = record.conversation;
   const upload = useUpload(id);
   const address = useFileAddress();
   // An upload can take minutes on a slow line, so it holds back this reply and nothing else in the app.
@@ -562,7 +562,7 @@ export function Composer({
                       {t.attachFile}
                     </label>
                     <Recorder
-                      kind={kind}
+                      kind={surface ?? kind}
                       onRunning={setRecording}
                       onDone={(file, name) => attach([{ file, name, voice: true }])}
                     />

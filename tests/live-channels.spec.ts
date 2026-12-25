@@ -74,6 +74,7 @@ for (const [locale, theme, t] of looks) {
     await step(t.stepInTitle).locator('summary').press('Enter');
     await button(step(t.stepInTitle), t.checkWorked).press('Enter');
     await expect(step(t.stepInTitle)).toContainText('Mona Owner');
+    await expect(step(t.stepInTitle).getByRole('link', { name: t.checkOpen })).toBeVisible();
 
     await step(t.stepNameTitle).locator('summary').click();
     await button(step(t.stepNameTitle), t.checkBroke).click();
@@ -105,6 +106,21 @@ for (const [locale, theme, t] of looks) {
     await screen('number');
     await button(form, t.numberSave).click();
     await expect(card).toContainText(t.numberIsMoves);
+    await expect(card).toContainText('Salma Adel');
+
+    // Meta paused the number because its app is being set up again on a phone.
+    await page.route('**/api/channels', async (route) => {
+      const response = await route.fetch();
+      const seen = await response.json();
+      for (const one of seen.channels.filter(({ kind }: any) => kind === 'whatsapp'))
+        Object.assign(one, { state: 'attention', phone_off: true });
+      await route.fulfill({ response, json: seen });
+    });
+    await page.reload();
+    await expect(card.getByText(t.numberAway)).toBeVisible();
+    await expect(card).not.toContainText(t.checkFree);
+    await screen('away');
+    await page.unroute('**/api/channels');
 
     // The greeting of the website chat can be changed after connecting.
     await app.post(

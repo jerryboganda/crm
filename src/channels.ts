@@ -76,6 +76,9 @@ export const channelAtMeta = async (
     )
   ).rows[0];
 
+/** The message server does not know that a number is away while its app is set up again on a phone. */
+const stateNow = "case when channels.phone_off then 'attention' else excluded.state end";
+
 /** Two businesses can never hold the same number, bot, page or mailbox. The database decides, as no query sees both. */
 export async function recordChannel(tx: Transaction, workspace: string, integration: string, inbox: Inbox) {
   const { kind, name, address, asset, state, greeting } = describeInbox(inbox);
@@ -84,10 +87,10 @@ export async function recordChannel(tx: Transaction, workspace: string, integrat
       `insert into channels (workspace_id,id,integration_id,external_id,kind,name,address,asset,state,snippet,greeting)
        values ($1,gen_random_uuid(),$2,$3,$4,$5,$6,$7,$8,$9,$10)
        on conflict (workspace_id,integration_id,external_id) do update
-         set address=excluded.address,asset=excluded.asset,state=excluded.state,snippet=excluded.snippet,greeting=excluded.greeting,
+         set address=excluded.address,asset=excluded.asset,state=${stateNow},snippet=excluded.snippet,greeting=excluded.greeting,
            checks_from=case when channels.asset is distinct from excluded.asset then now() else channels.checks_from end
          where (channels.address,channels.asset,channels.state,channels.snippet,channels.greeting)
-           is distinct from (excluded.address,excluded.asset,excluded.state,excluded.snippet,excluded.greeting)
+           is distinct from (excluded.address,excluded.asset,${stateNow},excluded.snippet,excluded.greeting)
            and channels.archived_at is null
        returning id`,
       [

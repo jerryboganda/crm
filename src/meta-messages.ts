@@ -279,7 +279,9 @@ export async function takeMessages(object: string, entries: MetaEntry[], raw: st
   if (before) throw new ClientError(503, 'unavailable');
   try {
     // First what belongs to the messages, so that it is here when the message server reports them.
-    for (const notice of noticesIn(object, entries)) await hold(notice);
+    // An advert that cannot be kept is lost, but never the message it came with.
+    for (const notice of noticesIn(object, entries))
+      await hold(notice).catch(() => console.error('What a delivery from Meta was about could not be kept'));
     await Promise.all(doors.map((door) => passOn(door, raw)));
   } catch (error) {
     console.error('A delivery from Meta was not passed on', error instanceof Error ? error.message : '');

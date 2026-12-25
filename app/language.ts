@@ -1137,6 +1137,9 @@ export const en = {
   numberIsMoves: 'moved here',
   numberIsUnused: 'not used there',
   numberIsUnknown: 'nobody has said',
+  numberAway:
+    'WhatsApp Business was set up again on a phone, so Meta has paused this number here. Finish the set-up on the phone and leave the box about connected services ticked. If messages still do not arrive, sign in again.',
+  numberAgreedBy: '{name} agreed on {time}.',
   numberSave: 'Save how it is used',
   greetingSave: 'Save greeting',
   channelGone:
@@ -1220,7 +1223,7 @@ export const en = {
   mailSignatureHelp:
     'It stands under the name of the person who replies. Leave it empty to show the name of the business.',
   whatsappHelp:
-    'You need a number on the WhatsApp Business Platform. Your phone app keeps working only if Meta added the number in coexistence mode.',
+    'You need a number on the WhatsApp Business Platform. Your phone app keeps working only if Meta added the number in coexistence mode. To renew the keys of a number that is here, enter the same number again.',
   whatsappPhone: 'Phone number with country code',
   whatsappNumberId: 'Phone number ID',
   whatsappAccountId: 'WhatsApp Business account ID',
@@ -3141,6 +3144,7 @@ export const en = {
   did_savedReply: 'Changed a saved reply',
   did_savedView: 'Changed a saved view',
   did_channel: 'Changed a channel',
+  did_channelMove: 'Recorded who agreed that a WhatsApp number leaves its phone',
   did_channelEnded: 'Disconnected a channel after Meta removed the permission',
   did_removalRead: 'Read a notice about a disconnected channel',
   did_connection: 'Changed a connection',
@@ -4364,7 +4368,7 @@ export const ar: typeof en = {
   kindTiktok: 'تيك توك',
   checkPending: 'قيد التحقق',
   checkProven: 'تم التحقق فعليًا',
-  checkProvenAt: 'نجحت كل الخطوات أمام أعيننا في {time}.',
+  checkProvenAt: 'شوهدت كل الخطوات وهي تعمل في {time}.',
   checkMissing: 'لم يثبت بعد: {steps}.',
   checkFree: 'يمكنك استخدام القناة في هذه الأثناء.',
   checkTitle: 'التحقق الفعلي من {account}: {done} من {all}',
@@ -4424,6 +4428,9 @@ export const ar: typeof en = {
   numberIsMoves: 'انتقل إلى هنا',
   numberIsUnused: 'غير مستخدم هناك',
   numberIsUnknown: 'لم يوضح أحد ذلك',
+  numberAway:
+    'أُعيد إعداد واتساب للأعمال على هاتف، فأوقفت Meta هذا الرقم هنا مؤقتًا. أكمل الإعداد على الهاتف واترك خيار الخدمات المرتبطة محددًا. إذا لم تصل الرسائل بعد ذلك، فسجّل الدخول مجددًا.',
+  numberAgreedBy: 'صاحب الموافقة: {name}، {time}.',
   numberSave: 'حفظ طريقة الاستخدام',
   greetingSave: 'حفظ الترحيب',
   channelGone:
@@ -4503,7 +4510,7 @@ export const ar: typeof en = {
   mailSignature: 'التوقيع',
   mailSignatureHelp: 'يظهر تحت اسم من يكتب الرد. اتركه فارغًا ليظهر اسم النشاط.',
   whatsappHelp:
-    'تحتاج إلى رقم على منصة واتساب للأعمال. يستمر تطبيق الهاتف في العمل فقط إذا أضافت Meta الرقم بوضع الاستخدام المشترك.',
+    'تحتاج إلى رقم على منصة واتساب للأعمال. يستمر تطبيق الهاتف في العمل فقط إذا أضافت Meta الرقم بوضع الاستخدام المشترك. لتجديد مفاتيح رقم موجود هنا، أدخل الرقم نفسه مرة أخرى.',
   whatsappPhone: 'رقم الهاتف مع رمز الدولة',
   whatsappNumberId: 'معرّف رقم الهاتف',
   whatsappAccountId: 'معرّف حساب واتساب للأعمال',
@@ -6393,6 +6400,7 @@ export const ar: typeof en = {
   did_savedReply: 'تغيير رد محفوظ',
   did_savedView: 'تغيير عرض محفوظ',
   did_channel: 'تغيير قناة',
+  did_channelMove: 'سجّل من وافق على نقل رقم واتساب من هاتفه',
   did_channelEnded: 'فصل قناة بعد أن ألغت ميتا الإذن',
   did_removalRead: 'قراءة إشعار عن قناة مفصولة',
   did_connection: 'تغيير اتصال',
