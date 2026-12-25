@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { serverNow } from './data';
+import { serverNow } from './now';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 

@@ -29,7 +29,7 @@ erDiagram
 
 | Table | Kept for | Columns |
 | --- | --- | --- |
-| `workspaces` | One business. In its copy | `id` uuid, `name` text, `locale` text, `currency` character(3), `created_at` timestamptz, `time_zone` text, `escalation_policy` jsonb, `completion_stage` text, `pipeline` text?, `setup_skipped` text[], `setup_finished_at` timestamptz?, `accent` text?, `sender_name` text?, `logo_id` uuid?, `logo_type` text?, `logo_bytes` integer?, `auto_assign` boolean, `away_reply` jsonb?, `fulfil_minutes` integer, `outreach_policy` jsonb, `digested_on` date? |
+| `workspaces` | One business. In its copy | `id` uuid, `name` text, `locale` text, `currency` character(3), `created_at` timestamptz, `time_zone` text, `escalation_policy` jsonb, `completion_stage` text, `pipeline` text?, `setup_skipped` text[], `setup_finished_at` timestamptz?, `accent` text?, `sender_name` text?, `logo_id` uuid?, `logo_type` text?, `logo_bytes` integer?, `auto_assign` boolean, `away_reply` jsonb?, `fulfil_minutes` integer, `outreach_policy` jsonb, `digested_on` date?, `attendance_policy` jsonb |
 | `memberships` | One business. In its copy | `workspace_id` uuid, `user_id` text, `role` text, `name` text, `revoked_at` timestamptz?, `scope` text, `away_since` timestamptz?, `seen_at` timestamptz?, `languages` text[], `digest` boolean, `permissions` text[], `deputy` boolean |
 | `invitations` | One business. Left out of its copy | `workspace_id` uuid, `digest` text, `email` text, `role` text, `issuer` text, `expires_at` timestamptz, `used_at` timestamptz?, `id` uuid, `revoked_at` timestamptz?, `sent_at` timestamptz? |
 | `teams` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `archived_at` timestamptz?, `chatwoot_id` bigint? |
@@ -246,17 +246,36 @@ erDiagram
 | `ai_calibrations` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `service_id` uuid, `examples` text, `asked_by` text, `results` jsonb, `total` integer, `started_at` timestamptz, `finished_at` timestamptz?, `failure` text? |
 | `ai_labels` | Shared by the service | `examples` text, `example` text, `errors` text[], `labelled_by` text, `labelled_at` timestamptz |
 
-## Reports and advertising
+## Attendance
 
 ```mermaid
 erDiagram
-  campaigns ||--o{ ad_spend : has
-  campaigns ||--o{ campaign_keys : has
-  conversations ||--o{ touches : has
+  shifts ||--o{ activity_spans : has
+  shifts ||--o{ attendance_corrections : has
+  shifts ||--o{ attendance_events : has
 ```
 
 | Table | Kept for | Columns |
 | --- | --- | --- |
+| `shifts` | One business. In its copy | `workspace_id` uuid, `id` uuid, `user_id` text, `started_at` timestamptz, `ended_at` timestamptz?, `breaks` jsonb, `on_break_since` timestamptz?, `flagged_at` timestamptz?, `connected_until` timestamptz, `disconnected_since` timestamptz? |
+| `attendance_events` | One business. In its copy | `workspace_id` uuid, `id` uuid, `user_id` text, `shift_id` uuid?, `kind` text, `at` timestamptz, `written_at` timestamptz, `sign_in` uuid? |
+| `activity_spans` | One business. In its copy | `workspace_id` uuid, `id` uuid, `shift_id` uuid, `from_at` timestamptz, `until_at` timestamptz |
+| `attendance_corrections` | One business. In its copy | `workspace_id` uuid, `id` uuid, `shift_id` uuid, `requested_by` text, `requested_at` timestamptz, `reason` text, `before` jsonb, `after` jsonb, `state` text, `decided_by` text?, `decided_at` timestamptz?, `decision_reason` text? |
+
+## Reports and advertising
+
+```mermaid
+erDiagram
+  attendance_corrections ||--o{ report_snapshots : has
+  campaigns ||--o{ ad_spend : has
+  campaigns ||--o{ campaign_keys : has
+  conversations ||--o{ touches : has
+  shifts ||--o{ report_snapshots : has
+```
+
+| Table | Kept for | Columns |
+| --- | --- | --- |
+| `report_snapshots` | One business. In its copy | `workspace_id` uuid, `id` uuid, `kind` text, `user_id` text?, `shift_id` uuid?, `correction_id` uuid?, `local_day` date, `time_zone` text, `starts_at` timestamptz, `ends_at` timestamptz, `config` jsonb, `rows` jsonb, `totals` jsonb, `created_at` timestamptz |
 | `touches` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `source` text, `medium` text?, `campaign` text?, `campaign_ref` text?, `click_id` text?, `landing` text?, `evidence` text, `recorded_by` text?, `occurred_at` timestamptz |
 | `campaigns` | One business. In its copy | `workspace_id` uuid, `id` uuid, `family` text, `name` text, `created_at` timestamptz |
 | `campaign_keys` | One business. In its copy | `workspace_id` uuid, `family` text, `key` text, `campaign_id` uuid, `proof` text, `added_by` text? |

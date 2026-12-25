@@ -21,6 +21,7 @@ import { reconcile, scheduleReconcile } from './reconcile.ts';
 import { finishResets } from './recovery.ts';
 import { deliverInboxEscalations, deliverStaffReminders } from './reminders.ts';
 import { acknowledge, drainQueue } from './routing.ts';
+import { watchShifts } from './attendance.ts';
 import { notifyOwners } from './support.ts';
 import { syncJob } from './billing.ts';
 import { applyRetention, forgetCustomer, scheduleRetention, tellHealth, watchHealth } from './care.ts';
@@ -81,6 +82,7 @@ const rounds: Record<string, () => Promise<unknown>> = {
   health: () => watchHealth(),
   retention: () => scheduleRetention(),
   digests: scheduleDigests,
+  shifts: () => watchShifts(),
   jobs: pool.fill,
   reminders: () => deliverStaffReminders(run),
   escalations: () => deliverInboxEscalations(run),

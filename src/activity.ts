@@ -35,6 +35,14 @@ const names = [
   ['staff.permissions', 'staffRights', 'people'],
   ['staff.teams', 'staffTeams', 'people'],
   ['staff.ownership', 'staffOwner', 'people'],
+  ['shift.started', 'shiftStarted', 'people'],
+  ['shift.ended', 'shiftEnded', 'people'],
+  ['shift.break', 'shiftBreak', 'people'],
+  ['shift.returned', 'shiftReturned', 'people'],
+  ['shift.flagged', 'shiftFlagged', 'people'],
+  ['shift.correction_asked', 'shiftAsked', 'people'],
+  ['shift.corrected', 'shiftCorrected', 'people'],
+  ['shift.correction_refused', 'shiftRefused', 'people'],
   ['team.archived', 'teamArchived', 'people'],
   ['team.restored', 'teamRestored', 'people'],
   ['team.', 'staffScope', 'people'],
@@ -142,7 +150,7 @@ export type Entry = {
   by: 'person' | 'support' | 'website' | 'program' | 'service';
   /** The member or team it was done to, when that is not the person who did it. */
   about: string | null;
-  /** What support gave as its reason, which the business may read. */
+  /** What support gave as its reason, which the business may read, or why somebody's hours were or were not corrected. */
   reason: string | null;
   link: { customer?: string; chat?: string } | null;
   /** Who had the chat and who has it now. Null for other entries and for those older than this record. */
@@ -182,7 +190,7 @@ export const readActivity = (actor: string, workspace: string, filters: z.infer<
         `select a.id,to_char(a.occurred_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,a.actor,a.action,m.name,
            coalesce((select s.name from memberships s where s.workspace_id=a.workspace_id and s.user_id=a.subject and a.subject<>a.actor),
              (select g.name from teams g where g.workspace_id=a.workspace_id and g.id::text=a.subject)) about,
-           case when a.action='operator.password_link' then a.detail->>'reason' end reason,
+           case when a.action='operator.password_link' or a.action like 'shift.%' then a.detail->>'reason' end reason,
            (select c.id from contacts c where c.workspace_id=a.workspace_id and c.id::text=a.subject) customer,
            (select c.id from conversations c where c.workspace_id=a.workspace_id and c.id::text=a.subject) chat,
            ${handedOver} change,

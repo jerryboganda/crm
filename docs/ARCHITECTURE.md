@@ -126,7 +126,7 @@ sequenceDiagram
   M->>A: Delivered, then read
 ```
 
-New conversations go by presence, then team, language and open work. With nobody there, the conversation stays in the shared queue and supervisors get an alert. The out-of-hours answer goes once in each closed period and does not count as a reply. WhatsApp refuses a free reply 24 hours after the customer last wrote, and so does this app. The conversation shows the hours and minutes that are left.
+New conversations go by presence, then team, language and open work. Where the business uses shifts, only people on a shift who are not on a break count as present (`onDuty` in `src/routing.ts`). With nobody there, the conversation stays in the shared queue and supervisors get an alert. The out-of-hours answer goes once in each closed period and does not count as a reply. WhatsApp refuses a free reply 24 hours after the customer last wrote, and so does this app. The conversation shows the hours and minutes that are left.
 
 ### One owner for each conversation
 
@@ -169,6 +169,16 @@ A business defines its own customer fields in `custom_fields`: text, number, dat
 4. A replaced price list never changes a settled invoice, because it keeps the figures it was settled with.
 
 A reply that no person wrote goes through `queueReply` in `src/outbox.ts`. It waits four seconds, and another one that follows in that time joins it. The database lets the app change the words of such a waiting reply and of no other message.
+
+## Shifts and attendance
+
+A business switches shifts on in `workspaces.attendance_policy`. While they are off, no screen names them and nothing is written. Signing in and starting a shift are two things. `src/attendance.ts` holds every write, and no action takes a time from the browser except a correction.
+
+`attendance_events` is a log that the app may only add to: sign-in, sign-out, shifts, breaks, busy, available, connection lost and back. An index allows one open shift for each person, so two devices share it. `summarize` in `src/attendance-math.mjs` turns those events into hours. It takes off breaks, lists time without a connection apart, and calculates with instants, so midnight and a clock change need no special case. The browser runs the same function to count on.
+
+During a shift each open screen says about once a minute that it is there and whether it was used. Uses that lie within the idle limit join into one span in `activity_spans`, over all devices of a person. Their sum is the estimate of active time. It never touches the hours.
+
+The worker marks a shift as left open after the number of hours that the business chose. It then ends nothing and guesses nothing. The person asks for a correction, and somebody who leads them decides, with a reason. `attendance_corrections` keeps both sets of times. Ending a shift writes a row to `report_snapshots` with the totals and the settings of that moment. An approved correction adds a row beside it. The app has no right to change or delete either one.
 
 ## Live updates
 

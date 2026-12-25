@@ -344,30 +344,30 @@
   {
     "id": "PH-S1",
     "title": "Unique username and password per rep; signing in opens account; rep selects Start shift to clock in.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["attendance.spec.ts", "attendance-screens.spec.ts"],
+    "note": "Off until the owner switches shifts on. Signing in starts no shift, and two devices of one person share one."
   },
   {
     "id": "PH-S2",
     "title": "Server timestamps and company time zone regardless of device clock.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["attendance.spec.ts", "attendance-math.spec.ts", "attendance-screens.spec.ts"],
+    "note": "No press carries a time. Tried with a computer three hours fast."
   },
   {
     "id": "PH-S3",
     "title": "Log sign-in, sign-out, shift start/end, breaks, returns, and changes between available, busy and disconnected; deduct breaks from shift duration; show disconnected periods separately.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["attendance.spec.ts", "attendance-math.spec.ts", "attendance-screens.spec.ts"],
+    "note": "Logged only where shifts are used, and connection only during a shift."
   },
   {
     "id": "PH-S4",
     "title": "Active-time estimate from in-app activity with configurable idle threshold; merge overlapping periods across devices; shown separately from attendance.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["attendance.spec.ts", "attendance-math.spec.ts", "attendance-screens.spec.ts"],
+    "note": "Named an estimate on every page and never part of the hours."
   },
   {
     "id": "PH-S5",
@@ -393,9 +393,9 @@
   {
     "id": "PH-S8",
     "title": "Missed clock-out: shift flagged; rep requests correction; manager approves with reason; old and new values kept with who changed.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["attendance.spec.ts", "attendance-math.spec.ts", "attendance-screens.spec.ts"],
+    "note": "A forgotten shift gets no invented end. Whoever leads the person decides, and nobody decides alone about their own hours while somebody else can."
   },
   {
     "id": "PH-S9",
@@ -408,15 +408,15 @@
     "id": "PH-S10",
     "title": "No biometric or location data collected.",
     "status": "implemented",
-    "tests": [],
+    "tests": ["attendance-screens.spec.ts"],
     "note": "Already met when audited on 2026-12-25."
   },
   {
     "id": "PH-R1",
     "title": "Save immutable shift reports at clock-out and daily totals in company time zone.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "partial",
+    "tests": ["attendance.spec.ts"],
+    "note": "Built: a report at clock-out that the app cannot change or delete, and a new one beside it for each approved correction. Open: totals for each day come with the reports."
   },
   {
     "id": "PH-R2",
@@ -593,9 +593,9 @@
   {
     "id": "PH-W3",
     "title": "Team supervisor role: review team performance, reassign, approve shift corrections, review quality within assigned scope only; no credentials or other companies.",
-    "status": "partial",
-    "tests": ["team-scope.spec.ts", "staff-screens.spec.ts"],
-    "note": "Built: a supervisor limited to teams sees and changes only what those teams have. Company-wide answers, stock counts and ad spend need the whole business. Open: approving shift corrections comes with attendance."
+    "status": "implemented",
+    "tests": ["team-scope.spec.ts", "staff-screens.spec.ts", "attendance-screens.spec.ts"],
+    "note": "A supervisor limited to teams sees and changes only what those teams have, their hours and corrections included. Company-wide answers, stock counts and ad spend need the whole business."
   },
   {
     "id": "PH-W4",

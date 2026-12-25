@@ -42,6 +42,7 @@ const groups: { label: keyof typeof en; sections: Section[] }[] = [
       { slug: 'teams', label: 'teams', for: ['owner'] },
       { slug: 'sharing', label: 'routingSettings', for: ['owner'] },
       { slug: 'hours', label: 'escalationSettings', for: ['owner'] },
+      { slug: 'shifts', label: 'shiftSettings', for: ['owner'] },
     ],
   },
   {

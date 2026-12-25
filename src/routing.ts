@@ -110,6 +110,14 @@ export const supervisors = async (tx: Transaction, conversation: string) =>
     )
   ).rows.map(({ user_id }) => user_id);
 
+/** Where a business uses shifts, new chats go to people who have started one and are not on a break. */
+export const onDuty = (
+  member: string,
+) => `(not (select (w.attendance_policy->>'shifts')::boolean from workspaces w
+    where w.id=${member}.workspace_id) or exists (select 1 from shifts s
+    where (s.workspace_id,s.user_id)=(${member}.workspace_id,${member}.user_id)
+      and s.ended_at is null and s.flagged_at is null and s.on_break_since is null))`;
+
 /** Team first, then a shared language, then whoever has the least waiting, then whoever was given a chat longest ago. */
 async function nextPerson(tx: Transaction, workspace: string, team: string | null, language: string | null) {
   // One choice at a time, or two arrivals would both pick the same person as the least busy.
@@ -119,7 +127,7 @@ async function nextPerson(tx: Transaction, workspace: string, team: string | nul
      cross join lateral (select count(*) filter (where c.waiting_since is not null) waiting,
          count(*) filter (where c.last_message_at>now()-interval '1 day') active,max(c.assigned_at) latest
        from conversations c where (c.workspace_id,c.assignee)=(m.workspace_id,m.user_id)) work
-     where m.workspace_id=$1 and m.revoked_at is null and m.away_since is null
+     where m.workspace_id=$1 and m.revoked_at is null and m.away_since is null and ${onDuty('m')}
        and m.seen_at>now()-make_interval(mins=>${presentMinutes}) and work.waiting<${waitingLimit}
        and case when $2::uuid is not null
          then m.role in ('agent','manager','owner') and exists (select 1 from team_members t

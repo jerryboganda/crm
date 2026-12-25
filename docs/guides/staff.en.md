@@ -69,3 +69,17 @@ For cash or a bank transfer, press **Record a payment** and enter its reference.
 ## When you leave your desk
 
 Change **Availability**. New conversations then go to others. Yours stay with you until you hand them over.
+
+## If your business uses shifts
+
+Signing in does not start your shift. On a phone, open **My shift** in the bar at the bottom. On a computer, the buttons stand above every page.
+
+1. Press **Start shift**. New conversations come to you only after that.
+2. Press **Take a break** and later **Return to work**. Breaks are taken off your time.
+3. Press **End shift** when you stop. Closing the app or signing out does not end it.
+
+You have one shift, also when you use a phone and a computer. The times come from the service, so a wrong clock on your device changes nothing.
+
+If you forgot to end a shift, it is marked and no end is made up. Press **Ask for a correction** beside it, enter the right times and say what happened. Whoever leads your team approves or refuses it with a reason. The first times stay beside the new ones.
+
+**What is recorded about you** lists what is kept and what is not. **Everything recorded that day** shows every line of it. **Active (estimate)** is a guess from use of this app, and it does not change the time you worked.

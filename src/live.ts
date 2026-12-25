@@ -6,7 +6,7 @@ import { ClientError, uuid } from './http.ts';
 
 type Change = {
   w: string;
-  k?: 'message' | 'conversation' | 'presence' | 'notice' | 'access' | 'sale';
+  k?: 'message' | 'conversation' | 'presence' | 'notice' | 'access' | 'sale' | 'shift';
   /** Null when a sale changed, which a reader of the chat may or may not see. */
   c?: string | null;
   u?: string | null;
@@ -107,7 +107,7 @@ function updateFrom(changes: Change[], open: Set<string>): LiveUpdate {
     ...new Set(changes.filter(({ k, c }) => k === kind && open.has(c!)).map(({ c }) => c!)),
   ];
   const messages = [...new Set([...of('message'), ...of('conversation')])];
-  const wide = changes.some(({ k }) => k === 'notice' || k === 'sale');
+  const wide = changes.some(({ k }) => k === 'notice' || k === 'sale' || k === 'shift');
   return {
     messages,
     presence: of('presence'),
@@ -207,7 +207,7 @@ export async function follow(
   };
   const listener = (change: Change) => {
     if (change.w !== workspace) return;
-    if ((change.k === 'notice' || change.k === 'access') && change.u !== actor) return;
+    if (['notice', 'access', 'shift'].includes(change.k ?? '') && change.u !== actor) return;
     if (change.k === 'access') {
       follower.send(everything);
       return follower.ended(new ClientError(403, 'denied'));

@@ -14,6 +14,7 @@ export function GET(request: Request) {
       verifiedEmail: person.emailVerified ? person.email : undefined,
       only: brand?.id,
       enrolled: person.mfaEnrolled,
+      signIn: person.signIn,
     });
   });
 }

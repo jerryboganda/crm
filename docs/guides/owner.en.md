@@ -36,6 +36,16 @@ When someone leaves, remove their access there. They are signed out on every dev
 
 Only the person who has a conversation writes to its customer. Owners and managers can read it and leave a private note. To answer it yourself, press **Take over** first.
 
+## Keep hours, if you use shifts
+
+Open **Shifts and attendance** and tick **Use shifts**. From then on, new conversations go only to people on a shift who are not on a break, so tell your team first. While it is off, nobody sees shifts and nothing is recorded.
+
+Your team starts and ends shifts under **My shift**. You see the hours of everyone there, under **Team**. A manager of single teams sees only those teams.
+
+A shift that somebody forgot to end is listed under **Shifts left open**. The person asks for the right times, and the request waits under **Corrections to decide**. Press **Approve** or **Refuse** and give a reason. The first times stay on file, with who asked and who decided. Nobody decides about their own hours while someone else can.
+
+**Active (estimate)** is a guess from use of this app. Never read it as hours worked. The app records no location, no screens and no keys pressed.
+
 ## Connect your channels
 
 Open **Channels**. The website chat works right away. WhatsApp, Instagram and Messenger need an account at Meta, and Meta has to approve it. **Approval and test account** shows what is missing.

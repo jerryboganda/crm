@@ -11,6 +11,7 @@ import { NewNotice } from './notices';
 import { fill, usePreferences, useText } from './preferences';
 import { Rolling } from './rolling';
 import { inboxPlace, useWorkspace } from './session';
+import { ShiftStrip, useSignsOfLife } from './shift';
 import { SupportBanner } from './support';
 import { ThemeChoice } from './theme-choice';
 import { useAccent, Wordmark } from './wordmark';
@@ -22,6 +23,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [inbox, setInbox] = useState('/inbox');
   useAccent(active.accent);
+  useSignsOfLife();
 
   useEffect(() => {
     // Back at the inbox, its link clears the selection. Elsewhere it returns to the open conversation.
@@ -30,6 +32,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const sells = active.role !== 'finance';
   const leads = active.role === 'owner' || active.role === 'manager';
+  const { attendance } = snapshot;
   const links: { href: string; name: IconName; count?: number }[] = [
     { href: '/today', name: 'today', count: snapshot.notices.length + snapshot.linkNotices.length },
     ...(sells
@@ -39,6 +42,15 @@ export function Shell({ children }: { children: ReactNode }) {
         ] as const)
       : []),
     { href: '/sales', name: 'sales' },
+    ...(attendance
+      ? ([
+          {
+            href: '/shift',
+            name: 'shift',
+            count: attendance.toDecide + (attendance.forgotten ? 1 : 0),
+          },
+        ] as const)
+      : []),
     ...(leads ? ([{ href: '/overview', name: 'overview' }] as const) : []),
     { href: '/settings', name: 'settings' },
   ];
@@ -73,7 +85,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <a className="skip" href="#main">
         {t.skip}
       </a>
-      <aside className="rail">
+      <aside className={`rail ${attendance ? 'has-shifts' : ''}`}>
         <Wordmark business={active} named={!!flags.place} />
         {!flags.place && switcher('rail-workspace')}
         <nav aria-label={t.mainNavigation}>
@@ -95,7 +107,9 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span>{t[name]}</span>
                 {!!count && (
                   <span className="tab-count">
-                    <span className="sr-only">{name === 'today' ? t.alerts : t.unread}: </span>
+                    <span className="sr-only">
+                      {name === 'today' ? t.alerts : name === 'shift' ? t.shiftWaiting : t.unread}:{' '}
+                    </span>
                     <Rolling value={count} />
                   </span>
                 )}
@@ -120,6 +134,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
         <SupportBanner />
         <CareBanner />
+        <ShiftStrip />
         {flags.demo && <span className="demo">{t.demo}</span>}
         {children}
       </main>
@@ -142,6 +157,11 @@ function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
     <div id="account" popover="auto" ref={box} className="account stack" role="group" aria-label={t.account}>
       <div className="account-extra stack">
         {switcher}
+        {snapshot.attendance && (
+          <Link href="/sales" className="line-link" onClick={close}>
+            {t.sales}
+          </Link>
+        )}
         {leads && (
           <Link href="/overview" className="line-link" onClick={close}>
             {t.overview}
@@ -177,6 +197,7 @@ function Account({ switcher, leads }: { switcher: ReactNode; leads: boolean }) {
       >
         {t.signOut}
       </button>
+      {snapshot.attendance?.shift && <p className="hint">{t.shiftKeepsRunning}</p>}
     </div>
   );
 }
