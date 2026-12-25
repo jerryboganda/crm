@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { stripeSettings } from '../config.ts';
 import { scoped } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
+import { handPrice, type Term, termFields } from '../billing.ts';
+import { actByHand, handActions } from './by-hand.ts';
 import { asking, stripeClient } from './stripe.ts';
 import type { Extra, Measure, Plan, Standing } from './usage.ts';
 
@@ -37,6 +39,7 @@ export const planAction = z.discriminatedUnion('action', [
     })
     .strict(),
   z.object({ action: z.literal('open-billing'), workspace: uuid }).strict(),
+  ...handActions,
 ]);
 
 const unfit = () => new ClientError(409, 'priceUnfit');
@@ -97,11 +100,13 @@ async function extraPrice(id: string, base: Stripe.Price): Promise<Extra> {
 }
 
 export async function actPlans(operator: { id: string }, action: z.infer<typeof planAction>) {
+  if (action.action !== 'save-plan' && action.action !== 'save-cost' && action.action !== 'open-billing')
+    return actByHand(operator.id, action);
   if (action.action === 'open-billing') {
     const { rows } = await scoped(operator.id, action.workspace, (tx) =>
       tx.query<{ customer_id: string }>('select customer_id from subscriptions'),
     );
-    if (!rows[0]) throw new ClientError(404, 'missing');
+    if (!rows[0] || rows[0].customer_id.startsWith(handPrice)) throw new ClientError(404, 'missing');
     const mode = stripeSettings()?.live ? '' : 'test/';
     return { url: `https://dashboard.stripe.com/${mode}customers/${rows[0].customer_id}` };
   }
@@ -159,12 +164,19 @@ type Client = {
   cancel_at: string | null;
   late_since: string | null;
   live: boolean | null;
+  source: 'stripe' | 'manual' | null;
+  /** What was agreed for the period that runs now, on a plan by hand. */
+  amount: number | null;
+  currency: string | null;
+  months: number | null;
 };
 type Income = {
   month: string;
   workspace_id: string;
   currency: string;
   live: boolean;
+  /** Paid outside the card service. */
+  manual: boolean;
   paid: number;
   refunded: number;
 };
@@ -183,33 +195,51 @@ type Delivered = {
 export async function readPlans(operator: string) {
   const settings = stripeSettings();
   const live = settings?.live ?? false;
-  const { plans, clients, income, costs, cancelled, messages } = await scoped(operator, '', async (tx) => ({
-    plans: (
-      await tx.query<Plan & { offered: boolean; saved_at: string }>(
-        'select p.* from platform_plans p where acting_operator() order by p.offered desc,p.saved_at desc',
-      )
-    ).rows,
-    clients: (await tx.query<Client>('select * from operator_subscriptions()')).rows,
-    income: (
-      await tx.query<Income>(
-        `select to_char(month,'YYYY-MM') "month",workspace_id,currency,live,paid::float8 paid,refunded::float8 refunded
+  const { plans, clients, businesses, terms, income, costs, cancelled, messages } = await scoped(
+    operator,
+    '',
+    async (tx) => ({
+      plans: (
+        await tx.query<Plan & { offered: boolean; saved_at: string }>(
+          'select p.* from platform_plans p where acting_operator() order by p.offered desc,p.saved_at desc',
+        )
+      ).rows,
+      clients: (await tx.query<Client>('select * from operator_subscriptions()')).rows,
+      /** Every business, because one without any plan can be given an agreed one. */
+      businesses: (
+        await tx.query<{ id: string; name: string }>(
+          'select id,name from operator_workspaces() order by lower(name),id',
+        )
+      ).rows,
+      terms: (
+        await tx.query<Term & { workspace_id: string }>(
+          `select workspace_id,${termFields} from operator_terms() order by starts_at desc,recorded_at desc`,
+        )
+      ).rows,
+      income: (
+        await tx.query<Income>(
+          `select to_char(month,'YYYY-MM') "month",workspace_id,currency,live,manual,paid::float8 paid,refunded::float8 refunded
          from operator_income()`,
-      )
-    ).rows,
-    costs: (
-      await tx.query<Cost>(
-        `select to_char(month,'YYYY-MM') "month",supplier,amount,currency::text currency from operator_costs()`,
-      )
-    ).rows,
-    cancelled: (await tx.query<{ count: number }>('select operator_churn() count')).rows[0].count,
-    messages: (
-      await tx.query<Delivered>(
-        `select workspace_id,name,to_char(month,'YYYY-MM') "month",messages,followups,exempt from operator_message_counts()`,
-      )
-    ).rows,
-  }));
-  const paying = clients.filter(
-    ({ status, live: own }) => own === live && ['active', 'past_due'].includes(status ?? ''),
+        )
+      ).rows,
+      costs: (
+        await tx.query<Cost>(
+          `select to_char(month,'YYYY-MM') "month",supplier,amount,currency::text currency from operator_costs()`,
+        )
+      ).rows,
+      cancelled: (await tx.query<{ count: number }>('select operator_churn() count')).rows[0].count,
+      messages: (
+        await tx.query<Delivered>(
+          `select workspace_id,name,to_char(month,'YYYY-MM') "month",messages,followups,exempt from operator_message_counts()`,
+        )
+      ).rows,
+    }),
+  );
+  const paying = clients.filter(({ status, live: own, source, standing }) =>
+    // A plan by hand is real money, whatever mode the card service is in.
+    source === 'manual'
+      ? standing === 'active' || standing === 'grace'
+      : own === live && ['active', 'past_due'].includes(status ?? ''),
   );
   const byCurrency = new Map<
     string,
@@ -220,14 +250,19 @@ export async function readPlans(operator: string) {
       byCurrency.set(currency, { currency, monthly: 0, income: 0, refunds: 0, costs: 0 });
     return byCurrency.get(currency)!;
   };
-  for (const { price_id, seats } of paying) {
+  for (const { price_id, seats, source, amount, currency, months } of paying) {
+    if (source === 'manual') {
+      if (amount !== null) bucket(currency!).monthly += amount / months!;
+      continue;
+    }
     const plan = plans.find((one) => one.price_id === price_id);
     if (plan)
       bucket(plan.currency).monthly += (plan.seat_minor * (seats ?? 0)) / (plan.every === 'year' ? 12 : 1);
   }
+  const counts = (row: Income) => row.manual || row.live === live;
   const now = new Date().toISOString().slice(0, 7);
   for (const row of income)
-    if (row.month === now && row.live === live) {
+    if (row.month === now && counts(row)) {
       bucket(row.currency).income += row.paid;
       bucket(row.currency).refunds += row.refunded;
     }
@@ -237,7 +272,9 @@ export async function readPlans(operator: string) {
     month: now,
     plans,
     clients,
-    income: income.filter((row) => row.live === live),
+    businesses,
+    terms,
+    income: income.filter(counts),
     costs,
     /** WhatsApp messages delivered for each business. What they cost is between it and its provider. */
     messages,

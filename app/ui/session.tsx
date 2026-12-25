@@ -72,9 +72,11 @@ const good: Notice[] = [
   'peopleMerged',
   'mergeUndone',
   'keptApart',
+  'holdStill',
 ];
 /** Refusals that mean this screen shows something old. */
 const outdated = [
+  'suspended',
   'changed',
   'broadcastChanged',
   'contactChanged',

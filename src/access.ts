@@ -1,6 +1,7 @@
 import type { Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 import type { Permission } from './permissions.ts';
+import { isSuspended } from './suspension.ts';
 
 export { can, type Permission } from './permissions.ts';
 
@@ -94,7 +95,11 @@ export async function membership(tx: Transaction, workspace: string, actor: stri
       [workspace, actor],
     )
   ).rows[0];
-  if (row) return row;
+  if (row) {
+    // Checked here because everything that a member reads or changes comes through this door.
+    if (await isSuspended(tx, workspace)) throw new ClientError(403, 'suspended');
+    return row;
+  }
   const visit = (
     await tx.query<Membership>(`${supportedWorkspaces} and g.workspace_id=$2 ${kept('g')}`, [
       actor,

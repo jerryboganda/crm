@@ -23,6 +23,36 @@ const copy = {
     en: `${business} invited you to their customer inbox. The link works for 48 hours. Open it and sign in with this email address:`,
     ar: `دعاك فريق ${business} إلى صندوق رسائل العملاء. الرابط صالح لمدة 48 ساعة. افتحه وسجّل الدخول بهذا البريد الإلكتروني:`,
   }),
+  'business-ready': (business: string) => ({
+    subject: `${business} is ready for you · ${business} جاهز لك`,
+    en: `The space for ${business} is ready and you are its admin. The link works for 14 days. Open it and create an account, or sign in, with this email address:`,
+    ar: `أصبحت مساحة ${business} جاهزة وأنت مديرها. الرابط صالح لمدة 14 يومًا. افتحه وأنشئ حسابًا أو سجّل الدخول بهذا البريد الإلكتروني:`,
+  }),
+  'business-suspended': (business: string) => ({
+    subject: `${business} is on hold · تم إيقاف ${business} مؤقتًا`,
+    en: `We put ${business} on hold. New messages from customers are still stored, and nothing is sent until it is open again. No record was deleted. Read the reason here:`,
+    ar: `أوقفنا ${business} مؤقتًا. ما زلنا نحفظ الرسائل الجديدة من العملاء، ولا يُرسل شيء حتى يعود العمل. لم يُحذف أي سجل. اقرأ السبب من هنا:`,
+  }),
+  'business-restored': (business: string) => ({
+    subject: `${business} is open again · عاد ${business} إلى العمل`,
+    en: `${business} works again. Read what customers wrote meanwhile. Replies that were still waiting to leave were not sent, and each one says so in its chat:`,
+    ar: `عاد ${business} إلى العمل. اقرأ ما كتبه العملاء خلال التوقف. الردود التي كانت تنتظر الخروج لم تُرسل، ويظهر ذلك عند كل رد في محادثته:`,
+  }),
+  'plan-ending': (business: string) => ({
+    subject: `The plan of ${business} ends soon · تنتهي خطة ${business} قريبًا`,
+    en: `The agreed plan of ${business} ends soon. After that, automatic follow-ups and AI stop. Your messages and records stay, and your team can still reply. See the date here, and write to us to renew:`,
+    ar: `تنتهي الخطة المتفق عليها لـ ${business} قريبًا. بعدها تتوقف المتابعة التلقائية والذكاء الاصطناعي. تبقى الرسائل والسجلات، ويستطيع فريقك الرد. اطّلع على التاريخ من هنا، وراسلنا للتجديد:`,
+  }),
+  'plan-over': (business: string) => ({
+    subject: `The plan of ${business} has ended · انتهت خطة ${business}`,
+    en: `The agreed plan of ${business} has ended. Everything keeps working for 7 more days. After that, automatic follow-ups and AI stop until the plan is renewed. See the details here, and write to us to renew:`,
+    ar: `انتهت الخطة المتفق عليها لـ ${business}. تستمر كل الخدمات 7 أيام أخرى. بعدها تتوقف المتابعة التلقائية والذكاء الاصطناعي حتى تتجدد الخطة. اطّلع على التفاصيل من هنا، وراسلنا للتجديد:`,
+  }),
+  'client-plan': (business: string) => ({
+    subject: `The plan of ${business} needs a renewal · خطة ${business} تحتاج إلى تجديد`,
+    en: `The plan that you agreed with ${business} is ending or has ended. See the date, and renew or end it here:`,
+    ar: `الخطة التي اتفقت عليها مع ${business} قاربت على الانتهاء أو انتهت. اطّلع على التاريخ، ثم جدّدها أو أنهِها من هنا:`,
+  }),
   'authenticator-removed': () => ({
     subject: 'Your authenticator was removed · تمت إزالة تطبيق المصادقة',
     en: 'The authenticator on your account was removed and your other sessions were signed out. Sign in to set up a new one. If you did not expect this, choose a new password now:',

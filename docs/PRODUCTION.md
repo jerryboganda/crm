@@ -55,6 +55,13 @@ The command uses `CRM_MIGRATION_DATABASE_URL`, because the app's own logins cann
 
 An operator can also approve a new owner while registration is closed, make a password link for someone who owns a business on a server without mail, and start the reset of a lost authenticator. The reset waits 24 hours, warns the person by email, and stops if they object or sign in with the authenticator.
 
+Under **Service console → Businesses and limits** an operator does the following:
+
+- **Create a business** with a plan and limits, and send its first admin a link. The admin becomes the owner. The operator does not become a member.
+- Set limits for seats, channels and WhatsApp numbers. The seat limit is the most a business can have, whatever it pays for. The channel limit replaces the one of its plan.
+- See what is in use against each limit. Seats taken and people at work now are two figures.
+- **Suspend** with a reason and **Restore**. Staff read the reason and nothing else, API keys are refused, and the live screens close. Messages from customers are still stored, and nothing is sent, automatic or not. Replies that were waiting are marked as not sent and do not go out later. Work that waits because of a suspension raises no alert. Approved support access still works.
+
 ## Public pages
 
 `/privacy`, `/terms` and `/data-deletion` are for visitors and for Meta. Fill them in under **Service console → Public pages**. Until every fact is there in both languages, **Save and show the pages** is refused and visitors read that the pages are not published. The same page holds the addresses to copy into the Meta app and the requests that came from Meta. [What a review by Meta needs](PROVIDERS.md#what-a-review-by-meta-needs).
@@ -78,6 +85,15 @@ The money clients pay for this product and the money their customers pay them ne
 5. Put each price on offer under **Service console → Plans and income**. The amounts come from Stripe. The limits are set there.
 
 Refunds are made in Stripe. The console links to each client's Stripe page.
+
+### Plans agreed by hand
+
+Stripe is not needed for this. Under **Service console → Plans and income** add a plan under **Plans agreed by hand**, then put a business on it: seats, start, months, the price for the whole period and how it was paid. Clients cannot buy such a plan themselves.
+
+- The owners and the operators get an email seven days before the end, or 30 for a period of more than 100 days, again three days before it, and once it has passed. After the end everything works for seven more days. Then automatic work stops, and people can still read, reply and download.
+- **Renew** starts the new period where the last one ends, also when it is late. **Periods and payments** keeps every period with its price and payment.
+- A business has one plan at a time. While a card plan runs, no plan can be agreed by hand, and the other way round.
+- Payments recorded here count as income in their own currency. There is no refund by hand yet, so correct the payment or record the refund in your own books.
 
 ## Client API
 
@@ -153,5 +169,8 @@ Migrations run forward only. Take a dump before upgrading.
 | `136-image-library`                                                                          | Additive. The earlier app does not show the library. Pictures already sent stay in their chats                                                                                                                                                                                                                                                                              |
 | `138-topics-outside-sales`                                                                   | Additive. The earlier app starts sales reminders again in chats that were handed over for something other than buying. Pause **Settings → Automatic follow-ups** if that matters                                                                                                                                                                                            |
 | `139-message-charges`, `140-message-spending`, `141-message-invoices`                        | Additive. Their triggers keep counting under the earlier app, and prices, limits and invoices stay stored. The earlier app shows none of them, holds no follow-up back at the limit and ignores the switch for paid follow-ups. Pause broadcasts and automatic follow-ups first in a business that relies on either                                                         |
+| `158-suspension` | Restore every suspended business first. The earlier app knows no suspension: it would show the business to its staff and fail with an error when it sends. The table can stay |
+| `159-business-limits` | Additive. The earlier app enforces the seats and channels of a plan, but not the limits an operator set, and it knows no limit for numbers. A first admin who has not joined yet cannot use the link, so make a new one after going forward again |
+| `160-plans-by-hand` | Additive for the database, which keeps deciding what each plan allows. The earlier app shows an agreed plan as one paid by card, with buttons that Stripe refuses, and sends no reminders. Tell the owners concerned before going back |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

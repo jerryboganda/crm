@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { readLink } from '../../src/links';
+import type { Suspended } from '../../src/suspension';
 import { useSignOut } from './device';
 import { InvitedTo } from './invitations';
 import { LegalLinks } from './legal';
@@ -78,6 +79,7 @@ export function Gate({
     );
   if (link) return <Invitation link={link} onDone={() => setLink(undefined)} />;
   if (operator) return children;
+  if (snapshot.suspended && !setup) return <OnHold about={snapshot.suspended} />;
   if (setup || !snapshot.active) return <Setup optional={!!snapshot.active} />;
   return children;
 }
@@ -421,6 +423,71 @@ function Leave() {
     <button className="quiet" type="button" disabled={busy} onClick={() => void run(signOut)}>
       {t.signOut}
     </button>
+  );
+}
+
+/** What staff see while the operator has stopped their business: why, what is kept, and whom to ask. */
+function OnHold({ about }: { about: Suspended }) {
+  const t = useText();
+  const { locale } = usePreferences();
+  const { snapshot, busy, run, refresh, notify } = useSession();
+  const since = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(about.since));
+  const others = snapshot!.workspaces.filter(({ id }) => id !== about.id);
+  return (
+    <Entry>
+      <section className="panel stack">
+        <h1>{fill(t.holdTitle, { business: about.name })}</h1>
+        <p className="muted">{fill(t.holdSince, { date: since })}</p>
+        <div className="notice warning stack tight">
+          <strong>{t.holdReason}</strong>
+          <p dir="auto">{about.reason}</p>
+        </div>
+        <ul>
+          <li>{t.holdKept}</li>
+          <li>{t.holdArrives}</li>
+          <li>{t.holdSends}</li>
+        </ul>
+        <p>
+          {about.contact ? (
+            <>
+              {t.holdAsk} <a href={`mailto:${about.contact}`}>{about.contact}</a>
+            </>
+          ) : (
+            t.holdAskAnyone
+          )}
+        </p>
+        <div className="row">
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                if ((await refresh(about.id))?.suspended) notify('holdStill');
+              })
+            }
+          >
+            {t.holdCheck}
+          </button>
+          {others.map(({ id, name }) => (
+            <button
+              key={id}
+              className="quiet"
+              disabled={busy}
+              onClick={() => void run(async () => void (await refresh(id)))}
+            >
+              {fill(t.holdOther, { business: name })}
+            </button>
+          ))}
+          {snapshot!.rights.operator && (
+            <Link className="button quiet" href="/operator">
+              {t.operatorConsole}
+            </Link>
+          )}
+          <Leave />
+        </div>
+        <Status />
+      </section>
+    </Entry>
   );
 }
 

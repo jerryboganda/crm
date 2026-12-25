@@ -122,7 +122,7 @@ async function read(tx: Parameters<typeof membership>[0], workspace: string): Pr
          'files',(select count(*) from attachments where ready_at is not null),
          'channels',(select count(*) from channels where archived_at is null),
          'staff',(select count(*) from memberships where revoked_at is null)) holds,
-       exists (select 1 from subscriptions where ${live} and cancel_at is null) subscribed
+       exists (select 1 from subscriptions where ${live} and source='stripe' and cancel_at is null) subscribed
      from workspaces w left join retention_rules r on r.workspace_id=w.id where w.id=$1`,
     [workspace],
   );

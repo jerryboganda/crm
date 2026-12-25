@@ -35,7 +35,9 @@ Each client business decides what it does with its customers' data. The operator
 | Who did what | Staff | While the business exists |
 | If the business uses shifts: when somebody signed in or out, started and ended a shift or a break, was busy or available or lost the connection, when the app was in use during a shift, and every correction with its reason | Staff | While the business exists |
 | Who had each conversation, when it moved and why | Staff | While the business exists. The reason is a private note and is removed with the customer |
-| Plan and invoices of the client | The client | After closing: the date, an anonymous number and what was paid |
+| Plan and invoices of the client, also periods and payments that were agreed by hand, with the number of a receipt or transfer | The client | After closing: the date, an anonymous number and what was paid |
+| How many people worked at the same time each day and how much room the files take, as counts without names | The client | While the business exists |
+| Limits the operator set for the business, and why and when it was suspended | The client | While the business exists |
 
 Card numbers never reach this product. Clients' keys are encrypted with a key that is not in the database.
 
@@ -64,9 +66,10 @@ Attendance holds no location, no screenshots, no biometric data and no record of
 - **Removal of one customer.** An owner removes them there. It also reaches the files, the message server and every profile that was merged into this one.
 - **A request that comes through Meta.** Someone who connected an account can ask Meta to have their data deleted. The channel is disconnected at once. Then the key and the person's number are deleted. They get a code and a page that says how far it is. The conversations stay with the business, and that page says why.
 - **No more messages.** A customer answers with a stop word, or presses the link in an email. Staff stop the morning email from the email itself.
+- **Suspension.** The operator can stop a business and has to give the reason, which its staff read. Nothing is erased. Messages from customers are still stored, and nothing is sent. Staff cannot open the business or take a copy until it is restored, so a request from a customer in that time goes to the operator.
 - **Closing.** 30 days to change your mind, then the business, its files and its message account are erased.
 - **Backups.** Removed data leaves the backups when the copies age out. After a restore, every removal is repeated before work goes on, also a channel whose permission had ended at Meta.
-- **Support staff** see totals only, such as how many WhatsApp messages a business had delivered. They see no message costs. Reading a business needs the owner's approval, a reason and an end time, and every page opened is logged.
+- **Support staff** see totals only, such as how many WhatsApp messages a business had delivered, how many seats are taken and how many people are at work. They also see the email address of a first admin until that person joins. They see no message costs. Reading a business needs the owner's approval, a reason and an end time, and every page opened is logged.
 
 ## To decide before paying clients come in
 

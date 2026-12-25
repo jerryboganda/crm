@@ -9,6 +9,8 @@ import { homeOf } from './places.ts';
 import { digestOf } from './tokens.ts';
 
 type Role = Exclude<Membership['role'], 'owner' | 'support'>;
+/** The first admin of a business that the operator prepared comes in as its owner. */
+type Joining = Role | 'owner';
 export type OpenInvitation = {
   id: string;
   email: string;
@@ -42,6 +44,23 @@ export async function invite(tx: Transaction, workspace: string, actor: string, 
   return { id: rows[0].id, url: await linkFor(tx, workspace, rows[0].id) };
 }
 
+/** The operator's link for the first admin of a business where nobody works yet. A new one ends the one before. */
+export async function inviteAdmin(tx: Transaction, workspace: string, operator: string, email: string) {
+  await tx.query(
+    `with old as (update invitations set revoked_at=now() where operator_id is not null and used_at is null
+       and revoked_at is null returning id)
+     delete from jobs using old where kind='invitation.send' and subject=old.id::text`,
+  );
+  const id = crypto.randomUUID();
+  await tx.query(
+    `insert into invitations (workspace_id,id,digest,email,role,operator_id,expires_at)
+     values ($1,$2,$3,$4,'owner',$5,now()+interval '14 days')`,
+    [workspace, id, digestOf(await tokenFor(workspace, id)), email, operator],
+  );
+  if (!linksOnly()) await enqueue(tx, workspace, 'invitation.send', id);
+  return { id, url: await linkFor(tx, workspace, id) };
+}
+
 export async function cancelInvitation(tx: Transaction, workspace: string, actor: string, id: string) {
   const { rows } = await tx.query(
     `update invitations set revoked_at=now() where id=$1 and used_at is null and revoked_at is null returning id`,
@@ -70,11 +89,10 @@ export async function useInvitation(
   proof: { token?: string; invitation?: string },
 ) {
   if (!proof.token && !person.emailVerified) throw new ClientError(403, 'denied');
-  const { rows } = await tx.query<{ role: Role }>(
+  const { rows } = await tx.query<{ role: Joining }>(
     `update invitations set used_at=now()
      where (digest=$1 or id=$2) and lower(email)=lower($3) and used_at is null and revoked_at is null and expires_at>now()
-       and exists (select 1 from memberships where user_id=invitations.issuer
-         and workspace_id=invitations.workspace_id and role='owner' and revoked_at is null) returning role`,
+       and invitation_stands(workspace_id,issuer,operator_id) returning role`,
     [proof.token ? digestOf(proof.token) : null, proof.token ? null : proof.invitation, person.email],
   );
   if (!rows.length) throw new ClientError(403, 'invitationClosed');
@@ -87,7 +105,7 @@ export const invitationsFor = async (tx: Transaction, email: string) =>
       workspace_id: string;
       id: string;
       business: string;
-      role: Role;
+      role: Joining;
     }>('select * from open_invitations($1)', [email])
   ).rows;
 
@@ -97,15 +115,19 @@ export async function sendInvitation({ workspace_id: workspace, subject: id }: J
       email: string;
       business: string;
       sender: string | null;
+      first: boolean;
     }>(
-      `select i.email,w.name business,w.sender_name sender from invitations i join workspaces w on w.id=i.workspace_id
+      `select i.email,w.name business,w.sender_name sender,i.operator_id is not null first from invitations i join workspaces w on w.id=i.workspace_id
            where i.id=$1 and i.used_at is null and i.revoked_at is null and i.expires_at>now()`,
       [id],
     );
     return rows[0] && { ...rows[0], url: await linkFor(tx, workspace, id) };
   });
   if (!invitation) return;
-  const { email, url, business, sender } = invitation;
-  if (await sendMail('invitation', email, url, business, sender ?? business))
+  const { email, url, business, sender, first } = invitation;
+  const sent = first
+    ? await sendMail('business-ready', email, url, business, '')
+    : await sendMail('invitation', email, url, business, sender ?? business);
+  if (sent)
     await scoped('', workspace, (tx) => tx.query('update invitations set sent_at=now() where id=$1', [id]));
 }

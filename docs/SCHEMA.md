@@ -28,13 +28,14 @@ erDiagram
   workspaces ||--o{ tenant_audit : has
   workspaces ||--o{ workspace_addresses : has
   workspaces ||--o{ workspace_closures : has
+  workspaces ||--o{ workspace_suspensions : has
 ```
 
 | Table | Kept for | Columns |
 | --- | --- | --- |
 | `workspaces` | One business. In its copy | `id` uuid, `name` text, `locale` text, `currency` character(3), `created_at` timestamptz, `time_zone` text, `escalation_policy` jsonb, `completion_stage` text, `pipeline` text?, `setup_skipped` text[], `setup_finished_at` timestamptz?, `accent` text?, `sender_name` text?, `logo_id` uuid?, `logo_type` text?, `logo_bytes` integer?, `auto_assign` boolean, `away_reply` jsonb?, `fulfil_minutes` integer, `outreach_policy` jsonb, `digested_on` date?, `attendance_policy` jsonb, `names_in_notices` boolean |
 | `memberships` | One business. In its copy | `workspace_id` uuid, `user_id` text, `role` text, `name` text, `revoked_at` timestamptz?, `scope` text, `away_since` timestamptz?, `seen_at` timestamptz?, `languages` text[], `digest` boolean, `permissions` text[], `deputy` boolean |
-| `invitations` | One business. Left out of its copy | `workspace_id` uuid, `digest` text, `email` text, `role` text, `issuer` text, `expires_at` timestamptz, `used_at` timestamptz?, `id` uuid, `revoked_at` timestamptz?, `sent_at` timestamptz? |
+| `invitations` | One business. Left out of its copy | `workspace_id` uuid, `digest` text, `email` text, `role` text, `issuer` text?, `expires_at` timestamptz, `used_at` timestamptz?, `id` uuid, `revoked_at` timestamptz?, `sent_at` timestamptz?, `operator_id` text? |
 | `teams` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `archived_at` timestamptz?, `chatwoot_id` bigint? |
 | `team_members` | One business. In its copy | `workspace_id` uuid, `team_id` uuid, `user_id` text |
 | `workspace_addresses` | One business. In its copy | `workspace_id` uuid, `kind` text, `host` text, `token` text, `created_at` timestamptz, `checked_at` timestamptz?, `verified_at` timestamptz?, `missing_since` timestamptz?, `taken` boolean, `seen_at` timestamptz? |
@@ -44,6 +45,7 @@ erDiagram
 | `authenticator_resets` | Shared by the service | `id` uuid, `user_id` text, `requested_by` text, `reason` text, `cancel_digest` text, `created_at` timestamptz, `run_at` timestamptz, `cancelled_at` timestamptz?, `done_at` timestamptz? |
 | `password_links` | Shared by the service | `id` uuid, `user_id` text, `made_by` text, `reason` text, `created_at` timestamptz |
 | `workspace_closures` | One business. Left out of its copy | `workspace_id` uuid, `requested_by` text, `requested_at` timestamptz, `erase_at` timestamptz |
+| `workspace_suspensions` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `reason` text, `suspended_by` text, `suspended_at` timestamptz, `restored_by` text?, `restored_at` timestamptz? |
 | `retention_rules` | One business. In its copy | `workspace_id` uuid, `files_months` integer?, `people_months` integer?, `updated_by` text, `updated_at` timestamptz |
 | `erased_workspaces` | Shared by the service | `id` uuid, `closed_at` timestamptz, `erased_at` timestamptz |
 | `tenant_audit` | One business. In its copy | `workspace_id` uuid, `id` uuid, `actor` text, `action` text, `subject` text, `occurred_at` timestamptz, `detail` jsonb? |
@@ -328,13 +330,21 @@ erDiagram
 
 ## Plans and operation
 
+```mermaid
+erDiagram
+  platform_plans ||--o{ subscription_terms : has
+```
+
 | Table | Kept for | Columns |
 | --- | --- | --- |
 | `workspace_billing` | One business. Left out of its copy | `workspace_id` uuid, `trial_started_at` timestamptz, `trial_ends_at` timestamptz, `seat_limit` integer, `reminded_at` timestamptz? |
 | `platform_plans` | Shared by the service | `id` uuid, `price_id` text, `name` text, `currency` character(3), `seat_minor` integer, `every` text, `live` boolean, `channels` integer?, `messages` integer?, `ai_calls` integer?, `storage_mb` integer?, `extras` jsonb, `offered` boolean, `saved_by` text, `saved_at` timestamptz |
-| `subscriptions` | One business. Left out of its copy | `workspace_id` uuid, `customer_id` text, `subscription_id` text?, `price_id` text?, `status` text, `seats` integer?, `period_start` timestamptz?, `period_end` timestamptz?, `cancel_at` timestamptz?, `late_since` timestamptz?, `live` boolean, `extras` text[], `extra_cap` integer?, `synced_at` timestamptz?, `ended_at` timestamptz? |
-| `platform_invoices` | One business. In its copy | `workspace_id` uuid, `id` text, `number` text?, `status` text, `currency` character(3), `total` integer, `paid` integer, `refunded` integer, `created_at` timestamptz |
+| `subscriptions` | One business. Left out of its copy | `workspace_id` uuid, `customer_id` text, `subscription_id` text?, `price_id` text?, `status` text, `seats` integer?, `period_start` timestamptz?, `period_end` timestamptz?, `cancel_at` timestamptz?, `late_since` timestamptz?, `live` boolean, `extras` text[], `extra_cap` integer?, `synced_at` timestamptz?, `ended_at` timestamptz?, `source` text, `reminded` smallint |
+| `subscription_terms` | One business. In its copy | `workspace_id` uuid, `id` uuid, `plan_id` uuid, `plan_name` text, `seats` integer, `months` integer, `amount` integer, `currency` character(3), `starts_at` timestamptz, `ends_at` timestamptz, `ended_at` timestamptz?, `paid_on` date?, `method` text?, `reference` text?, `recorded_by` text, `recorded_at` timestamptz |
+| `workspace_limits` | One business. Left out of its copy | `workspace_id` uuid, `seats` integer?, `channels` integer?, `numbers` integer?, `set_by` text, `set_at` timestamptz |
+| `platform_invoices` | One business. In its copy | `workspace_id` uuid, `id` text, `number` text?, `status` text, `currency` character(3), `total` integer, `paid` integer, `refunded` integer, `created_at` timestamptz, `source` text |
 | `usage_periods` | One business. In its copy | `workspace_id` uuid, `measure` text, `starts_at` timestamptz, `ends_at` timestamptz, `used` integer, `allowance` integer?, `waived` integer, `charged` integer, `sending` integer, `told` smallint |
+| `use_days` | One business. In its copy | `workspace_id` uuid, `day` date, `people` integer, `stored_bytes` bigint? |
 | `platform_costs` | Shared by the service | `id` uuid, `month` date, `supplier` text, `amount` integer, `currency` character(3), `saved_by` text, `saved_at` timestamptz |
 | `erased_income` | Shared by the service | `month` date, `currency` character(3), `live` boolean, `paid` bigint, `refunded` bigint |
 | `service_pauses` | One business. Left out of its copy | `workspace_id` uuid, `target` text, `reason` text, `paused_by` text, `paused_at` timestamptz |

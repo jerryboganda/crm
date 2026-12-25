@@ -15,6 +15,7 @@ import { carriesOldPicture } from './library.ts';
 import { carriesOldLink } from './approved-links.ts';
 import { objectStore } from './object-store.ts';
 import type { OutreachKind } from './outreach-text.ts';
+import { isSuspended } from './suspension.ts';
 import { plannedTemplate, suits, type TemplateUse } from './templates.ts';
 
 /** A message that may have been created can still be on its way into the list, so a missing one is not resent sooner. */
@@ -163,8 +164,9 @@ async function deliver(job: Job, allowed: Allowed): Promise<'waits' | void> {
          and o.state in ('queued','sending') and o.created_at>now()-interval '10 minutes' limit 1`,
       [id],
     );
-    if (ahead.rows.length) {
-      // Replies reach the customer in the order they were written.
+    const suspended = await isSuspended(tx, workspace);
+    if (suspended || ahead.rows.length) {
+      // Replies reach the customer in the order they were written. A stopped business sends nothing at all.
       await enqueue(tx, workspace, 'message.send', id, 2);
       return 'waits' as const;
     }
@@ -195,6 +197,11 @@ async function deliver(job: Job, allowed: Allowed): Promise<'waits' | void> {
       })),
     );
     const leaving = await scoped('', workspace, async (tx) => {
+      // The operator may have stopped the business while the files were being read.
+      if (await isSuspended(tx, workspace)) {
+        await enqueue(tx, workspace, 'message.send', id, 2);
+        return 'waits' as const;
+      }
       // An earlier try that arrived was found above, so this one has not left yet.
       const held =
         message.alone && !(await answersByItself(tx))
@@ -212,6 +219,7 @@ async function deliver(job: Job, allowed: Allowed): Promise<'waits' | void> {
       );
       return held || !rows[0] ? undefined : { ...rows[0], mail: await letterFor(tx, id) };
     });
+    if (leaving === 'waits') return leaving;
     // It has been settled: the agent was switched off, or what it carries has ended.
     if (!leaving) return;
     tried = new Date();

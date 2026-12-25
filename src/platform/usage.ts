@@ -22,6 +22,8 @@ export type Plan = {
 type Account = {
   standing: Standing;
   seat_limit: number | null;
+  channel_limit: number | null;
+  number_limit: number | null;
   extras: Measure[];
   extra_cap: number | null;
   starts_at: Date;
@@ -48,8 +50,8 @@ export const planFields =
  */
 export async function accountOf(tx: Transaction, workspace: string): Promise<Account> {
   const { rows } = await tx.query<Account>(
-    `with own as (select workspace_standing($1) standing,b.trial_started_at,b.trial_ends_at,b.seat_limit,
-         s.seats,s.price_id,s.period_start,s.period_end,coalesce(s.extras,'{}') extras,s.extra_cap
+    `with own as (select workspace_standing($1) standing,b.trial_started_at,b.trial_ends_at,
+         s.price_id,s.period_start,s.period_end,coalesce(s.extras,'{}') extras,s.extra_cap
        from (select $1::uuid id) w left join workspace_billing b on b.workspace_id=w.id
          left join subscriptions s on s.workspace_id=w.id),
      paid as (select *,standing in ('active','grace') is true and period_start is not null pays from own),
@@ -57,16 +59,16 @@ export async function accountOf(tx: Transaction, workspace: string): Promise<Acc
          else date_trunc('month',now() at time zone 'UTC') at time zone 'UTC' end start from paid),
      -- A monthly subscription knows its own dates. The steps serve a yearly one, and one not read again in time.
      step as (select *,pays and now()<period_end and period_end-period_start<interval '40 days' dated,
-         case when standing='trial' then 0 else (select coalesce(max(m),0) from generate_series(0,60) m
+         case when standing='trial' then 0 else (select coalesce(max(m),0) from generate_series(0,1200) m
          where start+make_interval(months=>m)<=now()) end months from base)
-     select standing,case when pays then seats else seat_limit end seat_limit,
+     select standing,a.seats seat_limit,a.channels channel_limit,a.numbers number_limit,
        case when pays then extras else '{}'::text[] end extras,extra_cap,
        case when dated then period_start else start+make_interval(months=>months) end starts_at,
        case when dated then period_end when standing='trial' then trial_ends_at else start+make_interval(months=>months+1) end ends_at,
        (select to_json(x) from (select ${planFields} from platform_plans p
          where case when pays then p.price_id=step.price_id else p.offered and step.standing in ('trial','restricted') end
          order by p.every='month' desc,p.seat_minor,p.id limit 1) x) plan
-     from step`,
+     from step cross join workspace_allowance($1) a`,
     [workspace],
   );
   return rows[0];
@@ -159,11 +161,22 @@ export const openChannels = async (tx: Transaction, workspace: string) =>
     )
   ).rows[0].count;
 
-export async function assertRoom(tx: Transaction, workspace: string, wants: 'channel' | 'file') {
-  const { standing, plan } = await accountOf(tx, workspace);
+/** WhatsApp numbers are channels as well, and the operator can allow fewer of them. */
+export const openNumbers = async (tx: Transaction, workspace: string) =>
+  (
+    await tx.query<{ count: number }>(
+      "select count(*)::int count from channels where workspace_id=$1 and archived_at is null and kind='whatsapp'",
+      [workspace],
+    )
+  ).rows[0].count;
+
+export async function assertRoom(tx: Transaction, workspace: string, wants: 'channel' | 'number' | 'file') {
+  const { standing, plan, channel_limit, number_limit } = await accountOf(tx, workspace);
   if (standing === 'restricted') throw new ClientError(409, 'planEnded');
-  if (wants === 'channel' && plan?.channels && (await openChannels(tx, workspace)) >= plan.channels)
+  if (wants !== 'file' && channel_limit !== null && (await openChannels(tx, workspace)) >= channel_limit)
     throw new ClientError(409, 'planChannels');
+  if (wants === 'number' && number_limit !== null && (await openNumbers(tx, workspace)) >= number_limit)
+    throw new ClientError(409, 'planNumbers');
   if (
     wants === 'file' &&
     plan?.storage_mb &&

@@ -162,6 +162,12 @@ Staff can have their phone ring for new work, under **This device**. The notific
 
 Our support cannot see your conversations. If you ask for help, they send a request with a reason. You press **Approve access** or **Decline**. It is read only, ends by itself, and you can stop it with **End access now**.
 
+## Your plan
+
+Under **Plan** you see your seats, what is used and what each limit is. If you agreed the plan with us directly, the page also shows **Runs until** and **Periods and payments**, and we change it for you. We remind owners by email a week before such a plan ends, or a month before a long one, and again three days before.
+
+If your business is suspended, everyone on the team reads the reason instead of the app. Your records stay and messages from customers are stored, but nothing is sent. Press **Check again** once it is settled.
+
 ## Your data
 
 Under **Your data** you can take a copy of everything, choose how long files and quiet customers are kept, or close the business. Closing gives you some days to change your mind. After that nobody can bring it back.

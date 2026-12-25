@@ -2438,3 +2438,28 @@ a.figure:hover {
     display: none;
   }
 }
+/* One client of the service: the name, what is in use, then what can be done, each on its own row. */
+.business {
+  display: grid;
+  gap: var(--s4);
+  padding-block: var(--s4);
+}
+.business-use {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr));
+  gap: var(--s3) var(--s4);
+  margin: 0;
+}
+.business-use dd {
+  display: grid;
+  margin: 0;
+}
+.business-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+}
+.business-acts > details[open] {
+  flex: 1 0 100%;
+}

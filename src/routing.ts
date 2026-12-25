@@ -303,6 +303,17 @@ export async function checkIn(workspace: string, actor: string) {
        or before.seen_at<now()-make_interval(mins=>${presentMinutes})) returned`,
       [workspace, actor],
     );
+    // Kept for the operator's figures: the most people at work at once today, beside the seats that are taken.
+    if (rows.length)
+      await tx.query(
+        `insert into use_days as d (workspace_id,day,people)
+         select $1,(now() at time zone 'UTC')::date,n.people from (select count(*)::int people from memberships
+             where workspace_id=$1 and revoked_at is null and seen_at>now()-make_interval(mins=>${presentMinutes})) n
+           where not exists (select 1 from use_days k where k.workspace_id=$1 and k.day=(now() at time zone 'UTC')::date
+             and k.people>=n.people)
+         on conflict (workspace_id,day) do update set people=greatest(d.people,excluded.people)`,
+        [workspace],
+      );
     return rows[0]?.returned;
   });
   if (returned) await scoped('', workspace, (tx) => freeUp(tx, workspace));

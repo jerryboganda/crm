@@ -631,9 +631,9 @@
   {
     "id": "PH-W1",
     "title": "Platform owner manages companies, plans, subscriptions, seats, channel limits and usage; SUSPEND and restore workspaces; conversation access off by default; support access needs authorisation, expiry, audit.",
-    "status": "partial",
-    "tests": ["access-ends.spec.ts", "links.spec.ts"],
-    "note": "Built: support makes password links only for owners and for its own colleagues, each one logged and shown to the owners. Open: suspend and restore, plans, seats and channel limits."
+    "status": "implemented",
+    "tests": ["operator.spec.ts", "operator-screens.spec.ts", "access-ends.spec.ts", "links.spec.ts", "support.spec.ts"],
+    "note": "The operator creates a business with plan and limits, sends the first admin a link, sees use against limits, and suspends or restores it with a reason. Conversations stay closed without approved support access."
   },
   {
     "id": "PH-W2",
@@ -688,9 +688,9 @@
   {
     "id": "PH-W9",
     "title": "Owner manages subscriptions and renewals MANUALLY in first release (without needing Stripe).",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["operator.spec.ts", "operator-screens.spec.ts", "platform.spec.ts"],
+    "note": "Agreed plans, payments, renewals, reminders, seven days of grace and a history work without Stripe and beside it. A refund by hand is recorded outside the app."
   },
   {
     "id": "PH-H5d",
@@ -969,9 +969,9 @@
   {
     "id": "PH-B06",
     "title": "Documented registered seats, concurrent staff, WhatsApp numbers per business (multiple numbers supported in code?), recurring fees, who controls hosting, backups, developer accounts, credentials.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["operator.spec.ts"],
+    "note": "docs/SUPPLY.md lists seats, numbers, fees and who controls what. Amounts, holders and the proven number of people at the same time are empty until decided or tested (PH-H2)."
   },
   {
     "id": "PH-B07",

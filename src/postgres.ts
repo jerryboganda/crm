@@ -195,6 +195,10 @@ export const tenantTables = [
   'service_pauses',
   'health_alerts',
   'workspace_closures',
+  'workspace_suspensions',
+  'workspace_limits',
+  'use_days',
+  'subscription_terms',
   'retention_rules',
 ];
 

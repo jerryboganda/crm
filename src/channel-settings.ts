@@ -189,7 +189,8 @@ async function connect(actor: string, workspace: string, action: Connect) {
         "select external_id from channels where kind='email' and address=$1 and archived_at is null",
         [action.action === 'connect-email' ? action.address : null],
       );
-      if (!rows[0]) await assertRoom(tx, workspace, 'channel');
+      if (!rows[0])
+        await assertRoom(tx, workspace, action.action === 'connect-whatsapp' ? 'number' : 'channel');
       const { sender_name, name } = await membership(tx, workspace, actor);
       return {
         ...(await accountOf(tx, workspace)),
@@ -241,7 +242,7 @@ async function signIn(actor: string, workspace: string, action: SignIn) {
     async (tx) => {
       await requireOwner(tx, workspace, actor);
       if (!metaSignIn()) throw new ClientError(409, 'signInOff');
-      if (!action.channel) await assertRoom(tx, workspace, 'channel');
+      if (!action.channel) await assertRoom(tx, workspace, 'number');
       const { rows } = await tx.query<{ external_id: string }>(
         "select external_id from channels where id=$1 and kind='whatsapp' and archived_at is null",
         [action.channel],

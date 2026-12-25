@@ -85,6 +85,8 @@ export const exported = [
   'support_grants',
   'platform_invoices',
   'usage_periods',
+  'use_days',
+  'subscription_terms',
   'retention_rules',
   'tenant_audit',
 ] as const;
@@ -115,6 +117,8 @@ export const withheld = [
   'subscriptions',
   'workspace_billing',
   'workspace_closures',
+  'workspace_suspensions',
+  'workspace_limits',
   'service_pauses',
   'health_alerts',
   'message_months',

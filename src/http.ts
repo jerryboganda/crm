@@ -41,6 +41,9 @@ export async function jsonRoute(fn: () => Promise<unknown>) {
     // The database refuses new work for a business that is closing, wherever the request came in.
     if ((error as { code?: unknown } | null)?.code === 'CRM01')
       return Response.json({ error: 'businessClosing' }, { status: 409 });
+    // The same for one that the operator has stopped for a while.
+    if ((error as { code?: unknown } | null)?.code === 'CRM02')
+      return Response.json({ error: 'suspended' }, { status: 409 });
     if (error instanceof ZodError || error instanceof SyntaxError)
       return Response.json({ error: 'invalid' }, { status: 400 });
     console.error('Request failed', error instanceof Error ? error.name : 'unknown');

@@ -138,7 +138,9 @@ const en = {
       title: 'Plans and payment',
       body: [
         'You see the price and the limits of a plan before you choose it. A plan renews until you cancel it, and a cancelled plan runs to the end of the period you paid for.',
+        'A plan that you agreed with us directly runs for the agreed period and does not renew by itself. We remind the owners before it ends.',
         'If a payment is late, we tell the owners first. If it stays unpaid, we limit the service until it is paid.',
+        'We can suspend a business and tell its staff why. Its records stay, and messages that arrive are stored.',
       ],
     },
     {
@@ -309,7 +311,9 @@ const ar: typeof en = {
       title: 'الخطط والدفع',
       body: [
         'ترى سعر الخطة وحدودها قبل أن تختارها. تتجدد الخطة إلى أن تلغيها، والخطة الملغاة تستمر حتى نهاية المدة التي دفعت ثمنها.',
+        'الخطة التي اتفقت معنا عليها مباشرة تسري للمدة المتفق عليها ولا تتجدد وحدها. نذكّر المالكين قبل نهايتها.',
         'إذا تأخرت دفعة أخبرنا المالكين أولًا. وإذا لم تُدفع حددنا الخدمة إلى أن تُدفع.',
+        'يمكننا إيقاف نشاط مع إخبار موظفيه بالسبب. تبقى سجلاته، وتُحفظ الرسائل التي تصل.',
       ],
     },
     {
