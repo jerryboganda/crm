@@ -155,7 +155,7 @@ assert.deepEqual(
 for (const row of scope) {
   assert(['open', 'partial', 'implemented'].includes(row.status), `Invalid scope status ${row.id}`);
   for (const test of row.tests) readFileSync(new URL(`../tests/${test}`, import.meta.url));
-  if (row.status === 'implemented') assert(row.tests.length || row.note, `Unproved scope row ${row.id}`);
+  if (row.status === 'implemented') assert(row.tests.length, `No test proves scope row ${row.id}`);
 }
 const done = scope.filter(({ status }) => status === 'implemented').length;
 

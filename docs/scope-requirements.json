@@ -5,7 +5,8 @@
     "status": "implemented",
     "tests": [
       "phone-app.spec.ts",
-      "phone-notices.spec.ts"
+      "phone-notices.spec.ts",
+      "shaky-line.spec.ts"
     ],
     "note": "Checked in Chromium. A real iPhone and Android phone are still to be tried."
   },
@@ -59,7 +60,8 @@
     "tests": [
       "phone-app.spec.ts",
       "phone-notices.spec.ts",
-      "interface.spec.ts"
+      "interface.spec.ts",
+      "shaky-line.spec.ts"
     ],
     "note": "Reply due and overdue join by one line in src/notice-kinds.ts."
   },
@@ -81,7 +83,7 @@
     "id": "PH-M10",
     "title": "Synchronise messages, assignment and status across devices live.",
     "status": "implemented",
-    "tests": [],
+    "tests": ["live-screens.spec.ts"],
     "note": "Already met when audited on 2026-12-25."
   },
   {
@@ -95,7 +97,7 @@
     "id": "PH-M12",
     "title": "A rep opens and claims a conversation in two taps from the inbox (explicit Take conversation / claim button).",
     "status": "implemented",
-    "tests": [],
+    "tests": ["phone-work.spec.ts", "live-screens.spec.ts"],
     "note": "Already met when audited on 2026-12-25."
   },
   {
@@ -116,7 +118,7 @@
     "id": "PH-C1",
     "title": "Each rep signs in separately and replies from the original business account and channel.",
     "status": "implemented",
-    "tests": [],
+    "tests": ["live-screens.spec.ts"],
     "note": "Already met when audited on 2026-12-25."
   },
   {
@@ -155,7 +157,7 @@
     "id": "PH-C10",
     "title": "Reps play incoming audio and send voice notes where the channel supports it.",
     "status": "implemented",
-    "tests": [],
+    "tests": ["live-screens.spec.ts"],
     "note": "Already met when audited on 2026-12-25."
   },
   {
@@ -165,7 +167,8 @@
     "tests": [
       "drafts-and-place.spec.ts",
       "live-screens.spec.ts",
-      "ai-screens.spec.ts"
+      "ai-screens.spec.ts",
+      "shaky-line.spec.ts"
     ],
     "note": ""
   },
@@ -185,7 +188,8 @@
       "ownership-screens.spec.ts",
       "postgres.spec.ts",
       "provisioning.spec.ts",
-      "live-screens.spec.ts"
+      "live-screens.spec.ts",
+      "hand-over.spec.ts"
     ],
     "note": "Only the website chat reports that its customer is typing."
   },
@@ -193,7 +197,7 @@
     "id": "PH-C3",
     "title": "WhatsApp Business via Cloud API: attachments, delivery status, time LEFT in the 24h reply window shown to the rep, clear failure reason.",
     "status": "implemented",
-    "tests": ["delivery.spec.ts", "live-line.spec.ts"],
+    "tests": ["delivery.spec.ts", "live-line.spec.ts", "shaky-line.spec.ts"],
     "note": "Needs a real WhatsApp number."
   },
   {
@@ -339,7 +343,7 @@
     "id": "PH-D12",
     "title": "Manual order checking first; same rules apply to integration events; record why each lost opportunity closed.",
     "status": "implemented",
-    "tests": [],
+    "tests": ["losses.spec.ts", "orders.spec.ts"],
     "note": "Already met when audited on 2026-12-25."
   },
   {
@@ -423,7 +427,7 @@
     "id": "PH-S10",
     "title": "No biometric or location data collected.",
     "status": "implemented",
-    "tests": [],
+    "tests": ["phone-work.spec.ts"],
     "note": "Already met when audited on 2026-12-25."
   },
   {
@@ -437,7 +441,7 @@
     "id": "PH-R2",
     "title": "Filter reports by rep, dates and channel.",
     "status": "implemented",
-    "tests": [],
+    "tests": ["reports.spec.ts", "report-screens.spec.ts"],
     "note": "Already met when audited on 2026-12-25."
   },
   {
@@ -601,7 +605,8 @@
       "roles.spec.ts",
       "staff-screens.spec.ts",
       "stages.spec.ts",
-      "stage-screens.spec.ts"
+      "stage-screens.spec.ts",
+      "hand-over.spec.ts"
     ],
     "note": "Built: the owner changes roles and teams in place, names a second admin, hands ownership over, archives teams and edits the sales stages, beside the branding, language, hours, approved answers and channels that were there. Open: labels and targets."
   },
@@ -777,7 +782,8 @@
     "tests": [
       "ownership.spec.ts",
       "ownership-screens.spec.ts",
-      "postgres.spec.ts"
+      "postgres.spec.ts",
+      "hand-over.spec.ts"
     ],
     "note": "No agent answers by itself yet. Its queued replies have to stop in changeHands too."
   },
@@ -830,7 +836,8 @@
     "tests": [
       "message-charges.spec.ts",
       "message-charges-screens.spec.ts",
-      "message-invoices.spec.ts"
+      "message-invoices.spec.ts",
+      "phone-notices.spec.ts"
     ],
     "note": "No price is written into the program, so each business enters its provider's list. Counting beside a real WhatsApp account waits for one. The away reply is the only automatic reply today, and later ones join through the same function."
   },
@@ -882,7 +889,8 @@
       "live-line.spec.ts",
       "guard.spec.ts",
       "postgres.spec.ts",
-      "restore.spec.ts"
+      "restore.spec.ts",
+      "shaky-line.spec.ts"
     ],
     "note": "Needs the load test for the 95% figure."
   },
