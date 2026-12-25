@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWorkspace } from './session';
+import { useMedia } from './sheet';
 
 /** Its message is the server's error code, which `app/language.ts` can put into words. */
 export class Refused extends Error {
@@ -51,8 +52,11 @@ export function useRecord<T>(path: string) {
 
 type Page<T> = { rows: T[]; next: string | null };
 
-/** A list that grows on request and keeps its length when it refreshes, so nobody loses their place. */
-export function useList<T, Extra = unknown>(path: string) {
+/**
+ * A list that grows on request and keeps its length when it refreshes, so nobody loses their place.
+ * `held` is the length to start with when nothing is loaded yet.
+ */
+export function useList<T, Extra = unknown>(path: string, held = 0) {
   const { active, version, cache } = useWorkspace();
   const [, show] = useState(0);
   const [failed, setFailed] = useState('');
@@ -61,6 +65,8 @@ export function useList<T, Extra = unknown>(path: string) {
   const page = cache.get(path) as (Page<T> & Extra) | undefined;
   const latest = useRef(path);
   latest.current = path;
+  const start = useRef(held);
+  start.current = held;
 
   const fetchPage = useCallback(
     (from: string | null, signal?: AbortSignal) =>
@@ -77,7 +83,7 @@ export function useList<T, Extra = unknown>(path: string) {
 
   useEffect(() => {
     const controller = new AbortController();
-    const wanted = (cache.get(path) as Page<T> | undefined)?.rows.length ?? 0;
+    const wanted = (cache.get(path) as Page<T> | undefined)?.rows.length ?? start.current;
     void (async () => {
       let fresh = await fetchPage(null, controller.signal);
       while (fresh.next && fresh.rows.length < wanted) {
@@ -118,17 +124,49 @@ export function useList<T, Extra = unknown>(path: string) {
   };
 }
 
-/** Puts a scrolling pane back where this person left it. */
-export function useScrollMemory(key: string, ready: boolean) {
-  const { cache } = useWorkspace();
+/** Where this person stopped reading. It lasts as long as the tab, through a reload, and ends at sign-out. */
+export function usePlace<T>(name: string) {
+  const { active, snapshot } = useWorkspace();
+  const key = `crm:place:${snapshot.viewer}:${active.id}:${name}`;
+  return useMemo(
+    () => ({
+      read: (): T | null => JSON.parse(sessionStorage.getItem(key) ?? 'null'),
+      keep(place: T | null) {
+        if (place === null) sessionStorage.removeItem(key);
+        else sessionStorage.setItem(key, JSON.stringify(place));
+      },
+    }),
+    [key],
+  );
+}
+
+export type ListPlace = { top: number; rows: number };
+
+/** Puts a list back where this person left it. `open` is the record that covers the list on a phone. */
+export function useScrollMemory(
+  place: ReturnType<typeof usePlace<ListPlace>>,
+  rows: number | undefined,
+  open?: string,
+) {
+  const phone = useMedia('(max-width: 719px)');
+  // On a phone the whole page scrolls. While a record covers the list, that scroll is not the list's.
+  const covered = phone && !!open;
+  const ready = rows !== undefined;
+  const shown = useRef(0);
+  shown.current = rows ?? 0;
   const pane = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = pane.current;
-    if (!element || !ready) return;
-    element.scrollTop = (cache.get(key) as number | undefined) ?? 0;
-    const remember = () => void cache.set(key, element.scrollTop);
-    element.addEventListener('scroll', remember, { passive: true });
-    return () => element.removeEventListener('scroll', remember);
-  }, [key, ready, cache]);
+    if (!element || !ready || covered) return;
+    const box = phone ? document.documentElement : element;
+    box.scrollTop = place.read()?.top ?? 0;
+    const remember = () => {
+      // The page also scrolls as the list leaves the screen.
+      if (element.clientHeight) place.keep({ top: box.scrollTop, rows: shown.current });
+    };
+    const source = phone ? window : element;
+    source.addEventListener('scroll', remember, { passive: true });
+    return () => source.removeEventListener('scroll', remember);
+  }, [place, ready, covered, phone]);
   return pane;
 }

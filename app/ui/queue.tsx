@@ -7,7 +7,7 @@ import type { InboxRow, Queue as QueueName, ViewFilters } from '../../src/inbox'
 import type { SavedView } from '../../src/saved-views';
 import type { en } from '../language';
 import { stageLabels } from '../stages';
-import { useList } from './data';
+import { type ListPlace, useList, usePlace, useScrollMemory } from './data';
 import { Person } from './frame';
 import { priorityLabels, useLeadReasons } from './lead';
 import { useChannelName, usePreferences, useText } from './preferences';
@@ -36,10 +36,10 @@ export function conversationLink(conversation: string, queue: QueueName = 'all',
 }
 
 /** Remembers names so a conversation can open with its heading already in place. */
-export function useInboxRows(queue: QueueName, filters: Filters & { q?: string } = {}) {
+export function useInboxRows(queue: QueueName, filters: Filters & { q?: string } = {}, held?: number) {
   const { cache } = useWorkspace();
   const params = new URLSearchParams({ queue, ...filters });
-  const list = useList<InboxRow>(`/api/inbox?${params}`);
+  const list = useList<InboxRow>(`/api/inbox?${params}`, held);
   for (const row of list.rows ?? []) cache.set(`name:${row.conversation}`, row.name);
   return list;
 }
@@ -52,9 +52,12 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
   const [typed, setTyped] = useState(saved?.typed ?? '');
   const [q, setQ] = useState(saved?.typed.trim() ?? '');
   const [filters, setFilters] = useState<Filters>(saved?.filters ?? {});
-  const { rows, more, busy, failed, retry, showMore } = useInboxRows(queue, { ...(q && { q }), ...filters });
-  const narrowed = !!q || Object.keys(filters).length > 0;
+  const wanted = { ...(q && { q }), ...filters };
+  const narrowed = Object.keys(wanted).length > 0;
+  const place = usePlace<ListPlace>(`inbox:${new URLSearchParams({ queue, ...wanted })}`);
+  const { rows, more, busy, failed, retry, showMore } = useInboxRows(queue, wanted, place.read()?.rows);
   const reasons = useLeadReasons();
+  const pane = useScrollMemory(place, rows?.length, open);
 
   useEffect(() => {
     cache.set('inbox:search', { typed, filters });
@@ -63,7 +66,7 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
   }, [typed, filters, cache]);
 
   return (
-    <>
+    <div className="inbox-scroll stack" ref={pane}>
       <label>
         {t.search}
         <input
@@ -153,7 +156,7 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
           {t.showMore}
         </button>
       )}
-    </>
+    </div>
   );
 }
 

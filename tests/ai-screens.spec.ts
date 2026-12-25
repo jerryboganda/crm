@@ -326,6 +326,13 @@ for (const [locale, theme] of languages) {
     await button(t.suggestReply).click();
     await expect.poll(() => service.asked.length).toBe(4);
     hold();
+    await sees(/Speaking Plus is/, panel);
+    // A suggestion is for the customer, so a private note does not offer it. It waits beside the reply.
+    await page.getByRole('checkbox', { name: t.note }).check();
+    await expect(page.getByRole('textbox', { name: t.note })).toHaveValue('');
+    await expect(panel).toHaveCount(0);
+    await expect(button(t.suggestReply)).toHaveCount(0);
+    await page.getByRole('checkbox', { name: t.note }).uncheck();
     await press(button(t.suggestUse, panel), () => expect(reply).toBeFocused());
     await expect(reply).toHaveValue(/^Hello\.\n\nSpeaking Plus is/);
     service.reply = () => noFindings;

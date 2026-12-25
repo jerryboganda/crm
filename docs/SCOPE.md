@@ -10,7 +10,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-M6** Web push notifications (incl. Apple web push for installed PWA) for new messages/assignment/escalation. · open
 - [ ] **PH-M7** In-app alerts when push is disabled. · partial
 - [ ] **PH-M8** Laptop/desktop show inbox, conversation and customer record side by side. · partial
-- [ ] **PH-M9** Preserve drafts and reading (scroll) position when switching conversations. · partial
+- [x] **PH-M9** Preserve drafts and reading (scroll) position when switching conversations. · implemented · drafts-and-place.spec.ts, interface.spec.ts
 - [x] **PH-M10** Synchronise messages, assignment and status across devices live. · implemented · Already met when audited on 2026-12-25.
 - [ ] **PH-M11** At 360px width no horizontal scrolling on any screen. · partial
 - [x] **PH-M12** A rep opens and claims a conversation in two taps from the inbox (explicit Take conversation / claim button). · implemented · Already met when audited on 2026-12-25.
@@ -22,7 +22,7 @@ Generated from [the scope ledger](scope-requirements.json). A ticked line is bui
 - [ ] **PH-C8** Filter by channel, label, owner and reply status; include views Mine, Unassigned, Overdue, Follow-ups due today. · partial
 - [ ] **PH-C9** Edit saved replies; send text, images and files; transfer ownership (with reason). · partial
 - [x] **PH-C10** Reps play incoming audio and send voice notes where the channel supports it. · implemented · Already met when audited on 2026-12-25.
-- [ ] **PH-C11** Internal notes have a distinct colour and a separate save action. · partial
+- [x] **PH-C11** Internal notes have a distinct colour and a separate save action. · implemented · drafts-and-place.spec.ts, live-screens.spec.ts, ai-screens.spec.ts
 - [ ] **PH-C12** Route new messages by rotation or capacity, workload and expertise; skip absent reps and those on breaks. · partial
 - [ ] **PH-C13** Show typing status; prevent competing claims and competing replies (exactly one owner per conversation, enforced in the database). · partial
 - [ ] **PH-C3** WhatsApp Business via Cloud API: attachments, delivery status, time LEFT in the 24h reply window shown to the rep, clear failure reason. · partial

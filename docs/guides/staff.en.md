@@ -16,13 +16,15 @@ A conversation in the **Shared queue** belongs to nobody yet. Press **Take this 
 2. Check the button. It names where the reply goes, for example **Send on {channel}**.
 3. If the button is off, the reason is written beside it. On WhatsApp, a normal reply is possible for 24 hours after the customer's last message.
 
-If the customer writes while you type, press **I reviewed the latest messages** and send again. Your draft is kept.
+If the customer writes while you type, press **I reviewed the latest messages** and send again. Your draft is kept. When you come back to a conversation, it opens where you stopped reading.
 
 A failed message stays in the conversation with its reason. **Send again** warns you when the first one may have arrived.
 
 ## Leave a note for a colleague
 
-Choose **Private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over** and say what they should know.
+Choose **Private note**. The box changes colour and its button says **Save private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over** and say what they should know.
+
+A note and a reply are two separate drafts. Switch between them whenever you like. Files, voice notes, saved replies and suggestions belong to the reply.
 
 ## Send an offer
 

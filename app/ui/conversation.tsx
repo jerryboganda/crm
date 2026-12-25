@@ -9,7 +9,7 @@ import { LinkedAccounts } from './accounts';
 import { Composer, type Draft, useDraft } from './composer';
 import Consent from './consent';
 import { ContactCard } from './contact';
-import { load, useRecord } from './data';
+import { load, usePlace, useRecord } from './data';
 import { Deals } from './deals';
 import { HowTheyFoundUs } from './heard';
 import { useQueue } from './inbox';
@@ -126,9 +126,12 @@ function useReadNotices(conversation: string) {
   }, [waiting, conversation, post, refresh]);
 }
 
+/** A message, and how far its top stands from the top of the pane. Without a distance it goes to the middle. */
+type Place = { message: string; offset?: number };
+
 function Timeline({ record }: { record: ConversationRecord }) {
   const t = useText();
-  const { active, cache, run } = useWorkspace();
+  const { active, run } = useWorkspace();
   const { id } = record.conversation;
   const [older, setOlder] = useState<Message[]>([]);
   const [earlier, setEarlier] = useState(record.earlier);
@@ -137,68 +140,97 @@ function Timeline({ record }: { record: ConversationRecord }) {
   const atEnd = useRef(true);
   const known = useRef(new Set(record.messages.map((message) => message.id)));
   const [page, setPage] = useState(record.messages);
-  const place = `scroll:thread:${id}`;
-  const wanted = useSearchParams().get('message');
-  const sought = useRef<string>(undefined);
+  const [restarts, setRestarts] = useState(0);
+  const place = usePlace<Place>(`thread:${id}`);
+  // Where to go as soon as that message is loaded. Until then nothing on screen counts as a reading place.
+  const goal = useRef<Place>(null);
+  const fetching = useRef(false);
+  const params = useSearchParams();
+  const asked = params.get('message');
+  const [marked, setMarked] = useState(asked);
+  if (asked && asked !== marked) setMarked(asked);
 
-  // The newest page slides forward as messages arrive. What slides out stays on screen.
   if (page !== record.messages) {
     const fresh = new Set(record.messages.map((message) => message.id));
     setPage(record.messages);
-    setOlder([...older, ...page.filter((message) => !fresh.has(message.id))]);
+    if (page.some((message) => fresh.has(message.id)))
+      // The newest page slides forward as messages arrive. What slides out stays on screen.
+      setOlder([...older, ...page.filter((message) => !fresh.has(message.id))]);
+    else {
+      // More arrived than one page holds. Keeping the old page would hide the messages between the two.
+      setOlder([]);
+      setEarlier(record.earlier);
+      setRestarts(restarts + 1);
+    }
   }
   const messages = [...older, ...record.messages];
   const last = messages.at(-1)?.id;
+  const oldest = useRef<string>(undefined);
+
+  const isAtEnd = (element: HTMLElement) =>
+    element.scrollHeight - element.scrollTop - element.clientHeight < 40;
+  const rows = () => [...pane.current!.querySelectorAll<HTMLElement>('[data-message]')];
+  function here(): Place | null {
+    const { top } = pane.current!.getBoundingClientRect();
+    const row = rows().find((element) => element.getBoundingClientRect().bottom > top);
+    return row ? { message: row.dataset.message!, offset: row.getBoundingClientRect().top - top } : null;
+  }
 
   useLayoutEffect(() => {
-    const element = pane.current;
-    if (!element) return;
-    const kept = cache.get(place) as number | undefined;
-    element.scrollTop = kept ?? element.scrollHeight;
-    atEnd.current = kept === undefined;
-  }, [cache, place]);
+    goal.current = place.read();
+  }, [place, restarts]);
   useLayoutEffect(() => {
-    const element = pane.current;
-    if (element && atEnd.current) element.scrollTop = element.scrollHeight;
-  }, [last]);
+    if (asked) goal.current = { message: asked };
+  }, [asked]);
+  useLayoutEffect(() => {
+    oldest.current = messages[0]?.id;
+    const target = goal.current && rows().find((row) => row.dataset.message === goal.current!.message);
+    if (!target) return;
+    const element = pane.current!;
+    const row = target.getBoundingClientRect();
+    const view = element.getBoundingClientRect();
+    element.scrollTop +=
+      row.top - view.top - (goal.current!.offset ?? Math.max(0, (view.height - row.height) / 2));
+    goal.current = null;
+    atEnd.current = isAtEnd(element);
+  });
+  useLayoutEffect(() => {
+    if (atEnd.current) pane.current!.scrollTop = pane.current!.scrollHeight;
+  }, [last, older.length]);
+  useEffect(() => {
+    if (!asked) return;
+    // The address lets go of the message once it is on its way, so a reload keeps the place read since.
+    const rest = new URLSearchParams(params);
+    rest.delete('message');
+    window.history.replaceState(null, '', `${window.location.pathname}${rest.size ? `?${rest}` : ''}`);
+  }, [asked, params]);
 
   async function showEarlier() {
+    fetching.current = true;
     setLoading(true);
+    const before = messages[0].id;
     const shown = await run(async () => {
-      const found = await load<ConversationRecord>(
-        `/api/conversations/${id}?before=${messages[0].id}`,
-        active.id,
-      );
-      const element = pane.current;
-      const height = element?.scrollHeight ?? 0;
+      const found = await load<ConversationRecord>(`/api/conversations/${id}?before=${before}`, active.id);
+      if (!pane.current || oldest.current !== before) return;
       for (const message of found.messages) known.current.add(message.id);
+      goal.current ??= here();
       setOlder((held) => [...found.messages, ...held]);
       setEarlier(found.earlier);
-      requestAnimationFrame(() => {
-        if (element) element.scrollTop += element.scrollHeight - height;
-      });
     });
+    fetching.current = false;
     setLoading(false);
     return shown;
   }
   useEffect(() => {
-    const element = pane.current;
-    if (!element || !wanted || sought.current === wanted || loading) return;
-    const target = [...element.children].find((row) => (row as HTMLElement).dataset.message === wanted);
-    if (!target && earlier)
+    if (!goal.current || fetching.current) return;
+    if (earlier)
       return void showEarlier().then((shown) => {
         // A failed load says so on screen. Trying again here would never end.
-        if (!shown) sought.current = wanted;
+        if (!shown) goal.current = null;
       });
-    sought.current = wanted;
-    if (!target) return;
-    atEnd.current = false;
-    // One frame later, so the place kept after loading older messages is already restored.
-    requestAnimationFrame(() => {
-      const row = target.getBoundingClientRect();
-      const view = element.getBoundingClientRect();
-      element.scrollTop += row.top - view.top - Math.max(0, (view.height - row.height) / 2);
-    });
+    // The message is gone, and its thread opens on the newest one like any other.
+    goal.current = null;
+    place.keep(null);
   });
 
   return (
@@ -208,9 +240,9 @@ function Timeline({ record }: { record: ConversationRecord }) {
       tabIndex={0}
       ref={pane}
       onScroll={({ currentTarget: element }) => {
-        atEnd.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
-        if (atEnd.current) cache.delete(place);
-        else cache.set(place, element.scrollTop);
+        if (goal.current) return;
+        atEnd.current = isAtEnd(element);
+        place.keep(atEnd.current ? null : here());
       }}
     >
       {earlier && (
@@ -226,7 +258,7 @@ function Timeline({ record }: { record: ConversationRecord }) {
           <m.li
             key={message.id}
             data-message={message.id}
-            className={`message ${message.direction} ${message.id === wanted ? 'is-sought' : ''}`}
+            className={`message ${message.direction} ${message.id === marked ? 'is-sought' : ''}`}
             initial={arrived ? { opacity: 0, y: message.direction === 'incoming' ? 16 : 72 } : false}
             animate={{ opacity: 1, y: 0 }}
             onAnimationComplete={() => known.current.add(message.id)}

@@ -37,6 +37,8 @@ Core: ink green, leaf green, neutral. One accent: saffron, the colour of the thr
 
 Ink green is kept from the first build because staff already know it. Saffron is reserved for the thread and the most urgent item on a screen. Red, amber and green are never the only sign of a state.
 
+A private note is saffron wash inside a dashed `--signal-text` edge, in the thread and in the box it is written in. Its save button is `--signal-text`, and `--leaf` is left to what a customer receives.
+
 Client branding replaces `--leaf` and the logo slot only. A client colour that fails 4.5:1 against its text is adjusted before it is saved, and the owner sees the adjusted colour.
 
 Themes: light, dark and follow-system, chosen by each person. Teams work both in bright shops and late evening shifts, so neither theme is imposed.
