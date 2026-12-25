@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { act, sales, shop } from './commerce';
 import { fakeKeys, fakeStripe, type FakeStripe } from './fake-stripe';
-import { asOwner, operator, person, takesTurns, type User } from './people';
+import { asOwner, operator, person, takesTurns, type User, withMail, withoutMail } from './people';
 import { actBilling, billingAction, type BillingView, readBilling, receiveBilling } from '../src/billing';
 import { scoped } from '../src/db';
 import { runJobs } from '../src/jobs';
@@ -342,16 +342,21 @@ test('S2.03 · use is counted once, alerts come before the limit, and paid extra
   await send(store.id, store.conversation, 4);
   await measure(store.id);
   await measure(store.id);
-  await work();
+  await withMail(work);
   expect(await used()).toMatchObject({ used: 4, allowance: 5, spent: false, payable: 0 });
   expect(await told()).toEqual([{ subject: 'messages:80' }]);
   expect(await stops('messages')).toBeNull();
 
   await send(store.id, store.conversation, 3);
   await measure(store.id);
-  await work();
+  await withMail(work);
   expect(await used()).toMatchObject({ used: 7, spent: true, payable: 0, cost: 0 });
   expect((await told()).at(-1)).toEqual({ subject: 'messages:100' });
+  // Where no mail leaves nobody was warned outside the app, so the log does not say so.
+  const before = (await told()).length;
+  const { tellOwners } = await import('../src/platform/watch');
+  await withoutMail(() => tellOwners({ workspace_id: store.id, subject: 'messages:100' } as never));
+  expect(await told()).toHaveLength(before);
   expect(await stops('messages')).toBe('planMessages');
   expect(stripe.state.events).toEqual([]);
   await store.say('A person can always reply.');

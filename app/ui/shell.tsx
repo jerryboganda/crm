@@ -18,7 +18,7 @@ import { useAccent, Wordmark } from './wordmark';
 
 export function Shell({ children }: { children: ReactNode }) {
   const t = useText();
-  const { active, snapshot, flags, line, run, refresh, notify } = useWorkspace();
+  const { active, snapshot, flags, line, notify } = useWorkspace();
   const path = usePathname();
   const router = useRouter();
   const [inbox, setInbox] = useState('/inbox');
@@ -52,13 +52,11 @@ export function Shell({ children }: { children: ReactNode }) {
         id={id}
         value={active.id}
         onChange={(event) => {
-          const next = event.target.value;
-          void run(async () => {
-            sessionStorage.removeItem(inboxPlace);
-            setInbox('/inbox');
-            await refresh(next);
-            router.push('/today');
-          });
+          notify(undefined);
+          sessionStorage.removeItem(inboxPlace);
+          setInbox('/inbox');
+          // The address names the business before it opens, so nothing asks it for a page of the other one.
+          router.push(`/today?workspace=${encodeURIComponent(event.target.value)}`);
         }}
       >
         {snapshot.workspaces.map(({ id: key, name }) => (

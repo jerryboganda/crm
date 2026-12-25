@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { audit, inScope, membership } from '../access.ts';
+import { audit, inScope, membership, opensFor } from '../access.ts';
 import { scoped, type Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
 import { cursor, encodeCursor } from '../inbox.ts';
@@ -207,14 +207,22 @@ type Found = {
   staff_id: string | null;
 };
 
+/** Whoever wrote the reply hears of it, or whoever has the chat now when the writer can no longer open it. */
 const tell = async (
   tx: Transaction,
   workspace: string,
   actor: string,
   found: Omit<Found, 'id' | 'state' | 'needs_listening'>,
 ) => {
-  if (!found.silent && found.staff_id && found.staff_id !== actor)
-    await notify(tx, workspace, [found.staff_id], 'correction', found.conversation_id, found.message_id);
+  if (found.silent || !found.staff_id) return;
+  const { rows } = await tx.query<{ user_id: string }>(
+    `select m.user_id from memberships m join conversations c on c.workspace_id=m.workspace_id and c.id=$2
+     where m.user_id in ($1,c.assignee) and m.revoked_at is null and ${opensFor('m', 'c')}
+     order by m.user_id=$1 desc limit 1`,
+    [found.staff_id, found.conversation_id],
+  );
+  if (rows[0] && rows[0].user_id !== actor)
+    await notify(tx, workspace, [rows[0].user_id], 'correction', found.conversation_id, found.message_id);
 };
 
 export function actReview(actor: string, workspace: string, action: z.infer<typeof reviewAction>) {

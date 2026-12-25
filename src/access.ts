@@ -134,12 +134,13 @@ export async function outOfReach(tx: Transaction, id: string): Promise<{ owner?:
 
 /**
  * Locks a chat for this person and says who has it now. Whoever comes second hears who was first. Requires
- * `membership()` earlier in the same transaction, which sets the readable scope.
+ * `membership()` earlier in the same transaction, which sets the readable scope. The lock leaves room for a notice
+ * about the chat, which a payment writes while it holds the deal that a reply may ask for next.
  */
 export async function requireConversation(tx: Transaction, id: string) {
   const { rows } = await tx.query<{ assignee: string | null; closed: boolean }>(
     `select c.assignee,c.resolved_at is not null closed from conversations c
-     where id=$1 and ${inScope('c')} for update`,
+     where id=$1 and ${inScope('c')} for no key update`,
     [id],
   );
   if (rows[0]) return rows[0];

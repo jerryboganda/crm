@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import type { LiveUpdate } from '../../src/live';
 import { watching } from './seen';
 
@@ -28,7 +28,8 @@ const wholeEvery = 10_000;
  * Loads again when the server says something changed: the lists and the chats named at once, the rest of the screen
  * at most every ten seconds. If the stream is down it asks every 15 seconds instead, and once a minute while the
  * stream is up, because deadlines pass without anyone writing. `look` answers false when nothing could be loaded.
- * A hidden page loads nothing and only hears through `count` how much waits.
+ * A hidden page loads nothing and only hears through `count` how much waits. `behind` is set to a function that says
+ * the screen shows something old, so it loads as soon as it can.
  */
 export function useLive({
   workspace,
@@ -36,12 +37,14 @@ export function useLive({
   busy,
   look,
   count,
+  behind,
 }: {
   workspace: string;
   streams: boolean;
   busy: boolean;
   look: (heard: Heard) => Promise<boolean>;
   count: (waiting: number) => void;
+  behind: RefObject<() => void>;
 }) {
   const [line, setLine] = useState<Line>('ok');
   const saving = useRef(busy);
@@ -134,12 +137,13 @@ export function useLive({
       beat = Date.now();
       doubt ??= window.setTimeout(() => show('reconnecting'), grace);
       source = new EventSource(`/api/live?workspace=${encodeURIComponent(workspace)}`);
-      source.addEventListener('ready', () => {
+      source.addEventListener('ready', ({ data }) => {
         connected = true;
         tries = 0;
         beat = Date.now();
         watching(true);
         show('ok');
+        if (document.visibilityState === 'hidden') count(JSON.parse(data).waiting);
         // Anything that happened since the last load, or between two connections, was announced to nobody.
         soon(everything);
       });
@@ -177,6 +181,7 @@ export function useLive({
     resume.current = () => {
       if (waiting && timer === undefined) void check();
     };
+    behind.current = () => soon(everything);
 
     setLine('ok');
     // The business on the screen was loaded a moment ago.
@@ -187,7 +192,8 @@ export function useLive({
     const poll = window.setInterval(() => {
       if (Date.now() - awake > 30_000) watching(false);
       awake = Date.now();
-      if (Date.now() - last >= (connected && !waiting ? 60_000 : 15_000)) soon(everything);
+      // What is still waiting failed to load, and a line that works says that the service is there.
+      if (Date.now() - last >= (connected ? (waiting ? 5_000 : 60_000) : 15_000)) soon(everything);
       if (source && Date.now() - beat > silence) lost();
     }, 3_000);
     document.addEventListener('visibilitychange', seen);
@@ -197,14 +203,14 @@ export function useLive({
       over = true;
       drop();
       watching(false);
-      resume.current = () => {};
+      resume.current = behind.current = () => {};
       window.clearInterval(poll);
       for (const pending of [timer, later, doubt]) window.clearTimeout(pending);
       document.removeEventListener('visibilitychange', seen);
       window.removeEventListener('offline', offline);
       window.removeEventListener('online', online);
     };
-  }, [workspace, streams, count]);
+  }, [workspace, streams, count, behind]);
 
   return line;
 }

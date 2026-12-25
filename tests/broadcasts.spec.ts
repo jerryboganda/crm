@@ -276,7 +276,7 @@ test('B.064 · a manager prepares, an owner agrees to exactly what was asked, an
   const changed = await save(at, { id: draft.id, revision: draft.revision, name: 'Summer bags' }, lead);
   expect(changed).toMatchObject({ state: 'draft', askedBy: null, name: 'Summer bags' });
   await expect(does(at, { action: 'approve', id: draft.id, revision: draft.revision })).rejects.toMatchObject(
-    { code: 'changed' },
+    { code: 'broadcastChanged' },
   );
   await does(at, { action: 'approve', id: draft.id, revision: changed.revision });
   await does(at, { action: 'approve', id: draft.id, revision: changed.revision }).catch((error) =>
@@ -453,6 +453,10 @@ test('B.064 · a test reaches one chosen person at once and is left out of the f
     await does(at, { action: 'test', id, contact: met[0].contact, request });
   await run(at);
   expect(arrived(at)).toEqual(['Hello Mona, our spring bags are here.']);
+  // The answer to the first try got lost, and this one asks for the same test after it left.
+  await does(at, { action: 'test', id, contact: met[0].contact, request });
+  await run(at);
+  expect(arrived(at)).toHaveLength(1);
   await expect(
     does(at, { action: 'test', id, contact: met[1].contact, request: crypto.randomUUID() }),
   ).rejects.toMatchObject({ code: 'why_noMarketing' });

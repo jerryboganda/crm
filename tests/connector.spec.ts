@@ -75,7 +75,7 @@ test('OET is one client: no product code names it', () => {
     for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' }))
       if (
         /\.(ts|tsx|css|mjs)$/.test(file) &&
-        /\bOET\b|hesham|fawaterak/i.test(readFileSync(`${root}/${file}`, 'utf8'))
+        /\bOET\b|hesham|fawaterak|tutor book/i.test(readFileSync(`${root}/${file}`, 'utf8'))
       )
         named.push(`${root}/${file}`);
   expect(named).toEqual([]);

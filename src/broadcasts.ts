@@ -161,7 +161,7 @@ async function requireBroadcast(tx: Transaction, id: string, seen?: string) {
   );
   const row = rows[0];
   if (!row) throw new ClientError(404, 'missing', { subject: id });
-  if (seen && row.revision !== seen) throw new ClientError(409, 'changed');
+  if (seen && row.revision !== seen) throw new ClientError(409, 'broadcastChanged');
   return row;
 }
 
@@ -269,6 +269,9 @@ async function test(
 ) {
   const row = await requireBroadcast(tx, id);
   if (row.stopped_at) throw new ClientError(409, 'why_broadcastStopped');
+  // Its first answer got lost. The test is under way, and asking again must not refuse it for being there.
+  if ((await tx.query('select 1 from outreach where id=$1 and broadcast_id=$2', [request, id])).rows.length)
+    return false;
   const { rows } = await tx.query<{ id: string }>(
     `select id from conversations where contact_id=$1 and channel_id is not distinct from $2::uuid and erased_at is null
      order by coalesce(last_message_at,created_at) desc,id limit 1`,
@@ -286,6 +289,7 @@ async function test(
     [workspace, request, id, rows[0].id, actor],
   );
   await enqueue(tx, workspace, 'outreach.send', request);
+  return true;
 }
 
 async function act(
@@ -330,13 +334,12 @@ async function act(
            values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) on conflict do nothing returning 1`,
           [...values, workspace, actor],
         );
-        if (!rows.length) throw new ClientError(409, 'changed');
+        if (!rows.length) throw new ClientError(409, 'broadcastChanged');
       }
       return log('saved');
     }
     case 'test':
-      await test(tx, workspace, actor, action);
-      return log('tested');
+      return (await test(tx, workspace, actor, action)) ? log('tested') : undefined;
     case 'ask': {
       const row = await requireBroadcast(tx, action.id, action.revision);
       if (row.approved_at || row.stopped_at) throw new ClientError(409, 'broadcastSettled');
@@ -497,11 +500,13 @@ async function list(
   const { rows: channels } = await tx.query<Broadcasts['channels'][number]>(
     "select id,kind,name from channels where archived_at is null and kind<>'test' order by kind,name,id",
   );
+  // These come from every team's customers. Only somebody who may write a broadcast chooses from them.
+  const whole = "current_setting('crm.scope',true)='all'";
   const { rows: found } = await tx.query<Broadcasts['options'] & { practice: boolean }>(
     `select exists (select 1 from conversations where channel_id is null) practice,
-       array(select x from (select unnest(labels) x,count(*) n from contacts group by 1 order by n desc,x limit ${optionLimit}) l order by x) labels,
-       array(select x from (select unnest(interests) x,count(*) n from contacts group by 1 order by n desc,x limit ${optionLimit}) l order by x) interests,
-       array(select distinct country from contacts where country is not null order by country) countries,
+       array(select x from (select unnest(labels) x,count(*) n from contacts where ${whole} group by 1 order by n desc,x limit ${optionLimit}) l order by x) labels,
+       array(select x from (select unnest(interests) x,count(*) n from contacts where ${whole} group by 1 order by n desc,x limit ${optionLimit}) l order by x) interests,
+       array(select distinct country from contacts where country is not null and ${whole} order by country) countries,
        coalesce((select json_agg(json_build_object('id',p.id,'name',p.name) order by p.name,p.id) from (
          select id,name from products where active order by name,id limit 200) p),'[]'::json) products`,
   );

@@ -111,10 +111,12 @@ create function charge_of(workspace uuid,message uuid,delivered timestamptz) ret
   $$;
 
 -- One place counts, however the report arrived. The key is the message, so a second report adds nothing.
+-- A read of the message server finds deliveries that nobody reported and says no time for them, so sending stands in.
 create function count_charge() returns trigger language plpgsql set search_path=pg_catalog,public,pg_temp as $$
 begin
   insert into public.message_charges
-    select * from public.charge_of(new.workspace_id,new.id,case when tg_op='INSERT' then new.created_at else now() end)
+    select * from public.charge_of(new.workspace_id,new.id,case when tg_op='INSERT' then new.created_at
+      when current_setting('crm.found_late',true)='1' then coalesce(new.attempted_at,new.created_at) else now() end)
     on conflict do nothing;
   return null;
 end $$;

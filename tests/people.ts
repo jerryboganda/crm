@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 process.env.AUTH_SECRET ??= 'local-test-only-fixed-random-looking-31ef8a8b';
 process.env.STARTUP_DB = 'memory://';
 if (process.env.CRM_TEST_DATABASE_URL) {
@@ -68,5 +71,18 @@ export async function withoutMail<Result>(work: () => Promise<Result>) {
     if (accounts === undefined) delete process.env.CRM_LOCAL_AUTH;
     else process.env.CRM_LOCAL_AUTH = accounts;
     if (mail !== undefined) process.env.CRM_LOCAL_AUTH_MAIL_DIR = mail;
+  }
+}
+
+/** Runs `work` as a server that sends mail, into a folder nobody reads. */
+export async function withMail<Result>(work: () => Promise<Result>) {
+  const { mkdtemp } = await import('node:fs/promises');
+  const before = process.env.CRM_LOCAL_AUTH_MAIL_DIR;
+  process.env.CRM_LOCAL_AUTH_MAIL_DIR = await mkdtemp(join(tmpdir(), 'crm-mail-'));
+  try {
+    return await work();
+  } finally {
+    if (before === undefined) delete process.env.CRM_LOCAL_AUTH_MAIL_DIR;
+    else process.env.CRM_LOCAL_AUTH_MAIL_DIR = before;
   }
 }

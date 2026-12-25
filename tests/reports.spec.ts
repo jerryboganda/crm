@@ -4,7 +4,7 @@ import { asOwner, person, takesTurns, type User } from './people';
 import { openSeconds } from '../src/calendar.mjs';
 import { actExports, buildExport, expireExport, exportAction, openExport, readExports } from '../src/exports';
 import { runJobs } from '../src/jobs';
-import { campaignReport } from '../src/reports/campaigns';
+import { campaignNames, campaignReport } from '../src/reports/campaigns';
 import { reportFilters } from '../src/reports/filters';
 import { lossReport } from '../src/reports/losses';
 import { overview } from '../src/reports/overview';
@@ -195,6 +195,51 @@ test('5.02, 5.03, 5.05 · the reference figures: 20%, £180 net and 3.0 times th
     told: 6000,
     unknown: 0,
   });
+
+  // An advert is paid for once for everybody, so a part of the sales over the whole cost would be no return.
+  const [{ id: spring }] = await second.query<{ id: string }>('select id from campaigns');
+  expect(await campaignReport(owner.id, second.id, filters({ campaign: spring }))).toMatchObject({
+    ratio: 3,
+  });
+  const [{ id: product }] = await second.query<{ id: string }>(
+    "select id from products where sku='ONE-TWENTY'",
+  );
+  const parts: Record<string, string>[] = [
+    { staff: owner.id },
+    { staff: 'none' },
+    { team: 'none' },
+    { channel: 'Demo inbox' },
+    { product },
+    { source: 'facebook' },
+  ];
+  for (const part of parts)
+    expect(await campaignReport(owner.id, second.id, filters(part)), JSON.stringify(part)).toMatchObject({
+      ...{ companySpend: true, spendCompares: false, ratio: null, spendMinor: 0 },
+      campaigns: [{ ratio: null, gap: null, spend: [] }],
+    });
+});
+
+test('PH-R2 · whoever left and a team that was archived stay in the filters, because their work is still in the figures', async () => {
+  const [owner, leaver, stays] = await Promise.all(
+    ['Filter owner', 'Filter leaver', 'Filter agent'].map(person),
+  );
+  const business = await shop(owner, 'Filters');
+  await business.join(leaver, 'agent');
+  await business.join(stays, 'agent');
+  const { id: team } = await act(owner, business.id, {
+    action: 'team',
+    name: 'Old team',
+    members: [leaver.id],
+  });
+  await act(owner, business.id, { action: 'archive-team', team });
+  await act(owner, business.id, { action: 'revoke', member: leaver.id });
+  const names = await campaignNames(owner.id, business.id);
+  expect(names.people).toEqual([
+    { id: stays.id, name: 'Filter agent', left: false },
+    { id: owner.id, name: 'Filter owner', left: false },
+    { id: leaver.id, name: 'Filter leaver', left: true },
+  ]);
+  expect(names.teams).toEqual([{ id: team, name: 'Old team', archived: true }]);
 });
 
 test('5.04, 5.05 · a ratio needs a paid visit within 30 days, a known cost and a rate', async () => {

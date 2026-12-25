@@ -5,7 +5,7 @@ import { closeFiles } from './exports.ts';
 import { ClientError, uuid } from './http.ts';
 import { syncChatwootTeams } from './integrations.ts';
 import { type Permission, permissions, usualPermissions } from './permissions.ts';
-import { changeHands, freeUp } from './routing.ts';
+import { changeHands, freeUp, holdSharing, passOnTasks } from './routing.ts';
 
 const person = z.string().min(1).max(100);
 const scope = z.enum(['workspace', 'teams']);
@@ -52,6 +52,8 @@ const announce = (tx: Transaction, workspace: string, people: string[]) =>
 
 /** Customers who still wait go back to everyone. The rest, and the tasks, stay with whoever decided this. */
 async function handOff(tx: Transaction, workspace: string, actor: string, member: string) {
+  // A new chat that is just being given to this person is in the list below, or finds them gone.
+  await holdSharing(tx, workspace);
   const { rows: theirs } = await tx.query<{ id: string; waits: boolean }>(
     'select id,channel_id is not null and waiting_since is not null waits from conversations where assignee=$1 order by id for no key update',
     [member],
@@ -64,6 +66,29 @@ async function handOff(tx: Transaction, workspace: string, actor: string, member
       action: 'conversation.assigned',
     });
   await tx.query("update tasks set owner_id=$1 where owner_id=$2 and status='scheduled'", [actor, member]);
+  // Nothing goes to a customer in the name of somebody who may no longer write to one.
+  await tx.query(
+    `update outreach set state='stopped',reason='cancelled',settled_at=now(),settled_by=$1
+     where workflow='manual' and state='scheduled' and created_by=$2`,
+    [actor, member],
+  );
+}
+
+/**
+ * What somebody did as an admin and has not happened yet. An offer that was not started needs another approval, and an
+ * open invitation now stands under the person who decided this.
+ */
+async function endAdmin(tx: Transaction, workspace: string, actor: string, member: string) {
+  const { rows } = await tx.query<{ id: string }>(
+    `update broadcasts set asked_by=coalesce(asked_by,approved_by),approved_by=null,approved_at=null
+     where approved_by=$1 and started_at is null and stopped_at is null returning id`,
+    [member],
+  );
+  for (const { id } of rows) await audit(tx, workspace, actor, 'broadcast.returned', id);
+  await tx.query(
+    'update invitations set issuer=$1 where issuer=$2 and used_at is null and revoked_at is null',
+    [actor, member],
+  );
 }
 
 const teamsOf = async (tx: Transaction, member: string) =>
@@ -75,7 +100,10 @@ const teamsOf = async (tx: Transaction, member: string) =>
     )
   ).rows;
 
-/** Someone the owner may decide about. The owner is not one of them, whoever asks. */
+/**
+ * Someone the owner may decide about. The owner is not one of them, whoever asks. The lock lets others go on pointing
+ * at this person, as a notice does, or a message that arrives now and this change would wait for each other.
+ */
 async function requireMember(tx: Transaction, workspace: string, actor: string, member: string) {
   if (member === actor) throw new ClientError(403, 'denied');
   const { rows } = await tx.query<{
@@ -84,7 +112,7 @@ async function requireMember(tx: Transaction, workspace: string, actor: string, 
     permissions: Permission[];
   }>(
     `select role,scope,permissions from memberships where workspace_id=$1 and user_id=$2
-       and (role<>'owner' or deputy) and revoked_at is null for update`,
+       and (role<>'owner' or deputy) and revoked_at is null for no key update`,
     [workspace, member],
   );
   if (!rows[0]) throw new ClientError(404, 'missing');
@@ -156,7 +184,11 @@ async function changeMember(tx: Transaction, workspace: string, actor: string, {
   }
   if (moved) await closeFiles(tx, workspace, [member]);
   if (finance) await handOff(tx, workspace, actor, member);
-  if (moved || wanted) await freeUp(tx, workspace);
+  if (was.role === 'admin' && role !== 'admin') await endAdmin(tx, workspace, actor, member);
+  if (moved || wanted) {
+    await passOnTasks(tx, actor);
+    await freeUp(tx, workspace);
+  }
   return { id: member };
 }
 
@@ -232,6 +264,7 @@ async function saveTeam(
     workspace,
     before.filter((person) => !members.includes(person)),
   );
+  await passOnTasks(tx, actor);
   return { id: team };
 }
 
@@ -247,6 +280,7 @@ async function shelveTeam(tx: Transaction, workspace: string, actor: string, tea
     team,
     archive,
   ]);
+  await passOnTasks(tx, actor);
   await freeUp(tx, workspace);
   await syncChatwootTeams(tx, workspace);
   await audit(tx, workspace, actor, archive ? 'team.archived' : 'team.restored', team);
@@ -274,12 +308,13 @@ export function actStaff(actor: string, workspace: string, action: StaffAction):
           return changeMember(tx, workspace, actor, action);
         }
         case 'revoke': {
-          await requireMember(tx, workspace, actor, action.member);
+          const { role } = await requireMember(tx, workspace, actor, action.member);
           await tx.query('update memberships set revoked_at=now() where workspace_id=$1 and user_id=$2', [
             workspace,
             action.member,
           ]);
           await handOff(tx, workspace, actor, action.member);
+          if (role === 'admin') await endAdmin(tx, workspace, actor, action.member);
           await freeUp(tx, workspace);
           await audit(tx, workspace, actor, 'staff.revoked', action.member);
           return { id: action.member };

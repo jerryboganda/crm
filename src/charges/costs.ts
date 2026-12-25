@@ -118,7 +118,8 @@ export type Costs = {
   numbers: { id: string; name: string | null; address: string | null }[];
   prices: (PriceRow & { startsOn: string; by: string })[];
   allowances: { month: string; freeReplies: number; by: string }[];
-  ai: AiSpending[];
+  /** The bill of every team together, so null for somebody who leads only some of them. */
+  ai: AiSpending[] | null;
   currency: string;
   today: string;
   mayEdit: boolean;
@@ -198,7 +199,7 @@ async function read(
     numbers: await numbersOf(tx),
     prices,
     allowances,
-    ai: await aiSpending(tx, workspace, first),
+    ai: mayEdit ? await aiSpending(tx, workspace, first) : null,
     currency: home,
     today,
     mayEdit,

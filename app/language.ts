@@ -119,6 +119,8 @@ export const en = {
   saved: 'Saved',
   unavailable: 'Something went wrong. Try again.',
   noAnswer: 'No answer came back from the service. Check your connection, then try again.',
+  broadcastChanged:
+    'This broadcast changed after you opened it. Look at it again before you go on. If you were editing it, copy your words, close the form and open it again.',
   changed: 'The conversation changed. Review the latest messages and try again. Your draft is saved.',
   reviewLatest: 'I reviewed the latest messages',
   denied: 'You don’t have permission for this workspace or action.',
@@ -653,9 +655,9 @@ export const en = {
   authenticatorRefused: 'The password or code is not right. Nothing changed.',
   authenticatorReset: 'Reset authenticator',
   authenticatorResetConfirm:
-    'Only do this after speaking to them. They are signed out everywhere and get an email. A manager has to set up a new authenticator before working again.',
+    'Only do this after speaking to them. They are signed out everywhere and get an email. After that their password alone opens the account, until they turn an authenticator on again.',
   authenticatorResetByHand:
-    'Only do this after speaking to them. They are signed out everywhere. A manager has to set up a new authenticator before working again.',
+    'Only do this after speaking to them. They are signed out everywhere. After that their password alone opens the account, until they turn an authenticator on again.',
   resetNeedsSupport: 'This person also has a role that you cannot reset. Ask them to contact support.',
   noAuthenticator: 'There is no active authenticator to reset.',
   noAccount: 'No account has that email address.',
@@ -1857,7 +1859,7 @@ export const en = {
   correctedWas: 'Written: “{excerpt}”',
   correctedNow: 'Correct: {correction}',
   correctedHelp: 'The customer has not been told. Write to them if it matters to them.',
-  noticeCorrection: 'A supervisor corrected a reply of yours',
+  noticeCorrection: 'A supervisor corrected a reply in this chat',
 
   reviewTitle: 'Replies to review',
   reviewHelp: 'What staff wrote, beside what was true when they sent it.',
@@ -2147,6 +2149,11 @@ export const en = {
   repLikely: 'Matched by name',
   repUnnamed: 'Campaign without a name',
   repNoCampaigns: 'No campaign brought activity in this period.',
+  repSpendFiltered:
+    'The cost of an ad is known for the whole campaign, not for one team, person, channel, item or source. Clear those filters to see the return.',
+  repPersonLeft: '{name} (left)',
+  repTeamArchived: '{name} (archived)',
+  repGone: 'No longer in the list',
   repSpendWhole:
     'One ad can bring customers to several teams, so its cost and return show only to people who see the whole business.',
   repWindow:
@@ -2305,7 +2312,9 @@ export const en = {
   costsCurrency: 'Currency of the limit',
   costsWarn: 'Warn at this share of the limit (%)',
   costsWarnHelp:
-    'Owners and managers of the whole business get an email, once at this share and once at the limit.',
+    'Owners and managers of the whole business get an email, once at this share and once at the limit. Phones with notifications on ring too.',
+  costsWarnHelpNoMail:
+    'Owners and managers of the whole business see a warning on Today, at this share and at the limit. Phones with notifications on ring too.',
   costsSave: 'Save switch and limit',
   costsSavedBy: 'Last set by {name}, {date}',
   costsBadAmount: 'Write the limit as an amount, such as 250 or 99.50.',
@@ -2942,6 +2951,7 @@ export const en = {
   did_broadcastChanged: 'Wrote, tested or started a broadcast',
   did_broadcastApproved: 'Approved a broadcast',
   did_broadcastStopped: 'Stopped a broadcast',
+  did_broadcastReturned: 'Put a broadcast back to wait for approval',
   did_aiDraft: 'Asked AI for a suggested reply',
   did_aiChanged: 'Changed AI settings',
   did_answer: 'Changed an approved answer',
@@ -2957,6 +2967,7 @@ export const en = {
   did_connection: 'Changed a connection',
   did_developer: 'Changed developer access',
   did_look: 'Changed the look or web address',
+  did_planTold: 'Warned owners about the plan',
   did_billing: 'Changed or updated the plan',
   did_data: 'Changed how records are kept',
   did_other: 'Changed something else',
@@ -3136,6 +3147,8 @@ export const ar: typeof en = {
   saved: 'تم الحفظ',
   unavailable: 'حدث خطأ. حاول مرة أخرى.',
   noAnswer: 'لم يصل رد من الخدمة. تحقق من اتصالك ثم حاول مرة أخرى.',
+  broadcastChanged:
+    'تغيرت هذه الرسالة الجماعية بعد أن فتحتها. راجعها من جديد قبل أن تتابع. إذا كنت تعدلها فانسخ كلماتك ثم أغلق النموذج وافتحه من جديد.',
   changed: 'تغيرت المحادثة. راجع الرسائل الجديدة وحاول مرة أخرى. تم حفظ المسودة.',
   reviewLatest: 'راجعت أحدث الرسائل',
   denied: 'ليس لديك صلاحية للوصول إلى هذه المساحة أو لتنفيذ هذا الإجراء.',
@@ -3663,9 +3676,9 @@ export const ar: typeof en = {
   authenticatorRefused: 'كلمة المرور أو الرمز غير صحيح. لم يتغير شيء.',
   authenticatorReset: 'إعادة ضبط المصادقة',
   authenticatorResetConfirm:
-    'لا تفعل هذا إلا بعد التحدث معه. تنتهي جلساته كلها ويصله بريد إلكتروني. على المدير إعداد تطبيق جديد قبل متابعة العمل.',
+    'لا تفعل هذا إلا بعد التحدث معه. تنتهي جلساته كلها ويصله بريد إلكتروني. بعد ذلك تكفي كلمة المرور وحدها لفتح الحساب، إلى أن يفعّل تطبيق مصادقة من جديد.',
   authenticatorResetByHand:
-    'لا تفعل هذا إلا بعد التحدث معه. تنتهي جلساته كلها. على المدير إعداد تطبيق جديد قبل متابعة العمل.',
+    'لا تفعل هذا إلا بعد التحدث معه. تنتهي جلساته كلها. بعد ذلك تكفي كلمة المرور وحدها لفتح الحساب، إلى أن يفعّل تطبيق مصادقة من جديد.',
   resetNeedsSupport: 'لهذا الشخص دور آخر لا يمكنك إعادة ضبطه. اطلب منه التواصل مع الدعم.',
   noAuthenticator: 'لا يوجد تطبيق مصادقة نشط لإعادة ضبطه.',
   noAccount: 'لا يوجد حساب بهذا البريد.',
@@ -4832,7 +4845,7 @@ export const ar: typeof en = {
   correctedWas: 'المكتوب: «\u2068{excerpt}\u2069»',
   correctedNow: 'الصحيح: {correction}',
   correctedHelp: 'لم يُبلَّغ العميل. اكتب له إذا كان الأمر يهمه.',
-  noticeCorrection: 'صحّح أحد المشرفين ردًا كتبته',
+  noticeCorrection: 'صحّح أحد المشرفين ردًا في هذه المحادثة',
 
   reviewTitle: 'ردود للمراجعة',
   reviewHelp: 'ما كتبه الموظف بجانب ما كان صحيحًا وقت إرساله.',
@@ -5121,6 +5134,11 @@ export const ar: typeof en = {
   repLikely: 'مطابقة بالاسم',
   repUnnamed: 'حملة بلا اسم',
   repNoCampaigns: 'لم تجلب أي حملة نشاطًا في هذه الفترة.',
+  repSpendFiltered:
+    'تُعرف تكلفة الإعلان للحملة كلها، لا لفريق أو شخص أو قناة أو صنف أو مصدر واحد. امسح هذه الاختيارات لترى العائد.',
+  repPersonLeft: '\u2068{name}\u2069 (غادر الفريق)',
+  repTeamArchived: '\u2068{name}\u2069 (مؤرشف)',
+  repGone: 'لم يعد في القائمة',
   repSpendWhole:
     'قد يجلب الإعلان الواحد عملاء لأكثر من فريق، لذلك تظهر تكلفته وعائده لمن يرى النشاط بالكامل فقط.',
   repWindow:
@@ -5275,7 +5293,10 @@ export const ar: typeof en = {
     'اتركه فارغًا إن لم ترد حدًا. عند بلوغه تنتظر المتابعة المدفوعة حتى يتسع الحد، وتُلغى بعد ثلاثة أيام.',
   costsCurrency: 'عملة الحد',
   costsWarn: 'التنبيه عند هذه النسبة من الحد (%)',
-  costsWarnHelp: 'يصل بريد إلى المالكين ومديري النشاط كله، مرة عند هذه النسبة ومرة عند بلوغ الحد.',
+  costsWarnHelp:
+    'يصل بريد إلى المالكين ومديري النشاط كله، مرة عند هذه النسبة ومرة عند بلوغ الحد. وترن أيضًا الهواتف التي فُعّلت عليها الإشعارات.',
+  costsWarnHelpNoMail:
+    'يرى المالكون ومديرو النشاط كله تنبيهًا في صفحة اليوم، عند هذه النسبة وعند بلوغ الحد. وترن أيضًا الهواتف التي فُعّلت عليها الإشعارات.',
   costsSave: 'حفظ الاختيار والحد',
   costsSavedBy: 'آخر تعديل: \u2068{name}\u2069، {date}',
   costsBadAmount: 'اكتب الحد مبلغًا، مثل 250 أو 99.50.',
@@ -5903,6 +5924,7 @@ export const ar: typeof en = {
   did_broadcastChanged: 'كتابة رسالة جماعية أو تجربتها أو بدؤها',
   did_broadcastApproved: 'الموافقة على رسالة جماعية',
   did_broadcastStopped: 'إيقاف رسالة جماعية',
+  did_broadcastReturned: 'إعادة رسالة جماعية إلى انتظار الموافقة',
   did_aiDraft: 'طلب رد مقترح من الذكاء الاصطناعي',
   did_aiChanged: 'تغيير إعدادات الذكاء الاصطناعي',
   did_answer: 'تغيير إجابة معتمدة',
@@ -5918,6 +5940,7 @@ export const ar: typeof en = {
   did_connection: 'تغيير اتصال',
   did_developer: 'تغيير وصول المطورين',
   did_look: 'تغيير الشكل أو عنوان الويب',
+  did_planTold: 'تنبيه المالكين إلى الباقة',
   did_billing: 'تغيير الباقة أو تحديثها',
   did_data: 'تغيير طريقة حفظ السجلات',
   did_other: 'تغيير آخر',

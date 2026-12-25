@@ -83,7 +83,7 @@ Use **Send a test first** to see it in one chat. Then press **Check and approve*
 WhatsApp charges you for messages it delivers. **Message costs** counts each one once, by country, kind and number, and says which were free. Copy the prices from your provider into **Price list**, with the day they start. Until then messages are counted without a cost. **Free replies** holds how many replies your provider gives each number for free in a month.
 
 - **Send follow-ups that cost money** is a switch of its own. While it is off, broadcasts wait up to three days, surveys are not sent and other follow-ups go to your team. Replies to customers never stop.
-- **Limit for each month** makes paid follow-ups wait when it is reached. They leave when you raise the limit or a new month starts. One that found no room for three days is dropped, so it never arrives long after its time. Owners and managers of the whole business get an email at the share you choose and again at the limit.
+- **Limit for each month** makes paid follow-ups wait when it is reached. They leave when you raise the limit or a new month starts. One that found no room for three days is dropped, so it never arrives long after its time. Owners and managers of the whole business see a warning on **Today** at the share you choose and again at the limit. Phones with notifications on ring, and where the service sends mail an email comes too.
 
 When a month is over, open **Compare with the invoice** and press **Enter the invoice**, or upload its lines. A number with an invoice of its own gets its own comparison. Every line that differs shows what may explain it. Write a **Reason for the difference** for each one, then press **Settle this invoice**.
 
@@ -96,7 +96,7 @@ AI suggests replies, writes down voice notes and checks what was sent. It never 
 ## Watch the business
 
 - **Payments to review**: payments recorded by hand, and website reports that match no order.
-- **Overview**: sales, waiting times and lost opportunities. Every figure opens the records behind it. Currencies are not added together unless you enter **Exchange rates**. Conversion looks only at **Qualified opportunities**, the ones that moved on from a new enquiry. **Duplicates and support left out** opens those your team marked.
+- **Overview**: sales, waiting times and lost opportunities. Most counts open the records behind them. Currencies are not added together unless you enter **Exchange rates**. Conversion looks only at **Qualified opportunities**, the ones that moved on from a new enquiry. **Duplicates and support left out** opens those your team marked.
 - **Replies to review**: replies that may hold a wrong price or fact. You decide. Nobody is told by a machine.
 - **Activity**: who changed what, and when. For a conversation it also says who had it before.
 

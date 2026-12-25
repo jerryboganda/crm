@@ -1,4 +1,4 @@
-import { auditOnce, inScope } from '../access.ts';
+import { auditOnce, inScope, isColleague, isOwnTeam } from '../access.ts';
 import { scoped } from '../db.ts';
 import { uuid } from '../http.ts';
 import { facts, windowDays } from './facts.ts';
@@ -43,6 +43,8 @@ export type CampaignReport = {
   windowDays: number;
   /** An advert is paid for once for every team, so one team's supervisor sees its results and not its cost. */
   companySpend: boolean;
+  /** Nor is it known for one person, item or source, so a report about only these shows no cost and no return. */
+  spendCompares: boolean;
   journeys: JourneyRow[];
   campaigns: CampaignRow[];
   /** Every credited sale of a campaign with known spend, over that spend. */
@@ -78,7 +80,7 @@ type Raw = {
   }[];
 };
 
-/** What the campaign filter offers. */
+/** What the filters offer. Whoever left and whatever was archived still has past work, so they stay in the lists. */
 export const campaignNames = (actor: string, workspace: string) =>
   scoped(
     actor,
@@ -93,7 +95,17 @@ export const campaignNames = (actor: string, workspace: string) =>
            where (k.workspace_id,k.campaign_id)=(g.workspace_id,g.id) and ${inScope('c')})
          order by lower(name),family limit 500`,
       );
-      return { campaigns: rows };
+      const { rows: people } = await tx.query<{ id: string; name: string; left: boolean }>(
+        `select user_id id,name,revoked_at is not null "left" from memberships m
+         where workspace_id=$1 and ${isColleague('m')} order by revoked_at is not null,name,user_id`,
+        [workspace],
+      );
+      const { rows: teams } = await tx.query<{ id: string; name: string; archived: boolean }>(
+        `select id,name,archived_at is not null archived from teams t
+         where workspace_id=$1 and ${isOwnTeam('t')} order by archived_at is not null,name,id`,
+        [workspace],
+      );
+      return { campaigns: rows, people, teams };
     },
     'report.campaigns',
   );
@@ -107,6 +119,13 @@ export async function campaignReport(actor: string, workspace: string, filters: 
     async (tx): Promise<CampaignReport> => {
       const { time_zone: zone, currency: home, scope } = await requireReader(tx, workspace, actor);
       const companySpend = scope === 'all';
+      const spendCompares =
+        companySpend &&
+        !filters.team &&
+        !filters.staff &&
+        !filters.channel &&
+        !filters.product &&
+        !filters.source;
       const period = periodOf({ ...filters, grain: 'day' }, zone);
       const { rows } = await tx.query<{ report: Raw }>(
         `with ${facts}, spent as (
@@ -114,7 +133,7 @@ export async function campaignReport(actor: string, workspace: string, filters: 
              join workspaces w on w.id=a.workspace_id
              left join lateral (select case when a.currency=w.currency then 1 else (select x.rate from fx_rates x where x.workspace_id=$1
                and x.home=w.currency and x.currency=a.currency and x.day<=a.day order by x.day desc limit 1) end rate) r on true
-           where ${companySpend} and a.workspace_id=$1 and a.day between b.first_day and b.last_day and ($10::uuid is null or a.campaign_id=$10)
+           where ${spendCompares} and a.workspace_id=$1 and a.day between b.first_day and b.last_day and ($10::uuid is null or a.campaign_id=$10)
            group by a.campaign_id,a.currency,r.rate
          ) select json_build_object('at',b.as_at,
            'journeys',coalesce((select json_agg(x) from (select coalesce(journey,'unknown') journey,sum(e)::int enquiries,
@@ -171,7 +190,7 @@ export async function campaignReport(actor: string, workspace: string, filters: 
                   0,
                 ),
               );
-        const gap = !companySpend
+        const gap = !spendCompares
           ? null
           : !spend.length
             ? 'noSpend'
@@ -236,6 +255,7 @@ export async function campaignReport(actor: string, workspace: string, filters: 
         through: period.through,
         windowDays,
         companySpend,
+        spendCompares,
         journeys: byJourney,
         campaigns,
         ratio: spendMinor ? creditedMinor / spendMinor : null,

@@ -89,6 +89,8 @@ async function readChat(reader: Reader, chat: Chat) {
     }
     for (const message of page)
       await scoped('', workspace, async (tx) => {
+        // A delivery found here happened earlier, maybe in another month.
+        await tx.query("select set_config('crm.found_late','1',true)");
         if (await applyMessage(tx, workspace, channel, { id, contact }, message))
           await recordRecovery(tx, reader, chat, message);
       });

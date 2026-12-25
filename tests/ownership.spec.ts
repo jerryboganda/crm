@@ -85,12 +85,11 @@ const byHand = (at: LiveShop, user: User, conversation: string, text: string) =>
     request: crypto.randomUUID(),
   });
 
-/** A customer who was answered two hours ago, with an automatic follow-up waiting to go. */
-async function followed(name: string) {
+/** Nothing but the test itself keeps a follow-up from going. */
+async function relaxed(name: string) {
   const at = await shop(name);
   const set = (data: object) =>
     outreachSettings(at.owner.id, at.workspace, outreachSettingsAction.parse(data));
-  const { en, ar } = usual.unanswered;
   await set({
     action: 'save-policy',
     policy: {
@@ -102,6 +101,12 @@ async function followed(name: string) {
       consent: 'wroteFirst',
     },
   });
+  return { at, set };
+}
+/** A customer who was answered two hours ago, with an automatic follow-up waiting to go. */
+async function followed(name: string) {
+  const { at, set } = await relaxed(name);
+  const { en, ar } = usual.unanswered;
   await set({
     action: 'save-workflow',
     on: true,
@@ -430,6 +435,32 @@ test('PH-H4 · an automatic follow-up that is already on its way out is held bac
   expect(row).toMatchObject({ state: 'stopped', reason: 'staffTook' });
   expect(await state(at, row.message_id!)).toEqual({ state: 'failed', failure: 'heldBack' });
   expect(live.server.messages).toHaveLength(outside);
+});
+
+test('PH-C13 · a message planned by somebody who may no longer write to customers does not go', async () => {
+  for (const [name, change] of [
+    ['Leaver shop', { action: 'revoke' }],
+    ['Bookkeeper shop', { action: 'member', role: 'finance' }],
+  ] as const) {
+    const { at } = await relaxed(name);
+    const [seller, other] = [await colleague(at, 'Rana Seller'), await colleague(at, 'Sami Two')];
+    await say(at, 'Do you have a small helmet?');
+    const conversation = await chatOf(at);
+    await by(at, seller, { action: 'take', conversation });
+    await byHand(at, seller, conversation, `My own offer from ${name}`);
+    await by(at, seller, { action: 'assign', conversation, member: other.id });
+    await byHand(at, other, conversation, `Our offer from ${name}`);
+    await by(at, at.owner, { ...change, member: seller.id });
+    const reasons = (await plans(at)).map(({ state: now, reason }) => [now, reason]);
+    expect(reasons).toEqual([
+      ['stopped', 'cancelled'],
+      ['scheduled', null],
+    ]);
+    await dueNow(at);
+    await now(at.workspace);
+    await work();
+    expect(sentTimes(`My own offer from ${name}`)).toBe(0);
+  }
 });
 
 test('PH-C13 · staff see that a website visitor is typing, until the message comes or the typing stops', async () => {

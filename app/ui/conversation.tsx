@@ -146,7 +146,8 @@ function useReadNotices(conversation: string) {
     void post('/api/workspace', { action: 'read-notices', conversation })
       .then(() => refresh())
       .catch(() => {});
-  }, [waiting, conversation, post, refresh]);
+    // Each load brings the notices anew, so one that came while the chat was open, or whose reading got lost, counts too.
+  }, [waiting, conversation, post, refresh, snapshot.notices]);
 }
 
 /** A message, and how far its top stands from the top of the pane. Without a distance it goes to the middle. */

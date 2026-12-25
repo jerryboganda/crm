@@ -99,5 +99,5 @@ x-event-signature: 5f2c…
 4. **Answer 2xx quickly.** Any other answer is tried again, eight times over about an hour and a half. Each try
    reads the record again, so a late one carries what is true at that moment. Order is not guaranteed.
 
-An answer of 410 stops the address at once. Ten changes given up in a row stop it too, and the owners get an email.
+An answer of 410 stops the address at once. Ten changes given up in a row stop it too. The owners see that on Today, and get an email where the server sends mail.
 After a new signing secret, both secrets sign for one day.

@@ -45,16 +45,17 @@ alter table contacts no force row level security;
 alter table broadcasts no force row level security;
 alter table workspaces no force row level security;
 -- The id comes from the business, so a backup that runs this script later agrees with the live records.
+-- Its two fixed digits make it a valid name-based UUID, which every screen and action asks for.
 insert into custom_fields (workspace_id,id,key,label_en,label_ar,type,position,created_at,updated_at)
-  select w.id,md5(w.id::text||':profession')::uuid,'profession','Profession','المهنة','text',1,w.created_at,w.created_at
+  select w.id,overlay(overlay(md5(w.id::text||':profession') placing '3' from 13) placing '8' from 17)::uuid,'profession','Profession','المهنة','text',1,w.created_at,w.created_at
   from workspaces w where exists (select 1 from contacts c where c.workspace_id=w.id and c.profession is not null)
     -- A saved audience that named a profession nobody has must go on reaching nobody.
     or exists (select 1 from broadcasts b where b.workspace_id=w.id and jsonb_array_length(coalesce(b.audience->'professions','[]'))>0);
 insert into contact_field_values (workspace_id,contact_id,field_id,text_value,updated_at)
-  select workspace_id,id,md5(workspace_id::text||':profession')::uuid,profession,updated_at from contacts where profession is not null;
+  select workspace_id,id,overlay(overlay(md5(workspace_id::text||':profession') placing '3' from 13) placing '8' from 17)::uuid,profession,updated_at from contacts where profession is not null;
 update broadcasts set audience=(audience-'professions')||jsonb_build_object('fields',
   case when jsonb_array_length(audience->'professions')>0 then jsonb_build_array(jsonb_build_object(
-    'field',md5(workspace_id::text||':profession')::uuid,'values',audience->'professions','from',null,'to',null))
+    'field',overlay(overlay(md5(workspace_id::text||':profession') placing '3' from 13) placing '8' from 17)::uuid,'values',audience->'professions','from',null,'to',null))
   else '[]'::jsonb end) where audience ? 'professions';
 alter table contacts drop column profession;
 alter table contacts force row level security;

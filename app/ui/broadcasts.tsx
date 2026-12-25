@@ -425,6 +425,8 @@ function Trial({ row }: { row: BroadcastView }) {
   const t = useText();
   const { active, busy, run, submit } = useWorkspace();
   const send = useSend();
+  // One name for each test until it is answered, so trying again after a lost answer sends nothing twice.
+  const requests = useRef(new Map<string, string>());
   const [found, setFound] = useState<ContactRow[]>();
   const [sent, setSent] = useState(false);
   return (
@@ -469,8 +471,12 @@ function Trial({ row }: { row: BroadcastView }) {
                   disabled={busy}
                   onClick={() =>
                     void run(async () => {
-                      const { id } = row;
-                      await send({ action: 'test', id, contact: one.id, request: crypto.randomUUID() });
+                      const { id, revision } = row;
+                      const test = `${one.id}:${revision}`;
+                      const request = requests.current.get(test) ?? crypto.randomUUID();
+                      requests.current.set(test, request);
+                      await send({ action: 'test', id, contact: one.id, request });
+                      requests.current.delete(test);
                       setSent(true);
                     })
                   }
@@ -561,6 +567,8 @@ function BroadcastForm({ page, row, onDone }: { page: Shared; row?: BroadcastVie
   const { count } = useFormats(active.time_zone);
   const send = useSend();
   const [id] = useState(() => row?.id ?? crypto.randomUUID());
+  // The version that these words grew from. The row itself moves on when somebody else saves.
+  const [revision] = useState(row?.revision ?? null);
   const [draft, setDraft] = useState<Draft>(() =>
     row
       ? draftOf(row)
@@ -608,7 +616,7 @@ function BroadcastForm({ page, row, onDone }: { page: Shared; row?: BroadcastVie
     };
     void run(async () => {
       if (step !== 'save') return setSeen(await post(path, { action: 'preview', ...body }));
-      await send({ action: 'save', id, revision: row?.revision ?? null, ...body });
+      await send({ action: 'save', id, revision, ...body });
       onDone();
     });
   };

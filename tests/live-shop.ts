@@ -17,6 +17,10 @@ let clock = Date.now();
 /** The planner remembers its last round for the whole process, so specs that share one must share this clock. */
 export const planNow = () => planOutreach((clock += 120_000));
 
+/** The date on the wall of these businesses. Late in the evening it is already the next one there. */
+export const cairoToday = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', dateStyle: 'short' }).format();
+
 /** Businesses connected to a stand-in message server, for specs that call the services in process. */
 export function liveShops(test: typeof Test) {
   let server: Awaited<ReturnType<typeof fakeChatwoot>>;

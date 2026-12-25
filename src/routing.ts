@@ -45,6 +45,26 @@ export async function notifyStanding(
   await notify(tx, workspace, [person], kind, conversation, message);
 }
 
+/**
+ * A task that its owner cannot open would never be done. It goes to whoever has the chat, else to the person who
+ * decided the change, else to a supervisor. Call it whenever chats move or somebody sees less. Without `chats` it
+ * looks at the whole business.
+ */
+export const passOnTasks = (tx: Transaction, by: string, chats: string[] | null = null) =>
+  tx.query(
+    `update tasks t set owner_id=n.next from (
+       select t.id,(select m.user_id from memberships m where m.workspace_id=c.workspace_id and m.revoked_at is null
+           and (m.user_id in (c.assignee,$1) or m.role in ('owner','manager')) and ${opensFor('m', 'c')}
+         order by m.user_id is not distinct from c.assignee desc,m.user_id=$1 desc,m.role,m.user_id limit 1) next
+       from tasks t join opportunities p on (p.workspace_id,p.id)=(t.workspace_id,t.opportunity_id)
+         join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
+         join memberships o on (o.workspace_id,o.user_id)=(t.workspace_id,t.owner_id)
+       where t.status='scheduled' and ($2::uuid[] is null or c.id=any($2::uuid[]))
+         and (o.revoked_at is null and ${opensFor('o', 'c')}) is not true) n
+     where t.id=n.id and t.status='scheduled' and n.next is not null`,
+    [by, chats],
+  );
+
 export type HandChange = {
   chats: string[];
   /** Null puts them back in the shared queue. */
@@ -108,6 +128,11 @@ export async function changeHands(
       if (to !== by) for (const id of given) await notify(tx, workspace, [to], 'assigned', id, note);
     }
   }
+  await passOnTasks(
+    tx,
+    by,
+    changes.map(({ subject }) => subject),
+  );
   await auditAll(
     tx,
     workspace,
@@ -128,10 +153,13 @@ export const supervisors = async (tx: Transaction, conversation: string) =>
     )
   ).rows.map(({ user_id }) => user_id);
 
+/** One choice at a time, or two arrivals would both pick the same person as the least busy. */
+export const holdSharing = (tx: Transaction, workspace: string) =>
+  tx.query('select pg_advisory_xact_lock(hashtextextended($1,230024))', [workspace]);
+
 /** Team first, then a shared language, then whoever has the least waiting, then whoever was given a chat longest ago. */
 async function nextPerson(tx: Transaction, workspace: string, team: string | null, language: string | null) {
-  // One choice at a time, or two arrivals would both pick the same person as the least busy.
-  await tx.query('select pg_advisory_xact_lock(hashtextextended($1,230024))', [workspace]);
+  await holdSharing(tx, workspace);
   const { rows } = await tx.query<{ user_id: string }>(
     `select m.user_id from memberships m
      cross join lateral (select count(*) filter (where c.waiting_since is not null) waiting,

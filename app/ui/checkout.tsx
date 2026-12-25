@@ -34,7 +34,7 @@ export function Checkout() {
     if (!missing) return;
     void refresh()
       .then((state) => {
-        if (!state?.orders?.some((row) => row.ref === ref)) notify('recordMissing');
+        if (!state?.orders?.some((row) => row.ref === ref)) notify(state ? 'recordMissing' : 'recordError');
       })
       .catch(() => notify('recordError'));
   }, [missing, ref, refresh, notify]);

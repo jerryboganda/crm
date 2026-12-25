@@ -4,7 +4,7 @@ import { asOwner, operator, person, type User, withoutMail } from './people';
 import { readActivity } from '../src/activity';
 import { scoped } from '../src/db';
 import { identity } from '../src/identity';
-import { follow, type LiveUpdate } from '../src/live';
+import { countWaiting, follow, type LiveUpdate } from '../src/live';
 import { actConsole } from '../src/operators';
 import { readWorkspace } from '../src/workspace';
 
@@ -150,6 +150,10 @@ test.describe('on a server without mail', () => {
     expect((await link(helper, owner)).url).toMatch(/\/today\?reset=1&token=[0-9a-f]{48}$/);
     await expect.poll(() => heard.some(({ notices }) => notices)).toBe(true);
     leave();
+    // The title of a hidden page counts it too, from the news as well as from the moment the line comes back.
+    expect(heard.at(-1)!.waiting).toBe(1);
+    expect(await countWaiting(partner.id, bikes.id)).toBe(1);
+    expect(await countWaiting(staff.id, bikes.id)).toBe(0);
     expect(await links(owner)).toBe(1);
 
     // Everywhere the account opens something, in the log and as a notice to each owner.

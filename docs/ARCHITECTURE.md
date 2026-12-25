@@ -31,7 +31,7 @@ The browser sends a requested workspace ID. The server checks and locks active m
 | Admin | Stored as `role='owner'` with `deputy`. Does what the owner does, except closing the business and handing it over |
 | Manager | Workspace conversations, assignment, offers, tasks and sandbox checkout. A manager can be limited to their own teams |
 | Agent | Assigned conversations, attached opportunities, messages and tasks |
-| Finance | Read-only sales and catalogue. Conversation text, customer details and mutations are restricted |
+| Finance | Read-only sales and catalogue. Conversation text, customer details and mutations are restricted. Confirms payments and downloads the sales file, unless the owner takes that away |
 | Support | An operator during approved access. Reads conversations and customers, and cannot change, download or export |
 | Platform operator | Health, stopped jobs and totals for each business. No messages or customer details |
 
@@ -130,7 +130,7 @@ New conversations go by presence, then team, language and open work. With nobody
 
 ### One owner for each conversation
 
-A conversation has one assignee or waits in the shared queue. `changeHands` in `src/routing.ts` is the only code that changes it, for a take, a reply to an unowned chat, a hand-over, automatic routing and a person who leaves. It marks the old alerts as read, alerts the new person, stops automatic follow-ups with the reason `staffTook` and logs who had the chat before and after. Messages planned by hand, rating requests and broadcasts stay. How long the customer has waited comes from the messages alone, so no change of owner restarts it.
+A conversation has one assignee or waits in the shared queue. `changeHands` in `src/routing.ts` is the only code that changes it, for a take, a reply to an unowned chat, a hand-over, automatic routing and a person who leaves. It marks the old alerts as read, alerts the new person, stops automatic follow-ups with the reason `staffTook` and logs who had the chat before and after. Messages planned by hand, rating requests and broadcasts stay. An open task goes along when its owner can no longer open the chat, and `passOnTasks` does the same when somebody loses a team or a supervisor sees less. When somebody leaves or becomes a finance viewer, the messages they planned by hand are cancelled. A broadcast that an admin approved and that has not started waits for approval again once they are no longer an admin. How long the customer has waited comes from the messages alone, so no change of owner restarts it.
 
 `requireConversation` locks the chat first, so two people who act at the same moment go one after the other. The second one gets 409 `alreadyTaken` with the name of the first. The attempt is logged once the chat has been the colleague's for 15 minutes, because until then an open screen explains it. A chat of another team stays a 404 and every attempt is logged. Only the assignee writes to the customer, and sending a failed reply again counts as writing. An owner or a manager gets 409 `ownedByOther` until they send `take` with `from`, the colleague their screen showed. `assign` accepts `owner` for the same reason: a decision made on an old screen is refused.
 
@@ -210,7 +210,7 @@ Platform tokens for the message server stay in the worker and the server setting
 
 ## Internal reminders
 
-The owner selects an IANA business time zone. Follow-up presets use that zone and the app stores UTC instants. Manually entered ambiguous or skipped times are rejected with a staff-facing error. The PostgreSQL worker reads only due job identifiers across workspaces. It processes each under its own tenant context, locks the scheduled task and records its alert in the same transaction that acknowledges the job. Concurrent workers cannot emit a second alert for the same schedule. Rescheduling replaces the pending job and resets the alert, while cancellation removes the job. The Today drill-down lists each task with its conversation. The internal worker does not send customer messages or apply working-hours escalation rules.
+The owner selects an IANA business time zone. Follow-up presets use that zone and the app stores UTC instants. Manually entered ambiguous or skipped times are rejected with a staff-facing error. The PostgreSQL worker reads only due job identifiers across workspaces. It processes each under its own tenant context, locks the scheduled task and records its alert in the same transaction that acknowledges the job. Concurrent workers cannot emit a second alert for the same schedule. Rescheduling replaces the pending job and resets the alert, while cancellation removes the job. The Today drill-down lists each task with its conversation. The same worker sends customer messages and raises escalations, as described under Background jobs.
 
 ## Local data
 

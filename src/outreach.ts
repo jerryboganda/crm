@@ -1,4 +1,4 @@
-import { audit } from './access.ts';
+import { audit, opensFor } from './access.ts';
 import { resumeBroadcasts } from './broadcasts.ts';
 import { SiteUnavailable } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
@@ -191,7 +191,7 @@ async function wait(
 async function handOver(tx: Transaction, workspace: string, plan: Held, reason: string) {
   const { rows } = await tx.query<{ owner: string | null; locale: 'en' | 'ar' }>(
     `select (select m.user_id from memberships m where m.user_id in (d.sales_owner,c.assignee) and m.revoked_at is null
-         and m.role<>'finance' order by m.user_id=d.sales_owner desc nulls last limit 1) owner,w.locale
+         and ${opensFor('m', 'c')} order by m.user_id=d.sales_owner desc nulls last limit 1) owner,w.locale
      from conversations c join workspaces w on w.id=c.workspace_id left join opportunities d on d.id=$2 where c.id=$1`,
     [plan.conversation_id, plan.opportunity_id],
   );

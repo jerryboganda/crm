@@ -66,12 +66,12 @@ function Return({ report }: { report: Report }) {
   const { active } = useWorkspace();
   const { money } = useFormats(active.time_zone);
   const times = useTimes();
-  const { ratio, currency, creditedMinor, spendMinor, outsideMinor } = report;
+  const { ratio, currency, creditedMinor, spendMinor, outsideMinor, spendCompares } = report;
   const whole = 10 ** currencyDigits(currency);
   return (
     <section className="section">
       {ratio === null ? (
-        <p>{t.repNoReturn}</p>
+        <p>{spendCompares ? t.repNoReturn : t.repSpendFiltered}</p>
       ) : (
         <>
           <p className="figure">
@@ -114,7 +114,7 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
   const records = useRecordsLink(narrow);
   const family = useFamily();
   const times = useTimes();
-  const { campaigns, companySpend } = report;
+  const { campaigns, companySpend, spendCompares } = report;
   const counted = (
     id: string | null,
     measure: 'enquiries' | 'qualified' | 'converted' | 'advertised',
@@ -140,7 +140,7 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
               <tr>
                 {[
                   t.repCampaign,
-                  ...(companySpend ? [t.repReturnTimes, t.repCost] : []),
+                  ...(spendCompares ? [t.repReturnTimes, t.repCost] : []),
                   t.net,
                   t.repPaidOrders,
                   t.recConverted,
@@ -163,7 +163,7 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
                       {row.proof && ` · ${row.proof === 'confirmed' ? t.repSure : t.repLikely}`}
                     </span>
                   </th>
-                  {companySpend && (
+                  {spendCompares && (
                     <>
                       <td>
                         {row.ratio === null ? (

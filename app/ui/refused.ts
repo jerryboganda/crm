@@ -9,3 +9,6 @@ export class Refused extends Error {
     this.owner = answer?.owner;
   }
 }
+
+/** The service said no, which asking again does not change. Anything else may pass. */
+export const isFinal = (error: unknown) => error instanceof Refused && [400, 403, 404].includes(error.status);

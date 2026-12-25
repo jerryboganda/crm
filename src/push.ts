@@ -22,9 +22,9 @@ const tries = 5;
 const keepFor = 4 * 3600;
 const longest = 140;
 
-type Device = NonNullable<Awaited<ReturnType<typeof deviceFor>>>;
+export type Device = NonNullable<Awaited<ReturnType<typeof deviceFor>>>;
 /** What a phone is told. `public/sw.js` reads it. */
-type Shown = { title: string; body: string; url: string; tag: string };
+export type Shown = { title: string; body: string; url: string; tag: string };
 
 /** The ones who sent it are named by their own address, so a push service knows whom to ask. */
 const sender = () => (origin.startsWith('https:') ? origin : 'mailto:nobody@example.test');
@@ -125,41 +125,64 @@ export async function sendNotice(job: Job, clock = new Date()) {
   if (shown) await deliver(job, id, device, shown);
 }
 
-/** Asks for the phones of these people to ring about trouble in one business. */
-export const queueAlerts = (tx: Transaction, workspace: string, code: string, people: string[]) =>
-  tx.query(
-    `insert into jobs (workspace_id,kind,subject) select $1,'push.alert',device||' '||$2 from push_targets($3)
-     on conflict (workspace_id,kind,subject) do update
-       set run_at=now(),attempts=0,failed_at=null,last_error=null,id=gen_random_uuid()`,
-    [workspace, code, people],
-  );
+/** Asks for the phones of these people to ring about trouble in one business, and says how many will. */
+export const queueAlerts = async (
+  tx: Transaction,
+  workspace: string,
+  code: string,
+  people: string[],
+  kind: 'push.alert' | 'push.spending' = 'push.alert',
+) =>
+  (
+    await tx.query(
+      `insert into jobs (workspace_id,kind,subject) select $1,$4,device||' '||$2 from push_targets($3)
+       on conflict (workspace_id,kind,subject) do update
+         set run_at=now(),attempts=0,failed_at=null,last_error=null,id=gen_random_uuid() returning 1`,
+      [workspace, code, people, kind],
+    )
+  ).rows.length;
 
-export async function sendAlert(job: Job, clock = new Date()) {
+/** Rings one device about trouble. `say` asks once more whether it still holds and still concerns this person. */
+export async function ringAbout(
+  job: Job,
+  say: (tx: Transaction, code: string, device: Device) => Promise<Shown | undefined>,
+  clock = new Date(),
+) {
   const { workspace_id: workspace, subject } = job;
   const [id, code] = subject.split(' ');
   const device = pushKeys() && (await deviceFor(id));
   if (!device || (device.place && device.place !== workspace)) return;
-  const { user_id: person, place, locale, choices } = device;
-  if (choices.muted.includes('trouble')) return;
-  const shown = await scoped('', workspace, async (tx): Promise<Shown | undefined> => {
-    const { rows } = await tx.query<{ name: string; owner: boolean; operator: boolean }>(
-      `select w.name,exists(select 1 from memberships where workspace_id=$1 and user_id=$2 and role='owner'
-           and revoked_at is null) owner,$2 in (select user_id from operators_to_tell()) operator
-       from workspaces w,health_alerts a where w.id=$1 and a.code=$3 and a.cleared_at is null`,
-      [workspace, person, code],
-    );
-    const [found] = rows;
-    const owner = found?.owner && ownersFix.includes(code);
-    if (!owner && !(found?.operator && !place)) return;
-    const wait = quietFor(device, clock);
+  if (device.choices.muted.includes('trouble')) return;
+  const shown = await scoped('', workspace, async (tx) => {
+    const words = await say(tx, code, device);
+    const wait = words && quietFor(device, clock);
     if (wait) return void (await later(tx, job, wait));
-    const text = language[locale][`trouble_${code}` as keyof typeof en] ?? language[locale].noticeOther;
-    return {
-      title: found.name,
-      body: text as string,
-      url: owner ? `/today?workspace=${workspace}` : '/operator',
-      tag: `${workspace} ${code}`,
-    };
+    return words;
   });
   if (shown) await deliver(job, id, device, shown);
 }
+
+export const sendAlert = (job: Job, clock?: Date) =>
+  ringAbout(
+    job,
+    async (tx, code, { user_id: person, place, locale }) => {
+      const { workspace_id: workspace } = job;
+      const { rows } = await tx.query<{ name: string; owner: boolean; operator: boolean }>(
+        `select w.name,exists(select 1 from memberships where workspace_id=$1 and user_id=$2 and role='owner'
+           and revoked_at is null) owner,$2 in (select user_id from operators_to_tell()) operator
+       from workspaces w,health_alerts a where w.id=$1 and a.code=$3 and a.cleared_at is null`,
+        [workspace, person, code],
+      );
+      const [found] = rows;
+      const owner = found?.owner && ownersFix.includes(code);
+      if (!owner && !(found?.operator && !place)) return;
+      const text = language[locale][`trouble_${code}` as keyof typeof en] ?? language[locale].noticeOther;
+      return {
+        title: found.name,
+        body: text as string,
+        url: owner ? `/today?workspace=${workspace}` : '/operator',
+        tag: `${workspace} ${code}`,
+      };
+    },
+    clock,
+  );
