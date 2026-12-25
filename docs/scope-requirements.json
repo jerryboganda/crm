@@ -707,9 +707,9 @@
   {
     "id": "PH-AI4",
     "title": "Choose current approved IMAGE from a company library by product and language with short caption; else approved link or transfer; agent makes no calls and sends no voice notes.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "partial",
+    "tests": ["knowledge.spec.ts", "knowledge-screens.spec.ts"],
+    "note": "Choosing by itself waits for automatic replies"
   },
   {
     "id": "PH-AI5",
@@ -736,8 +736,8 @@
     "id": "PH-AI8",
     "title": "\"Unsure of level\": approved placement test link and account requirements; study chats kept separate.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["knowledge.spec.ts", "knowledge-screens.spec.ts"],
+    "note": "Answering by itself waits for automatic replies"
   },
   {
     "id": "PH-AI9",
@@ -847,8 +847,8 @@
     "id": "PH-Q4",
     "title": "Knowledge base: every answer, product AND image has source, version, validity dates, approver; version behind each reply logged; companies separate; no model training on customer chats.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["knowledge.spec.ts", "knowledge-screens.spec.ts", "care.spec.ts", "restore.spec.ts"],
+    "note": "The training setting in a client's own provider account needs a sign-in there"
   },
   {
     "id": "PH-Q5",
@@ -884,8 +884,8 @@
     "id": "PH-B01",
     "title": "RAG: before every factual AI reply retrieve current approved info for the right business; check prices, discounts, eligibility against current catalogue; log source and version, retrieval time and total reply time; hand over if missing, expired or conflicting.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["knowledge.spec.ts", "knowledge-screens.spec.ts", "ai.spec.ts"],
+    "note": "Every suggestion does this. Automatic replies are not built yet and must use the same lookup"
   },
   {
     "id": "PH-B02",

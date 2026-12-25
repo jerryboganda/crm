@@ -27,6 +27,8 @@ export type Evidence = {
   /** Why it must not be offered: its date has passed, a newer price replaced it, or this customer may not have it. */
   over: 'ended' | 'replaced' | 'notEligible' | null;
   body: string;
+  /** The record behind it, and which version of it. The examples that measure a service have none. */
+  source?: { id: string; version?: number };
 };
 
 /** A website's answer counts for a reply sent this close to it. */
@@ -42,6 +44,7 @@ type Priced = Details & {
   seen_at: string;
   current: boolean;
   active: boolean;
+  version: number;
 };
 
 const terms = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join('. ');
@@ -80,6 +83,7 @@ export async function evidenceAt(workspace: string, conversation: string, at: st
         until: answer.valid_until && new Date(answer.valid_until).toISOString(),
         over: null,
         body: answer.body,
+        source: { id: answer.id, version: answer.version },
       })),
     ];
     return {
@@ -92,7 +96,7 @@ export async function evidenceAt(workspace: string, conversation: string, at: st
 
 async function catalogue(tx: Transaction, at: string) {
   const { rows } = await tx.query<Priced>(
-    `select v.product_id product,v.name,v.amount,v.currency,v.price_until,v.inclusions,v.seen_at,v.active,
+    `select v.product_id product,v.name,v.amount,v.currency,v.price_until,v.inclusions,v.seen_at,v.active,v.version,
        v.attributes,v.valid_for,v.link_en,v.link_ar,
        v.seen_at=max(v.seen_at) over (partition by v.product_id) "current"
      from product_versions v join products p on (p.workspace_id,p.id)=(v.workspace_id,v.product_id)
@@ -119,6 +123,7 @@ async function catalogue(tx: Transaction, at: string) {
           row.inclusions.length > 0 && `Includes: ${row.inclusions.join(', ')}`,
           ...saidOf(attributes, row),
         ]),
+        source: { id: row.product, version: row.version },
       },
     ];
   });
@@ -126,8 +131,8 @@ async function catalogue(tx: Transaction, at: string) {
 }
 
 async function readings(tx: Transaction, conversation: string, at: string) {
-  const { rows } = await tx.query<{ offers: SiteOffer[]; read_at: string; near: boolean }>(
-    `select offers,read_at,read_at<=$2::timestamptz+make_interval(mins=>${nearMinutes})
+  const { rows } = await tx.query<{ id: string; offers: SiteOffer[]; read_at: string; near: boolean }>(
+    `select id,offers,read_at,read_at<=$2::timestamptz+make_interval(mins=>${nearMinutes})
          and same_until>=$2::timestamptz-make_interval(mins=>${nearMinutes}) near
      from offer_readings where conversation_id=$1 and read_at<=$2::timestamptz+make_interval(mins=>${nearMinutes})
      order by near desc,abs(extract(epoch from read_at-$2::timestamptz)) limit 10`,
@@ -165,6 +170,7 @@ async function readings(tx: Transaction, conversation: string, at: string) {
         ...saidOf(attributes, siteDetails(attributes, held.get(item.id) ?? noDetails, item).details),
         !item.eligible && `This customer cannot buy it: ${item.reason ?? 'the website refuses it'}`,
       ]),
+      source: { id: row.id },
     }));
   // One customer can have two accounts with a price each, so every answer from around that moment counts.
   return rows.flatMap((row) => said(row, row.near)).filter(withoutRepeats());
@@ -172,6 +178,7 @@ async function readings(tx: Transaction, conversation: string, at: string) {
 
 async function quotesAt(tx: Transaction, conversation: string, at: string) {
   const { rows } = await tx.query<{
+    id: string;
     name: string;
     amount: number;
     currency: string;
@@ -185,7 +192,7 @@ async function quotesAt(tx: Transaction, conversation: string, at: string) {
     refunds: number[];
     paid: boolean;
   }>(
-    `select q.name,q.amount,q.currency,q.delivery_amount,q.regular_amount,q.region,q.inclusions,q.created_at,q.expires_at,
+    `select q.id,q.name,q.amount,q.currency,q.delivery_amount,q.regular_amount,q.region,q.inclusions,q.created_at,q.expires_at,
        coalesce((select array_agg(l.unit_amount) from quote_lines l where l.quote_id=q.id and l.unit_amount is not null),'{}') units,
        coalesce((select array_agg(r.amount) from refunds r where r.ref=o.ref and r.refunded_at<=$2),'{}') refunds,
        coalesce(o.settled_at<=$2,false) paid
@@ -214,5 +221,6 @@ async function quotesAt(tx: Transaction, conversation: string, at: string) {
       row.inclusions.length > 0 && `Includes: ${row.inclusions.join(', ')}`,
       row.region && `For customers in: ${row.region}`,
     ]),
+    source: { id: row.id },
   }));
 }

@@ -35,13 +35,19 @@ Above your reply, one line says who gets a copy. It starts with the people the c
 
 An email marked **Came back** never reached the customer, and its reason stands below. Reply again with an address that works in copy, or call. **Automatic email** means a machine wrote it, so nobody waits for your answer. Messages you planned for later still go out after one.
 
+## Send an approved picture or link
+
+Open **Pictures and links** above the reply box. **Use in reply** adds the picture and its caption, and **Put in reply** adds the link with what the customer needs for it. You only see what your business approved and what still counts.
+
+A suggested reply lists what it is based on, with the version of each source, and how long it took. When it leaves the answer to you, it says why: your sources contradict each other, something has ended, or nothing approved covers the question.
+
 ## Leave a note for a colleague
 
 Choose **Private note**. The box changes colour and its button says **Save private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over**. Say why, and what they should know. You need no reason to take one from the shared queue.
 
 **Waiting time and transfers** beside the conversation shows how long the customer waited in the shared queue and with each person. Below it is every change of hands with its reason. A hand-over does not restart the customer's wait.
 
-A note and a reply are two separate drafts. Switch between them whenever you like. Files, voice notes, saved replies and suggestions belong to the reply.
+A note and a reply are two separate drafts. Switch between them whenever you like. Files, voice notes, saved replies, approved pictures and links, and suggestions belong to the reply.
 
 ## Keep opportunities clear
 

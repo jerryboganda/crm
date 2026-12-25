@@ -1,15 +1,23 @@
 'use client';
 
 import { AnimatePresence } from 'motion/react';
-import * as m from 'motion/react-m';
 import { useState } from 'react';
 import type { AnswerList, ApprovedAnswer } from '../../src/ai/answers';
 import type { en } from '../language';
-import { instantOf, localOf } from './clock';
+import {
+  ApprovalFields,
+  ApprovalLines,
+  approvalOf,
+  ApprovedRow,
+  LoadFault,
+  ProductChoice,
+  RetireButton,
+  useApprove,
+} from './approval';
 import { useRecord } from './data';
 import { Page } from './frame';
-import { fill, useText } from './preferences';
-import { useFormats, useWorkspace } from './session';
+import { useText } from './preferences';
+import { useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
 
 const path = '/api/answers';
@@ -19,31 +27,13 @@ const kinds: Record<ApprovedAnswer['kind'], keyof typeof en> = {
   policy: 'kindPolicy',
 };
 
-function useSend() {
-  const { post, cache, refresh, notify } = useWorkspace();
-  return async (action: object) => {
-    cache.set(path, await post(path, action));
-    await refresh();
-    notify('saved');
-  };
-}
-
 export function Answers() {
   const t = useText();
   const { value, error, retry } = useRecord<AnswerList>(path);
   const [added, setAdded] = useState(0);
   return (
     <Page title={t.answersTitle} note={t.answersHelp}>
-      {error && (
-        <div role="alert" className="stack tight">
-          <p>{t.answersLoadError}</p>
-          <div>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
-        </div>
-      )}
+      {error && <LoadFault label={t.answersLoadError} onRetry={retry} />}
       {!value && !error && <ThreadLoader label={t.loading} />}
       {value && (
         <>
@@ -63,16 +53,9 @@ export function Answers() {
                 <ul className="lines">
                   <AnimatePresence initial={false}>
                     {answers.map((answer) => (
-                      <m.li
-                        className="stack tight rehearsal-row"
-                        key={answer.answer_id}
-                        layout="position"
-                        initial={{ opacity: 0, y: -8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0 }}
-                      >
+                      <ApprovedRow key={answer.id}>
                         <Answer answer={answer} mayEdit={value.mayEdit} />
-                      </m.li>
+                      </ApprovedRow>
                     ))}
                   </AnimatePresence>
                 </ul>
@@ -86,52 +69,34 @@ export function Answers() {
 
 function Answer({ answer, mayEdit }: { answer: ApprovedAnswer; mayEdit: boolean }) {
   const t = useText();
-  const { active, busy, run, ask } = useWorkspace();
-  const { date, count } = useFormats(active.time_zone);
-  const send = useSend();
-  const until = answer.valid_until;
-  const ended = !!until && Date.parse(until) <= Date.now();
+  const approve = useApprove(path);
   return (
     <>
-      <h3 dir="auto">{answer.title}</h3>
+      <h3>
+        <bdi>{answer.title}</bdi>
+      </h3>
+      {answer.product && (
+        <p className="small">
+          <bdi>{answer.product}</bdi>
+        </p>
+      )}
       <p className="reply-body" dir="auto">
         {answer.body}
       </p>
-      {until && (
-        <p className={ended ? 'notice warning' : 'small'}>
-          {fill(ended ? t.answerEnded : t.answerUntilAt, { time: date(until) })}
-        </p>
-      )}
-      <p className="small muted">
-        {fill(t.answerVersion, {
-          version: count(answer.version),
-          by: answer.approved_by,
-          time: date(answer.approved_at),
-        })}
-      </p>
-      {mayEdit && (
+      <ApprovalLines item={answer} translated />
+      {mayEdit && !answer.retired_at && (
         <details key={answer.version}>
           <summary>
             {t.change}
             <span className="sr-only">: {answer.title}</span>
           </summary>
           <AnswerForm answer={answer}>
-            <button
-              type="button"
-              className="danger"
-              disabled={busy}
-              onClick={() =>
-                void ask({
-                  title: answer.title,
-                  detail: t.answerRetireConfirm,
-                  confirm: t.answerRetire,
-                }).then((agreed) => {
-                  if (agreed) void run(() => send({ action: 'retire', answer: answer.answer_id }));
-                })
-              }
-            >
-              {t.answerRetire}
-            </button>
+            <RetireButton
+              item={answer}
+              name={answer.title}
+              detail="answerRetireConfirm"
+              onRetire={() => approve({ action: 'retire', answer: answer.answer_id })}
+            />
           </AnswerForm>
         </details>
       )}
@@ -150,20 +115,24 @@ function AnswerForm({
 }) {
   const t = useText();
   const { active, busy, submit } = useWorkspace();
-  const send = useSend();
+  const approve = useApprove(path);
   return (
     <form
       className="stack"
       onSubmit={(event) =>
         submit(event, async (fields) => {
-          const until = String(fields.get('until'));
-          await send({
+          await approve({
             action: 'save',
             ...(answer && { answer: answer.answer_id }),
             kind: fields.get('kind'),
             title: fields.get('title'),
             body: fields.get('body'),
-            validUntil: until ? instantOf(until, active.time_zone) : null,
+            keywords: String(fields.get('keywords'))
+              .split(/[,،\n]/)
+              .map((word) => word.trim())
+              .filter(Boolean),
+            product: fields.get('product') || null,
+            ...approvalOf(fields, active.time_zone),
           });
           onSaved?.();
         })
@@ -181,13 +150,9 @@ function AnswerForm({
           </select>
         </label>
         <label>
-          {t.answerUntil}
-          <input
-            name="until"
-            type="datetime-local"
-            dir="ltr"
-            defaultValue={answer?.valid_until ? localOf(answer.valid_until, active.time_zone) : ''}
-          />
+          {t.answerProduct}
+          <ProductChoice value={answer?.product_id} name={answer?.product} />
+          <span className="hint">{t.answerProductHelp}</span>
         </label>
       </div>
       <label>
@@ -199,6 +164,12 @@ function AnswerForm({
         <textarea name="body" dir="auto" required rows={4} maxLength={4000} defaultValue={answer?.body} />
         <span className="hint">{t.answersPrices}</span>
       </label>
+      <label>
+        {t.answerWords}
+        <input name="keywords" dir="auto" maxLength={1200} defaultValue={answer?.keywords.join(', ')} />
+        <span className="hint">{t.answerWordsHelp}</span>
+      </label>
+      <ApprovalFields item={answer} />
       <div className="row">
         <button className="primary" disabled={busy}>
           {t.saveAnswer}

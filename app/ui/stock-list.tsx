@@ -37,6 +37,13 @@ function Item({ item }: { item: Product }) {
           {item.stock === null ? t.notCounted : fill(t.inStock, { count: count(item.stock) })}
           {item.managed && ` · ${t.fromWebsite}`}
         </span>
+        <span className="small muted">
+          {fill(item.approved_by ? t.productVersionBy : t.productVersion, {
+            version: count(item.version),
+            by: item.approved_by ?? '',
+            time: date(item.version_at),
+          })}
+        </span>
         {item.price_until && (
           <span className={`small ${over ? 'is-late' : 'muted'}`}>
             {fill(over ? t.priceOver : t.priceEnds, { time: date(item.price_until) })}

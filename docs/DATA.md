@@ -24,7 +24,8 @@ Each client business decides what it does with its customers' data. The operator
 | The advert or link that brought someone, with its click ID | Customers | With the customer |
 | The number of a connected account at Meta, and the number Meta uses for the person who connected it | Staff and the client | The person's number until the channel is disconnected, the account's number while the business exists |
 | Deletion requests and removed permissions that Meta reports: a code, the kind and the time. No name and no Meta number | People who connected an account | With the service, so the status page keeps working |
-| Replies the AI agent suggested, their topic, and whether a manager marked them right or wrong | Customers and staff | With the customer |
+| Replies the AI agent suggested, their topic, the versions of the facts they used, how long that took, and whether a manager marked them right or wrong | Customers and staff | With the customer |
+| Approved answers, links and pictures, and every version of an item for sale, with their source, dates and who approved them | The client and staff | While the business exists |
 | The AI agent's name, words, topics and every published version, with who published them | The client and staff | While the business exists |
 | Which WhatsApp messages were delivered, when, to which country, of which kind and whether free | Customers | The count stays after a customer is removed, without a name, a number or words |
 | WhatsApp prices, monthly limits and the provider's invoices with their reasons | The client | While the business exists |
@@ -49,11 +50,11 @@ Card numbers never reach this product. Clients' keys are encrypted with a key th
 | Meta | The access key of a connected account, to ask whose it is and whether it still works | Once a day for accounts connected with Facebook sign-in, and when Meta reports a removal |
 | Meta, Telegram or the client's mail server | Messages and files of that channel. By email also the name of the colleague who answers, and a copy to the addresses that colleague chose | Only for channels the client connects |
 | Facebook sign-in | Meta's script sees the visit of the owner who opens the WhatsApp sign-in page | Only on that page, which shows no customer data |
-| The client's AI provider | Recent messages with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded. Calendar dates stay readable | Only after the client connects one |
+| The client's AI provider | Recent messages with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded. Calendar dates stay readable | Only after the client connects one. [What each provider says about training](PROVIDERS.md#training-on-customer-chats) is on the page where the client connects it |
 | Stripe | The client's billing name and email | Only when the client chooses a paid plan |
 | The client's own website | The offer and an opaque reference | Only when connected |
 
-There are no advertising or analytics trackers.
+There are no advertising or analytics trackers. This product trains no model on customers' chats. Whether an AI provider may do so depends on its terms and on the client's account there.
 
 Attendance holds no location, no screenshots, no biometric data and no record of what somebody typed. From use of the app it keeps only from when until when, and only during a shift. Each person sees their own record in full under **My shift**.
 

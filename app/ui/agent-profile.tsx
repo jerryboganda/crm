@@ -21,7 +21,7 @@ import { Page } from './frame';
 import { Bubble, WordingField } from './outreach-words';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
-import { helps, Sources } from './suggestion';
+import { helps, Sources, SuggestedPicture } from './suggestion';
 import { ThreadLoader } from './thread-line';
 
 type Label = keyof typeof en;
@@ -554,6 +554,7 @@ function TryOut({ words, connected }: { words: AgentWords; connected: boolean })
           />
         )}
       </div>
+      {answer?.image && <SuggestedPicture {...answer.image} />}
       {answer?.reply && <Sources sources={answer.sources} />}
     </section>
   );

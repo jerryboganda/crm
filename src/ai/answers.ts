@@ -2,33 +2,49 @@ import { z } from 'zod';
 import { audit, leadsAll, membership, worksInbox } from '../access.ts';
 import { scoped, type Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
+import {
+  approval,
+  type Approved,
+  approvedFields,
+  endVersion,
+  inForce,
+  listed,
+  productField,
+  requireOrder,
+  requireProducts,
+  requireSpace,
+  retire,
+  takeTurn,
+  words,
+  writtenIn,
+} from '../knowledge.ts';
 import { plainWords } from './text.ts';
 
-const printable = (value: string) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value);
 export const answerAction = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('save'),
     /** Left out for a new answer. Saving an existing one adds a version and keeps the old. */
     answer: uuid.optional(),
     kind: z.enum(['faq', 'package', 'policy']),
-    title: z.string().trim().min(1).max(200).refine(printable),
-    body: z.string().trim().min(1).max(4000).refine(printable),
-    validUntil: z.iso.datetime({ offset: true }).nullable().default(null),
+    title: words(200),
+    body: words(4000),
+    /** Other words customers use for it, so a question in one language finds an answer written in the other. */
+    keywords: words(60).array().max(20).default([]),
+    /** What it is about, when it is about one product. Its prices are then compared with this answer. */
+    product: productField,
+    ...approval,
   }),
   z.object({ action: z.literal('retire'), answer: uuid }),
 ]);
 
-export type ApprovedAnswer = {
-  id: string;
+export type ApprovedAnswer = Approved & {
   answer_id: string;
-  version: number;
   kind: 'faq' | 'package' | 'policy';
   title: string;
   body: string;
-  valid_until: string | null;
-  approved_at: string;
-  approved_by: string;
-  retired_at: string | null;
+  keywords: string[];
+  product_id: string | null;
+  product: string | null;
 };
 const limitOf = 300;
 
@@ -44,9 +60,10 @@ export function approvedAnswers(actor: string, workspace: string, action?: z.inf
       if (!worksInbox(member.role) || (action && !mayEdit)) throw new ClientError(403, 'denied');
       if (action) await act(tx, workspace, actor, action);
       const { rows } = await tx.query<ApprovedAnswer>(
-        `select a.id,a.answer_id,a.version,a.kind,a.title,a.body,a.valid_until,a.approved_at,m.name approved_by,a.retired_at
+        `select ${approvedFields('a', 'm')},a.answer_id,a.kind,a.title,a.body,a.keywords,a.product_id,p.name product
          from approved_answers a join memberships m on (m.workspace_id,m.user_id)=(a.workspace_id,a.approved_by)
-         where a.retired_at is null order by a.kind,lower(a.title),a.id`,
+           left join products p on (p.workspace_id,p.id)=(a.workspace_id,a.product_id)
+         where ${listed('a')} order by a.kind,lower(a.title),a.answer_id,a.version`,
       );
       return { answers: rows, mayEdit };
     },
@@ -56,27 +73,39 @@ export function approvedAnswers(actor: string, workspace: string, action?: z.inf
 export type AnswerList = Awaited<ReturnType<typeof approvedAnswers>>;
 
 async function act(tx: Transaction, workspace: string, actor: string, action: z.infer<typeof answerAction>) {
-  await tx.query('select pg_advisory_xact_lock(hashtextextended($1,230028))', [workspace]);
-  let version = 1;
-  const answer = action.answer ?? crypto.randomUUID();
-  if (action.answer) {
-    const { rows } = await tx.query<{ version: number }>(
-      'update approved_answers set retired_at=clock_timestamp() where answer_id=$1 and retired_at is null returning version',
-      [answer],
-    );
-    if (!rows[0]) throw new ClientError(404, 'missing', { subject: answer });
-    version = rows[0].version + 1;
+  await takeTurn(tx, workspace);
+  if (action.action === 'retire') {
+    await retire(tx, 'approved_answers', action.answer);
+    return audit(tx, workspace, actor, 'answer.retired', action.answer);
   }
-  if (action.action === 'retire') return audit(tx, workspace, actor, 'answer.retired', answer);
-  const { rows } = await tx.query<{ count: number }>(
-    'select count(*)::int count from approved_answers where retired_at is null',
-  );
-  if (rows[0].count >= limitOf) throw new ClientError(409, 'answerLimit');
+  requireOrder(action);
+  if (action.product) await requireProducts(tx, [action.product]);
+  const { answer = crypto.randomUUID() } = action;
+  const version = action.answer
+    ? await endVersion(tx, 'approved_answers', action.answer, action.validFrom)
+    : 1;
+  await requireSpace(tx, 'approved_answers', limitOf, 'answerLimit');
   const id = crypto.randomUUID();
   await tx.query(
-    `insert into approved_answers (workspace_id,id,answer_id,version,kind,title,body,valid_until,approved_by,approved_at)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp())`,
-    [workspace, id, answer, version, action.kind, action.title, action.body, action.validUntil, actor],
+    `insert into approved_answers (workspace_id,id,answer_id,version,kind,title,body,keywords,product_id,language,source,
+       valid_from,valid_until,approved_by,approved_at)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,coalesce($12,clock_timestamp()),$13,$14,clock_timestamp())`,
+    [
+      workspace,
+      id,
+      answer,
+      version,
+      action.kind,
+      action.title,
+      action.body,
+      [...new Set(action.keywords)],
+      action.product,
+      action.language ?? writtenIn(`${action.title} ${action.body}`),
+      action.source,
+      action.validFrom,
+      action.validUntil,
+      actor,
+    ],
   );
   await audit(tx, workspace, actor, 'answer.approved', id, { after: { version } });
 }
@@ -84,14 +113,14 @@ async function act(tx: Transaction, workspace: string, actor: string, action: z.
 export type KnownAnswer = Pick<
   ApprovedAnswer,
   'id' | 'version' | 'title' | 'body' | 'valid_until' | 'approved_at'
->;
+> &
+  Partial<Pick<ApprovedAnswer, 'keywords' | 'product_id' | 'language' | 'source'>>;
 /** The answers in force at one moment, which for an old reply is the moment it was sent. */
 export const answersAt = async (tx: Transaction, at: string) =>
   (
     await tx.query<KnownAnswer>(
-      `select id,version,title,body,valid_until,approved_at from approved_answers
-       where approved_at<=$1 and (retired_at is null or retired_at>$1) and (valid_until is null or valid_until>$1)
-       order by approved_at desc,id`,
+      `select a.id,a.version,a.title,a.body,a.valid_until,a.approved_at,a.keywords,a.product_id,a.language,a.source
+       from approved_answers a where ${inForce('a', '$1::timestamptz')} order by a.approved_at desc,a.id`,
       [at],
     )
   ).rows;

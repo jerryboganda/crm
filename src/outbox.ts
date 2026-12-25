@@ -11,6 +11,8 @@ import { ClientError } from './http.ts';
 import { failureOf } from './inbound.ts';
 import { credentialsFor } from './integrations.ts';
 import { enqueue, type Job } from './jobs.ts';
+import { carriesOldPicture } from './library.ts';
+import { carriesOldLink } from './approved-links.ts';
 import { objectStore } from './object-store.ts';
 import type { OutreachKind } from './outreach-text.ts';
 import { plannedTemplate, suits, type TemplateUse } from './templates.ts';
@@ -116,6 +118,13 @@ async function findSent(server: Chatwoot, { account, token, chat }: Route, marke
   }
 }
 
+/** A message can wait for hours, and an approved picture or link can end meanwhile. */
+async function overSince(tx: Transaction, id: string, files: string[]) {
+  if (await carriesOldPicture(tx, files)) return 'imageOver';
+  const { rows } = await tx.query<{ text: string }>('select text from messages where id=$1', [id]);
+  return (await carriesOldLink(tx, rows[0]?.text ?? '')) ? 'linkOver' : null;
+}
+
 type Route = { account: number; token: string; chat: number };
 async function link(tx: Transaction, workspace: string, message: Outgoing): Promise<Route | null> {
   const api = message.live ? await credentialsFor(tx, workspace, 'chatwoot', 'api') : null;
@@ -187,16 +196,23 @@ async function deliver(job: Job, allowed: Allowed): Promise<'waits' | void> {
     );
     const leaving = await scoped('', workspace, async (tx) => {
       // An earlier try that arrived was found above, so this one has not left yet.
-      const held = message.alone && !(await answersByItself(tx));
+      const held =
+        message.alone && !(await answersByItself(tx))
+          ? 'agentOff'
+          : await overSince(
+              tx,
+              id,
+              files.map((file) => file.id),
+            );
       const { rows } = await tx.query<{ text: string }>(
         held
-          ? "update messages set state='failed',failure='agentOff' where id=$1 and state in ('queued','sending') returning text"
+          ? "update messages set state='failed',failure=$2 where id=$1 and state in ('queued','sending') returning text"
           : "update messages set state='sending',attempted_at=now() where id=$1 and state in ('queued','sending') returning text",
-        [id],
+        held ? [id, held] : [id],
       );
       return held || !rows[0] ? undefined : { ...rows[0], mail: await letterFor(tx, id) };
     });
-    // Whoever switched the agent off has already settled it.
+    // It has been settled: the agent was switched off, or what it carries has ended.
     if (!leaving) return;
     tried = new Date();
     const { account, token, chat } = route;
@@ -389,7 +405,14 @@ export async function resolveDelivery(
   else {
     await requireOpenChannel(tx, message.conversation_id, !!message.template);
     await requireTemplate(tx, message);
-    if (cutShort(message, await filesOf(tx, id))) throw new ClientError(409, 'writeAgain');
+    const files = await filesOf(tx, id);
+    if (cutShort(message, files)) throw new ClientError(409, 'writeAgain');
+    const over = await overSince(
+      tx,
+      id,
+      files.map((file) => file.id),
+    );
+    if (over) throw new ClientError(409, over);
     await requireMoney(tx, workspace, message);
     const refusedByProvider = message.external_id !== null;
     await tx.query('update messages set state=$2,failure=null where id=$1', [

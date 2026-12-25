@@ -23,9 +23,19 @@ export type Service = {
   enforces_schema: boolean;
 };
 
+/**
+ * Whether the provider trains its models on what is sent, as far as its own published terms say. `no`: its terms rule it
+ * out unless the account agrees to share. `paid`: they rule it out for paid accounts. `setting`: an account setting
+ * decides. `routed`: this app asks for services that do not collect it. `ask`: the terms do not settle it.
+ */
+export type Training = 'no' | 'paid' | 'setting' | 'routed' | 'ask';
+
 type Provider = {
   name: string;
   speech: boolean;
+  training: Training;
+  /** Where the provider says so. */
+  terms?: string;
   /** The client types the address of their own deployment. */
   address?: true;
   /** Newest first. Offered only when the provider's live list has it, so a retired model never shows. */
@@ -38,6 +48,8 @@ export const providers = {
   openai: {
     name: 'OpenAI',
     speech: true,
+    training: 'no',
+    terms: 'https://developers.openai.com/api/docs/guides/your-data',
     models: 'https://api.openai.com/v1/models',
     prefer: {
       text: ['gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6-luna', 'gpt-5.6-terra', 'gpt-5.6'],
@@ -47,6 +59,8 @@ export const providers = {
   anthropic: {
     name: 'Anthropic (Claude)',
     speech: false,
+    training: 'no',
+    terms: 'https://www.anthropic.com/legal/commercial-terms',
     models: 'https://api.anthropic.com/v1/models?limit=1000',
     prefer: {
       text: ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-haiku-5-5'],
@@ -56,6 +70,8 @@ export const providers = {
   google: {
     name: 'Google Gemini',
     speech: true,
+    training: 'paid',
+    terms: 'https://ai.google.dev/gemini-api/terms',
     models: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
     prefer: {
       text: ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash'],
@@ -65,12 +81,16 @@ export const providers = {
   openrouter: {
     name: 'OpenRouter',
     speech: false,
+    training: 'routed',
+    terms: 'https://openrouter.ai/docs/guides/routing/provider-selection',
     models: 'https://openrouter.ai/api/v1/models?supported_parameters=structured_outputs',
     prefer: { text: [], speech: [] },
   },
   groq: {
     name: 'Groq',
     speech: true,
+    training: 'no',
+    terms: 'https://console.groq.com/docs/legal/services-agreement',
     models: 'https://api.groq.com/openai/v1/models',
     prefer: {
       text: ['openai/gpt-oss-120b', 'qwen/qwen3.6-27b', 'openai/gpt-oss-20b'],
@@ -80,6 +100,9 @@ export const providers = {
   mistral: {
     name: 'Mistral',
     speech: true,
+    training: 'setting',
+    terms:
+      'https://help.mistral.ai/en/articles/455207-can-i-opt-out-of-my-input-or-output-data-being-used-for-training',
     models: 'https://api.mistral.ai/v1/models',
     prefer: {
       text: ['mistral-large-4', 'mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest'],
@@ -89,18 +112,35 @@ export const providers = {
   deepseek: {
     name: 'DeepSeek',
     speech: false,
+    training: 'ask',
+    terms: 'https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html',
     models: 'https://api.deepseek.com/models',
     prefer: { text: ['deepseek-v4-pro', 'deepseek-v4-flash', 'deepseek-flash'], speech: [] },
   },
   xai: {
     name: 'xAI (Grok)',
     speech: true,
+    training: 'ask',
+    terms: 'https://x.ai/legal/enterprise/faq',
     models: 'https://api.x.ai/v1/models',
     prefer: { text: ['grok-4.7', 'grok-4.6', 'grok-4.5'], speech: ['grok-voice-transcribe-2.0'] },
   },
-  azure: { name: 'Azure OpenAI', speech: true, address: true, prefer: { text: [], speech: [] } },
-  nvidia: { name: 'NVIDIA', speech: false, address: true, prefer: { text: [], speech: [] } },
-  compatible: { name: 'OpenAI-compatible', speech: true, address: true, prefer: { text: [], speech: [] } },
+  azure: {
+    name: 'Azure OpenAI',
+    speech: true,
+    address: true,
+    training: 'no',
+    terms: 'https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/openai/data-privacy',
+    prefer: { text: [], speech: [] },
+  },
+  nvidia: { name: 'NVIDIA', speech: false, address: true, training: 'ask', prefer: { text: [], speech: [] } },
+  compatible: {
+    name: 'OpenAI-compatible',
+    speech: true,
+    address: true,
+    training: 'ask',
+    prefer: { text: [], speech: [] },
+  },
 } as const satisfies Record<string, Provider>;
 export type ProviderId = keyof typeof providers;
 export const providerIds = Object.keys(providers) as ProviderId[];
@@ -193,8 +233,15 @@ export function speechModel(service: Reach, apiKey: string): TranscriptionModel 
   }
 }
 
-/** Providers keep requests by default in some cases. None of these conversations should stay with them. */
-export const textOptions = { openai: { store: false }, azure: { store: false } };
+/**
+ * Providers keep requests by default in some cases. None of these conversations should stay with them, and OpenRouter is
+ * told to pass them only to services that do not collect them.
+ */
+export const textOptions = {
+  openai: { store: false },
+  azure: { store: false },
+  openrouter: { provider: { data_collection: 'deny' } },
+};
 
 const listed = z.union([
   z.object({ data: z.object({ id: z.string() }).array() }),

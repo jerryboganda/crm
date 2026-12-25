@@ -83,6 +83,8 @@ export type Offer = Details & {
   blocked: string | null;
   reason: string | null;
   until: string | null;
+  /** The version of the business's own list. A website keeps its own, so its answer is kept as a reading instead. */
+  version?: number;
 };
 export type OfferList = {
   /** Where these prices come from, and when they were read there. */
@@ -90,6 +92,8 @@ export type OfferList = {
   checked_at: string;
   accounts: { id: string; hint: string | null }[];
   account: string | null;
+  /** What the website said to this customer, as it was kept. */
+  reading?: string | null;
   offers: Offer[];
   /** What suits this customer, for a business that says something about its items. */
   fit?: {
@@ -212,7 +216,9 @@ async function readOffers(
       const { rows: products } = await tx.query<Offer>(
         `select id product,sku,name,amount,currency,null::int regular_amount,null::text region,inclusions,stock,
            needs_dispatch,case when price_until<=now() then 'priceExpired' when stock=0 then 'outOfStock' end blocked,
-           null::text reason,price_until until,attributes,valid_for,link_en,link_ar from products where active and source_id is null order by amount,id`,
+           null::text reason,price_until until,attributes,valid_for,link_en,link_ar,
+           (select max(v.version) from product_versions v where (v.workspace_id,v.product_id)=(products.workspace_id,products.id)) "version"
+         from products where active and source_id is null order by amount,id`,
       );
       return { suits, products };
     },
@@ -232,20 +238,26 @@ async function readOffers(
   if (about.account && !chosen) throw new ClientError(404, 'missing');
   if (actor) await limit('lookup', actor);
   const offers = await ask.offers(commerce.site, { account: chosen?.external_id, country });
-  const { ids, read } = await scoped('', workspace, async (tx) => {
+  const { ids, read, reading } = await scoped('', workspace, async (tx) => {
     const read = await mirrorOffers(tx, workspace, commerce.id, offers, false);
     const { rows } = await tx.query<{ id: string; sku: string }>(
       'select id,sku from products where source_id=$1 and sku=any($2::text[])',
       [commerce.id, offers.map(({ id }) => id)],
     );
-    if (about.conversation) await keepReading(tx, workspace, about.conversation, chosen?.id ?? null, offers);
-    return { read, ids: new Map(rows.map(({ id, sku }) => [sku, id])) };
+    return {
+      read,
+      ids: new Map(rows.map(({ id, sku }) => [sku, id])),
+      reading: about.conversation
+        ? await keepReading(tx, workspace, about.conversation, chosen?.id ?? null, offers)
+        : null,
+    };
   });
   return {
     from: 'site',
     checked_at: at,
     accounts: accounts.map(({ id, hint }) => ({ id, hint })),
     account: chosen?.id ?? null,
+    reading,
     ...fitting(
       offers.map((item) => ({
         ...read.get(item.id)!.details,
@@ -298,16 +310,17 @@ async function keepReading(
   offers: SiteOffer[],
 ) {
   const said = JSON.stringify(offers);
-  const same = await tx.query(
+  const same = await tx.query<{ id: string }>(
     `update offer_readings set same_until=now() where id=(select id from offer_readings where conversation_id=$1
        and account_id is not distinct from $2::uuid order by read_at desc limit 1) and offers=$3::jsonb returning id`,
     [conversation, account, said],
   );
-  if (!same.rows.length)
-    await tx.query(
-      'insert into offer_readings (workspace_id,conversation_id,account_id,offers) values ($1,$2,$3,$4)',
-      [workspace, conversation, account, said],
-    );
+  if (same.rows[0]) return same.rows[0].id;
+  const { rows } = await tx.query<{ id: string }>(
+    'insert into offer_readings (workspace_id,conversation_id,account_id,offers) values ($1,$2,$3,$4) returning id',
+    [workspace, conversation, account, said],
+  );
+  return rows[0].id;
 }
 
 const titled = (lines: { name: string; quantity: number }[]) =>

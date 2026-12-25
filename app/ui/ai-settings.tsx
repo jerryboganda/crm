@@ -189,6 +189,7 @@ function ServiceFor({
       ) : (
         !overview.mayEdit && <p>{t.aiNotSet}</p>
       )}
+      {service && provider && <TrainingNote provider={provider} />}
       {service?.last_failure && (
         <p className="notice warning">
           {fill(t.aiLastFailure, {
@@ -207,6 +208,34 @@ function ServiceFor({
         </details>
       )}
     </section>
+  );
+}
+
+const trainings: Record<AiOverview['providers'][number]['training'], keyof typeof en> = {
+  no: 'trainingNo',
+  paid: 'trainingPaid',
+  setting: 'trainingSetting',
+  routed: 'trainingRouted',
+  ask: 'trainingAsk',
+};
+
+/** What the provider's own terms say about training on customer chats, with the page that says it. */
+function TrainingNote({ provider }: { provider: AiOverview['providers'][number] }) {
+  const t = useText();
+  const { id, name, training, terms } = provider;
+  return (
+    <p className="small">
+      {fill(t[id === 'compatible' ? 'trainingOther' : trainings[training]], { provider: name })}{' '}
+      {t.trainingOwn}
+      {terms && (
+        <>
+          {' '}
+          <a href={terms} target="_blank" rel="noreferrer">
+            {fill(t.trainingTerms, { provider: name })}
+          </a>
+        </>
+      )}
+    </p>
   );
 }
 
@@ -292,6 +321,7 @@ function ConnectForm({
         </select>
         <span className="hint">{t.aiPlaces}</span>
       </label>
+      <TrainingNote provider={about} />
       {provider === 'openrouter' && !signIn && (
         <div className="row">
           <button

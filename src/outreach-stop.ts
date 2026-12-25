@@ -40,6 +40,17 @@ export async function stopOutreach(
   return rows.length;
 }
 
+/** Keeps every planned message of one chat back until somebody lets it go on. */
+export async function holdOutreach(tx: Transaction, conversation: string, by: string) {
+  await tx.query(
+    'update conversations set outreach_held_at=coalesce(outreach_held_at,now()),outreach_held_by=$2 where id=$1',
+    [conversation, by],
+  );
+  await tx.query("update outreach set reason='held' where conversation_id=$1 and state='scheduled'", [
+    conversation,
+  ]);
+}
+
 /** Undoes a stop or a hold, so what was planned is looked at again now. The check before sending still decides. */
 export async function resumeOutreach(
   tx: Transaction,

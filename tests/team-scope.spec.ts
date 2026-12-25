@@ -6,6 +6,7 @@ import { agentProfile } from '../src/ai/profile';
 import { agentTopics, readExamples, topicAction } from '../src/ai/topics';
 import { aiSettings } from '../src/ai/settings';
 import { readReviews, reviewFilters } from '../src/ai/reviews';
+import { approvedLinks, linkAction } from '../src/approved-links';
 import { listAttachments } from '../src/attachments';
 import { type Broadcasts, broadcasts } from '../src/broadcasts';
 import { labelAction, labels } from '../src/labels';
@@ -17,6 +18,7 @@ import { actExports, buildExport, exportAction, openExport } from '../src/export
 import { inboxFilters, listInbox } from '../src/inbox';
 import { openIssue } from '../src/issues';
 import { runJobs } from '../src/jobs';
+import { imageLibrary } from '../src/library';
 import { scoped } from '../src/db';
 import { listOffers } from '../src/offers';
 import {
@@ -558,6 +560,21 @@ test('PH-W3 · answers, stock and ad spend for the whole company need the whole 
       id,
       answerAction.parse({ action: 'retire', answer: list.answers[0].answer_id }),
     ),
+  ).rejects.toMatchObject(denied);
+
+  const link = linkAction.parse({
+    ...{ action: 'save', purpose: 'other', title: 'Size guide', url: 'https://bikes.example/size' },
+    ...{ needs: null, product: null },
+  });
+  await approvedLinks(owner.id, id, link);
+  expect(await approvedLinks(north.id, id)).toMatchObject({
+    mayEdit: false,
+    links: [{ title: 'Size guide' }],
+  });
+  await expect(approvedLinks(north.id, id, link)).rejects.toMatchObject(denied);
+  expect(await imageLibrary(north.id, id)).toMatchObject({ mayEdit: false, images: [] });
+  await expect(
+    imageLibrary(north.id, id, { action: 'retire', image: crypto.randomUUID() }),
   ).rejects.toMatchObject(denied);
 
   // How the agent speaks and what it may answer is the same for every team's customers.

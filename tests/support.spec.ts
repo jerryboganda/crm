@@ -12,7 +12,8 @@ import { actReview, readReviews, reviewFilters } from '../src/ai/reviews';
 import { aiSettings } from '../src/ai/settings';
 import { agentTopics, readExamples } from '../src/ai/topics';
 import { actTranscript } from '../src/ai/transcripts';
-import { listAttachments } from '../src/attachments';
+import { approvedLinks, linkAction } from '../src/approved-links';
+import { attachImage, listAttachments } from '../src/attachments';
 import { branding } from '../src/branding';
 import { conversationConsent } from '../src/consent';
 import { readAttendance, readTeamAttendance } from '../src/attendance';
@@ -21,6 +22,7 @@ import { businessData } from '../src/closure';
 import { scoped } from '../src/db';
 import { developers } from '../src/developers';
 import { identity } from '../src/identity';
+import { imageLibrary, uploadImage, viewImage } from '../src/library';
 import { listInbox } from '../src/inbox';
 import { runJobs } from '../src/jobs';
 import { actConsole, readConsole } from '../src/operators';
@@ -278,6 +280,32 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
         id,
         answerAction.parse({ action: 'save', kind: 'faq', title: 'Hours', body: 'Always open' }),
       ),
+    'approved links': () => approvedLinks(staff.id, id),
+    'link to approve': () =>
+      approvedLinks(
+        staff.id,
+        id,
+        linkAction.parse({
+          ...{ action: 'save', purpose: 'level', title: 'Level test', url: 'https://school.example/level' },
+          ...{ needs: null, product: null },
+        }),
+      ),
+    'picture library': () => imageLibrary(staff.id, id),
+    'picture to retire': () => imageLibrary(staff.id, id, { action: 'retire', image: uuid }),
+    'picture to approve': () =>
+      uploadImage(
+        new Request('http://ignored.test/', {
+          method: 'POST',
+          headers: {
+            'x-details': encodeURIComponent(JSON.stringify({ caption: 'Class photo', products: [uuid] })),
+          },
+          body: 'any',
+        }),
+        staff.id,
+        id,
+      ),
+    picture: () => viewImage(staff.id, id, uuid),
+    'picture for a chat': () => attachImage(staff.id, id, conversation, uuid),
     'suggested reply': () => draftReply(staff.id, id, { conversation }),
     'chat for another team': () => passOn(staff.id, id, uuid),
     'agent profile': () => agentProfile(staff.id, id),

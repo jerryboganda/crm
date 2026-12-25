@@ -57,9 +57,11 @@ export type Topic = {
   /** What the business calls the assistant or team that answers it instead. */
   helperEn: string | null;
   helperAr: string | null;
+  /** False for questions that are not about buying, such as homework. Their chats get no sales reminders. */
+  sells: boolean;
 };
 export const topicFields = `t.id,t.name_en "nameEn",t.name_ar "nameAr",t.about,t.route,t.team_id team,t.link,
-  t.helper_en "helperEn",t.helper_ar "helperAr"`;
+  t.helper_en "helperEn",t.helper_ar "helperAr",t.sells`;
 /** A topic whose team is gone has nobody to go to, so it is left out until the business names someone else. */
 export const topicsInUse = async (tx: Transaction) =>
   (

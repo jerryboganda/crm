@@ -6,10 +6,10 @@ import { ClientError, uuid } from '../http.ts';
 import { limit } from '../limits.ts';
 import { publicOffers } from '../offers.ts';
 import { topicsInUse, wordColumns, wordFields } from './agent.ts';
-import { answersAt } from './answers.ts';
-import { compose, type DraftSource, type Facts } from './drafts.ts';
+import { compose, type Draft, type DraftSource, type Facts } from './drafts.ts';
 import { settingsOf } from './gateway.ts';
 import { type AgentWords, dialects, faultIn, finished, greet, identify, voiceIn } from './greeting.ts';
+import { lookUp } from './lookup.ts';
 
 const line = (most: number) =>
   z
@@ -87,6 +87,8 @@ export type Trial = {
   reply: string | null;
   help: string | null;
   sources: DraftSource[];
+  /** The picture that would go with it. */
+  image: Draft['image'];
 };
 
 type Row = AgentWords & {
@@ -271,7 +273,7 @@ async function tryOut(
         customer: '',
         staff: [],
         lines: [{ from: 'customer', text: question ?? '' }],
-        answers: question ? await answersAt(tx, new Date().toISOString()) : [],
+        ...(question ? await lookUp(tx, language) : { answers: [] }),
         quotes: [],
         arabic: values.dialect,
         language,
@@ -283,14 +285,14 @@ async function tryOut(
     'agent.try',
   );
   const said = { greeting: greet(facts.voice!, ''), identity: identify(facts.voice!) };
-  if (!question) return { ...said, reply: null, help: null, sources: [] };
+  if (!question) return { ...said, reply: null, help: null, sources: [], image: null };
   await limit('draft', actor);
   const offers = await publicOffers(actor, workspace).catch((error) => {
     if (error instanceof SiteUnavailable) return null;
     throw error;
   });
-  const { text, help, sources } = await compose(workspace, { operation: 'preview' }, facts, offers);
-  return { ...said, reply: text || null, help, sources };
+  const { text, help, sources, image } = await compose(workspace, { operation: 'preview' }, facts, offers);
+  return { ...said, reply: text || null, help, sources, image };
 }
 
 /** Reads what the agent is called and how it speaks, after making one change when there is one to make. */
