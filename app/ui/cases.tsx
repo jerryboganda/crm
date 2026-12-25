@@ -211,12 +211,7 @@ function CaseCard({ one, listed }: { one: CustomerCase; listed?: boolean }) {
       </div>
       {listed &&
         (one.open ? (
-          <Link
-            className="line-link"
-            href={conversationLink(one.conversation, 'all')}
-            prefetch={false}
-            dir="auto"
-          >
+          <Link className="line-link" href={conversationLink(one.conversation, 'all')} prefetch={false}>
             <Person id={one.contact} name={one.customer} travels={false} />
           </Link>
         ) : (

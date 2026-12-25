@@ -204,6 +204,8 @@ for (const [locale, theme, t] of [
     await sees(t.caseIsWaiting, one);
     // What the colleague changed meanwhile stands, though the form was opened before that.
     expect((await get('/api/cases')).rows[0].due_at).toMatch(/^2040-03-01T10:00/);
+    // The line starts on the side the screen reads from, whatever script the name is in.
+    await expect(one.getByRole('link').first()).toHaveCSS('direction', locale === 'ar' ? 'rtl' : 'ltr');
     await screen('cases', page);
     await summary(t.caseClose, one).focus();
     await page.keyboard.press('Enter');

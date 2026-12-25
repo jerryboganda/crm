@@ -25,6 +25,7 @@ Found by this gate and fixed:
 - The search field of finance in English no longer said "Opportunity name", the words people knew it by. It starts with them again.
 - Checking a claim, somebody who may open the chat saw the codes for invisible characters around the customer's name.
 - Two unpaid offers for the same thing at the same price had the same button. The button now has the order number.
+- On an Arabic page, a customer with a Latin name stood on the wrong side of their case.
 - Saving an update put back what a colleague had changed since the form was opened. It now sends only what was changed.
 - The first pictures of the customer's page showed it while it was still loading, so nothing on it had been measured. The spec now waits for the page, and it was checked again.
 
