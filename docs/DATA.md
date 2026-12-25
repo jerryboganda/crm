@@ -28,7 +28,7 @@ Each client business decides what it does with its customers' data. The operator
 | Deletion requests and removed permissions that Meta reports: a code, the kind and the time. No name and no Meta number | People who connected an account | With the service, so the status page keeps working |
 | Replies the AI agent suggested, their topic, the versions of the facts they used, how long that took, and whether a manager marked them right or wrong | Customers and staff | With the customer |
 | Approved answers, links and pictures, and every version of an item for sale, with their source, dates and who approved them | The client and staff | While the business exists |
-| What the AI agent noted for the next person: the customer's last words, the details they gave, what it recommended and why it stopped | Customers | With the customer |
+| What the AI agent noted: the customer's purpose, the details they gave with the message each came from, what it recommended, an agreed follow-up time, and for the next person the last words and why it stopped | Customers | With the customer |
 | The AI agent's name, words, topics and every published version, with who published them | The client and staff | While the business exists |
 | Which WhatsApp messages were delivered, when, to which country, of which kind and whether free | Customers | The count stays after a customer is removed, without a name, a number or words |
 | WhatsApp prices, monthly limits and the provider's invoices with their reasons | The client | While the business exists |

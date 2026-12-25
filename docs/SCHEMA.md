@@ -72,6 +72,7 @@ erDiagram
   labels ||--o{ contact_labels : has
   media_assets ||--o{ attachments : has
   messages ||--o{ attachments : has
+  messages ||--o{ contact_field_values : has
   messages ||--o{ conversation_consent_events : has
   messages ||--o{ conversation_transfers : has
   messages ||--o{ message_mentions : has
@@ -86,7 +87,7 @@ erDiagram
 | `contacts` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `created_at` timestamptz, `country` text?, `language` text?, `interests` text[], `updated_at` timestamptz, `erased_at` timestamptz?, `time_zone` text? |
 | `contact_identities` | One business. In its copy | `workspace_id` uuid, `id` uuid, `contact_id` uuid, `kind` text, `value` text, `verified_at` timestamptz?, `created_at` timestamptz |
 | `custom_fields` | One business. In its copy | `workspace_id` uuid, `id` uuid, `key` text, `label_en` text, `label_ar` text, `type` text, `options` jsonb, `required` boolean, `position` integer, `created_at` timestamptz, `updated_at` timestamptz, `archived_at` timestamptz?, `must_cover` boolean |
-| `contact_field_values` | One business. In its copy | `workspace_id` uuid, `contact_id` uuid, `field_id` uuid, `text_value` text?, `number_value` numeric(15,4)?, `date_value` date?, `updated_at` timestamptz |
+| `contact_field_values` | One business. In its copy | `workspace_id` uuid, `contact_id` uuid, `field_id` uuid, `text_value` text?, `number_value` numeric(15,4)?, `date_value` date?, `updated_at` timestamptz, `message_id` uuid? |
 | `labels` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `colour` text, `created_at` timestamptz, `updated_at` timestamptz, `archived_at` timestamptz? |
 | `contact_labels` | One business. In its copy | `workspace_id` uuid, `contact_id` uuid, `label_id` uuid, `applied_at` timestamptz, `removed_at` timestamptz? |
 | `contact_sources` | One business. Left out of its copy | `workspace_id` uuid, `integration_id` uuid, `external_id` bigint, `contact_id` uuid |
@@ -152,6 +153,7 @@ erDiagram
   integrations ||--o{ products : has
   integrations ||--o{ quotes : has
   merchant_events ||--o{ sales_issues : has
+  messages ||--o{ payment_claims : has
   opportunities ||--o{ opportunity_losses : has
   opportunities ||--o{ quotes : has
   opportunities ||--o{ tasks : has
@@ -190,7 +192,7 @@ erDiagram
 | `refunds` | One business. In its copy | `workspace_id` uuid, `ref` text, `refund_id` text, `amount` integer, `refunded_at` timestamptz |
 | `merchant_events` | One business. In its copy | `workspace_id` uuid, `event_id` text, `payload` jsonb, `received_at` timestamptz, `disposition` text |
 | `manual_payments` | One business. In its copy | `workspace_id` uuid, `id` uuid, `ref` text, `method` text, `reference` text, `paid_at` timestamptz, `note` text?, `recorded_by` text, `recorded_at` timestamptz, `state` text, `reviewed_by` text?, `reviewed_at` timestamptz?, `reason` text? |
-| `payment_claims` | One business. In its copy | `workspace_id` uuid, `id` uuid, `ref` text, `claimed_by` text, `claimed_at` timestamptz, `attachment_id` uuid?, `state` text, `reference` text?, `reason` text?, `closed_by` text?, `closed_at` timestamptz? |
+| `payment_claims` | One business. In its copy | `workspace_id` uuid, `id` uuid, `ref` text, `claimed_by` text?, `claimed_at` timestamptz, `attachment_id` uuid?, `state` text, `reference` text?, `reason` text?, `closed_by` text?, `closed_at` timestamptz?, `message_id` uuid? |
 | `sales_issues` | One business. In its copy | `workspace_id` uuid, `id` uuid, `kind` text, `subject` text, `code` text, `ref` text?, `event_id` text?, `owner_id` text?, `opened_at` timestamptz, `resolved_at` timestamptz?, `resolved_by` text?, `resolution` text? |
 | `case_categories` | One business. In its copy | `workspace_id` uuid, `id` uuid, `kind` text?, `name_en` text, `name_ar` text, `position` integer, `hidden_at` timestamptz? |
 | `customer_cases` | One business. In its copy | `workspace_id` uuid, `id` uuid, `category_id` uuid, `conversation_id` uuid, `ref` text?, `status` text, `owner_id` text?, `due_at` timestamptz, `cause` text?, `opened_by` text?, `opened_at` timestamptz, `updated_at` timestamptz, `closed_at` timestamptz? |
@@ -286,7 +288,7 @@ erDiagram
 | `ai_usage` | One business. In its copy | `workspace_id` uuid, `id` uuid, `service_id` uuid, `operation` text, `subject` uuid?, `state` text, `failure` text?, `input_tokens` integer, `output_tokens` integer, `audio_seconds` integer, `started_at` timestamptz, `finished_at` timestamptz? |
 | `agent_profiles` | One business. In its copy | `workspace_id` uuid, `id` uuid, `channel_id` uuid?, `version` integer?, `name_en` text, `name_ar` text, `role_en` text, `role_ar` text, `brand_en` text, `brand_ar` text, `greeting_en` text, `greeting_ar` text, `identity_en` text, `identity_ar` text, `language` text?, `dialect` text, `tone` text, `saved_by` text, `saved_at` timestamptz, `published_by` text?, `published_at` timestamptz?, `restored_from` integer?, `retired_at` timestamptz? |
 | `agent_topics` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name_en` text, `name_ar` text, `about` text, `route` text, `team_id` uuid?, `link` text?, `helper_en` text?, `helper_ar` text?, `passed_at` timestamptz?, `approved_by` text?, `approved_at` timestamptz?, `created_at` timestamptz, `changed_at` timestamptz, `archived_at` timestamptz?, `sells` boolean |
-| `agent_chats` | One business. In its copy | `workspace_id` uuid, `conversation_id` uuid, `busy_until` timestamptz?, `stopped_at` timestamptz?, `stopped_why` text?, `restarted_at` timestamptz?, `unclear` integer, `offered_image` uuid?, `notes` jsonb |
+| `agent_chats` | One business. In its copy | `workspace_id` uuid, `conversation_id` uuid, `busy_until` timestamptz?, `stopped_at` timestamptz?, `stopped_why` text?, `restarted_at` timestamptz?, `unclear` integer, `offered_image` uuid?, `notes` jsonb, `language` text?, `notes_version` integer, `notes_by` text?, `notes_at` timestamptz? |
 | `agent_handovers` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `reason` text, `summary` jsonb, `at` timestamptz |
 | `approved_answers` | One business. In its copy | `workspace_id` uuid, `id` uuid, `answer_id` uuid, `version` integer, `kind` text, `title` text, `body` text, `valid_until` timestamptz?, `approved_by` text, `approved_at` timestamptz, `retired_at` timestamptz?, `source` text?, `language` text, `valid_from` timestamptz, `keywords` text[], `product_id` uuid? |
 | `approved_links` | One business. In its copy | `workspace_id` uuid, `id` uuid, `link_id` uuid, `version` integer, `purpose` text, `title` text, `url` text, `language` text, `needs` text?, `product_id` uuid?, `source` text?, `valid_from` timestamptz, `valid_until` timestamptz?, `approved_by` text, `approved_at` timestamptz, `retired_at` timestamptz? |

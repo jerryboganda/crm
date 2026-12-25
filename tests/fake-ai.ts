@@ -94,6 +94,7 @@ export const draftOf = (reply: string, used: string[] = [], help = 'none', quest
 export const turnOf = (reply: string, extra: object = {}) => ({
   ...draftOf(reply),
   ...{ purpose: 'question', buy: 'none', recommends: 'none', why: '', details: [], differs: false },
+  ...{ facts: [], asks: 'none', paid: false, followup: { agreed: false, said: '', date: '', time: '' } },
   topic: 'T1',
   ...extra,
 });

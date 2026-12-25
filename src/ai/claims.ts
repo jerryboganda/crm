@@ -40,6 +40,32 @@ const claims = (text: string, said: string) => {
     if (!denied.test(text.slice(0, at).trimEnd())) return true;
   return false;
 };
+/** Something for less than the catalogue says. The figure itself can only come from there, and the words must as well. */
+const favours = words(
+  'discount(?:ed|s)?|price cuts?|money off',
+  '(?:special|better|lower|reduced|cheaper) (?:price|rate|deal|offer)s?',
+  '(?:lower|reduce|drop|cut|waive|beat|match) (?:the |your |this |that )?(?:price|cost|fee|total)s?',
+  '(?:for|completely|totally) free|free (?:of charge|delivery|shipping|trial|month|gift|extra|upgrade)',
+  '(?:خصم|الخصم|خصومات|تخفيض|تخفيضات|مخفض|مخفضه|مجانا|مجاني|مجانيه|ببلاش|هديه)(?:ات)?',
+  '(?:سعر|عرض) (?:خاص|احسن|اقل|ارخص)',
+);
+const declines = words(
+  "no|not|never|cannot|without|unable|\\p{L}+n['’]t",
+  'لا|لن|لم|ما|مش|مفيش|مافيش|ليس|ليست|لايوجد|بدون|من غير|غير متاح|غير متوفر',
+);
+const lowered = /^(?:discount|reduced|lower|special|الخصم|خصم|خصومات|تخفيض|مخفض)/u;
+/** Whether some sentence gives a discount, and which word says so. A question, a condition and a refusal give none. */
+function favoursIn(text: string) {
+  return sentences(text).flatMap((sentence) => {
+    const [found] = [...sentence.matchAll(favours)];
+    if (!found || /[?؟]/.test(sentence)) return [];
+    const before = sentence.slice(0, found.index);
+    declines.lastIndex = 0;
+    condition.lastIndex = 0;
+    return declines.test(before) || condition.test(before) ? [] : [found[0]];
+  });
+}
+
 /** "Once the payment is confirmed" says when something happens, not that it did. */
 const condition = words(
   'once|after|when|as soon as|if|until|before|whether',
@@ -75,8 +101,11 @@ export function strangeNames(text: string, given: string) {
   return [...found];
 }
 
-/** Why a reply that nobody reads first may not go out, whatever the model was told, or nothing. */
-export function claimsTooMuch(text: string, given: string) {
+/**
+ * Why a reply that nobody reads first may not go out, whatever the model was told, or nothing. `named` holds words that
+ * may be repeated and prove nothing.
+ */
+export function claimsTooMuch(text: string, given: string, named = '') {
   const written = plainWords(given);
   const plain = plainWords(text);
   const promised = [...plain.matchAll(promises)].some(
@@ -91,6 +120,11 @@ export function claimsTooMuch(text: string, given: string) {
     if (!condition.test(sentence.slice(0, said.index + said[0].length)))
       return 'It said that something was paid or is active, which only a person can confirm.';
   }
-  const names = strangeNames(text, given);
+  const allowed = new Set(favoursIn(given).map(plainWords));
+  // An offer with a usual price above its own is cheaper now, and the sources say by how much.
+  const reduced = /"usual_price":"/.test(given);
+  if (favoursIn(text).some((word) => !allowed.has(word) && !(reduced && lowered.test(plainWords(word)))))
+    return 'It offered a discount or something for free that is not in the sources.';
+  const names = strangeNames(text, `${given}\n${named}`);
   return names.length ? `It named something that is not in the sources: ${names.join(', ')}.` : null;
 }

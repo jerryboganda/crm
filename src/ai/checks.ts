@@ -46,7 +46,7 @@ export async function checkReply({ workspace_id: workspace, subject: id, attempt
       ...message,
       silent: settings.checks === 'silent',
       names: await namesIn(tx, message.conversation_id),
-      before: lines.slice(0, -1),
+      before: lines.slice(0, -1).map(({ from, text }) => ({ from, text })),
     };
   });
   if (!work) return;

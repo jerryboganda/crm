@@ -96,7 +96,7 @@ A sale belongs to whoever owned the opportunity when the money was confirmed. `s
 
 ### What a customer reports
 
-"I have paid" is a row in `payment_claims`, never a payment. While it is open, no reminder about that opportunity leaves, and the people with the right to verify payments see it in **Payments to review**. It ends as verified, with a reference, or as not found, with a reason. Whoever passed it on cannot confirm it, unless nobody else can. A signed event or a payment recorded by hand for the same order ends it too. The screenshot is a file beside it that no rule reads.
+"I have paid" is a row in `payment_claims`, never a payment. While it is open, no reminder about that opportunity leaves, and the people with the right to verify payments see it in **Payments to review**. It ends as verified, with a reference, or as not found, with a reason. Whoever passed it on cannot confirm it, unless nobody else can. A customer who writes it to the agent opens the claim with their own message: `claimed_by` is empty and `message_id` names it, so any one person who may check payments can settle it. The agent does that only when one sent order waits for payment, because with several nobody knows which one was meant. A signed event or a payment recorded by hand for the same order ends it too. The screenshot is a file beside it that no rule reads.
 
 A case in `customer_cases` is anything else that is wrong: a category the business names, a person, a due time and a history in `case_entries` that is only added to. `src/case-hold.ts` holds every follow-up, offer reminder and broadcast to that customer while one of their cases is open, in any of their chats, with the reason `caseOpen`. The last case to close lets them go on. Whoever has a case sees it and can work on it, also without the chat. `sales_issues` stays for money that does not add up, which only those who check payments can settle.
 
@@ -182,16 +182,25 @@ A topic with `sells` off is about something other than buying. Handing such a ch
 `answerCustomer` in `src/ai/turn.ts` does one turn. The model says what the customer wants and writes prose. Code does everything that has a consequence:
 
 - The purpose decides first. Trouble opens a case and holds sales messages, and a topic of another team or a link goes there.
-- An offer is made with `prepareOffer`, and its name, price and link come from the stored quote. An offer that can still be paid at the price of today keeps its link (`standingOffer`), so asking twice makes no second order. `claimsTooMuch` in `src/ai/claims.ts` refuses promises, confirmed payments and names that are in no source, and `src/ai/drafts.ts` refuses other prices and links. A refused draft gets one more try.
+- `agentTask` in `src/ai/agent-task.ts` gives the model the customer's fields, what the notes hold, what `recommend` says of each item and the one field to ask next. It refuses an item that is ruled out, and sends a reply back once when it recommends too early, gives no reason, asks for something known or asks two things. `languageFor` picks the language: the one the customer asked for, or else the one they last wrote a sentence in.
+- An offer is made with `prepareOffer`, and its name, price and link come from the stored quote. An offer that can still be paid at the price of today keeps its link (`standingOffer`), so asking twice makes no second order. `claimsTooMuch` in `src/ai/claims.ts` refuses promises, confirmed payments, and discounts and names that are in no source, and `src/ai/drafts.ts` refuses other prices and links. A refused draft gets one more try.
 - `agentStops` in `src/ai/last-check.ts` runs as the message leaves. It looks at the mode, the topic, who has the chat, newer messages, consent, open cases, the reply window, the daily cap and whether every source still counts.
 
 Text from customers, files and pages goes to the model as quoted data. It cannot reach a rule, because the rules are not in the prompt alone.
 
 `handOver` in `src/ai/handover.ts` is the only way from the agent to people. It stops what is queued, writes `agent_handovers`, gives the chat to a free person or tells the supervisors, and tells the customer. `stopAgent` marks the chat, and `changeHands` calls it too, so a claim cancels the agent's queued answer in the same transaction. Only `restartAgent` clears the mark. `messages.answers_id` names the question that an answer belongs to. A trigger ends the customer's wait when the answer has really left, and starts it again when it fails. Nobody can send a failed answer of the agent again, because the person who has the chat then writes their own.
 
-In drafts mode the same turn ends in `ai_drafts` without `asked_by`, and nothing else happens: no case, no offer, no hold.
+In drafts mode the same turn ends in `ai_drafts` without `asked_by`. What the customer said is noted as below, and nothing else happens: no case, no offer, no hold.
 
-Known limits: promises, confirmed payments, requests for a person and a total that differs are found by patterns in English and Arabic, so unusual wording can slip through. A company or product that no source names is recognised in Latin letters only, and in English not as the first word of a sentence, unless a capital stands inside the word. In Arabic letters nothing marks a name.
+### What the agent learns
+
+`src/ai/notes.ts` keeps what a turn learned, in the transaction that ends it. The model only points at words. Code checks them against the customer's own messages and keeps the message each came from.
+
+- `factsFrom` takes a value for a customer field when the customer wrote it, or said yes to a question of ours that named one choice. `keepFacts` writes it with `contact_field_values.message_id`. Only a row with a `message_id` may be written again by the agent, so whatever a person, a file or a program entered or emptied stays.
+- `agent_chats.notes` holds the purpose, the details, the recommendation with its reason, and an agreed follow-up. Links sent are read from the messages themselves (`linksSent`). A part that staff changed is marked `edited`, and `learn` leaves it alone. `notes_version` refuses a save over newer notes with `notesChanged`.
+- `followupFrom` needs a message that asks for contact, or a yes to our question about it. A time counts only when somebody wrote an hour. It records consent for sales follow-ups with that message, and `planFollowup` keeps one task without an owner at the agreed time. The agent sends nothing by itself then.
+
+Known limits: promises, discounts, payments, complaints, requests for a person or a language and a total that differs are found by patterns in English and Arabic, so unusual wording can slip through. A company or product that no source names is recognised in Latin letters only, and in English not as the first word of a sentence, unless a capital stands inside the word. In Arabic letters nothing marks a name.
 
 ### Approved facts, links and pictures
 
@@ -223,7 +232,7 @@ A person with two chats gets one message. Two contacts who share a phone number 
 
 ### Customer fields and time zones
 
-A business defines its own customer fields in `custom_fields`: text, number, date or one choice. What staff enter is in `contact_field_values`, one row for each customer and field. The server reads every value with `readValue` in `src/custom-fields.ts`, whether it comes from a form, a file or a filter. A choice is stored by a value that never changes, and a file names it the way people read it, so renaming a choice changes no customer. When somebody empties a box, its row stays without a value. A restore of one business then does not fill the box again from the backup. A date is a day on a calendar, without a time zone.
+A business defines its own customer fields in `custom_fields`: text, number, date or one choice. What staff enter is in `contact_field_values`, one row for each customer and field. A row with a `message_id` was read by the agent in that message. The server reads every value with `readValue` in `src/custom-fields.ts`, whether it comes from a form, a file or a filter. A choice is stored by a value that never changes, and a file names it the way people read it, so renaming a choice changes no customer. When somebody empties a box, its row stays without a value. A restore of one business then does not fill the box again from the backup. A date is a day on a calendar, without a time zone.
 
 - The key of a field and the value of a choice never change. A new name changes only what people read, so files, programs and saved broadcasts keep working.
 - An archived field leaves the forms, lists, files and the API. Its values stay and return with it. A saved broadcast that filters on it still does, so its audience never grows by itself.

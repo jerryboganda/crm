@@ -8,6 +8,8 @@ export const handoverReasons = [
   'payment',
   /** The page shows another total than the agent gave. */
   'total',
+  /** The customer wants to buy something that does not suit what they told. */
+  'unsuited',
   /** Another team answers this topic. */
   'topic',
   /** Nobody approved the topic for the agent. */

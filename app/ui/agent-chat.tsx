@@ -3,6 +3,7 @@
 import type { HandoverReason } from '../../src/ai/handover-reasons';
 import type { ConversationRecord } from '../../src/records';
 import type { en } from '../language';
+import { NotedFacts } from './agent-notes';
 import { useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 
@@ -14,6 +15,7 @@ const reasons: Record<HandoverReason, Label> = {
   trouble: 'whyTrouble',
   payment: 'whyPayment',
   total: 'whyTotal',
+  unsuited: 'whyUnsuited',
   topic: 'whyTopic',
   notApproved: 'whyNotApproved',
   unclear: 'whyUnclear',
@@ -46,6 +48,7 @@ const steps: Partial<Record<HandoverReason, Label>> = {
   trouble: 'nextCase',
   payment: 'nextPayment',
   total: 'nextTotal',
+  unsuited: 'nextUnsuited',
   caseOpen: 'nextCase',
   optedOut: 'nextOptedOut',
   file: 'nextFile',
@@ -59,13 +62,13 @@ export function AgentAnswers({ agent }: { agent: ConversationRecord['agent'] }) 
 }
 
 /** What the agent knows, right above the reply, until a person has written to the customer. */
-export function HandedOver({ agent }: { agent: ConversationRecord['agent'] }) {
+export function HandedOver({ record: { agent, conversation } }: { record: ConversationRecord }) {
   const t = useText();
   if (!agent?.handover?.fresh) return null;
   return (
     <details className="notice handover" open>
       <summary>{t.agentHandedOver}</summary>
-      <Summary handover={agent.handover} />
+      <Summary chat={conversation.id} handover={agent.handover} />
     </details>
   );
 }
@@ -84,7 +87,7 @@ export function AgentPart({ record, readOnly }: { record: ConversationRecord; re
       {handover && !handover.fresh && (
         <details>
           <summary>{t.agentLastHandover}</summary>
-          <Summary handover={handover} />
+          <Summary chat={conversation.id} handover={handover} />
         </details>
       )}
       {mayRestart && !readOnly && (
@@ -109,12 +112,18 @@ export function AgentPart({ record, readOnly }: { record: ConversationRecord; re
   );
 }
 
-function Summary({ handover: { reason, at, summary } }: { handover: NonNullable<Agent['handover']> }) {
+function Summary({
+  chat,
+  handover: { reason, at, summary },
+}: {
+  chat: string;
+  handover: NonNullable<Agent['handover']>;
+}) {
   const t = useText();
   const { active } = useWorkspace();
   const { date } = useFormats(active.time_zone);
   const next = steps[reason as HandoverReason];
-  const { asked, toSettle, details = [], product } = summary;
+  const { asked, toSettle } = summary;
   return (
     <div className="stack tight">
       <p>
@@ -138,30 +147,7 @@ function Summary({ handover: { reason, at, summary } }: { handover: NonNullable<
             </dd>
           </div>
         )}
-        {details.map(({ name, said }) => (
-          <div key={name}>
-            <dt>
-              <bdi>{name}</bdi>
-            </dt>
-            <dd>
-              <bdi>{said}</bdi>
-            </dd>
-          </div>
-        ))}
-        {product && (
-          <div>
-            <dt>{t.agentRecommended}</dt>
-            <dd>
-              <bdi>{product.name}</bdi>
-              {product.why && (
-                <>
-                  <br />
-                  <bdi>{product.why}</bdi>
-                </>
-              )}
-            </dd>
-          </div>
-        )}
+        <NotedFacts chat={chat} notes={summary} />
       </dl>
     </div>
   );

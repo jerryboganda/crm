@@ -4,7 +4,7 @@ import { agentChat } from './agent-chat.ts';
 import { profileFor } from './agent.ts';
 import { settingsOf } from './gateway.ts';
 import { handOver } from './handover.ts';
-import { seesAnotherTotal, wantsPerson } from './hearing.ts';
+import { saysPaid, seesAnotherTotal, wantsPerson } from './hearing.ts';
 import { type Mode, modeOf } from './mode.ts';
 
 /** People often write one thought in several messages, so the agent waits this long for the next one. */
@@ -65,6 +65,8 @@ export async function agentTakes(
   }
   if (Date.now() - sentAt.getTime() > lateMinutes * 60_000)
     return handOver(tx, workspace, conversation, { reason: 'late', tells: false });
+  if (saysPaid(text) && (await wasQuoted(tx, conversation)))
+    return handOver(tx, workspace, conversation, { reason: 'payment', trouble: 'payment', paid: true });
   if (wantsPerson(text)) return handOver(tx, workspace, conversation, { reason: 'asked' });
   if (seesAnotherTotal(text) && (await wasQuoted(tx, conversation)))
     return handOver(tx, workspace, conversation, { reason: 'total' });

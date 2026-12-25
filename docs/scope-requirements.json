@@ -716,15 +716,22 @@
     "id": "PH-AI5",
     "title": "Brief replies; understands mixed Arabic and English; uses earlier answers; switches to English on request; says honestly that it is automated when asked and offers a person.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": [
+      "agent-selling.spec.ts",
+      "agent-profile.spec.ts",
+      "agent.spec.ts"
+    ],
+    "note": "Replies are short, ask one thing at a time and use what was said before. The language follows the customer, also mixed or in Latin letters, and changes on request. Whoever asks hears that it is automated and that a person can take over. Built and tested, but no business can switch automatic answers on until topics can pass a test (PH-Q2)."
   },
   {
     "id": "PH-AI6",
     "title": "Saves to CRM: intent, customer-confirmed details, recommendation and rationale, links sent, follow-up consent and agreed time; unknown fields empty.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "agent-selling.spec.ts",
+      "agent-notes-screens.spec.ts"
+    ],
+    "note": "What the agent learns goes into customer fields and an editable notes card, each with its message. Unknown parts stay empty and a value that a person entered is never replaced. An agreed time becomes consent and a follow-up task for staff. It works in drafts mode as well."
   },
   {
     "id": "PH-AI7",
@@ -747,9 +754,10 @@
     "tests": [
       "recommend.spec.ts",
       "product-attributes.spec.ts",
-      "attribute-screens.spec.ts"
+      "attribute-screens.spec.ts",
+      "agent-selling.spec.ts"
     ],
-    "note": "A business defines the attributes, how each is matched and what decides. Items carry values, how long they last and approved links. The offer form shows what suits, what is missing and why. The agent does not ask or recommend by itself yet."
+    "note": "The agent asks only for the customer fields that decide between items, then recommends one that suits and says why. An item that is ruled out is neither recommended nor sold. Built and tested, but no business can switch automatic answers on until topics can pass a test (PH-Q2)."
   },
   {
     "id": "PH-AI10",
@@ -768,9 +776,10 @@
       "case-screens.spec.ts",
       "team-scope.spec.ts",
       "postgres.spec.ts",
-      "agent.spec.ts"
+      "agent.spec.ts",
+      "agent-selling.spec.ts"
     ],
-    "note": "The agent opens the case for a payment, an access problem, a refund or a complaint, holds sales messages and never confirms a payment, a discount or a result. Open: following up a claimed payment."
+    "note": "\"I have paid\" stops reminders, opens a payment case and puts the order before the people who check payments. With several unpaid orders only the case opens. The agent confirms no payment, gives no discount outside the catalogue, promises nothing and does not sell to an unhappy customer. Built and tested, but no business can switch automatic answers on until topics can pass a test (PH-Q2)."
   },
   {
     "id": "PH-AI12",

@@ -3,7 +3,7 @@ import type { Language } from '../outreach-text.ts';
 /** What the app itself writes to customers around the agent's words. The model never writes any of this. */
 export const agentWords: Record<
   Language,
-  Record<'person' | 'queue' | 'closed' | 'checkTotal' | 'compare' | 'helper', string>
+  Record<'person' | 'queue' | 'closed' | 'checkTotal' | 'compare' | 'helper' | 'paid', string>
 > = {
   en: {
     person: 'I am passing you to a colleague, who will answer you here.',
@@ -14,6 +14,7 @@ export const agentWords: Record<
       'Please check the total on that page before you pay. If it is not the same, tell me here and do not pay yet.',
     compare: 'Would you like a picture that compares them?',
     helper: '{helper} can help you with this.',
+    paid: 'Thank you for telling me. I cannot see payments myself, so a colleague will check it.',
   },
   ar: {
     person: 'سأحوّلك الآن إلى أحد الزملاء، وسيرد عليك هنا.',
@@ -22,5 +23,6 @@ export const agentWords: Record<
     checkTotal: 'راجع المبلغ الإجمالي في الصفحة قبل الدفع من فضلك. إذا كان مختلفًا فأخبرني هنا ولا تدفع الآن.',
     compare: 'هل تحب أن أرسل لك صورة تقارن بينها؟',
     helper: 'يساعدك في هذا {helper}.',
+    paid: 'شكرًا لإخباري. لا يمكنني رؤية المدفوعات بنفسي، لذلك سيتحقق منها أحد الزملاء.',
   },
 };

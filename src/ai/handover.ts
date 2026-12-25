@@ -1,10 +1,12 @@
 import { audit, teamOf } from '../access.ts';
 import { closedSince } from '../calendar.mjs';
+import { openClaim } from '../claims.ts';
 import { addEntry, holdSales } from '../case-hold.ts';
 import { hasLeft } from '../consent.ts';
 import { scoped, type Transaction } from '../db.ts';
 import type { Job } from '../jobs.ts';
 import { queueReply, replyWindowHours } from '../outbox.ts';
+import { lockOrder } from '../orders.ts';
 import { holdOutreach, stopOutreach } from '../outreach-stop.ts';
 import type { Language } from '../outreach-text.ts';
 import { planStops } from '../platform/usage.ts';
@@ -12,11 +14,15 @@ import { changeHands, freeUp, nextPerson, notify, supervisors } from '../routing
 import type { EscalationPolicy } from '../workspace.ts';
 import { agentChat, type AgentNotes, stopAgent } from './agent-chat.ts';
 import { agentWords } from './agent-words.ts';
+import { languageFor, recentLines } from './drafts.ts';
 import { settingsOf } from './gateway.ts';
 import type { HandoverReason } from './handover-reasons.ts';
 import { modeOf } from './mode.ts';
+import { linksSent } from './notes.ts';
 
-export type HandoverSummary = AgentNotes & {
+export type HandoverSummary = Pick<AgentNotes, 'intent' | 'details' | 'product' | 'followup'> & {
+  /** The approved links and offers that went to the customer. */
+  links?: Awaited<ReturnType<typeof linksSent>>;
   /** What the customer wrote last. */
   asked?: string;
   /** What the agent could not settle, in its own words. */
@@ -30,6 +36,8 @@ export type Letting = {
   toSettle?: string | null;
   /** Opens a case of this kind and holds the sales messages. */
   trouble?: Trouble;
+  /** The customer says that they paid, so somebody looks for the payment and reminders wait. */
+  paid?: boolean;
   /** Holds what would sell something, for a question that is not about buying. */
   holds?: boolean;
   /** What the business calls whoever answers this topic. */
@@ -43,7 +51,7 @@ export type Letting = {
  * and the customer hears honestly what happens now. A second call for the same chat changes nothing.
  */
 export async function handOver(tx: Transaction, workspace: string, conversation: string, letting: Letting) {
-  const { reason, team, toSettle = null, trouble, holds, helper, tells = true } = letting;
+  const { reason, team, toSettle = null, trouble, paid, holds, helper, tells = true } = letting;
   const { rows } = await tx.query<{
     assignee: string | null;
     team_id: string | null;
@@ -72,8 +80,10 @@ export async function handOver(tx: Transaction, workspace: string, conversation:
   if (!chat || agent?.stopped_at) return false;
   await stopAgent(tx, workspace, [conversation], reason);
   await stopOutreach(tx, { conversation }, 'staffTook', { automaticOnly: true });
+  const { intent, details, product, followup } = agent?.notes ?? {};
   const summary: HandoverSummary = {
-    ...agent?.notes,
+    ...{ intent, details, product, followup },
+    links: await linksSent(tx, conversation),
     asked: chat.asked_text?.slice(0, 1000) || undefined,
     toSettle: toSettle?.slice(0, 500) || undefined,
   };
@@ -85,6 +95,7 @@ export async function handOver(tx: Transaction, workspace: string, conversation:
     await tx.query('update messages set needs_answer=true where id=$1 and not needs_answer', [chat.asked]);
   if (holds) await holdOutreach(tx, conversation, null);
   if (trouble) await openCase(tx, workspace, conversation, trouble);
+  if (paid && chat.asked) await claimFrom(tx, workspace, conversation, chat.asked);
   await audit(tx, workspace, 'system', 'agent.handed_over', conversation, { after: { reason } });
 
   let person = chat.assignee;
@@ -112,11 +123,14 @@ export async function handOver(tx: Transaction, workspace: string, conversation:
   if (!told) return true;
   const { hours, holidays } = chat.policy;
   const closed = closedSince(new Date().toISOString(), chat.time_zone, hours, holidays);
-  const language = chat.language ?? chat.locale;
+  const language =
+    languageFor(await recentLines(tx, conversation), agent?.language) ?? chat.language ?? chat.locale;
   const words = agentWords[language][closed ? 'closed' : person ? 'person' : 'queue'];
   const says = helper
     ? `${agentWords[language].helper.replace('{helper}', helper[language])} ${words}`
-    : words;
+    : paid
+      ? `${agentWords[language].paid} ${words}`
+      : words;
   await queueReply(tx, workspace, conversation, says, {
     byAi: true,
     joins: false,
@@ -137,6 +151,20 @@ async function openCase(tx: Transaction, workspace: string, conversation: string
   await addEntry(tx, workspace, id, null, {});
   await holdSales(tx, conversation);
   await audit(tx, workspace, 'system', 'case.opened', id, { after: { status: 'open', owner: null } });
+}
+
+/** Puts the one order that waits for a payment in front of the people who check payments. With several, the case is enough. */
+async function claimFrom(tx: Transaction, workspace: string, conversation: string, message: string) {
+  const { rows } = await tx.query<{ ref: string; recorded: boolean }>(
+    `select o.ref,exists (select 1 from manual_payments y where y.ref=o.ref and y.state='waiting') recorded
+     from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
+       join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
+     where p.conversation_id=$1 and o.sent_at is not null and o.status='awaiting' limit 2`,
+    [conversation],
+  );
+  if (rows.length !== 1 || rows[0].recorded) return;
+  const order = await lockOrder(tx, rows[0].ref);
+  if (order?.status === 'awaiting') await openClaim(tx, workspace, order, { by: null, message });
 }
 
 /** An answer that did not leave is settled by a person, unless a newer turn or a person has it already. */

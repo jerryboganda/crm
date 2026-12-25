@@ -1202,6 +1202,22 @@ details > .guide-head {
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
+.note-origin {
+  display: inline-block;
+  min-height: 24px;
+}
+.note-details > legend {
+  margin-block-end: var(--s2);
+}
+.note-line {
+  display: block;
+}
+.note-links {
+  display: grid;
+  gap: var(--s2);
+  padding: 0;
+  list-style: none;
+}
 .guide-finish {
   max-width: 46rem;
   padding: clamp(16px, 3vw, 40px);

@@ -77,8 +77,6 @@ export const greet = ({ greeting, name, role, brand }: Voice, customer: string) 
     // Without a name, the comma before it has nothing left to stand by.
     .replace(/^[\s,،]+/, '')
     .replace(/[,،]\s*(?=[.!?؟،,])/g, '');
-export const identify = ({ identity, name, role, brand }: Voice) => render(identity, { name, role, brand });
-
 const either = (...patterns: string[]) =>
   new RegExp(`(?<![\\p{L}\\p{N}])(?:${patterns.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
 const machine = '(?:robot|bot|chat ?bot|ai|machine|computer|automated)';
@@ -89,6 +87,35 @@ const denial = either(
   '(?:لست|لسنا|ليس|مش|مو|ماني) (?:\\S+ )?(?:روبوت|بوت|اله|الي|ذكاء|برنامج)',
   'انا (?:(?!لست|ليس|مش|مو)\\S+، )?(?:انسان|شخص|بني ادم|بشر)',
 );
+
+/** Whoever asks hears that nobody is typing and that somebody can, also where the business wrote less than that. */
+const honest: Record<Language, { machine: string; person: string }> = {
+  en: {
+    machine: 'I am an automated assistant.',
+    person: 'A colleague can take over whenever you like.',
+  },
+  ar: { machine: 'أنا مساعد آلي.', person: 'ويمكن لأحد الزملاء أن يتابع معك متى أردت.' },
+};
+const saysMachine = either(
+  `(?:automated|automatic|digital|virtual|computer|${machine})(?: \\S+){0,2}`,
+  '(?:مساعد|مساعده|المساعد|رد|ردود) (?:\\S+ )?(?:الي|اليه|الالي|الاليه|رقمي|رقميه|الرقمي|افتراضي|افتراضيه|ذكي|ذكيه)|روبوت|بوت|الذكاء الاصطناعي|ذكاء اصطناعي|اليا',
+);
+const helps = '(?:colleagues?|teammates?|someone|somebody|staff|team|person|human)';
+const helpsAr = '(?:زميل|زميلي|زملاء|الزملاء|زملائي|زمايلي|الزمايل|موظف|الموظفين|شخص|حد|احد|الفريق|فريقنا)';
+const saysPerson = either(
+  `${helps}(?: \\S+){0,3} (?:can|could|will|may|takes?|helps?|answers?)`,
+  `(?:speak|talk|pass|connect|transfer|ask|prefer)(?: \\S+){0,5} ${helps}`,
+  `(?:يمكن|ممكن|تقدر|يقدر|اطلب|احولك|اكلم|تكلم|تتكلم|كلم)(?: \\S+){0,4} (?:ل|ب|لل|مع )?${helpsAr}`,
+  `${helpsAr}(?: \\S+){0,3} (?:يساعدك|يتابع|يرد|يكلمك|يتواصل|يكمل)`,
+);
+export function identify({ identity, name, role, brand }: Voice) {
+  const said = render(identity, { name, role, brand });
+  const known = plainWords(said);
+  const { machine: automated, person } = honest[/\p{Script=Arabic}/u.test(identity) ? 'ar' : 'en'];
+  return [said, !saysMachine.test(known) && automated, !saysPerson.test(known) && person]
+    .filter(Boolean)
+    .join(' ');
+}
 
 type Fault = { field: keyof AgentWords; code: 'agentLabels' | 'agentNameless' | 'agentDenies' };
 /** The first thing in a profile that no customer should read, or null. */
@@ -130,6 +157,10 @@ const question = either(
   '(?:بكلم|اكلم|اتكلم مع|بتكلم مع|اتحدث مع|اتحدث الي) (?:مين|من|روبوت|بوت|انسان|شخص|بني ادم)',
   '(?:مين|من) (?:معايا|معاي|معي|بيكلمني|يكلمني)',
   'مين (?:حضرتك|انت|انتي)',
+  // The same in Latin letters.
+  '(?:enta|enty|enti|ento|7adretak|hadretak|7adretik) (?:\\S+ )?(?:robot|bot|bany ?2?adam|ensan|insan|sha5s|shakhs|7a2i2i|ai)',
+  '(?:bakall?[ei]m|akall?[ei]m|batkall?[ei]m ma3a) (?:meen|min|robot|bot|ensan|insan)',
+  '(?:meen|min) (?:ma3aya|ma3ay|bykall?[ei]mni|7adretak|enta)',
   // In the middle of a sentence the same letters mean "from you".
   '(?<=(?:^|[.!?؟،,]) ?)من (?:حضرتك|انت|انتي)(?=\\s*(?:[?؟.!،,]|$))',
 );

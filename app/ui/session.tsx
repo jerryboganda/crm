@@ -56,6 +56,7 @@ const good: Notice[] = [
   'recGiven',
   'agentPublished',
   'agentRestarted',
+  'notesKept',
   'moved',
   'undone',
   'comparing',
@@ -90,6 +91,7 @@ const outdated = [
   'caseClosed',
   'categoryHidden',
   'fieldChanged',
+  'notesChanged',
   'labelChanged',
   'labelGone',
   // The boxes check themselves, so these mean that the business changed a field meanwhile.

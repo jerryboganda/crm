@@ -115,6 +115,7 @@ const names = [
   ['agent.answered', 'agentAnswered', 'customers'],
   ['agent.handed_over', 'agentHandedOver', 'customers'],
   ['agent.restarted', 'agentStartedAgain', 'customers'],
+  ['agent.noted', 'agentNoted', 'customers'],
   ['agent.judged', 'exampleJudged', 'automatic'],
   ['ai.drafted', 'aiDraft', 'automatic'],
   ['ai.', 'aiChanged', 'automatic'],

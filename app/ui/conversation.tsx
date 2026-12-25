@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ConversationRecord } from '../../src/records';
 import { AgentAnswers, AgentPart, HandedOver } from './agent-chat';
+import { AgentNotes } from './agent-notes';
 import { LinkedAccounts } from './accounts';
 import { Composer, type Draft, useDraft } from './composer';
 import Consent from './consent';
@@ -139,7 +140,7 @@ function OpenConversation({
         </header>
         <Timeline record={record} />
         <ClosedNote record={record} />
-        <HandedOver agent={record.agent} />
+        <HandedOver record={record} />
         {!readOnly && <Composer record={record} draft={draft} present={present} back={back} />}
       </section>
       {wide && (
@@ -372,6 +373,7 @@ function Context({
         orders={record.orders}
       />
       <AgentPart record={record} readOnly={readOnly} />
+      <AgentNotes record={record} readOnly={readOnly} onShow={onUsed} />
       <LeadPriority record={record} />
       <Planned record={record} onNoted={draft.passNote} />
       <ContactCard contact={record.contact} />

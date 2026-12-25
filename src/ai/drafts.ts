@@ -12,6 +12,7 @@ import { holdOutreach } from '../outreach-stop.ts';
 import { factsOf, lastsText } from '../recommend.ts';
 import { changeHands, freeUp } from '../routing.ts';
 import { agentRules, helperOf, metIn, profileFor, type Topic, topicFields, topicsInUse } from './agent.ts';
+import { agentChat } from './agent-chat.ts';
 import { closest, type KnownAnswer } from './answers.ts';
 import { ask, settingsOf } from './gateway.ts';
 import {
@@ -35,6 +36,7 @@ import {
   type Voice,
   voiceIn,
 } from './greeting.ts';
+import { asksLanguage } from './hearing.ts';
 import { figuresIn, namesMoney, numbersIn, plainDigits, redact, speaksOfPrice } from './text.ts';
 
 export const draftAction = z.discriminatedUnion('action', [
@@ -81,7 +83,7 @@ type Quoted = {
   currency: string;
   expires_at: string;
 };
-type Line = { from: 'customer' | 'business'; text: string };
+export type Line = { from: 'customer' | 'business'; text: string; id?: string };
 export type Facts = {
   business: string;
   zone: string;
@@ -103,13 +105,15 @@ export type Facts = {
   /** The first words to this customer, which introduce the agent. */
   greets?: boolean;
   topics?: Topic[];
+  /** The language that the customer asked for in this conversation. */
+  asksFor?: Language | null;
 };
 
 /** The recent conversation as text, with voice notes in the words someone or something wrote down for them. */
 export const recentLines = async (tx: Transaction, conversation: string, limitTo = 20, upTo?: string) =>
   (
-    await tx.query<{ incoming: boolean; text: string }>(
-      `select * from (select m.direction='incoming' incoming,m.created_at,m.arrival,
+    await tx.query<{ id: string; incoming: boolean; text: string }>(
+      `select * from (select m.id,m.direction='incoming' incoming,m.created_at,m.arrival,
            concat_ws(E'\\n','Subject: '||(m.email->>'subject'),nullif(m.text,''),(select string_agg('(voice note) '||t.text,E'\\n' order by a.created_at,a.id)
              from attachments a join transcripts t on (t.workspace_id,t.attachment_id)=(a.workspace_id,a.id)
              where a.message_id=m.id and t.text is not null)) text
@@ -118,7 +122,8 @@ export const recentLines = async (tx: Transaction, conversation: string, limitTo
          order by m.created_at desc,m.arrival desc limit $2) recent where text<>'' order by created_at,arrival`,
       [conversation, limitTo, upTo ?? null],
     )
-  ).rows.map(({ incoming, text }): Line => ({
+  ).rows.map(({ id, incoming, text }): Line => ({
+    id,
     from: incoming ? 'customer' : 'business',
     text: text.slice(0, 2000),
   }));
@@ -131,6 +136,27 @@ export const namesIn = async (tx: Transaction, conversation: string) => {
   );
   return rows[0];
 };
+
+const theirs = (lines: Line[]) => lines.filter(({ from }) => from === 'customer').reverse();
+/** The language the customer asked for last. */
+const requestIn = (lines: Line[]) =>
+  theirs(lines)
+    .map(({ text }) => asksLanguage(text))
+    .find(Boolean) ?? null;
+/**
+ * The language to answer in: the one the customer asked for, or else the one they write in. A word or two in Latin
+ * letters, such as "ok" or the name of a product, does not turn an Arabic chat into an English one.
+ */
+export function languageFor(lines: Line[], asked: Language | null | undefined) {
+  const wanted = requestIn(lines) ?? asked;
+  if (wanted) return wanted;
+  const written = theirs(lines);
+  if (!languageOf(written[0]?.text ?? '')) return null;
+  const telling = written.find(
+    ({ text }) => languageOf(text) === 'ar' || (text.match(/\p{Script=Latin}{2,}/gu) ?? []).length > 2,
+  );
+  return languageOf((telling ?? written[0]).text);
+}
 
 /** All that one chat's next reply may be written from, for whoever writes it. The caller decides who may ask. */
 export async function factsIn(
@@ -167,8 +193,9 @@ export async function factsIn(
     [conversation],
   );
   const profile = await profileFor(tx, chat.channel_id);
+  const kept = (await agentChat(tx, conversation))?.language;
   const language =
-    wanted ?? languageOf(asked.text) ?? chat.language ?? profile?.language ?? otherwise ?? locale;
+    wanted ?? languageFor(lines, kept) ?? chat.language ?? profile?.language ?? otherwise ?? locale;
   const met = await metIn(tx, conversation);
   return {
     ...(await namesIn(tx, conversation)),
@@ -183,6 +210,7 @@ export async function factsIn(
     // Somebody who already talks with a person is not told that an assistant is writing.
     greets: !!profile && !met.agent && !met.person,
     topics: await topicsInUse(tx),
+    asksFor: requestIn(lines),
   };
 }
 
@@ -425,6 +453,14 @@ export type Task<T extends z.ZodRawShape> = {
   refuses: (text: string, given: string) => string | null;
   /** The sources it relies on besides the ones in the reply. */
   cites: (value: z.infer<z.ZodObject<T>>) => string[];
+  /** What is known about the customer. Its numbers and names may be repeated, and it proves nothing about the business. */
+  knows?: object;
+  /** What the model gets beside that, once the sources have their ids. */
+  gives?: (made: Brief) => object;
+  /** What is wrong with an answer besides its words. The last time only what may never go out counts. */
+  checks?: (value: z.infer<z.ZodObject<T>> & { reply: string }, made: Brief, last: boolean) => string | null;
+  /** The last touch on the words of the model. */
+  tidies?: (text: string) => string;
 };
 const instructions = (
   made: Brief,
@@ -469,6 +505,7 @@ export const draftPrompt = (
   lines: Line[],
   agent: Agent = {},
   task = '',
+  customer?: object,
 ) => ({
   system: instructions(made, business, style, agent, task),
   schema: wordingFor(made),
@@ -480,6 +517,7 @@ export const draftPrompt = (
     attached_picture: made.pictured?.join(', '),
     about_prices: made.missing ?? undefined,
     topics: made.topics.length ? made.topics : undefined,
+    customer,
     placeholders: made.values.has('name') ? { name: '[[name]]' } : undefined,
   })}\n\nConversation, oldest first:\n${JSON.stringify(lines)}\n\nDraft the next reply to the customer.`,
 });
@@ -566,9 +604,20 @@ export async function compose<T extends z.ZodRawShape = Record<never, never>>(
   const choice = choose(given);
   const made = brief(facts, known, unclear, choice);
   const lines = facts.lines.map(({ from, text }) => ({ from, text: redact(text, facts) }));
-  const asked = lines.map(({ text }) => text).join('\n');
+  const asked = [...lines.map(({ text }) => text), JSON.stringify(task?.knows ?? '')].join('\n');
   const style = language === 'ar' ? facts.arabic : 'en';
-  const basic = draftPrompt(made, facts.business, style, lines, facts, task?.rules);
+  const basic = draftPrompt(
+    made,
+    facts.business,
+    style,
+    lines,
+    facts,
+    task?.rules,
+    task?.gives && {
+      ...task.knows,
+      ...task.gives(made),
+    },
+  );
   const question = {
     ...basic,
     schema: (task
@@ -587,18 +636,23 @@ export async function compose<T extends z.ZodRawShape = Record<never, never>>(
     return fault ? { fault } : done;
   };
   let { value, service } = await ask(workspace, need, question);
-  let result = finish(value.reply);
+  const judge = (last: boolean) => {
+    const done = finish(value.reply);
+    const fault = done.fault ?? task?.checks?.(value, made, last);
+    return fault ? { fault } : done;
+  };
+  let result: ReturnType<typeof finish> = judge(false);
   if (result.fault) {
     const again = {
       ...question,
       prompt: `${question.prompt}\n\nYour last draft was refused. ${result.fault}`,
     };
     ({ value, service } = await ask(workspace, need, again));
-    result = finish(value.reply);
+    result = judge(true);
   }
   // Whoever asks gets an honest answer, also when the model forgot about it.
   const owed = voice && open.some(asksWho) && !/\[\[\s*identity\s*\]\]/.test(value.reply);
-  const written = result.text ?? '';
+  const written = task?.tidies?.(result.text ?? '') ?? result.text ?? '';
   const placed = new Set(idsIn(value.reply).map((id) => made.sources.get(id)?.id));
   const added = choice.links.filter(({ id }) => !placed.has(id));
   const text = [

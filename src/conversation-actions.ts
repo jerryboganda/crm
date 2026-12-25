@@ -35,6 +35,7 @@ import { refetchFile } from './attachments.ts';
 import { correctSource } from './deal-facts.ts';
 import { recordTouch, toldSources } from './touches.ts';
 import { useDraft } from './ai/drafts.ts';
+import { editNotes, notesAction } from './ai/notes.ts';
 import { restartAgent } from './ai/restart.ts';
 import { priorities } from './leads.ts';
 
@@ -79,6 +80,7 @@ export const conversationActions = [
     note: text.min(1).optional(),
   }),
   z.object({ action: z.literal('restart-agent'), conversation: uuid }),
+  notesAction,
   z.object({
     action: z.literal('delivery'),
     message: uuid,
@@ -440,6 +442,8 @@ export async function actConversation(
     }
     case 'restart-agent':
       return restartAgent(tx, member, actor, action.conversation);
+    case 'agent-notes':
+      return editNotes(tx, workspace, actor, action);
     case 'delivery':
       return resolveDelivery(tx, workspace, actor, action.message, action.step);
     case 'fetch-file':

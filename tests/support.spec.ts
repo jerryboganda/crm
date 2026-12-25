@@ -212,6 +212,7 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     'finish-setup': {},
     take: { conversation },
     'restart-agent': { conversation },
+    'agent-notes': { conversation, version: 0, intent: null, details: [], product: null, followup: null },
     delivery: { message: uuid, step: 'resend' },
     'fetch-file': { file: uuid },
     'heard-from': { conversation, source: 'friend' },

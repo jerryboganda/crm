@@ -1,4 +1,6 @@
 import type { Transaction } from '../db.ts';
+import type { Language } from '../outreach-text.ts';
+import type { Intent } from './notes.ts';
 
 /** Whether the agent is about to answer chat `c`, so that nobody else is asked meanwhile. */
 export const agentHas = (chat: string) => `exists (select 1 from agent_chats ac
@@ -23,10 +25,25 @@ export async function stopAgent(tx: Transaction, workspace: string, chats: strin
   );
 }
 
+type Noted = {
+  /** The customer's message that it came from. */
+  message?: string;
+  /** A person wrote it, and the agent leaves it alone. */
+  edited?: true;
+};
 export type AgentNotes = {
+  /** Why the customer writes. */
+  intent?: (Noted & { purpose: Intent }) | null;
   /** What the customer said about themselves, in their own words. */
-  details?: { name: string; said: string }[];
-  product?: { name: string; why: string } | null;
+  details?: (Noted & { name: string; said: string })[];
+  /** What the agent recommended, and why. */
+  product?: (Noted & { name: string; why: string }) | null;
+  /** That the customer agreed to be written to again, and when. `at` is null while no time was agreed. */
+  followup?: (Noted & { said: string; at: string | null; task?: string }) | null;
+  /** The newest message when a person last read these notes. Nothing older is taken in again. */
+  reviewed?: string;
+  /** How often the agent asked for each customer field, by its id. */
+  questions?: Record<string, number>;
   /** The comparisons this customer was already asked about. */
   compared?: string[];
 };
@@ -37,11 +54,14 @@ export type AgentChat = {
   unclear: number;
   offered_image: string | null;
   notes: AgentNotes;
+  notes_version: number;
+  /** The language that the customer asked for. */
+  language: Language | null;
 };
 export const agentChat = async (tx: Transaction, conversation: string) =>
   (
     await tx.query<AgentChat>(
-      'select busy_until,stopped_at,stopped_why,unclear,offered_image,notes from agent_chats where conversation_id=$1',
+      'select busy_until,stopped_at,stopped_why,unclear,offered_image,notes,notes_version,language from agent_chats where conversation_id=$1',
       [conversation],
     )
   ).rows[0];

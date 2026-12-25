@@ -98,7 +98,11 @@ export function ClaimState({ order, conversation }: { order: Order; conversation
   if (claim?.state === 'open')
     return (
       <div className="stack tight">
-        <p className="small unowned">{fill(t.claimOpen, { by: claim.by, time: date(claim.at) })}</p>
+        <p className="small unowned">
+          {claim.by === null
+            ? fill(t.claimByAgent, { time: date(claim.at) })
+            : fill(t.claimOpen, { by: claim.by, time: date(claim.at) })}
+        </p>
         {claim.file && <ProofLink file={claim.file} />}
         {!readOnly && conversation && (
           <ProofForm

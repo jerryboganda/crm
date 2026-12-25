@@ -12,8 +12,8 @@ import { holdOutreach } from '../outreach-stop.ts';
 import { type Language, priced } from '../outreach-text.ts';
 import { planStops } from '../platform/usage.ts';
 import { asksToStop } from '../stop-words.ts';
-import { agentChat, type AgentChat, type AgentNotes, answersADay, answersToday } from './agent-chat.ts';
-import { agentTask } from './agent-task.ts';
+import { agentChat, type AgentChat, answersADay, answersToday } from './agent-chat.ts';
+import { agentTask, questionsIn, saysAlready } from './agent-task.ts';
 import { agentWords } from './agent-words.ts';
 import { modeIn, wasQuoted } from './arrival.ts';
 import { compose, type DraftSource, factsIn, keepDraft } from './drafts.ts';
@@ -21,10 +21,10 @@ import { settingsOf } from './gateway.ts';
 import { greet } from './greeting.ts';
 import { handOver, type Letting } from './handover.ts';
 import { handoverReasons, type HandoverReason } from './handover-reasons.ts';
-import { onlyGreets, saysYes, seesAnotherTotal, wantsPerson } from './hearing.ts';
+import { complains, onlyGreets, saysPaid, saysYes, seesAnotherTotal, wantsPerson } from './hearing.ts';
 import { asksAboutSomething } from './lookup.ts';
 import type { Mode } from './mode.ts';
-import { plainWords } from './text.ts';
+import { customerOf, followupFrom, keepFacts, learn, planFollowup, recordAgreed } from './notes.ts';
 
 /** How long the words of a voice note may take before a person listens to it. */
 const listensFor = 90;
@@ -126,6 +126,8 @@ async function standsInTheWay(
   );
   if (rows.length) return { reason: 'caseOpen' };
   if (asksToStop(said) || (await hasLeft(tx, workspace, conversation))) return { reason: 'optedOut' };
+  if (saysPaid(said) && (await wasQuoted(tx, conversation)))
+    return { reason: 'payment', trouble: 'payment', paid: true };
   if (wantsPerson(said)) return { reason: 'asked' };
   if (seesAnotherTotal(said) && (await wasQuoted(tx, conversation))) return { reason: 'total' };
   if ((await answersToday(tx, conversation)) >= answersADay) return { reason: 'tooMany' };
@@ -181,7 +183,7 @@ export async function answerCustomer({ workspace_id: workspace, subject: convers
     await lets({ reason: 'service' });
     return;
   }
-  const { notes, text, image, offered, facts, written, unclear } = turn;
+  const { text, image, offered, facts, written, unclear } = turn;
   const picture =
     mode === 'automatic' && image && !turn.lets ? await copyOf(workspace, conversation, image) : null;
   // The words speak of the picture, so they do not go without it.
@@ -207,16 +209,11 @@ export async function answerCustomer({ workspace_id: workspace, subject: convers
 
   await scoped('', workspace, async (tx) => {
     if (!(await stillOpen(tx, workspace, conversation, asked, mode))) return;
+    await keepLearned(tx, workspace, conversation, chat, turn, mode === 'automatic' && !letting);
     if (mode === 'drafts') return suggest(tx);
-    await tx.query(
-      `update agent_chats set notes=$2::jsonb,unclear=$3,offered_image=$4 where conversation_id=$1`,
-      [
-        conversation,
-        JSON.stringify(offered ? { ...notes, compared: [...(notes.compared ?? []), offered] } : notes),
-        unclear,
-        letting ? null : offered,
-      ],
-    );
+    await tx.query('update agent_chats set unclear=$2,offered_image=$3 where conversation_id=$1', [
+      ...[conversation, unclear, letting ? null : offered],
+    ]);
     if (letting) {
       // The words are fine and only the topic is not the agent's yet, so staff can still use them.
       if (letting.reason === 'notApproved') await suggest(tx);
@@ -232,6 +229,36 @@ export async function answerCustomer({ workspace_id: workspace, subject: convers
     if (!(error instanceof ClientError)) throw error;
     await lets({ reason: 'notSent' });
   });
+}
+
+/** Writes down what this turn brought, on top of what staff may have changed in the notes since it began. */
+async function keepLearned(
+  tx: Transaction,
+  workspace: string,
+  conversation: string,
+  chat: AgentChat | undefined,
+  { news, found, contact, facts }: Awaited<ReturnType<typeof write>>,
+  asked: boolean,
+) {
+  await tx.query(
+    'insert into agent_chats (workspace_id,conversation_id) values ($1,$2) on conflict do nothing',
+    [workspace, conversation],
+  );
+  const { rows } = await tx.query<Pick<AgentChat, 'notes'>>(
+    'select notes from agent_chats where conversation_id=$1 for update',
+    [conversation],
+  );
+  const before = { ...rows[0].notes, ...(chat?.notes.compared && { compared: chat.notes.compared }) };
+  // A question that is not sent was never asked.
+  const learned = learn(before, asked ? news : { ...news, asks: null, compared: null }, facts.lines);
+  if (news.followup?.message) await recordAgreed(tx, workspace, news.followup.message);
+  const notes = await planFollowup(tx, workspace, conversation, 'system', before, learned);
+  await tx.query(
+    `update agent_chats set notes=$2::jsonb,notes_version=notes_version+(notes is distinct from $2::jsonb)::int,
+       language=coalesce($3,language) where conversation_id=$1`,
+    [conversation, JSON.stringify(notes), facts.asksFor ?? null],
+  );
+  await keepFacts(tx, workspace, contact, found);
 }
 
 /** Whether the answer is still wanted: nobody took the chat, nobody answered and the customer wrote nothing more. */
@@ -303,8 +330,9 @@ async function write(
   asked: Asked,
   chat: AgentChat | undefined,
 ) {
-  const { facts, approved } = await scoped('', workspace, async (tx) => ({
+  const { facts, customer, approved } = await scoped('', workspace, async (tx) => ({
     facts: await factsIn(tx, conversation),
+    customer: await customerOf(tx, conversation),
     approved: new Set(
       (
         await tx.query<{ id: string }>(
@@ -319,10 +347,26 @@ async function write(
   });
   const lookupMs = Math.round(performance.now());
   const need = { operation: 'agent' as const, subject: conversation };
-  const written = await compose(workspace, need, facts, offers, agentTask);
+  const before = chat?.notes ?? {};
+  const { lines, language, customer: name, staff } = facts;
+  const about = { customer, notes: before, lines, offers, language, names: { customer: name, staff } };
+  const { task, factsOf, asksFor, unsuited } = agentTask(about);
+  const written = await compose(workspace, need, facts, offers, task);
   const { value, topic, finish, offerOf } = written;
-  const notes = notesOf(chat?.notes, value, facts.lines, (id) => offerOf(id)?.title ?? null, finish);
-  const base = { facts, written, notes, lookupMs, offered: null as string | null, unclear: 0 };
+  const found = factsOf(value);
+  const followup = followupFrom(value.followup, customer.zone, lines);
+  const product = offerOf(value.buy) ?? offerOf(value.recommends);
+  const why = finish(value.why).text ?? '';
+  const asks = asksFor(value);
+  const news = {
+    ...{ purpose: value.purpose, message: asked.id, details: value.details, followup, asks },
+    product: product && { name: product.title, why },
+    compared: null as string | null,
+  };
+  const base = {
+    ...{ facts, written, news, found, contact: customer.contact, lookupMs },
+    ...{ offered: null as string | null, unclear: 0 },
+  };
   const lets = (letting: Letting) => ({
     ...{ ...base, lets: { toSettle: written.question, ...letting }, image: null },
     ...{ text: written.text, sources: written.sources },
@@ -335,7 +379,14 @@ async function write(
     return lets({
       reason: purpose === 'payment' ? 'payment' : 'trouble',
       trouble: troubles[purpose as keyof typeof troubles],
+      paid: purpose === 'payment' && (value.paid || saysPaid(asked.said)),
     });
+  // Whoever is unhappy is not sold anything, whatever the model made of it.
+  if (product && complains(asked.said)) return lets({ reason: 'trouble', trouble: 'complaint' });
+  // A colleague settled when to write, and the customer now says another time.
+  const agreed = before.followup;
+  if (agreed?.edited && followup?.at && Date.parse(followup.at) !== Date.parse(agreed.at ?? ''))
+    return lets({ reason: 'decision' });
   if (topic?.route === 'team')
     return lets({
       ...{ reason: 'topic', team: topic.team!, holds: !topic.sells },
@@ -350,21 +401,24 @@ async function write(
     !topic &&
     purpose === 'other' &&
     (asked.said.split('\n').every(onlyGreets) || !asksAboutSomething(asked.said));
-  // An offer to buy is a source by itself, and the words around it come from the app.
+  // An offer to buy is a source by itself, and the words around it come from the app. A question says nothing that
+  // would need one, and an agreed time comes from the customer.
   const wanted = offerOf(value.buy);
-  const founded = value.help === 'none' && (wanted || (chats && written.text));
+  if (wanted && unsuited(wanted.id, found)) return lets({ reason: 'unsuited' });
+  const only = /^[^.!?؟\n]+[?؟]$/u.test(written.text);
+  const founded =
+    value.help === 'none' && (wanted || (written.text && (chats || only || asks || followup?.at)));
   if (written.help && !(written.help === 'policy' && founded))
     return lets({ reason: reasonOf(written.help) });
-  if (mode === 'automatic' && !chats && !(topic && approved.has(topic.id)))
+  if (mode === 'automatic' && !chats && !followup?.at && !(topic && approved.has(topic.id)))
     return lets({ reason: 'notApproved' });
   if (wanted && mode === 'automatic') {
-    const why = finish(value.why);
-    if (!why.text) return lets({ reason: 'draftRefused' });
+    if (!why) return lets({ reason: 'draftRefused' });
     try {
       const quote = await quoteFor(workspace, conversation, wanted, offers?.offers);
       const { name, amount, currency } = quote.offer;
       const text = [
-        why.text,
+        why,
         `${name}: ${priced(amount, currency, facts.language)}\n${quote.url}`,
         agentWords[facts.language].checkTotal,
       ].join('\n\n');
@@ -378,13 +432,22 @@ async function write(
   }
 
   if (!written.text) return lets({ reason: 'policy' });
-  const offered = written.image
-    ? null
-    : await comparisonOf(workspace, conversation, facts.language, written.sources, notes.compared);
+  // One question at a time, so the picture waits when the reply already asks something.
+  const offered =
+    written.image || questionsIn(written.text)
+      ? null
+      : await comparisonOf(workspace, conversation, facts.language, written.sources, before.compared);
+  const explains = product && why && !saysAlready(written.text, why);
+  const text = !explains
+    ? written.text
+    : questionsIn(written.text)
+      ? `${why}\n\n${written.text}`
+      : `${written.text}\n\n${why}`;
   return {
     ...{ ...base, lets: null, sources: written.sources, image: written.image?.id ?? null },
     offered: mode === 'automatic' ? offered : null,
-    text: offered ? `${written.text}\n\n${agentWords[facts.language].compare}` : written.text,
+    news: { ...news, compared: offered },
+    text: offered ? `${text}\n\n${agentWords[facts.language].compare}` : text,
   };
 }
 
@@ -442,28 +505,4 @@ async function quoteFor(
     return { opportunity: id, standing: null };
   });
   return standing ?? prepareOffer('', workspace, { action: 'quote', opportunity, product });
-}
-
-type Said = { recommends: string; buy: string; why: string; details: { name: string; said: string }[] };
-/** Keeps what the customer really wrote, and a reason only when it could go to the customer as well. */
-function notesOf(
-  before: AgentNotes | undefined,
-  value: Said,
-  lines: { from: string; text: string }[],
-  nameOf: (id: string) => string | null,
-  finish: (words: string) => { text?: string },
-): AgentNotes {
-  const spoken = plainWords(lines.flatMap(({ from, text }) => (from === 'customer' ? text : [])).join('\n'));
-  const details = new Map((before?.details ?? []).map((one) => [plainWords(one.name), one]));
-  for (const { name, said } of value.details) {
-    const words = said.trim().slice(0, 300);
-    if (words && name.trim() && spoken.includes(plainWords(words)))
-      details.set(plainWords(name), { name: name.trim().slice(0, 40), said: words });
-  }
-  const product = nameOf(value.buy) ?? nameOf(value.recommends);
-  return {
-    ...(before?.compared && { compared: before.compared }),
-    details: [...details.values()].slice(-12),
-    product: product ? { name: product, why: finish(value.why).text ?? '' } : (before?.product ?? null),
-  };
 }

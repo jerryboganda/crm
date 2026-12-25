@@ -156,7 +156,7 @@ Take the tick from **This is about buying** when a topic is about something else
 
 With **Suggest replies**, each WhatsApp message brings a suggestion that staff find ready in the conversation. Once a topic has passed its test and you have approved it, **Answer approved topics** lets the agent reply to that topic by itself.
 
-It finds out first what the customer wants. It answers only from your catalogue and what you approved. When someone wants to buy, it gives the reason, the price and the payment link, and asks the customer to check the total. It offers a comparison picture from your library and sends it after a yes.
+It finds out first what the customer wants, and answers in the language they write in or ask for. It answers only from your catalogue and what you approved. Before it recommends something it asks for what is still missing, one question at a time. What decides that are the customer fields and item attributes you set up, so define those first. When someone wants to buy, it gives the reason, the price and the payment link, and asks the customer to check the total. It offers a comparison picture from your library and sends it after a yes.
 
 It passes the conversation to a person as soon as:
 
@@ -169,7 +169,11 @@ It passes the conversation to a person as soon as:
 
 The conversation goes to somebody who is free. Otherwise it waits in the shared queue, and its supervisors are told. The customer hears that a colleague will answer, or that you are closed now. The agent stays silent there until the person who has the conversation, a manager or an owner presses **Let it answer again**.
 
-It never confirms a payment and never promises a result.
+When a customer writes that they paid, reminders to buy stop, a case opens and the order appears under **Payments to review**. If more than one order is waiting, only the case opens, and your colleague finds out which one.
+
+What it learns stands in the customer's fields and under **What the agent noted** beside the conversation, with a link to each message. It never replaces something your team entered. If a customer agrees to hear from you later, that becomes a follow-up for your team. The agent does not write to them by itself.
+
+It never confirms a payment, never promises a result and gives no discount that is not in your catalogue. To an unhappy customer it sells nothing. It says that it is automated when someone asks.
 
 ## Watch the business
 

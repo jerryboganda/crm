@@ -41,6 +41,7 @@ import { settingsOf } from './ai/gateway.ts';
 import { readyIn } from './ai/arrival.ts';
 import { readyDraft } from './ai/drafts.ts';
 import type { HandoverSummary } from './ai/handover.ts';
+import { notesIn } from './ai/notes.ts';
 import type { Category } from './ai/judge.ts';
 import type { Transcript } from './ai/transcripts.ts';
 import { isLead, type Lead, leadJson, leadOf } from './leads.ts';
@@ -188,7 +189,8 @@ export type Order = {
   claim: {
     state: 'open' | 'verified' | 'not_found';
     at: string;
-    by: string;
+    /** Null when the customer told the agent. */
+    by: string | null;
     file: ProofFile | null;
     reference: string | null;
     reason: string | null;
@@ -562,6 +564,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
         /** Which kinds of help are switched on here, so a screen offers only what works. */
         ai: await helpIn(tx),
         agent: await agentIn(tx, id, actor, member.role),
+        notes: await notesIn(tx, id),
         /** Approved wording for writing to this customer after the reply window has closed. */
         templates: conversation.channel_id
           ? (await readyTemplates(tx, conversation.channel_id)).filter((one) => suits('manual', one))

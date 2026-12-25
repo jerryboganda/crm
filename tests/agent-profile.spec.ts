@@ -442,7 +442,7 @@ test('PH-AI1 · a reply that introduces itself is written again, and a question 
   await publish(business, { identityEn: 'I am {name}, the digital assistant of {brand}.' });
   service.reply = () => draftOf('How can I help?');
   expect((await draft(business)).text).toBe(
-    'I am Robin, the digital assistant of Corner Bikes.\n\nHow can I help?',
+    'I am Robin, the digital assistant of Corner Bikes. A colleague can take over whenever you like.\n\nHow can I help?',
   );
 });
 
