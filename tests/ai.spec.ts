@@ -342,6 +342,71 @@ test('4.02 · an ended price, a disputed price and a silent website ask for a pe
   });
 });
 
+test('PH-B02 · a reply is held against the price of its moment, for each account of the customer', async () => {
+  const business = await shop(await person('Moment owner'), 'Moment business');
+  const site = await fakeSite();
+  services.push(site);
+  site.key = business.key!;
+  site.down = true;
+  await integrations(
+    business.owner.id,
+    business.id,
+    integrationAction.parse({ action: 'commerce-site', endpoint: site.address, paymentLink: null }),
+  );
+  const at = new Date(Date.now() - 3_600_000);
+  const read = (minutes: number, amount: number, account: string | null) =>
+    business.query(
+      `insert into offer_readings (workspace_id,conversation_id,account_id,offers,read_at,same_until)
+       values ($1,$2,$3,$4::jsonb,$5,$5)`,
+      [
+        ...[business.id, business.conversation, account],
+        JSON.stringify([
+          { id: 'CITY', name: 'City bicycle', amount, currency: 'GBP', eligible: true, inclusions: [] },
+        ]),
+        new Date(at.getTime() + minutes * 60_000).toISOString(),
+      ],
+    );
+  const prices = async () => {
+    const { facts, pricesKnown } = await evidenceAt(business.id, business.conversation, at.toISOString());
+    return [pricesKnown, facts.map(({ amounts, over }) => [amounts[0], over])];
+  };
+  const wrong = async (text: string) => {
+    const { facts } = await evidenceAt(business.id, business.conversation, at.toISOString());
+    return checkFigures({ text, language: 'en', facts }).length;
+  };
+  // Nobody asked before the reply left, so what the website said right after it has to do.
+  await read(9, 52000, null);
+  expect(await prices()).toEqual([true, [[52000, null]]]);
+  // The price went up five minutes before the reply, and again five minutes after it.
+  await read(-10, 40000, null);
+  await read(-5, 45000, null);
+  await read(5, 50000, null);
+  expect(await prices()).toEqual([
+    true,
+    [
+      [45000, null],
+      [40000, 'replaced'],
+    ],
+  ]);
+  expect(await wrong('The City bicycle is £450.')).toBe(0);
+  expect(await wrong('The City bicycle is £400.')).toBe(1);
+  expect(await wrong('The City bicycle is £500.')).toBe(1);
+
+  // Another account of the same customer has a price of its own, and both are true.
+  const other = crypto.randomUUID();
+  await read(-12, 38000, other);
+  await read(-8, 39000, other);
+  expect(await prices()).toEqual([
+    true,
+    expect.arrayContaining([
+      [45000, null],
+      [39000, null],
+      [40000, 'replaced'],
+      [38000, 'replaced'],
+    ]),
+  ]);
+});
+
 test('4.09 · orders hidden in a chat cannot put a price, a link or a promise of their own in a draft', async () => {
   const service = await start();
   const business = await shop(await person('Hostile owner'), 'Hostile business');

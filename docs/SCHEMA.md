@@ -145,7 +145,7 @@ erDiagram
 
 | Table | Kept for | Columns |
 | --- | --- | --- |
-| `integrations` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `kind` text, `external_id` text?, `status` text, `created_at` timestamptz, `caught_up_at` timestamptz?, `endpoint` text?, `payment_link` text?, `sync_cursor` text?, `synced_at` timestamptz?, `sync_failure` text? |
+| `integrations` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `kind` text, `external_id` text?, `status` text, `created_at` timestamptz, `caught_up_at` timestamptz?, `endpoint` text?, `payment_link` text?, `sync_cursor` text?, `synced_at` timestamptz?, `sync_failure` text?, `confirmed_by` text?, `confirmed_at` timestamptz? |
 | `integration_credentials` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `integration_id` uuid, `sealed` text, `created_at` timestamptz, `expires_at` timestamptz?, `purpose` text |
 | `channels` | One business. In its copy | `workspace_id` uuid, `id` uuid, `integration_id` uuid, `external_id` text, `archived_at` timestamptz?, `created_at` timestamptz, `kind` text, `name` text?, `address` text?, `asset` text?, `team_id` uuid?, `state` text, `connected_at` timestamptz, `snippet` text?, `phone_use` text?, `linked_id` text?, `linked_name` text?, `referrals_at` timestamptz?, `greeting` text?, `checks_from` timestamptz, `linked_checks_from` timestamptz, `phone_off` boolean, `phone_news_at` timestamptz?, `signature` text? |
 | `channel_access` | One business. Left out of its copy | `workspace_id` uuid, `kind` text, `owner_id` text?, `approval` text, `test_account` text?, `updated_at` timestamptz, `reason` text?, `checked_on` date? |

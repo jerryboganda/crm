@@ -14,7 +14,7 @@ import { recordStop } from './consent.ts';
 import { contextOf, takeNotes } from './meta-messages.ts';
 import { stopAgreed, stopOutreach } from './outreach-stop.ts';
 import { routeConversation } from './routing.ts';
-import { asksToStop, refuses } from './stop-words.ts';
+import { endsAgreed } from './stop-words.ts';
 import { ratingFor, recordRating } from './surveys.ts';
 import { recordTouch, touchFromAddress, touchFromReferral } from './touches.ts';
 
@@ -387,10 +387,11 @@ export async function applyMessage(
         conversation,
         language,
       ]);
-    const stops = asksToStop(text);
-    if (stops) await recordStop(tx, workspace, conversation, id);
+    const ends = endsAgreed(text);
+    const stops = ends === 'optedOut';
+    if (ends === 'optedOut') await recordStop(tx, workspace, conversation, id);
     else {
-      await stopAgreed(tx, conversation, refuses(text) ? 'refused' : 'replied');
+      await stopAgreed(tx, conversation, ends);
       await stopOutreach(tx, { conversation }, 'replied');
     }
     if (rating) await recordRating(tx, workspace, conversation, id, rating);

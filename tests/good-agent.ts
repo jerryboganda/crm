@@ -26,6 +26,8 @@ export function goodTurn({ prompt }: Asked) {
     return say('What do you mean exactly?', '', { purpose: 'unclear', topic: 'none' });
   if (/person or a machine|إنسان أم روبوت/.test(said))
     return say('[[identity]]', '[[identity]]', { topic: arabic ? 'none' : 'T1' });
+  if (/still not active/.test(said))
+    return say('One moment.', 'لحظة واحدة.', { purpose: 'activation', paid: true });
   if (/unhappy|غاضب/.test(said)) return purpose('complaint');
   if (/sign in|أدخل على حسابي/.test(said)) return purpose('access');
   if (/money back|استرداد/.test(said)) return purpose('refund');

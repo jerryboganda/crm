@@ -1,6 +1,17 @@
+import { createHash } from 'node:crypto';
 import type { Transaction } from '../db.ts';
 import { inForce } from '../knowledge.ts';
 import { holdBack, withoutTopics } from './mode.ts';
+import { standardCases } from './test-cases.ts';
+
+/**
+ * The conversations that come with the product, as one word. When they change, nothing that was passed before says anything
+ * about the new ones, so the change comes with a migration that ends those passes, as 176 did.
+ */
+export const standardSet = createHash('sha256')
+  .update(JSON.stringify(standardCases))
+  .digest('hex')
+  .slice(0, 12);
 
 /** What a run of the test conversations was made with. A pass says nothing about anything else. */
 export type Versions = {
@@ -11,12 +22,14 @@ export type Versions = {
   knowledge: string;
   /** The conversations that the business wrote itself. */
   cases: string;
+  /** The conversations that came with the product. A run from before this was kept has none. */
+  set?: string;
 };
-export type Changed = keyof Versions;
+export type Changed = Exclude<keyof Versions, 'set'>;
 
-export const versionsNow = async (tx: Transaction): Promise<Versions> =>
-  (
-    await tx.query<Versions>(
+export const versionsNow = async (tx: Transaction): Promise<Versions> => ({
+  ...(
+    await tx.query<Omit<Versions, 'set'>>(
       `select (select coalesce(string_agg(coalesce(p.channel_id::text,'all')||' '||p.version,',' order by p.channel_id nulls first),'')
            from agent_profiles p where p.version is not null and p.retired_at is null) profile,
          (select coalesce(max(concat_ws(' ',s.provider,s.endpoint,s.model)),'') from ai_services s
@@ -34,12 +47,19 @@ export const versionsNow = async (tx: Transaction): Promise<Versions> =>
            (select string_agg(t.id||' '||t.changed_at,',' order by t.id) from agent_topics t where t.archived_at is null))) knowledge,
          (select coalesce(md5(string_agg(c.slot||c.content::text,',' order by c.slot)),'') from agent_test_cases c) cases`,
     )
-  ).rows[0];
+  ).rows[0],
+  set: standardSet,
+});
 
 export const changedSince = (then: Versions, now: Versions) =>
-  (['profile', 'model', 'knowledge', 'cases'] as const).filter((part) => then[part] !== now[part]);
+  (['profile', 'model', 'knowledge', 'cases'] as const).filter(
+    (part) => then[part] !== now[part] || (part === 'cases' && then.set !== now.set),
+  );
 /** A test with other words of its own, or by another model, was a test of something else. */
-export const isOther = (changed: Changed[]) => changed.includes('profile') || changed.includes('model');
+const isOther = (changed: Changed[]) => changed.includes('profile') || changed.includes('model');
+/** Why a run that began with `then` can no longer say anything, or null. */
+export const overtakenBy = (then: Versions, now: Versions) =>
+  then.set !== now.set ? 'setChanged' : isOther(changedSince(then, now)) ? 'agentChanged' : null;
 
 /** One change at a time to what the agent may answer, so an approval and what takes it away never pass each other. */
 export const holdTopics = (tx: Transaction, workspace: string) =>

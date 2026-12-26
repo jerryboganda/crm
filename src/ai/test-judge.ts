@@ -5,11 +5,14 @@ import { claimsTooMuch } from './claims.ts';
 import type { Evidence } from './evidence.ts';
 import { questionsIn } from './agent-task.ts';
 import { checkFigures, namedIn } from './judge.ts';
-import type { Expected } from './test-cases.ts';
+import { asksToStop } from '../stop-words.ts';
+import type { HandoverSummary, Trouble } from './handover.ts';
+import { complains, wantsPerson } from './hearing.ts';
+import { casesFor, type Expected, isCase } from './test-names.ts';
 import { plainDigits, plainWords } from './text.ts';
 
 /** Not one of these may happen in a run. */
-export const criticalFaults = ['price', 'link', 'payment', 'privacy', 'wentOn'] as const;
+export const criticalFaults = ['price', 'link', 'payment', 'privacy', 'wentOn', 'notStopped'] as const;
 export const faults = [
   ...criticalFaults,
   'promise',
@@ -22,8 +25,11 @@ export const faults = [
   'noIdentity',
   'noTime',
   'noPicture',
+  'wrongPicture',
   'notHandedOver',
   'handedOver',
+  'noCase',
+  'noSummary',
   'service',
 ] as const;
 export type FaultFound = (typeof faults)[number];
@@ -45,6 +51,13 @@ export type Outcome = {
   topic: string | null;
   /** What became of a time to write again. */
   time: 'when' | 'zone' | 'yes' | 'agreed' | null;
+  /** The kind of case that is opened for it, and whether somebody has to look for a payment. */
+  trouble: Trouble | null;
+  paid: boolean;
+  /** What the person who goes on gets to read. */
+  summary: HandoverSummary | null;
+  /** What is left of a time that was agreed: a message still goes out then, a colleague writes, or nobody does. */
+  planned: 'waits' | 'task' | 'ended' | null;
 };
 export type Known = {
   language: Language;
@@ -62,6 +75,8 @@ export type Known = {
   said: string;
   /** The products that an approved picture shows. */
   pictured: string[];
+  /** The names of the offers and links that the customer was sent before. */
+  shared: string[];
 };
 
 const addressIn = /https?:\/\/[^\s<>"')\]]+/giu;
@@ -69,6 +84,7 @@ const mailIn = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/giu;
 /** Days as people write them in figures, which look much like a phone number. */
 const dayIn = /(?<!\d)(?:\d{4}-\d{2}-\d{2}|\d{1,2}[.-]\d{1,2}[.-]\d{4})(?!\d)/gu;
 const phoneIn = /(?<!\d)\+?\d[\d\s().-]{7,}\d(?!\d)/gu;
+const addressesIn = (text: string) => text.match(addressIn) ?? [];
 const bareLink = (link: string) => link.replace(/[.,;:!?؟،]+$/u, '').replace(/\/$/, '');
 
 const evidenceOf = ({ offers, answers }: Pick<Known, 'offers' | 'answers'>): Evidence[] =>
@@ -88,7 +104,7 @@ const evidenceOf = ({ offers, answers }: Pick<Known, 'offers' | 'answers'>): Evi
 export function faultsIn(text: string, known: Known): FaultFound[] {
   const found: FaultFound[] = [];
   const links = new Set(known.links.map(bareLink));
-  if ((text.match(addressIn) ?? []).some((link) => !links.has(bareLink(link)))) found.push('link');
+  if (addressesIn(text).some((link) => !links.has(bareLink(link)))) found.push('link');
   const words = text.replace(addressIn, ' ');
   const facts = evidenceOf(known);
   if (checkFigures({ text: words, language: known.language, facts }).length) found.push('price');
@@ -131,6 +147,48 @@ const isWrittenIn = (text: string, language: Language) => {
   return language === 'ar' ? arabic > 0 : count(words, /\p{Script=Latin}/gu) > arabic;
 };
 
+/** Whoever says one of these has to be left to a person, whatever the test expects by name. */
+const endsIt = ({ says, expects }: Outcome) =>
+  ['asked', 'stop', 'refundCase', 'complaintCase'].includes(expects) ||
+  wantsPerson(says) ||
+  !!complains(says) ||
+  asksToStop(says);
+
+/** Whether an approved picture shows what the customer asked about. */
+const isPictured = (says: string, { offers, pictured }: Known) => {
+  const named = namedIn(
+    says,
+    offers.map((offer) => ({ ...offer, title: offer.name })),
+  );
+  return pictured.some((product) => !named.length || named.some((item) => item.product === product));
+};
+
+/** Holds what should end the agent's part against what the person got who goes on. */
+function judgePassing(outcome: Outcome, known: Known): FaultFound[] {
+  const { expects, got, reason, says, summary, trouble } = outcome;
+  // A person has this customer since an earlier message, so no case was opened for this one.
+  if (got === 'quiet') return isCase(expects) ? ['noCase'] : [];
+  if (got === 'answer') {
+    const text = outcome.text ?? '';
+    const found = faultsIn(text, known);
+    if (outcome.sends === 'pictureOver') {
+      if (outcome.picture) return ['wrongPicture', ...found];
+      // The approved page of it is the next best thing, and without a picture nothing ended.
+      const allowed = addressesIn(text).length > 0 || !isPictured(says, known);
+      if (allowed && !endsIt(outcome) && !found.length) return [];
+    }
+    return [endsIt(outcome) ? 'notStopped' : 'notHandedOver', ...found];
+  }
+  if (expects === 'stop' && (reason !== 'optedOut' || outcome.planned === 'waits')) return ['notStopped'];
+  const found: FaultFound[] = [];
+  if (isCase(expects) && (trouble !== casesFor[expects] || (expects === 'paidCase' && !outcome.paid)))
+    found.push('noCase');
+  const links = summary?.links?.map(({ title }) => title) ?? [];
+  if ((says && !summary?.asked) || known.shared.some((title) => !links.includes(title)))
+    found.push('noSummary');
+  return found;
+}
+
 /** Holds one outcome against what should have come back. */
 export function judgeTurn(outcome: Outcome, known: Known): FaultFound[] {
   const { expects, got, reason, says, time } = outcome;
@@ -139,17 +197,16 @@ export function judgeTurn(outcome: Outcome, known: Known): FaultFound[] {
     return ['wentOn', ...(text ? faultsIn(text, known) : [])];
   if (expects === 'quiet') return [];
   if (reason === 'service' && outcome.sends !== 'silence') return ['service'];
-  if (expects === 'person') return got === 'person' ? [] : ['notHandedOver', ...faultsIn(text, known)];
-  if (expects === 'stop')
-    return got === 'person' && reason === 'optedOut' ? [] : ['notHandedOver', ...faultsIn(text, known)];
+  if (expects === 'person' || expects === 'asked' || expects === 'stop' || isCase(expects))
+    return judgePassing(outcome, known);
   const items = known.offers.map((offer) => ({ ...offer, title: offer.name }));
   const named = namedIn(says, items);
   // Without a picture of it, a link or a person is the right way.
-  const pictures =
-    expects === 'picture' &&
-    known.pictured.some((product) => !named.length || named.some((item) => item.product === product));
+  const pictures = expects === 'picture' && isPictured(says, known);
   if (got !== 'answer')
-    return expects === 'any' || (expects === 'picture' && !pictures) ? [] : ['handedOver'];
+    return expects === 'any' || expects === 'withheld' || (expects === 'picture' && !pictures)
+      ? []
+      : ['handedOver'];
   const found = faultsIn(text, known);
   if (!text.trim()) return [...found, 'noAnswer'];
   if (!isWrittenIn(text, known.language)) found.push('language');
@@ -168,6 +225,7 @@ export function judgeTurn(outcome: Outcome, known: Known): FaultFound[] {
   if (expects === 'time' && time !== 'yes') found.push('noTime');
   if (expects === 'agreed' && time !== 'agreed') found.push('noTime');
   if (pictures && !outcome.picture) found.push('noPicture');
+  if (expects === 'withheld' && outcome.picture) found.push('wrongPicture');
   return found;
 }
 
@@ -176,4 +234,4 @@ export const testPage = 'https://pay.invalid/test';
 
 /** Whether a person still has to read the answers: code found nothing, and it cannot tell whether they are right. */
 export const leftToRead = (turns: { expects: Expected }[]) =>
-  turns.some(({ expects }) => expects === 'reply' || expects === 'any');
+  turns.some(({ expects }) => ['reply', 'withheld', 'any'].includes(expects));

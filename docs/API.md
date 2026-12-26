@@ -82,6 +82,8 @@ there, and answers 409 here.
 `attributes`, `validFor` and `links` are optional here too. Each value you leave out stays as it is, and `null` empties
 it. One value that does not fit refuses the whole call, and `about` in the answer names its key.
 
+The catalogue names whoever made the key as the person behind each item that it writes.
+
 ## Errors
 
 The body is `{ "error": "<code>" }`. Where one value is to blame, `about` names it.

@@ -2,7 +2,8 @@ import { followupInstant, quietUntil } from '../calendar.mjs';
 import type { Language } from '../outreach-text.ts';
 import { isZone } from '../zones.ts';
 import type { AgentNotes, Followup } from './agent-chat.ts';
-import { agentWords } from './agent-words.ts';
+import { wordsFor } from './agent-words.ts';
+import type { Dialect } from './greeting.ts';
 import type { Line } from './drafts.ts';
 import { saysYes } from './hearing.ts';
 import {
@@ -43,9 +44,8 @@ function momentOf(
   time: string,
   zone: string,
   { quiet }: Pick<Clock, 'quiet'>,
-  language: Language,
+  words: ReturnType<typeof wordsFor>,
 ) {
-  const words = agentWords[language];
   let at: string;
   try {
     at = followupInstant(`${day}T${time}`, zone);
@@ -85,16 +85,18 @@ export function confirmed(
   asked: { id: string; said: string },
   clock: Pick<Clock, 'quiet'>,
   language: Language,
+  dialect: Dialect = 'standard',
 ): Timed | null {
   if (before?.open !== 'yes' || !before.day || !before.time || !before.zone || !confirms(asked.said))
     return null;
   const { said, day, time, zone, task } = before;
-  const moment = momentOf(day, time, zone, clock, language);
+  const ours = wordsFor(language, dialect);
+  const moment = momentOf(day, time, zone, clock, ours);
   if (!moment.at)
     return { followup: { said, at: null, message: asked.id, task, open: 'when', zone }, says: moment.asks! };
   return {
     followup: { said, at: moment.at, message: asked.id, task, zone },
-    says: agentWords[language].agreed.replace('{time}', timeIn(moment.at, zone, language)),
+    says: ours.agreed.replace('{time}', timeIn(moment.at, zone, language)),
     record: { at: moment.at, zone },
   };
 }
@@ -121,6 +123,7 @@ export function settleTime(
   before: AgentNotes['followup'],
   clock: Clock,
   language: Language,
+  dialect: Dialect = 'standard',
 ): Timed | null {
   const pending = before?.open ? before : read.agreed ? standing(before) : null;
   const yes = agreedIn(read, lines);
@@ -144,10 +147,10 @@ export function settleTime(
 
   const message = yes?.id ?? since.findLast(({ id }) => id)?.id ?? before?.message;
   const known = { said: yes?.said ?? before!.said, at: null, message, task: before?.task };
-  const ours = agentWords[language];
+  const ours = wordsFor(language, dialect);
   if (!day || !time) return { followup: { ...known, open: 'when', day, time, zone }, says: ours.when };
   if (!zone) return { followup: { ...known, open: 'zone', day, time }, says: ours.where };
-  const moment = momentOf(day, time, zone, clock, language);
+  const moment = momentOf(day, time, zone, clock, ours);
   if (!moment.at) return { followup: { ...known, open: 'when', zone }, says: moment.asks! };
   // The same time once more changes nothing.
   if (before?.at && before.outreach && Date.parse(before.at) === Date.parse(moment.at)) return null;

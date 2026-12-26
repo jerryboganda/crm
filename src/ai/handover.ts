@@ -13,7 +13,8 @@ import { planStops } from '../platform/usage.ts';
 import { changeHands, freeUp, nextPerson, notify, supervisors } from '../routing.ts';
 import type { EscalationPolicy } from '../workspace.ts';
 import { agentChat, type AgentNotes, stopAgent } from './agent-chat.ts';
-import { agentWords } from './agent-words.ts';
+import { wordsFor } from './agent-words.ts';
+import { profileFor } from './agent.ts';
 import { languageFor, recentLines } from './drafts.ts';
 import { settingsOf } from './gateway.ts';
 import type { HandoverReason } from './handover-reasons.ts';
@@ -28,7 +29,19 @@ export type HandoverSummary = Pick<AgentNotes, 'intent' | 'details' | 'product' 
   /** What the agent could not settle, in its own words. */
   toSettle?: string | null;
 };
-type Trouble = 'sign-in' | 'payment' | 'refund' | 'complaint';
+export type Trouble = 'sign-in' | 'activation' | 'payment' | 'refund' | 'complaint';
+/** What the next person gets. The test conversations are held against the same summary. */
+export const summaryOf = (
+  notes: AgentNotes | undefined,
+  links: HandoverSummary['links'],
+  asked: string | null,
+  toSettle: string | null | undefined,
+): HandoverSummary => ({
+  ...{ intent: notes?.intent, details: notes?.details, product: notes?.product, followup: notes?.followup },
+  links,
+  asked: asked?.slice(0, 1000) || undefined,
+  toSettle: toSettle?.slice(0, 500) || undefined,
+});
 export type Letting = {
   reason: HandoverReason;
   /** The team that answers for its topic. Left out, the chat stays in its team. */
@@ -55,6 +68,7 @@ export async function handOver(tx: Transaction, workspace: string, conversation:
   const { rows } = await tx.query<{
     assignee: string | null;
     team_id: string | null;
+    channel_id: string | null;
     language: Language | null;
     locale: Language;
     auto_assign: boolean;
@@ -64,7 +78,7 @@ export async function handOver(tx: Transaction, workspace: string, conversation:
     asked_text: string | null;
     open: boolean;
   }>(
-    `select c.assignee,${teamOf('c')} team_id,c.language,w.locale,w.auto_assign,w.time_zone,w.escalation_policy policy,
+    `select c.assignee,${teamOf('c')} team_id,c.channel_id,c.language,w.locale,w.auto_assign,w.time_zone,w.escalation_policy policy,
        m.id asked,m.said asked_text,coalesce(m.created_at>now()-make_interval(hours=>${replyHours.whatsapp}),false) open
      from conversations c join workspaces w on w.id=c.workspace_id
        left join lateral (select i.id,i.created_at,concat_ws(E'\\n',nullif(i.text,''),(select string_agg(t.text,E'\\n' order by a.id)
@@ -81,13 +95,7 @@ export async function handOver(tx: Transaction, workspace: string, conversation:
   await stopAgent(tx, workspace, [conversation], reason);
   await stopOutreach(tx, { conversation }, 'staffTook', { automaticOnly: true });
   if (agent && !paid) agent.notes = await keepPromise(tx, workspace, conversation, agent.notes);
-  const { intent, details, product, followup } = agent?.notes ?? {};
-  const summary: HandoverSummary = {
-    ...{ intent, details, product, followup },
-    links: await linksSent(tx, conversation),
-    asked: chat.asked_text?.slice(0, 1000) || undefined,
-    toSettle: toSettle?.slice(0, 500) || undefined,
-  };
+  const summary = summaryOf(agent?.notes, await linksSent(tx, conversation), chat.asked_text, toSettle);
   await tx.query(
     'insert into agent_handovers (workspace_id,conversation_id,reason,summary) values ($1,$2,$3,$4::jsonb)',
     [workspace, conversation, reason, JSON.stringify(summary)],
@@ -115,9 +123,10 @@ export async function handOver(tx: Transaction, workspace: string, conversation:
     }
   }
   // Sending looks at the switch again, so this needs no lock on it.
+  const settings = await settingsOf(tx);
   const told =
     tells &&
-    modeOf(await settingsOf(tx)) === 'automatic' &&
+    modeOf(settings) === 'automatic' &&
     chat.open &&
     !(await hasLeft(tx, workspace, conversation)) &&
     !(await planStops(tx, workspace, 'messages'));
@@ -126,11 +135,13 @@ export async function handOver(tx: Transaction, workspace: string, conversation:
   const closed = closedSince(new Date().toISOString(), chat.time_zone, hours, holidays);
   const language =
     languageFor(await recentLines(tx, conversation), agent?.language) ?? chat.language ?? chat.locale;
-  const words = agentWords[language][closed ? 'closed' : person ? 'person' : 'queue'];
+  const dialect = (await profileFor(tx, chat.channel_id))?.dialect ?? settings?.arabic ?? 'standard';
+  const ours = wordsFor(language, dialect);
+  const words = ours[closed ? 'closed' : person ? 'person' : 'queue'];
   const says = helper
-    ? `${agentWords[language].helper.replace('{helper}', helper[language])} ${words}`
+    ? `${ours.helper.replace('{helper}', helper[language])} ${words}`
     : paid
-      ? `${agentWords[language].paid} ${words}`
+      ? `${ours.paid} ${words}`
       : words;
   await queueReply(tx, workspace, conversation, says, {
     byAi: true,

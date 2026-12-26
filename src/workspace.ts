@@ -199,9 +199,13 @@ type Product = Details & {
   managed: boolean;
   /** Which details the website sets as well: ids of attributes, `valid_for`, `link_en` or `link_ar`. */
   locked: string[];
-  /** The version now for sale, when it was approved, and by whom when a person here did that. */
+  /**
+   * The version now for sale, when it began, and who stands behind it: whoever saved the item, chose the website it comes
+   * from, or made the key that a program wrote it with.
+   */
   version: number;
   version_at: string;
+  version_source: 'staff' | 'site' | 'api';
   approved_by: string | null;
 };
 type Order = {
@@ -382,10 +386,12 @@ async function snapshotOf(
         `select p.id,p.name,p.sku,p.amount,p.currency,p.stock,p.needs_dispatch,p.price_until,p.inclusions,
            p.source_id is not null managed,p.attributes,p.valid_for,p.link_en,p.link_ar,
            case when p.source_id is null then '{}' else p.site_sets end locked,
-           v.version,v.seen_at version_at,m.name approved_by
-         from products p join lateral (select version,seen_at,approved_by from product_versions
+           v.version,v.seen_at version_at,v.source version_source,m.name approved_by
+         from products p join lateral (select version,seen_at,source,approved_by from product_versions
              where (workspace_id,product_id)=(p.workspace_id,p.id) order by version desc limit 1) v on true
-           left join memberships m on (m.workspace_id,m.user_id)=(p.workspace_id,v.approved_by)
+           left join integrations i on (i.workspace_id,i.id)=(p.workspace_id,p.source_id)
+           left join memberships m on (m.workspace_id,m.user_id)=
+             (p.workspace_id,case when p.source_id is null then v.approved_by else i.confirmed_by end)
          where p.active order by p.amount,p.id`,
       )
     ).rows.map((item) => inUse(attributes, item));

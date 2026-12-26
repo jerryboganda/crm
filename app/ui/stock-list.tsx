@@ -1,11 +1,19 @@
 'use client';
 
 import { useState } from 'react';
+import type { en } from '../language';
 import { DetailsForm, ItemFacts, type Product, useItemFacts } from './item-details';
 import { useSell } from './order-card';
 import { fill, useText } from './preferences';
 import { ProductForm } from './product-form';
 import { useFormats, useWorkspace } from './session';
+
+/** Who approved an item depends on where it comes from. */
+const approvals = {
+  staff: 'productVersionBy',
+  site: 'productVersionSite',
+  api: 'productVersionKey',
+} as const satisfies Record<Product['version_source'], keyof typeof en>;
 
 /** What is for sale, and how many are left. */
 export function StockList() {
@@ -38,7 +46,7 @@ function Item({ item }: { item: Product }) {
           {item.managed && ` · ${t.fromWebsite}`}
         </span>
         <span className="small muted">
-          {fill(item.approved_by ? t.productVersionBy : t.productVersion, {
+          {fill(item.approved_by ? t[approvals[item.version_source]] : t.productVersion, {
             version: count(item.version),
             by: item.approved_by ?? '',
             time: date(item.version_at),

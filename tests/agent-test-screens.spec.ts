@@ -193,6 +193,18 @@ for (const [locale, theme] of languages)
       await page.locator('summary').filter({ hasText: t.testNeeds }).first().click();
       await crm.screen('test-result');
 
+      // What the next person gets stands under the conversation: the case, and the summary.
+      const all = page.getByRole('region', { name: t.testAll, exact: true });
+      await press(all.locator('summary').filter({ hasText: t.testHandover }), () =>
+        sees(new RegExp(t.testCaseComplaint), all),
+      );
+      const asks = all.getByRole('listitem').filter({ hasText: 'I want to talk to a person' });
+      await press(summary(t.testSummary, asks), () => sees(t.testSummaryAsked, asks));
+      await press(all.locator('summary').filter({ hasText: t.testFollowup }), () =>
+        sees(t.testPlanEnded, all),
+      );
+      await crm.screen('test-passed-on');
+
       // The business writes one in its own words, and the page says that a new test is due.
       const cases = page.getByRole('region', { name: t.testCases, exact: true });
       const first = fill(t.testNumber, { number: number.format(1) });

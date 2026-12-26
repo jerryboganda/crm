@@ -203,6 +203,9 @@ export type Integration = {
   channels: number;
   endpoint: string | null;
   payment_link: string | null;
+  /** Whoever chose this website or saved it last, and so stands behind the items that come from it. */
+  confirmed_by: string | null;
+  confirmed_at: string | null;
   synced_at: string | null;
   sync_failure: string | null;
   webhook: string;
@@ -270,12 +273,13 @@ export function integrations(actor: string, workspace: string, action?: z.infer<
           key = randomBytes(32).toString('hex');
           await addCredential(tx, workspace, current.id, key);
         }
-        // Another website has its own history, so reading starts from its beginning.
+        // Another website has its own history, so reading starts from its beginning. Whoever saves it stands behind it.
         await tx.query(
           `update integrations set endpoint=$2,payment_link=$3,
+             confirmed_by=case when $2::text is not null then $4 end,confirmed_at=case when $2::text is not null then now() end,
              sync_cursor=case when endpoint is not distinct from $2 then sync_cursor end,
              synced_at=case when endpoint is not distinct from $2 then synced_at end,sync_failure=null where id=$1`,
-          [current.id, endpoint, link],
+          [current.id, endpoint, link, actor],
         );
         if (endpoint) await enqueue(tx, workspace, 'sales.reconcile', workspace);
         else
@@ -293,6 +297,7 @@ export function integrations(actor: string, workspace: string, action?: z.infer<
       }
       const { rows } = await tx.query<Omit<Integration, 'webhook'>>(
         `select i.id,i.kind,i.external_id,i.created_at,i.endpoint,i.payment_link,i.synced_at,i.sync_failure,
+        (select m.name from memberships m where (m.workspace_id,m.user_id)=(i.workspace_id,i.confirmed_by)) confirmed_by,i.confirmed_at,
         (select max(created_at) from integration_credentials c where c.integration_id=i.id and c.purpose='signing' and c.expires_at is null) key_created_at,
         (select max(expires_at) from integration_credentials c where c.integration_id=i.id and c.purpose='signing' and c.expires_at>now()) old_key_until,
         (select count(*)::int from channels c where c.integration_id=i.id and c.archived_at is null) channels

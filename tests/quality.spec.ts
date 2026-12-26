@@ -305,6 +305,28 @@ test('PH-Q5 · the reviewer sees the question, the facts and the guide of that m
   });
 });
 
+test('PH-B01 · the reviewer sees how long the sources and the whole suggestion took, and nothing where neither was measured', async () => {
+  const business = await withAgent('Timed');
+  await publish(business, 0, polite);
+  await shares(business, { staffShare: 100 });
+  const used = async (text: string, lookup: number | null, total: number | null) => {
+    const { id } = await business.say(text, business.rep);
+    await business.query(
+      `insert into ai_drafts (workspace_id,id,conversation_id,asked_by,language,text,sources,state,message_id,edited,lookup_ms,total_ms)
+       values ($1,gen_random_uuid(),$2,$3,'en',$4,'[{"kind":"offer","id":"p","title":"City bicycle","at":"2030-01-01T10:00:00Z","until":null}]',
+         'used',$5,false,$6,$7)`,
+      [business.id, business.conversation, business.rep.id, text, id, lookup, total],
+    );
+    return id;
+  };
+  const draftOf = async (message: string) => (await reviews(business, { message })).rows[0].draft;
+  const timed = await used('The City bicycle has lights.', 240, 1900);
+  const older = await used('It comes with a lock.', null, null);
+  await work(business);
+  expect(await draftOf(timed)).toMatchObject({ edited: false, lookupMs: 240, totalMs: 1900 });
+  expect(await draftOf(older)).toMatchObject({ lookupMs: null, totalMs: null });
+});
+
 test('PH-Q5 · the writer sees a confirmed error, answers once, and the supervisor keeps or reopens it', async () => {
   const business = await withAgent('Answer');
   const { rep, owner } = business;

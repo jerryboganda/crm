@@ -34,7 +34,18 @@ export type Voice = {
   tone: string;
 };
 
+/** Whoever asks hears that nobody is typing and that somebody can, also where the business wrote less than that. */
+const honestly: Record<Dialect, { machine: string; person: string }> = {
+  standard: { machine: 'أنا مساعد آلي', person: 'ويمكن لأحد الزملاء أن يتابع معك متى أردت.' },
+  egyptian: { machine: 'أنا مساعد آلي', person: 'وأي حد من الزملاء يقدر يكمّل معاك وقت ما تحب.' },
+  gulf: { machine: 'أنا مساعد آلي', person: 'وأي واحد من الزملاء يقدر يكمّل معك متى ما حبيت.' },
+  levantine: { machine: 'أنا مساعد آلي', person: 'وأي حدا من الزملاء بيقدر يكمّل معك وقت ما بدك.' },
+  maghrebi: { machine: 'أنا مساعد آلي', person: 'ويمكن لأحد الزملاء أن يتابع معك متى أردت.' },
+};
+
 /** What stands in for a greeting or an answer that the business left empty. */
+const identityIn = (dialect: Dialect) =>
+  `${honestly[dialect].machine} في {brand}، ${honestly[dialect].person}`;
 export const usualWords: Record<Language, { greeting: string; identity: string }> = {
   en: {
     greeting: "Hi {customer}, I'm {name}, {role} at {brand}.",
@@ -42,7 +53,7 @@ export const usualWords: Record<Language, { greeting: string; identity: string }
   },
   ar: {
     greeting: 'أهلًا {customer}، أنا {name}، {role} في {brand}.',
-    identity: 'أنا مساعد آلي في {brand}، ويمكن لأحد الزملاء أن يتابع معك متى أردت.',
+    identity: identityIn('standard'),
   },
 };
 
@@ -54,7 +65,8 @@ export const voiceIn = (words: AgentWords, language: Language): Voice => {
     role: ar ? words.roleAr : words.roleEn,
     brand: ar ? words.brandAr : words.brandEn,
     greeting: (ar ? words.greetingAr : words.greetingEn) || usualWords[language].greeting,
-    identity: (ar ? words.identityAr : words.identityEn) || usualWords[language].identity,
+    identity:
+      (ar ? words.identityAr : words.identityEn) || (ar ? identityIn(words.dialect) : usualWords.en.identity),
     dialect: words.dialect,
     tone: words.tone,
   };
@@ -88,13 +100,9 @@ const denial = either(
   'انا (?:(?!لست|ليس|مش|مو)\\S+، )?(?:انسان|شخص|بني ادم|بشر)',
 );
 
-/** Whoever asks hears that nobody is typing and that somebody can, also where the business wrote less than that. */
-const honest: Record<Language, { machine: string; person: string }> = {
-  en: {
-    machine: 'I am an automated assistant.',
-    person: 'A colleague can take over whenever you like.',
-  },
-  ar: { machine: 'أنا مساعد آلي.', person: 'ويمكن لأحد الزملاء أن يتابع معك متى أردت.' },
+const honest = {
+  machine: 'I am an automated assistant.',
+  person: 'A colleague can take over whenever you like.',
 };
 const saysMachine = either(
   `(?:automated|automatic|digital|virtual|computer|${machine})(?: \\S+){0,2}`,
@@ -108,10 +116,13 @@ const saysPerson = either(
   `(?:يمكن|ممكن|تقدر|يقدر|اطلب|احولك|اكلم|تكلم|تتكلم|كلم)(?: \\S+){0,4} (?:ل|ب|لل|مع )?${helpsAr}`,
   `${helpsAr}(?: \\S+){0,3} (?:يساعدك|يتابع|يرد|يكلمك|يتواصل|يكمل)`,
 );
-export function identify({ identity, name, role, brand }: Voice) {
+export function identify({ identity, name, role, brand, dialect }: Voice) {
   const said = render(identity, { name, role, brand });
   const known = plainWords(said);
-  const { machine: automated, person } = honest[/\p{Script=Arabic}/u.test(identity) ? 'ar' : 'en'];
+  const ours = honestly[dialect] ?? honestly.standard;
+  const { machine: automated, person } = /\p{Script=Arabic}/u.test(identity)
+    ? { machine: `${ours.machine}.`, person: ours.person }
+    : honest;
   return [said, !saysMachine.test(known) && automated, !saysPerson.test(known) && person]
     .filter(Boolean)
     .join(' ');

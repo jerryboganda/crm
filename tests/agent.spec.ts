@@ -6,11 +6,13 @@ import { actBusinesses, businessAction } from '../src/platform/businesses';
 import { claimsTooMuch, strangeNames } from '../src/ai/claims';
 import { discardDraft } from '../src/ai/drafts';
 import { onlyGreets, saysYes, seesAnotherTotal, wantsPerson } from '../src/ai/hearing';
+import { readReviews, reviewFilters } from '../src/ai/reviews';
 import { answerCustomer } from '../src/ai/turn';
 import { chatPicture } from '../src/attachments';
 import { applyRetention } from '../src/care';
 import { listInbox } from '../src/inbox';
 import { objectStore } from '../src/object-store';
+import { quality, qualityAction } from '../src/quality';
 import { actWorkspace } from '../src/workspace';
 
 takesTurns(test);
@@ -69,6 +71,22 @@ test('PH-AI3 · the agent answers one question once, after the customer has fini
   );
   await settle(at);
   expect(sent(at)).toHaveLength(2);
+});
+
+test('PH-B01 · whoever reviews an answer of the agent sees its sources and how long both parts of it took', async () => {
+  const at = await simple('Timed bikes');
+  await quality(
+    at.owner.id,
+    at.workspace,
+    qualityAction.parse({ action: 'shares', staffShare: 0, agentShare: 100, checkShare: 100 }),
+  );
+  await turn(at, 'When are you open?');
+  await settle(at);
+  const { rows } = await readReviews(at.owner.id, at.workspace, reviewFilters.parse({ state: 'drawn' }));
+  expect(rows).toMatchObject([{ agent: true, draft: { sources: [{ title: 'Opening hours' }] } }]);
+  const { lookupMs, totalMs } = rows[0].draft!;
+  expect(lookupMs).toBeGreaterThan(0);
+  expect(totalMs).toBeGreaterThan(lookupMs!);
 });
 
 test('PH-AI3 · in drafts mode the same work ends as a suggestion for staff', async () => {
@@ -191,6 +209,26 @@ test('PH-AI7 · trouble opens a case and stops selling, and another topic goes t
   ]);
   expect(await chat(other)).toMatchObject({ held: true, waits: true });
   expect((await live.only(other)).conversation.team_id).toBe(team);
+});
+
+test('PH-AI11 · something bought that is not active opens its own kind of case, with or without the word paid', async () => {
+  for (const [name, says, paid] of [
+    ['Inactive bikes', 'The lock app that I ordered is still not active', false],
+    ['Waiting bikes', 'I paid last week and the lock app is still not active', true],
+  ] as const) {
+    const at = await open(name);
+    at.service.reply = () => turnOf('', { purpose: 'activation', topic: 'none', paid });
+    await turn(at, says);
+    expect(await handovers(at)).toMatchObject([
+      { reason: 'trouble', summary: { intent: { purpose: 'activation' }, asked: says } },
+    ]);
+    expect(
+      await live.query(
+        at.workspace,
+        `select k.kind from customer_cases c join case_categories k on (k.workspace_id,k.id)=(c.workspace_id,c.category_id)`,
+      ),
+    ).toEqual([{ kind: 'activation' }]);
+  }
 });
 
 test('PH-AI7 · it asks once what the customer wants, and then a person does', async () => {

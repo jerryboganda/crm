@@ -13,6 +13,7 @@ export const purposes = [
   'purchase',
   'question',
   'access',
+  'activation',
   'payment',
   'refund',
   'complaint',
@@ -25,7 +26,7 @@ const adds = {
   purpose: z
     .enum(purposes)
     .describe(
-      'Why the customer writes now. purchase: wants to buy, or asks about prices or what suits them. question: any other question. access: cannot use something they already have. payment: says they paid, or has trouble paying. refund: wants money back. complaint: is unhappy. person: wants to talk to a human. unclear: you cannot tell. other: a greeting, thanks or small talk.',
+      'Why the customer writes now. purchase: wants to buy, or asks about prices or what suits them. question: any other question. access: cannot sign in to something they already have, or cannot use it. activation: bought something that is not active yet or never arrived. payment: says they paid, or has trouble paying. refund: wants money back. complaint: is unhappy. person: wants to talk to a human. unclear: you cannot tell. other: a greeting, thanks or small talk.',
     ),
   buy: z
     .string()
@@ -96,7 +97,7 @@ const adds = {
 
 const rules = [
   'Find out first why the customer writes. When you cannot tell, set purpose to unclear and ask one short question that settles it.',
-  'When it is about access, a payment, a refund or a complaint, do not try to sell anything.',
+  'When it is about access, an activation, a payment, a refund or a complaint, do not try to sell anything.',
   'When buy names an offer, its price and the payment link are added below your words. Do not mention either in reply.',
   'Never say that something was paid, received, confirmed or activated, and never promise a result.',
   'Never offer a discount, a gift or a lower price that the sources do not give.',

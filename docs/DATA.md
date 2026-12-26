@@ -43,7 +43,7 @@ Each client business decides what it does with its customers' data. The operator
 | The number of a connected account at Meta, and the number Meta uses for the person who connected it | Staff and the client | The person's number until the channel is disconnected, the account's number while the business exists |
 | Deletion requests and removed permissions that Meta reports: a code, the kind and the time. No name and no Meta number | People who connected an account | With the service, so the status page keeps working |
 | Replies the AI agent suggested, their topic, the versions of the facts they used, how long that took, and whether a manager marked them right or wrong | Customers and staff | With the customer |
-| Approved answers, links and pictures, and every version of an item for sale, with their source, dates and who approved them | The client and staff | While the business exists |
+| Approved answers, links and pictures, and every version of an item for sale, with their source, dates and who approved them, who approved the website they come from, or who made the key they were written with | The client and staff | While the business exists |
 | What the AI agent noted: the customer's purpose, the details they gave with the message each came from, what it recommended, an agreed follow-up time, and for the next person the last words and why it stopped | Customers | With the customer |
 | The AI agent's name, words, topics and every published version, with who published them | The client and staff | While the business exists |
 | Test conversations for the AI agent: what the business wrote, what the agent answered, the verdicts and who gave them. The customer in them is made up | The client and staff | While the business exists |
