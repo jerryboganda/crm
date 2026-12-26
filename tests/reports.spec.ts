@@ -387,6 +387,17 @@ test('5.01, 5.02, 5.03 · every number opens the rows it was counted from, and p
     members: [second.id],
   });
   const product = await item(business, 'TEN', 1000);
+  // Waits count opening hours, so a shop that never closes gives the same figures on every day of the week.
+  await act(owner, business.id, {
+    action: 'escalation-policy',
+    policy: {
+      hours: [1, 2, 3, 4, 5, 6, 7].map((day) => ({ day, opens: '00:00', closes: '00:00' })),
+      holidays: [],
+      warningMinutes: 5,
+      escalationMinutes: 10,
+    },
+  });
+  await asOwner('delete from reply_policies where workspace_id=$1', [business.id]);
 
   const give = (conversation: string, member: User) =>
     act(owner, business.id, {
@@ -439,7 +450,7 @@ test('5.01, 5.02, 5.03 · every number opens the rows it was counted from, and p
   expect(report.enquiries).toBe(3);
   expect(report.firstReply).toMatchObject({ replies: 2, atLeast60Minutes: 2 });
   expect(report.firstReply.medianSeconds).toBeCloseTo(0.75 * 86_400, -2);
-  expect(report.firstReply.openMedianSeconds!).toBeLessThan(report.firstReply.medianSeconds!);
+  expect(report.firstReply.wholeMedianSeconds).toBeCloseTo(0.75 * 86_400, -2);
   expect(report.staffReplies.map(({ staffName, replies }) => [staffName, replies])).toEqual([
     ['Books first', 1],
     [null, 1],

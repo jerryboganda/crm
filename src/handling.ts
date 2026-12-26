@@ -1,6 +1,6 @@
-import { inScope } from './access.ts';
-import { openSeconds, openUntil } from './calendar.mjs';
+import { openUntil } from './calendar.mjs';
 import type { Transaction } from './db.ts';
+import { rulesOf, waitsOf, workingIn, type Reach, type Wait } from './waits.ts';
 
 /** Why a chat moved. The first line of a chat from before this was kept is `carried_over`. */
 export type Cause =
@@ -40,119 +40,70 @@ export type Stretch = {
   elapsed: number;
   working: number;
 };
-export type Reach = {
-  /** Left out, every chat that this reader may open. */
-  chats?: string[];
-  from?: Date;
-  /** Left out, up to now. */
-  until?: Date;
-};
-
-/** What a person wrote to the customer, unless it is known to have failed. */
-export const answers = (message: string) => `${message}.direction='outgoing' and not ${message}.automated
-  and not ${message}.by_ai and not ${message}.imported and ${message}.state is distinct from 'failed'`;
-
 /**
- * The moments at which somebody closed chat `c`, which end a wait without a reply. One that a colleague opened again,
- * with no reply in between, does not count. `c.subject` is the id as text and $1 the business.
+ * The waits of `src/waits.ts`, split by who had the chat while the customer waited. $2 to $4 are the chat, the beginning
+ * and the end of each wait, $5 and $6 the period that was asked for.
  */
-export const closings = `select a.occurred_at at from tenant_audit a
-        where a.workspace_id=$1 and a.subject=c.subject and a.action='conversation.resolved'
-        and not exists (select 1 from tenant_audit r where r.workspace_id=$1 and r.subject=c.subject
-          and r.action='conversation.reopened' and r.detail->>'reason' is null and r.occurred_at>a.occurred_at
-          and not exists (select 1 from messages m where m.workspace_id=$1 and m.conversation_id=c.id
-            and (${answers('m')} and m.created_at>a.occurred_at and m.created_at<=r.occurred_at
-              or m.direction='outgoing' and m.created_at=r.occurred_at)))`;
-
-/**
- * Every wait, split by who had the chat while the customer waited. A wait begins with the first message that needs an
- * answer. A person's reply ends it, and so does closing the chat, unless a colleague opened it again without a reply in
- * between. That is the rule of `waiting_from()` in the database, which keeps the waits that are still open. A reply to
- * a closed chat also opens it, at the same moment, and brings no earlier wait back even when it fails to arrive.
- */
-const stretches = (reach: string) => `with chats as materialized (
-    select c.id,c.id::text subject,c.assignee,c.team_id,c.waiting_since from conversations c
-      where c.workspace_id=$1 and ${reach}
-      and ($3::timestamptz is null or c.waiting_since is not null or greatest(c.last_message_at,c.resolved_at)>=$3)
-  )
-  select c.id conversation,part.* from chats c cross join lateral (
-    -- Worked out chat by chat. Joined for all of them at once, the planner takes the few rows it expects for a reason
-    -- to compare every wait with every chat.
-    with marks as (
-      select m.created_at at,m.direction='outgoing' ends from messages m where m.workspace_id=$1 and m.conversation_id=c.id
-        and ((${answers('m')}) or (m.direction='incoming' and not m.imported and m.needs_answer))
-      union all select at,true from (${closings}) closed
-    ), rounds as (
-      select *,count(*) filter (where ends) over (order by at,ends rows unbounded preceding)-ends::int round from marks
-    ), waits as (
-      select min(at) filter (where not ends) began,least(max(at) filter (where ends),c.waiting_since) ended,false open
-        from rounds group by round having bool_or(ends)
-      union all select c.waiting_since,now(),true where c.waiting_since is not null
-    ), log as (
+const stretches = `select i.place::int-1 place,part.* from unnest($2::uuid[],$3::timestamptz[],$4::timestamptz[])
+    with ordinality i(id,since,until,place)
+  join conversations c on c.workspace_id=$1 and c.id=i.id cross join lateral (
+    with log as (
       select l.* from conversation_transfers l where l.workspace_id=$1 and l.conversation_id=c.id
     ), hands as (
       select to_user holder,to_team team,true known,at since,lead(at,1,'infinity'::timestamptz) over (order by at) upto from log
       union all (select from_user,from_team,cause<>'carried_over','-infinity',at from log order by at limit 1)
       union all select c.assignee,c.team_id,true,'-infinity','infinity' where not exists (select 1 from log)
     )
-    select w.began wait,w.open,h.known,h.holder,
-      (select s.name from memberships s where s.workspace_id=$1 and s.user_id=h.holder) "name",h.team,
-      greatest(w.began,h.since,$3) "from",least(w.ended,h.upto,$4) "until"
-    from waits w join hands h on h.since<w.ended and h.upto>w.began
-    where greatest(w.began,h.since,$3)<least(w.ended,h.upto,$4)
-  ) part order by c.id,part.wait,part."from"`;
+    select h.known,h.holder,(select s.name from memberships s where s.workspace_id=$1 and s.user_id=h.holder) "name",h.team,
+      greatest(i.since,h.since,$5) "from",least(i.until,h.upto,$6) "until" from hands h
+  ) part where part."from"<part."until" order by i.place,part."from"`;
 
-/** The caller has checked that this reader may see these chats. */
+/** The caller has checked that this reader may see these chats. `waits` saves reading them again. */
 export async function stretchesOf(
   tx: Transaction,
   workspace: string,
-  { chats, from, until }: Reach,
+  reach: Reach,
+  waits?: Wait[],
 ): Promise<Stretch[]> {
+  const found = waits ?? (await waitsOf(tx, workspace, { ...reach, overlapping: true }));
   const { rows } = await tx.query<{
-    conversation: string;
-    wait: Date;
-    open: boolean;
+    place: number;
     known: boolean;
     holder: string | null;
     name: string | null;
     team: string | null;
     from: Date;
     until: Date;
-  }>(stretches(chats ? 'c.id=any($2::uuid[])' : `$2::uuid[] is null and ${inScope('c')}`), [
+  }>(stretches, [
     workspace,
-    chats ?? null,
-    from ?? null,
-    until ?? null,
+    found.map(({ conversation }) => conversation),
+    found.map(({ since }) => since),
+    found.map(({ until }) => until),
+    reach.from ?? null,
+    reach.until ?? null,
   ]);
-  const { zone, hours, holidays } = await openingOf(tx, workspace);
-  const working = openSeconds(
-    rows.map((row) => [row.from.getTime(), row.until.getTime()] as [number, number]),
-    zone,
-    hours,
-    holidays,
+  // A chat that moved in the same millisecond as the wait began or ended was with nobody else.
+  const parts = rows.filter(({ from, until }) => from.getTime() < until.getTime());
+  const times = await workingIn(
+    tx,
+    workspace,
+    parts.map(({ place, from, until }) => ({
+      from: from.getTime(),
+      until: until.getTime(),
+      ended: Date.parse(found[place].until),
+    })),
   );
-  return rows.map(({ known, wait, from: start, until: end, ...row }, place) => ({
+  return parts.map(({ place, known, from, until, ...row }, index) => ({
     ...row,
-    wait: wait.toISOString(),
+    conversation: found[place].conversation,
+    wait: found[place].since,
+    open: found[place].open,
     kind: !known ? 'unknown' : row.holder ? 'held' : 'queue',
-    from: start.toISOString(),
-    until: end.toISOString(),
-    elapsed: (end.getTime() - start.getTime()) / 1000,
-    working: working[place],
+    from: from.toISOString(),
+    until: until.toISOString(),
+    elapsed: (until.getTime() - from.getTime()) / 1000,
+    working: times[index].working,
   }));
-}
-
-async function openingOf(tx: Transaction, workspace: string) {
-  const { rows } = await tx.query<{
-    zone: string;
-    hours: { day: number; opens: string; closes: string }[];
-    holidays: string[];
-  }>(
-    `select time_zone "zone",escalation_policy->'hours' hours,escalation_policy->'holidays' holidays
-     from workspaces where id=$1`,
-    [workspace],
-  );
-  return rows[0];
 }
 
 export type Time = { elapsed: number; working: number };
@@ -197,8 +148,8 @@ export type Transfer = {
 /** The newest lines are the ones people look for, so a chat that moved very often shows these. */
 const shown = 50;
 
-/** Who has had this chat, and how long its customer waited with each of them. */
-export async function handlingIn(tx: Transaction, workspace: string, conversation: string) {
+/** Who has had this chat, and how long its customer waited with each of them. `waits` are those of this chat. */
+export async function handlingIn(tx: Transaction, workspace: string, conversation: string, waits: Wait[]) {
   const person = (column: string) =>
     `(select s.name from memberships s where s.workspace_id=l.workspace_id and s.user_id=l.${column})`;
   const team = (column: string) =>
@@ -211,10 +162,15 @@ export async function handlingIn(tx: Transaction, workspace: string, conversatio
      from conversation_transfers l where l.workspace_id=$1 and l.conversation_id=$2 order by l.at desc limit ${shown + 1}`,
     [workspace, conversation],
   );
-  const all = await stretchesOf(tx, workspace, { chats: [conversation] });
-  const open = all.filter((one) => one.open);
+  const all = await stretchesOf(tx, workspace, { chats: [conversation] }, waits);
+  // Once somebody has written the answer, nothing is asked of anybody, though the wait ends only when it has left.
+  const { rows: asked } = await tx.query(
+    'select 1 from conversations where workspace_id=$1 and id=$2 and waiting_since is not null',
+    [workspace, conversation],
+  );
+  const open = all.filter((one) => one.open && asked.length);
   const last = open.at(-1);
-  const opening = last && (await openingOf(tx, workspace));
+  const today = last && (await rulesOf(tx, workspace)).at(-1);
   return {
     transfers: found.slice(0, shown).map((line) => ({ ...line, at: line.at.toISOString() })),
     earlier: found.length > shown,
@@ -222,7 +178,7 @@ export async function handlingIn(tx: Transaction, workspace: string, conversatio
     waits: new Set(all.map(({ wait }) => wait)).size,
     all: sharesOf(all),
     /** The wait that is going on, or null when nobody waits. */
-    now: opening
+    now: today
       ? {
           ...sharesOf(open),
           since: last.wait,
@@ -230,7 +186,7 @@ export async function handlingIn(tx: Transaction, workspace: string, conversatio
           running: last.holder,
           at: last.until,
           /** Until then opening time runs on as well. */
-          openUntil: openUntil(last.until, opening.zone, opening.hours, opening.holidays),
+          openUntil: openUntil(last.until, today.zone, today.policy.hours, today.policy.holidays),
         }
       : null,
   };

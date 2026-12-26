@@ -37,6 +37,19 @@ test('5.01–5.03 · overview counts manual first replies and distinct converted
     template: 'education',
   });
   const headers = { 'x-workspace': workspace };
+  // Waits count opening hours, so a business that never closes gives the same figures at every hour of the week.
+  await api(
+    {
+      action: 'escalation-policy',
+      policy: {
+        hours: [1, 2, 3, 4, 5, 6, 7].map((day) => ({ day, opens: '00:00', closes: '00:00' })),
+        holidays: [],
+        warningMinutes: 5,
+        escalationMinutes: 10,
+      },
+    },
+    headers,
+  );
   const reportPath = '/api/reports/overview';
   const report = async (query = '', client = owner): Promise<Overview> => {
     const response = await client.get(`${reportPath}${query}`, { headers });

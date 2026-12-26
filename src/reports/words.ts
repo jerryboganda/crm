@@ -2,7 +2,9 @@ import type { en } from '../../app/language.ts';
 import type { Gap } from './costs.ts';
 import type { Age } from './facts.ts';
 import type { Journey } from './filters.ts';
-import type { Measure, WaitBand } from './records.ts';
+import type { LossRow } from './losses.ts';
+import type { Measure } from './records.ts';
+import type { WaitBand } from './replies.ts';
 import type { Figure } from './results.ts';
 import type { TargetOrderFigure } from './target-orders.ts';
 
@@ -83,6 +85,9 @@ export const figureLabels: Record<Figure | TargetOrderFigure, Label> = {
   overdue: 'resOverdue',
   cancelled: 'resCancelled',
 };
+/** Every item that a lost deal was about, or the one line for a deal that was about none. */
+export const lostItems = ({ item, product, also }: LossRow) =>
+  item === null ? [{ item: 'none', product: null }] : [{ item, product }, ...also];
 /** The splits of the lost deals. */
 export const lossSplits = {
   item: 'repByItem',

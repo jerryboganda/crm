@@ -10490,6 +10490,7 @@
       "verification": "fixture",
       "tests": [
         "reports.spec.ts",
+        "report-rules.spec.ts",
         "qualified.spec.ts"
       ],
       "build": "0.1.0-handover",
@@ -10498,7 +10499,7 @@
       ],
       "reviewer": null,
       "blockers": [
-        "Independent review."
+        "Independent review. The product owner replaced the limit of 30 days: a qualified deal counts once it is paid by the last day of the report, and a deal that had less time than 30 days is marked."
       ],
       "title": "Brief, line 75",
       "approach": "Brief",

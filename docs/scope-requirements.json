@@ -378,8 +378,15 @@
     "id": "PH-B05c",
     "title": "Show where deals stalled (stage) and group loss reasons by product, ad source and rep, with drill-down to the deals.",
     "status": "implemented",
-    "tests": ["pace.spec.ts", "deal-upgrade.spec.ts", "deal-screens.spec.ts", "reports.spec.ts"],
-    "note": "Open deals are counted by stage and by how long they have stood in it. Losses are split by item, campaign, source, person and the stage they were lost from. Every number opens exactly its deals."
+    "tests": [
+      "pace.spec.ts",
+      "deal-upgrade.spec.ts",
+      "deal-screens.spec.ts",
+      "reports.spec.ts",
+      "report-rules.spec.ts",
+      "report-rules-screens.spec.ts"
+    ],
+    "note": "Open deals are counted by stage and by how long they have stood in it. Losses are split by item, campaign, source, person and the stage they were lost from. A loss stays with the person who had the deal that day and with the deal's own source. A deal with several items stands under each and counts once. Every number opens exactly its deals."
   },
   {
     "id": "PH-S1",
@@ -413,15 +420,21 @@
     "id": "PH-S5",
     "title": "First human reply time: working time from first message requiring a person OR handover request to first successful human reply; also total elapsed from first customer message; exclude AI replies and internal notes.",
     "status": "implemented",
-    "tests": ["reply-times.spec.ts", "reply-screens.spec.ts", "agent.spec.ts"],
-    "note": "The agent asks for a person by setting needs_answer on the customer’s message, which starts the wait. Answers of the agent never count as a reply by a person."
+    "tests": [
+      "reply-times.spec.ts",
+      "reply-screens.spec.ts",
+      "agent.spec.ts",
+      "report-rules.spec.ts",
+      "report-rules-screens.spec.ts"
+    ],
+    "note": "The agent asks for a person by setting needs_answer on the customer’s message, which starts the wait. Answers of the agent never count as a reply by a person. The overview, the team report and the conversation read the same waits. The overview also shows the whole time since the customer’s first message, under that name."
   },
   {
     "id": "PH-S6",
     "title": "Subsequent reply timers: new timer at first customer message after each human reply; consecutive customer messages grouped; show elapsed time and responding rep for EVERY reply in the thread.",
     "status": "implemented",
-    "tests": ["reply-times.spec.ts", "reply-screens.spec.ts"],
-    "note": "Worked out from the messages in src/waits.ts and not stored. A reply from the business phone names nobody."
+    "tests": ["reply-times.spec.ts", "reply-screens.spec.ts", "report-rules.spec.ts"],
+    "note": "Worked out from the messages in src/waits.ts and not stored. A reply from the business phone names nobody. The hours that held when the reply left count, in every report."
   },
   {
     "id": "PH-S7",
@@ -434,7 +447,7 @@
       "ownership.spec.ts",
       "postgres.spec.ts"
     ],
-    "note": "Time before the upgrade that added the log is shown apart, because nothing says who had the chat then. A move to a team or a colleague always carries its reason."
+    "note": "The time each person held a chat is a part of the waits in src/waits.ts, so the parts add up to the reply time and new opening hours change none of it. Time before the upgrade that added the log is shown apart, because nothing says who had the chat then. A move to a team or a colleague always carries its reason."
   },
   {
     "id": "PH-S8",
@@ -513,9 +526,11 @@
       "stage-upgrade.spec.ts",
       "reports.spec.ts",
       "stage-screens.spec.ts",
-      "restore.spec.ts"
+      "restore.spec.ts",
+      "report-rules.spec.ts",
+      "report-rules-screens.spec.ts"
     ],
-    "note": "A deal counts as qualified once it leaves the new stage for anything but lost. The product owner still has to confirm that rule."
+    "note": "A deal counts as qualified once it leaves the new stage for anything but lost. The product owner still has to confirm that rule. It counts as converted once it is paid by the last day of the report, however long that took. The report marks the deals that had less than 30 days to pay."
   },
   {
     "id": "PH-R8",
@@ -599,7 +614,7 @@
     "title": "Store first and last source; credit last documented click within company window; show Meta and CRM results side by side and explain differences.",
     "status": "implemented",
     "tests": ["attribution.spec.ts", "attribution-screens.spec.ts", "attribution-upgrade.spec.ts"],
-    "note": "The owner sets 1 to 90 days. The platform's results come from the ad account or the cost file."
+    "note": "The credit goes to the last paid click within the days that the owner sets, 1 to 90. A later unpaid visit takes nothing from it. The product owner approved that reading. The platform's results come from the ad account or the cost file."
   },
   {
     "id": "PH-T8",

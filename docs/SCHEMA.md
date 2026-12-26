@@ -252,7 +252,7 @@ erDiagram
 | `tasks` | One business. In its copy | `workspace_id` uuid, `id` uuid, `opportunity_id` uuid?, `owner_id` text?, `due_at` timestamptz, `note` text, `status` text, `reason` text?, `notified_at` timestamptz?, `conversation_id` uuid?, `contact_id` uuid?, `outcome` text?, `outcome_note` text?, `closed_at` timestamptz?, `closed_by` text? |
 | `task_changes` | One business. In its copy | `workspace_id` uuid, `id` uuid, `task_id` uuid, `actor` text?, `changed_at` timestamptz, `old_due_at` timestamptz, `new_due_at` timestamptz, `old_owner` text?, `new_owner` text?, `reason` text? |
 | `reminder_jobs` | One business. Left out of its copy | `workspace_id` uuid, `task_id` uuid, `due_at` timestamptz |
-| `opportunity_losses` | One business. In its copy | `workspace_id` uuid, `id` uuid, `opportunity_id` uuid, `actor_id` text, `reason` text, `lost_at` timestamptz, `reopened_at` timestamptz?, `recovered_order_ref` text?, `stage_id` uuid?, `product_id` uuid? |
+| `opportunity_losses` | One business. In its copy | `workspace_id` uuid, `id` uuid, `opportunity_id` uuid, `actor_id` text, `reason` text, `lost_at` timestamptz, `reopened_at` timestamptz?, `recovered_order_ref` text?, `stage_id` uuid?, `product_id` uuid?, `owner_id` text? |
 
 ## Follow-ups and broadcasts
 

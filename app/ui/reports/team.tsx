@@ -92,7 +92,7 @@ function Results({ report, narrow }: { report: Overview; narrow: ReportQuery }) 
       show: ({ unanswered }) => count(unanswered),
     },
     {
-      label: 'repPaidIn30',
+      label: 'repConversion',
       measure: 'qualified',
       rank: ({ converted, qualified }) => shareOf(converted, qualified),
       show: ({ converted, qualified }) =>

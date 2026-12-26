@@ -874,8 +874,8 @@ export async function actWorkspace(
               if (!rows.length) throw new ClientError(404, 'missing');
             }
             await tx.query(
-              `insert into opportunity_losses (workspace_id,id,opportunity_id,actor_id,reason,stage_id,product_id)
-            values ($1,$2,$3,$4,$5,$6,$7)`,
+              `insert into opportunity_losses (workspace_id,id,opportunity_id,actor_id,reason,stage_id,product_id,owner_id)
+            values ($1,$2,$3,$4,$5,$6,$7,$8)`,
               [
                 workspace,
                 id,
@@ -884,6 +884,7 @@ export async function actWorkspace(
                 action.reason,
                 opportunity.stage_id,
                 action.product ?? null,
+                opportunity.sales_owner ?? opportunity.assignee,
               ],
             );
             const { rows } = await tx.query<{ id: string }>(

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState, type CSSProperties } from 'react';
 import type { Journey } from '../../../src/reports/filters';
 import type { LossReport as Report, LossRow } from '../../../src/reports/losses';
-import { journeyLabels, lossReasons, lossSplits } from '../../../src/reports/words';
+import { journeyLabels, lossReasons, lossSplits, lostItems } from '../../../src/reports/words';
 import { NumberTable } from '../number-table';
 import { fill, useText } from '../preferences';
 import { Rolling } from '../rolling';
@@ -154,23 +154,34 @@ function Split({ rows, narrow }: { rows: LossRow[]; narrow: ReportQuery }) {
   const [by, setBy] = useState<By>('item');
   const { nameOf } = useStages();
   /** `more` is what the list behind a number is asked for, so it holds exactly the deals that were counted. */
-  const groupOf = (row: LossRow): { name: string; more: Record<string, string> } =>
+  const groupsOf = (row: LossRow): { name: string; more: Record<string, string> }[] =>
     ({
-      item: { name: row.product ?? t.repNoItem, more: { item: row.item ?? 'none' } },
-      campaign: { name: row.campaign ?? t.repNoCampaign, more: { came: row.campaignKey ?? 'none' } },
-      source: {
-        name: t[journeyLabels[(row.journey ?? 'unknown') as Journey]],
-        more: { source: row.journey ?? 'unknown' },
-      },
-      person: { name: row.staff ?? t.repNobody, more: { staff: row.staffId ?? 'none' } },
-      stage: {
-        name: row.stageId ? nameOf(row.stageId, row.stage ?? '') : t.repNoStage,
-        more: { stage: row.stageId ?? 'none' },
-      },
+      item: lostItems(row).map(({ item, product }) => ({ name: product ?? t.repNoItem, more: { item } })),
+      campaign: [{ name: row.campaign ?? t.repNoCampaign, more: { came: row.campaignKey ?? 'none' } }],
+      source: [
+        {
+          name: t[journeyLabels[(row.journey ?? 'unknown') as Journey]],
+          more: { source: row.journey ?? 'unknown' },
+        },
+      ],
+      person: [{ name: row.staff ?? t.repNobody, more: { staff: row.staffId ?? 'none' } }],
+      stage: [
+        {
+          name: row.stageId ? nameOf(row.stageId, row.stage ?? '') : t.repNoStage,
+          more: { stage: row.stageId ?? 'none' },
+        },
+      ],
     })[by];
-  const keyOf = (row: LossRow) => Object.values(groupOf(row).more)[0];
-  const groups = [...new Map(rows.map((row) => [keyOf(row), groupOf(row)]))]
-    .map(([key, group]) => ({ key, ...group, rows: rows.filter((row) => keyOf(row) === key) }))
+  const found = new Map<string, { name: string; more: Record<string, string>; rows: LossRow[] }>();
+  for (const row of rows)
+    for (const group of groupsOf(row)) {
+      const [key] = Object.values(group.more);
+      const own = found.get(key);
+      if (own) own.rows.push(row);
+      else found.set(key, { ...group, rows: [row] });
+    }
+  const groups = [...found]
+    .map(([key, group]) => ({ key, ...group }))
     .sort((a, b) => sum(b.rows, 'lost') - sum(a.rows, 'lost'));
   const reasons = [...new Set(rows.map(({ reason }) => reason))].sort(
     (a, b) => known.indexOf(a) - known.indexOf(b),
@@ -230,6 +241,9 @@ function Split({ rows, narrow }: { rows: LossRow[]; narrow: ReportQuery }) {
           </tbody>
         </table>
       </NumberTable>
+      {by === 'item' && rows.some(({ also }) => also.length > 0) && (
+        <p className="hint">{t.repSeveralItems}</p>
+      )}
     </section>
   );
 }
