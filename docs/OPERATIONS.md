@@ -10,7 +10,7 @@ For the person who runs the server. Settings are explained in [PRODUCTION.md](PR
 | --- | --- | --- |
 | `app` | Screens, API and incoming webhooks | 768 MB |
 | `worker` | Everything that happens later: replies, reminders, comparisons, mail | 512 MB |
-| `db` | PostgreSQL for this product | 768 MB |
+| `db` | PostgreSQL for this product | 1 GB |
 | `files` | Private file store | 512 MB |
 | `keeper` | Nightly backup, weekly test restore, watching, email to the operator | 384 MB |
 | `chat`, `chat-jobs`, `chat-db`, `chat-redis` | Chatwoot Community, the only sender of messages | 2.7 GB together |

@@ -206,7 +206,34 @@ test('PH-H2 · an office behind one address signs in together, and guessing stay
     same.push(await guess(email, '203.0.113.41'));
   expect(same).toEqual([401, 401, 401, 429]);
 
+  // One IPv6 connection owns a whole /64, so a new address inside it does not open another three either.
+  const moving = `moving-${crypto.randomUUID()}@example.test`;
+  const hops = [];
+  for (let hop = 1; hop <= 4; hop++) hops.push(await guess(moving, `2001:db8:40:1::${hop}`));
+  expect(hops).toEqual([401, 401, 401, 429]);
+
   const many = Array.from({ length: 61 }, () => `stranger-${crypto.randomUUID()}@example.test`);
   const spread = await Promise.all(many.map((email) => guess(email, '203.0.113.42')));
   expect(spread.filter((status) => status === 429)).toHaveLength(1);
+});
+
+test('PH-H2 · an office behind one address can enter its authenticator codes together', async () => {
+  // Without a sign-in to finish, every code is refused as such. Only the count of tries is looked at here.
+  for (const [method, address] of [
+    ['totp', '203.0.113.50'],
+    ['backup-code', '203.0.113.51'],
+  ]) {
+    const tries = await Promise.all(
+      Array.from({ length: 61 }, () =>
+        post(
+          `/api/auth/two-factor/verify-${method}`,
+          { code: '000000' },
+          { 'x-forwarded-for': `${address}, 172.18.0.2` },
+        ),
+      ),
+    );
+    const refused = tries.filter(({ status }) => status === 429);
+    expect(refused, method).toHaveLength(1);
+    expect(tries.filter(({ status }) => status === 401)).toHaveLength(60);
+  }
 });
