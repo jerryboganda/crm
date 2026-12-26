@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { scoped } from '../db.ts';
 import { uuid } from '../http.ts';
+import { offShift } from '../next-person.ts';
+import { helpersOf } from '../tasks.ts';
 import { ages, facts } from './facts.ts';
 import {
   factValues,
@@ -138,8 +140,8 @@ export type ReportRecord = {
   deal_id: string | null;
   customer: string;
   staff: string | null;
-  /** Whether that person has left or is away, so somebody else may have to do it. */
-  absent: 'left' | 'away' | null;
+  /** Whether that person has left, is off shift or is busy, so somebody else may have to do it. */
+  absent: 'left' | 'off' | 'away' | null;
   at: string;
   label: string | null;
   amount: number | null;
@@ -159,6 +161,8 @@ export type ReportRecord = {
   } | null;
   /** A paid order, whose evidence can be opened. */
   paid: boolean;
+  /** Who can be given this follow-up. Left out where the rows are not follow-ups, and in a file. */
+  helpers?: string[];
 };
 const pageSize = 50;
 
@@ -206,13 +210,13 @@ export function reportRecords(
         `with ${facts}, found (id,conversation_id,at,person,deal_id,label,amount,refunded,currency,seconds,score,reason,item,came,stage,age,product,campaign,first,last,set_unit,ad_unit,lost) as (
            select id,conversation_id,at,staff,${extra[source]},${exact[source] ?? 'null::text,null::text,null::text,null::text'},${names[source] ?? 'null::text,null::text'},${ends[source] ?? 'null::text,null::text'},${units[source] ?? 'null::uuid,null::uuid'},${source === 'lost' ? loss : 'null::json'}
            from ${source} where ${wanted}
-         ) select f.id,f.conversation_id,f.deal_id,n.name customer,s.name staff,
-             case when s.revoked_at is not null then 'left' when s.away_since is not null then 'away' end absent,f.at,f.label,f.amount,f.refunded,f.currency,
+         ) select f.id,f.conversation_id,f.deal_id,n.name customer,o.name staff,
+             case when o.revoked_at is not null then 'left' when ${offShift('o')} then 'off' when o.away_since is not null then 'away' end absent,f.at,f.label,f.amount,f.refunded,f.currency,
              f.seconds,f.score,f.reason,f.lost,${source === 'sale'} paid,f.product,f.campaign,
              (select u.name from ad_units u where u.workspace_id=$1 and u.id=$22) advert,(count(*) over ())::int total
          from found f join conversations c on c.workspace_id=$1 and c.id=f.conversation_id
            join contacts n on (n.workspace_id,n.id)=(c.workspace_id,c.contact_id)
-           left join memberships s on s.workspace_id=$1 and s.user_id=f.person
+           left join memberships o on o.workspace_id=$1 and o.user_id=f.person
          where ($11::text is null or f.currency=$11) and ($12::text is null or f.reason=$12)
            and ($14::text is null or coalesce(f.item,'none')=$14) and ($15::text is null or coalesce(f.came,'none')=$15)
            and ($16::text is null or coalesce(f.stage,'none')=$16) and ($17::text is null or f.age=$17)
@@ -235,6 +239,14 @@ export function reportRecords(
           unit ?? null,
         ],
       );
+      const shown = rows.slice(0, most);
+      const helpers =
+        source === 'task' && most === pageSize
+          ? await helpersOf(
+              tx,
+              shown.map(({ id }) => id),
+            )
+          : null;
       return {
         measure,
         from: period.from,
@@ -246,7 +258,10 @@ export function reportRecords(
           came: came ? (rows[0]?.campaign ?? null) : null,
           unit: unit ? (rows[0]?.advert ?? null) : null,
         },
-        rows: rows.slice(0, most).map(({ total, product, campaign, advert, ...row }): ReportRecord => row),
+        rows: shown.map(({ total, product, campaign, advert, ...row }): ReportRecord => ({
+          ...row,
+          ...(helpers && { helpers: helpers.get(row.id) ?? [] }),
+        })),
         next: rows.length > most ? String(offset + most) : null,
       };
     },

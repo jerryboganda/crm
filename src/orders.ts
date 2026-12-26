@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { audit } from './access.ts';
-import { closeLateCase, openLateCase } from './case-hold.ts';
+import { closeLateCase, holdChat, openLateCase } from './case-hold.ts';
 import { closeClaim } from './claims.ts';
 import { noteSale } from './conversion-events.ts';
 import { scoped, type Transaction } from './db.ts';
@@ -273,6 +273,13 @@ export async function addSale(
 /** Runs when access or delivery should have happened. Someone who can act is told while the buyer is still patient. */
 export async function checkOrder({ workspace_id: workspace, subject: ref }: Job) {
   await scoped('', workspace, async (tx) => {
+    const { rows } = await tx.query<{ chat: string }>(
+      `select p.conversation_id chat from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
+         join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id) where o.ref=$1`,
+      [ref],
+    );
+    // Nobody could work on a case about a customer who was erased.
+    if (!rows[0] || !(await holdChat(tx, rows[0].chat))) return;
     const order = await lockOrder(tx, ref);
     if (!order || order.status !== 'paid' || order.refunded >= order.amount) return;
     const people = await responsible(tx, order);

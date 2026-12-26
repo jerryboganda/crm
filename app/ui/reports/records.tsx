@@ -27,7 +27,7 @@ import { ThreadLoader } from '../thread-line';
 import { useStages } from '../use-stages';
 import { useDays, useFamily, useFilterLists } from './frame';
 
-const absences = { left: 'personLeft', away: 'personAway' } as const;
+const absences = { left: 'personLeft', off: 'personOffShift', away: 'personAway' } as const;
 const reports = ['team', 'campaigns', 'stalled', 'losses'];
 /** Follow-ups that can be given to somebody else from here. */
 const tasks: Measure[] = ['followups', 'overdue', 'planned', 'unowned'];
@@ -161,6 +161,7 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
               {ready.length > 0 && (
                 <GiveAway
                   picked={picked}
+                  helpers={rows.filter(({ id }) => picked.includes(id)).map(({ helpers = [] }) => helpers)}
                   all={picked.length === Math.min(ready.length, most)}
                   onAll={(every) => setChosen(every ? ready.slice(0, most) : [])}
                   onDone={() => setChosen([])}
@@ -171,6 +172,7 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
                   <Row
                     key={row.id}
                     row={row}
+                    list={asked.toString()}
                     measure={measure}
                     chosen={ready.includes(row.id) ? picked.includes(row.id) : undefined}
                     full={picked.length >= most}
@@ -200,11 +202,14 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
 /** Gives the chosen follow-ups to one person, all of them or none. */
 function GiveAway({
   picked,
+  helpers,
   all,
   onAll,
   onDone,
 }: {
   picked: string[];
+  /** For each of them, who can open its conversation. */
+  helpers: string[][];
   all: boolean;
   onAll: (every: boolean) => void;
   onDone: () => void;
@@ -213,6 +218,7 @@ function GiveAway({
   const { active, snapshot, busy, submit, post, refresh, notify } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   const nameOf = usePersonName();
+  const people = snapshot.colleagues.filter(({ user_id }) => helpers.every((one) => one.includes(user_id)));
   return (
     <form
       className="stack tight"
@@ -244,7 +250,7 @@ function GiveAway({
               {t.dealGiveTo}
               <select name="to" required defaultValue="">
                 <option value="">{t.chooseColleague}</option>
-                {snapshot.colleagues.map((person) => (
+                {people.map((person) => (
                   <option key={person.user_id} value={person.user_id}>
                     {nameOf(person)}
                   </option>
@@ -269,12 +275,15 @@ function GiveAway({
 
 function Row({
   row,
+  list,
   measure,
   chosen,
   full,
   onChoose,
 }: {
   row: ReportRecord;
+  /** What this list was asked for, so that the evidence of an order leads back to it. */
+  list: string;
   measure: Measure;
   /** Undefined on a row that cannot be given to anybody. */
   chosen?: boolean;
@@ -335,7 +344,8 @@ function Row({
             {row.staff ? (
               <>
                 {' · '}
-                <bdi>{row.absent ? fill(t[absences[row.absent]], { name: row.staff }) : row.staff}</bdi>
+                {/* The mark takes its direction from the page. A bdi would take that of the name. */}
+                {row.absent ? fill(t[absences[row.absent]], { name: row.staff }) : <bdi>{row.staff}</bdi>}
               </>
             ) : (
               tasks.includes(measure) && (
@@ -370,7 +380,7 @@ function Row({
       {row.paid && (
         <Link
           className="line-link small"
-          href={`/overview/evidence?order=${row.id}`}
+          href={`/overview/evidence?${new URLSearchParams({ order: row.id, list })}`}
           prefetch={false}
           aria-label={fill(t.eviOpenOf, { customer: row.customer, item: row.label ?? '' })}
         >

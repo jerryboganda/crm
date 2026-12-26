@@ -10,7 +10,7 @@ import {
   requireLead,
   worksInbox,
 } from './access.ts';
-import { addEntry, type CaseChanges, holdSales, releaseSales } from './case-hold.ts';
+import { addEntry, type CaseChanges, holdChat, holdSales, releaseSales } from './case-hold.ts';
 import { checkoutRef } from './connector.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
@@ -281,6 +281,12 @@ async function updateCase(
   actor: string,
   action: Extract<CaseAction, { action: 'update' }>,
 ) {
+  const { rows: about } = await tx.query<{ chat: string }>(
+    'select conversation_id chat from customer_cases where id=$1',
+    [action.case],
+  );
+  if (!about[0] || !(await holdChat(tx, about[0].chat)))
+    throw new ClientError(404, 'missing', { subject: action.case });
   const { rows } = await tx.query<{
     conversation_id: string;
     category_id: string;

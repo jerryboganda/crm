@@ -3,6 +3,7 @@ import { ar, en } from '../app/language';
 import { neutralLook, neutralNames } from '../src/platform-names';
 import { asOwner, holdName } from './people';
 import { checkScreen } from './screens';
+import { whole } from './whole';
 
 /** Only the database owner can appoint an operator, and an embedded server's database is out of reach from here. */
 const postgres = !!process.env.CRM_TEST_OWNER_URL;
@@ -101,9 +102,16 @@ for (const [locale, theme, t] of looks) {
     await expect(page.locator('.page-head')).toContainText('Corner bicycles');
     for (const part of ['.rail', '.tabs']) await expect(page.locator(part)).toBeHidden();
     await expect(page.getByRole('button', { name: t.printReport })).toBeHidden();
+    await expect(page.getByRole('button', { name: t.repOwnDates })).toBeHidden();
+    await expect(page.getByText(t.repMore)).toBeHidden();
     // Pale letters of a dark screen would hardly show on paper.
     const ink = await page.locator('h1').evaluate((title) => getComputedStyle(title).color);
-    expect(ink).toBe('rgb(11, 42, 36)');
+    expect(ink).toBe('rgb(0, 0, 0)');
+    // A narrowed report says so on paper, where the lists that narrowed it are gone.
+    const { staff } = await whole(page.request, (await made.json()).id);
+    await page.goto(`/overview?staff=${staff[0].user_id}`);
+    await expect(page.getByText(`${t.repPerson}: ${staff[0].name}`)).toBeVisible();
+    await expect(page.getByRole('combobox', { name: t.repPerson })).toBeHidden();
     await page.screenshot({ path: info.outputPath(`report-on-paper-${locale}.png`) });
     await context.close();
   });

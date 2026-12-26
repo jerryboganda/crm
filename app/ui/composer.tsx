@@ -304,7 +304,7 @@ export function Composer({
     : (!!draft.text.trim() || draft.files.length > 0) && !adding.length;
   const colleagues = snapshot.colleagues.filter(
     ({ user_id }) =>
-      user_id !== snapshot.viewer && !draft.aside.mentions.some((person) => person.id === user_id),
+      record.readers.includes(user_id) && !draft.aside.mentions.some((person) => person.id === user_id),
   );
 
   function attach(chosen: { file: Blob; name: string; voice?: boolean }[]) {

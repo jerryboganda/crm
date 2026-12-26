@@ -290,6 +290,22 @@ test('PH-D8 · a list of tasks says who is away or gone', async () => {
       ['Mia Lead', null],
     ]),
   );
+  // Where shifts are used, whoever hands work over at the end of one sees who has gone home.
+  await act(owner, business.id, {
+    action: 'attendance-policy',
+    policy: { shifts: true, idleMinutes: 5, silenceMinutes: 3, longestHours: 14 },
+  });
+  await act(sam, business.id, { action: 'start-shift' });
+  const absences = async () =>
+    new Map((await records(business, owner, 'planned')).rows.map(({ staff, absent }) => [staff, absent]));
+  expect(await absences()).toEqual(
+    new Map([
+      ['Sam Rep', null],
+      ['Mia Lead', 'off'],
+    ]),
+  );
+  await act(sam, business.id, { action: 'end-shift' });
+  expect((await absences()).get('Sam Rep')).toBe('off');
   // What has to be done comes first, because one deal can have several.
   expect(new Set(rows.map(({ label }) => label))).toEqual(new Set(['Call back · Evening class']));
 });

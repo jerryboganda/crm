@@ -362,6 +362,12 @@ for (const [locale, theme] of languages) {
     };
     await page.reload();
     await press(button(t.suggestReply), () => sees(t.helpConflict, panel));
+    // On a phone the bar with Send leaves the attached picture in sight, so nobody sends it unawares.
+    await page.setViewportSize({ width: 390, height: 900 });
+    const [chip, foot] = await Promise.all(
+      ['.attached', '.composer-foot'].map((part) => page.locator(part).boundingBox()),
+    );
+    expect(chip!.y + chip!.height).toBeLessThanOrEqual(foot!.y + 1);
     await crm.screen('suggestion-conflict');
 
     crm.finish();

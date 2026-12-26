@@ -2616,6 +2616,20 @@ a.figure:hover {
     padding: var(--s1) var(--s3) var(--s2);
     gap: var(--s1);
   }
+  /* What is attached stays in sight beside an open suggestion, which has its own buttons for another one. */
+  .composer:has(.suggestion):has(.attached) {
+    max-height: 80%;
+  }
+  .composer:has(.suggestion):has(.attached) .composer-tools:not(:has(details[open])) {
+    display: none;
+  }
+  .composer:has(.attached) .suggestion {
+    max-height: 11.5rem;
+    overflow-y: auto;
+  }
+  .timeline:has(~ .composer .suggestion):has(~ .composer .attached) {
+    min-height: 6rem;
+  }
   .composer label:has(> textarea) {
     --least: 3.75rem;
   }

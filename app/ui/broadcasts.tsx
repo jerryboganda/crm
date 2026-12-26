@@ -736,7 +736,10 @@ function BroadcastForm({ page, row, onDone }: { page: Shared; row?: BroadcastVie
           label={t.labels}
           options={options.labels
             .filter(({ id, archived }) => !archived || audience.labels.includes(id))
-            .map(({ id, name }) => ({ value: id, name }))}
+            .map(({ id, name, archived }) => ({
+              value: id,
+              name: archived ? fill(t.repTeamArchived, { name }) : name,
+            }))}
           chosen={audience.labels}
           onChange={(labels) => choose({ labels })}
         />

@@ -89,17 +89,11 @@ async function giveDeal(
     [workspace, to, deal.conversation_id],
   );
   if (!rows[0]) throw new ClientError(404, 'missing');
+  if (!rows[0].opens) throw new ClientError(409, 'cannotOpen');
   const had = deal.sales_owner ?? deal.assignee;
   if (had === to && deal.sales_owner) return { id };
   // The reason stands in the chat, where the next person looks, and goes when the customer is erased.
-  const note = await addNote(
-    tx,
-    workspace,
-    deal.conversation_id,
-    actor,
-    reason,
-    rows[0].opens && to !== actor ? [to] : [],
-  );
+  const note = await addNote(tx, workspace, deal.conversation_id, actor, reason, to !== actor ? [to] : []);
   await tx.query('update opportunities set sales_owner=$2 where id=$1', [id, to]);
   await audit(tx, workspace, actor, 'opportunity.owner', id, {
     before: { owner: had },

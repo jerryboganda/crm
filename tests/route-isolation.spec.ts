@@ -269,6 +269,8 @@ const files = readdirSync(folder, { recursive: true, encoding: 'utf8' })
 const verbs = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 const routes = new Map<string, { path: string; run: Handler }>();
 test.beforeAll(async () => {
+  // An earlier spec may have left the test mail on, and then nobody is signed in before they confirm their address.
+  delete process.env.CRM_LOCAL_AUTH_MAIL_DIR;
   for (const path of files) {
     const found = (await import(`../app/api/${path}/route`)) as Record<string, Handler>;
     for (const verb of verbs) if (found[verb]) routes.set(`${verb} ${path}`, { path, run: found[verb] });

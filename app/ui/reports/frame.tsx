@@ -193,7 +193,11 @@ export function ReportPage({ narrow, children }: { narrow: ReportQuery; children
       </div>
       <ReportTabs kept={kept} />
       <Narrow narrow={narrow} compares={compares} dated={dated} />
-      {file && (narrow.valid || !dated) && <Export kind={file} query={query} />}
+      {file && (narrow.valid || !dated) && (
+        <div className="not-printed">
+          <Export kind={file} query={query} />
+        </div>
+      )}
       {children}
     </Page>
   );
@@ -287,99 +291,107 @@ function Narrow({
   const { chosen, choose, own, from, through, valid } = narrow;
   const used = narrowing.filter((name) => chosen[name]).length;
   const days = chosen.days || '7';
+  // The buttons and lists stay off the paper, which says in words what the figures were narrowed to.
+  const picked = lists.flatMap(({ name, label, options }) => {
+    const found = options.find(([id]) => id === chosen[name]);
+    return found ? [`${t[label]}: ${found[1]}`] : [];
+  });
   return (
-    <div className="stack tight">
-      {dated && (
-        <div className="narrow">
-          <div className="switch" role="group" aria-label={t.repPeriod}>
-            {presets.map(([length, label]) => (
-              <button
-                key={length}
-                aria-pressed={days === String(length)}
-                onClick={() => choose({ days: length === 7 ? '' : String(length), from: '', through: '' })}
-              >
-                {t[label]}
+    <>
+      {picked.length > 0 && <p className="print-only">{picked.join(' · ')}</p>}
+      <div className="stack tight not-printed">
+        {dated && (
+          <div className="narrow">
+            <div className="switch" role="group" aria-label={t.repPeriod}>
+              {presets.map(([length, label]) => (
+                <button
+                  key={length}
+                  aria-pressed={days === String(length)}
+                  onClick={() => choose({ days: length === 7 ? '' : String(length), from: '', through: '' })}
+                >
+                  {t[label]}
+                </button>
+              ))}
+              <button aria-pressed={own} onClick={() => choose({ days: 'own', from, through })}>
+                {t.repOwnDates}
               </button>
-            ))}
-            <button aria-pressed={own} onClick={() => choose({ days: 'own', from, through })}>
-              {t.repOwnDates}
+            </div>
+            {compares && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!chosen.compare}
+                  onChange={(event) => choose({ compare: event.target.checked ? 'previous' : '' })}
+                />
+                {t.repCompare}
+              </label>
+            )}
+          </div>
+        )}
+        {dated && own && (
+          <div className="fields">
+            <label>
+              {t.repFrom}
+              <input
+                type="date"
+                value={from}
+                max={through || undefined}
+                aria-describedby={valid ? undefined : 'period-error'}
+                onChange={(event) => choose({ from: event.target.value })}
+              />
+            </label>
+            <label>
+              {t.repThrough}
+              <input
+                type="date"
+                value={through}
+                min={from || undefined}
+                aria-describedby={valid ? undefined : 'period-error'}
+                onChange={(event) => choose({ through: event.target.value })}
+              />
+            </label>
+          </div>
+        )}
+        {dated && !valid && (
+          <p id="period-error" role="alert" className="is-late">
+            {t.repPeriodError}
+          </p>
+        )}
+        <details>
+          <summary>
+            {t.repMore}
+            {used > 0 && ` (${count(used)})`}
+          </summary>
+          <div className="fields">
+            {lists
+              .filter(({ options }) => options.length)
+              .map(({ name, label, all, options }) => (
+                <label key={name}>
+                  {t[label]}
+                  <select value={chosen[name]} onChange={(event) => choose({ [name]: event.target.value })}>
+                    <option value="">{t[all]}</option>
+                    {options.map(([id, text]) => (
+                      <option key={id} value={id}>
+                        {text}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+          </div>
+        </details>
+        {used > 0 && (
+          <div>
+            <button
+              className="text"
+              onClick={() => choose(Object.fromEntries(narrowing.map((name) => [name, ''])))}
+            >
+              {t.clearChoices}
             </button>
           </div>
-          {compares && (
-            <label>
-              <input
-                type="checkbox"
-                checked={!!chosen.compare}
-                onChange={(event) => choose({ compare: event.target.checked ? 'previous' : '' })}
-              />
-              {t.repCompare}
-            </label>
-          )}
-        </div>
-      )}
-      {dated && own && (
-        <div className="fields">
-          <label>
-            {t.repFrom}
-            <input
-              type="date"
-              value={from}
-              max={through || undefined}
-              aria-describedby={valid ? undefined : 'period-error'}
-              onChange={(event) => choose({ from: event.target.value })}
-            />
-          </label>
-          <label>
-            {t.repThrough}
-            <input
-              type="date"
-              value={through}
-              min={from || undefined}
-              aria-describedby={valid ? undefined : 'period-error'}
-              onChange={(event) => choose({ through: event.target.value })}
-            />
-          </label>
-        </div>
-      )}
-      {dated && !valid && (
-        <p id="period-error" role="alert" className="is-late">
-          {t.repPeriodError}
-        </p>
-      )}
-      <details>
-        <summary>
-          {t.repMore}
-          {used > 0 && ` (${count(used)})`}
-        </summary>
-        <div className="fields">
-          {lists
-            .filter(({ options }) => options.length)
-            .map(({ name, label, all, options }) => (
-              <label key={name}>
-                {t[label]}
-                <select value={chosen[name]} onChange={(event) => choose({ [name]: event.target.value })}>
-                  <option value="">{t[all]}</option>
-                  {options.map(([id, text]) => (
-                    <option key={id} value={id}>
-                      {text}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-        </div>
-      </details>
-      {used > 0 && (
-        <div>
-          <button
-            className="text"
-            onClick={() => choose(Object.fromEntries(narrowing.map((name) => [name, ''])))}
-          >
-            {t.clearChoices}
-          </button>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </>
   );
 }
 

@@ -23,6 +23,10 @@ const running = 's.ended_at is null and s.flagged_at is null';
 export const onDuty = (member: string) =>
   `(not ${usesShifts(member)} or exists (select 1 from ${shiftsOf(member)} and ${running} and s.on_break_since is null))`;
 
+/** Whether this business uses shifts and this person has none that runs. A break is not the end of one. */
+export const offShift = (member: string) =>
+  `(${usesShifts(member)} and not exists (select 1 from ${shiftsOf(member)} and ${running}))`;
+
 /**
  * Since when this person has been away, on a break, off shift or without a screen. Null for somebody who is here. A
  * screen left open says that it is open for as long as it stands there, so it counts no longer than it keeps them here.

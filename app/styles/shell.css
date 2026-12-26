@@ -505,19 +505,8 @@
   display: none;
 }
 /* On paper only the page itself counts, in dark ink whatever the screen shows. */
+/* The colours of paper, and the parts of the app that never go on it, stand with the page to print in work.css. */
 @media print {
-  :root,
-  [data-theme] {
-    color-scheme: light;
-  }
-  .shell {
-    display: block;
-  }
-  .content {
-    padding: 0;
-  }
-  .rail,
-  .toast,
   .page .tabs,
   .page-head button {
     display: none;

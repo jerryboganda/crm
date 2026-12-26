@@ -8,6 +8,7 @@ import {
   inTurn,
   isColleague,
   isOwnTeam,
+  mayHold,
   type Membership,
   nameOf,
   opensFor,
@@ -379,14 +380,18 @@ async function assign(
       throw new ClientError(409, 'alreadyTaken', { owner: await nameOf(tx, assignee) });
     if (assignee !== shown) throw new ClientError(409, 'changed');
   }
+  let holds = true;
   if (action.member) {
-    const { rows } = await tx.query<{ near: boolean }>(
-      `select ${isColleague('m')} near from memberships m
-       where workspace_id=$1 and user_id=$2 and role<>'finance' and revoked_at is null for share`,
-      [workspace, action.member],
+    // The team is read again here: it may have changed while this waited for the chat.
+    const { rows } = await tx.query<{ near: boolean; holds: boolean }>(
+      `select ${isColleague('m')} near,${mayHold('m', 'a.team')} holds from memberships m
+         cross join (select case when $3 then $4::uuid else (select ${teamOf('c')} from conversations c where c.id=$5) end team) a
+       where workspace_id=$1 and user_id=$2 and role<>'finance' and revoked_at is null for share of m`,
+      [workspace, action.member, action.team !== undefined, action.team ?? null, action.conversation],
     );
     if (!rows.length) throw new ClientError(404, 'missing');
     if (!rows[0].near && action.member !== assignee) throw new ClientError(403, 'outsideTeams');
+    holds = rows[0].holds || action.member === assignee;
   }
   if (action.team) {
     const { rows } = await tx.query<{ near: boolean }>(
@@ -398,6 +403,7 @@ async function assign(
   }
   // Taking a chat out of every team would hand it to people this supervisor does not lead.
   if (action.team === null && scope === 'teams' && held[0]?.team) throw new ClientError(403, 'outsideTeams');
+  if (!holds) throw new ClientError(409, 'cannotHold');
   const reason = await leaveReason(tx, workspace, actor, action.conversation, action.note);
   if (reason && action.member)
     await tx.query('insert into message_mentions (workspace_id,message_id,user_id) values ($1,$2,$3)', [
