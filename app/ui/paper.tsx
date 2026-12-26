@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PageFile, Value } from '../../src/sheets';
 import { ar, en } from '../language';
 import { NumberTable } from './number-table';
-import { useText } from './preferences';
+import { usePreferences, useText } from './preferences';
 import { formatsFor, joinMoney, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
 
@@ -75,6 +75,8 @@ const words = (value: Value) =>
 
 function Sheets({ page: { business, title, locale, zone, about, sheets } }: { page: PageFile }) {
   const t = locale === 'ar' ? ar : en;
+  const { look } = usePreferences();
+  const service = look.names[locale];
   const formats = formatsFor(locale, zone);
   const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
   const share = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
@@ -123,6 +125,13 @@ function Sheets({ page: { business, title, locale, zone, about, sheets } }: { pa
           </p>
           <h1 id="paper-title">{title}</h1>
         </div>
+        <p className="paper-service small muted">
+          {look.logo ? (
+            <img src={`/api/look/${look.logo}`} alt={service} height={32} />
+          ) : (
+            <bdi>{service}</bdi>
+          )}
+        </p>
       </header>
       <dl className="facts">
         {about.map(([label, value], index) => (

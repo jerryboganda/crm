@@ -73,7 +73,7 @@ One server, one command, and containers with fixed limits. A reverse proxy stand
 - [OPERATIONS.md](OPERATIONS.md): installing, updating, watching, backups, keys and what to do when something stops.
 - [PRODUCTION.md](PRODUCTION.md): every setting, and which update can be undone without a backup.
 - [PROVIDERS.md](PROVIDERS.md): what Meta, mail, AI and Stripe need.
-- [RUNBOOK_DISCONNECTED_INBOX.md](RUNBOOK_DISCONNECTED_INBOX.md): a channel without a connection, step by step.
+- [RUNBOOK_DISCONNECTED_INBOX.md](RUNBOOK_DISCONNECTED_INBOX.md): a channel without a connection, step by step. The steps are also [in Arabic](RUNBOOK_DISCONNECTED_INBOX.ar.md).
 
 The recipe still uses the project's first name for its containers and storage. Leave it as it is on a running server: a new project name starts with empty storage.
 
@@ -196,6 +196,6 @@ Not done in this rehearsal: the whole of `npm test` and `npm run test:postgres`,
 - The present version in containers, and an installation on a new server by somebody who did not build it.
 - A backup in a store outside the server, and a return from there.
 - Every real channel, [approval](APPROVALS.md), AI service, phone and card account.
-- The number of people who can work at the same time.
+- The number of people who can work at the same time on the server that is used, and on real devices. 50 simulated people [passed on a quiet workstation](LOAD.md).
 - The choice of a licence for Redis, a list of the system packages inside the images, and [the rest of the notices](../THIRD_PARTY_NOTICES.md#parts-that-ask-for-something).
 - The terms: price, warranty, support and [rights](RIGHTS_TRANSFER.md). These documents promise none of them.

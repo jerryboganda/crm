@@ -17,6 +17,11 @@ const picture = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
   'base64',
 );
+/** A report as the server hands it out, in a language of its own. */
+const sheet = (locale: 'en' | 'ar') => ({
+  ...{ business: { id: crypto.randomUUID(), name: 'Corner bicycles', logo: null }, title: 'July' },
+  ...{ locale, zone: 'UTC', about: [], sheets: [], rows: 0 },
+});
 const logo = { name: 'logo.png', mimeType: 'image/png', buffer: picture };
 
 async function member(browser: Browser, info: TestInfo, locale: string, theme: 'light' | 'dark') {
@@ -165,6 +170,27 @@ for (const [locale, theme, t] of looks) {
       expect([(await icon.body()).readUInt32BE(16), (await icon.body()).readUInt32BE(20)]).toEqual([
         512, 512,
       ]);
+      // A report on paper carries the look of the service in the language of the file, whatever the screen speaks.
+      const made = await page.request.post('/api/workspace', {
+        headers: { origin: new URL(page.url()).origin, 'x-workspace': '' },
+        data: {
+          ...{ action: 'create', name: 'Corner bicycles', locale, currency: 'GBP' },
+          ...{ timeZone: 'UTC', template: 'retail' },
+        },
+      });
+      expect(made.ok(), await made.text()).toBeTruthy();
+      for (const spoken of ['en', 'ar'] as const) {
+        await front.context().addCookies(await context.cookies());
+        await front.route('**/api/exports/*', (route) => route.fulfill({ json: sheet(spoken) }));
+        await front.goto(`/downloads/${crypto.randomUUID()}`);
+        const mark = front.getByRole('article').getByAltText(named[spoken]);
+        await expect(mark).toBeVisible();
+        expect(await mark.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+        await front.emulateMedia({ media: 'print' });
+        await expect(mark).toBeVisible();
+        await front.emulateMedia({ media: 'screen' });
+        await front.unroute('**/api/exports/*');
+      }
       await checkScreen(page, 'platform-look-full', (file) => info.outputPath(`${file}-${locale}.png`));
       await guest.close();
 

@@ -1,6 +1,6 @@
 # When an inbox loses its connection
 
-Two uses: what to do when it happens, and a rehearsal to do on purpose. `tests/disconnected-inbox.spec.ts` goes through the same steps against a stand-in message server.
+Two uses: what to do when it happens, and a rehearsal to do on purpose. `tests/disconnected-inbox.spec.ts` goes through the same steps against a stand-in message server. The first part is also [in Arabic](RUNBOOK_DISCONNECTED_INBOX.ar.md). The card of the channel and **Today** show it in short.
 
 ## When it happens
 

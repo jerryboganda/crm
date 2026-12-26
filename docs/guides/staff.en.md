@@ -78,7 +78,7 @@ Under **AI agent**, whoever has the conversation can press **Let it answer again
 
 ## Leave a note for a colleague
 
-Choose **Private note**. The box changes colour and its button says **Save private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over**. Say why, and what they should know. When the conversation belongs to a team, the list holds only people who can open that team's conversations. You need no reason to take one from the shared queue. If you are away while a customer waits, the app may pass the conversation on by itself, and a line between the messages says so.
+Choose **Private note**. The box changes colour and its button says **Save private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over**. Say why, and what they should know. When the conversation belongs to a team, the list holds only people who can open that team's conversations. Every move needs a reason, also one to another team. Only taking one from the shared queue needs none. If you are away while a customer waits, the app may pass the conversation on by itself, and a line between the messages says so.
 
 Under each reply stands how long the customer had waited for it, in all and in opening hours. At the top of the conversation you see how much time is left for the reply that is due now. You are told shortly before it runs out, and the notice goes once your reply has left.
 
@@ -154,7 +154,7 @@ If you turn access on by hand, fill in **Last day of access (optional)** before 
 
 The order shows where it is: **Waiting for payment until {time}**, **Paid {time}**, then **Access on since {time}** or **Delivered {time}**. Paid does not mean active. If it is late, a case opens by itself for the person who sold it.
 
-For cash or a bank transfer, press **Record a payment** and enter its reference. A second person has to confirm it before it counts as a sale.
+For cash or a bank transfer, press **Record a payment** and enter its reference. The same reference counts once for each way of paying, and capitals make no difference. If it is already on a payment made another way, the app asks whether these are two payments before it saves. A second person has to confirm it before it counts as a sale. A refund counts once for each reference too.
 
 A paid sale belongs to whoever owned it when the payment was confirmed. If somebody else sold it, open **Change the owner of this sale** on the order, name the person and say why. A manager who did not ask decides, and the order shows what came of it.
 

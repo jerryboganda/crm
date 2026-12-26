@@ -87,17 +87,21 @@ for (const [locale, theme, t] of looks)
     // Their own reason is nothing they have yet to read, so the reply can go out at once.
     await expect(button(t.send)).toBeEnabled();
 
-    // A change of team alone needs no reason.
+    // Every move says why, also one to another team. Left as it stands, the form asks for nothing.
     const side = page.getByRole('complementary', { name: t.customerAndOffers });
     const reason = side.getByLabel(t.handOverNote);
     await expect(side.getByText(t.handOverOptional)).toBeVisible();
     await side.getByRole('combobox', { name: t.assignedTeam }).selectOption({ label: 'Repairs' });
+    await expect(side.getByText(t.handOverHint)).toBeVisible();
+    await button(t.handOver, side).click();
+    await expect(reason).toBeFocused();
+    await reason.fill('The chain is a repair');
     await button(t.handOver, side).click();
     await expect(
       page.locator('.timeline').getByText(fill(t.threadMoved, { by: 'Omar Lead', team: 'Repairs' })),
     ).toBeVisible();
 
-    // Another person does.
+    // The same for another person.
     await choose(side, 'Rana One');
     await expect(side.getByText(t.handOverHint)).toBeVisible();
     await button(t.handOver, side).click();
@@ -122,6 +126,7 @@ for (const [locale, theme, t] of looks)
     await expect(lines.nth(0)).toContainText('She knows this frame');
     await expect(lines.nth(1)).toContainText(fill(t.transferTeam, { from: t.noTeam, to: 'Repairs' }));
     await expect(lines.nth(1)).toContainText(fill(t.transferTeamBy, { by: 'Omar Lead' }));
+    await expect(lines.nth(1)).toContainText('The chain is a repair');
     await expect(lines.nth(2)).toContainText(t.transferTakenOver);
     await expect(lines.nth(2)).toContainText('Nour is at the fair');
     // The panel is built anew when the width changes, so the open list is checked on its own.

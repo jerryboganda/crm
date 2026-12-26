@@ -120,6 +120,24 @@ for (const [locale, theme, t] of looks) {
     await expect(card.getByText(t.numberAway)).toBeVisible();
     await expect(card).not.toContainText(t.checkFree);
     await screen('away');
+    await expect(card.getByText(t.channelStepSame)).toHaveCount(0);
+    await page.unroute('**/api/channels');
+
+    // A lost connection says on the card what to do, in the order to do it.
+    await page.route('**/api/channels', async (route) => {
+      const response = await route.fetch();
+      const seen = await response.json();
+      for (const one of seen.channels.filter(({ kind }: any) => kind === 'whatsapp'))
+        Object.assign(one, { state: 'attention', phone_off: false });
+      await route.fulfill({ response, json: seen });
+    });
+    await page.reload();
+    await expect(card.locator('.steps > li')).toHaveText([
+      t.channelStepSame,
+      t.channelStepWait,
+      t.channelStepCheck,
+    ]);
+    await screen('lost');
     await page.unroute('**/api/channels');
 
     // The greeting of the website chat can be changed after connecting.

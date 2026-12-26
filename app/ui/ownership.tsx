@@ -122,8 +122,11 @@ function HandOverForm({ record: { conversation }, back, onNoted }: HandOverPart)
   const mine = conversation.assignee === viewer;
   const [team, setTeam] = useState(conversation.team_id ?? '');
   const [member, setMember] = useState(supervises ? (conversation.assignee ?? '') : '');
-  // Somebody who gives it away or takes it from a colleague says why. A change of team alone needs no reason.
-  const needsReason = !!conversation.assignee && member !== conversation.assignee;
+  // Everybody who moves it says why. Only taking a chat that nobody has explains itself.
+  const given = member !== (conversation.assignee ?? '');
+  const needsReason =
+    (supervises && team !== (conversation.team_id ?? '')) ||
+    (given && (!!conversation.assignee || member !== viewer));
   if (colleagues.length < 2 || (!supervises && !mine)) return null;
   const holdersOf = (chosen: string) =>
     colleagues.filter(

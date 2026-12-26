@@ -54,7 +54,7 @@ export type HandChange = {
   /** The person who decided it, or `system`. */
   by: string;
   action: 'conversation.taken' | 'conversation.assigned' | 'conversation.routed';
-  /** The private note that says why. A person who moves a chat that somebody has must leave one. */
+  /** The private note that says why. A person who moves a chat must leave one, unless they take a free one. */
   note?: string | null;
   /** Only when the change itself does not show it. */
   cause?: 'replied' | 'staff_left' | 'topic' | 'overdue' | 'holder_away' | 'agent';
@@ -67,7 +67,7 @@ function causeOf(had: string | null, { to, by, action }: HandChange): Cause {
   if (to === by) return had ? 'taken_over' : 'taken';
   return had ? 'handed_over' : 'assigned';
 }
-const needReason: Cause[] = ['taken_over', 'handed_over', 'returned'];
+const needReason: Cause[] = ['taken_over', 'handed_over', 'returned', 'assigned', 'team'];
 
 /**
  * The one way a chat changes hands, whoever or whatever decides it. It tells the new person, stops the automatic
@@ -100,7 +100,8 @@ export async function changeHands(tx: Transaction, workspace: string, change: Ha
     })
     .filter(({ given, moves }) => given || moves);
   if (!changes.length) return false;
-  if (!note && changes.some(({ cause }) => needReason.includes(cause)))
+  const chosen = by !== 'system' && !change.cause;
+  if (!note && chosen && changes.some(({ cause, moves }) => moves || needReason.includes(cause)))
     throw new ClientError(409, 'reasonNeeded');
   if (team !== undefined)
     await tx.query(

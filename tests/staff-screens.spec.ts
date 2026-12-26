@@ -256,7 +256,13 @@ for (const [locale, theme, t] of looks) {
     await expect(anyone.locator('option:checked')).toHaveText(/Sara Rep/);
     await expect(ofTeam.locator('option:checked')).toHaveText('South');
     // Lent by its holder's team, it can be read here again, and the form says who has it.
-    await act({ action: 'assign', conversation, member: await idOf('Sara Rep'), team: teams.north });
+    await act({
+      action: 'assign',
+      conversation,
+      member: await idOf('Sara Rep'),
+      team: teams.north,
+      note: 'Better placed to help',
+    });
     await page.reload();
     await expect(to.locator('option:checked')).toHaveText('Sara Rep');
     await checkScreen(page, 'team-hand-over', shot);

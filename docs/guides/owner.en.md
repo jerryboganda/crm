@@ -275,7 +275,7 @@ In **Settings**, open **Alerts** and choose one owner or manager. When a channel
 
 ## Take a report away
 
-Open **Export** on a report, on the customers, on the deals under Sales, on **Targets and results**, on **Waits and deals**, on the attendance of your team or on **Message costs**. The file follows the filters you see there. Choose **Excel** to count further, **Print or PDF** for a page with your name and logo, or **CSV** for another program. Each file says who made it, when, and what it was narrowed to.
+Open **Export** on a report, on the customers, on the deals under Sales, on **Targets and results**, on **Waits and deals**, on the attendance of your team or on **Message costs**. The file follows the filters you see there. Choose **Excel** to count further, **Print or PDF** for a page with your name and logo beside those of the service, or **CSV** for another program. Each file says who made it, when, and what it was narrowed to.
 
 Files stay under **Downloads** for 24 hours. Only people with the right to **Download files** can make one, and it holds only what that person may see. Phone numbers and emails of customers are shortened unless you ask for whole ones yourself. **See every lost deal**, on the lost deals, opens the list with the item, the source and the campaign of each.
 

@@ -9,7 +9,7 @@ import type {
 } from '../../src/channel-settings';
 import type { ChannelKind } from '../../src/channels';
 import type { en } from '../language';
-import { TroubleContact } from './care';
+import { ChannelSteps, TroubleContact } from './care';
 import { CheckMark, LiveCheck, Unproven } from './channel-checks';
 import { useRecord } from './data';
 import { Page } from './frame';
@@ -321,6 +321,7 @@ function Connected({ channel, signIn }: { channel: ConnectedChannel; signIn?: st
           </>
         )}
       </p>
+      {attention && !channel.phone_off && <ChannelSteps />}
       {(attention || quiet) && signIn && door && (
         <>
           {quiet && !attention && <p>{t.pageQuiet}</p>}

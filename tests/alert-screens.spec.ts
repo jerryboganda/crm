@@ -92,6 +92,24 @@ for (const [locale, theme, t] of looks) {
       await page.reload();
       await expect(page.getByLabel(t.alertsLate, { exact: true })).not.toBeChecked({ timeout: 3000 });
     }).toPass();
+    // Whoever leads the team cannot repair a channel, so Today says whom to ask and what comes after.
+    const today = async (one: typeof lead, steps: string[]) => {
+      await one.page.route('**/api/workspace*', async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        const response = await route.fetch();
+        const seen = await response.json();
+        if (seen.care) seen.care.troubles = ['channel'];
+        await route.fulfill({ response, json: seen });
+      });
+      await one.page.goto('/');
+      const alert = one.page.locator('.setup-prompt').filter({ hasText: t.trouble_channel });
+      await expect(alert).toBeVisible();
+      await expect(alert.locator('.steps > li')).toHaveText(steps);
+      await one.screen(steps.length ? 'channel-lost-lead' : 'channel-lost-owner');
+    };
+    await today(lead, [t.channelStepAsk, t.channelStepWait, t.channelStepCheck]);
+    // An owner goes to the card of the channel, which has the steps.
+    await today(owner, []);
     for (const one of [owner, lead]) {
       expect(one.problems).toEqual([]);
       await one.page.context().close();

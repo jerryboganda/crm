@@ -315,6 +315,7 @@ test('PH-B05a · a reply stays in its thread and carries the name of the person 
     action: 'assign',
     conversation: conversation.id,
     member: agent.id,
+    note: 'Better placed to help',
   });
   await at.answers(
     'Yes & "ready":\n\nhttps://shop.example.test/a?b=1&c=2\nنعم <جاهزة>',

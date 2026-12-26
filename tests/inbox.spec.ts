@@ -206,8 +206,20 @@ test('1.09 · a team manager reads and reports on their teams only', async () =>
   const south = await enquiry(workspace, owner.id, { name: 'South buyer' });
   const team = await act(owner, workspace, { action: 'team', name: 'North', members: [manager.id] });
   const second = await act(owner, workspace, { action: 'team', name: 'South', members: [] });
-  await act(owner, workspace, { action: 'assign', conversation: north, member: owner.id, team: team.id });
-  await act(owner, workspace, { action: 'assign', conversation: south, member: owner.id, team: second.id });
+  await act(owner, workspace, {
+    action: 'assign',
+    conversation: north,
+    member: owner.id,
+    team: team.id,
+    note: 'Better placed to help',
+  });
+  await act(owner, workspace, {
+    action: 'assign',
+    conversation: south,
+    member: owner.id,
+    team: second.id,
+    note: 'Better placed to help',
+  });
   expect(await every(manager, workspace)).toHaveLength(2);
   await expect(
     act(manager, workspace, { action: 'member-scope', member: manager.id, scope: 'teams' }),

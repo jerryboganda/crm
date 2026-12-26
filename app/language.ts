@@ -1138,7 +1138,7 @@ export const en = {
   handOver: 'Hand over',
   handOverTo: 'Hand over to',
   handOverNote: 'Why, and what should they know?',
-  handOverHint: 'Needed, because somebody has this conversation. Only your team sees it.',
+  handOverHint: 'Needed, because the conversation moves. Only your team sees it.',
   handOverOptional: 'You can leave this empty. Only your team sees it.',
   handedOver: 'Handed over.',
   personAway: '{name} (busy)',
@@ -1146,7 +1146,7 @@ export const en = {
   personOffShift: '{name} (off shift)',
   takeOverReason: 'Why are you taking it over?',
   teamOnlyNote: 'Only your team sees this.',
-  reasonNeeded: 'Write the reason. Somebody has this conversation, so your team needs to know why it moves.',
+  reasonNeeded: 'Write the reason, so your team knows why this conversation moves.',
   handlingTitle: 'Waiting time and transfers',
   handlingCaption: 'How long the customer waited, by who had the conversation',
   handlingWho: 'Who had it',
@@ -1622,6 +1622,13 @@ export const en = {
   channelWaiting: 'Waiting for approval',
   channelReconnect:
     'The provider asks for a new sign-in. Messages stop until the channel is connected again.',
+  channelStepSame:
+    'Connect this same channel again, by signing in or with new keys. If you add it as a new channel, its past conversations stay behind.',
+  channelStepAsk:
+    'Ask an owner to open Settings, then Channels, and connect the same channel again. A new channel would leave its past conversations behind.',
+  channelStepWait: 'Wait about two minutes. Messages that waited come in on their own.',
+  channelStepCheck:
+    'Open the inbox. Answer customers who wrote in the meantime, and send again any reply marked as not sent.',
   channelSince: 'Connected {time}',
   channelDetails: 'Change this channel',
   channelName: 'Name your team sees',
@@ -6741,7 +6748,7 @@ export const ar: typeof en = {
   handOver: 'تسليم',
   handOverTo: 'تسليم إلى',
   handOverNote: 'ما السبب، وما الذي يجب أن يعرفه؟',
-  handOverHint: 'السبب مطلوب لأن للمحادثة مسؤولًا حاليًا. يراه فريقك فقط.',
+  handOverHint: 'السبب مطلوب لأن المحادثة ستنتقل. يراه فريقك فقط.',
   handOverOptional: 'يمكنك ترك هذه الخانة فارغة. يرى فريقك فقط ما تكتبه.',
   handedOver: 'تم التسليم.',
   personAway: '\u2068{name}\u2069 (مشغول)',
@@ -6749,7 +6756,7 @@ export const ar: typeof en = {
   personOffShift: '\u2068{name}\u2069 (خارج الوردية)',
   takeOverReason: 'لماذا تنقلها إليك؟',
   teamOnlyNote: 'يراه فريقك فقط.',
-  reasonNeeded: 'اكتب السبب. للمحادثة مسؤول حاليًا، ويحتاج فريقك إلى معرفة سبب انتقالها.',
+  reasonNeeded: 'اكتب السبب ليعرف فريقك لماذا تنتقل هذه المحادثة.',
   handlingTitle: 'وقت الانتظار وسجل التسليم',
   handlingCaption: 'مدة انتظار العميل حسب من كانت لديه المحادثة',
   handlingWho: 'المسؤول',
@@ -7213,6 +7220,13 @@ export const ar: typeof en = {
   channelNone: 'غير متصلة',
   channelWaiting: 'في انتظار الموافقة',
   channelReconnect: 'يطلب المزود تسجيل دخول جديدًا. تتوقف الرسائل حتى يُعاد ربط القناة.',
+  channelStepSame:
+    'أعد ربط هذه القناة نفسها، بتسجيل الدخول أو بمفاتيح جديدة. إذا أضفتها كقناة جديدة فلن تنتقل إليها محادثاتها السابقة.',
+  channelStepAsk:
+    'اطلب من المالك أن يفتح الإعدادات ثم القنوات، وأن يعيد ربط القناة نفسها. فالقناة الجديدة لا تنتقل إليها المحادثات السابقة.',
+  channelStepWait: 'انتظر نحو دقيقتين. ستصل الرسائل المنتظرة من تلقاء نفسها.',
+  channelStepCheck:
+    'افتح الوارد. رد على العملاء الذين كتبوا أثناء الانقطاع، وأعد إرسال كل رد عليه علامة تفيد بأنه لم يُرسل.',
   channelSince: 'متصلة منذ {time}',
   channelDetails: 'تعديل هذه القناة',
   channelName: 'الاسم الذي يراه فريقك',

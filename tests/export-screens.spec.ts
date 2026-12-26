@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { ar, en } from '../app/language';
+import { neutralNames } from '../src/platform-names';
 import { png } from './png';
 import { checkScreen } from './screens';
 import { openWorkbook, values } from './workbook';
@@ -12,7 +13,7 @@ for (const [locale, theme, t] of [
   ['en', 'dark', en],
   ['ar', 'light', ar],
 ] as const)
-  test(`PH-R10, PH-B05b · reports and lists leave as a workbook or a page for paper in ${locale}, ${theme} theme`, async ({
+  test(`PH-R10, PH-W5, PH-B05b · reports and lists leave as a workbook or a page for paper in ${locale}, ${theme} theme`, async ({
     page,
     browser,
   }, info) => {
@@ -108,6 +109,8 @@ for (const [locale, theme, t] of [
       await expect(paper.getByRole('heading', { level: 1, name: t.repLostTotal })).toBeVisible();
       await expect(paper).toContainText('Harbour cycles');
       await expect(paper).toContainText('Olive Owner');
+      // Beside the business stands the service, by its name while it has no logo.
+      await expect(paper.locator('header')).toContainText(neutralNames[locale]);
       expect(await paper.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(150);
       await expect(paper).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
       await expect(paper.getByRole('row')).toHaveCount(3);
@@ -130,6 +133,8 @@ for (const [locale, theme, t] of [
       await page.context().addCookies([{ name: 'crm-locale', value: other, url: origin }]);
       await page.goto(address);
       await expect(paper.getByRole('heading', { level: 1, name: t.repLostTotal })).toBeVisible();
+      await expect(paper.locator('header')).toContainText(neutralNames[locale]);
+      await expect(paper.locator('header')).not.toContainText(neutralNames[other]);
       await page.context().addCookies([{ name: 'crm-locale', value: locale, url: origin }]);
 
       // A page that was deleted says so.

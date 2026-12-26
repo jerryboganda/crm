@@ -2395,6 +2395,9 @@ a.figure:hover {
   padding-inline-start: 1.5rem;
   list-style: decimal;
 }
+.setup-prompt .steps {
+  flex-basis: 100%;
+}
 .steps ::marker {
   color: var(--muted);
 }
@@ -2778,6 +2781,7 @@ a.figure:hover {
 }
 .paper > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s4);
 }
@@ -2786,6 +2790,13 @@ a.figure:hover {
   max-width: 12rem;
   height: 3rem;
   object-fit: contain;
+}
+.paper > header .paper-service {
+  margin-inline-start: auto;
+}
+.paper > header .paper-service img {
+  max-width: 100%;
+  height: 2rem;
 }
 .paper > section {
   display: grid;

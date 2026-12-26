@@ -185,7 +185,13 @@ test('PH-H4 · a chat of another team stays hidden, and the attempt is logged', 
   await say(at, 'Hello');
   const conversation = await chatOf(at);
   const team = await by(at, at.owner, { action: 'team', name: 'North', members: [inside.id] });
-  await by(at, at.owner, { action: 'assign', conversation, member: inside.id, team: team.id });
+  await by(at, at.owner, {
+    action: 'assign',
+    conversation,
+    member: inside.id,
+    team: team.id,
+    note: 'Better placed to help',
+  });
   const refused = await by(at, outside, { action: 'take', conversation }).catch((error: unknown) => error);
   expect(refused).toMatchObject({ status: 404, code: 'missing' });
   expect(JSON.stringify(refused)).not.toContain('North Person');
@@ -688,7 +694,13 @@ test('PH-C2 · the thread shows who took, gave, closed and reopened the chat, in
   await written(at, one, conversation, 'First answer');
   await by(at, one, { action: 'assign', conversation, member: two.id, note: 'He knows the frame' });
   const team = await by(at, at.owner, { action: 'team', name: 'Repairs', members: [two.id] });
-  await by(at, at.owner, { action: 'assign', conversation, member: two.id, team: team.id });
+  await by(at, at.owner, {
+    action: 'assign',
+    conversation,
+    member: two.id,
+    team: team.id,
+    note: 'Better placed to help',
+  });
   await by(at, at.owner, { action: 'take', conversation, from: two.id, note: 'He is at lunch' });
   await by(at, at.owner, { action: 'assign', conversation, member: null, note: 'Whoever is free' });
   await written(at, two, conversation, 'Second answer');
@@ -720,6 +732,7 @@ test('PH-C2 · the thread shows who took, gave, closed and reopened the chat, in
     'given Rana One Rana One Sami Two - -',
     '"He knows the frame"',
     `moved ${at.owner.name} Sami Two Sami Two null>Repairs -`,
+    '"Better placed to help"',
     `takenOver ${at.owner.name} Sami Two ${at.owner.name} - -`,
     '"He is at lunch"',
     `returned ${at.owner.name} ${at.owner.name} - - -`,

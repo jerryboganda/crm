@@ -56,12 +56,18 @@ test('PH-S7 · every change of owner leaves a line with who had it, who has it, 
   await by(at, one, { action: 'assign', conversation, member: two.id, ...noted });
   await by(at, manager, { action: 'take', conversation, from: two.id, note: 'He asked for a lead' });
   const team = await by(at, at.owner, { action: 'team', name: 'Repairs', members: [one.id] });
-  await by(at, at.owner, { action: 'assign', conversation, member: manager.id, team: team.id });
+  await by(at, at.owner, {
+    action: 'assign',
+    conversation,
+    member: manager.id,
+    team: team.id,
+    note: 'It is a repair',
+  });
   await by(at, at.owner, { action: 'assign', conversation, member: null, note: 'For whoever is free' });
   await query(at.workspace, 'update memberships set seen_at=now() where user_id=$1', [one.id]);
   await drainQueue({ workspace_id: at.workspace } as never);
   await by(at, at.owner, { action: 'assign', conversation, member: null, team: null, note: 'Not a repair' });
-  await by(at, at.owner, { action: 'assign', conversation, member: two.id });
+  await by(at, at.owner, { action: 'assign', conversation, member: two.id, note: 'He knows frames' });
   await by(at, at.owner, { action: 'revoke', member: two.id });
   await by(at, one, {
     action: 'reply',
@@ -91,12 +97,12 @@ test('PH-S7 · every change of owner leaves a line with who had it, who has it, 
     ['taken', null, 'one', 'one', null],
     ['handed_over', 'one', 'two', 'one', 'She is off tomorrow'],
     ['taken_over', 'two', 'manager', 'manager', 'He asked for a lead'],
-    ['team', 'manager', 'manager', 'owner', null],
+    ['team', 'manager', 'manager', 'owner', 'It is a repair'],
     ['returned', 'manager', null, 'owner', 'For whoever is free'],
     // The app did this one, so nobody stands behind it.
     ['routed', null, 'one', null, null],
     ['returned', 'one', null, 'owner', 'Not a repair'],
-    ['assigned', null, 'two', 'owner', null],
+    ['assigned', null, 'two', 'owner', 'He knows frames'],
     ['staff_left', 'two', null, 'owner', null],
     ['replied', null, 'one', 'one', null],
   ]);
@@ -119,13 +125,21 @@ test('PH-S7 · every change of owner leaves a line with who had it, who has it, 
   expect(new Set(stretches.map(({ wait }) => wait))).toEqual(new Set([since.toISOString()]));
 });
 
-test('PH-S7 · a chat that somebody has moves only with a reason, and a change of team needs none', async () => {
+test('PH-S7 · nobody moves a chat to a person, a team or the queue without a reason, and taking a free one needs none', async () => {
   const at = await live.shop('Reason shop');
   const [one, two] = [await colleague(at, 'Rana One'), await colleague(at, 'Sami Two')];
   const manager = await colleague(at, 'Omar Lead', 'manager');
   await say(at, 'Hello');
   const conversation = await chatOf(at);
   const refused = { status: 409, code: 'reasonNeeded' };
+  const team = await by(at, at.owner, { action: 'team', name: 'North', members: [one.id, two.id] });
+  for (const step of [
+    { action: 'assign', conversation, member: two.id },
+    { action: 'assign', conversation, member: null, team: team.id },
+    // Taking it is no reason to move it to another team as well.
+    { action: 'assign', conversation, member: at.owner.id, team: team.id },
+  ])
+    await expect(by(at, at.owner, step), JSON.stringify(step)).rejects.toMatchObject(refused);
   await by(at, one, { action: 'take', conversation });
   for (const [who, step] of [
     [one, { action: 'assign', conversation, member: two.id }],
@@ -133,13 +147,13 @@ test('PH-S7 · a chat that somebody has moves only with a reason, and a change o
     [at.owner, { action: 'assign', conversation, member: null }],
     [manager, { action: 'take', conversation, from: one.id }],
     [manager, { action: 'assign', conversation, member: manager.id }],
+    [at.owner, { action: 'assign', conversation, member: one.id, team: team.id }],
   ] as const)
     await expect(by(at, who, step), JSON.stringify(step)).rejects.toMatchObject(refused);
   expect(() => by(at, one, { action: 'assign', conversation, member: two.id, note: '  ' })).toThrow();
   expect((await lines(at, conversation)).map(({ cause }) => cause)).toEqual(['taken']);
 
-  const team = await by(at, at.owner, { action: 'team', name: 'North', members: [one.id, two.id] });
-  await by(at, at.owner, { action: 'assign', conversation, member: one.id, team: team.id });
+  await by(at, at.owner, { action: 'assign', conversation, member: one.id, team: team.id, ...noted });
   // Choosing the person who has it anyway moves nothing and asks for nothing.
   await by(at, at.owner, { action: 'assign', conversation, member: one.id });
   await by(at, one, { action: 'take', conversation });

@@ -144,7 +144,12 @@ test('PH-S9 · a chat that nobody holds warns the supervisors of its team, and n
   for (const one of [north, at.owner]) expect(await kinds(at, one), one.name).toEqual([['reply-due', chat]]);
   for (const one of [agent, south]) expect(await kinds(at, one), one.name).toEqual([]);
   // Whoever gets the chat is warned in their place.
-  await act(at.owner, at.workspace, { action: 'assign', conversation: chat, member: agent.id });
+  await act(at.owner, at.workspace, {
+    action: 'assign',
+    conversation: chat,
+    member: agent.id,
+    note: 'Better placed to help',
+  });
   expect(await kinds(at, agent)).toEqual([['reply-due', chat]]);
   expect(await kinds(at, north)).toEqual([]);
   await act(at.owner, at.workspace, { action: 'assign', conversation: chat, member: null, note: 'Not hers' });

@@ -112,6 +112,55 @@ async function visit(
 }
 
 for (const [locale, theme, t] of languages)
+  test(`PH-D10 · a reference that another way of paying already has is asked about before it is saved in ${locale}, ${theme} theme`, async ({
+    page,
+  }, info) => {
+    test.setTimeout(120_000);
+    const crm = await visit(page, info, locale, theme, t, 'retail');
+    const { button, summary, sees, press } = crm;
+    await crm.openChat();
+    const pay = async (name: string, method: string, reference: string) => {
+      const deal = page.getByRole('article', { name });
+      await press(summary(t.recordPayment, deal), () =>
+        expect(deal.getByLabel(t.paymentReference)).toBeVisible(),
+      );
+      await deal.getByLabel(t.paymentMethod).selectOption(method);
+      await deal.getByLabel(t.paymentReference).fill(reference);
+      return button(t.recordPayment, deal);
+    };
+    for (const name of ['First tray', 'Second tray']) {
+      const deal = await crm.addDeal(name);
+      await press(summary(t.prepareOffer, deal), () => expect(button(t.quote, deal)).toBeVisible());
+      const list = deal.getByRole('combobox', { name: t.product, exact: true });
+      await list.selectOption(
+        (await list.locator('option[value]:not([value=""])').first().getAttribute('value'))!,
+      );
+      await crm.send(deal);
+    }
+    await press(await pay('First tray', 'bank', 'TRANSFER-88'), () => sees(/TRANSFER-88/));
+
+    const record = await pay('Second tray', 'wallet', 'transfer-88');
+    const question = page.getByRole('dialog', { name: fill(t.sameReference, { method: t.payBank }) });
+    await press(record, () => expect(question).toBeVisible());
+    // Going back saves nothing and keeps what was typed.
+    await press(button(t.cancel, question), () => expect(question).toHaveCount(0));
+    const second = page.getByRole('article', { name: 'Second tray' });
+    await expect(second.getByLabel(t.paymentReference)).toHaveValue('transfer-88');
+    await press(button(t.recordPayment, second), () => expect(question).toBeVisible());
+    await crm.screen('same-reference');
+    await press(button(t.countBoth, question), () => expect(question).toHaveCount(0));
+    await expect(second.getByText(/transfer-88/).first()).toBeVisible();
+
+    // Whoever confirms them reads it on both.
+    await page.goto('/sales/review');
+    for (const method of [t.payBank, t.payWallet]) await sees(fill(t.referenceAlso, { method }));
+    await crm.screen('review-same-reference');
+    // The browser writes down each question as a refused request.
+    crm.problems.splice(0, crm.problems.length, ...crm.problems.filter((text) => !text.includes('409')));
+    crm.finish();
+  });
+
+for (const [locale, theme, t] of languages)
   test(`S1.10, 2.08 and 2.10 · a shop sells, reviews, sends and refunds in ${locale}, ${theme} theme`, async ({
     page,
   }, info) => {

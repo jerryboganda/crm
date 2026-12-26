@@ -57,6 +57,18 @@ export function TroubleContact() {
   );
 }
 
+/** What to do about a lost channel. Only an owner can connect it, so a manager reads whom to ask. */
+export function ChannelSteps({ asks }: { asks?: boolean }) {
+  const t = useText();
+  return (
+    <ol className="steps">
+      <li>{asks ? t.channelStepAsk : t.channelStepSame}</li>
+      <li>{t.channelStepWait}</li>
+      <li>{t.channelStepCheck}</li>
+    </ol>
+  );
+}
+
 /** Tells whoever runs the business what is broken, and says nothing when all is well. */
 export function TroublePrompts() {
   const t = useText();
@@ -70,6 +82,7 @@ export function TroublePrompts() {
         <span>{place?.owner && !open ? t.troubleOwner : t[`trouble_${code}_help`]}</span>
         {/* Without a place to repair it, it is with whoever runs the service, as the words above say. */}
         {place && <TroubleContact />}
+        {code === 'channel' && !open && <ChannelSteps asks />}
       </>
     );
     return open ? (
@@ -77,9 +90,9 @@ export function TroublePrompts() {
         {words}
       </Link>
     ) : (
-      <p className="setup-prompt" key={code}>
+      <div className="setup-prompt" key={code}>
         {words}
-      </p>
+      </div>
     );
   });
 }

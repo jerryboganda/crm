@@ -606,7 +606,12 @@ test('PH-S6 PH-S7 · the waits of a whole business are split in seconds, whateve
 
 test('PH-C13 · two supervisors hand on one chat at the same moment, only the first choice stands', async () => {
   const at = await waitingChat('Assign race');
-  await act(at.owner, at.id, { action: 'assign', conversation: at.conversation, member: at.manager.id });
+  await act(at.owner, at.id, {
+    action: 'assign',
+    conversation: at.conversation,
+    member: at.manager.id,
+    note: 'Better placed to help',
+  });
   const before = await at.held();
   const people = [at.one, at.two];
   const give = (user: User, member: User) => () =>
@@ -811,7 +816,12 @@ test('PH-D3 · a stage is hidden at the moment somebody uses it, and no deal is 
 
 test('PH-H4 · somebody is removed while a message for them arrives, and neither is turned back', async () => {
   const at = await waitingChat('Removal race');
-  await act(at.owner, at.id, { action: 'assign', conversation: at.conversation, member: at.one.id });
+  await act(at.owner, at.id, {
+    action: 'assign',
+    conversation: at.conversation,
+    member: at.one.id,
+    note: 'Better placed to help',
+  });
   await crossing(
     at,
     [['select 1 from conversations where id=$1 for no key update', [at.conversation]]],
@@ -927,7 +937,12 @@ test('PH-S8 · two managers approve two corrections at once, and no hour of that
 
 test('PH-D2 and PH-D8 · two people change one deal, its tasks and its chat at the same moment, and nobody is turned away', async () => {
   const at = await waitingChat('Deal race');
-  await act(at.owner, at.id, { action: 'assign', conversation: at.conversation, member: at.one.id });
+  await act(at.owner, at.id, {
+    action: 'assign',
+    conversation: at.conversation,
+    member: at.one.id,
+    note: 'Better placed to help',
+  });
   const holding = 'select 1 from opportunities where id=$1 for update';
   const deal = async (name: string) => {
     const id = await at.deal(name, at.one);
@@ -995,7 +1010,12 @@ test('PH-D2 and PH-D8 · two people change one deal, its tasks and its chat at t
 
 test('PH-D9 · two people tap or check one reported payment at the same moment, and it counts once', async () => {
   const at = await waitingChat('Claim race');
-  await act(at.owner, at.id, { action: 'assign', conversation: at.conversation, member: at.one.id });
+  await act(at.owner, at.id, {
+    action: 'assign',
+    conversation: at.conversation,
+    member: at.one.id,
+    note: 'Better placed to help',
+  });
   const deal = await at.deal('City bike', at.one);
   const [item] = (await readWorkspace(at.owner.id, at.id)).products!;
   const { ref } = await at.offer(deal, { product: item.id }, at.one);
@@ -1030,7 +1050,12 @@ test('PH-D9 · two people tap or check one reported payment at the same moment, 
 
 test('PH-AI11 · two people close the last two cases of one customer at the same moment, and messages go on', async () => {
   const at = await waitingChat('Case race');
-  await act(at.owner, at.id, { action: 'assign', conversation: at.conversation, member: at.one.id });
+  await act(at.owner, at.id, {
+    action: 'assign',
+    conversation: at.conversation,
+    member: at.one.id,
+    note: 'Better placed to help',
+  });
   await asOwner(
     "update outreach set state='scheduled',reason=null where workspace_id=$1 and workflow='manual'",
     [at.id],

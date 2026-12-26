@@ -361,7 +361,13 @@ test('PH-W3 · a task never stays with somebody who can no longer open its chat'
     await plan(north, open.conversation),
   ];
   // To another team, with nobody named: whoever decided it can open it and takes the task.
-  await act(owner, id, { action: 'assign', conversation: moved, member: null, team: teams.south });
+  await act(owner, id, {
+    action: 'assign',
+    conversation: moved,
+    member: null,
+    team: teams.south,
+    note: 'Better placed to help',
+  });
   expect(await waits()).toBe(owner.id);
   // A supervisor's reach shrinks: the holder of the chat goes on with it.
   await act(owner, id, { action: 'team', team: teams.north, name: 'North', members: [nick.id] });

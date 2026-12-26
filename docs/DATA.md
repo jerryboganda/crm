@@ -17,7 +17,7 @@ Each client business decides what it does with its customers' data. The operator
 | Unsent replies and private notes | Customers and staff | Only in the writer's browser, until they are sent or the writer signs out |
 | Inbox searches, the order numbers and payment references typed there, and reading places | Customers and staff | Only in that browser tab, until it closes or the person signs out |
 | Emails: the subject, the addresses in copy and the earlier letters quoted below them | Customers, and people they put in copy | With the messages. Removing a customer removes them too |
-| Offers, orders, payments, refunds, delivery address | Customers | With the customer. Sales figures stay without a name |
+| Offers, orders, payments, refunds, delivery address | Customers | With the customer, also the reference and the reason of a payment or refund that was entered by hand. Sales figures stay without a name |
 | What customers say they paid: who passed it on, the picture that came with it, and the result with its reason | Customers and staff | With the customer. After the customer is removed, the result stays without the picture and the words |
 | Requests to give a paid sale to somebody else: who asked, why, who decided and why | Customers and staff | With the customer. After the customer is removed, the people and the dates stay without the reasons |
 | Cases: what is wrong, who works on it, until when, and the history with its notes | Customers and staff | With the customer. After the customer is removed, the dates and the people stay without the words |
