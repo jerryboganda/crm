@@ -1001,7 +1001,7 @@
     "title": "List of third-party licences and notices complete and current; rights transfer document.",
     "status": "partial",
     "tests": ["notices.spec.ts", "handover-docs.spec.ts"],
-    "note": "The notices and licence texts are made from the installed packages and the images in the recipes, and a test fails when one differs. docs/RIGHTS_TRANSFER.md is a form. Open: the owner's decisions and a signed document, the owner's choice among the three licences of Redis, and a list of the system packages inside each image."
+    "note": "The notices and licence texts are made from the installed packages and the images in the recipes, and a test fails when one differs. docs/RIGHTS_TRANSFER.md is a form. Open: the owner's decisions and a signed document, the owner's choice among the three licences of Redis, a list of the system packages inside each image, and the texts of the small libraries inside libvips, which are only linked."
   },
   {
     "id": "PH-H8",

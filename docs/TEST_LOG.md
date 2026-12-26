@@ -58,11 +58,14 @@ A fault in a real installation is written here too: without a name of a business
 | 2026-12-26 | Giving work | Work could be given to people who could not open the conversation | `a2d7eb7` | `tasks.spec.ts`, `team-scope.spec.ts` |
 | 2026-12-26 | Arabic | Marks such as "off shift" stood on the wrong side of a Latin name | `816480b` | `give-screens.spec.ts` |
 | 2026-12-26 | Customer page | A long link ran out of the page on a narrow phone | `3cdf0d6` | No test of its own. The sweep of every page at 360 pixels in `phone-screens.spec.ts` came later |
-| 2026-12-26 | Notices of licences | They left out two programs that the server runs, the typeface and one library, and the keeper carried no notices | this change | `notices.spec.ts` |
+| 2026-12-26 | Notices of licences | They left out two programs that the server runs, the typeface and one library, and the keeper carried no notices | `34be4fc` | `notices.spec.ts` |
+| 2026-12-26 | Notices of licences | The parts of `libvips` that the server loads bring no licence text, and the page said that they did | `270378a` | `notices.spec.ts` |
+| 2026-12-26 | Guides | The guides for owners and admins told people to press a heading, and the training needed a colleague who had just been removed | `270378a` | `guides.spec.ts` for the heading. The order of the steps was read, not tested |
+| 2026-12-26 | Test of a lost server | It failed when another test had left a note of an erasure in the shared file store | `270378a` | `server-loss.spec.ts`, together with the others |
 
 ## The last second test
 
-On 26 December 2026 the named tests that need no browser ran again together, on the built-in database and with stand-ins: 550 passed, none failed, and 2 were left out, one because it needs a running server and one because it needs real PostgreSQL. The tests of screens and the whole run on PostgreSQL were not part of it. The checks in `.github/workflows` are set to run all of them on each change.
+On 26 December 2026 the named tests that need no browser ran again together at `270378a`, on the built-in database and with stand-ins: 594 passed and 2 were left out, one because it needs a running server and one because it needs real PostgreSQL. In the run before it two had failed: the test of a lost server, which is in the table above, and one test of alerts that ran out of time on a busy computer and passed when repeated without a change. The named tests of screens ran in Chromium: 63 passed and 3 were left out, two because they need real PostgreSQL and one because it needs a real push service. On PostgreSQL only `postgres.spec.ts` ran, at `34be4fc`: 21 passed. The whole of `npm test` and of `npm run test:postgres` was not part of it. The checks in `.github/workflows` are set to run both on each change.
 
 ## Not tested yet
 

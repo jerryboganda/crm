@@ -60,7 +60,7 @@ test('PH-H1 · the logs of tests, devices and approvals keep to what is known', 
   expect(log.length).toBeGreaterThan(30);
   for (const [date, , , fix, retest] of log) {
     expect(date).toMatch(/^2026-\d\d-\d\d$/);
-    expect(fix).toMatch(/`[0-9a-f]{7}`|this change/);
+    expect(fix).toMatch(/`[0-9a-f]{7}`/);
     for (const [, spec] of retest!.matchAll(/`([\w-]+\.spec\.ts)`/g)) await access(`tests/${spec}`);
     expect(retest).toMatch(/spec\.ts`|No test of its own/);
   }
