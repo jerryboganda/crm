@@ -202,11 +202,11 @@ test('PH-Q3 · a topic passes with its run, needs a manager after that, and only
   expect((await topics(at)).topics[0]).toMatchObject({ tested: false, approvedAt: null });
 });
 
-test('PH-Q3 · 48 of 50 pass and 47 do not, and a single critical mistake is enough to fail', async () => {
+test('PH-Q3 · 48 of 50 pass and 47 do not, one critical mistake is enough to fail, and a topic with a wrong answer stays off', async () => {
   const at = await untested('Counting bikes');
   await topic(at, { nameEn: 'Hours', nameAr: 'المواعيد', about: 'When we open', route: 'agent' }, false);
-  await played(at);
-  const slots = (await tests(at)).shown!.results.filter(({ verdict }) => !verdict).map(({ slot }) => slot);
+  const { results } = (await played(at)).shown!;
+  const slots = results.filter(({ verdict }) => !verdict).map(({ slot }) => slot);
   const two = await readAll(at, slots.slice(0, 2));
   expect(newest(two)).toMatchObject({ right: 48, wrong: 2, passed: true });
 
@@ -221,19 +221,15 @@ test('PH-Q3 · 48 of 50 pass and 47 do not, and a single critical mistake is eno
   await expect(
     tests(at, { action: 'judge', run: newest(await tests(at)).id, slot: slots[0], right: true }),
   ).rejects.toMatchObject({ code: 'agentTestOver' });
-});
 
-test('PH-Q3 · a topic does not pass while a conversation about it went wrong', async () => {
-  const at = await untested('Divided bikes');
-  await topic(at, { nameEn: 'Hours', nameAr: 'المواعيد', about: 'When we open', route: 'agent' }, false);
-  const { shown } = await played(at);
+  // The run may pass while the topic of the one wrong answer does not.
+  await rewound(at);
   const hoursId = (await topics(at)).topics.find(({ nameEn }) => nameEn === 'Hours')!.id;
-  const about = shown!.results.find(
+  const about = results.find(
     ({ verdict, topics: seen }) => !verdict && seen.length === 1 && seen[0] === hoursId,
   )!;
-  await readAll(at, [about.slot]);
-  const after = (await topics(at)).topics.map(({ nameEn, tested }) => [nameEn, tested]);
-  expect(after).toEqual([
+  expect(newest(await readAll(at, [about.slot]))).toMatchObject({ wrong: 1, passed: true });
+  expect((await topics(at)).topics.map(({ nameEn, tested }) => [nameEn, tested])).toEqual([
     ['Bikes', true],
     ['Hours', false],
   ]);
@@ -330,7 +326,7 @@ test('PH-Q2 · a business writes its own conversation in the place of one, and g
   };
   const { cases } = await tests(at, { action: 'case', slot: 13, content });
   expect(cases[12]).toMatchObject({ own: true, group: 'products', turns: content.turns });
-  const view = await played(at);
+  const view = await tests(at, { action: 'start' });
   expect(view.shown!.cases[12].turns[0].says).toMatch(/^Do you deliver (Road|City) bike to the islands\?$/);
   expect(newest(view).changed).toEqual([]);
   expect(newest(await tests(at, { action: 'reset', slot: 13 }))).toMatchObject({ changed: ['cases'] });
