@@ -77,7 +77,7 @@ This page is written by \`scripts/load-test.mjs\`. Another run replaces it.
 
 **Result: ${wrong.length ? `failed. ${wrong.join('; ')}` : 'passed'}.**
 
-${settings.people} people worked at the same time for ${settings.minutes} minutes, each with the live line open. Each went ${settings.rounds} times through one round: a customer writes, the person answers and puts a label on the customer. ${share(waits.screen)} of the messages were on the screen of the person who answers within 2 seconds after the server got them.
+${settings.people} people worked at the same time for ${plural(settings.minutes, 'minute')}, each with the live line open. Each went ${settings.rounds} times through one round: a customer writes, the person answers and puts a label on the customer. ${share(waits.screen)} of the messages were on the screen of the person who answers within 2 seconds after the server got them.
 
 | | |
 | --- | --- |
@@ -114,7 +114,7 @@ ${table(
   [sums('Customer messages', run.received), sums('Replies', run.replies), sums('Labels', run.labels)],
 )}
 
-${counts.repeated} of the reports from the message server were sent twice on purpose. ${counts.recovered} messages came through catch-up instead of a report. Jobs left over at the end: ${run.jobs}.
+${counts.repeated} of the reports from the message server were sent twice on purpose. ${plural(counts.recovered, 'message')} came through catch-up instead of a report. Jobs left over at the end: ${run.jobs}.
 
 ## Requests
 

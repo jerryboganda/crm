@@ -38,7 +38,7 @@ Each open screen holds one request open at `/api/live`. Browsers allow six conne
 
 A connection remembers how it runs the queries that every open screen repeats: the counts, the list, a chat and the page around them. PostgreSQL needed longer to plan these than to run them. A connection holds up to about 30 MB for this, so `deploy/compose.yml` gives the database 1 GB. Count that in when you raise a pool. A pooler between the app and PostgreSQL has to support prepared statements.
 
-[LOAD.md](LOAD.md) says how 50 people at work were tested and what came out. `npm run test:load` repeats it, on a machine with a [test database](POSTGRES.md#load-test) only.
+[LOAD.md](LOAD.md) says how 50 people at work were tested and what came out. Before the queries kept their plans, 95 in 100 messages were on the screen within 2.5 seconds in the same test, and now within 1.6. Other work shared the machine both times, so read this as a direction. With six times as many messages a minute, one app process is fully busy and the figure is 2.0 seconds. `npm run test:load` repeats it, on a machine with a [test database](POSTGRES.md#load-test) only.
 
 ## Worker
 

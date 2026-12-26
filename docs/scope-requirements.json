@@ -941,14 +941,14 @@
   {
     "id": "PH-H2",
     "title": "50 concurrent reps on 50 devices: a load test harness for 30 minutes x 10 cycles of receive, reply, label; check for code paths that will not scale to this (polling, SSE connection limits, DB pool sizes, rate limits).",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "partial",
+    "tests": ["load-report.spec.ts", "postgres.spec.ts", "production.spec.ts"],
+    "note": "npm run test:load has passed for half an hour on a shared machine (docs/LOAD.md). Open: the same run on a quiet machine, and real devices."
   },
   {
     "id": "PH-H3",
     "title": "95% of messages visible within 2s of server receipt, zero loss/duplicates; latency measured; disconnect simulation recovers each message once and shows delivery status.",
-    "status": "partial",
+    "status": "implemented",
     "tests": [
       "delivery.spec.ts",
       "live-line.spec.ts",
@@ -957,7 +957,7 @@
       "restore.spec.ts",
       "shaky-line.spec.ts"
     ],
-    "note": "Needs the load test for the 95% figure."
+    "note": "The load test measured the 95% figure against a stand-in message server (docs/LOAD.md). A real channel and a quiet machine are open."
   },
   {
     "id": "PH-H6a",
@@ -992,7 +992,7 @@
     "title": "Documented registered seats, concurrent staff, WhatsApp numbers per business (multiple numbers supported in code?), recurring fees, who controls hosting, backups, developer accounts, credentials.",
     "status": "implemented",
     "tests": ["operator.spec.ts"],
-    "note": "docs/SUPPLY.md lists seats, numbers, fees and who controls what. Amounts, holders and the proven number of people at the same time are empty until decided or tested (PH-H2)."
+    "note": "docs/SUPPLY.md lists seats, numbers, fees and who controls what. Amounts and holders are empty until decided. The number of people at the same time is a first look (PH-H2)."
   },
   {
     "id": "PH-B07",
