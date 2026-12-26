@@ -15,8 +15,15 @@ export type Held = Plan & {
   created_by: string | null;
 };
 
-/** Hands a follow-up to a person, with the reason written where they will read it. */
-export async function handOver(tx: Transaction, workspace: string, plan: Held, reason: string, clock: Date) {
+/** Hands a follow-up to a person, with the reason written where they will read it. `by` is whoever caused it. */
+export async function handOver(
+  tx: Transaction,
+  workspace: string,
+  plan: Held,
+  reason: string,
+  clock: Date,
+  by = 'system',
+) {
   const { rows } = await tx.query<{
     sales_owner: string | null;
     assignee: string | null;
@@ -50,6 +57,7 @@ export async function handOver(tx: Transaction, workspace: string, plan: Held, r
     // Staff find a refused message in the chat and may send it again.
     [plan.id, reason, task, reason === 'notDelivered'],
   );
+  await audit(tx, workspace, by, 'outreach.task', plan.id, { reason });
 }
 
 /** A date that somebody changed, with the day it was before. A field of a customer, or the end of one order. */
@@ -78,10 +86,7 @@ export async function leaveMissed(tx: Transaction, workspace: string, given: Mov
      returning ${planFields}`,
     [workspace, JSON.stringify(moved)],
   );
-  for (const plan of rows) {
-    await handOver(tx, workspace, plan, 'movedPast', new Date());
-    await audit(tx, workspace, 'system', 'outreach.task', plan.id, { reason: 'movedPast' });
-  }
+  for (const plan of rows) await handOver(tx, workspace, plan, 'movedPast', new Date());
 }
 
 /** Changes when the access of one order ends, and leaves a task for what that makes too late. */

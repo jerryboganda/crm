@@ -80,7 +80,9 @@ function Tasks({ name, list, rows, late }: { name: string; list: List; rows?: In
             >
               <span className="stack tight">
                 <Person id={row.conversation} name={row.name} travels={false} />
-                <span dir="auto">{row.detail}</span>
+                <span className="reply-body" dir="auto">
+                  {row.detail}
+                </span>
                 {row.worker?.id !== snapshot.viewer && (
                   <span className={`small ${row.worker ? 'muted' : 'unowned'}`}>
                     <bdi>{row.worker?.name ?? t.nobody}</bdi>

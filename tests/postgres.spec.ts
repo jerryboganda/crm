@@ -1028,6 +1028,31 @@ test('PH-D9 · two people tap or check one reported payment at the same moment, 
   ]);
 });
 
+test('PH-D9 · two people settle the last two payments of one customer at the same moment, and messages go on', async () => {
+  const at = await waitingChat('Last payments race');
+  await act(at.owner, at.id, { action: 'assign', conversation: at.conversation, member: at.one.id });
+  await asOwner(
+    "update outreach set state='scheduled',reason=null where workspace_id=$1 and workflow='manual'",
+    [at.id],
+  );
+  const [item] = (await readWorkspace(at.owner.id, at.id)).products!;
+  const claims: string[] = [];
+  for (const name of ['City bike', 'Folding bike']) {
+    const { ref } = await at.offer(await at.deal(name, at.one), { product: item.id }, at.one);
+    claims.push(((await sell(at.one, at.id, { action: 'claim-payment', ref })) as { id: string }).id);
+  }
+  expect((await at.plans()).manual).toBe('paymentInReview');
+  const deny = (who: User, claim: string) => () =>
+    sell(who, at.id, { action: 'settle-claim', claim, reason: 'Not on the statement' });
+  const both = await race(
+    at.contact,
+    [deny(at.owner, claims[0]), deny(at.manager, claims[1])],
+    'select pg_advisory_xact_lock(hashtextextended($1,72073))',
+  );
+  expect(both.map(({ status }) => status)).toEqual(['fulfilled', 'fulfilled']);
+  expect((await at.plans()).manual).toBe('scheduled');
+});
+
 test('PH-AI11 · two people close the last two cases of one customer at the same moment, and messages go on', async () => {
   const at = await waitingChat('Case race');
   await act(at.owner, at.id, { action: 'assign', conversation: at.conversation, member: at.one.id });

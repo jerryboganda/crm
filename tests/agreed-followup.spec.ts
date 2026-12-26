@@ -312,9 +312,21 @@ test('PH-AI13 · a promise of somebody who leaves becomes a follow-up for the ot
   await actStaff(at.owner.id, at.workspace, { action: 'revoke', member: rep.id });
   const [row] = await rows(at);
   expect(row).toMatchObject({ state: 'task', reason: 'staffLeft' });
-  expect(await query(at.workspace, 'select note,owner_id from tasks where id=$1', [row.task_id])).toEqual([
-    { note: row.purpose, owner_id: null },
-  ]);
+  // The others read why it is theirs now, what was agreed, and when.
+  const [task] = await query<{ note: string; owner_id: string; due_at: Date }>(
+    at.workspace,
+    'select note,owner_id,due_at from tasks where id=$1',
+    [row.task_id],
+  );
+  expect(task).toMatchObject({ owner_id: at.owner.id, due_at: row.due_at });
+  expect(task.note).toContain('no longer writes to customers');
+  expect(task.note).toContain(row.purpose);
+  expect(
+    await query(
+      at.workspace,
+      "select actor,detail->>'reason' reason from tenant_audit where action='outreach.task'",
+    ),
+  ).toEqual([{ actor: at.owner.id, reason: 'staffLeft' }]);
 });
 
 test('PH-AI13 · an agreed time that could not be kept becomes a task that says so, never a silence', async () => {

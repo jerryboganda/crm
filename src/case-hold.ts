@@ -8,8 +8,8 @@ export const inCase = (contact: string) => `exists (select 1 from customer_cases
   on (kc.workspace_id,kc.id)=(k.workspace_id,k.conversation_id) where k.status<>'closed' and kc.contact_id=${contact})`;
 const customerOf = '(select contact_id from conversations where id=$1)';
 
-/** Two cases of one customer may open or close at one moment. Whoever comes second has to see what the first did. */
-const inOrder = (tx: Transaction, conversation: string) =>
+/** Two cases or payments of one customer may change at one moment. Whoever comes second has to see what the first did. */
+export const inOrder = (tx: Transaction, conversation: string) =>
   tx.query(
     'select pg_advisory_xact_lock(hashtextextended(contact_id::text,72073)) from conversations where id=$1',
     [conversation],

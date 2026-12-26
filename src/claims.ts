@@ -1,4 +1,5 @@
 import { audit, opensFor } from './access.ts';
+import { inOrder } from './case-hold.ts';
 import type { Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 import type { Order } from './orders.ts';
@@ -41,17 +42,20 @@ export const asksToBuy = (
   on br.id=bs.rule_id where bs.id=${step} and (br.trigger='unpaid' or (br.trigger='date' and br.until_paid))))`;
 
 /** Nobody is asked to buy while their payment is looked for. The check before each send holds what is planned later. */
-export const holdPurchases = (tx: Transaction, order: Order) =>
-  tx.query(
+export async function holdPurchases(tx: Transaction, order: Order) {
+  await inOrder(tx, order.conversation_id);
+  await tx.query(
     `update outreach set reason='paymentInReview' where id in (select o.id from outreach o where o.state='scheduled'
        and (o.opportunity_id=$1 or (${asksToBuy('o.workflow', 'o.step_id')} and o.conversation_id in (
          select a.id from conversations a join conversations c on c.contact_id=a.contact_id where c.id=$2)))
        order by o.id for update)`,
     [order.opportunity_id, order.conversation_id],
   );
+}
 
 /** The last payment of a customer to be settled lets go of what waited for it. */
 export async function releasePurchases(tx: Transaction, workspace: string, conversation: string) {
+  await inOrder(tx, conversation);
   const { rows } = await tx.query<{ contact_id: string }>(
     `select c.contact_id from conversations c where c.id=$1 and not exists (select 1 from orders r
        join quotes q on (q.workspace_id,q.id)=(r.workspace_id,r.quote_id)
@@ -61,6 +65,16 @@ export async function releasePurchases(tx: Transaction, workspace: string, conve
     [conversation],
   );
   if (rows[0]) await resumeOutreach(tx, workspace, { contact: rows[0].contact_id }, 'paymentInReview');
+}
+
+/** The same, once a question about the order `ref` has an answer. */
+export async function releaseOrder(tx: Transaction, workspace: string, ref: string) {
+  const { rows } = await tx.query<{ conversation: string }>(
+    `select p.conversation_id conversation from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
+       join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id) where o.ref=$1`,
+    [ref],
+  );
+  if (rows[0]) await releasePurchases(tx, workspace, rows[0].conversation);
 }
 
 /** Open claims `k`, with the chat `c` of their order. Once the payment is written down, that is the line to look at. */

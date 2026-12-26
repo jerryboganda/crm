@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { claimAccount } from './accounts.ts';
 import { audit } from './access.ts';
 import { closeLateCase } from './case-hold.ts';
+import { releaseOrder } from './claims.ts';
 import { type MerchantEvent, merchantEvent } from './connector.ts';
 import { noteRefund, settingsOf } from './conversion-events.ts';
 import { scoped, type Transaction } from './db.ts';
@@ -111,8 +112,11 @@ export async function applyWaiting(
     if (event.id === about.id) status = outcome.status;
     if (outcome.status === 'pending') continue;
     // The website sent a better account of the same payment, so the question about it is answered.
-    if (outcome.status === 'applied' && event.event === 'payment')
+    if (outcome.status === 'applied' && event.event === 'payment') {
       await settleIssues(tx, 'payment', `payment:${event.orderId}`, 'Put right by a later event');
+      const ref = await orderRefOf(tx, event.orderId);
+      if (ref) await releaseOrder(tx, workspace, ref);
+    }
     await tx.query('update merchant_events set disposition=$1 where event_id=$2', [outcome.status, event.id]);
     if (outcome.code)
       await openIssue(tx, workspace, {

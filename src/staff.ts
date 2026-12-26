@@ -79,22 +79,14 @@ async function handOff(tx: Transaction, workspace: string, actor: string, member
   await releaseTasks(tx, workspace, actor, member);
   await releaseCases(tx, workspace, actor, member);
   await tx.query('update comment_threads set assignee=null where assignee=$1', [member]);
-  // Nothing goes to a customer in the name of somebody who may no longer write to one.
+  // Nothing goes to a customer in the name of somebody who may no longer write to one, so the others find it as a task.
   const { rows: planned } = await tx.query<Held>(
-    `select ${planFields} from outreach where workflow='manual' and state='scheduled' and created_by=$1 for update`,
+    `select ${planFields} from outreach where workflow in ('manual','agreed') and state='scheduled' and created_by=$1
+     order by id for update`,
     [member],
   );
   for (const plan of planned)
-    await handOver(tx, workspace, { ...plan, created_by: null }, 'staffLeft', new Date());
-  // What was agreed with a customer still has to happen, so somebody else finds it among the follow-ups.
-  await tx.query(
-    `with promised as (select id,conversation_id,purpose,due_at,gen_random_uuid() task from outreach
-         where workflow='agreed' and state='scheduled' and created_by=$2 for update),
-       left_behind as (insert into tasks (workspace_id,id,conversation_id,due_at,note)
-         select $3,task,conversation_id,due_at,purpose from promised)
-     update outreach o set state='task',reason='staffLeft',task_id=p.task,settled_at=now(),settled_by=$1 from promised p where p.id=o.id`,
-    [actor, member, workspace],
-  );
+    await handOver(tx, workspace, { ...plan, created_by: null }, 'staffLeft', new Date(), actor);
 }
 
 /**

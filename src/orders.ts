@@ -132,8 +132,9 @@ export async function settleOrder(
     "update tasks set status='cancelled',reason='Payment confirmed',closed_at=now() where opportunity_id=$1 and status='scheduled'",
     [order.opportunity_id],
   );
-  await stopPaid(tx, { opportunity: order.opportunity_id, conversation: order.conversation_id });
+  // This one takes the customer before their reminders, as everything that holds or releases them does.
   await releasePurchases(tx, workspace, order.conversation_id);
+  await stopPaid(tx, { opportunity: order.opportunity_id, conversation: order.conversation_id });
   await reviewDeal(tx, workspace, order.conversation_id);
   await takeStock(tx, workspace, order);
   await noteSale(tx, workspace, order.ref);

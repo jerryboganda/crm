@@ -240,6 +240,32 @@ test('PH-D9 · a payment that is found lets the reminder about another offer go 
   expect(await at.reminder(reminder)).toMatchObject({ state: 'sent' });
 });
 
+test('PH-D9 · reminders go on at once when the last question about a payment is settled, however that happens', async () => {
+  const at = await bicycles();
+  const [{ ref }, other] = [await at.offered(), await at.offered('Folding bike')];
+  const reminder = await at.remind(other.deal, other.ref);
+  const { amount } = await at.order(ref);
+  const pays = (sum: number, orderId: string) =>
+    at.event({ event: 'payment', ref, orderId, amount: sum, currency: 'GBP' });
+  const waits = { state: 'scheduled', reason: 'paymentInReview' };
+
+  // Nothing was found by hand, but the website reported another amount, and somebody still has to look at that.
+  const { id: claim } = await at.claim(ref);
+  expect(await pays(amount - 100, 'web-1')).toBe('needs_review');
+  await at.notFound(claim);
+  expect(await at.reminder(reminder)).toEqual(waits);
+  const [issue] = (await readRepairs(at.finn.id, at.id)).issues;
+  await sell(at.finn, at.id, { action: 'resolve', issue: issue.id, as: 'close', reason: 'Given back' });
+  expect(await at.reminder(reminder)).toEqual({ state: 'scheduled', reason: null });
+
+  // A later event can answer the question as well.
+  await at.claim(ref);
+  expect(await pays(amount - 100, 'web-2')).toBe('needs_review');
+  expect(await at.reminder(reminder)).toEqual(waits);
+  expect(await pays(amount, 'web-2')).toBe('applied');
+  expect(await at.reminder(reminder)).toEqual({ state: 'scheduled', reason: null });
+});
+
 test('PH-D9 · a payment that staff wrote down holds reminders at once too, until it is refused', async () => {
   const at = await bicycles();
   const { ref } = await at.offered();

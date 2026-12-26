@@ -201,7 +201,7 @@ export async function sendOutreach({ workspace_id: workspace, subject: id }: Job
     async (tx, plan, verdict) => {
       if (verdict.do === 'wait') return wait(tx, workspace, id, verdict);
       if (verdict.do === 'stop') await stopOutreach(tx, { id }, verdict.reason);
-      else if (verdict.do === 'task') await handOver(tx, workspace, plan, verdict.reason, clock);
+      else if (verdict.do === 'task') return handOver(tx, workspace, plan, verdict.reason, clock);
       else {
         const message = crypto.randomUUID();
         // Whoever planned it wrote it, so it is reviewed as theirs. It answers nobody and counts for no reply time.
@@ -242,7 +242,6 @@ export const missOutreach = ({ workspace_id: workspace, subject: id }: Job, cloc
     ]);
     if (!rows.length) return;
     await handOver(tx, workspace, plan, 'notDelivered', clock);
-    await audit(tx, workspace, 'system', 'outreach.task', id, { reason: 'notDelivered' });
   });
 
 /**
