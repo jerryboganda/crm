@@ -28,7 +28,7 @@ Plan five sessions of about an hour, on different days. Between them the admin w
 
 *Explain:* everybody has an own account. The smallest role that lets a person work is the right one.
 
-1. Under **Team access** press **Invite someone**, and let the colleague join with the link.
+1. Under **Team access** fill in **Invite someone**, press **Create invitation**, and let the colleague join with the link.
 2. Open **Change** under the colleague's name. Compare what **Agent**, **Manager** and **Finance viewer** see.
 3. Give **Verify payments** and take it away again.
 4. Make a team under **Teams**.
@@ -42,12 +42,13 @@ Plan five sessions of about an hour, on different days. Between them the admin w
 
 *Explain:* a new channel says **Pending** until a person has seen it work with a real phone.
 
-1. Read the two ways for a WhatsApp number under **Channels**, above all **What stays on the phone**. Never try this with the number the business lives on.
-2. Connect the website chat, write from the second phone, and do its live check.
-3. Answer, write a **Private note**, and pass the conversation to the colleague.
-4. Take the conversation back with **Take over**, and give the reason.
-5. Send an offer. Record a payment, and have a second person decide it under **Payments to review**.
-6. Choose under **Alerts** who hears when something stops.
+1. Invite the colleague again. The admin does it alone this time.
+2. Read the two ways for a WhatsApp number under **Channels**, above all **What stays on the phone**. Never try this with the number the business lives on.
+3. Connect the website chat, write from the second phone, and do its live check.
+4. Answer, write a **Private note**, and pass the conversation to the colleague.
+5. Take the conversation back with **Take over**, and give the reason.
+6. Send an offer. Let the colleague record a payment, and decide about it under **Payments to review**.
+7. Choose under **Alerts** who hears when something stops.
 
 *It is learned when* the admin finds out alone who has a conversation, and why a message was not delivered.
 
@@ -55,12 +56,12 @@ Plan five sessions of about an hour, on different days. Between them the admin w
 
 *Explain:* the test and the check send nothing. Every switch can be turned off at once.
 
-1. Open **Automatic follow-ups** and choose one. Press **See who would get it** and read why some people are left out.
-2. Set quiet hours, then try **Pause everything**.
+1. Open **Automatic follow-ups** and choose one. Press **See who would get it** and read why some people are left out. Then press **Turn it on**.
+2. Set quiet hours. Press **Pause everything**, which shows only while a follow-up is on, then **Start again**.
 3. Write one text under **Approved answers**.
 4. If the business uses AI, open **AI help**. Read what the provider says about training, and set the monthly limit first.
 5. Write the **Agent profile** and try it. Look at **Agent test**, and start it only when somebody has time to read the answers.
-6. Turn the agent off with **Turn the agent off**.
+6. If the agent is on, press **Turn the agent off**.
 
 *It is learned when* the admin can stop all automatic messages in less than a minute.
 

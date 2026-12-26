@@ -2,12 +2,12 @@
 
 The code of the service was written for it. It stands on the packages and programs below, which belong to others and stay under their own licences. Nobody who receives the service receives more rights to them than those licences give.
 
-- [THIRD_PARTY_LICENCES.txt](THIRD_PARTY_LICENCES.txt) holds the licence texts of the packages in every installation. It travels inside the app and the keeper together with this page.
+- [THIRD_PARTY_LICENCES.txt](THIRD_PARTY_LICENCES.txt) holds the licence texts of the packages in every installation, and of the LGPL and GPL for `libvips`, which brings none. It travels inside the app and the keeper together with this page.
 - [docs/sbom.cdx.json](docs/sbom.cdx.json) is the software list in the CycloneDX format.
 - [docs/images.json](docs/images.json) names each program that runs beside the app, by digest.
 - [docs/REUSE.md](docs/REUSE.md) says why each part was chosen.
 
-`npm run notices` writes the tables below and the licence texts. `tests/notices.spec.ts` compares them with the lockfile, with the installed packages and with every image in the recipes, and fails when one differs or when a licence appears that nobody has read.
+`npm run notices` writes the tables below and the licence texts. `tests/notices.spec.ts` compares them with the lockfile, with the installed packages and with every image in the recipes, and fails when one differs, when a part brings no licence text, or when a licence appears that nobody has read.
 
 ## Parts that ask for something
 
@@ -17,7 +17,7 @@ This is a list of facts for the person who decides, not legal advice.
 | --- | --- | --- |
 | Readex Pro, the typeface | OFL-1.1 | Served from the app, unmodified. Its licence travels with it, and the font may not be sold by itself |
 | `web-push`, which signs notifications | MPL-2.0 | Used unmodified. The [source](https://github.com/web-push-libs/web-push) is public. Changes to its own files would have to be published |
-| `libvips` and the libraries in it, which `sharp` loads | LGPL-3.0-or-later | Used unmodified, as a separate file that can be replaced. The README of the installed `@img` package lists each library with its licence. [Source](https://github.com/lovell/sharp-libvips) |
+| `libvips` and the libraries in it, which `sharp` loads | LGPL-3.0-or-later | Used unmodified, as a separate file that can be replaced. The README of the installed `@img` package lists each library with its licence. **Open:** the texts of the smaller libraries on that list, some under BSD and MIT, are only linked there, not collected. [Source](https://github.com/lovell/sharp-libvips) |
 | `caniuse-lite`, data about browsers | CC-BY-4.0 | Data from [caniuse.com](https://caniuse.com), used unmodified |
 | Redis 8 | A choice of RSALv2, SSPLv1 or AGPLv3 | Runs unmodified on a private network, for the message server only. **Open:** the owner records which of the three applies, and reads the terms again before each update |
 | Chatwoot Community | MIT outside its `enterprise` folder | The deployed image is the Community build. Nothing from the `enterprise` folder may be switched on without a paid licence. The names and logos of Chatwoot are not covered. [Its licence](docs/CHATWOOT-LICENSE.txt) |
@@ -48,7 +48,7 @@ The app contains no downloaded artwork, no model weights and no conversations of
 
 ### Packages that depend on the machine
 
-npm installs only those that fit the system and processor. Each brings its own licence file.
+npm installs only those that fit the system and processor. The parts of `libvips` bring no licence text, so it stands in THIRD_PARTY_LICENCES.txt. The others on Windows and on a Linux server bring their own.
 
 | Licence | Packages | Which |
 | --- | --- | --- |

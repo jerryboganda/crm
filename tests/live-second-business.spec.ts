@@ -260,11 +260,16 @@ for (const [locale, t] of [
       ...['/api/labels', '/api/stages', '/api/custom-fields', '/api/channels', '/api/ai/profile'],
       ...[`/api/conversations/${chat}`, `/api/contacts/${contact}`, `/api/attachments?conversation=${chat}`],
     ];
-    for (const reader of [page, colleague])
-      for (const path of closed) {
-        const answer = await reader.request.get(path, { headers: { 'x-workspace': one.workspace } });
-        expect(answer.status(), path).toBe(403);
-      }
+    const status = async (reader: Page, path: string, workspace: string) =>
+      (await reader.request.get(path, { headers: { 'x-workspace': workspace } })).status();
+    for (const path of closed) {
+      // Each of them opens for the business it belongs to, so a refusal below means something.
+      expect(await status(first, path, one.workspace), path).toBe(200);
+      for (const reader of [page, colleague])
+        expect(await status(reader, path, one.workspace), path).toBe(403);
+    }
+    for (const path of [`/api/conversations/${chat}`, `/api/contacts/${contact}`])
+      expect(await status(page, path, own), path).toBe(404);
     expect(await opens(page, one.workspace)).toEqual([403, 403]);
     expect(await opens(page, own)).toEqual([404, 404]);
 

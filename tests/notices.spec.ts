@@ -31,6 +31,13 @@ test('PH-H7 · the notices name the parts that ask for something', async () => {
   const texts = await readFile('THIRD_PARTY_LICENCES.txt', 'utf8');
   for (const part of ['web-push@', '@fontsource-variable/readex-pro@', 'next@', 'SIL OPEN FONT LICENSE'])
     expect(texts).toContain(part);
+  // The server loads this one, and it brings no text of its licence.
+  for (const part of [
+    '@img/sharp-libvips-linux-x64@',
+    'GNU LESSER GENERAL PUBLIC LICENSE',
+    'GNU GENERAL PUBLIC LICENSE',
+  ])
+    expect(texts).toContain(part);
   // Both programs that are built carry them.
   expect(await readFile('deploy/Dockerfile', 'utf8')).toContain('/app/THIRD_PARTY_*');
   expect(await readFile('.dockerignore', 'utf8')).not.toMatch(/THIRD_PARTY/);
@@ -87,4 +94,31 @@ test('PH-H7 · a changed package, an unknown licence, a new image and a stale te
   await put('deploy/compose.yml', `services:\n  store:\n    image: store:1@${digest}\n`);
   await put('node_modules/bell/LICENSE', 'Another licence');
   finds('THIRD_PARTY_LICENCES.txt is out of date');
+
+  // A part for one kind of machine, which brings no text of its licence.
+  const both = lock('MIT');
+  Object.assign(both.packages, {
+    'node_modules/wing': {
+      ...{ version: '2.0.0', license: 'LGPL-3.0-or-later' },
+      ...{ optional: true, os: ['linux', 'win32', 'darwin'] },
+    },
+  });
+  await put('package-lock.json', both);
+  await put('docs/sbom.cdx.json', {
+    components: ['bell@1.0.0', 'wing@2.0.0'].map((one) => {
+      const [name, version] = one.split('@');
+      return { name, version };
+    }),
+  });
+  await put('node_modules/wing/package.json', {
+    name: 'wing',
+    version: '2.0.0',
+    license: 'LGPL-3.0-or-later',
+  });
+  finds('wing@2.0.0 brings no text of its licence');
+  await put('docs/licences/LGPL-3.0-or-later.txt', 'The words of the LGPL');
+  expect(run('generate', root).status).toBe(0);
+  expect(await readFile(path.join(root, 'THIRD_PARTY_LICENCES.txt'), 'utf8')).toMatch(
+    /wing@2\.0\.0\n=+\n\nThe words of the LGPL/,
+  );
 });

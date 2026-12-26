@@ -32,7 +32,7 @@ A sensible order is voice notes, then human calls, then live AI calls, because e
 
 | Way | What is public | Not known yet |
 | --- | --- | --- |
-| WhatsApp calls through Meta's Calling API | Works with numbers on the Cloud API, over WebRTC or SIP. Meta asks for a daily limit of at least 2,000 people the number may write to. The customer has to permit calls from the business, and numbers from the United States, Canada, Egypt, Vietnam and Nigeria cannot start them. [Meta, Calling API](https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/) | Whether it works for a number that also stays in the WhatsApp Business app. Meta's page did not say. The page also gave two figures for how often permission may be asked |
+| WhatsApp calls through Meta's Calling API | Works with numbers on the Cloud API, over WebRTC or SIP. A number that also stays in the WhatsApp Business app is left out: its calls stay in that app. [Meta, numbers from the app](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users) Meta asks for a daily limit of at least 2,000 people the number may write to. The customer has to permit calls from the business, which may ask once a day and twice a week. Business numbers from the United States, Canada, Egypt, Vietnam and Nigeria cannot start them. [Meta, Calling API](https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/) | How well it works from a browser on the phones and lines that staff really use |
 | Ordinary phone numbers through a provider such as Twilio | Numbers, browser calls, SIP, recording and conference by API. [Twilio Voice](https://www.twilio.com/en-us/voice/pricing/us) | Which countries sell numbers to foreign companies, and which papers they ask for |
 | The calls of the message server | Chatwoot 4.21.0 has calls through Twilio and WhatsApp. The server part stands in its [`enterprise` folder](https://github.com/chatwoot/chatwoot/tree/v4.21.0/enterprise), and its [list of functions](https://github.com/chatwoot/chatwoot/blob/v4.21.0/config/features.yml) marks the voice channel as premium | What the paid licence costs for this use. The Community build that runs here does not include it |
 
@@ -42,7 +42,7 @@ About 6 to 10 weeks for one developer and a tester, for one provider. This is th
 
 ### Running cost
 
-- WhatsApp: calls that the customer starts are free. Calls that the business starts are charged by length in steps of six seconds, by the country of the customer and by the minutes of the month. The amounts are in Meta's own lists. [Meta, prices of calls](https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/pricing/)
+- WhatsApp: calls that the customer starts are free. Calls that the business starts are charged by length in steps of six seconds, by the country of the customer and by the minutes of the month. The amounts are in Meta's own lists. Recording and writing down a call cost nothing extra at the moment, and Meta plans a price for both. [Meta, prices of calls](https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/pricing/)
 - Phone numbers, as an example for the United States only: $0.0085 a minute to receive, $0.0140 to call, $0.0040 for the side in the browser, and $1.15 a month for a local number. Recording costs $0.0025 a minute and its storage $0.0005 a minute each month. [Twilio, United States](https://www.twilio.com/en-us/voice/pricing/us)
 - Space for recordings, on the server and in every backup.
 
@@ -150,6 +150,7 @@ Each new table also joins the row rules of each business, the copy an owner take
 | --- | --- |
 | Which of the three, and for which country and language first | |
 | Which provider, after a trial with real speech | |
+| For WhatsApp calls: a second number, or taking the present one off its phone | |
 | Whether calls are recorded, and for how long | |
 | The most to spend each month | |
 | Who approves the wording a customer hears | |

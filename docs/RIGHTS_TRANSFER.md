@@ -37,7 +37,7 @@ Each right is named apart, because one does not bring the others with it.
 - Packages and programs of others keep their own licences. The notices and [licence texts](../THIRD_PARTY_LICENCES.txt) go along with every copy.
 - Two of them ask the owner for a decision or attention: Redis, which comes under a choice of three licences, and the `enterprise` part of Chatwoot, which needs a paid one.
 - The repository has no licence file of its own. The owner decides whether it gets one, and which.
-- This repository was public. Whoever read it before may still have a copy. A lawyer should say what that means for the rights above.
+- This repository is public. Whoever has read it may keep a copy, also after it is closed. A lawyer should say what that means for the rights above.
 - Accounts are handed over one by one. [The list](HANDOVER.md#accounts-and-keys-to-hand-over) has a line for each.
 
 ## Signatures

@@ -194,7 +194,10 @@ test('5.09, S2.09 · the server is lost and put back from a dump, with no messag
   try {
     expect((await asOwner('select 1 from workspaces where id=$1', [closed.workspace])).rows).toHaveLength(1);
     await asOwner("insert into worker_beats (name,beat_at) values ('main',now())");
-    const noted = await erasuresNoted();
+    // Other tests share the file store, and their notes are not counted here.
+    const noted = (await erasuresNoted()).filter(({ workspace }) =>
+      [at.workspace, closed.workspace].includes(workspace!),
+    );
     await expect(db.transaction((tx) => settleRestored(tx, noted))).rejects.toThrow('Stop every worker');
     await asOwner('delete from worker_beats');
     await asOwner("update outreach set due_at=now()-interval '1 minute' where workspace_id=$1", [

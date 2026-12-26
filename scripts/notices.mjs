@@ -95,7 +95,7 @@ ${table('shipped')}
 
 ### Packages that depend on the machine
 
-npm installs only those that fit the system and processor. Each brings its own licence file.
+npm installs only those that fit the system and processor. The parts of \`libvips\` bring no licence text, so it stands in THIRD_PARTY_LICENCES.txt. The others on Windows and on a Linux server bring their own.
 
 ${table('machine')}
 
@@ -115,10 +115,12 @@ ${images.map(({ part, licence, source, use, image }) => `| ${part} | [${licence}
 const licenceFile = /^(licen[cs]e|copying|notice|third.?party)/i;
 const texts = new Map();
 const without = [];
-function collect(owner, folder) {
-  const files = readdirSync(folder)
+const licenceFiles = (folder) =>
+  readdirSync(folder)
     .filter((name) => licenceFile.test(name) && statSync(path.join(folder, name)).isFile())
     .sort(order);
+function collect(owner, folder) {
+  const files = licenceFiles(folder);
   for (const name of files) {
     const text = readFileSync(path.join(folder, name), 'utf8')
       .replace(/\r\n?/g, '\n')
@@ -145,6 +147,18 @@ for (const one of lock.filter(({ kind, installed }) => kind === 'shipped' && ins
   const carried = at(one.folder, 'dist/compiled');
   if (one.name === 'next' && existsSync(carried)) inside(label(one), carried);
 }
+// Parts for one kind of machine differ from place to place, so a licence that they name without its text is kept here.
+const machine = lock.filter(({ kind }) => kind === 'machine');
+const kept = existsSync(at('docs/licences')) ? readdirSync(at('docs/licences')).sort(order) : [];
+const keeps = (one) => kept.some((name) => String(one.licence).includes(path.parse(name).name));
+for (const name of kept)
+  texts.set(
+    read(`docs/licences/${name}`).trim(),
+    machine.filter(({ licence }) => String(licence).includes(path.parse(name).name)).map(label),
+  );
+for (const one of machine)
+  if (one.installed && !keeps(one) && !licenceFiles(at(one.folder)).length)
+    problems.push(`${label(one)} brings no text of its licence. Put it into docs/licences`);
 const line = '='.repeat(80);
 const licences = `Licence texts of the packages in every installation
 Made by scripts/notices.mjs from the installed packages. Do not edit by hand.

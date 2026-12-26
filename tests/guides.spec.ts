@@ -22,6 +22,33 @@ test('5.10 · every screen word in the guides is on the screen, in both language
   }
 });
 
+test('PH-H8 · a guide tells nobody to press a heading', async () => {
+  const screens = await readdir('app', { recursive: true });
+  const code = (
+    await Promise.all(
+      screens.filter((name) => name.endsWith('.tsx')).map((name) => readFile(join('app', name), 'utf8')),
+    )
+  ).join('\n');
+  const outside = code.replace(/<h[1-3][^>]*>\{t\.\w+\}<\/h[1-3]>/g, '');
+  for (const [language, words, press] of [
+    ['en', en, /press \*\*([^*]+)\*\*/gi],
+    ['ar', ar, /اضغط \*\*([^*]+)\*\*/g],
+  ] as const) {
+    const headings = Object.entries(words)
+      .filter(([key]) => code.includes(`{t.${key}}</h`) && !outside.includes(`t.${key}`))
+      .map(([, word]) => word);
+    expect(headings.length).toBeGreaterThan(50);
+    for (const guide of ['staff', 'owner', 'admin']) {
+      const text = await readFile(`docs/guides/${guide}.${language}.md`, 'utf8');
+      const pressed = [...text.matchAll(press)].map(([, word]) => word);
+      expect(
+        pressed.filter((word) => headings.includes(word as never)),
+        `${guide}.${language}`,
+      ).toEqual([]);
+    }
+  }
+});
+
 test('B.106 · the demo script names real buttons, and no document links to a missing file', async () => {
   const known = new Set<unknown>([...Object.values(en), ar.brand, 'العربية', 'Demo Shop', 'Demo College']);
   const demo = await readFile('docs/DEMO.md', 'utf8');

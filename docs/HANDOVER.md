@@ -197,4 +197,5 @@ Not done in this rehearsal: the whole of `npm test` and `npm run test:postgres`,
 - A backup in a store outside the server, and a return from there.
 - Every real channel, [approval](APPROVALS.md), AI service, phone and card account.
 - The number of people who can work at the same time.
+- The choice of a licence for Redis, a list of the system packages inside the images, and [the rest of the notices](../THIRD_PARTY_NOTICES.md#parts-that-ask-for-something).
 - The terms: price, warranty, support and [rights](RIGHTS_TRANSFER.md). These documents promise none of them.
