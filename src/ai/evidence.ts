@@ -131,14 +131,19 @@ async function catalogue(tx: Transaction, at: string) {
 }
 
 async function readings(tx: Transaction, conversation: string, at: string) {
-  const { rows } = await tx.query<{ id: string; offers: SiteOffer[]; read_at: string; near: boolean }>(
-    `select id,offers,read_at,read_at<=$2::timestamptz+make_interval(mins=>${nearMinutes})
-         and same_until>=$2::timestamptz-make_interval(mins=>${nearMinutes}) near
-     from offer_readings where conversation_id=$1 and read_at<=$2::timestamptz+make_interval(mins=>${nearMinutes})
-     order by near desc,abs(extract(epoch from read_at-$2::timestamptz)) limit 10`,
+  // What an account saw last before the reply is what the reply had to say. An answer from after it counts only for an
+  // account that nobody had asked about before.
+  const { rows } = await tx.query<{ id: string; offers: SiteOffer[]; read_at: string; current: boolean }>(
+    `select id,offers,read_at,near and place=1 "current" from (
+       select r.*,row_number() over (partition by account_id
+           order by near desc,read_at<=$2::timestamptz desc,abs(extract(epoch from read_at-$2::timestamptz))) place
+         from (select id,account_id,offers,read_at,same_until>=$2::timestamptz-make_interval(mins=>${nearMinutes}) near
+           from offer_readings where conversation_id=$1 and read_at<=$2::timestamptz+make_interval(mins=>${nearMinutes})) r) r
+     where near and place=1 or read_at<=$2::timestamptz
+     order by "current" desc,abs(extract(epoch from read_at-$2::timestamptz)) limit 10`,
     [conversation, at],
   );
-  if (!rows[0]?.near) return null;
+  if (!rows[0]?.current) return null;
   const attributes = await attributesInUse(tx);
   // What staff filled in where the website says nothing, as it stood then.
   const { rows: here } = await tx.query<Details & { sku: string }>(
@@ -172,8 +177,8 @@ async function readings(tx: Transaction, conversation: string, at: string) {
       ]),
       source: { id: row.id },
     }));
-  // One customer can have two accounts with a price each, so every answer from around that moment counts.
-  return rows.flatMap((row) => said(row, row.near)).filter(withoutRepeats());
+  // One customer can have two accounts with a price each, and then both prices are true.
+  return rows.flatMap((row) => said(row, row.current)).filter(withoutRepeats());
 }
 
 async function quotesAt(tx: Transaction, conversation: string, at: string) {

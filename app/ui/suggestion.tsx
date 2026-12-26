@@ -113,11 +113,6 @@ export function Suggestion({
   const { locale } = usePreferences();
   const topic = draft?.topic;
   const helper = locale === 'ar' ? topic?.helperAr : topic?.helperEn;
-  const seconds = (ms: number) =>
-    new Intl.NumberFormat(locale === 'ar' ? 'ar-u-nu-latn' : 'en', {
-      ...{ style: 'unit', unit: 'second', unitDisplay: 'long' },
-      maximumFractionDigits: ms < 100 ? 2 : 1,
-    } as Intl.NumberFormatOptions).format(ms / 1000);
   const other: Language = draft?.language === 'ar' ? 'en' : 'ar';
   return (
     <AnimatePresence>
@@ -155,11 +150,7 @@ export function Suggestion({
             <p>{fill(t.suggestTopic, { topic: locale === 'ar' ? topic.nameAr : topic.nameEn, helper })}</p>
           )}
           {draft?.text && <Sources sources={draft.sources} />}
-          {draft && (
-            <p className="small muted">
-              {fill(t.suggestTimes, { lookup: seconds(draft.lookupMs), total: seconds(draft.totalMs) })}
-            </p>
-          )}
+          {draft && <SuggestTimes lookupMs={draft.lookupMs} totalMs={draft.totalMs} />}
           {long && (
             <p className="notice warning" role="alert">
               {t.suggestTooLong}
@@ -205,6 +196,22 @@ export function SuggestedPicture({ id, caption }: { id: string; caption: string 
       <img src={address(id)} alt={caption} width={280} height={200} />
       <figcaption className="small">{t.suggestPicture}</figcaption>
     </figure>
+  );
+}
+
+/** How long it took to read what is current, and to have the whole suggestion ready. */
+export function SuggestTimes({ lookupMs, totalMs }: Pick<Draft, 'lookupMs' | 'totalMs'>) {
+  const t = useText();
+  const { locale } = usePreferences();
+  const seconds = (ms: number) =>
+    new Intl.NumberFormat(locale === 'ar' ? 'ar-u-nu-latn' : 'en', {
+      ...{ style: 'unit', unit: 'second', unitDisplay: 'long' },
+      maximumFractionDigits: ms < 100 ? 2 : 1,
+    } as Intl.NumberFormatOptions).format(ms / 1000);
+  return (
+    <p className="small muted">
+      {fill(t.suggestTimes, { lookup: seconds(lookupMs), total: seconds(totalMs) })}
+    </p>
   );
 }
 

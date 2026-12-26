@@ -94,7 +94,13 @@ export type ReviewedReply = {
   /** A colleague wrote it ahead, and it left later. */
   planned: boolean;
   /** Set when a person used a suggestion of the AI service for it. */
-  draft: { edited: boolean; sources: DraftSource[] } | null;
+  draft: {
+    edited: boolean;
+    sources: DraftSource[];
+    /** How long reading the sources and the whole suggestion took. Null for older ones. */
+    lookupMs: number | null;
+    totalMs: number | null;
+  } | null;
   text: string;
   /** What the customer had asked just before. */
   question: string | null;
@@ -239,7 +245,8 @@ export function readReviews(actor: string, workspace: string, filters: z.infer<t
            s.name staff,m.by_ai agent,m.automated and not m.by_ai planned,m.text,k.medium,k.reason,k.silent,k.drawn_at is not null drawn,k.own,
            coalesce(k.checked_at<=k.drawn_at,false) pending,
            to_char(k.sent_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') key,m.created_at sent_at,
-           (select json_build_object('edited',coalesce(d.edited,false),'sources',d.sources) from ai_drafts d
+           (select json_build_object('edited',coalesce(d.edited,false),'sources',d.sources,
+             'lookupMs',d.lookup_ms,'totalMs',d.total_ms) from ai_drafts d
              where d.message_id=m.id limit 1) draft,
            (select json_agg(jsonb_build_object('amounts','[]'::jsonb,'currency',null,'usual',null,'until',null,'over',null,'body','')||f)
              from jsonb_array_elements(k.compared) f) facts,

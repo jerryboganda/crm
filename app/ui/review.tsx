@@ -16,7 +16,7 @@ import { Page } from './frame';
 import { fill, usePreferences, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useCountUp } from './rolling';
-import { Sources } from './suggestion';
+import { Sources, SuggestTimes } from './suggestion';
 import { Rules } from './quality-rules';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
@@ -407,6 +407,8 @@ function Beside({ reply: { facts, guide, draft, findings, pending } }: { reply: 
         <details>
           <summary>{t.reviewDraftSources}</summary>
           <Sources sources={draft.sources} />
+          {/* A picture that was agreed to asked no service, so nothing was timed. */}
+          {!!draft.totalMs && <SuggestTimes lookupMs={draft.lookupMs ?? 0} totalMs={draft.totalMs} />}
         </details>
       )}
       {guide ? (

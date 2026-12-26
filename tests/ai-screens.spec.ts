@@ -387,6 +387,12 @@ for (const [locale, theme] of languages) {
     await press(button(t.reviewUnread), () => expect(page.locator('.verdict').first()).toBeVisible());
     const unread = page.locator('.verdict');
     const before = await unread.count();
+    // What the suggestion was made from, and how long both parts of it took.
+    const suggested = unread.filter({ hasText: 'Hello.' });
+    await press(summary(t.reviewDraftSources, suggested), () =>
+      sees(new RegExp(fill(t.suggestTimes, { lookup: '.+', total: '.+' })), suggested),
+    );
+    await crm.screen('review-sources');
     await press(summary(t.reviewReport, unread.first()), () =>
       expect(unread.first().getByLabel(t.reviewExcerpt)).toBeVisible(),
     );
