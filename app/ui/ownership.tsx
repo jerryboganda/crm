@@ -122,11 +122,18 @@ function HandOverForm({ record: { conversation }, back, onNoted }: HandOverPart)
   // A team's supervisor may move a chat inside their teams, and not out of them.
   const staysInTeam = active.scope === 'teams' && !!conversation.team_id;
   const mine = conversation.assignee === viewer;
+  const [team, setTeam] = useState(conversation.team_id ?? '');
   const [member, setMember] = useState(supervises ? (conversation.assignee ?? '') : '');
   // Somebody who gives it away or takes it from a colleague says why. A change of team alone needs no reason.
   const needsReason = !!conversation.assignee && member !== conversation.assignee;
   if (colleagues.length < 2 || (!supervises && !mine)) return null;
-  const others = colleagues.filter(({ user_id }) => supervises || user_id !== viewer);
+  const holdersOf = (chosen: string) =>
+    colleagues.filter(
+      ({ user_id, teams: own }) =>
+        (supervises || user_id !== viewer) && (!chosen || !own || own.includes(chosen)),
+    );
+  const others = holdersOf(team);
+  if (!supervises && !others.length) return null;
   const elsewhere =
     supervises && !!conversation.assignee && !others.some(({ user_id }) => user_id === conversation.assignee);
   return (
@@ -142,7 +149,7 @@ function HandOverForm({ record: { conversation }, back, onNoted }: HandOverPart)
               conversation: conversation.id,
               owner: conversation.assignee,
               member: member || null,
-              ...(supervises && teams.length > 0 && { team: fields.get('team') || null }),
+              ...(supervises && teams.length > 0 && { team: team || null }),
               ...(note && { note }),
             });
             if (left.note) onNoted(left.note, left.after);
@@ -157,6 +164,7 @@ function HandOverForm({ record: { conversation }, back, onNoted }: HandOverPart)
           {t.handOverTo}
           <select
             name="member"
+            aria-describedby={team ? 'holders-only' : undefined}
             required={!supervises}
             value={member}
             onChange={(event) => setMember(event.target.value)}
@@ -181,10 +189,27 @@ function HandOverForm({ record: { conversation }, back, onNoted }: HandOverPart)
             ))}
           </select>
         </label>
+        {team && (
+          <p className="hint" id="holders-only">
+            {t.holdersOnly}
+          </p>
+        )}
         {supervises && teams.length > 0 && (
           <label>
             {t.assignedTeam}
-            <select name="team" defaultValue={conversation.team_id ?? ''}>
+            <select
+              name="team"
+              value={team}
+              onChange={({ target: { value } }) => {
+                setTeam(value);
+                // Whoever has the conversation may keep it in any team.
+                if (
+                  member !== conversation.assignee &&
+                  !holdersOf(value).some((one) => one.user_id === member)
+                )
+                  setMember('');
+              }}
+            >
               {!staysInTeam && <option value="">{t.noTeam}</option>}
               {teams.map((team) => (
                 <option key={team.id} value={team.id}>

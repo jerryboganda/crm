@@ -546,6 +546,33 @@ test('PH-B05a · a letter that comes back marks the one it was, and no customer 
   });
 });
 
+test('PH-B05a · an address from which a copy came back is not offered again until it writes itself', async () => {
+  const at = await mailShop('Copies that came back');
+  const [partner, boss] = ['partner@example.test', 'boss@example.test'];
+  await at.writes({ subject: 'Order', cc: [partner, boss], text: 'Hello' });
+  await at.answers('On its way', { cc: [partner, boss] });
+  expect((await at.only()).mail).toMatchObject({ copies: [partner, boss] });
+  const daemon = { id: 77003, name: 'Mail Delivery Subsystem', email: 'mailer-daemon@example.test' };
+  await at.writes(
+    {
+      subject: 'Undelivered Mail Returned to Sender',
+      from: daemon.email,
+      auto: true,
+      answers: [live.server.messages.find(({ content }) => content === 'On its way')!.source_id],
+      text: `<${partner}>: host mx.example.test said: 550 5.1.1 User unknown`,
+    },
+    'cc',
+    daemon,
+  );
+  expect((await at.only()).mail).toMatchObject({ copies: [boss] });
+  // The customer goes on writing to it, and somebody who knows better can still send one there.
+  await at.writes({ subject: 'Order', cc: [partner, boss], text: 'And when?' });
+  expect((await at.only()).mail).toMatchObject({ copies: [boss] });
+  await at.answers('Tomorrow', { cc: [partner, boss] });
+  await at.writes({ subject: 'Order', from: partner, cc: [boss], text: 'It works again' });
+  expect((await at.only()).mail).toMatchObject({ copies: [partner, boss] });
+});
+
 test('PH-B05a · a letter from a courier about a parcel that was not delivered is read like any other', async () => {
   const at = await mailShop('Parcel shop');
   await at.writes({ subject: 'Order', text: 'Hello' });

@@ -354,3 +354,42 @@ test('PH-H8 · a broadcast that somebody else changed meanwhile is not overwritt
   expect(tests).toHaveLength(2);
   expect(tests[1]).toBe(tests[0]);
 });
+
+test('PH-AI15 · a broadcast whose answer was lost is saved once by the same button, new or changed', async ({
+  page,
+}) => {
+  const { workspace } = await shop(page);
+  const list = async () =>
+    (await page.request.get('/api/broadcasts?view=list', { headers: { 'x-workspace': workspace } })).json();
+  let lose = false;
+  await page.route('**/api/broadcasts', async (route) => {
+    if (actionOf(route) !== 'save' || !lose) return route.fallback();
+    lose = false;
+    await route.fetch();
+    await route.abort();
+  });
+  await page.goto('/settings/broadcasts');
+  await button(page, en.broadcastNew).click();
+  const form = page.getByRole('region', { name: en.broadcastNew });
+  await form.getByLabel(en.broadcastName).fill('Spring bikes');
+  await form.getByLabel(en.broadcastReaders).selectOption('en');
+  await form.getByRole('textbox', { name: en.englishWording }).fill('Our spring bikes are here.');
+  lose = true;
+  await button(form, en.saveDraft).click();
+  await expect(toast(page)).toContainText(en.noAnswer);
+  await button(form, en.saveDraft).click();
+  await expect(toast(page)).toContainText(en.saved);
+  await expect(form).toHaveCount(0);
+  expect((await list()).rows).toHaveLength(1);
+
+  const card = page.locator('.flow').filter({ has: button(page, en.saveDraft) });
+  await button(page.locator('.flow').filter({ hasText: 'Spring bikes' }), en.editDraft).click();
+  await card.getByLabel(en.broadcastName).fill('Summer bikes');
+  lose = true;
+  await button(card, en.saveDraft).click();
+  await expect(toast(page)).toContainText(en.noAnswer);
+  await button(card, en.saveDraft).click();
+  await expect(toast(page)).toContainText(en.saved);
+  await expect(card).toHaveCount(0);
+  expect((await list()).rows.map(({ name }: { name: string }) => name)).toEqual(['Summer bikes']);
+});

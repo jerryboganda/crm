@@ -109,6 +109,18 @@ async function requireTask(tx: Transaction, { role }: Membership, actor: string,
 const reaches = `exists (select 1 from conversations a where a.workspace_id=t.workspace_id and ${opensFor('m', 'a')}
   and (a.id=coalesce(p.conversation_id,t.conversation_id) or a.contact_id=t.contact_id))`;
 
+/** Who can be given each of these tasks, as far as this person works with them. */
+export async function helpersOf(tx: Transaction, tasks: string[]) {
+  const { rows } = await tx.query<{ id: string; helpers: string[] }>(
+    `select t.id,array(select m.user_id from memberships m where m.workspace_id=t.workspace_id and m.revoked_at is null
+         and ${isColleague('m')} and ${reaches} order by m.user_id) helpers
+     from tasks t left join opportunities p on (p.workspace_id,p.id)=(t.workspace_id,t.opportunity_id)
+     where t.id=any($1::uuid[])`,
+    [tasks],
+  );
+  return new Map(rows.map(({ id, helpers }) => [id, helpers]));
+}
+
 type About = Pick<Held, 'opportunity_id' | 'conversation_id' | 'contact_id'>;
 
 /** Only somebody who can open the chat can do anything about its customer. */

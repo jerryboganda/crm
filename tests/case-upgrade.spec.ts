@@ -162,3 +162,48 @@ test('PH-D10, PH-D11 · sales made before this keep their owner, and late ones b
     await db.close();
   }
 });
+
+test('PH-D11 · a case that outlived its erased customer is closed and emptied, and no other one', async () => {
+  const { db, home, chat, silent } = await older();
+  try {
+    await becomeKeeper(db);
+    const run = (file: string) => db.exec(readFileSync(`migrations/${file}`, 'utf8'));
+    for (const name of readdirSync('migrations').filter((file) => /^07[0-6]-.+\.sql$/.test(file)))
+      await run(name);
+    await db.exec('reset role');
+    const [{ id: category }] = (
+      await db.query<{ id: string }>('select id from case_categories where workspace_id=$1 limit 1', [home])
+    ).rows;
+    for (const conversation of [chat, silent]) {
+      const { rows } = await db.query<{ id: string }>(
+        `insert into customer_cases (workspace_id,category_id,conversation_id,due_at,opened_by) values ($1,$2,$3,now(),'seller') returning id`,
+        [home, category, conversation],
+      );
+      await db.query('insert into case_entries (workspace_id,case_id,note) values ($1,$2,$3)', [
+        home,
+        rows[0].id,
+        'My reference is 4471',
+      ]);
+    }
+    await db.exec('set role keeper');
+    await run('077-erased-cases.sql');
+    await db.exec('reset role');
+    const { rows } = await db.query(
+      `select k.conversation_id,k.status,e.note from customer_cases k join case_entries e on e.case_id=k.id`,
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { conversation_id: chat, status: 'open', note: 'My reference is 4471' },
+        { conversation_id: silent, status: 'closed', note: null },
+      ]),
+    );
+    const { rows: loose } = await db.query(
+      `select relname from pg_class where relname in ('customer_cases','case_entries','conversations','contacts')
+         and not relforcerowsecurity`,
+    );
+    expect(loose).toEqual([]);
+  } finally {
+    await db.close();
+  }
+});

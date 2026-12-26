@@ -140,6 +140,8 @@ type Row = {
   templates: Workflow['templates'];
   due_at: Date | null;
   per_minute: number;
+  asked_by: string | null;
+  approved_by: string | null;
   approved_at: Date | null;
   started_at: Date | null;
   planned_at: Date | null;
@@ -316,7 +318,6 @@ async function act(
     case 'save': {
       await requireComplete(tx, action);
       const due = instant(action.due, time_zone);
-      if (due && due.getTime() <= Date.now()) throw new ClientError(400, 'past');
       const values = [
         action.id,
         action.name,
@@ -331,6 +332,19 @@ async function act(
         due?.toISOString() ?? null,
         action.perMinute,
       ];
+      // The first answer got lost on its way. What it saved is still there, so there is nothing to do or to log.
+      const kept = async () =>
+        (
+          await tx.query<{ kept: boolean }>(
+            `select ${stamp} is distinct from $10::text and b.approved_at is null and b.stopped_at is null and
+               (b.name,b.channel_id,b.audience,b.text_en,b.text_ar,b.templates,b.due_at,b.per_minute)
+                 is not distinct from ($2::text,$3::uuid,$4::jsonb,$5::text,$6::text,$7::jsonb,$8::timestamptz,$9::int) kept
+             from broadcasts b where b.id=$1 for update`,
+            [...values, action.revision],
+          )
+        ).rows[0]?.kept;
+      if (await kept()) return;
+      if (due && due.getTime() <= Date.now()) throw new ClientError(400, 'past');
       if (action.revision) {
         const row = await requireBroadcast(tx, action.id, action.revision);
         if (row.approved_at || row.stopped_at) throw new ClientError(409, 'broadcastSettled');
@@ -346,6 +360,8 @@ async function act(
            values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) on conflict do nothing returning 1`,
           [...values, workspace, actor],
         );
+        // Pressed twice at one moment, the second press finds the first only here.
+        if (!rows.length && (await kept())) return;
         if (!rows.length) throw new ClientError(409, 'broadcastChanged');
       }
       return log('saved');
@@ -355,12 +371,14 @@ async function act(
     case 'ask': {
       const row = await requireBroadcast(tx, action.id, action.revision);
       if (row.approved_at || row.stopped_at) throw new ClientError(409, 'broadcastSettled');
+      if (row.asked_by === actor) return;
       await tx.query('update broadcasts set asked_by=$2 where id=$1', [action.id, actor]);
       return log('asked');
     }
     case 'approve': {
       if (role !== 'owner') throw new ClientError(403, 'denied');
       const row = await requireBroadcast(tx, action.id, action.revision);
+      if (row.approved_by === actor && !row.stopped_at) return;
       if (row.approved_at || row.stopped_at) throw new ClientError(409, 'broadcastSettled');
       await requireComplete(tx, { ...row, channel: row.channel_id, en: row.text_en, ar: row.text_ar });
       if (row.channel_id && (await offersSwitchedOff(tx, workspace, row.channel_id)))

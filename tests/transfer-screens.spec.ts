@@ -50,8 +50,10 @@ for (const [locale, theme, t] of looks)
       return person;
     };
     const [manager, rana] = [await join('Omar Lead', 'manager'), await join('Rana One', 'agent')];
-    await owner.post('/api/workspace', { action: 'team', name: 'Repairs', members: [] }, id);
-    const conversation = (await whole(owner.page.request, id)).conversations[0].id;
+    const { staff, conversations } = await whole(owner.page.request, id);
+    const hers = staff.find(({ name }: { name: string }) => name === 'Rana One')!.user_id;
+    await owner.post('/api/workspace', { action: 'team', name: 'Repairs', members: [hers] }, id);
+    const conversation = conversations[0].id;
     const { page } = manager;
     const button = (name: string, within: Page | ReturnType<Page['locator']> = page) =>
       within.getByRole('button', { name, exact: true });

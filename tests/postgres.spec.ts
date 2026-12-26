@@ -9,6 +9,8 @@ import { scoped, type Transaction } from '../src/db';
 import { stretchesOf } from '../src/handling';
 import { follow, type LiveUpdate } from '../src/live';
 import { actCase, caseAction, caseCategories } from '../src/cases';
+import { forgetCustomer } from '../src/care';
+import { checkOrder } from '../src/orders';
 import { deliverInboxEscalations, deliverStaffReminders } from '../src/reminders';
 import { actWorkspace, readWorkspace } from '../src/workspace';
 import { actReview, reviewAction } from '../src/ai/reviews';
@@ -915,7 +917,7 @@ test('PH-D2 and PH-D8 · two people change one deal, its tasks and its chat at t
         act(at.manager, at.id, {
           action: 'deal-owner',
           opportunity: given.id,
-          to: at.two.id,
+          to: at.owner.id,
           reason: 'Knows the customer',
         }),
       heard(given.id, 'friend'),
@@ -1035,4 +1037,90 @@ test('PH-Q5 · an answer pressed twice is one answer, and two supervisors keep a
   expect(settled(await race(review, [uphold(owner), uphold(manager)], lock)).refused).toMatchObject({
     code: 'alreadySettled',
   });
+});
+
+test('PH-D11 · a case that opens, changes or opens again while its customer is erased ends closed and empty', async () => {
+  const at = await waitingChat('Erased case');
+  const [item] = (await readWorkspace(at.owner.id, at.id)).products!;
+  const category = (await readWorkspace(at.owner.id, at.id)).caseCategories![0].id;
+  const words = 'My reference is 4471 and nobody answers';
+  const change = (data: object) => () => actCase(at.owner.id, at.id, caseAction.parse(data));
+  const about = async (conversation: string) => {
+    const [{ contact_id: contact }] = await at.query<{ contact_id: string }>(
+      'select contact_id from conversations where id=$1',
+      [conversation],
+    );
+    return { conversation, contact };
+  };
+  /** Another customer of this shop, with a chat of their own. */
+  const customer = async (name: string) => {
+    const [contact, conversation] = [crypto.randomUUID(), crypto.randomUUID()];
+    await at.query('insert into contacts (workspace_id,id,name) values ($1,$2,$3)', [at.id, contact, name]);
+    await at.query(
+      "insert into conversations (workspace_id,id,contact_id,channel) values ($1,$2,$3,'Demo inbox')",
+      [at.id, conversation, contact],
+    );
+    return about(conversation);
+  };
+  const open = { action: 'open', category, note: words, due: '2040-01-01T10:00:00Z' };
+  const opened = async (chat: { conversation: string }) =>
+    (await change({ ...open, conversation: chat.conversation })()).id;
+  const locked = 'select 1 from conversations where id=$1 for update';
+  const gone = (contact: string) => () => forgetCustomer({ workspace_id: at.id, subject: contact } as never);
+
+  const late = await about(at.conversation);
+  const { ref } = await at.offer(await at.deal('City bike', at.owner), { product: item.id }, at.owner);
+  await at.event({ event: 'payment', ref, orderId: 'o-1', amount: item.amount, currency: item.currency });
+  const byHand = await customer('Mona Adel');
+  const again = await customer('Omar Said');
+  const working = await customer('Lina Fares');
+  const closed = await opened(again);
+  await change({ action: 'update', case: closed, status: 'closed', note: words })();
+  const current = await opened(working);
+  const calls: [{ conversation: string; contact: string }, () => Promise<unknown>][] = [
+    [late, () => checkOrder({ workspace_id: at.id, subject: ref } as never)],
+    [byHand, change({ ...open, conversation: byHand.conversation })],
+    [again, change({ action: 'update', case: closed, status: 'open', note: words })],
+    [working, change({ action: 'update', case: current, note: words })],
+  ];
+  for (const [{ conversation, contact }, call] of calls) {
+    // The erasure has done its work and has not said so yet when the other one arrives.
+    const pool = poolFor(process.env.CRM_TEST_OWNER_URL!, 1);
+    let called: Promise<unknown> = Promise.resolve();
+    try {
+      await pgTransaction(pool, async (tx) => {
+        await tx.query("select set_config('crm.workspace',$1,true)", [at.id]);
+        await tx.query('select forget_customer($1)', [contact]);
+        const { pid } = (await tx.query<{ pid: number }>('select pg_backend_pid() pid')).rows[0];
+        let over = false;
+        called = call().finally(() => (over = true));
+        called.catch(() => {});
+        await expect
+          .poll(async () => {
+            const waits = 'select 1 from pg_stat_activity where $1::int=any(pg_blocking_pids(pid))';
+            return over || (await asOwner(waits, [pid])).rows.length > 0;
+          })
+          .toBe(true);
+      });
+      await called.catch((error) => expect(error).toMatchObject({ status: 404 }));
+    } finally {
+      await pool.end();
+    }
+    expect(
+      await at.query("select 1 from customer_cases where conversation_id=$1 and status<>'closed'", [
+        conversation,
+      ]),
+    ).toEqual([]);
+  }
+
+  // The other way round: the erasure comes while somebody writes, waits for them, and takes their words too.
+  const last = await customer('Nadia Aziz');
+  const both = await race(
+    last.conversation,
+    [change({ ...open, conversation: last.conversation }), gone(last.contact)],
+    locked,
+  );
+  expect(both.map(({ status }) => status)).toEqual(['fulfilled', 'fulfilled']);
+  expect(await at.query("select 1 from customer_cases where status<>'closed'")).toEqual([]);
+  expect(await at.query('select 1 from case_entries where note is not null')).toEqual([]);
 });

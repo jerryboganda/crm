@@ -726,3 +726,83 @@ test('PH-W3 · answers, stock and ad spend for the whole company need the whole 
     countries: ['QA'],
   });
 });
+
+test('PH-D2 · a conversation of a team goes only to somebody who can open what lies there', async () => {
+  const { id, owner, north, nick, sara, nobody, teams, chats, chat } = await twoTeams();
+  const closed = { status: 409, code: 'cannotHold' };
+  const give = (who: User, conversation: string, data: object) =>
+    act(who, id, { action: 'assign', conversation, note: 'Better placed to help', ...data });
+  const { conversation } = chats.northTeam;
+  const holds = async (at: string) => (await readConversation(owner.id, id, at)).conversation.assignee;
+
+  for (const outsider of [sara, nobody]) {
+    await expect(give(owner, conversation, { member: outsider.id })).rejects.toMatchObject(closed);
+    await expect(give(nick, conversation, { member: outsider.id })).rejects.toMatchObject(closed);
+    await expect(
+      give(owner, chats.northRep.conversation, { member: outsider.id, team: teams.north }),
+    ).rejects.toMatchObject(closed);
+  }
+  expect(await holds(conversation)).toBe(nick.id);
+  expect(await holds(chats.northRep.conversation)).toBe(nick.id);
+
+  // Somebody who runs the whole business opens every chat, and a chat outside every team is open to all.
+  await give(owner, conversation, { member: owner.id });
+  await give(owner, conversation, { member: north.id });
+  await give(owner, chats.northRep.conversation, { member: sara.id });
+  // The team may go along in the same step, and an archived team keeps nobody out.
+  await give(owner, conversation, { member: sara.id, team: teams.south });
+  const last = await chat('Left behind', { team: teams.north });
+  await act(owner, id, { action: 'archive-team', team: teams.north });
+  await give(owner, last.conversation, { member: sara.id });
+
+  // What the lists on the screens go by.
+  const { colleagues } = await readWorkspace(owner.id, id);
+  const teamsOf = (who: User) => colleagues!.find(({ user_id }) => user_id === who.id)!.teams;
+  expect(teamsOf(owner)).toBeNull();
+  expect(teamsOf(sara)).toEqual([teams.south]);
+  expect(teamsOf(nick)).toEqual([]);
+});
+
+test('PH-D2 · a deal and a follow-up are offered and given only to somebody who can open their chat', async () => {
+  const { id, owner, north, south, nick, sara, chats } = await twoTeams();
+  const closed = { status: 409, code: 'cannotOpen' };
+  const { conversation, contact } = chats.northTeam;
+  const { id: deal } = await act(nick, id, { action: 'opportunity', conversation, name: 'Tandem' });
+  const give = (to: User) =>
+    act(owner, id, { action: 'deal-owner', opportunity: deal, to: to.id, reason: 'Knows the frame' });
+  await expect(give(sara)).rejects.toMatchObject(closed);
+  await expect(give(south)).rejects.toMatchObject(closed);
+  const read = () => readConversation(owner.id, id, conversation);
+  expect((await read()).opportunities[0].owner?.id).toBe(nick.id);
+  expect((await read()).messages.map(({ text }) => text)).not.toContain('Knows the frame');
+  expect((await read()).helpers.sort()).toEqual([owner.id, north.id, nick.id].sort());
+  await give(north);
+  expect((await read()).opportunities[0].owner?.id).toBe(north.id);
+
+  // One customer with a chat in each team: whoever opens one of them cannot be given what is about the other.
+  await asOwner('update conversations set contact_id=$2 where id=$1', [
+    chats.southTeam.conversation,
+    contact,
+  ]);
+  const due = { due: '2040-01-01T10:00:00Z', assignedTo: owner.id };
+  await act(owner, id, { action: 'followup', conversation, note: 'About north', ...due });
+  await act(owner, id, {
+    action: 'followup',
+    conversation: chats.southTeam.conversation,
+    note: 'About south',
+    ...due,
+  });
+  await act(owner, id, { action: 'followup', contact, note: 'About both', ...due });
+  const { tasks } = await readContact(owner.id, id, contact);
+  const offered = (note: string) => tasks.find((task) => task.note === note)!.helpers.sort();
+  expect(offered('About north')).toEqual([owner.id, north.id, nick.id].sort());
+  expect(offered('About south')).toEqual([owner.id, south.id, sara.id].sort());
+  expect(offered('About both')).toEqual([owner.id, north.id, nick.id, south.id, sara.id].sort());
+
+  // The report hands over several at once, and says for each who could take it.
+  const page = await reportRecords(owner.id, id, recordFilters.parse({ measure: 'planned' }));
+  for (const task of tasks)
+    expect(page.rows.find((row) => row.id === task.id)!.helpers!.sort()).toEqual(offered(task.note));
+  const lead = await reportRecords(north.id, id, recordFilters.parse({ measure: 'planned' }));
+  expect(lead.rows.flatMap(({ helpers }) => helpers!)).not.toContain(sara.id);
+});

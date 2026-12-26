@@ -145,6 +145,8 @@ export type Task = {
   reason: string | null;
   closed_at: string | null;
   closed_by: string | null;
+  /** Who can open the chat it is about, and so can be given it. Empty for an agent, who plans only their own. */
+  helpers: string[];
   /** Earlier dates and owners, newest first. */
   changes: {
     id: string;
@@ -304,7 +306,7 @@ async function dealsIn(
   ).rows;
   const ids = opportunities.map(({ id }) => id);
   const tasks = (
-    await tx.query<Task>(
+    await tx.query<Omit<Task, 'helpers'>>(
       `select t.id,t.opportunity_id,t.conversation_id,t.contact_id,t.owner_id,${named('t.owner_id')} "owner",t.due_at,
          t.notified_at,t.note,t.status,t.outcome,t.outcome_note,case when t.closed_by is not null then t.reason end reason,
          t.closed_at,${named('t.closed_by')} closed_by,
@@ -345,20 +347,27 @@ async function dealsIn(
   // An agent plans only their own follow-ups, so nobody else is offered to them.
   const { rows: people } = assignment
     ? { rows: [] }
-    : await tx.query<{ user_id: string }>(
-        `select m.user_id from memberships m where m.revoked_at is null and ${isColleague('m')} and exists (
-           select 1 from conversations a where a.workspace_id=m.workspace_id and a.id=any($1::uuid[]) and ${opensFor('m', 'a')})`,
+    : await tx.query<{ user_id: string; opens: string[] }>(
+        `select m.user_id,array_agg(a.id) opens from memberships m
+           join conversations a on a.workspace_id=m.workspace_id and a.id=any($1::uuid[]) and ${opensFor('m', 'a')}
+         where m.revoked_at is null and ${isColleague('m')} group by m.user_id`,
         [conversations],
       );
+  const chatOf = new Map(opportunities.map((deal) => [deal.id, deal.conversation_id]));
+  const helpersIn = (chat: string | null | undefined) =>
+    people.filter(({ opens }) => !chat || opens.includes(chat)).map(({ user_id }) => user_id);
   return {
     opportunities,
-    tasks,
+    tasks: tasks.map((task): Task => {
+      const chat = task.opportunity_id ? chatOf.get(task.opportunity_id) : task.conversation_id;
+      return { ...task, helpers: helpersIn(chat) };
+    }),
     orders,
     cases: await casesOf(tx, contact, actor),
     /** Sales messages wait while a case is open, also one that this person may not see. */
     inCase: (await tx.query<{ held: boolean }>(`select ${inCase('$1::uuid')} held`, [contact])).rows[0].held,
     /** Who can open one of these chats, and so can be given a follow-up about them. */
-    helpers: people.map(({ user_id }) => user_id),
+    helpers: helpersIn(null),
   };
 }
 

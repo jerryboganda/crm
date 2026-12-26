@@ -87,12 +87,14 @@ export function DealFacts({ deal, open, listed }: { deal: Deal; open: boolean; l
 }
 
 /** What staff may put right: the source, and for an owner or a manager also whose it is. */
-export function DealCorrections({ deal }: { deal: Deal }) {
+export function DealCorrections({ deal, helpers }: { deal: Deal; helpers: string[] }) {
   const t = useText();
   const { active, snapshot, busy, submit, write } = useWorkspace();
   const nameOf = usePersonName();
   const supervises = active.role === 'owner' || active.role === 'manager';
-  const others = snapshot.colleagues.filter(({ user_id }) => user_id !== deal.owner?.id);
+  const others = snapshot.colleagues.filter(
+    ({ user_id }) => helpers.includes(user_id) && user_id !== deal.owner?.id,
+  );
   return (
     <>
       {supervises && others.length > 0 && (

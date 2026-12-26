@@ -256,7 +256,7 @@ function DealCard({
           <LossReasons offered={deal.offered} onChoose={(loss) => void move(deal.id, 'Lost', loss)} />
         </details>
       )}
-      {working && <DealCorrections deal={deal} />}
+      {working && <DealCorrections deal={deal} helpers={record.helpers} />}
       {!deal.excluded_as && !readOnly && (
         <details>
           <summary>{t.leaveOut}</summary>

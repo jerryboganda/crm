@@ -24,10 +24,14 @@ const outcomes: Record<Outcome, keyof typeof en> = {
   other: 'taskOther',
 };
 
-/** Marks a person who is away. They can still be chosen, because only the team knows for how long. */
+/** Marks a person who is away, off shift or on a break. They can still be chosen, because only the team knows for how long. */
 export function usePersonName() {
   const t = useText();
-  return ({ name, away }: { name: string; away: boolean }) => (away ? fill(t.personAway, { name }) : name);
+  return ({ name, away, shift }: { name: string; away: boolean; shift?: 'on' | 'break' | 'off' | null }) =>
+    fill(
+      shift === 'off' ? t.personOffShift : shift === 'break' ? t.personBreak : away ? t.personAway : '{name}',
+      { name },
+    );
 }
 
 function Assignees({
@@ -173,7 +177,7 @@ export function OtherTasks({
     <section aria-label={t.otherTasks}>
       <h3>{t.otherTasks}</h3>
       {loose.map((task) => (
-        <TaskLine key={task.id} task={task} helpers={helpers} />
+        <TaskLine key={task.id} task={task} helpers={task.helpers} />
       ))}
       {about && !readOnly && (
         <AddTask
