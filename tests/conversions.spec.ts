@@ -607,3 +607,71 @@ test('PH-T4 · what a website says about the browser is taken only as documented
   for (const wrong of ['text', { address: 'javascript:alert(1)', userAgent: 'x' }, { userAgent: 'x' }])
     expect(read(wrong)).toBeUndefined();
 });
+
+test('PH-T5 · a website sale that was left open because the dataset changed still knows its browser when the owner sends it', async () => {
+  const at = await reporting('Moved');
+  meta.failEvents('lost');
+  expect(await at.pays(await at.offer(), { orderId: 'shop-10' })).toBe('applied');
+  await at.work(1);
+  const elsewhere = digits();
+  await at.set({ dataset: elsewhere });
+  await at.work();
+  const [event] = await at.log();
+  expect(outcome(event)).toEqual(['unsure', 'unanswered']);
+  await at.change({ action: 'settle', event: event.id, arrived: false });
+  await at.work();
+  expect(outcome((await at.log())[0])).toEqual(['sent', null]);
+  expect(meta.events.filter((one) => one.dataset === elsewhere)).toHaveLength(1);
+});
+
+test('PH-T4 · a return names the click that led to the sale, not one that came after it', async () => {
+  const at = await reporting('Later click');
+  const sale = await at.offer();
+  await at.paysInChat(sale);
+  await at.work();
+  await asOwner(
+    `insert into touches select (jsonb_populate_record(t,jsonb_build_object('id',gen_random_uuid(),'click_id','a-later-click',
+       'occurred_at',now()))).* from touches t where workspace_id=$1`,
+    [at.workspace],
+  );
+  await sell(at.owner, at.workspace, {
+    ...{
+      action: 'record-refund',
+      ref: sale.ref,
+      amount: sale.amount,
+      reference: 'back-1',
+      reason: 'Returned',
+    },
+  });
+  await at.work();
+  expect(at.told().map(({ body }) => [body.data[0].event_name, body.data[0].user_data.ctwa_clid])).toEqual([
+    ['Purchase', 'click-from-the-ad'],
+    ['OrderReturned', 'click-from-the-ad'],
+  ]);
+});
+
+test('PH-T4 · a WhatsApp sale needs only its business account and click, not a number stored here', async () => {
+  const at = await reporting('No asset');
+  const sale = await at.offer();
+  await asOwner('update channels set asset=null where workspace_id=$1', [at.workspace]);
+  await at.paysInChat(sale);
+  await at.work();
+  expect(outcome((await at.log())[0])).toEqual(['sent', null]);
+});
+
+test('PH-T5 · nothing is put in line again while reporting is off, so the event is not lost', async () => {
+  const at = await reporting('Off for now');
+  meta.failEvents({ code: 100 });
+  await at.paysInChat(await at.offer());
+  await at.work();
+  const [event] = await at.log();
+  await at.set({ on: false });
+  await expect(at.change({ action: 'again', event: event.id })).rejects.toMatchObject({
+    code: 'conversionsOff',
+  });
+  expect(outcome((await at.log())[0])).toEqual(['failed', 'refused']);
+  await at.set();
+  await at.change({ action: 'again', event: event.id });
+  await at.work();
+  expect(outcome((await at.log())[0])).toEqual(['sent', null]);
+});

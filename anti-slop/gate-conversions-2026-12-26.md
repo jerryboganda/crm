@@ -28,3 +28,10 @@ Decided while building:
 - The page says in words who reports website and chat sales, above the choices that decide it.
 - A sale that was not sent is no warning. Its reason stands beside it in plain words.
 - The token field stays empty after saving and says that the stored one is kept.
+
+Found by the second look and fixed:
+
+- A replaced token stayed in its field after saving. The form is drawn anew after each save.
+- The log promised every sale since the switch, also when reporting had been off in between. Its sentence now says what it holds.
+- The choice about contact details did not say for which sales it matters.
+- Both languages were looked at in both themes, and the step in the evidence of an order at 390 and 1440px.

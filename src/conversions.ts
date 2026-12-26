@@ -98,7 +98,7 @@ async function save(
     actor,
   );
 }
-const plain = ({ secret: _, failure: __, ...shown }: Settings) => shown;
+const plain = ({ secret: _, failure: __, changed_at: ___, ...shown }: Settings) => shown;
 
 /** Sends an event that means nothing, to see in Events Manager that the dataset and the token belong together. */
 async function tryOut(actor: string, workspace: string, email: string) {
@@ -164,7 +164,11 @@ export async function actConversions(
           [action.event, actor],
         );
         await noteRefund(tx, workspace, rows[0].ref);
-      } else await requeue(tx, workspace, [action.event], actor);
+      } else {
+        // It would only be written off as not sent, for good.
+        if (!(await settingsOf(tx))?.on) throw new ClientError(409, 'conversionsOff');
+        await requeue(tx, workspace, [action.event], actor);
+      }
       await audit(
         tx,
         workspace,
@@ -254,6 +258,7 @@ export const readConversions = (
       return {
         settings: settings ? plain(settings) : null,
         failure: settings?.failure ?? null,
+        savedAt: settings?.changed_at.toISOString() ?? null,
         rows: page.map(({ at: _, ...row }) => row as LoggedConversion),
         next: rows.length > pageSize && last ? encodeCursor(last.at, last.id) : null,
       };

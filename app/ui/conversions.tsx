@@ -44,7 +44,7 @@ export function Conversions() {
       {value && (
         <>
           <Now settings={value.settings} failure={value.failure} />
-          <Setup key={JSON.stringify(value.settings)} settings={value.settings} />
+          <Setup key={value.savedAt} settings={value.settings} />
           {(value.settings || value.rows.length > 0) && <Log />}
         </>
       )}
@@ -393,9 +393,11 @@ function Event({ row }: { row: LoggedConversion }) {
             </>
           )}
         </dl>
-        <Link href={`/overview/evidence?order=${row.ref}`} prefetch={false}>
-          {t.cvOrder}
-        </Link>
+        <p>
+          <Link href={`/overview/evidence?order=${row.ref}`} prefetch={false}>
+            {t.cvOrder}
+          </Link>
+        </p>
       </details>
     </>
   );

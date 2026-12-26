@@ -4,7 +4,7 @@ create table conversion_settings (
   dataset text not null check (dataset ~ '^\d{5,30}$'),
   -- The key of the dataset at Meta, sealed.
   secret text not null,
-  -- Sales from before this moment are not reported.
+  -- Payments verified while this is empty are not reported.
   on_at timestamptz,
   -- Who reports what is paid on the website. Two senders without the same name and number count one sale twice.
   website text not null default 'website' check (website in ('crm','website')),

@@ -23,11 +23,12 @@ export type Settings = {
   contact_details: boolean;
   test_code: string | null;
   failure: 'token' | 'permission' | null;
+  changed_at: Date;
 };
 export const settingsOf = async (tx: Transaction) =>
   (
     await tx.query<Settings>(
-      `select dataset,secret,on_at is not null "on",website,chat,needs_consent,contact_details,test_code,failure
+      `select dataset,secret,on_at is not null "on",website,chat,needs_consent,contact_details,test_code,failure,changed_at
        from conversion_settings`,
     )
   ).rows[0] as Settings | undefined;

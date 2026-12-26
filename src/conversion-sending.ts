@@ -69,11 +69,11 @@ type Row = {
   browser: Browser | null;
 };
 
-/** Reads a sale with what may tell Meta whose it was. A visit counts when it came before the payment. */
+/** Reads a sale with what may tell Meta whose it was. A visit counts when it came before the payment, for a return too. */
 async function rowOf(tx: Transaction, id: string) {
   const touch = (what: string, where: string) =>
     `(select ${what} from touches t join conversations v on (v.workspace_id,v.id)=(t.workspace_id,t.conversation_id)
-      where (v.workspace_id,v.contact_id)=(c.workspace_id,c.contact_id) and t.occurred_at<=e.occurred_at and ${where}
+      where (v.workspace_id,v.contact_id)=(c.workspace_id,c.contact_id) and t.occurred_at<=o.settled_at and ${where}
       order by t.occurred_at desc,t.id limit 1)`;
   const { rows } = await tx.query<Row>(
     `select e.id,e.ref,e.name,e.event_id,e.place,e.state,e.occurred_at,e.attempted_at,e.dataset,e.amount::float8 amount,e.currency,
@@ -181,7 +181,7 @@ async function planFor(
   )
     return { skip: 'clickMissing' };
   const account = kind === 'instagram' ? (row.linked ?? row.page) : row.page;
-  if (!row.inbox || !account) return { skip: 'accountMissing' };
+  if (!row.inbox || (kind !== 'whatsapp' && !account)) return { skip: 'accountMissing' };
   if (found === undefined)
     return { ask: { inbox: row.inbox, person: kind === 'whatsapp' ? null : (row.person ?? -1) } };
   if (!found) return { skip: 'accountMissing' };
@@ -192,8 +192,8 @@ async function planFor(
           ...(row.click ? { ctwa_clid: row.click } : details),
         }
       : kind === 'messenger'
-        ? { page_id: account, page_scoped_user_id: found }
-        : { instagram_business_account_id: account, ig_sid: found };
+        ? { page_id: account!, page_scoped_user_id: found }
+        : { instagram_business_account_id: account!, ig_sid: found };
   return {
     channel: kind,
     event: { ...about, action_source: 'business_messaging', messaging_channel: kind, user_data: person },
@@ -208,7 +208,8 @@ async function leave(tx: Transaction, row: Row, reason: Reason) {
     `update conversion_events set state=$2,reason=$3,settled_at=now() where id=$1`,
     row.attempted_at ? [row.id, 'unsure', 'unanswered'] : [row.id, 'skipped', reason],
   );
-  if (row.place === 'website') await forgetBrowser(tx, { order: row.provider });
+  // The owner may still send an open one, for which the browser is needed.
+  if (row.place === 'website' && !row.attempted_at) await forgetBrowser(tx, { order: row.provider });
 }
 
 /** Decides with what is true at this moment, and marks the event before Meta is asked. */
@@ -269,12 +270,11 @@ async function lookUp(workspace: string, { inbox, person }: Ask) {
   }
 }
 
-const give = (workspace: string, id: string, state: 'queued' | 'failed' | 'unsure', reason: Reason | null) =>
+const giveUp = (workspace: string, id: string) =>
   scoped('', workspace, (tx) =>
     tx.query(
-      `update conversion_events set state=$2,reason=$3,settled_at=case when $2<>'queued' then now() end
-       where id=$1 and state in ('queued','sending')`,
-      [id, state, reason],
+      "update conversion_events set state='failed',reason='unreachable',settled_at=now() where id=$1 and state='queued'",
+      [id],
     ),
   );
 
@@ -287,7 +287,7 @@ export async function sendConversion({ workspace_id: workspace, subject: id, att
       found = await lookUp(workspace, ready);
     } catch (error) {
       if (!last) throw error;
-      return void (await give(workspace, id, 'failed', 'unreachable'));
+      return void (await giveUp(workspace, id));
     }
     ready = await scoped('', workspace, (tx) => prepare(tx, id, found));
   }

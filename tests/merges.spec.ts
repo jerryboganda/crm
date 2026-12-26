@@ -667,7 +667,7 @@ test('PH-D6 · a no on either side quiets both, a yes stays with its chat, and u
   const [one, two] = ['Mona Adel', 'Second line'].map((name) => chats.find((row) => row.name === name)!);
   const consent = (
     conversation: string,
-    purpose: 'marketing' | 'sales-followup',
+    purpose: 'marketing' | 'sales-followup' | 'ads',
     status: 'opt-in' | 'opt-out',
   ) =>
     conversationConsent(at.owner.id, at.workspace, conversation, {
@@ -703,6 +703,11 @@ test('PH-D6 · a no on either side quiets both, a yes stays with its chat, and u
     [two.id]: { marketing: null, 'sales-followup': 'opt-out', ads: null },
   });
   await undo(scope, kept);
+  expect(await state()).toEqual({ state: 'scheduled', reason: null, settled_at: null });
+  // A no to advertising platforms concerns no message.
+  await consent(two.id, 'sales-followup', 'opt-in');
+  await consent(two.id, 'ads', 'opt-out');
+  await join(scope, one.contact_id, two.contact_id);
   expect(await state()).toEqual({ state: 'scheduled', reason: null, settled_at: null });
 });
 

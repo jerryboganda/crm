@@ -151,8 +151,9 @@ for (const [locale, theme, t] of [
     await page.goto('/settings/conversions');
     await page.getByLabel(t.cvToken).fill('a-second-token-from-events-manager');
     await save();
+    // Saving takes the token off the screen, and the answer shows up by itself.
+    await expect(page.getByLabel(t.cvToken)).toHaveValue('');
     await expect.poll(() => told().length).toBe(5);
-    await page.reload();
     await sees(t.cvSent, row('Dalia'));
 
     // Somebody looked at Meta, and says with the keyboard that the unanswered one had arrived.
@@ -164,6 +165,7 @@ for (const [locale, theme, t] of [
     await page.goto(`/overview/evidence?order=${ref}`);
     await sees(t.eviMeta);
     await sees(t.cvPurchase);
+    await screen('conversions-evidence');
 
     // Removing the connection takes the token away and keeps the log.
     await page.goto('/settings/conversions');
