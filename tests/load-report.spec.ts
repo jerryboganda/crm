@@ -102,7 +102,7 @@ test('PH-H2 · a report says by itself when other work shared the machine and wh
       problems: [],
     });
   expect(run(3, false)).toContain('**Result: passed.**\n');
-  expect(run(21, false)).toContain('**Result: passed.** Other work shared the machine');
+  expect(run(10, false)).toContain('**Result: passed.** Other work shared the machine');
   expect(run(3, false)).toContain('| Commit | abc1234 |');
   expect(run(3, true)).toContain('| Commit | abc1234, with an app that was built before |');
 });

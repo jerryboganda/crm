@@ -1,7 +1,7 @@
 /** What the load test promises: 95 in 100 messages are on the screen this soon after the server got them. */
 export const promised = 2000;
 /** Percent of the processor that a machine without other work may use before the run. */
-const quiet = 10;
+const quiet = 5;
 
 const number = new Intl.NumberFormat('en');
 const plural = (count, one, many = `${one}s`) => `${number.format(count)} ${count === 1 ? one : many}`;
