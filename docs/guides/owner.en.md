@@ -201,7 +201,7 @@ Test it first under **Agent test**:
 
 1. Read **The conversations**. The app fills them with your own products, answers and topics. Press **Change** to write one the way your customers do.
 2. Press **Start the test**. The agent answers fifty conversations and nothing reaches a customer. It takes a few minutes and uses your AI service, about as much as 80 replies.
-3. The app checks prices, links, payments, private details and handovers. The rest stands under **For you to read**. Press **Right**, or open **Wrong** and say why.
+3. The app checks prices, links, payments, private details and handovers. The rest is left for you to read. Say whether each answer is right, and what is wrong with it if not.
 4. The agent passes with 48 of 50 right and no critical mistake. A topic with a wrong answer stays off, even when the agent passed. Put the cause right and test again.
 5. Go to the topics, read five suggestions of each topic, and approve the ones you want.
 
