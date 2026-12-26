@@ -53,7 +53,7 @@ Each client business decides what it does with its customers' data. The operator
 | Name, email, password hash, authenticator secret, sessions with their IP address and browser | Staff | Until the account is removed |
 | Devices with notifications on: the browser's name and its address at the push service, which is encrypted | Staff | Until the person turns it off, signs out, changes the password or loses access, or two weeks after the app was last opened there |
 | Which notifications a person wants, and their quiet hours | Staff | As long as the account |
-| Who did what | Staff | While the business exists |
+| Who did what | Staff | While the business exists. Why a payment was refused, money went back or a difference with the website was closed goes when the customer is removed |
 | Who opened which customer, chat, file, download or list of names, and when. It holds numbers and no names, and the same person at the same record counts once in 15 minutes | Staff | 6 months, or between 1 and 24 as an owner chooses under **Settings → Who looked at what**. After a customer is removed, the line stays without a name |
 | If the business uses shifts: when somebody signed in or out, started and ended a shift or a break, was busy or available or lost the connection, when the app was in use during a shift, and every correction with its reason | Staff | While the business exists |
 | When the app was last looked at and last open behind another window, whether somebody is busy, and the languages, subjects and limit that decide which conversations they get | Staff | Only the latest, while the business exists |

@@ -67,7 +67,6 @@ function causeOf(had: string | null, { to, by, action }: HandChange): Cause {
   if (to === by) return had ? 'taken_over' : 'taken';
   return had ? 'handed_over' : 'assigned';
 }
-const needReason: Cause[] = ['taken_over', 'handed_over', 'returned', 'assigned', 'team'];
 
 /**
  * The one way a chat changes hands, whoever or whatever decides it. It tells the new person, stops the automatic
@@ -101,7 +100,7 @@ export async function changeHands(tx: Transaction, workspace: string, change: Ha
     .filter(({ given, moves }) => given || moves);
   if (!changes.length) return false;
   const chosen = by !== 'system' && !change.cause;
-  if (!note && chosen && changes.some(({ cause, moves }) => moves || needReason.includes(cause)))
+  if (!note && chosen && changes.some(({ cause, moves }) => moves || cause !== 'taken'))
     throw new ClientError(409, 'reasonNeeded');
   if (team !== undefined)
     await tx.query(

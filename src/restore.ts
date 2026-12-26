@@ -234,7 +234,7 @@ async function settleMerges(tx: Transaction, workspace: string) {
     );
 }
 
-/** A refund whose words were erased since the backup has another key, and would come back beside itself. */
+/** An erased refund has another key here than in the backup, and would come back beside itself. */
 async function erasedRefunds(backup: Transaction, live: Transaction, workspace: string) {
   const { rows } = await live.query<{ line: string }>(
     `select json_build_object('ref',ref,'amount',amount,'refunded_at',refunded_at::text)::text line from refunds
@@ -245,7 +245,7 @@ async function erasedRefunds(backup: Transaction, live: Transaction, workspace: 
     `select json_build_array(r.workspace_id::text,r.ref::text,r.refund_id::text)::text key from refunds r
        join jsonb_to_recordset($2::jsonb) e(ref text,amount int,refunded_at timestamptz)
          on (e.ref,e.amount,e.refunded_at)=(r.ref,r.amount,r.refunded_at)
-     where r.workspace_id=$1 and r.refund_id like 'manual:%' and r.refund_id not like 'manual:[erased]:%'`,
+     where r.workspace_id=$1 and r.refund_id like 'manual:%'`,
     [workspace, `[${rows.map(({ line }) => line).join(',')}]`],
   );
   return known.map(({ key }) => key);
@@ -311,7 +311,7 @@ export async function restoreWorkspace(
       await marks(live, table, keys, workspace),
     ];
     if (table === 'refunds')
-      for (const key of await erasedRefunds(backup, live, workspace)) before.delete(key);
+      for (const key of await erasedRefunds(backup, live, workspace)) if (!now.has(key)) before.delete(key);
     const missing = [...before.keys()].filter((key) => !now.has(key));
     const changed = [...before]
       .filter(([key, mark]) => now.has(key) && now.get(key) !== mark)

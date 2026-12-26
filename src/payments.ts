@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { audit, can, inMoneyScope, inScope, leadsAll, membership, worksInbox } from './access.ts';
+import { audit, can, inMoneyScope, inScope, inTurn, leadsAll, membership, worksInbox } from './access.ts';
 import { closeClaim, openClaim, verifiers } from './claims.ts';
 import { checkoutRef } from './connector.ts';
 import type { Transaction } from './db.ts';
@@ -149,10 +149,7 @@ async function requireNewReference(
 ) {
   if (repeated) return;
   // Two people could type it at the same moment, and neither would hear of the other.
-  await tx.query('select pg_advisory_xact_lock(hashtextextended($1||lower($2),170001))', [
-    workspace,
-    reference,
-  ]);
+  await inTurn(tx, `${workspace} reference ${reference.toLowerCase()}`);
   const { rows } = await tx.query<{ method: string }>(
     `select method from manual_payments where lower(reference)=lower($1) and state<>'rejected' and reference<>'[erased]'
      order by method=$2 desc,recorded_at limit 1`,

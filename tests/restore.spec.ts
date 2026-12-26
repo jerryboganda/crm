@@ -417,6 +417,16 @@ test('PH-D11 · a backup from before two customers who paid by hand were erased 
   const refunds = await one.query<{ ref: string; refund_id: string }>('select ref,refund_id from refunds');
   expect(refunds.map(({ ref }) => ref).sort()).toEqual([kept, lost].sort());
   expect(JSON.stringify(refunds)).not.toContain('SAM');
+
+  // An upgrade gives such a refund a name of its own in the backup and another one here. It is still one refund.
+  const later = await backup();
+  await damage(
+    "update refunds set refund_id='manual:[erased]:'||gen_random_uuid() where workspace_id=$1 and ref=$2",
+    [one.id, kept],
+  );
+  await restore(later, { workspace: one.id });
+  await later.close();
+  expect(await one.query('select ref from refunds')).toHaveLength(2);
 });
 
 test('PH-D5 · lost customer details come back, and one that staff emptied or changed since stays that way', async () => {

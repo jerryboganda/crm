@@ -4,16 +4,16 @@ import { expect, test } from '@playwright/test';
 import { becomeKeeper } from './table-keeper';
 
 const files = readdirSync('migrations')
-  .filter((file) => /^\d{3}-.+\.sql$/.test(file) && file < '171')
+  .filter((file) => /^\d{3}-.+\.sql$/.test(file) && file < '172')
   .sort();
-const upgrade = '170-hand-payments-and-erasure.sql';
+const upgrades = ['170-hand-payments-and-erasure.sql', '171-erased-reasons.sql'];
 const ref = (letter: string) => letter.repeat(32);
 
 test('PH-D11 · an upgrade keeps refunds stored twice, empties what erased customers left, and erases again where it gave up', async () => {
   const db = await PGlite.create();
   try {
     await db.exec('create table schema_migrations (id text primary key)');
-    for (const name of files.filter((file) => file < upgrade)) {
+    for (const name of files.filter((file) => file < upgrades[0])) {
       await db.exec(readFileSync(`migrations/${name}`, 'utf8'));
       await db.query('insert into schema_migrations values ($1)', [name.slice(0, -4)]);
     }
@@ -92,9 +92,25 @@ test('PH-D11 · an upgrade keeps refunds stored twice, empties what erased custo
       );
     await job('customer.forget', '2026-03-01');
     await job('export.build', '2026-03-01');
+    for (const letter of ['a', 'c']) {
+      const { rows } = await db.query<{ id: string }>(
+        `insert into sales_issues (workspace_id,kind,subject,code,ref,resolved_at,resolution)
+         values ($1,'refund',$2::text,'refundTooLarge',$2::text,now(),'Jane has it') returning id`,
+        [home, ref(letter)],
+      );
+      for (const [action, subject] of [
+        ['refund', ref(letter)],
+        ['sales.issue_closed', rows[0].id],
+      ])
+        await db.query(
+          `insert into tenant_audit (workspace_id,id,actor,action,subject,detail)
+           values ($1,gen_random_uuid(),'keeper-of-till',$2,$3,$4)`,
+          [home, action, subject, { after: { refunded: 100 }, reason: `Jane ${letter}` }],
+        );
+    }
 
     await becomeKeeper(db);
-    await db.exec(readFileSync(`migrations/${upgrade}`, 'utf8'));
+    for (const name of upgrades) await db.exec(readFileSync(`migrations/${name}`, 'utf8'));
     // The keeper took over every function, and this one belongs to the role that may erase.
     await db.exec('reset role; alter function forget_customer(uuid) owner to crm_eraser');
 
@@ -118,6 +134,14 @@ test('PH-D11 · an upgrade keeps refunds stored twice, empties what erased custo
       { reference: 'BANK-2', reason: 'Jane said so' },
       { reference: '[erased]', reason: null },
     ]);
+    const words = async () => [
+      (await db.query('select resolution from sales_issues order by ref')).rows,
+      (await db.query("select detail->>'reason' reason from tenant_audit order by 1")).rows,
+    ];
+    expect(await words()).toEqual([
+      [{ resolution: 'Jane has it' }, { resolution: '[erased]' }],
+      [...Array(2).fill({ reason: 'Jane a' }), ...Array(2).fill({ reason: null })],
+    ]);
     expect(
       (
         await db.query(
@@ -135,6 +159,10 @@ test('PH-D11 · an upgrade keeps refunds stored twice, empties what erased custo
     expect((await db.query('select distinct reference from manual_payments')).rows).toEqual([
       { reference: '[erased]' },
     ]);
+    expect(await words()).toEqual([
+      Array(2).fill({ resolution: '[erased]' }),
+      Array(4).fill({ reason: null }),
+    ]);
     const { rows: open } = await db.query(
       `select relname from pg_class where relkind='r' and relnamespace='public'::regnamespace
          and relname=any($1) and not relforcerowsecurity`,
@@ -148,6 +176,8 @@ test('PH-D11 · an upgrade keeps refunds stored twice, empties what erased custo
           'conversations',
           'contacts',
           'jobs',
+          'sales_issues',
+          'tenant_audit',
         ],
       ],
     );

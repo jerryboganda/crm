@@ -347,6 +347,24 @@ test('PH-D11 · customers who paid by hand are erased, one after the other, and 
   const theirs = await mona.offered('Child seat');
   await pay(theirs, 'MONA 1');
 
+  // Nothing was found for one, and a difference with the website was closed in somebody's own words.
+  await sell(at.finn, at.id, {
+    action: 'settle-claim',
+    claim: (await at.claim((await at.offered('Basket')).ref)).id,
+    reason: 'Jane sent nothing',
+  });
+  const [issue] = await at.query<{ id: string }>(
+    `insert into sales_issues (workspace_id,kind,subject,code,ref) values ($1,'refund','site-7','refundTooLarge',$2)
+     returning id`,
+    [at.id, first.ref],
+  );
+  await sell(at.finn, at.id, { action: 'resolve', issue: issue.id, as: 'close', reason: 'Jane has it' });
+  const log = async () =>
+    JSON.stringify(await at.query('select action,subject,detail from tenant_audit order by occurred_at'));
+  expect((await log()).match(/A dent|Jane [a-z]+/g)).toEqual([
+    ...['A dent', 'A dent', 'Jane paid', 'Jane sent', 'Jane has'],
+  ]);
+
   const refunds = 'select ref,amount,refunded_at from refunds order by refunded_at';
   const before = await at.query(refunds);
   for (const subject of [at.contact, mona.contact])
@@ -373,6 +391,10 @@ test('PH-D11 · customers who paid by hand are erased, one after the other, and 
   expect(await at.query('select refunded from orders where ref=$1', [first.ref])).toEqual([
     { refunded: 200 },
   ]);
+  // The log still says who did what, and how much went back.
+  expect(await log()).not.toMatch(/jane|a dent/i);
+  expect(await log()).toContain('"after":{"refunded":200}');
+  expect(await at.query('select resolution from sales_issues')).toEqual([{ resolution: '[erased]' }]);
   // A second look at the same person changes nothing, which a repeated job and a restore do.
   await at.query('select forget_customer($1)', [at.contact]);
   expect(await at.query(refunds)).toEqual(before);
