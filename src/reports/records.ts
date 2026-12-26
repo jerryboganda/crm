@@ -248,13 +248,13 @@ export function reportRecords(
         ],
       );
       const shown = rows.slice(0, most);
-      if (source === 'enquiry' && shown.length)
+      if (source === 'enquiry' && shown.length) {
+        const chats = new Map(shown.map((row) => [row.conversation_id, row]));
         for (const { conversation, first, reply, working } of await waitsOf(tx, workspace, {
-          chats: shown.map((row) => row.conversation_id),
-        })) {
-          const row = first && reply && shown.find((one) => one.conversation_id === conversation);
-          if (row) row.seconds = working;
-        }
+          chats: [...chats.keys()],
+        }))
+          if (first && reply) chats.get(conversation)!.seconds = working;
+      }
       const helpers =
         source === 'task' && most === pageSize
           ? await helpersOf(

@@ -56,6 +56,13 @@ const beforeSale = `v.workspace_id=o.workspace_id and ${visitsBefore('v', 'c.con
 const naming = `${kindOf('v')}='unknown'`;
 
 /**
+ * The rows of a table that belong to one row before them, looked up by index. Row security hides from the planner how
+ * many rows a business has, so for a plain join it expects a handful and compares everything with everything.
+ */
+const each = (table: string, name: string, where: string) =>
+  `cross join lateral (select * from ${table} ${name} where ${name}.workspace_id=$1 and ${where} offset 0) ${name}`;
+
+/**
  * Every number in a report and every list behind it is read from these rows, so the two cannot disagree.
  * $1 workspace, $2 time zone, $3 and $4 the days, then the filters in the order of `factValues`.
  */
@@ -106,8 +113,8 @@ export const facts = `bounds as (
     p.qualified_at is not null and p.excluded_as is null and exists (select 1 from quotes q join orders o on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
       where (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id) and o.settled_at>=p.created_at
         and o.settled_at<b.end_at and o.settled_at<=b.as_at) converted
-  from opportunities p join chats c on (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) cross join bounds b
-    join workspaces w on w.id=p.workspace_id
+  from chats c cross join bounds b join workspaces w on w.id=c.workspace_id
+    ${each('opportunities', 'p', 'p.conversation_id=c.id')}
   where p.created_at>=b.start_at and p.created_at<b.end_at and p.created_at<=b.as_at and not c.imported
     and ${by(owner)} and ${sells('p')}
 ), standing as (
@@ -115,7 +122,7 @@ export const facts = `bounds as (
   select p.id::text id,p.conversation_id,p.id deal_id,p.name label,p.stage_changed_at at,${owner} staff,p.stage,p.stage_id,
     ${ageOf('p.stage_changed_at')} age,not exists (select 1 from tasks t
       where (t.workspace_id,t.opportunity_id)=(p.workspace_id,p.id) and t.status='scheduled') idle
-  from opportunities p join chats c on (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id)
+  from chats c ${each('opportunities', 'p', 'p.conversation_id=c.id')}
   where p.stage in ${openDeals} and p.excluded_as is null and ${by(owner)} and ${sells('p')}
 ), sale as (
   select o.ref id,p.conversation_id,c.contact_id,p.id deal_id,q.name label,o.settled_at at,o.owner_id staff,${paidUnder('o')} reference,q.amount,o.refunded,q.currency,
@@ -128,10 +135,10 @@ export const facts = `bounds as (
       where e.workspace_id=$1 and ec.contact_id=c.contact_id and (e.settled_at,e.ref)<(o.settled_at,o.ref)) repeat,
     r.rate::float8 rate,
     coalesce(credit.campaign_id::text,'name:'||credit.family||':'||lower(coalesce(credit.campaign_name,''))) campaign_key
-  from orders o join quotes q on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
-    join opportunities p on (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id)
-    join scope c on (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) cross join bounds b
-    join workspaces w on w.id=o.workspace_id
+  from scope c cross join bounds b join workspaces w on w.id=c.workspace_id
+    ${each('opportunities', 'p', 'p.conversation_id=c.id')}
+    ${each('quotes', 'q', 'q.opportunity_id=p.id')}
+    ${each('orders', 'o', 'o.quote_id=q.id')}
     left join lateral (${visit(
       `${beforeSale} and ${isPaid('v')} and v.occurred_at>o.settled_at-make_interval(days=>w.attribution_days)`,
       'v.occurred_at desc,v.id',
@@ -172,8 +179,9 @@ export const facts = `bounds as (
     -- What the last offer was for, or what staff chose. An item only the website knows has a name and no id.
     coalesce(i.items,case when y.id is not null then jsonb_build_array(jsonb_build_object('item',y.id,'product',y.name)) end,'[]') items,
     coalesce(f.campaign_id::text,'name:'||lower(f.campaign_name)) campaign_key,coalesce(g.name,f.campaign_name) campaign
-  from opportunity_losses l join opportunities p on (l.workspace_id,l.opportunity_id)=(p.workspace_id,p.id)
-    join scope c on (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) cross join bounds b
+  from scope c cross join bounds b
+    ${each('opportunities', 'p', 'p.conversation_id=c.id')}
+    ${each('opportunity_losses', 'l', 'l.opportunity_id=p.id')}
     -- The visit that this deal came with. A second deal in the chat can have another one.
     left join lateral (${visit(
       `v.workspace_id=p.workspace_id and v.conversation_id=p.conversation_id and (p.source_touch_id is null or v.id=p.source_touch_id)`,
@@ -191,7 +199,10 @@ export const facts = `bounds as (
         order by q.created_at desc,q.id limit 1)
       group by 1) x) i on true
   where l.lost_at>=b.start_at and l.lost_at<b.end_at and ${by('l.owner_id')}
-    and ${about('f.journey', 'f.campaign_id')} and ${sells('p')}
+    and ${about('f.journey', 'f.campaign_id')}
+    -- Only what it stands under below. An item of an earlier offer would ask for a deal and then not show it.
+    and ($8::uuid is null or case when i.items is null then y.id=$8
+      else exists (select 1 from jsonb_array_elements(i.items) one where one->>'item'=$8::text) end)
 ), reply as (
   select m.id::text id,m.conversation_id,m.created_at at,m.actor staff,m.text label,not k.silent and k.state='done' checked,
     not k.silent and k.state='partial' partial,not k.silent and v.open waiting,

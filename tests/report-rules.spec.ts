@@ -366,6 +366,13 @@ test('PH-B05c · a lost deal with several items stands under each of them and co
   expect(await open(tour)).toEqual({ deals: [both], name: 'TOUR bike' });
   expect((await open(race)).deals).toEqual([]);
   expect((await open('none')).deals).toEqual([]);
+  // Asked for one product, the report holds the deals that stand under it, and no others.
+  const only = async (product: string) =>
+    (await lossReport(owner.id, business.id, filters({ product }))).rows.reduce(
+      (sum, { lost }) => sum + lost,
+      0,
+    );
+  expect([await only(city), await only(tour), await only(race)]).toEqual([2, 1, 0]);
   const all = await records(owner, business, 'lost');
   expect(all.total).toBe(2);
   expect(all.rows.find(({ deal_id }) => deal_id === both)!.lost).toMatchObject({

@@ -230,6 +230,40 @@ test('PH-B05c · losses from before this stay with whoever had the deal on that 
     await add('conversations', { id: queue, contact_id: contact, channel: 'Inbox' });
     const nobody = await lose('2026-02-20');
     await db.query('update opportunities set conversation_id=$2 where id=$1', [nobody, queue]);
+    // Nobody had this one when it was lost. It was reopened and given to somebody after that.
+    const later = await lose('2026-02-20', 'second');
+    await db.query('update opportunities set conversation_id=$2 where id=$1', [later, queue]);
+    await log('opportunity.owner', later, '2026-02-25', {
+      before: { owner: null },
+      after: { owner: 'second' },
+    });
+    // These chats waited for anybody on the day of the loss, before their first holder or between two.
+    const waiting = async (moves: [from: string | null, to: string | null, at: string][]) => {
+      const id = crypto.randomUUID();
+      await add('conversations', { id, contact_id: contact, channel: 'Inbox', assignee: 'second' });
+      for (const [from_user, to_user, at] of moves)
+        await add('conversation_transfers', { conversation_id: id, from_user, to_user, cause: 'taken', at });
+      const lost = await lose('2026-02-20');
+      await db.query('update opportunities set conversation_id=$2 where id=$1', [lost, id]);
+      return lost;
+    };
+    const before = await waiting([[null, 'second', '2026-03-01']]);
+    const between = await waiting([
+      [null, 'seller', '2026-02-01'],
+      ['seller', null, '2026-02-10'],
+      [null, 'second', '2026-03-01'],
+    ]);
+    // The log of moves began after this loss, and its first line says only who had the chat by then.
+    const carried = await lose('2026-02-20');
+    const old = crypto.randomUUID();
+    await add('conversations', { id: old, contact_id: contact, channel: 'Inbox', assignee: 'second' });
+    await add('conversation_transfers', {
+      conversation_id: old,
+      to_user: 'seller',
+      cause: 'carried_over',
+      at: '2026-03-01',
+    });
+    await db.query('update opportunities set conversation_id=$2 where id=$1', [carried, old]);
 
     await upgrade(db);
     const { rows } = await db.query<{ opportunity_id: string; owner_id: string | null }>(
@@ -242,6 +276,10 @@ test('PH-B05c · losses from before this stay with whoever had the deal on that 
         [credited, 'second'],
         [given, 'seller'],
         [nobody, null],
+        [later, null],
+        [before, null],
+        [between, null],
+        [carried, 'seller'],
       ]),
     );
   } finally {
