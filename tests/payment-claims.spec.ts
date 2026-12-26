@@ -187,6 +187,77 @@ test('PH-D9 · a payment that is not found closes with a reason and lets reminde
   expect((await at.claim(ref)).id).not.toBe(id);
 });
 
+test('PH-D9 · every purchase reminder to a customer waits while their payment is looked for, with or without a deal', async () => {
+  const at = await bicycles();
+  const { ref } = await at.offered();
+  const other = await at.offered('Folding bike');
+  const plan = async (extra: object) =>
+    (
+      await act(at.sam, at.id, {
+        ...{ action: 'plan-message', conversation: at.conversation, due: 'later-today' },
+        ...{ text: 'Shall I keep a bike for you?', request: crypto.randomUUID() },
+        ...extra,
+      })
+    ).id as string;
+  const [bare, elsewhere] = [await plan({}), await at.remind(other.deal, other.ref)];
+  const [message] = await at.query<{ id: string }>(
+    "select id from messages where direction='incoming' limit 1",
+  );
+  const { time_zone: timeZone } = (
+    await at.query<{ time_zone: string }>('select time_zone from workspaces')
+  )[0];
+  const agreed = await plan({
+    ...{ action: 'agree-followup', due: '2040-01-02T10:00', timeZone, purpose: 'The city bike' },
+    ...{ message: message.id, replaces: null },
+  });
+  const all = [bare, elsewhere, agreed];
+
+  const claims = [await at.claim(ref), await at.claim(other.ref)];
+  for (const id of all) {
+    expect(await at.reminder(id)).toEqual({ state: 'scheduled', reason: 'paymentInReview' });
+    await at.due(id, '5 days');
+    expect(await at.reminder(id)).toEqual({ state: 'scheduled', reason: 'paymentInReview' });
+  }
+  // One of two answers is not enough.
+  await at.notFound(claims[0].id);
+  expect(await at.reminder(bare)).toEqual({ state: 'scheduled', reason: 'paymentInReview' });
+  await at.notFound(claims[1].id);
+  for (const id of all) expect(await at.reminder(id)).toEqual({ state: 'scheduled', reason: null });
+  await at.due(bare);
+  expect(await at.reminder(bare)).toMatchObject({ state: 'sent' });
+});
+
+test('PH-D9 · a payment that is found lets the reminder about another offer go on', async () => {
+  const at = await bicycles();
+  const [{ ref }, other] = [await at.offered(), await at.offered('Folding bike')];
+  const reminder = await at.remind(other.deal, other.ref);
+  const { id } = await at.claim(ref);
+  await at.due(reminder, '5 days');
+  expect(await at.reminder(reminder)).toEqual({ state: 'scheduled', reason: 'paymentInReview' });
+  await at.found(id);
+  expect(await at.reminder(reminder)).toEqual({ state: 'scheduled', reason: null });
+  await sendOutreach({ workspace_id: at.id, subject: reminder } as never);
+  expect(await at.reminder(reminder)).toMatchObject({ state: 'sent' });
+});
+
+test('PH-D9 · a payment that staff wrote down holds reminders at once too, until it is refused', async () => {
+  const at = await bicycles();
+  const { ref } = await at.offered();
+  const reminder = (
+    await act(at.sam, at.id, {
+      ...{ action: 'plan-message', conversation: at.conversation, due: 'later-today' },
+      ...{ text: 'Shall I keep a bike for you?', request: crypto.randomUUID() },
+    })
+  ).id as string;
+  const { id: payment } = (await sell(at.sam, at.id, {
+    ...{ action: 'record-payment', ref, method: 'cash', reference: 'CASH-9' },
+    paidAt: new Date().toISOString(),
+  })) as { id: string };
+  expect(await at.reminder(reminder)).toEqual({ state: 'scheduled', reason: 'paymentInReview' });
+  await sell(at.finn, at.id, { action: 'review-payment', payment, approve: false, reason: 'No cash' });
+  expect(await at.reminder(reminder)).toEqual({ state: 'scheduled', reason: null });
+});
+
 test('PH-D9 · a screenshot is evidence for the person who checks, and proves nothing by itself', async () => {
   const at = await bicycles();
   const { ref } = await at.offered();

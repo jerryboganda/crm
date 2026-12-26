@@ -327,7 +327,7 @@ test('3.06 · without recorded consent nothing goes, and a recorded yes on this 
   await switchOn(at, 'unanswered');
   await plan();
   await run(at);
-  expect(await planned(at)).toMatchObject([{ state: 'stopped', reason: 'noConsent' }]);
+  expect(await planned(at)).toMatchObject([{ state: 'task', reason: 'noConsent' }]);
   const conversation = await chatOf(at);
   await conversationConsent(at.owner.id, at.workspace, conversation, {
     purpose: 'sales-followup',

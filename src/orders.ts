@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { audit } from './access.ts';
 import { closeLateCase, holdChat, openLateCase } from './case-hold.ts';
-import { closeClaim } from './claims.ts';
+import { closeClaim, releasePurchases } from './claims.ts';
 import { noteSale } from './conversion-events.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 import { openIssue } from './issues.ts';
 import { enqueue, type Job } from './jobs.ts';
+import { moveEnd } from './outreach-hand.ts';
 import { stopPaid } from './outreach-stop.ts';
 import { reviewDeal } from './reminder-rules.ts';
 import { inCharge, notify } from './routing.ts';
@@ -132,6 +133,7 @@ export async function settleOrder(
     [order.opportunity_id],
   );
   await stopPaid(tx, { opportunity: order.opportunity_id, conversation: order.conversation_id });
+  await releasePurchases(tx, workspace, order.conversation_id);
   await reviewDeal(tx, workspace, order.conversation_id);
   await takeStock(tx, workspace, order);
   await noteSale(tx, workspace, order.ref);
@@ -155,10 +157,12 @@ export async function fulfilOrder(
   order: Order,
   { at, by, accessUntil }: { at: Date; by: string; accessUntil?: string },
 ) {
-  await tx.query(
-    `update orders set status='fulfilled',fulfilled_at=$2,access_until=coalesce($3,access_until),
-       access_ended_at=null where ref=$1`,
-    [order.ref, at, accessUntil ?? null],
+  await moveEnd(tx, workspace, order.ref, () =>
+    tx.query(
+      `update orders set status='fulfilled',fulfilled_at=$2,access_until=coalesce($3,access_until),
+         access_ended_at=null where ref=$1`,
+      [order.ref, at, accessUntil ?? null],
+    ),
   );
   await tx.query(
     `update opportunities set stage=(select completion_stage from workspaces where id=$2)

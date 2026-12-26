@@ -11,6 +11,7 @@ import {
 } from '../custom-fields.ts';
 import type { Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
+import { leaveMissed } from '../outreach-hand.ts';
 import type { Language } from '../outreach-text.ts';
 import { stopOutreach } from '../outreach-stop.ts';
 import { coveredField } from '../product-attributes.ts';
@@ -330,6 +331,7 @@ export async function keepFacts(tx: Transaction, workspace: string, contact: str
     news.map(({ field, value, message }) => ({ contact, field, value, message })),
   );
   if (!written.length) return;
+  await leaveMissed(tx, workspace, written);
   await tx.query('update contacts set updated_at=clock_timestamp() where id=$1', [contact]);
   await audit(tx, workspace, 'system', 'contact.learned', contact, { after: { fields: written.length } });
 }

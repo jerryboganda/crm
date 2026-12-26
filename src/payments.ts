@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { audit, can, inMoneyScope, inScope, leadsAll, membership, worksInbox } from './access.ts';
-import { closeClaim, openClaim, verifiers } from './claims.ts';
+import { closeClaim, holdPurchases, openClaim, releasePurchases, verifiers } from './claims.ts';
+import { moveEnd } from './outreach-hand.ts';
 import { checkoutRef } from './connector.ts';
 import type { Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
@@ -8,7 +9,6 @@ import { closeLateCase } from './case-hold.ts';
 import { requireReviewer } from './issues.ts';
 import { noteRefund } from './conversion-events.ts';
 import { dispatchOrder, fulfilOrder, lockOrder, type Order, settleOrder } from './orders.ts';
-import { resumeOutreach } from './outreach-stop.ts';
 import { reviewDeal } from './reminder-rules.ts';
 import { commerceOf } from './site.ts';
 
@@ -193,7 +193,7 @@ async function claimPayment(
 /** No payment was found, so reminders go on. */
 async function denyClaim(tx: Transaction, workspace: string, actor: string, order: Order, reason: string) {
   await closeClaim(tx, order, { state: 'not_found', reason }, actor);
-  await resumeOutreach(tx, workspace, { opportunity: order.opportunity_id }, 'paymentInReview');
+  await releasePurchases(tx, workspace, order.conversation_id);
 }
 
 async function settleClaim(
@@ -285,6 +285,7 @@ export async function actPayment(tx: Transaction, workspace: string, actor: stri
         order.opportunity_id,
         member.role === 'finance' ? null : actor,
       ]);
+      await holdPurchases(tx, order);
       await audit(tx, workspace, actor, 'payment.recorded', action.ref, {
         after: { amount: order.amount, currency: order.currency, method: action.method },
       });
@@ -390,10 +391,9 @@ export async function actPayment(tx: Transaction, workspace: string, actor: stri
         [action.ref],
       );
       const until = action.accessUntil && (await endOfDay(tx, workspace, action.accessUntil));
-      await tx.query('update orders set access_until=$2,access_ended_at=null where ref=$1', [
-        action.ref,
-        until,
-      ]);
+      await moveEnd(tx, workspace, action.ref, () =>
+        tx.query('update orders set access_until=$2,access_ended_at=null where ref=$1', [action.ref, until]),
+      );
       await reviewDeal(tx, workspace, order.conversation_id);
       await audit(tx, workspace, actor, 'fulfilment.end', action.ref, {
         before: { accessUntil: rows[0].was?.toISOString() ?? null },

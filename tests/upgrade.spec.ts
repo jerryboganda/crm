@@ -1,7 +1,7 @@
 import { cp } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { expect, test } from '@playwright/test';
-import { act } from './commerce';
+import { act, sell } from './commerce';
 import { fakeChatwoot } from './fake-chatwoot';
 import {
   channelKinds,
@@ -764,6 +764,20 @@ test('PH-H8 · a planned message goes or stops as it would have, and an old chat
           [plans[key]],
         )
       )[0];
+    // The old release had a payment of this customer to check, so a word about buying waits until that is done.
+    expect(await plan('goes')).toEqual({ state: 'scheduled', reason: 'paymentInReview' });
+    const [{ id: payment }] = await query<{ id: string }>(
+      id,
+      "select id from manual_payments where state='waiting'",
+    );
+    await sell(staff.owner, id, {
+      action: 'review-payment',
+      payment,
+      approve: false,
+      reason: 'No such money',
+    });
+    await work(id, 'outreach.send');
+    await work(id, 'message.send');
     expect(await plan('goes')).toEqual({ state: 'sent', reason: null });
     expect(await plan('stops')).toEqual({ state: 'stopped', reason: 'replied' });
     const heard = () =>

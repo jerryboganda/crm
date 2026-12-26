@@ -3,7 +3,7 @@ import { quietUntil } from './calendar.mjs';
 import { inCase } from './case-hold.ts';
 import type { ChannelKind } from './channels.ts';
 import { spendingStops } from './charges/tally.ts';
-import { claimed } from './claims.ts';
+import { asksToBuy, underReview } from './claims.ts';
 import type { Transaction } from './db.ts';
 import { canSend, replyHours } from './outbox.ts';
 import {
@@ -93,6 +93,9 @@ const stageFor: Partial<Record<Plan['workflow'], string>> = {
 };
 const minutes = (clock: Date, count: number) => new Date(clock.getTime() + count * 60_000);
 const stop = (reason: string): Verdict => ({ do: 'stop', reason });
+/** What cannot go is left to a person. Staff who are only planning it are refused instead, while they can still change it. */
+const missing = ({ id, workflow }: Plan, reason: string): Verdict =>
+  id || !['manual', 'agreed'].includes(workflow) ? { do: 'task', reason } : stop(reason);
 
 type Facts = {
   contact_id: string;
@@ -167,8 +170,10 @@ async function factsOf(tx: Transaction, plan: Plan, clock: Date) {
          and (a.id=c.id or ($8='marketing' and a.channel_id is not distinct from c.channel_id and ${oneAddress('a', 'c')}))) opted_in,
        exists (select 1 from outreach_pauses u where u.target in ('all','workflow:'||$5::text,'channel:'||c.channel_id)) paused,
        exists (select 1 from orders r join quotes z on (z.workspace_id,z.id)=(r.workspace_id,r.quote_id)
-         where z.opportunity_id=$2 and (exists (select 1 from manual_payments y where y.ref=r.ref and y.state='waiting') or ${claimed('r.ref')}
-           or exists (select 1 from sales_issues i where i.ref=r.ref and i.kind in ('payment','duplicate') and i.resolved_at is null))) in_review,
+         where case when ${asksToBuy('$5::text', '$10::uuid')} then z.opportunity_id in (select a.id from opportunities a
+             where a.conversation_id in (select id from own))
+           -- Access that ends goes on, unless the payment for more of it is the one somebody looks for.
+           else z.opportunity_id=$2 and r.status='awaiting' end and ${underReview('r')}) in_review,
        ${inCase('c.contact_id')} in_case,
        s.name offer,s.amount,s.currency,s.expires_at>$7::timestamptz offer_open,s.status order_status,
        s.opened_at is not null opened,
@@ -233,7 +238,7 @@ export async function valuesFor(
 /** What a task says: why the message did not go, and the words it would have carried, so somebody can still send them. */
 export async function taskNote(tx: Transaction, plan: Plan, reason: string, clock: Date, locale: Language) {
   const why = taskNotes[locale][reason] ?? taskNotes[locale].byHand;
-  if (plan.workflow !== 'rule' && plan.workflow !== 'agreed') return why;
+  if (!['rule', 'agreed', 'manual'].includes(plan.workflow)) return why;
   const facts = await factsOf(tx, plan, clock);
   // What staff should do is written for them. What the customer should read is written for the customer.
   const language = reason === 'byHand' ? locale : facts.language;
@@ -294,10 +299,12 @@ async function judgeRule(
   const rules = settings ?? facts.settings;
   if (!rules?.enabled_at) return stop('turnedOff');
   const drift = plan.id && (await driftOf(tx, plan.id));
-  if (drift)
+  const missed = drift && drift.reason === 'movedPast';
+  if (drift && !missed)
     return drift.reason ? stop(drift.reason) : { do: 'wait', reason: 'dateChanged', until: drift.due! };
   if (facts.opted_out) return stop('optedOut');
   if (facts.in_case) return stop('caseOpen');
+  if (missed) return { do: 'task', reason: 'movedPast' };
   if (facts.in_review) return { do: 'wait', reason: 'paymentInReview', until: minutes(clock, 60) };
   if (clock.getTime() - plan.first_due_at.getTime() > staleRuleDays * 86_400_000)
     return { do: 'task', reason: 'tooLate' };
@@ -331,7 +338,7 @@ async function judge(
   // A case or a payment somebody looks for can take days, and no follow-up is late because of that. News grows old.
   const waits = !broadcast && (facts.in_case || facts.in_review);
   const late = !waits && clock.getTime() - plan.first_due_at.getTime() > staleDays * 86_400_000;
-  if (late && !agreed) return stop('tooLate');
+  if (late && (survey || broadcast)) return stop('tooLate');
   if (
     automatic &&
     ((!rules?.enabled_at && !plan.test) ||
@@ -357,11 +364,11 @@ async function judge(
     if (plan.workflow === 'unanswered' && facts.stage && facts.stage !== 'New') return stop('movedOn');
     if (plan.ref && facts.order_status !== 'awaiting') return stop('paid');
     if (plan.workflow === 'awaiting-payment' && facts.opened) return stop('movedOn');
-    // A customer waits for the time they agreed to, so one that cannot be kept is left to a person.
-    if (agreed && late) return { do: 'task', reason: 'tooLate' };
-    if ((plan.ref || plan.workflow === 'offer-sent') && !facts.offer_open)
-      return agreed && plan.id ? { do: 'task', reason: 'offerExpired' } : stop('offerExpired');
     if (automatic && facts.deal_sent >= facts.policy.perDeal) return stop('alreadyReminded');
+    // Whoever holds or pauses follow-ups for days meant to stop them. What a person planned or agreed is still missed.
+    if (late) return automatic && (facts.held || facts.paused) ? stop('tooLate') : missing(plan, 'tooLate');
+    if ((plan.ref || plan.workflow === 'offer-sent') && !facts.offer_open)
+      return missing(plan, 'offerExpired');
   }
 
   if (facts.held) return { do: 'wait', reason: 'held', until: minutes(clock, 60) };
@@ -404,9 +411,10 @@ async function compose(
   // Offers to many people need a clear yes from each of them, even in a chat that is open now.
   const implied =
     !broadcast && facts.policy.consent === 'wroteFirst' && open && since < impliedDays * 86_400_000;
-  if (!facts.opted_in && !(survey && open) && !implied) return stop(broadcast ? 'noMarketing' : 'noConsent');
   /** Nobody is waiting for these, so what cannot go is dropped and no one gets a task. */
   const unasked = survey || broadcast;
+  if (!facts.opted_in && !(survey && open) && !implied)
+    return unasked ? stop(broadcast ? 'noMarketing' : 'noConsent') : missing(plan, 'noConsent');
   if (facts.channel_id && !facts.live)
     return unasked ? stop('channelOff') : { do: 'task', reason: 'channelOff' };
 

@@ -176,6 +176,108 @@ test('PH-B03 · a changed or removed date moves or cancels what was planned, als
   expect((await planned(at))[0]).toMatchObject({ state: 'scheduled', reason: null });
 });
 
+test('PH-B03 · a date moved so close that a step is already late leaves one task that says so', async () => {
+  const at = await garage('Closer garage');
+  await save(at, { steps: [step({ days: -7 }), step({ days: -1 })] });
+  await note(at, day(20));
+  await note(at, day(5));
+  expect(await states(at)).toEqual([
+    ['scheduled', null],
+    ['task', 'movedPast'],
+    ['stopped', 'dateChanged'],
+    ['stopped', 'dateChanged'],
+  ]);
+  const [task, ...more] = await tasks(at);
+  expect(more).toEqual([]);
+  expect(task).toMatchObject({ conversation_id: at.conversation, owner_id: at.owner.id });
+  expect(task.note).toContain('its time had already passed');
+  expect(task.note).toContain('your bicycle is due on');
+  // Looking again, saving again and going back and forth bring no second one, and the old date still has its reminder.
+  await planNow();
+  await note(at, day(5));
+  await note(at, day(20));
+  expect((await states(at)).filter(([state]) => state === 'scheduled')).toHaveLength(2);
+  await note(at, day(5));
+  await planNow();
+  expect(await tasks(at)).toHaveLength(1);
+});
+
+test('PH-B03 · a date too far away to be planned yet leaves the task too when it moves close', async () => {
+  const at = await garage('Far garage');
+  await save(at, { steps: [step({ days: -7 })] });
+  await note(at, day(90));
+  expect(await planned(at)).toEqual([]);
+  await note(at, day(5));
+  expect(await states(at)).toEqual([['task', 'movedPast']]);
+  expect(await tasks(at)).toHaveLength(1);
+  // A first date and one that is taken out are no move.
+  const first = await garage('First garage');
+  await save(first, { steps: [step({ days: -7 })] });
+  await note(first, day(5));
+  await note(first, null);
+  expect(await tasks(first)).toEqual([]);
+});
+
+test('PH-B03 · an end of access that moves close and a clock that moves on leave a task too', async () => {
+  const at = await garage('Shorter garage');
+  await access(at);
+  const { ref } = await sold(at);
+  await sell(at.owner, at.id, { action: 'complete-order', ref, accessUntil: day(20) });
+  await planNow();
+  await sell(at.owner, at.id, { action: 'access-end', ref, accessUntil: day(1) });
+  await planNow();
+  expect((await states(at)).sort()).toEqual([
+    ['stopped', 'dateChanged'],
+    ['task', 'movedPast'],
+  ]);
+  expect((await tasks(at)).filter(({ note }) => note.includes('already passed'))).toHaveLength(1);
+
+  // The same hour of the same day came earlier where the customer lives now.
+  const east = await garage('Eastern garage');
+  const when = soon();
+  await save(east, { steps: [step({ at: when.at })] });
+  await note(east, when.day);
+  await note(east, when.day, { timeZone: 'Asia/Tokyo' });
+  const [row] = await planned(east);
+  expect(row.state).toBe('scheduled');
+  await sendOutreach({ workspace_id: east.id, subject: row.id } as never);
+  expect(await states(east)).toEqual([['task', 'movedPast']]);
+  expect(await tasks(east)).toHaveLength(1);
+});
+
+test('PH-D9 · a rule that runs until payment waits for one that is looked for, and others go on', async () => {
+  const at = await garage('Checking garage');
+  const when = soon();
+  await save(at, { name: 'Buy', steps: [step({ at: when.at })] });
+  await save(at, { name: 'Visit', untilPaid: false, steps: [step({ at: when.at })] });
+  await access(at, { steps: [step({ days: 0, at: when.at })] });
+  const { ref: bought, product } = await sold(at);
+  await sell(at.owner, at.id, { action: 'complete-order', ref: bought, accessUntil: when.day });
+  await note(at, when.day);
+  const { ref } = await at.offer(await at.deal('Repair'), { product });
+  await planNow();
+  const claim = () => sell(at.owner, at.id, { action: 'claim-payment', ref });
+  await claim();
+  const read = () =>
+    at.query<{ id: string; name: string; state: string; reason: string | null; due_at: Date }>(
+      `select o.id,r.name,o.state,o.reason,o.due_at from outreach o join reminder_steps s on s.id=o.step_id
+       join reminder_rules r on r.id=s.rule_id order by r.name`,
+    );
+  const before = await read();
+  expect(before.map(({ name, reason }) => [name, reason])).toEqual([
+    ['Access ends', null],
+    ['Buy', 'paymentInReview'],
+    ['Visit', null],
+  ]);
+  for (const { id, due_at } of before)
+    await sendOutreach({ workspace_id: at.id, subject: id } as never, new Date(due_at));
+  expect((await read()).map(({ name, state }) => [name, state])).toEqual([
+    ['Access ends', 'sent'],
+    ['Buy', 'scheduled'],
+    ['Visit', 'sent'],
+  ]);
+});
+
 test('PH-B03 · the message carries the date in words, and the same date never brings it twice', async () => {
   const at = await garage('Words garage');
   const when = soon();

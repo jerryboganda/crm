@@ -26,6 +26,7 @@ import {
   managesLabels,
   writeLabels,
 } from './labels.ts';
+import { leaveMissed } from './outreach-hand.ts';
 import { terms } from './records.ts';
 import { isZone } from './zones.ts';
 
@@ -293,7 +294,7 @@ export function importCustomers(
          where p.id=x.id`,
         [JSON.stringify(updates)],
       );
-      await writeValues(tx, workspace, values);
+      await leaveMissed(tx, workspace, await writeValues(tx, workspace, values));
       await insertLabels(tx, workspace, actor, fresh);
       await writeLabels(tx, workspace, labelled);
       await auditAll(

@@ -126,8 +126,10 @@ const asFound: Record<string, string> = {
   merchant_events: `to_jsonb(r)||jsonb_build_object('payload',r.payload-'browser')`,
   conversion_events: `to_jsonb(r)||case when r.state in ('queued','sending')
     then '{"state":"unsure","reason":"unanswered"}' else '{}' end::jsonb`,
+  // Older backups call something a task that left only a notice.
   outreach: `to_jsonb(r)||case when r.state='scheduled'
-    then jsonb_build_object('state','stopped','reason','restored','settled_at',now()) else '{}' end`,
+    then jsonb_build_object('state','stopped','reason','restored','settled_at',now())
+    when r.state='task' and r.task_id is null then '{"state":"stopped"}' else '{}' end`,
   // The profile and the model may be others by now, so every topic has to pass again.
   agent_topics: `to_jsonb(r)||'{"passed_at":null,"passed_run":null,"approved_at":null,"approved_by":null}'`,
   agent_test_runs: `to_jsonb(r)||case when r.finished_at is null

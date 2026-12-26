@@ -319,16 +319,17 @@
       "outreach.spec.ts",
       "postgres.spec.ts",
       "team-scope.spec.ts",
-      "give-screens.spec.ts"
+      "give-screens.spec.ts",
+      "missed-messages.spec.ts"
     ],
-    "note": "A follow-up ends with what came of it or is cancelled with a reason. Each change of date or person needs a reason and keeps the old and new values. A manager gives up to 100 at once to one person. The list of follow-ups marks people who are busy, off shift or gone, so whoever hands work over at the end of a shift finds it there. No message is sent when a shift ends."
+    "note": "A follow-up ends with what came of it or is cancelled with a reason. Each change of date or person needs a reason and keeps the old and new values. A manager gives up to 100 at once to one person. The list of follow-ups marks people who are busy, off shift or gone, so whoever hands work over at the end of a shift finds it there. No message is sent when a shift ends. A planned message that cannot be sent leaves such a task with the reason, also in a chat without a deal."
   },
   {
     "id": "PH-D9",
     "title": "\"Customer reports payment\": purchase reminders pause immediately; an authorised rep verifies in the payment system and records reference and result; screenshot alone never confirms.",
     "status": "implemented",
-    "tests": ["payment-claims.spec.ts", "case-screens.spec.ts", "team-scope.spec.ts", "postgres.spec.ts"],
-    "note": "One tap on the order or beside the reply passes on that the customer says they paid, with an optional screenshot. Reminders pause at once and the people who may verify payments are told. They record the method, reference and time, or say why nothing was found, which lets reminders go on. A picture never marks anything paid."
+    "tests": ["payment-claims.spec.ts", "case-screens.spec.ts", "team-scope.spec.ts", "postgres.spec.ts", "reminder-rules.spec.ts"],
+    "note": "One tap on the order or beside the reply passes on that the customer says they paid, with an optional screenshot. Every purchase reminder to that customer waits at once, with or without a deal, until nothing of theirs is being checked, and those about something already bought go on. The people who may verify payments are told. They record the method, reference and time, or say why nothing was found, which lets reminders go on. A picture never marks anything paid."
   },
   {
     "id": "PH-D10",
@@ -361,8 +362,8 @@
     "id": "PH-B03",
     "title": "Business-configurable reminder rules on custom date fields, pending payment and renewals; check permission and template before sending; reschedule or cancel; a message that cannot be sent becomes a task with the reason.",
     "status": "implemented",
-    "tests": ["reminder-rules.spec.ts", "reminder-screens.spec.ts"],
-    "note": "Settings has reminders that count days from a date in the customer's details, the last day of access or an unpaid order, in several steps with a local time and a message or a task. A preview names who comes next and why others are left out. A changed date moves them, payment, renewal, opt-out, a case or a merge stops them, and any other obstacle, also a message the channel does not deliver, becomes a task with the reason. Access recorded by hand takes a last day."
+    "tests": ["reminder-rules.spec.ts", "reminder-screens.spec.ts", "missed-messages.spec.ts", "postgres.spec.ts"],
+    "note": "Settings has reminders that count days from a date in the customer's details, the last day of access or an unpaid order, in several steps with a local time and a message or a task. A preview names who comes next and why others are left out. A changed date moves them, payment, renewal, opt-out, a case or a merge stops them, and any other obstacle, also a message the channel does not deliver, becomes a task with the reason. Access recorded by hand takes a last day. A date that moves so close that a step is already late leaves the person in charge one task with the reason. A message planned by hand or by an automatic follow-up that cannot go leaves a task too, with or without a deal. Broadcasts and surveys leave none."
   },
   {
     "id": "PH-B05c",
@@ -824,8 +825,8 @@
     "id": "PH-AI13",
     "title": "One consented follow-up with purpose, permission and local time; reassess after new reply; cancel on payment, refusal, opt-out.",
     "status": "implemented",
-    "tests": ["agreed-followup.spec.ts", "reminder-screens.spec.ts", "agent-agreed.spec.ts"],
-    "note": "One agreed follow-up per customer with its purpose and the message in which the customer agreed, recorded by staff or by the agent. A reply cancels it for another look, and payment, refusal and opt-out end it with the reason. On WhatsApp a time more than 24 hours after the customer's last message needs an approved template, otherwise a colleague gets a task."
+    "tests": ["agreed-followup.spec.ts", "reminder-screens.spec.ts", "agent-agreed.spec.ts", "payment-claims.spec.ts"],
+    "note": "One agreed follow-up per customer with its purpose and the message in which the customer agreed, recorded by staff or by the agent. A reply cancels it for another look, and payment, refusal and opt-out end it with the reason. On WhatsApp a time more than 24 hours after the customer's last message needs an approved template, otherwise a colleague gets a task. It waits while a payment of the customer is being checked."
   },
   {
     "id": "PH-AI14",

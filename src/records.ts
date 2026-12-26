@@ -26,6 +26,7 @@ import { type DealSource, ownerOf, paidUnder, sourceOf } from './deal-facts.ts';
 import { type Exclusion, type Intent, twin, type Twin } from './deals.ts';
 import type { SaleKind } from './orders.ts';
 import { cursor, encodeCursor, searchPatterns } from './inbox.ts';
+import { leaveMissed } from './outreach-hand.ts';
 import type { OutreachKind } from './outreach-text.ts';
 import {
   checkFilters,
@@ -805,7 +806,7 @@ export function changeContact(
           ],
         );
         if (!saved.rows.length) throw new ClientError(409, 'contactChanged');
-        await saveFields(tx, workspace, id, change.fields);
+        await leaveMissed(tx, workspace, await saveFields(tx, workspace, id, change.fields));
         await followDates(tx, workspace, [id]);
       } else if (change.action === 'time-zone') {
         const { rows } = await tx.query(

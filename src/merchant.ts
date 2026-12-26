@@ -18,6 +18,7 @@ import {
   orderRefOf,
   settleOrder,
 } from './orders.ts';
+import { moveEnd } from './outreach-hand.ts';
 import { noteVisit } from './touches.ts';
 
 export const signMerchant = (key: string, timestamp: string, raw: string) =>
@@ -168,10 +169,12 @@ async function apply(tx: Transaction, workspace: string, event: MerchantEvent): 
     return applied;
   }
   if (event.event === 'expiry') {
-    await tx.query('update orders set access_ended_at=coalesce(access_ended_at,$2) where ref=$1', [
-      order.ref,
-      event.occurredAt,
-    ]);
+    await moveEnd(tx, workspace, order.ref, () =>
+      tx.query('update orders set access_ended_at=coalesce(access_ended_at,$2) where ref=$1', [
+        order.ref,
+        event.occurredAt,
+      ]),
+    );
     await audit(tx, workspace, 'merchant', 'expiry', order.ref);
     return applied;
   }

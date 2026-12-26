@@ -678,9 +678,14 @@ test('PH-Q7 · with the switch off a planned message goes to a person, and a fai
   await plan();
   await run(at);
   expect((await planned()).at(-1)).toMatchObject({ state: 'task', reason: 'paidOff', message_id: null });
-  // A chat without a sale has nothing to hang a task on, so the people in charge are told.
-  expect(await query(at.workspace, "select user_id from notifications where kind='followup'")).toEqual([
-    { user_id: at.owner.id },
+  // A chat without a sale gets a task too: one for the refused message and one for this.
+  const left = await query<{ owner_id: string; note: string }>(
+    at.workspace,
+    'select owner_id,note from tasks order by due_at',
+  );
+  expect(left).toMatchObject([
+    { owner_id: at.owner.id, note: expect.stringContaining('was not delivered') },
+    { owner_id: at.owner.id, note: expect.stringContaining('cost money are switched off') },
   ]);
   await limits(at);
   await again();

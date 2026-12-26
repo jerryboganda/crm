@@ -2,6 +2,7 @@ import { audit, opensFor } from './access.ts';
 import type { Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 import type { Order } from './orders.ts';
+import { resumeOutreach } from './outreach-stop.ts';
 import { notify } from './routing.ts';
 
 /** Members `m` who may verify payments of the chat `c`. A team's supervisor cannot reach the orders of another team. */
@@ -26,6 +27,41 @@ export type ProofFile = { id: string; name: string; media_type: string };
 /** Whether an order waits for somebody to look for its payment. */
 export const claimed = (ref: string) =>
   `exists (select 1 from payment_claims k where k.ref=${ref} and k.state='open')`;
+
+/** Whether somebody still has to find out if, or how often, the order `r` was paid. */
+export const underReview = (r: string) => `(${claimed(`${r}.ref`)}
+  or exists (select 1 from manual_payments y where y.ref=${r}.ref and y.state='waiting')
+  or exists (select 1 from sales_issues i where i.ref=${r}.ref and i.kind in ('payment','duplicate') and i.resolved_at is null))`;
+
+/** A planned message that asks for a purchase, with or without a deal. One about what was bought already does not. */
+export const asksToBuy = (
+  workflow: string,
+  step: string,
+) => `(${workflow} not in ('survey','broadcast','rule') or exists (select 1 from reminder_steps bs join reminder_rules br
+  on br.id=bs.rule_id where bs.id=${step} and (br.trigger='unpaid' or (br.trigger='date' and br.until_paid))))`;
+
+/** Nobody is asked to buy while their payment is looked for. The check before each send holds what is planned later. */
+export const holdPurchases = (tx: Transaction, order: Order) =>
+  tx.query(
+    `update outreach set reason='paymentInReview' where id in (select o.id from outreach o where o.state='scheduled'
+       and (o.opportunity_id=$1 or (${asksToBuy('o.workflow', 'o.step_id')} and o.conversation_id in (
+         select a.id from conversations a join conversations c on c.contact_id=a.contact_id where c.id=$2)))
+       order by o.id for update)`,
+    [order.opportunity_id, order.conversation_id],
+  );
+
+/** The last payment of a customer to be settled lets go of what waited for it. */
+export async function releasePurchases(tx: Transaction, workspace: string, conversation: string) {
+  const { rows } = await tx.query<{ contact_id: string }>(
+    `select c.contact_id from conversations c where c.id=$1 and not exists (select 1 from orders r
+       join quotes q on (q.workspace_id,q.id)=(r.workspace_id,r.quote_id)
+       join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
+       join conversations a on (a.workspace_id,a.id)=(p.workspace_id,p.conversation_id)
+       where a.contact_id=c.contact_id and ${underReview('r')})`,
+    [conversation],
+  );
+  if (rows[0]) await resumeOutreach(tx, workspace, { contact: rows[0].contact_id }, 'paymentInReview');
+}
 
 /** Open claims `k`, with the chat `c` of their order. Once the payment is written down, that is the line to look at. */
 export const openClaims = `payment_claims k join orders o on (o.workspace_id,o.ref)=(k.workspace_id,k.ref)
@@ -64,10 +100,7 @@ export async function openClaim(
     'insert into payment_claims (workspace_id,ref,claimed_by,attachment_id,message_id) values ($1,$2,$3,$4,$5) returning id',
     [workspace, order.ref, by, attachment ?? null, message ?? null],
   );
-  await tx.query(
-    "update outreach set reason='paymentInReview' where opportunity_id=$1 and state='scheduled' and workflow<>'broadcast'",
-    [order.opportunity_id],
-  );
+  await holdPurchases(tx, order);
   const people = (await verifiers(tx, order.conversation_id)).filter((id) => id !== by);
   await notify(tx, workspace, people, 'claim', order.conversation_id);
   await audit(tx, workspace, by ?? 'system', 'payment.claimed', order.ref, {
