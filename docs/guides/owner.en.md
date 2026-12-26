@@ -12,7 +12,7 @@
 
 ## Invite your team
 
-Open **Team access** and press **Invite someone**. Give each person the smallest role that lets them work.
+Open **Team access**, fill in **Invite someone** and press **Create invitation**. Give each person the smallest role that lets them work.
 
 | Role | Can do |
 | --- | --- |

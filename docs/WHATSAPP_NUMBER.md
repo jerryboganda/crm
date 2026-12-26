@@ -41,6 +41,30 @@ Use a number that is not in any advert, on a phone with the WhatsApp Business ap
 
 **Go** only when all ten worked on the same day. One failure means no. Write what failed, fix it, press **Start the check again** and do all ten again.
 
+### Record of the test
+
+Copy this table for each try and keep it with your own papers. No try has been made yet, so it is empty. The product keeps the messages behind its own check, and this table holds the whole of the ten steps and the decision.
+
+| Step | What has to happen | Passed or failed | Time | What was seen |
+| --- | --- | --- | --- | --- |
+| 1 | The number is connected and the phone still works | | | |
+| 2 | A message shows on the phone and here | | | |
+| 3 | Words and a picture from here reach the customer and the phone | | | |
+| 4 | An answer from the phone shows here | | | |
+| 5 | Five quick messages: none missing, none twice | | | |
+| 6 | Past chats come over, if wanted | | | |
+| 7 | The advert is known, and the phone shows the message | | | |
+| 8 | A message that cannot arrive says why | | | |
+| 9 | Both messages arrive after the message server was stopped | | | |
+| 10 | The way back works and the phone goes on | | | |
+
+| Decision | Name | Date |
+| --- | --- | --- |
+| Go or No-go | | |
+| Person who approved the change of the real number, in writing | | |
+| Person who holds the phone during the change | | |
+| Person who decides to go back | | |
+
 ## Connecting the real number
 
 1. Get the approval in writing from the person who decides about the number. Record it here when the number moves.

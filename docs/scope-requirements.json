@@ -206,7 +206,7 @@
     "title": "Protect existing WhatsApp number: coexistence test incl. message sync and ad referrals; migration and rollback plan (docs and in-product handling).",
     "status": "partial",
     "tests": ["channel-checks.spec.ts", "live-channels.spec.ts"],
-    "note": "The question, the recorded approval and docs/WHATSAPP_NUMBER.md are there. The test on a real number and a real advert is still to do. A change of phone that pauses the number shows on its card."
+    "note": "The question, the recorded approval and docs/WHATSAPP_NUMBER.md are there, with an empty record for the ten steps and the decision. The test on a real number and a real advert is still to do. A change of phone that pauses the number shows on its card."
   },
   {
     "id": "PH-B04",
@@ -225,9 +225,9 @@
   {
     "id": "PH-B08",
     "title": "Call centre integration (optional future): a written design distinguishing human calls, live AI calls and AI voice notes, interfaces, providers, effort, running cost; how a call links to customer record and rep; untested voice marked planned.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["handover-docs.spec.ts"],
+    "note": "docs/CALL_CENTRE.md holds the design with public facts and prices read on 26 December 2026. No call and no spoken answer is built: all of it is marked planned. The effort is an estimate, and no provider was tried."
   },
   {
     "id": "PH-D1",
@@ -608,9 +608,9 @@
   {
     "id": "PH-A01",
     "title": "Second business onboarded with own branding, channels, staff and catalogue without code and without exposing data.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["live-second-business.spec.ts"],
+    "note": "One test sets up a second business on the screens alone, in both languages: look, greetings, channels, staff, field, stage, label and catalogue. The first business keeps all of its own, and its records, files, lists and reports stay closed. Channels were stand-ins, and so far no real second business has joined."
   },
   {
     "id": "PH-W1",
@@ -705,7 +705,7 @@
     "id": "PH-H5d",
     "title": "Disabling a rep ends all their sessions.",
     "status": "implemented",
-    "tests": ["access-ends.spec.ts"],
+    "tests": ["access-ends.spec.ts", "live-second-business.spec.ts"],
     "note": ""
   },
   {
@@ -944,7 +944,13 @@
     "id": "PH-B01",
     "title": "RAG: before every factual AI reply retrieve current approved info for the right business; check prices, discounts, eligibility against current catalogue; log source and version, retrieval time and total reply time; hand over if missing, expired or conflicting.",
     "status": "implemented",
-    "tests": ["knowledge.spec.ts", "knowledge-screens.spec.ts", "ai.spec.ts", "agent.spec.ts", "agent-tests.spec.ts"],
+    "tests": [
+      "knowledge.spec.ts",
+      "knowledge-screens.spec.ts",
+      "ai.spec.ts",
+      "agent.spec.ts",
+      "agent-tests.spec.ts"
+    ],
     "note": "Suggestions and automatic answers both use the same lookup, and an answer is checked against its sources again as it leaves. The test conversations go through the same lookup."
   },
   {
@@ -958,8 +964,8 @@
     "id": "PH-H1",
     "title": "Logged test results, evidence, retests; external approvals tracked separately; each channel marked PENDING until it passes a live two-way test (visible in product).",
     "status": "partial",
-    "tests": ["channel-checks.spec.ts", "live-channels.spec.ts"],
-    "note": "Every channel stays Pending until a person has confirmed each step, with date, evidence and history. No real channel has been tested yet."
+    "tests": ["channel-checks.spec.ts", "live-channels.spec.ts", "handover-docs.spec.ts"],
+    "note": "Every channel stays Pending until a person has confirmed each step, with date, evidence and history. docs/TEST_LOG.md has the defects of this work with fix and second test, docs/APPROVALS.md the answers of Meta and TikTok apart from the tests, and docs/DEVICE_TESTS.md the real phones. No real channel, approval or phone has a result yet."
   },
   {
     "id": "PH-H2",
@@ -986,7 +992,13 @@
     "id": "PH-H6a",
     "title": "Alerts on connection failures, delivery failures and task backlogs, to a named responsible person.",
     "status": "implemented",
-    "tests": ["alerts.spec.ts", "alert-screens.spec.ts", "care.spec.ts", "phone-notices.spec.ts", "live-channels.spec.ts"],
+    "tests": [
+      "alerts.spec.ts",
+      "alert-screens.spec.ts",
+      "care.spec.ts",
+      "phone-notices.spec.ts",
+      "live-channels.spec.ts"
+    ],
     "note": "One named person for each business and one for the service, by email and phone, with what it means, what to do and an end."
   },
   {
@@ -1000,22 +1012,22 @@
     "id": "PH-H7",
     "title": "List of third-party licences and notices complete and current; rights transfer document.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["notices.spec.ts", "handover-docs.spec.ts"],
+    "note": "The notices and licence texts are made from the installed packages and the images in the recipes, and a test fails when one differs. docs/RIGHTS_TRANSFER.md is a form. Open: the owner's decisions and a signed document, the owner's choice among the three licences of Redis, a list of the system packages inside each image, and the texts of the small libraries inside libvips, which are only linked."
   },
   {
     "id": "PH-H8",
     "title": "Handover package: repository history, data model, deployment files, tests, installation and recovery guides, admin training, account/key transfer; independent team can redeploy.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["handover-docs.spec.ts", "guides.spec.ts", "notices.spec.ts"],
+    "note": "docs/HANDOVER.md covers the repository, data, deployment, tests, recovery, accounts and keys, and an installation without the builder. The part without a server was done in a new folder by the builder's side, and its result stands there. The training for admins is in both languages. Open: the present version in containers, an installation on a new server by an independent team, the training itself, and the hand-over of real accounts."
   },
   {
     "id": "PH-B06",
     "title": "Documented registered seats, concurrent staff, WhatsApp numbers per business (multiple numbers supported in code?), recurring fees, who controls hosting, backups, developer accounts, credentials.",
     "status": "implemented",
-    "tests": ["operator.spec.ts"],
-    "note": "docs/SUPPLY.md lists seats, numbers, fees and who controls what. Amounts, holders and the proven number of people at the same time are empty until decided or tested (PH-H2)."
+    "tests": ["operator.spec.ts", "handover-docs.spec.ts"],
+    "note": "docs/SUPPLY.md lists seats, numbers, fees and who controls what. docs/PAID_SERVICES.md names every outside service with a place for approval. Amounts, holders and the proven number of people at the same time are empty until decided or tested (PH-H2)."
   },
   {
     "id": "PH-B07",

@@ -27,7 +27,7 @@ COPY --from=build /usr/lib/*/libatomic.so.1* /usr/local/lib/
 # The message server's database is version 16, and a newer dump tool writes what version 16 cannot read back.
 RUN ldconfig && node --version \
   && apt-get update && apt-get install -y --no-install-recommends postgresql-client-16 && rm -rf /var/lib/apt/lists/*
-COPY --from=build /app/package.json ./
+COPY --from=build /app/package.json /app/THIRD_PARTY_* ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/src ./src
 COPY --from=build /app/scripts ./scripts

@@ -21,40 +21,8 @@ export function liveApp(test: typeof Test) {
     return answer.json();
   }
 
-  async function shop(page: Page, locale: 'en' | 'ar', name = `Live shop ${locale}`) {
-    await page.context().addCookies([{ name: 'crm-locale', value: locale, url: live.origin }]);
-    await post(page, '/api/auth/sign-up/email', {
-      email: `live-${crypto.randomUUID()}@example.test`,
-      name: 'Mona Owner',
-      password: 'live-app-only-password',
-    });
-    const { id: workspace } = await post(page, '/api/workspace', {
-      action: 'create',
-      name,
-      locale,
-      currency: 'GBP',
-      timeZone: 'UTC',
-      template: 'retail',
-    });
-    const read = async (path: string) =>
-      (await page.request.get(path, { headers: { 'x-workspace': workspace } })).json();
-    await expect.poll(async () => (await read('/api/channels')).ready, { timeout: 30_000 }).toBe(true);
-    const phone = `+2010${Math.floor(1e7 + Math.random() * 8.9e7)}`;
-    await post(
-      page,
-      '/api/channels',
-      {
-        action: 'connect-whatsapp',
-        name: 'Main number',
-        phone,
-        phoneNumberId: '123456789',
-        businessAccountId: '987654321',
-        token: 'synthetic-provider-token',
-        appSecret: 'a1b2c3d4'.repeat(4),
-        number: { use: 'unused' },
-      },
-      workspace,
-    );
+  /** The customers of one connected number, and the reports about it. */
+  function line(phone: string) {
     const inbox = server.items.inboxes.find(({ phone_number }) => phone_number === phone)!;
     const hook = server.items.webhooks.find(({ account_id }) => account_id === inbox.account_id)!;
     /** Sends a signed report the way the message server does. */
@@ -102,10 +70,48 @@ export function liveApp(test: typeof Test) {
         },
       };
     };
-    return { workspace, read, customer, deliver };
+    return { customer, deliver };
+  }
+
+  async function shop(page: Page, locale: 'en' | 'ar', name = `Live shop ${locale}`) {
+    await page.context().addCookies([{ name: 'crm-locale', value: locale, url: live.origin }]);
+    await post(page, '/api/auth/sign-up/email', {
+      email: `live-${crypto.randomUUID()}@example.test`,
+      name: 'Mona Owner',
+      password: 'live-app-only-password',
+    });
+    const { id: workspace } = await post(page, '/api/workspace', {
+      action: 'create',
+      name,
+      locale,
+      currency: 'GBP',
+      timeZone: 'UTC',
+      template: 'retail',
+    });
+    const read = async (path: string) =>
+      (await page.request.get(path, { headers: { 'x-workspace': workspace } })).json();
+    await expect.poll(async () => (await read('/api/channels')).ready, { timeout: 30_000 }).toBe(true);
+    const phone = `+2010${Math.floor(1e7 + Math.random() * 8.9e7)}`;
+    await post(
+      page,
+      '/api/channels',
+      {
+        action: 'connect-whatsapp',
+        name: 'Main number',
+        phone,
+        phoneNumberId: '123456789',
+        businessAccountId: '987654321',
+        token: 'synthetic-provider-token',
+        appSecret: 'a1b2c3d4'.repeat(4),
+        number: { use: 'unused' },
+      },
+      workspace,
+    );
+    return { workspace, read, ...line(phone) };
   }
   return {
     shop,
+    line,
     post,
     get server() {
       return server;

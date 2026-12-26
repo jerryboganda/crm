@@ -1,0 +1,74 @@
+[
+  {
+    "image": "node:26.12.1-trixie-slim",
+    "digest": "sha256:94816674c62774da0d099a947bf4613b9e1972a2733abd0d0cd80e795f8411d0",
+    "part": "Node.js 26.12.1 on Debian 13",
+    "licence": "MIT",
+    "source": "https://github.com/nodejs/node/blob/main/LICENSE",
+    "use": "Base of the app and the worker. The keeper takes the program and Debian's libatomic from it"
+  },
+  {
+    "image": "postgres:18.7",
+    "digest": "sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579",
+    "part": "PostgreSQL 18.7 on Debian 13",
+    "licence": "PostgreSQL",
+    "source": "https://www.postgresql.org/about/licence/",
+    "use": "Main database, and base of the keeper, which adds the client tools of PostgreSQL 16"
+  },
+  {
+    "image": "rclone/rclone",
+    "digest": "sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134",
+    "part": "rclone 1.76.1",
+    "licence": "MIT",
+    "source": "https://github.com/rclone/rclone/blob/master/COPYING",
+    "use": "One program, copied into the keeper to send backups away"
+  },
+  {
+    "image": "chrislusf/seaweedfs:4.59",
+    "digest": "sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef",
+    "part": "SeaweedFS 4.59 on Alpine 3.25",
+    "licence": "Apache-2.0",
+    "source": "https://github.com/seaweedfs/seaweedfs/blob/4.59/LICENSE",
+    "use": "File store"
+  },
+  {
+    "image": "chatwoot/chatwoot:v4.21.0-ce",
+    "digest": "sha256:e27f75dd02652da0da511d5f19cf025272ef883937be5e6da145b4e136232a95",
+    "part": "Chatwoot Community 4.21.0",
+    "licence": "MIT outside its enterprise folder",
+    "source": "https://github.com/chatwoot/chatwoot/blob/v4.21.0/LICENSE",
+    "use": "Message server"
+  },
+  {
+    "image": "pgvector/pgvector:pg16",
+    "digest": "sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30",
+    "part": "PostgreSQL 16.16 with pgvector",
+    "licence": "PostgreSQL",
+    "source": "https://github.com/pgvector/pgvector/blob/master/LICENSE",
+    "use": "Database of the message server"
+  },
+  {
+    "image": "redis:alpine",
+    "digest": "sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2",
+    "part": "Redis 8.12.2 on Alpine 3.23",
+    "licence": "RSALv2, SSPLv1 or AGPLv3, to be chosen",
+    "source": "https://github.com/redis/redis/blob/8.12.2/LICENSE.txt",
+    "use": "Queue of the message server, on a private network"
+  },
+  {
+    "image": "axllent/mailpit",
+    "digest": "sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721",
+    "part": "Mailpit",
+    "licence": "MIT",
+    "source": "https://github.com/axllent/mailpit/blob/develop/LICENSE",
+    "use": "Private rehearsal only"
+  },
+  {
+    "image": "caddy:2-alpine",
+    "digest": "sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
+    "part": "Caddy 2.11.9",
+    "licence": "Apache-2.0",
+    "source": "https://github.com/caddyserver/caddy/blob/master/LICENSE",
+    "use": "Private rehearsal only"
+  }
+]
