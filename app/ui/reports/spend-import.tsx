@@ -15,11 +15,15 @@ const fields: [SpendField, Label][] = [
   ['amount', 'spendAmount'],
   ['currency', 'spendCurrency'],
   ['id', 'spendId'],
+  ['adset', 'costSet'],
+  ['adset_id', 'spendSetId'],
+  ['ad', 'costAd'],
+  ['ad_id', 'spendAdId'],
   ['conversations', 'spendConversations'],
   ['purchases', 'spendPurchases'],
   ['purchase_value', 'spendValue'],
 ];
-const optional = ['currency', 'id', 'conversations', 'purchases', 'purchase_value'];
+const required = ['source', 'campaign', 'date', 'amount'];
 const issueLabels: Record<SpendIssue['code'], Label> = {
   malformed: 'csvMalformed',
   headers: 'csvHeaders',
@@ -29,6 +33,7 @@ const issueLabels: Record<SpendIssue['code'], Label> = {
   formula: 'csvFormula',
   value: 'csvValue',
   duplicate: 'csvDuplicate',
+  levels: 'csvLevels',
 };
 const largest = 393_216;
 type Mapping = Partial<Record<SpendField, string>>;
@@ -43,10 +48,13 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
   const [columns, setColumns] = useState<string[]>([]);
   const [mapping, setMapping] = useState<Mapping>({});
   const [preview, setPreview] = useState<SpendPreview>();
+  const [covers, setCovers] = useState<SpendPreview['covers']>();
   const [status, setStatus] = useState('');
-  const complete = fields.every(([field]) => optional.includes(field) || mapping[field]);
+  const complete = fields.every(([field]) => !required.includes(field) || mapping[field]);
 
   const { conversations, purchases, purchase_value: worth } = preview?.mapping ?? {};
+  const { adset, adset_id: setId, ad, ad_id: adId } = preview?.mapping ?? {};
+  const split = !!(adset || setId || ad || adId);
   const claims = !!(conversations || purchases || worth);
 
   async function read(event: ChangeEvent<HTMLInputElement>) {
@@ -72,7 +80,7 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
         action,
         csv,
         mapping: complete ? mapping : undefined,
-        revision: action === 'commit' ? preview?.revision : undefined,
+        ...(action === 'commit' && { revision: preview?.revision, covers }),
       });
       if (result.status === 'committed') {
         setPreview(undefined);
@@ -83,6 +91,7 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
       setColumns(result.columns);
       if (result.mapping) setMapping(result.mapping);
       setPreview(result);
+      setCovers(result.covers);
     }).then((worked) => {
       // A refused import was checked against costs that have since changed.
       if (!worked && action === 'commit') setPreview(undefined);
@@ -134,7 +143,7 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
                         setPreview(undefined);
                       }}
                     >
-                      <option value="">{optional.includes(field) ? t.spendNoColumn : t.spendChoose}</option>
+                      <option value="">{required.includes(field) ? t.spendChoose : t.spendNoColumn}</option>
                       {columns.map((column) => (
                         <option key={column} value={column}>
                           {column}
@@ -177,6 +186,8 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
                   totals: preview.totals.map(({ currency, amount }) => money(amount, currency)).join(' + '),
                 })}
               </p>
+              {preview.connected > 0 && <p>{fill(t.spendConnected, { count: count(preview.connected) })}</p>}
+              {preview.replaced > 0 && <p>{fill(t.spendReplaced, { count: count(preview.replaced) })}</p>}
             </div>
             <div className="scroll-x" role="group" aria-label={t.spendRows} tabIndex={0}>
               <table>
@@ -186,6 +197,7 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
                     {[
                       t.spendSource,
                       t.spendCampaign,
+                      ...(split ? [t.costSet, t.costAd] : []),
                       t.spendDate,
                       t.spendAmount,
                       ...(claims ? [t.spendConversations, t.spendPurchases, t.spendValue] : []),
@@ -198,13 +210,32 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
                 </thead>
                 <tbody>
                   {preview.rows.map((row) => (
-                    <tr key={`${row.source} ${row.campaign} ${row.date} ${row.currency}`}>
+                    <tr
+                      key={[
+                        row.source,
+                        row.campaign,
+                        row.adset_id ?? row.adset,
+                        row.ad_id ?? row.ad,
+                        row.date,
+                        row.currency,
+                      ].join(' ')}
+                    >
                       <td>
                         <bdi>{family(row.source)}</bdi>
                       </td>
                       <td>
                         <bdi>{row.campaign}</bdi>
                       </td>
+                      {split && (
+                        <>
+                          <td>
+                            <bdi>{row.adset ?? row.adset_id}</bdi>
+                          </td>
+                          <td>
+                            <bdi>{row.ad ?? row.ad_id}</bdi>
+                          </td>
+                        </>
+                      )}
                       <td>{day(row.date)}</td>
                       <td>
                         <bdi>{money(row.amount, row.currency)}</bdi>
@@ -225,11 +256,40 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
                 </tbody>
               </table>
             </div>
-            <div>
-              <button className="primary" disabled={busy} onClick={() => send('commit')}>
-                {t.spendCommit}
-              </button>
-            </div>
+            <form
+              className="stack"
+              onSubmit={(event) => {
+                event.preventDefault();
+                send('commit');
+              }}
+            >
+              {covers && (
+                <fieldset disabled={busy} className="stack tight">
+                  <legend>{t.spendCovers}</legend>
+                  <div className="fields">
+                    {(['from', 'through'] as const).map((end) => (
+                      <label key={end}>
+                        {t[end === 'from' ? 'spendFirstDay' : 'spendLastDay']}
+                        <input
+                          type="date"
+                          required
+                          min={end === 'from' ? '2000-01-01' : preview.covers?.through}
+                          max={end === 'from' ? preview.covers?.from : undefined}
+                          value={covers[end]}
+                          onChange={(event) => setCovers({ ...covers, [end]: event.target.value })}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <p className="hint">{fill(t.spendCoversHelp, { zone: active.time_zone })}</p>
+                </fieldset>
+              )}
+              <div>
+                <button className="primary" disabled={busy}>
+                  {t.spendCommit}
+                </button>
+              </div>
+            </form>
           </>
         )}
         {status && <p role="status">{status}</p>}

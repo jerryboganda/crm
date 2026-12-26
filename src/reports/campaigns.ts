@@ -1,9 +1,19 @@
 import { auditOnce, inScope, isColleague, isOwnTeam } from '../access.ts';
 import { scoped } from '../db.ts';
 import { uuid } from '../http.ts';
+import {
+  costDays,
+  costs,
+  costStates,
+  figures,
+  type CostDays,
+  type CostState,
+  type Figures,
+  type Spent,
+} from './costs.ts';
 import { facts, keysOf } from './facts.ts';
 import { factValues, periodOf, requireReader, type Journey, type ReportFilters } from './filters.ts';
-import { combine, inHome, type Combined, type Pile } from './money.ts';
+import { combine, type Combined, type Pile } from './money.ts';
 
 export type JourneyRow = {
   journey: Journey;
@@ -14,7 +24,7 @@ export type JourneyRow = {
   orders: number;
   receipts: Combined;
 };
-export type CampaignRow = {
+export type CampaignRow = Figures & {
   /** Missing when a link names a campaign that no spend or person has claimed. */
   id: string | null;
   /** Finds the orders behind the row. */
@@ -23,27 +33,21 @@ export type CampaignRow = {
   name: string;
   /** An id or a person joined the sale to the campaign, or only a matching name did. */
   proof: 'confirmed' | 'inferred' | null;
+  /** What links call it. The ids of its ad sets and adverts are left out, for there can be hundreds. */
   keys: { key: string; proof: 'id' | 'name' | 'person' }[];
   enquiries: number;
   opportunities: number;
   qualified: number;
   converted: number;
-  orders: number;
-  receipts: Combined;
-  spend: { currency: string; amount: number }[];
-  spendMinor: number | null;
-  ratio: number | null;
-  /** Why there is no ratio. Also empty when the reader does not see the spend. */
-  gap: 'noSpend' | 'zeroSpend' | 'noRate' | null;
 };
 /** How much is known about where the paid orders came from. Each order counts in one of these. */
 export type Proof = 'ad' | 'late' | 'organic' | 'other' | 'unknown';
 /** What an advert platform claims for itself, beside what this app counted over the same days. */
 export type PlatformRow = {
   family: string;
-  /** For how many days somebody imported its numbers. */
+  /** For how many days its numbers are here. */
   days: number;
-  /** Null where the file did not say. */
+  /** Null where nobody said. */
   conversations: number | null;
   purchases: number | null;
   value: Combined | null;
@@ -71,6 +75,10 @@ export type CampaignReport = {
   companySpend: boolean;
   /** Nor is it known for one person, item or source, so a report about only these shows no cost and no return. */
   spendCompares: boolean;
+  /** Where the costs of each platform come from, and which days nobody knows. Empty when no cost shows. */
+  costs: CostState[];
+  /** Today is part of these days, and what it costs still grows. */
+  running: boolean;
   journeys: JourneyRow[];
   campaigns: CampaignRow[];
   /** Every credited sale of a campaign with known spend, over that spend. */
@@ -107,6 +115,9 @@ type Raw = {
     name: string | null;
     proof: 'id' | 'name' | 'person' | null;
   })[];
+  payers: Record<string, number>;
+  cost_days: CostDays;
+  running: boolean;
   known: {
     id: string;
     family: string;
@@ -116,7 +127,7 @@ type Raw = {
     opportunities: number;
     qualified: number;
     converted: number;
-    spend: { currency: string; amount: number; rate: number | null }[];
+    spend: Spent[];
   }[];
 };
 
@@ -170,20 +181,10 @@ export async function campaignReport(actor: string, workspace: string, filters: 
         !filters.source;
       const period = periodOf({ ...filters, grain: 'day' }, zone);
       const { rows } = await tx.query<{ report: Raw }>(
-        `with ${facts}, spent as (
-           select a.campaign_id,a.currency,sum(a.amount)::float8 amount,r.rate::float8 rate from ad_spend a cross join bounds b
-             join workspaces w on w.id=a.workspace_id
-             left join lateral (select case when a.currency=w.currency then 1 else (select x.rate from fx_rates x where x.workspace_id=$1
-               and x.home=w.currency and x.currency=a.currency and x.day<=a.day order by x.day desc limit 1) end rate) r on true
-           where ${spendCompares} and a.workspace_id=$1 and a.day between b.first_day and b.last_day and ($10::uuid is null or a.campaign_id=$10)
-           group by a.campaign_id,a.currency,r.rate
+        `with ${facts}, ${costs(String(spendCompares))}, spent as (
+           select campaign_id,currency,rate,sum(amount)::float8 amount from cost group by campaign_id,currency,rate
          ), claims as (
-           select g.family,a.day,a.conversations,a.purchases,a.purchase_value,a.currency,r.rate::float8 rate from ad_spend a cross join bounds b
-             join workspaces w on w.id=a.workspace_id join campaigns g on (g.workspace_id,g.id)=(a.workspace_id,a.campaign_id)
-             left join lateral (select case when a.currency=w.currency then 1 else (select x.rate from fx_rates x where x.workspace_id=$1
-               and x.home=w.currency and x.currency=a.currency and x.day<=a.day order by x.day desc limit 1) end rate) r on true
-           where ${spendCompares} and a.workspace_id=$1 and a.day between b.first_day and b.last_day and ($10::uuid is null or a.campaign_id=$10)
-             and num_nonnulls(a.conversations,a.purchases,a.purchase_value)>0
+           select * from cost where num_nonnulls(conversations,purchases,purchase_value)>0
          ) select json_build_object('at',b.as_at,
            'window',(select attribution_days from workspaces where id=$1),
            'qualified_by_ad',(select count(*)::int from deal where qualified and by_ad),
@@ -194,10 +195,16 @@ export async function campaignReport(actor: string, workspace: string, filters: 
            'reasons',(select json_build_object('late',count(*) filter (where verdict='late'),'unknown',count(*) filter (where verdict='unknown'),
                'matched',count(*) filter (where by_hand),'byHand',count(*) filter (where paid_by_hand),
                'renewals',count(*) filter (where kind in ('renewal','top_up')),'refunds',count(*) filter (where refunded>0)) from sale),
-           'platforms',coalesce((select json_agg(x order by x.family) from (select family,count(distinct day)::int days,sum(conversations)::int conversations,
+           'platforms',coalesce((select json_agg(x order by x.family) from (select family,
+             (select count(*)::int from cost_day d where d.family=c.family
+               and (d.by_account or d.day in (select i.day from claims i where i.family=c.family))) days,sum(conversations)::int conversations,
              sum(purchases)::float8 purchases,(select json_agg(json_build_object('currency',v.currency,'amount',v.amount,'rate',v.rate)) from (
                select currency,rate,sum(purchase_value)::float8 amount from claims i where i.family=c.family and purchase_value is not null
                group by currency,rate) v) "values" from claims c group by family) x),'[]'),
+           'cost_days',${costDays},
+           'running',(b.as_at at time zone $2)::date between b.first_day and b.last_day,
+           'payers',coalesce((select json_object_agg(campaign_key,n) from (select campaign_key,count(distinct contact_id)::int n from sale
+             where advertised and amount>refunded group by campaign_key) x),'{}'),
            'journeys',coalesce((select json_agg(x) from (select coalesce(journey,'unknown') journey,sum(e)::int enquiries,
              sum(d)::int opportunities,sum(q)::int qualified,sum(v)::int converted from (
                select journey,1 e,0 d,0 q,0 v from enquiry
@@ -208,7 +215,8 @@ export async function campaignReport(actor: string, workspace: string, filters: 
              from sale group by journey,advertised,campaign_id,campaign_key,family,proof,currency,rate) x),'[]'),
            'known',coalesce((select json_agg(x order by x.family,x.name) from (select c.id,c.family,c.name,
              coalesce((select json_agg(json_build_object('key',k.key,'proof',k.proof) order by k.proof,k.key) from campaign_keys k
-               where (k.workspace_id,k.campaign_id)=(c.workspace_id,c.id)),'[]'::json) keys,
+               where (k.workspace_id,k.campaign_id)=(c.workspace_id,c.id) and (k.proof='person' or not exists (select 1 from ad_units u
+                 where (u.workspace_id,u.family,u.ref)=(k.workspace_id,k.family,k.key)))),'[]'::json) keys,
              (select count(*)::int from enquiry e where e.campaign_id=c.id) enquiries,
              (select count(*)::int from deal d where d.campaign_id=c.id) opportunities,
              (select count(*)::int from deal d where d.campaign_id=c.id and d.qualified) qualified,
@@ -219,7 +227,10 @@ export async function campaignReport(actor: string, workspace: string, filters: 
          ) report from bounds b`,
         factValues(workspace, zone, period),
       );
-      const { at, journeys, sales, known, started, platforms, ...raw } = rows[0].report;
+      const { at, journeys, sales, known, started, platforms, payers, ...raw } = rows[0].report;
+      const states = await costStates(tx, raw.cost_days, zone, period);
+      const incomplete = (family: string) =>
+        states.some((state) => state.family === family && state.missingDays > 0);
       const names = new Set([...journeys, ...sales].map(({ journey }) => journey ?? 'unknown'));
       const blank = { enquiries: 0, opportunities: 0, qualified: 0, converted: 0 };
       const byJourney = [...names].map((journey): JourneyRow => {
@@ -248,48 +259,20 @@ export async function campaignReport(actor: string, workspace: string, filters: 
           | 'converted'
         >,
         piles: Raw['sales'],
-        spend: Raw['known'][number]['spend'],
-      ): CampaignRow => {
-        const receipts = combine(piles, home);
-        const unpriced = spend.some(({ rate, amount }) => rate === null && amount > 0);
-        const spendMinor =
-          !spend.length || unpriced
-            ? null
-            : Math.round(
-                spend.reduce(
-                  (total, row) => total + inHome(row.amount, row.currency, row.rate ?? 0, home),
-                  0,
-                ),
-              );
-        const gap = !spendCompares
+        spend: Spent[],
+      ): CampaignRow => ({
+        ...base,
+        ...figures({ qualified: base.qualified, payers: payers[base.key] ?? 0 }, piles, spend, {
+          home,
+          shown: spendCompares,
+          incomplete: incomplete(base.family),
+        }),
+        proof: !piles.length
           ? null
-          : !spend.length
-            ? 'noSpend'
-            : unpriced || receipts.missing.length
-              ? 'noRate'
-              : spendMinor
-                ? null
-                : 'zeroSpend';
-        return {
-          ...base,
-          proof: !piles.length
-            ? null
-            : piles.every(({ proof }) => proof === 'id' || proof === 'person')
-              ? 'confirmed'
-              : 'inferred',
-          orders: piles.reduce((total, { orders }) => total + orders, 0),
-          receipts,
-          spend: Object.entries(
-            spend.reduce<Record<string, number>>((all, { currency, amount }) => {
-              all[currency] = (all[currency] ?? 0) + amount;
-              return all;
-            }, {}),
-          ).map(([currency, amount]) => ({ currency, amount })),
-          spendMinor,
-          ratio: gap === null && spendMinor ? receipts.netMinor / spendMinor : null,
-          gap,
-        };
-      };
+          : piles.every(({ proof }) => proof === 'id' || proof === 'person')
+            ? 'confirmed'
+            : 'inferred',
+      });
       const claimed = known.map(({ spend, ...base }) =>
         rowOf(
           { ...base, key: base.id },
@@ -348,6 +331,8 @@ export async function campaignReport(actor: string, workspace: string, filters: 
         }),
         companySpend,
         spendCompares,
+        costs: states,
+        running: raw.running,
         journeys: byJourney,
         campaigns,
         ratio: spendMinor ? creditedMinor / spendMinor : null,

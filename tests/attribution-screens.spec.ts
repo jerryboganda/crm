@@ -103,7 +103,9 @@ for (const [locale, theme, t] of [
       await region(t.repCampaigns)
         .getByRole('row')
         .nth(1)
+        // The one paying customer stands beside the one paid order.
         .getByRole('link', { name: '1', exact: true })
+        .and(page.locator('[href*="measure=advertised"]'))
         .click();
       await expect(page.getByRole('heading', { name: t.recAdvertised, exact: true })).toBeVisible();
       await sees('Spring');

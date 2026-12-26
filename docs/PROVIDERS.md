@@ -162,7 +162,7 @@ To turn it on, after the steps above:
 
 **Why this app receives first.** The pinned message server drops the advert, link or story behind most messages. So Meta sends to this app. It checks the signature, holds what belongs to the message, and passes the delivery on as it came: to `/bot` for Pages, to `/webhooks/instagram` for Instagram and to `/webhooks/whatsapp/<number>` for a number without an address of its own. A delivery that was passed on is not passed on again. While the message server does not answer, this app answers 503 and Meta sends again later. Do not enter the message server's own addresses in the Meta app as well.
 
-**What names the campaign.** Meta sends the number of the advert and, on WhatsApp, a click id. It does not send the ad set or the campaign. Those come from the link tags of a website visit or from a cost file that holds the advert's number. Asking Meta for them needs a connected ad account.
+**What names the campaign.** Meta sends the number of the advert and, on WhatsApp, a click id. It does not send the ad set or the campaign. Those come from a connected [ad account](#ad-accounts-at-meta), from the link tags of a website visit or from a cost file that holds the advert's number.
 
 If Meta refuses to report adverts and links for a Page, messages still work and the card says so.
 
@@ -263,6 +263,17 @@ Meta charges for each delivered message by its category and the market of the cu
 - the counted messages of one month beside Meta's own analytics for the same number and time zone,
 - the headings of a real invoice or export, for the upload,
 - the week that is free after an advert, on a number that really had one.
+
+### Ad accounts at Meta
+
+Built from Meta's own pages on the [Insights API](https://developers.facebook.com/docs/marketing-api/insights/), read on 26 December 2026. What the build relies on:
+
+- `act_<number>/insights` with `level=ad` and `time_increment=1` gives one row for each ad and day, in the currency and the time zone of the account. An ad without delivery has no row.
+- A breakdown by hour gives the hour in the time zone of the account. It reaches back 13 months, and other figures 37 months. This app stays one month inside both.
+- Meta may correct figures for up to 28 days.
+- Deleted and archived ads are left out unless the statuses are named, so the request names them.
+
+The token needs `ads_read`, and its system user needs to see the ad account. This stays unproven until one real account has shown it: the list of statuses, the breakdown by hour, the error codes for a request that is too large, and the names of the results Meta claims. The steps are in [OPERATIONS.md](OPERATIONS.md#ad-accounts). The stand-in is in `tests/fake-meta.ts`.
 
 ### Sales reported to Meta
 

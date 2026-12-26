@@ -180,6 +180,17 @@ On a new server, copy the saved `env` folder or its keys into place and run `up.
 
 A person who writes to you with a code can read its state at `/data-deletion`. Whoever wrote to a business as a customer has to ask that business, which removes them under **Settings → Your data**.
 
+## Ad accounts
+
+Each client connects its own ad account under **Settings → Ad accounts**. Nothing has to be set on the server. Before the first client relies on it, try it with a real account:
+
+1. Connect the account with a token that has only `ads_read`. Compare one finished day of **Overview → Campaigns** with Ads Manager, for the same account and currency: by campaign, by ad set and by ad.
+2. Do the same with an account in another time zone. Add up the hours in Ads Manager that belong to the day of the business.
+3. Look for an ad that was deleted or archived in that period. Its cost has to be there.
+4. Look at the same day a week later. A correction by Meta has to arrive by itself.
+
+A refused token or a missing permission opens a case under **Sales → To review**, and the account is then tried once a day. The costs that were read stay, and the days that are missing are listed in the report.
+
 ## Sales reported to Meta
 
 Each client connects its own dataset under **Settings → Sales reported to Meta**. Nothing has to be set on the server. Before the first client relies on it, try it with a real dataset:

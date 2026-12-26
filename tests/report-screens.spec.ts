@@ -219,6 +219,8 @@ for (const [locale, theme, t] of [
       await sees(t.csvMapping);
       await map();
       await press(button(t.spendCheck), () => sees(fill(t.spendCounts, counts)));
+      // Nothing was spent in the days before the file begins.
+      await page.getByLabel(t.spendFirstDay).fill(day(9));
       if (changed === '3') await screen('spend-ready');
       await press(button(t.spendCommit), () =>
         sees(changed === '0' ? t.spendSame : fill(t.spendDone, { count: changed })),

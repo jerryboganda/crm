@@ -100,7 +100,17 @@ Every arrival is a row in `touches`: the chat, the time, the platform, the campa
 
 `src/reports/facts.ts` gives each paid order one verdict from the visits of its customer before the payment: `ad`, `late`, `organic`, `other` or `unknown`. The last paid click within `workspaces.attribution_days` gets the credit, in whichever chat of the customer it was, and a qualified deal follows the same rule. A page opened without any tag proves no source, so it is `unknown`. The counts, the lists behind them and the evidence of one order read the same query, so they cannot disagree.
 
-An owner or manager may choose the source of an order by hand, with a reason (`src/reports/evidence.ts`). Each choice is a new row in `order_sources`. The newest one counts, and `automatic` gives the order back to the rules. Results that an ad platform claims for itself come in with the cost file, stand beside the counts here and never change them.
+An owner or manager may choose the source of an order by hand, with a reason (`src/reports/evidence.ts`). Each choice is a new row in `order_sources`. The newest one counts, and `automatic` gives the order back to the rules. Results that an ad platform claims for itself come in with the ad account or the cost file, stand beside the counts here and never change them.
+
+### What the ads cost
+
+Costs have two sources, and one day of a platform counts from one of them. An owner connects an ad account at Meta (`src/ad-accounts.ts`), or somebody imports a file (`src/reports/spend.ts`). Both write to `ad_spend`, and `ad_spend_days` holds the days each account was read for and each file speaks for. `src/reports/costs.ts` chooses for each platform and day: the accounts, if every one of them has told about the whole day; else the file, if it covers the day; else whatever is there, and the day counts as missing. So a file that overlaps an account never adds to it, and it counts again when the account is removed.
+
+A cost per customer and a return on spend need every day before today. One missing day, no cost at all, a cost of zero or a currency without a rate each give a reason in place of the number. The reasons are `incomplete`, `noSpend`, `zeroSpend` and `noRate`.
+
+The `ads` round of the worker queues `ads.sync` every six hours for each account. Each run reads yesterday and today again, and any day that was last read less than 28 days after it ended, because Meta still corrects those. A read replaces the rows of its days in one transaction. Long periods are asked for in windows of up to seven days, and in single days when Meta says the answer is too large. When the days of the account begin at another hour than those of the business, costs are read by the hour and put on the day of the business. If the business changes its time zone, the days are read again.
+
+Campaigns are matched by their number or name. An ad set or an ad is matched by its number only (`ad_units`), because names repeat. What cannot be put on an ad stands below the table as a sum, so the levels can be compared.
 
 ### Sales reported to Meta
 

@@ -38,6 +38,7 @@ const labels: Record<Measure, keyof typeof en> = {
   repeats: 'repRepeat',
   refunds: 'recRefunds',
   advertised: 'recAdvertised',
+  payers: 'costPayers',
   late: 'attLate',
   organic: 'attOrganic',
   otherSource: 'attOther',
@@ -135,6 +136,7 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
     }),
     ...(item ? [[t.repByItem, item === 'none' ? t.repNoItem : (page?.about.item ?? '')]] : []),
     ...(came ? [[t.repCampaign, came === 'none' ? t.repNoCampaign : (page?.about.came ?? '')]] : []),
+    ...(params.get('unit') ? [[t.costUnit, page?.about.unit ?? '']] : []),
     ...(stage
       ? [
           [

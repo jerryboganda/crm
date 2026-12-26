@@ -52,6 +52,7 @@ const reasons: Record<string, keyof typeof en> = {
   accountDiffers: 'whyAccountDiffers',
   accountTaken: 'accountTaken',
   conversionsRefused: 'whyConversions',
+  adsRefused: 'whyAds',
 };
 
 export function SalesReview() {

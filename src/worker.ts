@@ -1,4 +1,5 @@
 import { setTimeout as wait } from 'node:timers/promises';
+import { scheduleAds, syncAds } from './ad-accounts.ts';
 import { calibrate } from './ai/calibration.ts';
 import { checkReply } from './ai/checks.ts';
 import { transcribeVoice } from './ai/transcripts.ts';
@@ -58,6 +59,7 @@ export const handlers: Record<string, Handler> = {
   'comment.act': actOnComment,
   'conversion.send': sendConversion,
   'conversion.forget': forgetPayer,
+  'ads.sync': syncAds,
   'history.request': askForHistory,
   'history.finish': finishHistory,
   'order.check': checkOrder,
@@ -96,6 +98,7 @@ const rounds: Record<string, () => Promise<unknown>> = {
   reconcile: () => scheduleReconcile(),
   billing: () => scheduleBilling(),
   charges: () => scheduleCharges(),
+  ads: () => scheduleAds(),
   outreach: () => planOutreach(),
   health: () => watchHealth(),
   retention: () => scheduleRetention(),

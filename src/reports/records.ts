@@ -27,6 +27,12 @@ const measures = {
   repeats: ['sale', 'repeat'],
   refunds: ['sale', 'refunded>0'],
   advertised: ['sale', 'advertised'],
+  /** One paid order for each customer of a campaign, or of the ad set or advert that was asked for. */
+  payers: [
+    'sale',
+    `id in (select distinct on (contact_id,campaign_key) id from sale where advertised and amount>refunded
+       and ($20::uuid is null or $20 in (set_unit,ad_unit)) order by contact_id,campaign_key,at,id)`,
+  ],
   late: ['sale', "verdict='late'"],
   organic: ['sale', "verdict='organic'"],
   otherSource: ['sale', "verdict='other'"],
@@ -74,6 +80,12 @@ const exact: Partial<Record<(typeof measures)[Measure][0], string>> = {
 const names: typeof exact = { lost: 'product,campaign', sale: 'null::text,campaign_name' };
 /** Where the customer of a sale came from the first time and the last time. */
 const ends: typeof exact = { sale: 'first_source,last_source' };
+/** Which ad set and advert brought it, where the visit said so. */
+const units: typeof exact = {
+  enquiry: 'set_unit,ad_unit',
+  deal: 'set_unit,ad_unit',
+  sale: 'set_unit,ad_unit',
+};
 /** `none` asks for the rows that have no value. */
 const key = z.string().min(1).max(280).optional();
 
@@ -92,6 +104,8 @@ export const recordFilters = z
     age: z.enum(ages).optional(),
     first: z.enum(journeys).optional(),
     last: z.enum(journeys).optional(),
+    /** An ad set or an advert. */
+    unit: uuid.optional(),
     cursor: z.coerce.number().int().min(0).max(10_000).default(0),
   })
   .strict()
@@ -130,6 +144,7 @@ export function reportRecords(actor: string, workspace: string, filters: z.infer
     age,
     first,
     last,
+    unit,
     cursor: offset,
     ...asked
   } = filters;
@@ -141,14 +156,20 @@ export function reportRecords(actor: string, workspace: string, filters: z.infer
       const { time_zone: zone } = await requireReader(tx, workspace, actor);
       const period = periodOf(asked, zone);
       const { rows } = await tx.query<
-        ReportRecord & { total: number; product: string | null; campaign: string | null }
+        ReportRecord & {
+          total: number;
+          product: string | null;
+          campaign: string | null;
+          advert: string | null;
+        }
       >(
-        `with ${facts}, found (id,conversation_id,at,person,deal_id,label,amount,refunded,currency,seconds,score,reason,item,came,stage,age,product,campaign,first,last) as (
-           select id,conversation_id,at,staff,${extra[source]},${exact[source] ?? 'null::text,null::text,null::text,null::text'},${names[source] ?? 'null::text,null::text'},${ends[source] ?? 'null::text,null::text'}
+        `with ${facts}, found (id,conversation_id,at,person,deal_id,label,amount,refunded,currency,seconds,score,reason,item,came,stage,age,product,campaign,first,last,set_unit,ad_unit) as (
+           select id,conversation_id,at,staff,${extra[source]},${exact[source] ?? 'null::text,null::text,null::text,null::text'},${names[source] ?? 'null::text,null::text'},${ends[source] ?? 'null::text,null::text'},${units[source] ?? 'null::uuid,null::uuid'}
            from ${source} where ${wanted}
          ) select f.id,f.conversation_id,f.deal_id,n.name customer,s.name staff,
              case when s.revoked_at is not null then 'left' when s.away_since is not null then 'away' end absent,f.at,f.label,f.amount,f.refunded,f.currency,
-             f.seconds,f.score,f.reason,${source === 'sale'} paid,f.product,f.campaign,(count(*) over ())::int total
+             f.seconds,f.score,f.reason,${source === 'sale'} paid,f.product,f.campaign,
+             (select u.name from ad_units u where u.workspace_id=$1 and u.id=$20) advert,(count(*) over ())::int total
          from found f join conversations c on c.workspace_id=$1 and c.id=f.conversation_id
            join contacts n on (n.workspace_id,n.id)=(c.workspace_id,c.contact_id)
            left join memberships s on s.workspace_id=$1 and s.user_id=f.person
@@ -156,6 +177,7 @@ export function reportRecords(actor: string, workspace: string, filters: z.infer
            and ($14::text is null or coalesce(f.item,'none')=$14) and ($15::text is null or coalesce(f.came,'none')=$15)
            and ($16::text is null or coalesce(f.stage,'none')=$16) and ($17::text is null or f.age=$17)
            and ($18::text is null or f.first=$18) and ($19::text is null or f.last=$19)
+           and ($20::uuid is null or $20 in (f.set_unit,f.ad_unit))
          order by f.at desc,f.id limit ${pageSize + 1} offset $13`,
         [
           ...factValues(workspace, zone, period),
@@ -168,6 +190,7 @@ export function reportRecords(actor: string, workspace: string, filters: z.infer
           age ?? null,
           first ?? null,
           last ?? null,
+          unit ?? null,
         ],
       );
       return {
@@ -179,8 +202,11 @@ export function reportRecords(actor: string, workspace: string, filters: z.infer
         about: {
           item: item ? (rows[0]?.product ?? null) : null,
           came: came ? (rows[0]?.campaign ?? null) : null,
+          unit: unit ? (rows[0]?.advert ?? null) : null,
         },
-        rows: rows.slice(0, pageSize).map(({ total, product, campaign, ...row }): ReportRecord => row),
+        rows: rows
+          .slice(0, pageSize)
+          .map(({ total, product, campaign, advert, ...row }): ReportRecord => row),
         next: rows.length > pageSize ? String(offset + pageSize) : null,
       };
     },

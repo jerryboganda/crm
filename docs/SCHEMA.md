@@ -364,8 +364,12 @@ erDiagram
 
 ```mermaid
 erDiagram
+  ad_accounts ||--o{ ad_spend : has
+  ad_accounts ||--o{ ad_spend_days : has
+  ad_units ||--o{ ad_spend : has
   attendance_corrections ||--o{ report_snapshots : has
   campaigns ||--o{ ad_spend : has
+  campaigns ||--o{ ad_units : has
   campaigns ||--o{ campaign_keys : has
   campaigns ||--o{ order_sources : has
   commission_closings ||--o{ commission_lines : has
@@ -384,7 +388,10 @@ erDiagram
 | `touches` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `source` text, `medium` text?, `campaign` text?, `campaign_ref` text?, `click_id` text?, `landing` text?, `evidence` text, `recorded_by` text?, `occurred_at` timestamptz, `ad_id` text?, `adset_id` text?, `ad_campaign_id` text?, `utm_term` text?, `utm_content` text?, `headline` text?, `source_url` text?, `click_kind` text? |
 | `campaigns` | One business. In its copy | `workspace_id` uuid, `id` uuid, `family` text, `name` text, `created_at` timestamptz |
 | `campaign_keys` | One business. In its copy | `workspace_id` uuid, `family` text, `key` text, `campaign_id` uuid, `proof` text, `added_by` text? |
-| `ad_spend` | One business. In its copy | `workspace_id` uuid, `campaign_id` uuid, `day` date, `currency` character(3), `amount` bigint, `updated_at` timestamptz, `updated_by` text?, `conversations` integer?, `purchases` numeric(14,2)?, `purchase_value` bigint? |
+| `ad_accounts` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `account` text, `name` text, `currency` character(3), `time_zone` text, `secret` text?, `from_day` date, `ended_at` timestamptz?, `tried_at` timestamptz?, `synced_at` timestamptz?, `failure` text?, `changed_by` text, `changed_at` timestamptz |
+| `ad_units` | One business. In its copy | `workspace_id` uuid, `id` uuid, `campaign_id` uuid, `level` text, `parent_id` uuid?, `family` text, `ref` text?, `name` text |
+| `ad_spend` | One business. In its copy | `workspace_id` uuid, `campaign_id` uuid, `day` date, `currency` character(3), `amount` bigint, `updated_at` timestamptz, `updated_by` text?, `conversations` integer?, `purchases` numeric(14,2)?, `purchase_value` bigint?, `id` uuid, `account_id` uuid?, `adset_id` uuid?, `ad_id` uuid? |
+| `ad_spend_days` | One business. In its copy | `workspace_id` uuid, `id` uuid, `family` text, `day` date, `account_id` uuid?, `time_zone` text, `read_at` timestamptz, `read_by` text? |
 | `fx_rates` | One business. In its copy | `workspace_id` uuid, `currency` character(3), `day` date, `rate` numeric(20,10), `home` character(3), `set_by` text, `set_at` timestamptz |
 | `exports` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `kind` text, `filters` jsonb, `full_contacts` boolean, `requested_by` text, `state` text, `rows` integer?, `byte_count` bigint?, `created_at` timestamptz, `ready_at` timestamptz?, `expires_at` timestamptz?, `part` integer, `after_file` uuid? |
 | `conversion_settings` | One business. Left out of its copy | `workspace_id` uuid, `dataset` text, `secret` text, `on_at` timestamptz?, `website` text, `chat` boolean, `needs_consent` boolean, `contact_details` boolean, `test_code` text?, `failure` text?, `changed_by` text, `changed_at` timestamptz |

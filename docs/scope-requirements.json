@@ -595,23 +595,23 @@
   {
     "id": "PH-T6",
     "title": "Ad spend import from Meta Ads Insights API or documented file; align currency, date range, time zone; display last sync time and missing data.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["ad-spend.spec.ts", "ad-spend-upgrade.spec.ts", "live-ad-spend.spec.ts"],
+    "note": "Costs come from the ad account or a file, and each day counts once. Needs a real account."
   },
   {
     "id": "PH-T7",
     "title": "Store first and last source; credit last documented click within company window; show Meta and CRM results side by side and explain differences.",
     "status": "implemented",
     "tests": ["attribution.spec.ts", "attribution-screens.spec.ts", "attribution-upgrade.spec.ts"],
-    "note": "The owner sets 1 to 90 days. The platform's results come from the cost file."
+    "note": "The owner sets 1 to 90 days. The platform's results come from the ad account or the cost file."
   },
   {
     "id": "PH-T8",
     "title": "ROAS = attributed net revenue / spend; include qualified leads and cost per paying customer; spend missing or zero shows unavailable.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["ad-spend.spec.ts", "live-ad-spend.spec.ts"],
+    "note": "By campaign, ad set and ad. An ad is known only when a visit brings its number. Needs a real account."
   },
   {
     "id": "PH-T9",
