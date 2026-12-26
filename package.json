@@ -24,6 +24,7 @@
     "demo:reset": "node scripts/reset-demo.mjs",
     "test:chatwoot": "node scripts/chatwoot-smoke.mjs",
     "schema": "node scripts/schema.mjs",
+    "notices": "node scripts/notices.mjs generate",
     "requirements": "node scripts/requirements.mjs generate",
     "release:check": "node scripts/requirements.mjs release"
   },

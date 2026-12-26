@@ -9,7 +9,7 @@ test('5.10 · every screen word in the guides is on the screen, in both language
     ['ar', ar],
   ] as const) {
     const known = new Set(Object.values(words).filter((value) => typeof value === 'string'));
-    for (const guide of ['staff', 'owner']) {
+    for (const guide of ['staff', 'owner', 'admin']) {
       const text = await readFile(`docs/guides/${guide}.${language}.md`, 'utf8');
       const used = [...text.matchAll(/\*\*([^*]+)\*\*/g)].map(([, word]) => word);
       const explained = language === 'en' ? 'bold' : 'بالخط العريض';

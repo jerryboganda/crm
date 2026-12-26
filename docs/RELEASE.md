@@ -6,11 +6,13 @@ What checks S2.10 and 5.10 ask for, what there is, and who has to act. An open l
 
 | Needed | State | Who acts |
 | --- | --- | --- |
-| Licence evidence | Ready to review: [decisions](REUSE.md), [software list](sbom.cdx.json), [Chatwoot licence](CHATWOOT-LICENSE.txt) | Reviewer |
+| Licence evidence | Ready to review: [notices](../THIRD_PARTY_NOTICES.md), checked against what is installed, [licence texts](../THIRD_PARTY_LICENCES.txt), [decisions](REUSE.md), [software list](sbom.cdx.json), [Chatwoot licence](CHATWOOT-LICENSE.txt). Open: the choice for Redis, and the system packages inside the images | Reviewer and owner |
+| Transfer of rights | [A form](RIGHTS_TRANSFER.md) is ready. The decisions and the signed document are open | Owner and lawyer |
+| Handover to another team | [The page](HANDOVER.md) is ready and part one was tried. An installation on a server by somebody else is open | Owner |
 | Privacy and processing terms | The public pages are built and stay closed until the owner fills them in. A lawyer's reading and the processing terms are open. The facts are in [DATA.md](DATA.md) | Owner and lawyer |
-| Provider approvals | Open. [What each one must grant](PROVIDERS.md#channels-and-what-each-provider-must-grant) and [what a review by Meta needs](PROVIDERS.md#what-a-review-by-meta-needs) | Owner, at Meta |
+| Provider approvals | Open. [What each one must grant](PROVIDERS.md#channels-and-what-each-provider-must-grant) and [what a review by Meta needs](PROVIDERS.md#what-a-review-by-meta-needs). [APPROVALS.md](APPROVALS.md) keeps their dates and answers | Owner, at Meta |
 | Cost report | [Measured without real clients](COSTS.md). Real use is open | Owner, after the pilots |
-| Seats, fees and who holds each account | [The page is ready](SUPPLY.md), with empty cells for amounts and names | Owner |
+| Seats, fees and who holds each account | [The page is ready](SUPPLY.md), with empty cells for amounts and names. [What can cost money](PAID_SERVICES.md) waits for approval line by line | Owner |
 | Support route | Built: approved, read-only, logged. The support address and hours are open | Owner |
 | Monitoring | Built and rehearsed: [what the keeper tells you](OPERATIONS.md#what-the-keeper-tells-you) | Operator |
 | Backup outside the server | Open. Needs a storage account | Owner |
@@ -19,7 +21,8 @@ What checks S2.10 and 5.10 ask for, what there is, and who has to act. An open l
 | Retail pilot sign-off | Open. Needs a real shop | Retail client |
 | Five usability sessions | Open. [Script](USABILITY.md) | Owner |
 | Arabic and English answers checked by a bilingual person | Open. 77 examples under **Settings → AI accuracy** | Owner |
-| Training | [Staff](guides/staff.en.md) and [owner](guides/owner.en.md) guides, also in [Arabic](guides/owner.ar.md) | Owner |
+| Training | [Staff](guides/staff.en.md) and [owner](guides/owner.en.md) guides and a [training for admins](guides/admin.en.md), also in [Arabic](guides/admin.ar.md). The training itself is open | Owner |
+| Real phones | Open. [The table](DEVICE_TESTS.md) is empty | Owner |
 | Every check accepted | Open. `npm run release:check` lists what is missing | Independent reviewer |
 
 ## Launch day
@@ -35,6 +38,8 @@ The service opened on 2026-12-24 without a mail account and without a backup out
 7. Hand the first owner a link, and watch the first day.
 
 ## Handing over the keys
+
+[HANDOVER.md](HANDOVER.md#accounts-and-keys-to-hand-over) has every account and how it changes hands. This table says what to do when a key leaks.
 
 The person who runs the service holds these in a password manager. None of them is in this repository.
 

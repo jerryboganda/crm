@@ -21,7 +21,7 @@ Do not promise a number of people at the same time from the number of seats. Two
 
 ## What is paid
 
-No amount stands here, because prices change and none has been agreed on this page. [COSTS.md](COSTS.md) says where to read each one.
+No amount stands here, because prices change and none has been agreed on this page. [COSTS.md](COSTS.md) says where to read each one. [PAID_SERVICES.md](PAID_SERVICES.md) lists every outside service by name, with a place for the owner's approval.
 
 | Fee | Kind | Paid by | Paid to | Amount |
 | --- | --- | --- | --- | --- |
@@ -52,6 +52,7 @@ The holder can sign in, change it and hand it over. Name a second person for eac
 | Backup password | Opening those copies. Without it they are lost | | |
 | `CRM_CREDENTIAL_KEYS` | Opening the stored connections of each business | | |
 | Other server secrets, in `env/` | Sessions, the databases, the message server | | |
+| `CRM_VAPID_PRIVATE_KEY` | Notifications on every phone. A new one turns all of them off | | |
 | Operator accounts in the service console | Businesses, plans, suspension, public pages | | |
 | Meta app and its developer account | Facebook sign-in for channels, webhooks, review by Meta | | |
 | WhatsApp business account and its numbers | The numbers, templates and Meta's bill | The business | |
@@ -59,6 +60,8 @@ The holder can sign in, change it and hand it over. Name a second person for eac
 | Mail provider account | Invitations, sign-in help and alerts | | |
 | Card service account, if used | Plans paid by card | | |
 | AI provider account | The key and the bill | The business | |
-| Source code and releases | What runs on the server | | |
+| Source code and releases, at the code host | What runs on the server | | |
+| Outside watcher, if used | Says when the whole server is gone | | |
+| Person who takes the alerts | Hears first when something stops | | |
 
-[RELEASE.md](RELEASE.md) lists what is still open before the first paying client.
+[HANDOVER.md](HANDOVER.md#accounts-and-keys-to-hand-over) says how each of them changes hands. [RELEASE.md](RELEASE.md) lists what is still open before the first paying client.

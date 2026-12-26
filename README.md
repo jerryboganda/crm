@@ -38,10 +38,14 @@ npm.cmd run build
 | You want to | Read |
 | --- | --- |
 | Use it | Staff guide in [English](docs/guides/staff.en.md) and [Arabic](docs/guides/staff.ar.md), owner guide in [English](docs/guides/owner.en.md) and [Arabic](docs/guides/owner.ar.md) |
+| Train the admins | Training guide in [English](docs/guides/admin.en.md) and [Arabic](docs/guides/admin.ar.md) |
 | Run it on a server | [OPERATIONS.md](docs/OPERATIONS.md), [PRODUCTION.md](docs/PRODUCTION.md), [COSTS.md](docs/COSTS.md) |
 | Connect a website or program | [CONNECTOR.md](docs/CONNECTOR.md), [API.md](docs/API.md) |
 | Connect WhatsApp, email, AI or Stripe | [PROVIDERS.md](docs/PROVIDERS.md) |
 | Change the code | [ARCHITECTURE.md](docs/ARCHITECTURE.md), [SCHEMA.md](docs/SCHEMA.md), [DESIGN.md](DESIGN.md), [AGENTS.md](AGENTS.md) |
+| Take it over from the builder | [HANDOVER.md](docs/HANDOVER.md), [SUPPLY.md](docs/SUPPLY.md), [PAID_SERVICES.md](docs/PAID_SERVICES.md), [RIGHTS_TRANSFER.md](docs/RIGHTS_TRANSFER.md) |
+| Follow tests and approvals | [TEST_LOG.md](docs/TEST_LOG.md), [DEVICE_TESTS.md](docs/DEVICE_TESTS.md), [APPROVALS.md](docs/APPROVALS.md) |
+| See what is only planned | [CALL_CENTRE.md](docs/CALL_CENTRE.md) |
 | Check what is done | [STATUS.md](docs/STATUS.md), [ACCEPTANCE.md](docs/ACCEPTANCE.md), [VERIFICATION.md](docs/evidence/VERIFICATION.md) |
 | Launch it | [RELEASE.md](docs/RELEASE.md), [USABILITY.md](docs/USABILITY.md), [DATA.md](docs/DATA.md) |
 
