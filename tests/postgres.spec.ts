@@ -1050,7 +1050,12 @@ test('PH-D9 · two people tap or check one reported payment at the same moment, 
 
 test('PH-D9 · two people settle the last two payments of one customer at the same moment, and messages go on', async () => {
   const at = await waitingChat('Last payments race');
-  await act(at.owner, at.id, { action: 'assign', conversation: at.conversation, member: at.one.id });
+  await act(at.owner, at.id, {
+    action: 'assign',
+    conversation: at.conversation,
+    member: at.one.id,
+    note: 'Knows the customer',
+  });
   await asOwner(
     "update outreach set state='scheduled',reason=null where workspace_id=$1 and workflow='manual'",
     [at.id],
