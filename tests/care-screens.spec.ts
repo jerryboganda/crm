@@ -296,6 +296,10 @@ for (const [locale, theme, t] of looks) {
 
     await raised(async () => {
       await owner.page.goto('/today');
+      await expect(owner.page.locator('.setup-prompt').filter({ hasText: t.trouble_work })).not.toContainText(
+        t.troubleYours,
+        { timeout: 3000 },
+      );
       await expect(
         owner.page.locator('.setup-prompt').filter({ hasText: t.trouble_channel }),
       ).toHaveAttribute('href', '/settings/channels', { timeout: 3000 });

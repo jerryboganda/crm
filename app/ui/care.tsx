@@ -43,14 +43,24 @@ const places: Record<Trouble, { href: string; owner?: boolean } | null> = {
   work: null,
 };
 
+/** Says who has a problem in this business. An owner who works alone needs no line that says so. */
+export function TroubleContact() {
+  const t = useText();
+  const { snapshot } = useWorkspace();
+  const people = snapshot.care?.alerts?.people ?? [];
+  const mine = people.some(({ id }) => id === snapshot.viewer);
+  if (!people.length || (mine && snapshot.staff.length === 1)) return null;
+  return (
+    <span className="small muted">
+      {mine ? t.troubleYours : fill(t.troubleWith, { name: people.map(({ name }) => name).join(' · ') })}
+    </span>
+  );
+}
+
 /** Tells whoever runs the business what is broken, and says nothing when all is well. */
 export function TroublePrompts() {
   const t = useText();
   const { active, snapshot } = useWorkspace();
-  const people = snapshot.care?.alerts?.people ?? [];
-  const mine = people.some(({ id }) => id === snapshot.viewer);
-  // An owner who works alone needs no line that says so.
-  const alone = mine && snapshot.staff.length === 1;
   return snapshot.care?.troubles.map((code) => {
     const place = places[code];
     const open = place && (!place.owner || active.role === 'owner');
@@ -58,13 +68,8 @@ export function TroublePrompts() {
       <>
         <strong>{t[`trouble_${code}`]}</strong>
         <span>{place?.owner && !open ? t.troubleOwner : t[`trouble_${code}_help`]}</span>
-        {people.length > 0 && !alone && (
-          <span className="small muted">
-            {mine
-              ? t.troubleYours
-              : fill(t.troubleWith, { name: people.map(({ name }) => name).join(' · ') })}
-          </span>
-        )}
+        {/* Without a place to repair it, it is with whoever runs the service, as the words above say. */}
+        {place && <TroubleContact />}
       </>
     );
     return open ? (

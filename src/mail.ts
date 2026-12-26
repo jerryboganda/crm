@@ -380,6 +380,21 @@ export function sendBusinessTrouble(
 ) {
   const name = oneLine(business);
   const { en, ar } = businessTrouble[code];
+  const [left, leftAr] =
+    code === 'sending'
+      ? [
+          'Replies marked as not sent still wait for you to send them again.',
+          'الردود التي لم تُرسل ما زالت تنتظر أن تعيد إرسالها.',
+        ]
+      : ['You do not need to do anything.', 'لا تحتاج إلى فعل شيء.'];
+  // These two are for whoever runs the service to repair.
+  const ours = code === 'work' || code === 'notices';
+  const [yours, yoursAr] = ours
+    ? ['You do not need to do anything.', 'لا تحتاج إلى فعل شيء.']
+    : [
+        `This is with you, because you take the alerts for ${name}.`,
+        `هذا التنبيه عندك لأنك تستلم تنبيهات ${name}.`,
+      ];
   return deliver(
     over ? 'attention-over' : 'needs-attention',
     to,
@@ -387,13 +402,13 @@ export function sendBusinessTrouble(
     over
       ? {
           subject: `Over at ${name}: ${en[0]} · انتهت المشكلة في ${name}: ${ar[0]}`,
-          en: `This is over at ${name}: ${en[0]}.\n\nYou do not need to do anything. Open Today:`,
-          ar: `انتهت هذه المشكلة في ${name}: ${ar[0]}.\n\nلا تحتاج إلى فعل شيء. افتح صفحة اليوم:`,
+          en: `This is over at ${name}: ${en[0]}.\n\n${left} Open Today:`,
+          ar: `انتهت هذه المشكلة في ${name}: ${ar[0]}.\n\n${leftAr} افتح صفحة اليوم:`,
         }
       : {
           subject: `${name}: ${en[0]} · ${name}: ${ar[0]}`,
-          en: `${en[0]}. ${en[1]}\n\nThis is with you, because you take the alerts for ${name}. We write once more when it is over. Open Today:`,
-          ar: `${ar[0]}. ${ar[1]}\n\nهذا التنبيه عندك لأنك تستلم تنبيهات ${name}. سنكتب إليك مرة أخرى عندما تنتهي المشكلة. افتح صفحة اليوم:`,
+          en: `${en[0]}. ${en[1]}\n\n${yours} We write once more when it is over. Open Today:`,
+          ar: `${ar[0]}. ${ar[1]}\n\n${yoursAr} سنكتب إليك مرة أخرى عندما تنتهي المشكلة. افتح صفحة اليوم:`,
         },
     '',
   );

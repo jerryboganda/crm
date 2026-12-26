@@ -4677,7 +4677,7 @@ export const en = {
   opsFirst: 'First: {what}',
   opsContactTitle: 'Who takes the alerts',
   opsContactHelp:
-    'This person gets an email and a phone notice when something breaks, for any business or the service itself, and once more when it is over.',
+    'This person gets an email and a phone notice when something breaks, for any business or the service itself, and once more when it is over. Emails about plans that are about to end go to them as well.',
   opsContact: 'Takes the alerts',
   opsContactAll: 'Everyone who runs the service',
   opsContactSave: 'Save',
@@ -9937,7 +9937,7 @@ export const ar: typeof en = {
   opsFirst: 'ابدأ هنا: {what}',
   opsContactTitle: 'من يستلم التنبيهات',
   opsContactHelp:
-    'يصل هذا الشخص بريد وإشعار على الهاتف عندما يتعطل شيء لدى أي نشاط أو في الخدمة نفسها، ومرة أخرى عندما تنتهي المشكلة.',
+    'يصل هذا الشخص بريد وإشعار على الهاتف عندما يتعطل شيء لدى أي نشاط أو في الخدمة نفسها، ومرة أخرى عندما تنتهي المشكلة. وتصله أيضًا رسائل البريد عن الخطط التي قاربت على الانتهاء.',
   opsContact: 'يستلم التنبيهات',
   opsContactAll: 'كل من يدير الخدمة',
   opsContactSave: 'حفظ',

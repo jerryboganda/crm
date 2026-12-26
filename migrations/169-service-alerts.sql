@@ -17,6 +17,8 @@ create function name_alert_operator(person text) returns boolean
 begin
   if not public.acting_operator() then return false; end if;
   if person is not null and not exists (select 1 from public.operators where user_id=person) then return false; end if;
+  -- Two people who choose at the same moment go one after the other.
+  perform pg_advisory_xact_lock(hashtextextended('alert operator',0));
   update public.operators set takes_alerts=false where takes_alerts and user_id is distinct from person;
   update public.operators set takes_alerts=true where user_id=person and not takes_alerts;
   return true;

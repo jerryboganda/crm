@@ -1,4 +1,5 @@
-import { mkdtemp, readdir, readFile } from 'node:fs/promises';
+import files, { mkdtemp, readdir, readFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -14,4 +15,22 @@ export async function mailFolder() {
         (await readdir(folder)).map(async (name) => JSON.parse(await readFile(join(folder, name), 'utf8'))),
       )
     ).filter((mail) => mail.to === to);
+}
+
+/** While `work` runs, no letter to `to` can leave. Without `to` none can. */
+export async function withoutLetters<Result>(to: string, work: () => Promise<Result>) {
+  const { writeFile } = files;
+  const put = (write: typeof writeFile) => {
+    files.writeFile = write;
+    syncBuiltinESMExports();
+  };
+  put((async (...args: Parameters<typeof writeFile>) => {
+    if (String(args[1]).includes(`"to":"${to}`)) throw new Error('No room for this letter');
+    return writeFile(...args);
+  }) as typeof writeFile);
+  try {
+    return await work();
+  } finally {
+    put(writeFile);
+  }
 }

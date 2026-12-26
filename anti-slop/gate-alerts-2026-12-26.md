@@ -22,6 +22,8 @@ Evidence comes from `alert-screens.spec.ts` and `care-screens.spec.ts`, in Engli
 Found by this gate and fixed:
 
 - The lines about the worker, the copies and the test restore touched each other in the console. They now have a gap.
-- The reason of a failed backup stood on the left of an Arabic page, away from its own line. It now starts on the same side.
+- The reason of a failed backup stood on the left of an Arabic page, away from its own line. It now starts on the same side, and `alert-screens.spec.ts` measures it.
+- Late background work said "You do not need to do anything" and "This one is with you" in one line. It now names nobody in the business, on Today and in the letter.
+- The card of a channel that lost its connection did not say who has it. It now does, and `live-channels.spec.ts` checks it in both languages.
 
 Untouched blocks: N/A.

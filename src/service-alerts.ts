@@ -90,5 +90,6 @@ export async function tellService(
   for (const to of known.length ? known.map(({ email }) => email) : [fallback])
     if (await sendTrouble(to, `${origin}/operator`, { ...news, who: who || to }).catch(() => false)) mails++;
   await recordService(db, news.problems, { who: who || fallback, details: news.details }).catch(() => {});
-  return { phones, mails, who: who || fallback, expected: sendsMail() };
+  // Mail is set up and still nobody was reached. The caller then says it again.
+  return { phones, mails, who: who || fallback, lost: sendsMail() && !phones && !mails };
 }

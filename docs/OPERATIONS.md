@@ -119,7 +119,7 @@ Choose one person in the service console under **Who takes the alerts**. Until t
 
 Each business has its own person, whom its owner chooses under **Settings → Alerts**. Without a choice, or once that person leaves, the owners hear. The alerts of a business are: a channel without a connection, a website or an address for updates that stopped, replies that do not send, an AI service that fails, follow-ups that pile up, messages that arrive only because the app looks for them, and background work that is late.
 
-An alert is told once when it starts and once when it ends. One that comes and goes is told once a day. One fault in more than three businesses makes one message to you that names them all. [RUNBOOK_DISCONNECTED_INBOX.md](RUNBOOK_DISCONNECTED_INBOX.md) has the steps for a lost channel, and a rehearsal.
+An alert is told once when it starts and once when it ends. One that comes back within a day is told again only if it lasts an hour. Trouble with the service itself is also repeated once a day while it lasts. Failed replies, a failing AI service and late messages end when one goes well again, or after a day without another failure. When a letter cannot leave, only that letter is tried again. One fault in more than three businesses makes one message to you that names them all. [RUNBOOK_DISCONNECTED_INBOX.md](RUNBOOK_DISCONNECTED_INBOX.md) has the steps for a lost channel, and a rehearsal.
 
 ## What the keeper tells you
 

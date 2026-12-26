@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { ar, en } from '../app/language';
 import { live } from '../playwright.config';
 import { fakeMeta } from './fake-meta';
-import { button, liveApp } from './live-app';
+import { button, fill, liveApp } from './live-app';
 import { checkScreen } from './screens';
 
 test.use({ baseURL: live.origin, actionTimeout: 7000 });
@@ -162,6 +162,7 @@ for (const [locale, theme, t] of looks) {
   test(`PH-W8 · PH-C4 · PH-C5 · an owner connects a Page by signing in, and a chat shows the account and the story in ${locale}`, async ({
     page,
     context,
+    browser,
   }, info) => {
     test.setTimeout(240_000);
     const problems = problemsOn(page);
@@ -241,11 +242,29 @@ for (const [locale, theme, t] of looks) {
     );
     await screen('story');
 
+    // A colleague takes the alerts of this business.
+    const desk = await browser.newContext({ baseURL: live.origin });
+    await desk.addCookies([{ name: 'crm-locale', value: locale, url: live.origin }]);
+    const lead = await desk.newPage();
+    const email = `lead-${crypto.randomUUID()}@example.test`;
+    const signUp = { email, name: 'Laila Lead', password: 'live-app-only-password' };
+    const { user } = await app.post(lead, '/api/auth/sign-up/email', signUp);
+    const invited = { action: 'invite', email, role: 'manager' };
+    await lead.goto((await app.post(page, '/api/workspace', invited, at.workspace)).url);
+    await button(lead, t.accept).click();
+    await expect(lead.getByRole('heading', { name: t.today })).toBeVisible();
+    await desk.close();
+    const named = { action: 'alerts', contact: user.id, lateFollowups: 20 };
+    await app.post(page, '/api/workspace', named, at.workspace);
+
     // Meta ends the sign-in, and the same card takes a new one without a second channel.
     inbox.reauthorization_required = true;
     await page.goto('/settings/channels');
     const card = messenger.locator('.channel-card');
     await expect(card).toContainText(t.channelAttention, { timeout: 90_000 });
+    // The card also says who has it.
+    await expect(card).toContainText(fill(t.troubleWith, { name: 'Laila Lead' }));
+    await screen('page-cut');
     await card.getByRole('link', { name: t.waRenew }).click();
     signsIn(shop);
     await button(page, t.waStart).click();

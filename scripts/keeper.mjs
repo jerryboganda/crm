@@ -271,7 +271,7 @@ const answer = async (url) => {
 };
 
 const file = `${place}/keeper.json`;
-const kept = await readFile(file, 'utf8').then(JSON.parse, () => ({}));
+const notes = () => readFile(file, 'utf8').then(JSON.parse, () => ({}));
 const state = {
   watch: { seen: [], told: [], toldAt: 0 },
   backup: { day: '', triedAt: 0 },
@@ -280,7 +280,7 @@ const state = {
   rehearsed: '',
   newest: null,
   lookedAt: 0,
-  ...kept,
+  ...(await notes()),
 };
 const save = () => writeFile(file, JSON.stringify(state), { mode: 0o600 });
 
@@ -299,8 +299,8 @@ async function seeNewest(at) {
   if (at.getTime() - state.lookedAt < sixHours) return;
   try {
     // A keeper that lost its notes finds the newest list again. Before the first backup there is nothing to look for.
-    const [stamp] = state.newest ? [state.newest.stamp] : (await copies().catch(() => [])).slice(-1);
-    const list = state.newest ?? (stamp && (await listOf(stamp.replace('/', ''))));
+    const [stamp] = state.newest ? [] : (await copies().catch(() => [])).slice(-1);
+    const list = state.newest ?? (stamp && (await listOf(stamp.slice(0, -1))));
     if (!list) return;
     const found = JSON.parse(await rclone('lsjson', `safe:db/${list.stamp}`));
     const missing = missingFrom(list, found);
@@ -347,11 +347,12 @@ async function backUp(at) {
     failed('backup-failed', error);
     console.error('The backup failed.', error.message);
   }
+  // A backup by hand takes a while, and the keeper that runs beside it may have told somebody meanwhile.
+  state.watch = (await notes()).watch ?? state.watch;
   await save();
 }
 
 async function round() {
-  await seeNewest(new Date());
   const found = new Set(state.failed);
   if (!offServer) found.add('backup-local');
   await answer(`${app}/api/health/work`).then(
@@ -376,7 +377,7 @@ async function round() {
   if (bavail / blocks < 0.1 || bavail * bsize < 5e9) found.add('disk');
   const { tell, watch } = look(state.watch, [...found], Date.now());
   if (tell) {
-    const { mails, phones, who } = await tellService(
+    const { mails, phones, who, lost } = await tellService(
       pool,
       { ...tell, details: state.details },
       { fallback: operator, origin: process.env.APP_ORIGIN },
@@ -384,10 +385,14 @@ async function round() {
     console.log(
       `${mails || phones ? `Told ${who} (emails ${mails}, phones ${phones})` : 'Nobody could be told, so this is only logged'}. Open: ${tell.problems.join(', ') || 'nothing'}. Ended: ${tell.ended.join(', ') || 'nothing'}`,
     );
+    if (lost) return console.error('The mail server took nothing. The next round tries again.');
   }
   state.watch = watch;
   // Written every time, because the database may have been the part that was down.
   if (!tell) await recordService(pool, watch.told, { details: state.details }).catch(() => {});
+  await save();
+  // Last, because a storage account that hangs must not hold up the news about everything else.
+  await seeNewest(new Date());
   await save();
 }
 
@@ -427,6 +432,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => stop.abor
 console.log(`Keeper ready. Backups at ${hour}:00 UTC, kept ${keepDays} days.`);
 while (!stop.signal.aborted) {
   const at = new Date();
+  // Somebody may have made a backup by hand, which ends the trouble with the last one.
+  Object.assign(state, await notes());
   if (backupDue(state.backup, hour, at)) await backUp(at);
   await round().catch((error) => console.error('This look failed.', error.message));
   await new Promise((done) => {

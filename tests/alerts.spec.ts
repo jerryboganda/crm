@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { generateVAPIDKeys } from 'web-push';
 import { fakePush } from './fake-push';
 import { liveShops, type LiveShop } from './live-shop';
-import { mailFolder } from './mail-folder';
+import { mailFolder, withoutLetters } from './mail-folder';
 import { asOwner, operator, takesTurns } from './people';
 import { en } from '../app/language';
 import { countsQuery, countedWith, differences, missingFrom } from '../src/backup-list';
@@ -208,8 +208,104 @@ test('PH-H6a · follow-ups that pile up and notices that stopped each raise an a
   expect(await troubles()).not.toContain('notices');
   await found(40);
   expect(await troubles()).toContain('notices');
-  await found(1, 'message_created');
+  // The shop is quiet for two hours. That repairs nothing, so nobody hears that it is over.
+  const pass = (hours: number) =>
+    asOwner(
+      `update chatwoot_events set received_at=received_at-make_interval(hours=>$2) where workspace_id=$1`,
+      [at.workspace, hours],
+    );
+  await pass(2);
+  expect(await troubles()).toContain('notices');
+  await found(0, 'message_created');
   expect(await troubles()).not.toContain('notices');
+});
+
+test('PH-H6a · replies that failed are not over because nobody wrote since, only once one leaves', async () => {
+  const at = await shop('Failing bicycles');
+  await at.deliver((await at.says('Hello')).event);
+  const { conversation } = await live.only(at);
+  const troubles = async () => {
+    await look();
+    return (await readWorkspace(at.owner.id, at.workspace)).care!.troubles;
+  };
+  const sent = (state: string, minutes: number, count: number) =>
+    asOwner(
+      `insert into messages (workspace_id,id,conversation_id,direction,text,state,attempted_at)
+       select $1,gen_random_uuid(),$2,'outgoing','Reply',$3,now()-make_interval(mins=>$4) from generate_series(1,$5::int)`,
+      [at.workspace, conversation.id, state, minutes, count],
+    );
+  await sent('failed', 5, 3);
+  expect(await troubles()).toContain('sending');
+  await asOwner(
+    "update messages set attempted_at=attempted_at-interval '3 hours' where workspace_id=$1 and state='failed'",
+    [at.workspace],
+  );
+  expect(await troubles()).toContain('sending');
+  await sent('sent', 0, 1);
+  expect(await troubles()).not.toContain('sending');
+});
+
+test('PH-H6a · late work is with whoever runs the service, and the letter does not hand it to the business', async () => {
+  const at = await shop('Slow bicycles');
+  await asOwner(
+    `insert into jobs (workspace_id,kind,subject,run_at,failed_at) values ($1,'test.none','x',now(),now())`,
+    [at.workspace],
+  );
+  await look();
+  await work(at);
+  const [letter] = await letters(at.owner.email);
+  expect(letter.subject).toContain('Background work is late');
+  expect(letter.text).toContain('We are looking into it');
+  expect(letter.text).not.toContain('This is with you');
+});
+
+test('PH-H6a · a second break on the same day is told as well when it lasts an hour', async () => {
+  const at = await shop('Twice cut');
+  await cut(at);
+  await look();
+  await work(at);
+  await mend(at);
+  await look();
+  await work(at);
+  await cut(at);
+  await look();
+  await work(at);
+  expect(await purposes(at.owner)).toEqual(['attention-over', 'needs-attention']);
+  await query(
+    at.workspace,
+    "update health_alerts set opened_at=now()-interval '61 minutes',told_at=now()-interval '3 hours'",
+  );
+  await look();
+  await look();
+  await work(at);
+  expect(await purposes(at.owner)).toEqual(['attention-over', 'needs-attention', 'needs-attention']);
+});
+
+test('PH-H6a · a letter that cannot leave holds up no other, and comes later once', async () => {
+  const staff = await operator('Unreachable operator');
+  const at = await shop('Lost letter');
+  await phoneOf(at.owner, 'letter phone');
+  const tell = async () => {
+    await query(at.workspace, "update jobs set run_at=now() where kind='health.tell'");
+    await runJobs({ 'health.tell': handlers['health.tell'] }, 64);
+  };
+  await cut(at);
+  await look();
+  await withoutLetters(staff.email, tell);
+  expect(await purposes(at.owner)).toEqual(['needs-attention']);
+  expect(await query(at.workspace, "select 1 from jobs where kind='health.tell'")).toHaveLength(1);
+  await tell();
+  expect(await purposes(at.owner)).toEqual(['needs-attention']);
+  expect(await purposes(staff, 'Lost letter')).toEqual(['client-trouble']);
+  await work(at);
+  expect(push.on('letter phone')).toHaveLength(1);
+  // The worker stopped in the middle of a first try. The next one still rings and still knows whom to tell the end.
+  await mend(at);
+  await look();
+  await query(at.workspace, "update jobs set attempts=1 where kind='health.tell'");
+  await work(at);
+  expect(push.on('letter phone')).toHaveLength(2);
+  expect(await purposes(at.owner)).toEqual(['attention-over', 'needs-attention']);
 });
 
 test('PH-H6a · the service has one named person too, and one fault in many businesses makes one letter', async () => {
@@ -224,6 +320,10 @@ test('PH-H6a · the service has one named person too, and one fault in many busi
     name: 'Chosen operator',
     takes_alerts: true,
   });
+  // Two people choose at the same moment. One choice wins, and nobody sees a failure.
+  await Promise.all([actConsole(chosen, name(spare.id)), actConsole(spare, name(chosen.id))]);
+  expect((await readConsole(spare.id)).people.filter(({ takes_alerts }) => takes_alerts)).toHaveLength(1);
+  await actConsole(spare, name(chosen.id));
   const many = [];
   for (const place of ['Fault A', 'Fault B', 'Fault C', 'Fault D', 'Fault E']) many.push(await shop(place));
   for (const at of many) await cut(at);
@@ -289,6 +389,10 @@ test('PH-H6b · a failed backup is told to the named person, shown with its reas
     who: 'fallback@example.test',
   });
   expect(await letters('fallback@example.test')).toHaveLength(1);
+
+  // Nobody was reached although mail is set up, so the keeper must say it again in its next round.
+  const lost = await withoutLetters('', () => tellService(gone, { problems: ['worker'], ended: [] }, where));
+  expect(lost).toMatchObject({ lost: true });
 });
 
 test('PH-H6b · the console says when copies arrived outside, or that they are off', async () => {

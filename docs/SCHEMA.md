@@ -439,7 +439,7 @@ erDiagram
 | `platform_costs` | Shared by the service | `id` uuid, `month` date, `supplier` text, `amount` integer, `currency` character(3), `saved_by` text, `saved_at` timestamptz |
 | `erased_income` | Shared by the service | `month` date, `currency` character(3), `live` boolean, `paid` bigint, `refunded` bigint |
 | `service_pauses` | One business. Left out of its copy | `workspace_id` uuid, `target` text, `reason` text, `paused_by` text, `paused_at` timestamptz |
-| `health_alerts` | One business. Left out of its copy | `workspace_id` uuid, `code` text, `opened_at` timestamptz, `cleared_at` timestamptz?, `told_at` timestamptz?, `told_to` text[]?, `platform_state` text?, `platform_lead` uuid?, `platform_at` timestamptz? |
+| `health_alerts` | One business. Left out of its copy | `workspace_id` uuid, `code` text, `opened_at` timestamptz, `cleared_at` timestamptz?, `told_at` timestamptz?, `told_to` text[]?, `rung_at` timestamptz?, `mailed` text[], `platform_state` text?, `platform_lead` uuid?, `platform_at` timestamptz? |
 | `service_alerts` | Shared by the service | `code` text, `opened_at` timestamptz, `cleared_at` timestamptz?, `told_to` text?, `detail` text? |
 | `jobs` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `kind` text, `subject` text, `run_at` timestamptz, `attempts` integer, `failed_at` timestamptz?, `last_error` text?, `created_at` timestamptz |
 | `worker_beats` | Shared by the service | `name` text, `beat_at` timestamptz |

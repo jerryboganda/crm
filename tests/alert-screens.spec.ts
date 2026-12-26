@@ -117,7 +117,15 @@ for (const [locale, theme, t] of looks) {
     const service = page.locator('section').filter({ hasText: t.opsServiceTitle });
     const line = service.getByRole('listitem').filter({ hasText: t.svc_backup_failed });
     await expect(line).toContainText(t.svc_backup_failed_do);
-    await expect(line).toContainText('The storage is full');
+    // An English reason starts on the same side as the words around it.
+    const edge = (text: string) =>
+      line.getByText(text).evaluate((item, rtl) => {
+        const words = document.createRange();
+        words.selectNodeContents(item);
+        const { left, right } = words.getBoundingClientRect();
+        return Math.round(rtl ? right : left);
+      }, locale === 'ar');
+    expect(Math.abs((await edge('The storage is full')) - (await edge(t.svc_backup_failed)))).toBeLessThan(3);
     await expect(line).toContainText(fill(t.opsWith, { name }));
     await expect(page.getByText(t.copyRestoredNever)).toBeVisible();
     const form = page.locator('section').filter({ hasText: t.opsContactTitle });

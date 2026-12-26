@@ -420,9 +420,9 @@ function ServiceTrouble({ alerts }: { alerts: Console['service'] }) {
                 <strong>{t[words]}</strong>
                 <span className="small">{fill(t.opsFirst, { what: t[`${words}_do`] })}</span>
                 {detail && (
-                  <bdi className="small muted" lang="en">
-                    {detail}
-                  </bdi>
+                  <span className="small muted">
+                    <bdi lang="en">{detail}</bdi>
+                  </span>
                 )}
                 {told_to && <span className="small muted">{fill(t.opsWith, { name: told_to })}</span>}
               </span>

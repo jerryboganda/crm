@@ -19,7 +19,10 @@ revoke execute on function alert_people(uuid) from public;
 grant execute on function alert_people(uuid) to crm_runtime;
 
 -- `told_to` holds who heard of the problem that is open now. The three below say the same for whoever runs the service.
+-- `rung_at` and `mailed` say how far the telling came, so a second try repeats nothing.
 alter table health_alerts add column told_to text[],
+  add column rung_at timestamptz,
+  add column mailed text[] not null default '{}',
   add column platform_state text check (platform_state in ('told','over')),
   add column platform_lead uuid,
   add column platform_at timestamptz,
@@ -60,14 +63,30 @@ create or replace function health_changes() returns table (workspace_id uuid,cod
         and e.event_name in ('message_created','message_recovered') and e.received_at>now()-interval '1 hour'
         group by 1 having count(*) filter (where e.event_name='message_created')=0 and count(*)>=3
           and max(e.received_at)-min(e.received_at)>=interval '15 minutes'
+      -- These three show only while somebody writes. Silence repairs nothing, so for a day only a success ends them.
+      union select a.workspace_id,a.code from public.health_alerts a where a.cleared_at is null and case a.code
+        when 'sending' then exists (select 1 from public.messages m where m.workspace_id=a.workspace_id
+            and m.direction='outgoing' and m.state in ('failed','unsure') and coalesce(m.attempted_at,m.created_at)>now()-interval '1 day')
+          and not exists (select 1 from public.messages m where m.workspace_id=a.workspace_id and m.direction='outgoing'
+            and m.state in ('sent','delivered','read') and m.created_at>now()-interval '7 days'
+            and coalesce(m.attempted_at,m.created_at)>a.opened_at)
+        when 'ai' then exists (select 1 from public.ai_usage u where u.workspace_id=a.workspace_id and u.operation<>'test'
+            and u.state='failed' and u.finished_at>now()-interval '1 day')
+          and not exists (select 1 from public.ai_usage u where u.workspace_id=a.workspace_id and u.state='done'
+            and u.finished_at>a.opened_at)
+        when 'notices' then exists (select 1 from public.chatwoot_events e where e.workspace_id=a.workspace_id
+            and e.message_type='incoming' and e.event_name='message_recovered' and e.received_at>now()-interval '1 day')
+          and not exists (select 1 from public.chatwoot_events e where e.workspace_id=a.workspace_id
+            and e.message_type='incoming' and e.event_name='message_created' and e.received_at>a.opened_at)
+        else false end
     ), live as (
       select w.* from wrong w where not exists (select 1 from public.workspace_closures c where c.workspace_id=w.workspace_id)
         and not exists (select 1 from public.workspace_suspensions s where s.workspace_id=w.workspace_id and s.restored_at is null)
     )
-    -- One that came back within a day stays quiet at first. If it then lasts, somebody has to hear of it after all.
+    -- One that came back within a day stays quiet at first. Once it lasts an hour somebody has to hear of it after all.
     select l.workspace_id,l.code,true from live l where not exists (select 1 from public.health_alerts a
       where a.workspace_id=l.workspace_id and a.code=l.code and a.cleared_at is null
-        and (a.told_at>=a.opened_at or a.told_at>=now()-interval '1 day'))
+        and (a.told_at>=a.opened_at or (a.told_at>=now()-interval '1 day' and a.opened_at>now()-interval '1 hour')))
     union all
     select a.workspace_id,a.code,false from public.health_alerts a where a.cleared_at is null
       and not exists (select 1 from live l where l.workspace_id=a.workspace_id and l.code=a.code)

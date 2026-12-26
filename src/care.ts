@@ -5,7 +5,7 @@ import { chatwootServer, sendsMail } from './config.ts';
 import { scoped } from './db.ts';
 import { addressesOf } from './identity.ts';
 import { credentialsFor } from './integrations.ts';
-import { enqueue, type Job } from './jobs.ts';
+import { enqueue, PermanentFailure, type Job } from './jobs.ts';
 import { sendBusinessTrouble, sendClientTrouble } from './mail.ts';
 import { objectStore } from './object-store.ts';
 import { noteErasure } from './recover.ts';
@@ -43,26 +43,34 @@ export async function watchHealth(clock = Date.now()) {
         `insert into health_alerts as a (workspace_id,code,told_at) values ($1,$2,now())
          on conflict (workspace_id,code) do update set cleared_at=null,
            opened_at=case when a.cleared_at is null then a.opened_at else now() end,
-           told_at=case when a.told_at>=now()-interval '1 day' then a.told_at else now() end
+           told_at=case when a.told_at>=now()-interval '1 day'
+             and (a.told_at>=a.opened_at or a.cleared_at is not null) then a.told_at else now() end
          returning told_at=now() tell`,
         [workspace, code],
       );
-      // A problem that comes and goes is told once a day.
+      // A problem that comes and goes is told once a day, unless it stays for an hour.
       if ((fresh[0] as { tell: boolean }).tell) await enqueue(tx, workspace, 'health.tell', code);
     });
 }
 
 /** Tells the people who look after it that a problem began, or that it is over. The alert itself says which. */
-export async function tellHealth({ workspace_id: workspace, subject, attempts }: Job) {
+export async function tellHealth({ workspace_id: workspace, subject }: Job) {
   const code = subject as Trouble;
   const found = await scoped('', workspace, async (tx) => {
-    const { rows } = await tx.query<{ name: string; ended: boolean; told_to: string[] | null }>(
-      `select w.name,a.cleared_at is not null ended,a.told_to from workspaces w,health_alerts a
+    const { rows } = await tx.query<{
+      name: string;
+      over: boolean;
+      told_to: string[] | null;
+      again: boolean;
+      mailed: string[];
+    }>(
+      `select w.name,a.cleared_at is not null "over",a.told_to,
+         coalesce(a.rung_at>=coalesce(a.cleared_at,a.told_at),false) again,a.mailed from workspaces w,health_alerts a
        where w.id=$1 and a.code=$2 and (a.cleared_at is not null or a.told_at>=a.opened_at)`,
       [workspace, code],
     );
     if (!rows[0]) return;
-    const { name, ended: over, told_to } = rows[0];
+    const { name, over, told_to, again, mailed } = rows[0];
     const { rows: people } = await tx.query<{ user_id: string; owner: boolean }>(
       `select m.user_id,m.role='owner' "owner" from memberships m where m.workspace_id=$1 and m.revoked_at is null
          and case when $2 then m.user_id=any($3::text[]) else m.user_id in (select user_id from alert_people($1)) end`,
@@ -76,39 +84,59 @@ export async function tellHealth({ workspace_id: workspace, subject, attempts }:
     const contacts = people.map(({ user_id }) => user_id);
     // Another business already carries the message that names this one.
     const operators = claimed.length ? staff.map(({ user_id }) => user_id) : [];
-    if (attempts === 1) {
-      // Phones first and once, because a mail server in trouble would make this run again.
+    // A mail server in trouble makes this run again, and phones ring once.
+    if (!again) {
       const phones = await queueAlerts(tx, workspace, over ? `${code}:over` : code, [
         ...operators,
         ...contacts,
       ]);
-      if (!over) {
-        await tx.query('update health_alerts set told_to=$2 where code=$1', [code, contacts]);
-        // The log must not claim a warning that could not leave.
-        if (phones || sendsMail())
-          await audit(tx, workspace, 'system', 'health.told', code, {
-            after: { people: contacts.join(', ') },
-          });
-      }
+      await tx.query(
+        `update health_alerts set rung_at=now(),mailed='{}',told_to=case when $2 then told_to else $3::text[] end
+         where code=$1`,
+        [code, over, contacts],
+      );
+      // The log must not claim a warning that could not leave.
+      if (!over && (phones || sendsMail()))
+        await audit(tx, workspace, 'system', 'health.told', code, { after: { people: contacts.join(', ') } });
     }
     return {
       name,
       over,
-      operators,
       // Owners heard from `tellStopped` in the moment that this address stopped.
       contacts: people
         .filter(({ owner }) => over || code !== 'updates' || !owner)
         .map(({ user_id }) => user_id),
+      operators,
+      mailed: again ? mailed : [],
       businesses: claimed.map(({ business }) => business),
       home: await homeOf(tx),
     };
   });
   if (!found) return;
-  const { name, over, businesses, home } = found;
-  for (const email of await addressesOf(found.operators))
-    await sendClientTrouble(email, `${origin}/operator`, { businesses, code, over });
-  for (const email of await addressesOf(found.contacts))
-    await sendBusinessTrouble(email, `${home}/today`, { business: name, code, over });
+  const { name, over, mailed, businesses, home } = found;
+  let trouble: unknown;
+  /** One letter at a time, noted once it left, so that one bad address neither stops nor repeats the others. */
+  const write = async (mark: string, person: string, send: (email: string) => Promise<unknown>) => {
+    if (mailed.includes(mark)) return;
+    try {
+      for (const email of await addressesOf([person])) await send(email);
+      await scoped('', workspace, (tx) =>
+        tx.query('update health_alerts set mailed=mailed||$2::text where code=$1', [code, mark]),
+      );
+    } catch (error) {
+      // An address that is refused for good must not end the tries for one that is not.
+      if (!trouble || trouble instanceof PermanentFailure) trouble = error;
+    }
+  };
+  for (const person of found.operators)
+    await write(`service ${person}`, person, (email) =>
+      sendClientTrouble(email, `${origin}/operator`, { businesses, code, over }),
+    );
+  for (const person of found.contacts)
+    await write(person, person, (email) =>
+      sendBusinessTrouble(email, `${home}/today`, { business: name, code, over }),
+    );
+  if (trouble) throw trouble;
   if (over)
     await scoped('', workspace, (tx) =>
       tx.query('update health_alerts set told_to=null where code=$1 and cleared_at is not null', [code]),
