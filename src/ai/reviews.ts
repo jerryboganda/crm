@@ -6,6 +6,7 @@ import { ClientError, uuid } from '../http.ts';
 import { cursor, encodeCursor } from '../inbox.ts';
 import { type Guide, guideAt, type Shares, sharesOf } from '../quality.ts';
 import { inCharge, notify } from '../routing.ts';
+import type { MessageFile } from '../records.ts';
 import { byPerson } from '../trail.ts';
 import type { DraftSource } from './drafts.ts';
 import type { Evidence } from './evidence.ts';
@@ -104,12 +105,14 @@ export type ReviewedReply = {
   drawn: boolean;
   /** Written by the reader, while somebody else can settle it. */
   own: boolean;
+  /** Drawn a moment ago, and nobody has looked up yet what was true. */
+  pending: boolean;
   /** What was true when it left. */
   facts: Evidence[];
   /** The guide that counted when it left. */
   guide: Pick<Guide, 'version' | 'rules'> | null;
   cleared: { by: string; at: string; reason: string | null } | null;
-  files: { id: string; name: string; text: string | null; confirmed: boolean }[];
+  files: (Omit<MessageFile, 'transcript'> & { text: string | null; confirmed: boolean })[];
   findings: Finding[];
   key: string;
 };
@@ -127,7 +130,8 @@ export type Quality = {
 };
 /**
  * Trial findings and findings nobody has decided count for nothing here, so they cannot count against anyone. `whose` is
- * everybody, the agent, or one person, whose own figure holds every reply they sent. The caller checks who may ask.
+ * the staff this reader leads, the agent, or one person, whose own figure holds every reply they sent. The caller checks
+ * who may ask.
  */
 export const qualityBetween = async (
   tx: Transaction,
@@ -139,9 +143,10 @@ export const qualityBetween = async (
   (
     await tx.query<Quality>(
       `with sent as (select m.id from messages m join conversations c on (c.workspace_id,c.id)=(m.workspace_id,m.conversation_id)
+           left join memberships s on (s.workspace_id,s.user_id)=(m.workspace_id,m.actor)
          where m.workspace_id=$1 and m.direction='outgoing' and ${whose === 'agent' ? 'm.by_ai' : byPerson('m')} and not m.imported
            and (m.state is null or m.state in ('sent','delivered','read')) and m.created_at>=$2 and m.created_at<$3
-           and case when $4::text is null then ${inScope('c')} else m.actor=$4 end),
+           and case when $4::text is null then ${inScope('c')} and (m.actor is null or ${isColleague('s')}) else m.actor=$4 end),
        looked as (select k.*,exists (select 1 from reviews r where r.message_id=k.message_id and r.state='open') waiting,
            exists (select 1 from reviews r where r.message_id=k.message_id and r.state in ('accepted','amended')) wrong,
            exists (select 1 from reviews r where r.message_id=k.message_id and r.state='dismissed') dismissed
@@ -181,7 +186,10 @@ const mayWait = `k.message_id in (select message_id from reviews where state='op
 /** Everything that waits for this supervisor: findings, answers to them, and the replies that were drawn. */
 export const waitingReviews = (reader: string) => `(select coalesce(sum(case when ${isDrawn} then 1 else (
     select count(*) from reviews r where r.message_id=k.message_id and (r.state='open' or ${isAnswered('r')})) end),0)::int
-  from message_checks k ${reachOf} where ${mayWait} and ${inReach} and not ${isOwn(reader)})`;
+  from message_checks k ${reachOf} where ${mayWait} and ${isTheirs(reader)})`;
+
+/** What this supervisor still has to look at. Nothing is left to judge once a customer was erased. */
+const isTheirs = (reader: string) => `${inReach} and not ${isOwn(reader)} and c.erased_at is null`;
 
 const pageSize = 30;
 
@@ -213,7 +221,9 @@ export function readReviews(actor: string, workspace: string, filters: z.infer<t
             }[state];
       const reach = mine
         ? 'true'
-        : `${inReach}${message || state === 'decided' || state === 'unread' ? '' : ` and not ${isOwn('$6')}`}`;
+        : message || state === 'decided' || state === 'unread'
+          ? inReach
+          : isTheirs('$6');
       // What waits longest comes first. Everything else reads best with the newest first.
       const [compare, order] = ['open', 'drawn', 'answered'].includes(state) ? ['>', 'asc'] : ['<', 'desc'];
       const { rows } = await tx.query<ReviewedReply>(
@@ -223,6 +233,7 @@ export function readReviews(actor: string, workspace: string, filters: z.infer<t
            order by k.sent_at ${order},k.message_id ${order} limit ${pageSize + 1})
          select k.message_id message,case when k.reads then k.conversation_id end conversation,case when k.reads then p.name end customer,
            s.name staff,m.by_ai agent,m.automated and not m.by_ai planned,m.text,k.medium,k.reason,k.silent,k.drawn_at is not null drawn,k.own,
+           coalesce(k.checked_at<=k.drawn_at,false) pending,
            to_char(k.sent_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') key,m.created_at sent_at,
            (select json_build_object('edited',coalesce(d.edited,false),'sources',d.sources) from ai_drafts d
              where d.message_id=m.id limit 1) draft,
@@ -232,12 +243,14 @@ export function readReviews(actor: string, workspace: string, filters: z.infer<t
            case when k.cleared_at is not null then json_build_object('at',k.cleared_at,'reason',k.cleared_reason,'by',
              (select name from memberships b where (b.workspace_id,b.user_id)=(k.workspace_id,k.cleared_by))) end cleared,
            case when k.reads then (select coalesce(nullif(q.text,''),(select t.text from attachments a join transcripts t on (t.workspace_id,t.attachment_id)=
-               (a.workspace_id,a.id) where a.message_id=q.id and t.text is not null order by a.created_at limit 1))
+               (a.workspace_id,a.id) where a.message_id=q.id and t.text is not null order by a.created_at limit 1),
+               (select a.name from attachments a where a.message_id=q.id order by a.created_at,a.id limit 1))
              from messages q where q.conversation_id=m.conversation_id and q.direction='incoming'
                and (q.created_at,q.arrival)<(m.created_at,m.arrival) order by q.created_at desc,q.arrival desc limit 1) end question,
-           coalesce((select json_agg(json_build_object('id',a.id,'name',a.name,'text',t.text,'confirmed',t.confirmed_at is not null)
+           coalesce((select json_agg(json_build_object('id',a.id,'message_id',a.message_id,'name',a.name,'media_type',a.media_type,
+               'byte_count',a.byte_count,'voice',a.voice,'ready',a.ready_at is not null,'failure',a.failure,'text',t.text,'confirmed',t.confirmed_at is not null)
              order by a.created_at,a.id) from attachments a left join transcripts t on (t.workspace_id,t.attachment_id)=(a.workspace_id,a.id)
-             where a.message_id=m.id and a.voice and a.ready_at is not null),'[]') files,
+             where a.message_id=m.id and (not a.voice or a.ready_at is not null)),'[]') files,
            coalesce((select json_agg(json_build_object('id',r.id,'category',r.category,'excerpt',r.excerpt,'evidence',r.evidence,
                'problem',r.problem,'correction',r.correction,'confidence',r.confidence,'needs_listening',r.needs_listening,
                'found_by',r.found_by,'state',r.state,'silent',r.silent,'answered',${isAnswered('r')},'decisions',coalesce((select json_agg(json_build_object(
@@ -268,6 +281,7 @@ export function readReviews(actor: string, workspace: string, filters: z.infer<t
           now.toISOString(),
           whose,
         );
+      const { waiting, ...figures } = await month(mine ? { person: actor } : 'people');
       return {
         rows: page.map((reply) => ({
           ...reply,
@@ -277,7 +291,8 @@ export function readReviews(actor: string, workspace: string, filters: z.infer<t
         checks: settings[0]?.checks ?? ('off' as const),
         paused: settings[0]?.paused ?? false,
         shares: await sharesOf(tx),
-        quality: await month(mine ? { person: actor } : 'people'),
+        // Whoever wrote a reply hears of an error once it is confirmed, and not that one is looked at.
+        quality: { ...figures, waiting: mine ? undefined : waiting },
         agent: mine ? null : await month('agent'),
         waiting: mine ? null : (await tx.query<{ count: Waiting }>(countWaiting, [actor])).rows[0].count,
       };
@@ -290,7 +305,7 @@ type Waiting = Record<'open' | 'drawn' | 'answered', number>;
 const countWaiting = `select json_build_object('drawn',count(*) filter (where ${isDrawn}),
     'open',count(*) filter (where exists (select 1 from reviews r where r.message_id=k.message_id and r.state='open')),
     'answered',count(*) filter (where exists (select 1 from reviews r where r.message_id=k.message_id and ${isAnswered('r')}))) count
-  from message_checks k ${reachOf} where ${mayWait} and ${inReach} and not ${isOwn('$1')}`;
+  from message_checks k ${reachOf} where ${mayWait} and ${isTheirs('$1')}`;
 export type ReviewPage = Awaited<ReturnType<typeof readReviews>>;
 
 type Found = {
@@ -323,7 +338,7 @@ const tell = async (
 
 type Rule = z.infer<typeof rule>;
 /** The guide that counted when a reply left, with the rule that a decision cites. A confirmed error always says which. */
-async function cited(tx: Transaction, sent: string, wanted: Rule): Promise<Cited> {
+async function cited(tx: Transaction, sent: string, category: Category, wanted: Rule): Promise<Cited> {
   const { rows } = await tx.query<{ id: string; known: boolean }>(
     `select g.id,exists (select 1 from jsonb_array_elements(g.rules) r where r->>'id'=$2) known
      from quality_guides g where g.id=${guideAt('$1::timestamptz')}`,
@@ -331,7 +346,8 @@ async function cited(tx: Transaction, sent: string, wanted: Rule): Promise<Cited
   );
   const guide = rows[0];
   if (wanted && !guide?.known) throw new ClientError(404, 'missing', { subject: wanted });
-  if (guide && wanted === undefined) throw new ClientError(400, 'guideChoose');
+  if ((guide && wanted === undefined) || (category === 'guide' && !wanted))
+    throw new ClientError(400, 'guideChoose');
   return { guide: guide?.id ?? null, rule: wanted ?? null };
 }
 type Cited = { guide: string | null; rule: string | null };
@@ -378,12 +394,17 @@ export function actReview(actor: string, workspace: string, action: z.infer<type
           [action.message, actor, action.reason],
         );
         if (!cleared.rows.length) throw new ClientError(409, 'alreadySettled');
-        await audit(tx, workspace, actor, 'review.cleared', action.message, { reason: action.reason });
+        await audit(tx, workspace, actor, 'review.cleared', action.message);
         return { id: action.message };
       }
       if (!reply.text.includes(action.excerpt)) throw new ClientError(400, 'notInReply');
-      const rests = await cited(tx, reply.sent, action.rule);
-      if (action.category === 'guide' && !rests.rule) throw new ClientError(400, 'guideChoose');
+      const rests = await cited(tx, reply.sent, action.category, action.rule);
+      // Pressed again after an answer got lost, it is still one error.
+      const { rows: known } = await tx.query(
+        "select 1 from reviews where message_id=$1 and category=$2 and excerpt=$3 and state in ('accepted','amended')",
+        [action.message, action.category, action.excerpt],
+      );
+      if (known.length) throw new ClientError(409, 'alreadySettled');
       const id = crypto.randomUUID();
       await tx.query(
         `insert into reviews (workspace_id,id,message_id,conversation_id,category,excerpt,problem,correction,confidence,silent,
@@ -401,11 +422,7 @@ export function actReview(actor: string, workspace: string, action: z.infer<type
           actor,
         ],
       );
-      await tx.query(
-        `update message_checks set cleared_by=null,cleared_at=null,cleared_reason=null
-         where message_id=$1 and cleared_at is not null`,
-        [action.message],
-      );
+      await unclear(tx, action.message);
       await record(tx, workspace, id, actor, 'accepted', action.reason, action.correction, rests);
       await tell(tx, workspace, actor, { ...reply, message_id: action.message });
       await audit(tx, workspace, actor, 'review.reported', id, { after: { category: action.category } });
@@ -414,6 +431,21 @@ export function actReview(actor: string, workspace: string, action: z.infer<type
     `review.${action.action}`,
   );
 }
+
+/** A reply is not right any more once an error in it is confirmed or looked at again. */
+const unclear = (tx: Transaction, message: string) =>
+  tx.query(
+    `update message_checks set cleared_by=null,cleared_at=null,cleared_reason=null
+     where message_id=$1 and cleared_at is not null`,
+    [message],
+  );
+
+/** One step at a time for each reply. What was decided is read after this, so a second press sees the first. */
+const takeReply = (tx: Transaction, review: string) =>
+  tx.query(
+    `select 1 from message_checks k where k.message_id=(select r.message_id from reviews r where r.id=$1) for update`,
+    [review],
+  );
 
 const record = (
   tx: Transaction,
@@ -456,8 +488,11 @@ async function decide(
     rule?: Rule;
   },
 ) {
-  const { rows } = await tx.query<Found & { sent: string; own: boolean; answered: boolean }>(
-    `select r.id,r.state,r.message_id,r.conversation_id,r.needs_listening,r.silent and k.silent silent,k.staff_id,
+  await takeReply(tx, review);
+  const { rows } = await tx.query<
+    Found & { category: Category; sent: string; own: boolean; answered: boolean }
+  >(
+    `select r.id,r.state,r.category,r.message_id,r.conversation_id,r.needs_listening,r.silent and k.silent silent,k.staff_id,
        k.sent_at::text sent,${isOwn('$2')} own,${isAnswered('r')} answered
      from reviews r join message_checks k on (k.workspace_id,k.message_id)=(r.workspace_id,r.message_id) ${reachOf}
      where r.id=$1 and ${inReach} for update of r`,
@@ -470,7 +505,7 @@ async function decide(
     throw new ClientError(409, 'alreadySettled');
   const confirms = decision === 'accepted' || decision === 'amended';
   if (confirms && found.needs_listening) throw new ClientError(409, 'listenFirst');
-  const rests = confirms ? await cited(tx, found.sent, wanted) : undefined;
+  const rests = confirms ? await cited(tx, found.sent, found.category, wanted) : undefined;
   if (decision !== 'upheld')
     await tx.query(
       `update reviews set state=$2,correction=coalesce($3,correction),decided_by=$4,silent=$5,
@@ -485,6 +520,7 @@ async function decide(
       ],
     );
   await record(tx, workspace, review, actor, decision, why, text, rests);
+  if (confirms || decision === 'reopened') await unclear(tx, found.message_id);
   if (confirms) await tell(tx, workspace, actor, found);
   else {
     if (decision !== 'upheld') await takeBack(tx, found.message_id, 'correction');
@@ -493,7 +529,6 @@ async function decide(
   await audit(tx, workspace, actor, `review.${decision}`, review, {
     before: { state: found.state },
     after: { state: decision },
-    reason: why,
   });
   return { id: review };
 }
@@ -507,6 +542,7 @@ async function answer(
 ) {
   const { role } = await membership(tx, workspace, actor);
   if (!worksInbox(role)) throw new ClientError(403, 'denied');
+  await takeReply(tx, review);
   const { rows } = await tx.query<{
     message_id: string;
     conversation_id: string;

@@ -11,6 +11,11 @@ import { whole } from './whole';
 takesTurns(test);
 const helps = !!process.env.CRM_TEST_OWNER_URL;
 
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jq8YAAAAASUVORK5CYII=',
+  'base64',
+);
+
 const looks = [
   ['en', 'light', en],
   ['ar', 'dark', ar],
@@ -111,18 +116,26 @@ for (const [locale, theme, t] of looks)
       { action: 'assign', conversation, member: rana.id, note: 'She knows this frame' },
       id,
     );
-    const messages: string[] = [];
+    const upload = await rana.page.request.post('/api/attachments', {
+      headers: {
+        origin,
+        'content-type': 'image/png',
+        'x-workspace': id,
+        'x-conversation': conversation,
+        'x-file-name': 'lights.png',
+        'x-reply': '1',
+      },
+      data: png,
+    });
+    expect(upload.ok(), await upload.text()).toBeTruthy();
+    const picture = (await upload.json()).id as string;
     for (const text of [reply, thanks]) {
       const { latest } = await (
         await rana.page.request.get(`/api/conversations/${conversation}`, { headers: { 'x-workspace': id } })
       ).json();
-      const sent = { conversation, text, lastMessage: latest, request: crypto.randomUUID() };
-      await rana.post(
-        '/api/workspace',
-        { action: 'reply', private: false, offers: [], files: [], ...sent },
-        id,
-      );
-      messages.push(sent.request);
+      const files = text === thanks ? [picture] : [];
+      const sent = { conversation, text, files, lastMessage: latest, request: crypto.randomUUID() };
+      await rana.post('/api/workspace', { action: 'reply', private: false, offers: [], ...sent }, id);
     }
     await expect
       .poll(
@@ -145,7 +158,12 @@ for (const [locale, theme, t] of looks)
     await button(`${t.reviewDrawn} (${new Intl.NumberFormat(locale).format(2)})`, desk).click();
     const one = desk.locator('.verdict').filter({ hasText: reply });
     await expect(one).toBeVisible();
+    // What was sent beside the words is part of what is judged.
+    await expect(desk.getByRole('img', { name: fill(t.picture, { name: 'lights.png' }) })).toBeVisible();
     await checkScreen(desk, 'review-sample', shot);
+    await desk.setViewportSize({ width: 360, height: 800 });
+    await desk.screenshot({ path: shot('review-sample-360'), fullPage: true });
+    await desk.setViewportSize({ width: 1280, height: 800 });
     await one.getByText(fill(t.reviewGuide, { version: new Intl.NumberFormat(locale).format(1) })).click();
     await expect(one.getByText('Lights and locks too.')).toBeVisible();
     await one.locator('summary').getByText(t.reviewReport, { exact: true }).click();

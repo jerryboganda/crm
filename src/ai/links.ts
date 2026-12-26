@@ -4,7 +4,9 @@ import { homeOf } from '../places.ts';
 import type { Evidence } from './evidence.ts';
 import type { Finding } from './judge.ts';
 
-const written = /\b(?:https?:\/\/|www\.)[^\s<>"]+/giu;
+/** Endings of an address that a phone opens although nobody typed https. Any word can follow a full stop, so the short ones need a path. */
+const bare = String.raw`(?<![\p{L}\p{N}@./_-])(?:[a-z0-9-]+\.)+(?:(?:(?:com|net|org)(?:\.[a-z]{2})?|co\.[a-z]{2})(?![\p{L}\p{N}@-]|\.[\p{L}\p{N}])(?:/[^\s<>"]*)?|(?:io|ly|co|me|gl|gg|be|to|cc|ai|app|dev|biz|info|link|page|shop|site|store|online|[a-z]{2}\.[a-z]{2}|eg|sa|ae|kw|qa|om|bh|jo|lb|ma|tn|dz|iq|uk|us|de|fr|eu|tr|ru)/[^\s<>"]+)`;
+const written = new RegExp(String.raw`\b(?:https?://|www\.)[^\s<>"]+|${bare}`, 'giu');
 const ending = /[.,!?؟،؛;:)\]}*_»”"']+$/u;
 
 /** The links in a text as they were written, without the full stop or bracket behind them. */
@@ -64,7 +66,7 @@ export async function addressesAt(
   const { rows: said } = await tx.query<{ text: string }>(
     `select a.title||E'\\n'||a.body "text" from approved_answers a where ${inForce('a', '$2::timestamptz')}
      union all select text from messages where conversation_id=$1 and direction='incoming' and created_at<=$2
-       and text ~* '(https?://|www\\.)'
+       and text ~* '(https?://|\\w\\.\\w)'
      union all select q.checkout_url from quotes q join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
        where p.conversation_id=$1 and q.checkout_url is not null`,
     [conversation, at],

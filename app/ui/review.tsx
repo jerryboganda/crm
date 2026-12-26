@@ -11,7 +11,7 @@ import type { Category } from '../../src/ai/judge';
 import type { en } from '../language';
 import { categoryLabels, reviewNames } from './categories';
 import { useList } from './data';
-import { useFileAddress } from './files';
+import { SentFile, useFileAddress } from './files';
 import { Page } from './frame';
 import { fill, usePreferences, useText } from './preferences';
 import { conversationLink } from './queue';
@@ -97,7 +97,7 @@ function Replies({ leads }: { leads: boolean }) {
   const mine = state === 'mine';
   if (!message && staff && !mine) query.set('staff', staff);
   if (!message && category && byCategory(state)) query.set('category', category);
-  const list = useList<ReviewedReply, Omit<ReviewPage, 'rows' | 'next'>>(`${path}?${query}`);
+  const list = useList<ReviewedReply, Omit<ReviewPage, 'rows' | 'next'>>(`${path}?${query}`, { live: true });
   const { page, rows, more, busy, failed, retry, showMore } = list;
   const narrowed = (!!staff && !mine) || (!!category && byCategory(state));
   return (
@@ -249,7 +249,7 @@ function Standing({ page, mine }: { page: Totals; mine: boolean }) {
               fill(t.qualityCoverage, { checked: count(checked + partial), sent: count(sent) }),
             partial > 0 && fill(t.qualityPartial, { count: count(partial) }),
             drawn > 0 && fill(t.qualityDrawn, { count: count(drawn) }),
-            waiting > 0 && fill(t.qualityWaiting, { count: count(waiting) }),
+            !!waiting && fill(t.qualityWaiting, { count: count(waiting) }),
           ]
             .filter(Boolean)
             .join(' ')}
@@ -309,7 +309,7 @@ function Reply({ reply, mine }: { reply: ReviewedReply; mine: boolean }) {
             {[
               reply.drawn && !mine && t.reviewIsDrawn,
               reply.planned && t.reviewPlanned,
-              reply.draft && (reply.draft.edited ? t.reviewDraftEdited : t.reviewDraft),
+              reply.draft && !reply.agent && (reply.draft.edited ? t.reviewDraftEdited : t.reviewDraft),
             ]
               .filter(Boolean)
               .map((label) => ` · ${label}`)}
@@ -319,25 +319,39 @@ function Reply({ reply, mine }: { reply: ReviewedReply; mine: boolean }) {
               <Marked text={reply.text} phrases={disputed} />
             </p>
           )}
-          {reply.files.map((file) => (
-            <figure className="sound" key={file.id}>
-              <figcaption className="sr-only">{t.voiceNote}</figcaption>
-              <audio controls preload="metadata" src={address(file.id)} />
-              {file.text ? (
-                <p className="message outgoing" dir="auto">
-                  <Marked text={file.text} phrases={disputed} />
-                </p>
+          {reply.files
+            .filter(({ voice }) => !voice)
+            .map((file) =>
+              // Without the chat its files stay closed as well.
+              reply.conversation ? (
+                <SentFile key={file.id} file={{ ...file, transcript: null }} helped={false} />
               ) : (
-                <p className="small muted">{t.noTranscript}</p>
-              )}
-              {!file.confirmed && settles && (
-                <details>
-                  <summary>{file.text ? t.wordsCorrect : t.wordsType}</summary>
-                  <WordsForm file={file.id} text={file.text ?? ''} />
-                </details>
-              )}
-            </figure>
-          ))}
+                <p className="small muted" key={file.id}>
+                  <bdi>{file.name}</bdi>
+                </p>
+              ),
+            )}
+          {reply.files
+            .filter(({ voice }) => voice)
+            .map((file) => (
+              <figure className="sound" key={file.id}>
+                <figcaption className="sr-only">{t.voiceNote}</figcaption>
+                {reply.conversation && <audio controls preload="metadata" src={address(file.id)} />}
+                {file.text ? (
+                  <p className="message outgoing" dir="auto">
+                    <Marked text={file.text} phrases={disputed} />
+                  </p>
+                ) : (
+                  <p className="small muted">{t.noTranscript}</p>
+                )}
+                {!file.confirmed && settles && (
+                  <details>
+                    <summary>{file.text ? t.wordsCorrect : t.wordsType}</summary>
+                    <WordsForm file={file.id} text={file.text ?? ''} />
+                  </details>
+                )}
+              </figure>
+            ))}
         </div>
       </div>
       {reply.reason && (
@@ -367,7 +381,7 @@ function Reply({ reply, mine }: { reply: ReviewedReply; mine: boolean }) {
 }
 
 /** What was true and what was asked of a reply when it left. Later changes are not in here. */
-function Beside({ reply: { facts, guide, draft, findings } }: { reply: ReviewedReply }) {
+function Beside({ reply: { facts, guide, draft, findings, pending } }: { reply: ReviewedReply }) {
   const t = useText();
   const { active } = useWorkspace();
   const { count } = useFormats(active.time_zone);
@@ -387,7 +401,7 @@ function Beside({ reply: { facts, guide, draft, findings } }: { reply: ReviewedR
           </ul>
         </details>
       ) : (
-        !findings.length && <p className="small muted">{t.reviewNoFacts}</p>
+        !findings.length && <p className="small muted">{pending ? t.reviewFactsSoon : t.reviewNoFacts}</p>
       )}
       {draft && draft.sources.length > 0 && (
         <details>
@@ -485,7 +499,9 @@ function Fact({ fact }: { fact: Evidence }) {
           .replace('Includes:', t.factIncludes)
           .replace('For customers in:', t.factRegion)
           .replace('This customer cannot buy it:', t.factRefused)
-          .replace('Already paid', t.factPaid);
+          .replace('Already paid', t.factPaid)
+          .replace('Lasts:', t.factLasts)
+          .replaceAll('Approved link:', t.factLink);
   const source = { answer: t.factApproved, link: t.factApproved, offer: t.factPriced, quote: t.sourceQuote }[
     fact.kind
   ];
@@ -771,11 +787,13 @@ function Read({ reply, settles }: { reply: ReviewedReply; settles: boolean }) {
               <label>
                 {t.reviewCategory}
                 <select name="category">
-                  {reviewNames.map((name) => (
-                    <option key={name} value={name}>
-                      {t[categoryLabels[name]]}
-                    </option>
-                  ))}
+                  {reviewNames
+                    .filter((name) => name !== 'guide' || reply.guide)
+                    .map((name) => (
+                      <option key={name} value={name}>
+                        {t[categoryLabels[name]]}
+                      </option>
+                    ))}
                 </select>
               </label>
               <label>

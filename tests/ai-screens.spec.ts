@@ -391,6 +391,10 @@ for (const [locale, theme] of languages) {
       expect(unread.first().getByLabel(t.reviewExcerpt)).toBeVisible(),
     );
     const first = unread.first();
+    // This business has no guide, so there is nothing a reply could break.
+    await expect(
+      first.getByLabel(t.reviewCategory).getByRole('option', { name: t.catGuide, includeHidden: true }),
+    ).toHaveCount(0);
     await first.getByLabel(t.reviewExcerpt).fill('words nobody wrote');
     await first.getByLabel(t.findingFix).fill('Classes start on Sunday');
     await first.getByLabel(t.findingWhy).fill('The timetable changed');

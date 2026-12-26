@@ -3,11 +3,7 @@
     "id": "PH-M1",
     "title": "Tapping a notification opens the right conversation.",
     "status": "implemented",
-    "tests": [
-      "phone-app.spec.ts",
-      "phone-notices.spec.ts",
-      "shaky-line.spec.ts"
-    ],
+    "tests": ["phone-app.spec.ts", "phone-notices.spec.ts", "shaky-line.spec.ts"],
     "note": "Checked in Chromium. A real iPhone and Android phone are still to be tried."
   },
   {
@@ -49,12 +45,7 @@
     "id": "PH-M7",
     "title": "In-app alerts when push is disabled.",
     "status": "implemented",
-    "tests": [
-      "phone-app.spec.ts",
-      "phone-notices.spec.ts",
-      "interface.spec.ts",
-      "shaky-line.spec.ts"
-    ],
+    "tests": ["phone-app.spec.ts", "phone-notices.spec.ts", "interface.spec.ts", "shaky-line.spec.ts"],
     "note": "Replies that are due or overdue have a list of their own in Today."
   },
   {
@@ -117,11 +108,7 @@
     "id": "PH-C2",
     "title": "Log the sender (human or AI) and time of every action.",
     "status": "implemented",
-    "tests": [
-      "ownership.spec.ts",
-      "ownership-screens.spec.ts",
-      "activity.spec.ts"
-    ],
+    "tests": ["ownership.spec.ts", "ownership-screens.spec.ts", "activity.spec.ts"],
     "note": "Replies of an agent that sends by itself already have a sender kind. Nothing sets it yet."
   },
   {
@@ -162,12 +149,7 @@
     "id": "PH-C11",
     "title": "Internal notes have a distinct colour and a separate save action.",
     "status": "implemented",
-    "tests": [
-      "drafts-and-place.spec.ts",
-      "live-screens.spec.ts",
-      "ai-screens.spec.ts",
-      "shaky-line.spec.ts"
-    ],
+    "tests": ["drafts-and-place.spec.ts", "live-screens.spec.ts", "ai-screens.spec.ts", "shaky-line.spec.ts"],
     "note": ""
   },
   {
@@ -202,11 +184,7 @@
     "id": "PH-C4",
     "title": "Facebook Messenger: Page messages, Page name, referral details, reply eligibility, reply in same thread.",
     "status": "partial",
-    "tests": [
-      "meta-pages.spec.ts",
-      "channel-checks.spec.ts",
-      "live-channels.spec.ts"
-    ],
+    "tests": ["meta-pages.spec.ts", "channel-checks.spec.ts", "live-channels.spec.ts"],
     "note": "Built against stand-ins. Needs Meta's review, a real Page and an outside customer."
   },
   {
@@ -255,11 +233,7 @@
     "id": "PH-D1",
     "title": "One profile per customer per business with multiple orders.",
     "status": "implemented",
-    "tests": [
-      "merges.spec.ts",
-      "live-merge-screens.spec.ts",
-      "restore.spec.ts"
-    ],
+    "tests": ["merges.spec.ts", "live-merge-screens.spec.ts", "restore.spec.ts"],
     "note": "Two profiles that share a verified phone or email, or one website account, are suggested as one person. Staff merge them, and the customer then holds every conversation, offer and order. Old links lead to the profile that stays."
   },
   {
@@ -293,12 +267,7 @@
     "id": "PH-D4",
     "title": "Profile stores contact details, country, language, interests, consent, conversation history.",
     "status": "implemented",
-    "tests": [
-      "merges.spec.ts",
-      "live-merge-screens.spec.ts",
-      "consent.spec.ts",
-      "broadcasts.spec.ts"
-    ],
+    "tests": ["merges.spec.ts", "live-merge-screens.spec.ts", "consent.spec.ts", "broadcasts.spec.ts"],
     "note": "The profile shows the latest answer for each purpose in each chat, and staff record a new one there. There is no answer for the customer as a whole. A refusal in any chat stops automatic messages in all of them, and a yes counts only for the number or address that gave it."
   },
   {
@@ -353,36 +322,21 @@
     "id": "PH-D9",
     "title": "\"Customer reports payment\": purchase reminders pause immediately; an authorised rep verifies in the payment system and records reference and result; screenshot alone never confirms.",
     "status": "implemented",
-    "tests": [
-      "payment-claims.spec.ts",
-      "case-screens.spec.ts",
-      "team-scope.spec.ts",
-      "postgres.spec.ts"
-    ],
+    "tests": ["payment-claims.spec.ts", "case-screens.spec.ts", "team-scope.spec.ts", "postgres.spec.ts"],
     "note": "One tap on the order or beside the reply passes on that the customer says they paid, with an optional screenshot. Reminders pause at once and the people who may verify payments are told. They record the method, reference and time, or say why nothing was found, which lets reminders go on. A picture never marks anything paid."
   },
   {
     "id": "PH-D10",
     "title": "Verified payment records order ID, product, amount, currency, payment time, deal owner; each reference counted once per company and payment source even if notified twice.",
     "status": "implemented",
-    "tests": [
-      "payment-claims.spec.ts",
-      "case-upgrade.spec.ts",
-      "orders.spec.ts",
-      "case-screens.spec.ts"
-    ],
+    "tests": ["payment-claims.spec.ts", "case-upgrade.spec.ts", "orders.spec.ts", "case-screens.spec.ts"],
     "note": "The order keeps the owner it had when the payment was confirmed, whoever has the chat later. Card, sales list, reports and export show its number, payment reference and owner, and Sales finds it by either. The same reference from the same source counts once."
   },
   {
     "id": "PH-D11",
     "title": "Activation delay opens a LINKED SUPPORT TICKET; full/partial refunds recorded separately, deducted once, original sale kept.",
     "status": "implemented",
-    "tests": [
-      "cases.spec.ts",
-      "orders.spec.ts",
-      "case-upgrade.spec.ts",
-      "case-screens.spec.ts"
-    ],
+    "tests": ["cases.spec.ts", "orders.spec.ts", "case-upgrade.spec.ts", "case-screens.spec.ts"],
     "note": "A paid order that is not given in time opens one case by itself, linked to the order, the chat and the customer, for the person who sold it. Giving the order or a full refund closes it. Refunds are records of their own, are deducted once and leave the sale as it was."
   },
   {
@@ -403,12 +357,7 @@
     "id": "PH-B05c",
     "title": "Show where deals stalled (stage) and group loss reasons by product, ad source and rep, with drill-down to the deals.",
     "status": "implemented",
-    "tests": [
-      "pace.spec.ts",
-      "deal-upgrade.spec.ts",
-      "deal-screens.spec.ts",
-      "reports.spec.ts"
-    ],
+    "tests": ["pace.spec.ts", "deal-upgrade.spec.ts", "deal-screens.spec.ts", "reports.spec.ts"],
     "note": "Open deals are counted by stage and by how long they have stood in it. Losses are split by item, campaign, source, person and the stage they were lost from. Every number opens exactly its deals."
   },
   {
@@ -422,33 +371,21 @@
     "id": "PH-S2",
     "title": "Server timestamps and company time zone regardless of device clock.",
     "status": "implemented",
-    "tests": [
-      "attendance.spec.ts",
-      "attendance-math.spec.ts",
-      "attendance-screens.spec.ts"
-    ],
+    "tests": ["attendance.spec.ts", "attendance-math.spec.ts", "attendance-screens.spec.ts"],
     "note": "No press carries a time. Tried with a computer three hours fast."
   },
   {
     "id": "PH-S3",
     "title": "Log sign-in, sign-out, shift start/end, breaks, returns, and changes between available, busy and disconnected; deduct breaks from shift duration; show disconnected periods separately.",
     "status": "implemented",
-    "tests": [
-      "attendance.spec.ts",
-      "attendance-math.spec.ts",
-      "attendance-screens.spec.ts"
-    ],
+    "tests": ["attendance.spec.ts", "attendance-math.spec.ts", "attendance-screens.spec.ts"],
     "note": "Logged only where shifts are used, and connection only during a shift."
   },
   {
     "id": "PH-S4",
     "title": "Active-time estimate from in-app activity with configurable idle threshold; merge overlapping periods across devices; shown separately from attendance.",
     "status": "implemented",
-    "tests": [
-      "attendance.spec.ts",
-      "attendance-math.spec.ts",
-      "attendance-screens.spec.ts"
-    ],
+    "tests": ["attendance.spec.ts", "attendance-math.spec.ts", "attendance-screens.spec.ts"],
     "note": "Named an estimate on every page and never part of the hours."
   },
   {
@@ -494,12 +431,7 @@
     "id": "PH-S9",
     "title": "Response alerts: target five working minutes, per-business thresholds; warn assigned rep BEFORE deadline; escalate overdue to manager or auto reassign.",
     "status": "implemented",
-    "tests": [
-      "reply-alerts.spec.ts",
-      "reply-screens.spec.ts",
-      "reply-upgrade.spec.ts",
-      "postgres.spec.ts"
-    ],
+    "tests": ["reply-alerts.spec.ts", "reply-screens.spec.ts", "reply-upgrade.spec.ts", "postgres.spec.ts"],
     "note": "New businesses start with a target of five working minutes and a warning after three. Older ones keep their times."
   },
   {
@@ -703,22 +635,14 @@
     "id": "PH-W3",
     "title": "Team supervisor role: review team performance, reassign, approve shift corrections, review quality within assigned scope only; no credentials or other companies.",
     "status": "implemented",
-    "tests": [
-      "team-scope.spec.ts",
-      "staff-screens.spec.ts",
-      "attendance-screens.spec.ts"
-    ],
+    "tests": ["team-scope.spec.ts", "staff-screens.spec.ts", "attendance-screens.spec.ts"],
     "note": "A supervisor limited to teams sees and changes only what those teams have, their hours and corrections included. Company-wide answers, stock counts and ad spend need the whole business."
   },
   {
     "id": "PH-W4",
     "title": "Sales/support role: payment verification, target changes and data export are separately grantable permissions, independent of reply permission.",
     "status": "implemented",
-    "tests": [
-      "permissions.spec.ts",
-      "staff-screens.spec.ts",
-      "targets.spec.ts"
-    ],
+    "tests": ["permissions.spec.ts", "staff-screens.spec.ts", "targets.spec.ts"],
     "note": "The owner gives or takes away verifying payments, setting targets and downloading files for each person."
   },
   {
@@ -751,11 +675,7 @@
     "id": "PH-W9",
     "title": "Owner manages subscriptions and renewals MANUALLY in first release (without needing Stripe).",
     "status": "implemented",
-    "tests": [
-      "operator.spec.ts",
-      "operator-screens.spec.ts",
-      "platform.spec.ts"
-    ],
+    "tests": ["operator.spec.ts", "operator-screens.spec.ts", "platform.spec.ts"],
     "note": "Agreed plans, payments, renewals, reminders, seven days of grace and a history work without Stripe and beside it. Refunds by hand are recorded beside each payment."
   },
   {
@@ -825,11 +745,7 @@
     "id": "PH-AI9",
     "title": "Package choice checks the customer's recorded needs against product attributes (format, skill, duration, add-ons, self-practice or tutor feedback, virtual or live).",
     "status": "partial",
-    "tests": [
-      "recommend.spec.ts",
-      "product-attributes.spec.ts",
-      "attribute-screens.spec.ts"
-    ],
+    "tests": ["recommend.spec.ts", "product-attributes.spec.ts", "attribute-screens.spec.ts"],
     "note": "A business defines the attributes, how each is matched and what decides. Items carry values, how long they last and approved links. The offer form shows what suits, what is missing and why. The agent does not ask or recommend by itself yet."
   },
   {
@@ -882,11 +798,7 @@
     "id": "PH-AI15",
     "title": "Free-form only within 24h; after that consent + approved template; never a utility template for sales.",
     "status": "implemented",
-    "tests": [
-      "outreach.spec.ts",
-      "broadcasts.spec.ts",
-      "template-screens.spec.ts"
-    ],
+    "tests": ["outreach.spec.ts", "broadcasts.spec.ts", "template-screens.spec.ts"],
     "note": "Needs a real account to see it on a real number."
   },
   {
@@ -900,12 +812,7 @@
     "id": "PH-H4",
     "title": "Two reps claiming the same chat: one succeeds; queued AI replies cancelled; waiting time preserved.",
     "status": "partial",
-    "tests": [
-      "ownership.spec.ts",
-      "ownership-screens.spec.ts",
-      "postgres.spec.ts",
-      "hand-over.spec.ts"
-    ],
+    "tests": ["ownership.spec.ts", "ownership-screens.spec.ts", "postgres.spec.ts", "hand-over.spec.ts"],
     "note": "No agent answers by itself yet. Its queued replies have to stop in changeHands too."
   },
   {
@@ -940,20 +847,21 @@
     "id": "PH-Q4",
     "title": "Knowledge base: every answer, product AND image has source, version, validity dates, approver; version behind each reply logged; companies separate; no model training on customer chats.",
     "status": "partial",
-    "tests": [
-      "knowledge.spec.ts",
-      "knowledge-screens.spec.ts",
-      "care.spec.ts",
-      "restore.spec.ts"
-    ],
+    "tests": ["knowledge.spec.ts", "knowledge-screens.spec.ts", "care.spec.ts", "restore.spec.ts"],
     "note": "The training setting in a client's own provider account needs a sign-in there"
   },
   {
     "id": "PH-Q5",
     "title": "Quality review of sample AI and human replies: question, reply, source, correction; manager justifies each decision; only approved flags affect rep score.",
     "status": "implemented",
-    "tests": ["quality.spec.ts", "quality-screens.spec.ts", "ai.spec.ts"],
-    "note": "Each business sets the share that is drawn. It starts at 0, so nothing is drawn until then."
+    "tests": [
+      "quality.spec.ts",
+      "quality-screens.spec.ts",
+      "ai.spec.ts",
+      "ai-screens.spec.ts",
+      "postgres.spec.ts"
+    ],
+    "note": "Each business sets the share that is drawn. It starts at 0, so nothing is drawn until then. A person's own figure is on the review page and still has to join the personal summary."
   },
   {
     "id": "PH-Q6",
@@ -971,11 +879,7 @@
     "id": "PH-Q7",
     "title": "Paid follow-ups enabled separately from inbound replies; monthly reconciliation of deliveries with invoices.",
     "status": "implemented",
-    "tests": [
-      "message-charges.spec.ts",
-      "message-invoices.spec.ts",
-      "message-charges-screens.spec.ts"
-    ],
+    "tests": ["message-charges.spec.ts", "message-invoices.spec.ts", "message-charges-screens.spec.ts"],
     "note": "The switch for paid follow-ups starts on, so nothing stops for a business that already sends them. The comparison has been tried with made-up invoices. A real invoice waits for a real account."
   },
   {

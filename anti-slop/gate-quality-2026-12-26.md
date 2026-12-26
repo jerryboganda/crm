@@ -26,4 +26,12 @@ Found by this gate and fixed:
 - Two links in the head of the review page stood far apart. They now stand together.
 - English rules on an Arabic page had their name on one side and their text on the other. Both now start on the same side.
 
+Found by a second look and fixed:
+
+- A reply that was only a picture stood there empty. Pictures and files now stand beside the words.
+- "Against the quality guide" could be chosen where no guide existed, and then nothing could be saved.
+- A check that ended while the page was open showed up only after a reload.
+- One line said that nobody writes an answer to a comment. The reason is gone.
+- Arabic called the business "عملك" on these screens and "نشاطك" everywhere else.
+
 Untouched blocks (outside this edit): N/A

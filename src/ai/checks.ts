@@ -120,15 +120,15 @@ export async function checkReply({ workspace_id: workspace, subject: id, attempt
   // A drawn reply gets its facts even when nothing is checked, so whoever reviews it sees what was true.
   if (checks === 'off')
     return void (await scoped('', workspace, (tx) =>
-      tx.query('update message_checks set compared=$2,medium=$3,language=$4 where message_id=$1', [
-        id,
-        seen,
-        voices.length ? 'voice' : 'text',
-        language,
-      ]),
+      tx.query(
+        'update message_checks set compared=$2,medium=$3,language=$4,checked_at=clock_timestamp() where message_id=$1',
+        [id, seen, voices.length ? 'voice' : 'text', language],
+      ),
     ));
   const state = !pieces.length ? 'waiting' : reason ? 'partial' : 'done';
   await scoped('', workspace, async (tx) => {
+    // A supervisor may be deciding about this reply right now.
+    await tx.query('select 1 from message_checks where message_id=$1 for update', [id]);
     // Nobody has judged these yet, so a fresh look replaces them. Decided ones stay as they were decided.
     await tx.query(
       "delete from reviews where message_id=$1 and state='open' and found_by<>'person' and not exists (select 1 from review_decisions d where d.review_id=reviews.id)",
@@ -165,7 +165,7 @@ export async function checkReply({ workspace_id: workspace, subject: id, attempt
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
        on conflict (workspace_id,message_id) do update set state=excluded.state,reason=excluded.reason,language=excluded.language,
          medium=excluded.medium,
-         silent=message_checks.silent and excluded.silent,service_id=excluded.service_id,compared=excluded.compared,checked_at=now()`,
+         silent=message_checks.silent and excluded.silent,service_id=excluded.service_id,compared=excluded.compared,checked_at=clock_timestamp()`,
       [
         workspace,
         id,

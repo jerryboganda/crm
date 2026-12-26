@@ -12,6 +12,9 @@ import { digestFor } from '../src/digest';
 import { scoped } from '../src/db';
 import { runJobs } from '../src/jobs';
 import { sendOutreach } from '../src/outreach';
+import { actTranscript } from '../src/ai/transcripts';
+import { businessData, dataAction } from '../src/closure';
+import { handlers } from '../src/worker';
 import { quality, qualityAction } from '../src/quality';
 import { overview } from '../src/reports/overview';
 import { readWorkspace } from '../src/workspace';
@@ -422,6 +425,13 @@ test('PH-Q5 · a supervisor reviews their own team only, and nobody settles thei
     'From the agent',
   ]);
   expect((await reviews(business, { message: byNorth }, north)).rows[0].own).toBe(true);
+  expect((await reviews(business, {}, north)).quality, 'the figures are about the same people').toMatchObject(
+    {
+      sent: 2,
+      drawn: 2,
+    },
+  );
+  expect((await reviews(business)).quality).toMatchObject({ sent: 4, drawn: 4 });
 
   const clear = (message: string, who: User) =>
     settle(business, { action: 'clear', message, reason: 'Nothing wrong' }, who);
@@ -489,6 +499,8 @@ test('PH-Q5 · a trial finding about a drawn reply counts once it is confirmed',
   await work(business);
   const { rows } = await reviews(business);
   expect(rows).toHaveLength(2);
+  // Not even a number tells the writer about a finding that nobody confirmed.
+  expect((await reviews(business, { state: 'mine' }, business.rep)).quality.waiting).toBeUndefined();
   for (const { findings } of rows)
     await settle(business, {
       action: 'decide',
@@ -501,17 +513,135 @@ test('PH-Q5 · a trial finding about a drawn reply counts once it is confirmed',
   expect(own.quality).toMatchObject({ judged: 1, wrong: 1 });
 });
 
-test('PH-Q5 · erasing a customer takes the facts and the reasons with it', async () => {
+test('PH-Q5 · a reply is either right or wrong, whatever was decided first, and one error is reported once', async () => {
+  const business = await withAgent('Twice');
+  const { versions } = await publish(business, 0, polite);
+  const [{ id: broken }] = versions[0].rules;
+  await shares(business, { staffShare: 100 });
+  const { id: message } = await business.say('It comes with lights.', business.rep);
+  const report = {
+    action: 'report',
+    message,
+    category: 'guide',
+    excerpt: 'with lights',
+    correction: 'With lights and a lock.',
+    reason: 'The lock is missing',
+    rule: broken,
+  };
+  const { id: review } = await settle(business, report);
+  await expect(settle(business, report)).rejects.toMatchObject({ status: 409, code: 'alreadySettled' });
+  const decide = (decision: string, extra: object = {}) =>
+    settle(business, { action: 'decide', review, decision, reason: `It is ${decision}`, ...extra });
+  await decide('reopened');
+  await expect(decide('accepted', { rule: null })).rejects.toMatchObject({ code: 'guideChoose' });
+  await decide('dismissed');
+  await settle(business, { action: 'clear', message, reason: 'Nobody asked about a lock' });
+  await decide('reopened');
+  const [open] = (await reviews(business, { message })).rows;
+  expect(open.cleared, 'a reply that is judged again is not right any more').toBeNull();
+  await decide('accepted', { rule: broken });
+  const { rows, quality: seen } = await reviews(business, { state: 'decided' });
+  expect(rows).toMatchObject([{ cleared: null, findings: [{ state: 'accepted' }] }]);
+  expect(seen).toMatchObject({ judged: 1, wrong: 1 });
+});
+
+test('PH-Q5 · a picture that was sent or asked about is part of the exchange', async () => {
+  const business = await withAgent('Picture');
+  await shares(business, { staffShare: 100 });
+  const put = async (direction: string, actor: string | null, name: string) => {
+    const [message, file] = [crypto.randomUUID(), crypto.randomUUID()];
+    await business.query(
+      `insert into attachments (workspace_id,id,conversation_id,uploaded_by,name,media_type,byte_count)
+       values ($1,$2,$3,$4,$5,'image/png',900)`,
+      [business.id, file, business.conversation, business.owner.id, name],
+    );
+    await business.query(
+      `insert into messages (workspace_id,id,conversation_id,direction,actor,text) values ($1,$2,$3,$4,$5,'')`,
+      [business.id, message, business.conversation, direction, actor],
+    );
+    await business.query('update attachments set message_id=$2,ready_at=now() where id=$1', [file, message]);
+    return file;
+  };
+  await put('incoming', null, 'my-frame.png');
+  const file = await put('outgoing', business.rep.id, 'red-bicycle.png');
+  await work(business);
+  const [reply] = (await reviews(business, { state: 'drawn' })).rows;
+  expect(reply.question).toBe('my-frame.png');
+  expect(reply.files).toMatchObject([
+    { id: file, name: 'red-bicycle.png', media_type: 'image/png', voice: false, ready: true },
+  ]);
+});
+
+test('PH-Q5 · words typed for a drawn voice note bring its facts, without any AI service', async () => {
+  const business = await withAgent('Spoken');
+  await sells(business, 'City bicycle', 40000);
+  await shares(business, { staffShare: 100 });
+  const [message, file] = [crypto.randomUUID(), crypto.randomUUID()];
+  await business.query(
+    `insert into messages (workspace_id,id,conversation_id,direction,actor,text) values ($1,$2,$3,'outgoing',$4,'')`,
+    [business.id, message, business.conversation, business.rep.id],
+  );
+  const read = async () => (await reviews(business, { message })).rows[0];
+  expect(await read(), 'nothing was looked up yet, so nothing is missing').toMatchObject({
+    pending: true,
+    facts: [],
+  });
+  await business.query(
+    `insert into attachments (workspace_id,id,conversation_id,uploaded_by,name,media_type,byte_count,voice)
+     values ($1,$2,$3,$4,'note.ogg','audio/ogg',6000,true)`,
+    [business.id, file, business.conversation, business.owner.id],
+  );
+  await business.query('update attachments set message_id=$2,ready_at=now() where id=$1', [file, message]);
+  await work(business);
+  expect(await read()).toMatchObject({ pending: false, facts: [] });
+  await actTranscript(business.owner.id, business.id, {
+    action: 'save-transcript',
+    file,
+    text: 'The City bicycle is £400',
+  });
+  await work(business);
+  expect((await read()).facts[0]).toMatchObject({ kind: 'offer', title: 'City bicycle', amounts: [40000] });
+});
+
+test('PH-Q5 · erasing a customer takes the facts and the reasons with it, and nobody has to judge what is gone', async () => {
   const business = await withAgent('Erase');
   await sells(business, 'City bicycle', 40000);
   await shares(business, { staffShare: 100 });
   const { id } = await business.say('The City bicycle is £400.', business.rep);
+  await business.say('The one that Pat Private asked about.', business.rep);
   await work(business);
-  await settle(business, { action: 'clear', message: id, reason: 'Said to this customer before' });
-  await asOwner('update contacts set erased_at=now() where workspace_id=$1', [business.id]);
-  expect(await business.query('select compared,cleared_reason from message_checks')).toEqual([
-    { compared: [], cleared_reason: '[erased]' },
-  ]);
+  await settle(business, { action: 'clear', message: id, reason: 'Said to Pat Private before' });
+  const third = await business.say('Come at noon.', business.rep);
+  await settle(business, {
+    action: 'report',
+    message: third.id,
+    category: 'condition',
+    excerpt: 'noon',
+    correction: 'Pat Private comes at one.',
+    reason: 'Pat Private said one.',
+  });
+  expect((await reviews(business)).waiting).toMatchObject({ drawn: 1 });
+  const [{ contact }] = await business.query<{ contact: string }>(
+    'select contact_id contact from conversations where id=$1',
+    [business.conversation],
+  );
+  await businessData(business.owner.id, business.id, dataAction.parse({ action: 'forget', contact }));
+  for (let turn = 0; turn < 10; turn++) {
+    await asOwner('update jobs set run_at=now() where workspace_id=$1 and failed_at is null', [business.id]);
+    await runJobs({ 'customer.forget': handlers['customer.forget'] });
+  }
+  expect(
+    await business.query('select compared,cleared_reason from message_checks where message_id=$1', [id]),
+  ).toEqual([{ compared: [], cleared_reason: '[erased]' }]);
+  const { waiting } = await reviews(business);
+  expect(waiting).toEqual({ open: 0, drawn: 0, answered: 0 });
+  expect((await reviews(business, { state: 'drawn' })).rows).toEqual([]);
+  expect((await readWorkspace(business.owner.id, business.id)).reviews).toBe(0);
+  for (const table of ['tenant_audit', 'message_checks', 'reviews', 'review_decisions'])
+    expect(
+      await business.query(`select 1 from ${table} t where to_jsonb(t)::text ~ 'Pat Private'`),
+      table,
+    ).toEqual([]);
 });
 
 test('PH-B02 · a wrong price in a message written ahead is found against the price when it left', async () => {
@@ -650,6 +780,19 @@ test('PH-B02 · a link that is not approved is flagged, and an old one names the
     [business.id, business.conversation],
   );
   expect((await said('Yes, like https://pictures.example/red')).findings).toEqual([]);
+});
+
+test('PH-B02 · an address without https is a link too, since a phone opens it', () => {
+  expect(linksIn('See bit.ly/2xYz, shop.com or red.shop.co.uk/a.')).toEqual([
+    'bit.ly/2xYz',
+    'shop.com',
+    'red.shop.co.uk/a',
+  ]);
+  expect(
+    linksIn('Write to me@shop.com or first.last@shop.com. Red and/or blue.Thanks for 1.5/2 e.g. this'),
+  ).toEqual([]);
+  expect(linksIn('https://shop.com/a?b=c.com')).toEqual(['https://shop.com/a?b=c.com']);
+  expect(linksIn('shop.com.evil.ru/a'), 'never read as the shorter address').not.toContain('shop.com');
 });
 
 test('PH-B02 · links are read as people type them', () => {

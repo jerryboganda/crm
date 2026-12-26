@@ -92,10 +92,10 @@ const tries = 4;
 const queueCheck = async (tx: Transaction, workspace: string, file: string) => {
   const { rows } = await tx.query<{ id: string }>(
     `select m.id from attachments a join messages m on (m.workspace_id,m.id)=(a.workspace_id,a.message_id)
-       join ai_settings s on s.workspace_id=m.workspace_id
+       left join ai_settings s on s.workspace_id=m.workspace_id
        left join message_checks k on (k.workspace_id,k.message_id)=(m.workspace_id,m.id)
      where a.id=$1 and m.direction='outgoing' and not m.imported
-       and (${byPerson('m')} and s.checks<>'off' or m.by_ai and k.drawn_at is not null)
+       and (k.drawn_at is not null or ${byPerson('m')} and s.checks<>'off')
        and (m.state is null or m.state in ('sent','delivered','read'))`,
     [file],
   );
