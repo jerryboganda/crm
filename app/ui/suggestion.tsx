@@ -124,6 +124,7 @@ export function Suggestion({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 24 }}
         >
+          <div className="suggestion-body stack tight">
           <h3>{t.suggestTitle}</h3>
           <div role="status" className="stack tight">
             {working && <ThreadLoader label={t.suggestWorking} />}
@@ -151,6 +152,19 @@ export function Suggestion({
           )}
           {draft?.text && <Sources sources={draft.sources} />}
           {draft && <SuggestTimes lookupMs={draft.lookupMs} totalMs={draft.totalMs} says={t.suggestTimes} />}
+            <div className="row">
+            {!working && (
+              <button type="button" className="quiet" onClick={() => void suggesting.ask(draft?.language)}>
+                {suggesting.fault ? t.retry : t.suggestAgain}
+              </button>
+            )}
+            {draft?.text && (
+              <button type="button" className="quiet" onClick={() => void suggesting.ask(other)}>
+                {other === 'ar' ? t.suggestInArabic : t.suggestInEnglish}
+              </button>
+            )}
+            </div>
+          </div>
           {long && (
             <p className="notice warning" role="alert">
               {t.suggestTooLong}
@@ -165,16 +179,6 @@ export function Suggestion({
             {onPass && draft && topic?.team && helper && (
               <button type="button" className="quiet" disabled={busy} onClick={() => onPass(draft)}>
                 {fill(t.suggestPass, { helper })}
-              </button>
-            )}
-            {!working && (
-              <button type="button" className="quiet" onClick={() => void suggesting.ask(draft?.language)}>
-                {suggesting.fault ? t.retry : t.suggestAgain}
-              </button>
-            )}
-            {draft?.text && (
-              <button type="button" className="quiet" onClick={() => void suggesting.ask(other)}>
-                {other === 'ar' ? t.suggestInArabic : t.suggestInEnglish}
               </button>
             )}
             <button type="button" className="text" onClick={() => suggesting.close()}>

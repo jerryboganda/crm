@@ -546,6 +546,9 @@ audio {
 .composer-tools details[open] {
   flex-basis: 100%;
 }
+.reply-tools {
+  display: contents;
+}
 /* Send stays in sight when the box and what is above it are higher than their place. */
 .composer-foot {
   position: sticky;
@@ -2591,7 +2594,11 @@ a.figure:hover {
   }
   .thread-acts {
     flex: 1 0 100%;
+    gap: var(--s1);
     padding-inline-start: var(--s2);
+  }
+  .thread-acts :is(.quiet, .primary) {
+    padding-inline: 0.45rem;
   }
   .back {
     width: 44px;
@@ -2615,26 +2622,103 @@ a.figure:hover {
   .thread-subject {
     padding-inline: var(--s2);
   }
+  /* The messages keep their room, and what stands below them shares the rest. */
+  .conversation .timeline {
+    min-height: 13rem;
+    padding-block: var(--s3);
+  }
   .composer {
     padding: var(--s1) var(--s3) var(--s2);
     gap: var(--s1);
   }
-  /* What is attached stays in sight beside an open suggestion, which has its own buttons for another one. */
-  .composer:has(.suggestion):has(.attached) {
-    max-height: 80%;
+  .conversation .composer {
+    flex: 0 1 auto;
+    max-height: none;
   }
-  .composer:has(.suggestion):has(.attached) .composer-tools:not(:has(details[open])) {
-    display: none;
+  html:not([data-keyboard]) .conversation .composer-foot {
+    position: static;
   }
-  .composer:has(.attached) .suggestion {
-    max-height: 11.5rem;
+  .composer-foot,
+  .composer-foot > .row {
+    gap: var(--s1);
+  }
+  /* The tools stand folded at the end of the label's line. Opened, their lists scroll by themselves. */
+  .conversation .composer-tools {
+    position: relative;
+    z-index: 1;
+    order: 1;
+  }
+  .composer > form > :not(.mail-copies) {
+    order: 2;
+  }
+  .composer-tools:has(.reply-tools:not(.is-open)) {
+    margin-block-end: -1.6rem;
+    pointer-events: none;
+  }
+  .composer-tools button {
+    pointer-events: auto;
+  }
+  .conversation .composer-tools:has(.is-open details[open]) {
+    flex: 0 1 auto;
+    min-height: 44px;
+    max-height: 40dvh;
     overflow-y: auto;
   }
-  .timeline:has(~ .composer .suggestion):has(~ .composer .attached) {
-    min-height: 6rem;
+  .reply-tools {
+    display: flex;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    column-gap: var(--s4);
+  }
+  .reply-tools:not(.is-open) {
+    justify-content: flex-end;
+  }
+  .reply-tools:not(.is-open) > :not(.tools-open) {
+    display: none;
+  }
+  .tools-open {
+    padding-inline: 0;
+  }
+  .tools-open::before {
+    content: '';
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-inline: 0.15rem 0.25rem;
+    border: solid var(--leaf);
+    border-width: 0 2px 2px 0;
+    transform: rotate(-45deg);
+  }
+  [dir='rtl'] .tools-open::before {
+    transform: rotate(135deg);
+  }
+  .tools-open[aria-expanded='true']::before,
+  [dir='rtl'] .tools-open[aria-expanded='true']::before {
+    transform: rotate(45deg);
+  }
+  /* While a suggestion waits, everything but the box and Send is behind that one button. */
+  .composer:has(.suggestion):has(.reply-tools:not(.is-open)) .composer-tools > :not(.reply-tools),
+  .composer:has(.suggestion):has(.reply-tools:not(.is-open)):not(.is-recording) .composer-foot > .row {
+    display: none;
+  }
+  /* Its words scroll, and the button that uses them stays in sight. */
+  .composer > .suggestion {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    min-height: 7rem;
+    padding: var(--s2) var(--s3);
+    background: var(--sunken);
+  }
+  .suggestion-body {
+    gap: var(--s1);
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .suggestion-body > h3 {
+    font-size: var(--label);
   }
   .composer label:has(> textarea) {
-    --least: 3.75rem;
+    --least: 44px;
   }
   .composer textarea {
     max-height: 8rem;
@@ -2657,7 +2741,7 @@ a.figure:hover {
     inset-block-start: 4rem;
   }
   .composer :is(.quiet, .toggle, .call) {
-    padding-inline: 0.7rem;
+    padding-inline: 0.45rem;
     font-size: var(--label);
   }
   .composer .toggle {
@@ -2709,11 +2793,18 @@ a.figure:hover {
   html[data-keyboard] .composer:not(.is-note, .is-recording) .composer-foot > .row {
     display: none;
   }
-  html[data-keyboard] .composer label:has(> textarea) {
-    --least: 2.75rem;
-  }
   html[data-keyboard] .timeline {
     min-height: 4rem;
+  }
+}
+@media (max-width: 719px) and (min-height: 701px) {
+  html:not([data-keyboard]) .conversation .timeline:has(~ .composer .suggestion) {
+    min-height: 14.5rem;
+  }
+}
+@media (max-width: 719px) and (max-height: 700px) {
+  html:not([data-keyboard]) .conversation .timeline {
+    min-height: 7rem;
   }
 }
 /* Between a tablet and a large screen the list and the customer give way, so the thread stays wide enough to read. */

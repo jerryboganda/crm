@@ -2742,6 +2742,7 @@ export const en = {
   productVersionKey: 'Version {version}, {time}. A program wrote it with a key that {by} made.',
 
   suggestReply: 'Suggest a reply',
+  replyTools: 'Reply tools',
   suggestTitle: 'Suggested reply',
   suggestWorking: 'Reading the conversation and your approved answers',
   suggestAgain: 'Suggest another',
@@ -8345,6 +8346,7 @@ export const ar: typeof en = {
   productVersionKey: 'النسخة {version}، \u2068{time}\u2069. كتبها برنامج بمفتاح أنشأه \u2068{by}\u2069.',
 
   suggestReply: 'اقترح ردًا',
+  replyTools: 'أدوات الرد',
   suggestTitle: 'رد مقترح',
   suggestWorking: 'نقرأ المحادثة وإجاباتك المعتمدة',
   suggestAgain: 'اقتراح آخر',

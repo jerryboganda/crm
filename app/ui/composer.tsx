@@ -288,6 +288,7 @@ export function Composer({
   const [sentId, setSentId] = useState('');
   const [over, setOver] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [tools, setTools] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
 
   const off = kind && !live ? 'channelOff' : null;
@@ -416,24 +417,36 @@ export function Composer({
           </button>
         )}
         {!draft.note && <SaysPaid record={record} />}
-        {!draft.note && <SavedReplies onInsert={(reply) => draft.insert(reply)} />}
-        {!draft.note && (
-          <ApprovedMaterial
-            onLink={(line) => draft.text.includes(line) || draft.insert(line) || notify('suggestTooLong')}
-            onPicture={(image) => void run(() => addPicture(image))}
+        <div className={`reply-tools ${tools || draft.note ? 'is-open' : ''}`}>
+          {!draft.note && (
+            <button
+              type="button"
+              className="tools-open phone-only"
+              aria-expanded={tools}
+              onClick={() => setTools(!tools)}
+            >
+              {t.replyTools}
+            </button>
+          )}
+          {!draft.note && <SavedReplies onInsert={(reply) => draft.insert(reply)} />}
+          {!draft.note && (
+            <ApprovedMaterial
+              onLink={(line) => draft.text.includes(line) || draft.insert(line) || notify('suggestTooLong')}
+              onPicture={(image) => void run(() => addPicture(image))}
+            />
+          )}
+          <Attachments
+            conversation={id}
+            onUse={
+              draft.note
+                ? undefined
+                : (file) => {
+                    if (draft.files.length >= mostFiles) return notify('tooManyFiles');
+                    draft.addFile(file);
+                  }
+            }
           />
-        )}
-        <Attachments
-          conversation={id}
-          onUse={
-            draft.note
-              ? undefined
-              : (file) => {
-                  if (draft.files.length >= mostFiles) return notify('tooManyFiles');
-                  draft.addFile(file);
-                }
-          }
-        />
+        </div>
       </div>
       {!draft.note && (
         <Suggestion
