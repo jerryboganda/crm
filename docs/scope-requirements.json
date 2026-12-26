@@ -1008,7 +1008,7 @@
     "title": "Handover package: repository history, data model, deployment files, tests, installation and recovery guides, admin training, account/key transfer; independent team can redeploy.",
     "status": "partial",
     "tests": ["handover-docs.spec.ts", "guides.spec.ts", "notices.spec.ts"],
-    "note": "docs/HANDOVER.md covers the repository, data, deployment, tests, recovery, accounts and keys, and an installation without the builder. The first part was done in a new folder, and its result stands there. The training for admins is in both languages. Open: an installation on a new server by an independent team, the training itself, and the hand-over of real accounts."
+    "note": "docs/HANDOVER.md covers the repository, data, deployment, tests, recovery, accounts and keys, and an installation without the builder. The part without a server was done in a new folder by the builder's side, and its result stands there. The training for admins is in both languages. Open: the present version in containers, an installation on a new server by an independent team, the training itself, and the hand-over of real accounts."
   },
   {
     "id": "PH-B06",

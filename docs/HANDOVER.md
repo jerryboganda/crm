@@ -2,7 +2,7 @@
 
 For the owner who receives the service, and for a technical team that has never spoken to its builder. The parts marked **For the owner** need no technical knowledge.
 
-**State on 26 December 2026.** The code, its tests and its documents are here. The people, accounts and approvals are not. No client uses the service, no real channel has carried a message, and nobody outside the project has installed it on a server. [What is open](#what-is-open) names each point.
+**State on 26 December 2026.** The code, its tests and its documents are here. The people, accounts and approvals are not. No client uses the service, no real channel has carried a message, and only the builder has installed it on a server, in an earlier version. [What is open](#what-is-open) names each point.
 
 ## For the owner: where to start
 
@@ -98,8 +98,8 @@ No test calls a real provider. [TEST_LOG.md](TEST_LOG.md) has the defects found 
 
 | Lost | How it comes back | Tried? |
 | --- | --- | --- |
-| One business | [From a backup, beside the live database](OPERATIONS.md#one-business) | In automatic tests, on real PostgreSQL |
-| The whole server | [On a new one, from the last backup](OPERATIONS.md#the-whole-server) | The steps after the databases are back run in automatic tests. The whole of it on a second server: open |
+| One business | [From a backup, beside the live database](OPERATIONS.md#one-business) | Yes, by the builder on a rehearsal server on 23 December 2026, and in automatic tests since |
+| The whole server | [On a new one, from the last backup](OPERATIONS.md#the-whole-server) | Yes, by the builder on the same rehearsal server. With the present version, or on a second server: open |
 | A bad update | [Back to the earlier version](OPERATIONS.md#upgrading-and-going-back), with or without the backup | The table says for each step which |
 | A key | [What to replace](OPERATIONS.md#keys) | Partly |
 | The backup password | It cannot come back, and neither can the backups | |
@@ -164,16 +164,37 @@ Do both parts. The first shows that the code is whole. The second gives you a se
 6. Take a backup, then bring it back on a second empty server by [The whole server](OPERATIONS.md#the-whole-server).
 7. Connect one test number and do [the live check](WHATSAPP_NUMBER.md#the-test-on-a-spare-number).
 
-Write into the table below what happened, also what failed.
+Write into the last table below what happened, also what failed.
 
 ## What was tried
 
-The result of part one follows with the next commit, because it needs a commit to copy.
+**Part one, 26 December 2026.** The builder's side did it, not an independent team, and on the computer the service was built on: Windows 11, Node 26.12.1, npm 11.20.0, PostgreSQL 18.7 already installed. The repository was copied at commit `34be4fc` into an empty folder. Nothing had to be added or changed by hand.
+
+| Step | Result |
+| --- | --- |
+| `npm ci` | 164 packages, no known weakness reported. 16 minutes, because other work kept the computer busy |
+| `node scripts/requirements.mjs check` | Passed |
+| `node scripts/notices.mjs check` | Passed: 227 packages and 9 images |
+| `npm run types`, `npm run format` | Passed |
+| `npm run build` | Built in 18 seconds |
+| A part of `npm test`: notices, documents, guides, isolation, orders, return from a backup, upgrade from the last release | 49 passed |
+| A second business that sets itself up on the screens, in both languages | 2 passed |
+| PostgreSQL: every migration twice on an empty database, then `postgres.spec.ts` | 21 passed |
+| PostgreSQL: `restore.spec.ts` | Its 12 tests were left out. They need `pg_dump`: name the folder of the PostgreSQL programs in `CRM_TEST_PG_BIN` |
+| `npm run test:production`, `production.spec.ts` only | 2 passed |
+
+Not done in this rehearsal: the whole of `npm test` and `npm run test:postgres`, a fresh PostgreSQL, a computer that had never seen the project, and step 9.
+
+**Part two** was not possible there, because that computer has no Docker. The builder ran an earlier version from this recipe on 23 and 24 December 2026, first as a rehearsal and then at a public address. [The record](evidence/VERIFICATION.md) has the results: installing, going back a version, one business and then everything brought back from a backup, all with invented businesses. The work since then has not been tried in containers.
+
+| Date | Who, and from which team | Part | Commit | What happened |
+| --- | --- | --- | --- | --- |
+| | | | | |
 
 ## What is open
 
-- The container recipe on a new server, by somebody who did not build it. The computer of this rehearsal has no Docker.
-- One run of the keeper with the real backup programs and a store outside the server.
+- The present version in containers, and an installation on a new server by somebody who did not build it.
+- A backup in a store outside the server, and a return from there.
 - Every real channel, [approval](APPROVALS.md), AI service, phone and card account.
 - The number of people who can work at the same time.
 - The terms: price, warranty, support and [rights](RIGHTS_TRANSFER.md). These documents promise none of them.

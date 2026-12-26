@@ -71,7 +71,8 @@ On 26 December 2026 the named tests that need no browser ran again together, on 
 | A real WhatsApp number, Page, Instagram account, mailbox and Telegram bot | Owner, with the live check of each channel |
 | A real advert that opens a conversation, and a real ad account and dataset | Owner, with somebody who runs adverts |
 | A real AI service, in both languages, on the fifty test conversations | Owner, and a person who speaks both languages |
-| The programs `pg_dump`, `pg_restore` and rclone inside the keeper, with a store outside the server | Operator |
+| The present version in containers, with its backup programs. An earlier version ran there, see [the record](evidence/VERIFICATION.md) | Operator |
+| A backup in a store outside the server | Operator |
 | Installation in containers on a new server by somebody other than the builder | Operator |
 | Real phones and Safari | [DEVICE_TESTS.md](DEVICE_TESTS.md) |
 | Five people who are new to it | [USABILITY.md](USABILITY.md) |
