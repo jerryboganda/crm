@@ -206,6 +206,36 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
   }
 });
 
+test('PH-H2 · ten wrong authenticator codes lock the account, also across sign-ins and for the right code', async ({
+  request,
+  playwright,
+}) => {
+  const origin = process.env.CRM_TEST_ORIGIN!;
+  const [email, password] = [`locked-${crypto.randomUUID()}@example.test`, 'locked-long-test-password'];
+  const send = (from: typeof request, path: string, data: object) =>
+    from.post(`/api/auth/${path}`, { headers: { origin }, data });
+  await send(request, 'sign-up/email', { email, name: 'Locked', password });
+  await request.get((await findMail('verify-email', email))!.href);
+  await send(request, 'sign-in/email', { email, password });
+  const { totpURI } = await (await send(request, 'two-factor/enable', { password })).json();
+  const otp = createOTP(base32.decode(new URL(totpURI).searchParams.get('secret')!));
+  expect((await send(request, 'two-factor/verify-totp', { code: await otp.totp() })).ok()).toBeTruthy();
+
+  // Each sign-in allows five codes, so the count has to go on over the next one.
+  const answers: number[] = [];
+  for (const tries of [5, 5, 0]) {
+    const other = await playwright.request.newContext({ baseURL: origin });
+    expect((await send(other, 'sign-in/email', { email, password })).ok()).toBeTruthy();
+    const right = await otp.totp();
+    const wrong = right === '000000' ? '111111' : '000000';
+    for (let one = 0; one < tries; one++)
+      answers.push((await send(other, 'two-factor/verify-totp', { code: wrong })).status());
+    if (!tries) answers.push((await send(other, 'two-factor/verify-totp', { code: right })).status());
+    await other.dispose();
+  }
+  expect(answers).toEqual([...Array(10).fill(401), 429]);
+});
+
 test('S1.04 · replacing or resetting an authenticator ends sessions and asks for a new one', async ({
   page,
   browser,

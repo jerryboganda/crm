@@ -36,7 +36,9 @@ With the usual sizes the app opens at most 31 connections, one of them for the l
 
 Each open screen holds one request open at `/api/live`. Browsers allow six connections to one address over HTTP/1.1, so serve the app over HTTP/2, as `deploy/nginx.example.conf` does. Otherwise a person with many tabs open runs out of them.
 
-On 2026-12-25 one test process on a workstation followed one shared chat for 50 people on PostgreSQL, while a customer wrote 60 messages in half a minute. Each person read the counts, the list and the chat after a message, and everything else every ten seconds. 95 in 100 of the short reads took at most 86 ms, and none failed. This called the server's own functions without browsers or a network, so it is not the load test of the finished service.
+A connection remembers how it runs the queries that every open screen repeats: the counts, the list, a chat and the page around them. PostgreSQL needed longer to plan these than to run them. A connection holds up to about 30 MB for this, so `deploy/compose.yml` gives the database 1 GB. Count that in when you raise a pool. A pooler between the app and PostgreSQL has to support prepared statements.
+
+[LOAD.md](LOAD.md) says how 50 people at work were tested and what came out. Before the queries kept their plans, 95 in 100 messages were on the screen within 2.5 seconds in the same test, and now within 1.7. Other work shared the machine each time, so read this as a direction. With six times as many messages a minute, one app process is almost fully busy, and two short runs gave 1.7 and 2.0 seconds. `npm run test:load` repeats it, on a machine with a [test database](POSTGRES.md#load-test) only.
 
 ## Worker
 
@@ -112,7 +114,7 @@ The service console can hold automatic follow-ups, AI or outgoing updates for on
 
 ## Request limits
 
-Limits live in `request_limits`, so every app process shares them. The figures are in `src/limits.ts`. Sign-in and registration allow three attempts per address in ten seconds in production. The worker removes expired counters.
+Limits live in `request_limits`, so every app process shares them. The figures are in `src/limits.ts`. In production, sign-in allows three attempts in ten seconds for one account from one address, and 60 a minute from one address for all accounts together, so an office behind one address can start work at the same time. Authenticator and recovery codes have the same 60 a minute for one address, and ten wrong codes lock that account's codes for 15 minutes. A whole IPv6 /64 counts as one address. Registration allows three attempts per address in ten seconds. The worker removes expired counters.
 
 ## Refusals
 

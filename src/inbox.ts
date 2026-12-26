@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { inScope, membership, type Membership, readsInbox } from './access.ts';
-import { scoped, type Transaction } from './db.ts';
+import { reading, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { hasLabel } from './labels.ts';
 import { isLead, type Lead, leadJson, leadOf, rankOf } from './leads.ts';
@@ -212,7 +212,7 @@ export async function countQueues(tx: Transaction, member: Membership, actor: st
 /** The counts alone, which change far more often than the rest of a screen. */
 export function readCounts(actor: string, workspace: string) {
   uuid.parse(workspace);
-  return scoped(actor, workspace, async (tx) => {
+  return reading(actor, workspace, async (tx) => {
     // Every open screen asks with each message, so nothing is locked for it.
     const member = await membership(tx, workspace, actor, false);
     if (!readsInbox(member.role)) throw new ClientError(403, 'denied');
@@ -222,7 +222,7 @@ export function readCounts(actor: string, workspace: string) {
 
 export function listInbox(actor: string, workspace: string, filters: z.infer<typeof listFilters>) {
   uuid.parse(workspace);
-  return scoped(
+  return reading(
     actor,
     workspace,
     async (tx) => {

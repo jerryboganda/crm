@@ -274,5 +274,6 @@ export function labels(actor: string, workspace: string, action?: LabelAction) {
       return { rows, mayEdit };
     },
     action ? `label.${action.action}` : 'label.view',
+    !action,
   );
 }

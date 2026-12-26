@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
 import type { Transaction } from './migrations.ts';
 
@@ -44,25 +45,44 @@ export function poolFor(connectionString: string, max = 5) {
   return pool;
 }
 
-function handle(client: PoolClient): Transaction {
+/** A connection holds the plan of every statement it keeps, so their number has an end. */
+const mostKept = 200;
+const names = new Map<string, string>();
+function nameOf(sql: string) {
+  let name = names.get(sql);
+  if (!name && names.size < mostKept) {
+    name = createHash('sha256').update(sql).digest('base64url');
+    names.set(sql, name);
+  }
+  return name;
+}
+
+function handle(client: PoolClient, keep: boolean): Transaction {
   return {
     query: async <T>(sql: string, args?: unknown[]) => {
-      const result = await client.query(sql, args);
+      const name = keep ? nameOf(sql) : undefined;
+      const result = await client.query({ text: sql, values: args, ...(name && { name }) });
       return { rows: result.rows as T[] };
     },
     exec: (sql) => client.query(sql),
   };
 }
 
-export async function pgTransaction<T>(pool: Pool, fn: (tx: Transaction) => Promise<T>) {
+/**
+ * With `keep` the connection remembers how it runs each statement. The planner needs longer for a long statement
+ * than running it takes, so this is for what every open screen asks all day. The values must not be in the text.
+ */
+export async function pgTransaction<T>(pool: Pool, fn: (tx: Transaction) => Promise<T>, keep = false) {
   const client = await pool.connect();
   let destroy = false;
   try {
     await client.query('begin');
-    const result = await fn(handle(client));
+    const result = await fn(handle(client, keep));
     await client.query('commit');
     return result;
   } catch (error) {
+    // An upgrade changed a table under a kept statement, which fails on this connection from now on.
+    destroy = (error as { code?: string }).code === '0A000';
     try {
       await client.query('rollback');
     } catch {

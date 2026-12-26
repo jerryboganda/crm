@@ -11,7 +11,7 @@ import {
   readsInbox,
   worksInbox,
 } from './access.ts';
-import { scoped, type Transaction } from './db.ts';
+import { reading, scoped, type Transaction } from './db.ts';
 import type { ChannelKind } from './channels.ts';
 import { type MailFields, mailIn, ownAddresses, type ShownMail, shownMail } from './email.ts';
 import { ClientError, uuid } from './http.ts';
@@ -477,7 +477,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
   uuid.parse(workspace);
   uuid.parse(id);
   if (before) uuid.parse(before);
-  return scoped(
+  return reading(
     actor,
     workspace,
     async (tx) => {

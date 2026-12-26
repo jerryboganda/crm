@@ -79,7 +79,7 @@ On 26 December 2026 the named tests that need no browser ran again together at `
 | Installation in containers on a new server by somebody other than the builder | Operator |
 | Real phones and Safari | [DEVICE_TESTS.md](DEVICE_TESTS.md) |
 | Five people who are new to it | [USABILITY.md](USABILITY.md) |
-| Many people at the same time | A report of the load test is kept in this folder as LOAD_TEST.md once that work is merged |
+| Many people at the same time | The report of the latest load test is [LOAD.md](LOAD.md) |
 | A real card account and a real payment page of a client | Owner |
 
 ## New entries

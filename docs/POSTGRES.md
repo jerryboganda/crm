@@ -26,6 +26,16 @@ $env:CRM_TEST_IDENTITY_PASSWORD = $pgRoles.identity
 npm.cmd run test:postgres
 ```
 
+## Load test
+
+With the same three variables set, one command makes a database, builds and starts the app and the worker, lets 50 people work for half an hour and removes what it made. It writes the figures to [LOAD.md](LOAD.md).
+
+```powershell
+npm.cmd run test:load
+```
+
+`npm.cmd run test:load -- short` checks the command itself with ten people in about two minutes after the build. It writes to `test-results/load-short.md`. The command ends with an error when a message is lost, doubled or late, when a request fails, or when a real browser or a process reports a fault.
+
 ## Run the application against a dedicated local database
 
 Use a separate database for persistent integration work. The database owner applies `npm.cmd run db:migrate` with `CRM_MIGRATION_DATABASE_URL`. The migration session holds a PostgreSQL advisory transaction lock while it applies versioned scripts. A database administrator enables login for `crm_runtime` and `crm_identity` with independently managed passwords. Run the app with `CRM_DATABASE_URL` pointing to `crm_runtime`, `CRM_AUTH_DATABASE_URL` pointing to `crm_identity`, and an explicit `AUTH_SECRET` of at least 32 characters. Both connection URLs must refer to the same database. Pass the migration credentials only to the migration command.

@@ -29,7 +29,7 @@ import {
 import { assertInvitedSeat, beginTrial, planNotice } from './billing.ts';
 import { chatwootPlatform, isProduction, signupOpen } from './config.ts';
 import { checkoutRef } from './connector.ts';
-import { scoped, type Transaction } from './db.ts';
+import { reading, scoped, type Transaction } from './db.ts';
 import { actConversation, conversationActions, noticesFor } from './conversation-actions.ts';
 import { isHere, onDuty } from './next-person.ts';
 import { type AwayReply, checkIn } from './routing.ts';
@@ -325,7 +325,7 @@ async function snapshotOf(
     signIn?: SignIn;
   } = {},
 ) {
-  return scoped(actor, workspace, async (directory) => {
+  return reading(actor, workspace, async (directory) => {
     const invited = (verifiedEmail ? await invitationsFor(directory, verifiedEmail) : []).filter(
       ({ workspace_id }) => !only || workspace_id === only,
     );

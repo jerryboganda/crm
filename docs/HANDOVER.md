@@ -51,7 +51,7 @@ The whole history is in git. Each commit says what a person could do after it.
 | `notices.mjs` | Compares the licence notices with what is installed |
 | `icons.mjs` | Draws the app icons |
 
-A load test, `load-test.mjs`, is built apart from this work. A report of it is kept in this folder as LOAD_TEST.md once it is merged.
+The load test is `npm run test:load`. Its latest report is [LOAD.md](LOAD.md), and [POSTGRES.md](POSTGRES.md) says what it needs. `load-test.mjs` runs it, `load-person.mjs` is one person at work, and `load-report.mjs` writes the report.
 
 Two things that were finished beside this work are part of the service too. An operator gives the service its name in both languages, its logo, colour and support address in the service console. Owners see who opened a customer, a conversation, a file or a list of names. That record holds numbers and no names, and lasts six months unless the owner chooses 1 to 24.
 

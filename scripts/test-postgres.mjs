@@ -58,7 +58,7 @@ try {
   env.CRM_TEST_OWNER_URL = base.href;
   env.CRM_TEST_DATABASE_URL = login('crm_runtime', runtimePassword);
   env.CRM_TEST_AUTH_DATABASE_URL = login('crm_identity', identityPassword);
-  console.log('Applied migrations twice on a fresh disposable database. Running the PostgreSQL test suite.');
+  console.log('Applied migrations twice on a fresh disposable database.');
   const run = (args, billing) =>
     spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', ...args], {
       stdio: 'inherit',
@@ -67,7 +67,13 @@ try {
   const args = process.argv.slice(2);
   const named = args.filter((arg) => arg.includes('.spec'));
   const paid = (spec) => /platform|billing-screens/.test(spec);
-  if (named.length || process.env.CRM_TEST_PRODUCTION || process.env.CRM_TEST_AUTH_MAIL_DIR)
+  if (args[0] === 'load') {
+    // Stopping it from the keyboard ends the child, and this process still has the database to remove.
+    process.on('SIGINT', () => {});
+    process.exitCode =
+      spawnSync(process.execPath, ['scripts/load-test.mjs', ...args.slice(1)], { stdio: 'inherit', env })
+        .status ?? 1;
+  } else if (named.length || process.env.CRM_TEST_PRODUCTION || process.env.CRM_TEST_AUTH_MAIL_DIR)
     process.exitCode = run(args, named.length > 0 && named.every(paid));
   // A plan on offer changes what every new business gets, so the paid specs wait until the others are done.
   else process.exitCode = run(args, false) || run(['--output', 'test-results/postgres-billing'], true);

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { audit, auditOnce, inScope, membership, readsInbox, worksInbox } from './access.ts';
 import type { ContactField, FieldValue } from './custom-fields.ts';
-import { scoped, type Transaction } from './db.ts';
+import { reading, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
 import { agreedLater, stopOutreach } from './outreach-stop.ts';
@@ -93,7 +93,7 @@ const newest = 'g.merged_at desc,g.id desc';
 export function readMatches(actor: string, workspace: string, id: string): Promise<Matches> {
   uuid.parse(workspace);
   uuid.parse(id);
-  return scoped(
+  return reading(
     actor,
     workspace,
     async (tx) => {
