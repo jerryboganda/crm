@@ -58,9 +58,10 @@ export async function scoped<T>(
   workspace: string,
   fn: (tx: Transaction) => Promise<T>,
   attempt = 'read',
+  keep = false,
 ) {
   try {
-    return await transact(actor, workspace, fn);
+    return await transact(actor, workspace, fn, keep);
   } catch (error) {
     if (
       actor &&
@@ -72,6 +73,14 @@ export async function scoped<T>(
     throw error;
   }
 }
+
+/** The same for what every open screen asks all day. See `keep` at `pgTransaction`. */
+export const reading = <T>(
+  actor: string,
+  workspace: string,
+  fn: (tx: Transaction) => Promise<T>,
+  attempt?: string,
+) => scoped(actor, workspace, fn, attempt, true);
 
 async function recordDenial(actor: string, workspace: string, subject: string) {
   try {
@@ -90,7 +99,12 @@ async function recordDenial(actor: string, workspace: string, subject: string) {
   }
 }
 
-async function transact<T>(actor: string, workspace: string, fn: (tx: Transaction) => Promise<T>) {
+async function transact<T>(
+  actor: string,
+  workspace: string,
+  fn: (tx: Transaction) => Promise<T>,
+  keep = false,
+) {
   const connection = await database();
   const apply = async (tx: Transaction) => {
     await tx.query("select set_config('crm.actor', $1, true), set_config('crm.workspace', $2, true)", [
@@ -99,7 +113,7 @@ async function transact<T>(actor: string, workspace: string, fn: (tx: Transactio
     ]);
     return fn(tx);
   };
-  if (connection.mode === 'postgres') return pgTransaction(connection.db, apply);
+  if (connection.mode === 'postgres') return pgTransaction(connection.db, apply, keep);
   return connection.db.transaction(async (tx) => {
     await tx.exec('set local role crm_runtime');
     return apply(tx);

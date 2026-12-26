@@ -2,7 +2,7 @@ import { Client } from 'pg';
 import { z } from 'zod';
 import { inScope, type Membership, membership, readsInbox, worksInbox } from './access.ts';
 import { noticesFor } from './conversation-actions.ts';
-import { database, scoped, type Transaction } from './db.ts';
+import { database, reading, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { linkNotices } from './support.ts';
 
@@ -105,7 +105,7 @@ async function waitingFor(tx: Transaction, workspace: string, actor: string, mem
   return (await noticesFor(tx, actor, member)).length + links.length;
 }
 export const countWaiting = (actor: string, workspace: string) =>
-  scoped(actor, workspace, async (tx) =>
+  reading(actor, workspace, async (tx) =>
     waitingFor(tx, workspace, actor, await membership(tx, workspace, actor, false)),
   );
 
@@ -155,7 +155,7 @@ async function flush(workspace: string, room: Room) {
   const told: { follower: Follower; update: LiveUpdate }[] = [];
   const denied: { follower: Follower; reason: unknown }[] = [];
   try {
-    await scoped('', workspace, async (tx) => {
+    await reading('', workspace, async (tx) => {
       const known = new Map<string, Sight | ClientError>();
       const ids = new Set(work.flatMap(({ changes }) => changes.map(({ c }) => c)));
       const named = [...ids].filter((id) => typeof id === 'string');
@@ -264,7 +264,7 @@ const replyingSeconds = 12;
 
 /** Notes who has this chat open and who is writing, then says who else does and whether the customer is typing. */
 export function present(actor: string, workspace: string, conversation: string, replying: boolean | null) {
-  return scoped(
+  return reading(
     actor,
     workspace,
     async (tx): Promise<Presence> => {

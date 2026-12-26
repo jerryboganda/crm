@@ -69,6 +69,63 @@ test('S1.05 and S1.06 · PostgreSQL rejects cross-workspace ownership and clears
   }
 });
 
+test('PH-H2 · a connection that keeps its query plans still shows each business only its own rows', async () => {
+  const runtime = poolFor(process.env.CRM_TEST_DATABASE_URL!, 1);
+  const shops = [crypto.randomUUID(), crypto.randomUUID()];
+  const enter = (tx: Transaction, id: string) =>
+    tx.query("select set_config('crm.workspace', $1, true)", [id]);
+  try {
+    for (const id of shops)
+      await pgTransaction(runtime, async (tx) => {
+        await enter(tx, id);
+        await tx.query("insert into workspaces (id,name,locale,currency) values ($1,$2,'en','GBP')", [
+          id,
+          id,
+        ]);
+      });
+    // By itself PostgreSQL keeps a plan only where that looks cheaper.
+    await runtime.query('set plan_cache_mode=force_generic_plan');
+    const seen = [];
+    for (let turn = 0; turn < 8; turn++)
+      seen.push(
+        await pgTransaction(
+          runtime,
+          async (tx) => {
+            await enter(tx, shops[turn % 2]);
+            return (await tx.query('select name from workspaces where id=any($1::uuid[])', [shops])).rows;
+          },
+          true,
+        ),
+      );
+    expect(seen).toEqual(seen.map((_, turn) => [{ name: shops[turn % 2] }]));
+    const { rows } = await runtime.query(
+      "select generic_plans::int kept from pg_prepared_statements where statement like 'select name from workspaces%'",
+    );
+    expect(rows).toEqual([{ kept: expect.any(Number) }]);
+    expect(rows[0].kept).toBeGreaterThan(0);
+  } finally {
+    await runtime.end();
+  }
+});
+
+test('PH-H2 · a table that an upgrade changes stops a kept query once, not until the next restart', async () => {
+  const owner = poolFor(process.env.CRM_TEST_OWNER_URL!, 1);
+  const runtime = poolFor(process.env.CRM_TEST_DATABASE_URL!, 1);
+  const read = () =>
+    pgTransaction(runtime, async (tx) => (await tx.query('select size from kept_example')).rows, true);
+  try {
+    await owner.query('create table kept_example as select 7 size');
+    await owner.query('grant select on kept_example to crm_runtime');
+    expect(await read()).toEqual([{ size: 7 }]);
+    await owner.query('alter table kept_example alter size type text');
+    await expect(read()).rejects.toMatchObject({ code: '0A000' });
+    expect(await read()).toEqual([{ size: '7' }]);
+  } finally {
+    await owner.query('drop table if exists kept_example');
+    await Promise.all([owner.end(), runtime.end()]);
+  }
+});
+
 test('3.03 · a warning reaches the assigned agent before the manager can reassign the unanswered conversation', async ({
   page,
   playwright,

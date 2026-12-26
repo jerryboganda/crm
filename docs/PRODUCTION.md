@@ -36,7 +36,9 @@ With the usual sizes the app opens at most 31 connections, one of them for the l
 
 Each open screen holds one request open at `/api/live`. Browsers allow six connections to one address over HTTP/1.1, so serve the app over HTTP/2, as `deploy/nginx.example.conf` does. Otherwise a person with many tabs open runs out of them.
 
-On 2026-12-25 one test process on a workstation followed one shared chat for 50 people on PostgreSQL, while a customer wrote 60 messages in half a minute. Each person read the counts, the list and the chat after a message, and everything else every ten seconds. 95 in 100 of the short reads took at most 86 ms, and none failed. This called the server's own functions without browsers or a network, so it is not the load test of the finished service.
+A connection remembers how it runs the queries that every open screen repeats: the counts, the list, a chat and the page around them. PostgreSQL needed longer to plan these than to run them. A connection holds up to about 30 MB for this, so `deploy/compose.yml` gives the database 1 GB. Count that in when you raise a pool. A pooler between the app and PostgreSQL has to support prepared statements.
+
+[LOAD.md](LOAD.md) says how 50 people at work were tested and what came out. `npm run test:load` repeats it, on a machine with a [test database](POSTGRES.md#load-test) only.
 
 ## Worker
 

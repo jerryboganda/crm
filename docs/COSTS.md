@@ -9,7 +9,7 @@ Prices change, so this page names who charges, for what, and where to read the f
 | Part | In use | Limit in the recipe |
 | --- | --- | --- |
 | App, worker and keeper | 0.3 GB memory | 1.7 GB |
-| Main database | 0.1 GB memory, 14 MB of data | 0.8 GB |
+| Main database | 0.1 GB memory, 14 MB of data | 1 GB |
 | Message server with its database and Redis | 1.2 GB memory, 21 MB of data | 2.7 GB |
 | File store | 0.2 GB memory | 0.5 GB |
 | All of it | About 1.7 GB memory | About 6 GB |
