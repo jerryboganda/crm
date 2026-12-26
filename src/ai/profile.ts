@@ -10,6 +10,7 @@ import { compose, type Draft, type DraftSource, type Facts } from './drafts.ts';
 import { settingsOf } from './gateway.ts';
 import { type AgentWords, dialects, faultIn, finished, greet, identify, voiceIn } from './greeting.ts';
 import { lookUp } from './lookup.ts';
+import { endPasses } from './versions.ts';
 
 const line = (most: number) =>
   z
@@ -230,7 +231,9 @@ async function change(tx: Transaction, workspace: string, actor: string, action:
   }
   if (action.action === 'remove') {
     await dropDraft(tx, channel);
-    if ((await retire(tx, channel)).rows.length) await audit(tx, workspace, actor, 'agent.removed', subject);
+    if (!(await retire(tx, channel)).rows.length) return;
+    await endPasses(tx, workspace);
+    await audit(tx, workspace, actor, 'agent.removed', subject);
     return;
   }
   if (action.action === 'save') {
@@ -247,6 +250,7 @@ async function change(tx: Transaction, workspace: string, actor: string, action:
   await dropDraft(tx, channel);
   await retire(tx, channel);
   await insert(tx, workspace, actor, channel, values, { version, restored: old?.version });
+  await endPasses(tx, workspace);
   await audit(tx, workspace, actor, old ? 'agent.restored' : 'agent.published', subject, {
     before: { version: current?.version ?? null },
     after: { version, ...(old && { restored: old.version }) },

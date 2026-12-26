@@ -74,6 +74,25 @@ export const stopAgreed = (
     [conversation, reason, by],
   );
 
+/**
+ * An answer of the agent leaves the agreed time standing, although the customer wrote something in between. Anything else
+ * that ended it, such as a no or a payment, stays.
+ */
+export async function keepAgreed(tx: Transaction, workspace: string, conversation: string, id: string) {
+  const { rows } = await tx.query<{ contact: string; wait: number }>(
+    `update outreach o set state='scheduled',reason=null,settled_at=null,settled_by=null,
+       anchor=coalesce((select max(m.arrival) from messages m where m.conversation_id in (
+         select a.id from conversations a where a.contact_id=c.contact_id)),0)
+     from conversations c where o.id=$1 and c.id=o.conversation_id and c.id=$2 and o.workflow='agreed' and o.state='stopped'
+       and o.reason='replied' and o.due_at>now() and not ${agreedLater('o')}
+     returning c.contact_id contact,greatest(1,ceil(extract(epoch from o.due_at-now())))::int wait`,
+    [id, conversation],
+  );
+  if (!rows[0]) return;
+  await stopOutreach(tx, { contact: rows[0].contact }, 'agreed', { automaticOnly: true });
+  await enqueue(tx, workspace, 'outreach.send', id, rows[0].wait);
+}
+
 /** Whoever pays needs no more asking: about this deal, about no deal in particular, or at the time they agreed to. */
 export async function stopPaid(
   tx: Transaction,

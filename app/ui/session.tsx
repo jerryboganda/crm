@@ -106,6 +106,7 @@ const outdated = [
   'ownerAsked',
   'agentMoved',
   'agentNotReady',
+  'agentTestDue',
   'caseClosed',
   'categoryHidden',
   'fieldChanged',

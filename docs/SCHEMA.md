@@ -306,6 +306,8 @@ erDiagram
 
 ```mermaid
 erDiagram
+  agent_test_runs ||--o{ agent_test_results : has
+  agent_test_runs ||--o{ agent_topics : has
   agent_topics ||--o{ ai_drafts : has
   ai_services ||--o{ ai_calibrations : has
   ai_services ||--o{ ai_drafts : has
@@ -342,9 +344,12 @@ erDiagram
 | `ai_sign_ins` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `user_id` text, `secret` text, `expires_at` timestamptz |
 | `ai_usage` | One business. In its copy | `workspace_id` uuid, `id` uuid, `service_id` uuid, `operation` text, `subject` uuid?, `state` text, `failure` text?, `input_tokens` integer, `output_tokens` integer, `audio_seconds` integer, `started_at` timestamptz, `finished_at` timestamptz? |
 | `agent_profiles` | One business. In its copy | `workspace_id` uuid, `id` uuid, `channel_id` uuid?, `version` integer?, `name_en` text, `name_ar` text, `role_en` text, `role_ar` text, `brand_en` text, `brand_ar` text, `greeting_en` text, `greeting_ar` text, `identity_en` text, `identity_ar` text, `language` text?, `dialect` text, `tone` text, `saved_by` text, `saved_at` timestamptz, `published_by` text?, `published_at` timestamptz?, `restored_from` integer?, `retired_at` timestamptz? |
-| `agent_topics` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name_en` text, `name_ar` text, `about` text, `route` text, `team_id` uuid?, `link` text?, `helper_en` text?, `helper_ar` text?, `passed_at` timestamptz?, `approved_by` text?, `approved_at` timestamptz?, `created_at` timestamptz, `changed_at` timestamptz, `archived_at` timestamptz?, `sells` boolean |
+| `agent_topics` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name_en` text, `name_ar` text, `about` text, `route` text, `team_id` uuid?, `link` text?, `helper_en` text?, `helper_ar` text?, `passed_at` timestamptz?, `approved_by` text?, `approved_at` timestamptz?, `created_at` timestamptz, `changed_at` timestamptz, `archived_at` timestamptz?, `sells` boolean, `passed_run` uuid? |
 | `agent_chats` | One business. In its copy | `workspace_id` uuid, `conversation_id` uuid, `busy_until` timestamptz?, `stopped_at` timestamptz?, `stopped_why` text?, `restarted_at` timestamptz?, `unclear` integer, `offered_image` uuid?, `notes` jsonb, `language` text?, `notes_version` integer, `notes_by` text?, `notes_at` timestamptz? |
 | `agent_handovers` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid, `reason` text, `summary` jsonb, `at` timestamptz |
+| `agent_test_cases` | One business. In its copy | `workspace_id` uuid, `slot` smallint, `content` jsonb, `updated_by` text, `updated_at` timestamptz |
+| `agent_test_runs` | One business. In its copy | `workspace_id` uuid, `id` uuid, `asked_by` text, `versions` jsonb, `cases` jsonb, `started_at` timestamptz, `finished_at` timestamptz?, `failure` text?, `passed` boolean?, `settled_at` timestamptz? |
+| `agent_test_results` | One business. In its copy | `workspace_id` uuid, `run_id` uuid, `slot` smallint, `play` jsonb, `faults` text[], `topics` uuid[], `verdict` text?, `critical` boolean, `note` text?, `judged_by` text?, `judged_at` timestamptz? |
 | `approved_answers` | One business. In its copy | `workspace_id` uuid, `id` uuid, `answer_id` uuid, `version` integer, `kind` text, `title` text, `body` text, `valid_until` timestamptz?, `approved_by` text, `approved_at` timestamptz, `retired_at` timestamptz?, `source` text?, `language` text, `valid_from` timestamptz, `keywords` text[], `product_id` uuid? |
 | `approved_links` | One business. In its copy | `workspace_id` uuid, `id` uuid, `link_id` uuid, `version` integer, `purpose` text, `title` text, `url` text, `language` text, `needs` text?, `product_id` uuid?, `source` text?, `valid_from` timestamptz, `valid_until` timestamptz?, `approved_by` text, `approved_at` timestamptz, `retired_at` timestamptz? |
 | `media_assets` | One business. In its copy | `workspace_id` uuid, `id` uuid, `asset_id` uuid, `version` integer, `file_id` uuid, `media_type` text, `byte_count` integer, `caption` text, `language` text, `source` text?, `valid_from` timestamptz, `valid_until` timestamptz?, `approved_by` text, `approved_at` timestamptz, `retired_at` timestamptz? |

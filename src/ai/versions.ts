@@ -1,0 +1,59 @@
+import type { Transaction } from '../db.ts';
+import { inForce } from '../knowledge.ts';
+import { holdBack, withoutTopics } from './mode.ts';
+
+/** What a run of the test conversations was made with. A pass says nothing about anything else. */
+export type Versions = {
+  /** Every profile that speaks, as its number and its version. */
+  profile: string;
+  model: string;
+  /** The approved answers, links and pictures, the products, the customer fields and the topics. Prices are left out. */
+  knowledge: string;
+  /** The conversations that the business wrote itself. */
+  cases: string;
+};
+export type Changed = keyof Versions;
+
+export const versionsNow = async (tx: Transaction): Promise<Versions> =>
+  (
+    await tx.query<Versions>(
+      `select (select coalesce(string_agg(coalesce(p.channel_id::text,'all')||' '||p.version,',' order by p.channel_id nulls first),'')
+           from agent_profiles p where p.version is not null and p.retired_at is null) profile,
+         (select coalesce(max(concat_ws(' ',s.provider,s.endpoint,s.model)),'') from ai_services s
+           where s.purpose='text' and s.removed_at is null) model,
+         md5(concat_ws('|',
+           (select string_agg(a.id::text,',' order by a.id) from approved_answers a where ${inForce('a')}),
+           (select string_agg(l.id::text,',' order by l.id) from approved_links l where ${inForce('l')}),
+           (select string_agg(i.id::text,',' order by i.id) from media_assets i where ${inForce('i')}),
+           (select string_agg(md5(concat_ws('|',p.id,p.name,p.inclusions,p.attributes,p.valid_for,p.link_en,p.link_ar)),',' order by p.id)
+             from products p where p.active),
+           (select string_agg(md5(concat_ws('|',f.id,f.label_en,f.label_ar,f.type,f.options)),',' order by f.id)
+             from custom_fields f where f.archived_at is null),
+           (select string_agg(md5(concat_ws('|',b.id,b.label_en,b.label_ar,b.options,b.matters,b.field_id,b.rule)),',' order by b.id)
+             from product_attributes b where b.archived_at is null),
+           (select string_agg(t.id||' '||t.changed_at,',' order by t.id) from agent_topics t where t.archived_at is null))) knowledge,
+         (select coalesce(md5(string_agg(c.slot||c.content::text,',' order by c.slot)),'') from agent_test_cases c) cases`,
+    )
+  ).rows[0];
+
+export const changedSince = (then: Versions, now: Versions) =>
+  (['profile', 'model', 'knowledge', 'cases'] as const).filter((part) => then[part] !== now[part]);
+/** A test with other words of its own, or by another model, was a test of something else. */
+export const isOther = (changed: Changed[]) => changed.includes('profile') || changed.includes('model');
+
+/** One change at a time to what the agent may answer, so an approval and what takes it away never pass each other. */
+export const holdTopics = (tx: Transaction, workspace: string) =>
+  tx.query('select pg_advisory_xact_lock(hashtextextended($1,130131))', [workspace]);
+
+/** What waits to leave may be about the topic that just lost its approval, and nobody can tell once it is written. */
+export async function stopWithoutTopics(tx: Transaction) {
+  await withoutTopics(tx);
+  await holdBack(tx);
+}
+
+/** After another profile or another model every topic has to pass again, and the agent goes back to suggestions. */
+export async function endPasses(tx: Transaction, workspace: string) {
+  await holdTopics(tx, workspace);
+  const { rows } = await tx.query<{ ended: number }>('select end_agent_passes() ended');
+  if (rows[0].ended) await stopWithoutTopics(tx);
+}

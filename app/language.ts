@@ -2097,6 +2097,8 @@ export const en = {
   agreedPurpose: 'About: \u2068{purpose}\u2069',
   agreedSaid: 'Agreed on {time}: “\u2068{text}\u2069”',
   agreedBy: 'Agreed by \u2068{name}\u2069',
+  agreedByAgent: 'Agreed by the AI agent',
+  theAgent: 'the AI agent',
 
   accessLastDay: 'Last day of access (optional)',
   accessLastDayHelp: 'Reminders about renewing go by this day.',
@@ -2443,7 +2445,8 @@ export const en = {
   aiSpeech: 'Voice notes',
   aiSpeechHelp: 'Turns recordings into words. Some providers do not take recordings.',
   aiBackup: 'Backup for replies',
-  aiBackupHelp: 'Gets the question when the main service does not answer.',
+  aiBackupHelp:
+    'Gets the question when the main service does not answer. An agent on automatic never uses it, because it did not take the test.',
   aiNotSet: 'Not connected',
   aiConnectNamed: 'Connect: {name}',
   aiChangeNamed: 'Change: {name}',
@@ -2516,6 +2519,7 @@ export const en = {
   useCheck: 'Reply checks',
   useCalibration: 'Accuracy tests',
   useAgent: 'The AI agent in conversations',
+  useAgentTest: 'Test conversations of the agent',
 
   aiOff: 'AI help is not switched on for this. An owner can turn it on in Settings.',
   aiPaused: 'An owner paused AI help. Write the reply yourself for now.',
@@ -2574,6 +2578,7 @@ export const en = {
     'The AI agent has already introduced itself in this conversation. Take the introduction out, or write the reply yourself.',
   agentNotReady: 'First publish the profile and approve a topic that passed its test.',
   topicUntested: 'This topic has not passed its test yet.',
+  agentTestDue: 'Something has changed since the last test. Run the test conversations again first.',
   topicUnread: 'Mark at least five suggestions as right first.',
   topicNameTaken: 'Another topic already has this name in English or in Arabic.',
   topicLimit: 'You have 30 topics. Change or remove one of them first.',
@@ -6773,6 +6778,8 @@ export const ar: typeof en = {
   agreedPurpose: 'الموضوع: \u2068{purpose}\u2069',
   agreedSaid: 'وافق بتاريخ {time}: «\u2068{text}\u2069»',
   agreedBy: 'اتفق عليها \u2068{name}\u2069',
+  agreedByAgent: 'اتفق عليها المساعد الآلي',
+  theAgent: 'المساعد الآلي',
 
   accessLastDay: 'آخر يوم في الاشتراك (اختياري)',
   accessLastDayHelp: 'تُحسب تذكيرات التجديد من هذا اليوم.',
@@ -7110,7 +7117,8 @@ export const ar: typeof en = {
   aiSpeech: 'الرسائل الصوتية',
   aiSpeechHelp: 'تحوّل التسجيلات إلى كلام مكتوب. بعض المزودين لا يستقبلون تسجيلات.',
   aiBackup: 'خدمة احتياطية للردود',
-  aiBackupHelp: 'يُرسل إليها السؤال إذا لم تجب الخدمة الأساسية.',
+  aiBackupHelp:
+    'يُرسل إليها السؤال إذا لم تجب الخدمة الأساسية. لا يستخدمها المساعد الآلي وهو يرد وحده، لأنها لم تدخل الاختبار.',
   aiNotSet: 'غير متصلة',
   aiConnectNamed: 'ربط: {name}',
   aiChangeNamed: 'تغيير: {name}',
@@ -7179,6 +7187,7 @@ export const ar: typeof en = {
   useCheck: 'مراجعة الردود',
   useCalibration: 'اختبارات الدقة',
   useAgent: 'المساعد الآلي في المحادثات',
+  useAgentTest: 'محادثات اختبار المساعد الآلي',
 
   aiOff: 'هذه المساعدة غير مفعّلة. يستطيع المالك تفعيلها من الإعدادات.',
   aiPaused: 'أوقف المالك المساعدة مؤقتًا. اكتب الرد بنفسك الآن.',
@@ -7232,6 +7241,7 @@ export const ar: typeof en = {
   greetedSince: 'سبق أن عرّف المساعد الآلي بنفسه في هذه المحادثة. احذف التعريف من الرد أو اكتب ردًا بنفسك.',
   agentNotReady: 'انشر الملف أولًا واعتمد موضوعًا نجح في اختباره.',
   topicUntested: 'لم ينجح هذا الموضوع في اختباره بعد.',
+  agentTestDue: 'تغير شيء منذ آخر اختبار. أعد محادثات الاختبار أولًا.',
   topicUnread: 'سجّل أولًا خمسة اقتراحات صحيحة على الأقل.',
   topicNameTaken: 'يوجد موضوع آخر بهذا الاسم بالإنجليزية أو بالعربية.',
   topicLimit: 'لديك 30 موضوعًا. عدّل أحدها أو أزله أولًا.',

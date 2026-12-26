@@ -31,6 +31,19 @@ type Noted = {
   /** A person wrote it, and the agent leaves it alone. */
   edited?: true;
 };
+export type Followup = {
+  said: string;
+  at: string | null;
+  task?: string;
+  /** What the agent has asked about it and does not know yet. The time counts only once the customer said yes to it. */
+  open?: 'when' | 'zone' | 'yes';
+  /** The day, the time and the zone while they wait for that yes. */
+  day?: string;
+  time?: string;
+  zone?: string;
+  /** The planned message that keeps this time. */
+  outreach?: string;
+};
 export type AgentNotes = {
   /** Why the customer writes. */
   intent?: (Noted & { purpose: Intent }) | null;
@@ -39,7 +52,7 @@ export type AgentNotes = {
   /** What the agent recommended, and why. */
   product?: (Noted & { name: string; why: string }) | null;
   /** That the customer agreed to be written to again, and when. `at` is null while no time was agreed. */
-  followup?: (Noted & { said: string; at: string | null; task?: string }) | null;
+  followup?: (Noted & Followup) | null;
   /** The newest message when a person last read these notes. Nothing older is taken in again. */
   reviewed?: string;
   /** How often the agent asked for each customer field, by its id. */

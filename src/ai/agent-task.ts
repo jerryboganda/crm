@@ -75,6 +75,18 @@ const adds = {
       time: z.string().describe('The agreed time as HH:MM in 24 hours. Empty when none was agreed.'),
     })
     .describe('Whether the customer agreed to hear from you again, and when.'),
+  lives: z
+    .object({
+      place: z
+        .string()
+        .describe(
+          'The city or country the customer says they are in, in their exact words. Empty when they said none.',
+        ),
+      zone: z
+        .string()
+        .describe('The time zone of that place, such as Europe/Madrid. Empty when place is empty.'),
+    })
+    .describe('Where the customer lives, once they say it.'),
   differs: z
     .boolean()
     .describe(
@@ -93,7 +105,7 @@ const rules = [
   'Read the whole conversation and what is under customer first. Never ask for something that is already there.',
   'Ask one question at most in one reply. Before you recommend, ask only for the field in customer.ask_next, in your own words. When there is none, do not ask about the customer.',
   'Recommend one offer that customer.offers says suits, and say why in one sentence that uses what the customer told you. Never recommend one that does not suit.',
-  'Offer to write again later only when the customer wants to think about it. Ask for the day and the time. When both are clear, say that a colleague will write then.',
+  'Offer to write again later only when the customer wants to think about it. The day, the time and the question whether they are right are added below your words, so do not write them and do not promise a time.',
 ]
   .map((rule) => `\n- ${rule}`)
   .join('');

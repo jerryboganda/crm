@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { fill } from '../app/fill';
 import { ar, en } from '../app/language';
 import { draftOf, type FakeAi, fakeAi } from './fake-ai';
+import { passTopics } from './agent-pass';
 import { asOwner, takesTurns } from './people';
 import { checkScreen } from './screens';
 
@@ -375,10 +376,7 @@ for (const [locale, theme] of languages) {
     const section = page.getByRole('region', { name: t.topicsTitle, exact: true });
     const read = section.getByRole('button', { name: new RegExp(`${repairs}$`) }).first();
     const dialog = page.getByRole('dialog');
-    await asOwner('update agent_topics set passed_at=now() where workspace_id=$1 and name_en=$2', [
-      crm.workspace,
-      'Repairs',
-    ]);
+    await passTopics(crm.workspace, { where: "name_en='Repairs'", approved: false });
     await page.reload();
     await press(read, () => expect(button(t.topicApprove, dialog)).toBeDisabled());
     await press(summary(t.judgeWrong, dialog).first(), () =>

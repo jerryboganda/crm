@@ -18,7 +18,7 @@ import { readRepairs } from '../src/repair';
 import { actWorkspace } from '../src/workspace';
 
 takesTurns(test);
-const { live, open, product, answer, picture, turn, sent, handovers, sources, idOf } = liveAgents(test);
+const { live, open, mode, product, answer, picture, turn, sent, handovers, sources, idOf } = liveAgents(test);
 const act = (at: LiveAgent, fields: object) =>
   actWorkspace(at.owner, at.workspace, fields as never) as Promise<any>;
 const levels = [
@@ -287,8 +287,8 @@ test('PH-AI5 · a statement without a source never goes out beside a question or
       ...{ purpose: 'other', topic: 'none', followup: { agreed: true, said, date: day, time: '17:00' } },
     });
   await turn(at, said);
-  // The app names the time that was kept, whatever the model made of it.
-  expect(sent(at)[1]).toMatch(/^A colleague will write to you here on .*17:00/);
+  // The app names the time, whatever the model made of it.
+  expect(sent(at)[1]).toMatch(/^We will write to you here on .*17:00.*\. Is that right\?$/);
 });
 
 test('PH-AI5 · a reply stays short even when the model does not', async () => {
@@ -435,6 +435,8 @@ test('PH-AI6 · an agreed time is kept with its message, as consent and as a tas
   const agrees = (time: string, words: string) => ({ agreed: true, said: words, date: day, time });
   at.service.reply = () =>
     turnOf('I will write to you then.', { purpose: 'other', topic: 'none', followup: agrees('17:00', said) });
+  // Where a person sends every answer, a person writes at the agreed time too.
+  await mode(at, false);
   await turn(at, said);
   expect(await handovers(at)).toEqual([]);
   const message = await messageWith(at, said);

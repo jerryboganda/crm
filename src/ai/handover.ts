@@ -18,7 +18,7 @@ import { languageFor, recentLines } from './drafts.ts';
 import { settingsOf } from './gateway.ts';
 import type { HandoverReason } from './handover-reasons.ts';
 import { modeOf } from './mode.ts';
-import { linksSent } from './notes.ts';
+import { linksSent, planFollowup } from './notes.ts';
 
 export type HandoverSummary = Pick<AgentNotes, 'intent' | 'details' | 'product' | 'followup'> & {
   /** The approved links and offers that went to the customer. */
@@ -80,6 +80,7 @@ export async function handOver(tx: Transaction, workspace: string, conversation:
   if (!chat || agent?.stopped_at) return false;
   await stopAgent(tx, workspace, [conversation], reason);
   await stopOutreach(tx, { conversation }, 'staffTook', { automaticOnly: true });
+  if (agent && !paid) agent.notes = await keepPromise(tx, workspace, conversation, agent.notes);
   const { intent, details, product, followup } = agent?.notes ?? {};
   const summary: HandoverSummary = {
     ...{ intent, details, product, followup },
@@ -136,6 +137,30 @@ export async function handOver(tx: Transaction, workspace: string, conversation:
     joins: false,
   });
   return true;
+}
+
+/**
+ * The customer's message ended the time that the agent had agreed with them, and the agent does not go on here. So a
+ * colleague gets it as a task. A no, a request to stop or a payment ended it for good.
+ */
+async function keepPromise(tx: Transaction, workspace: string, conversation: string, notes: AgentNotes) {
+  const { followup } = notes;
+  if (!followup?.outreach) return notes;
+  const { rows } = await tx.query<{ due: Date }>(
+    "select due_at due from outreach where id=$1 and state='stopped' and reason='replied' and due_at>now()",
+    [followup.outreach],
+  );
+  if (!rows[0]) return notes;
+  const { said, message, task } = followup;
+  const kept = await planFollowup(tx, workspace, conversation, 'system', notes, {
+    ...notes,
+    followup: { said, message, task, at: rows[0].due.toISOString() },
+  });
+  await tx.query(
+    'update agent_chats set notes=$2::jsonb,notes_version=notes_version+1 where conversation_id=$1',
+    [conversation, JSON.stringify(kept)],
+  );
+  return kept;
 }
 
 /** One case for one trouble of a customer, due today, for whoever gets the chat. Its entries never quote the customer. */

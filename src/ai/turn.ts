@@ -5,34 +5,42 @@ import { hasLeft } from '../consent.ts';
 import { scoped, type Transaction } from '../db.ts';
 import { ClientError } from '../http.ts';
 import { enqueue, type Job } from '../jobs.ts';
+import { writtenIn } from '../knowledge.ts';
 import { imagesNow, pictureFor } from '../library.ts';
 import { type Offer, offersNow, prepareOffer, standingOffer } from '../offers.ts';
 import { queueAnswer } from '../outbox.ts';
-import { holdOutreach } from '../outreach-stop.ts';
-import { type Language, priced } from '../outreach-text.ts';
+import { agreeForAgent } from '../outreach-manual.ts';
+import { holdOutreach, keepAgreed } from '../outreach-stop.ts';
+import type { Language } from '../outreach-text.ts';
 import { planStops } from '../platform/usage.ts';
-import { asksToStop } from '../stop-words.ts';
-import { agentChat, type AgentChat, answersADay, answersToday } from './agent-chat.ts';
-import { agentTask, questionOf, questionsIn, saysAlready, shorten } from './agent-task.ts';
+import { agentChat, type AgentChat, type AgentNotes, answersToday } from './agent-chat.ts';
 import { agentWords } from './agent-words.ts';
+import { approvedTopics } from './agent.ts';
 import { modeIn, wasQuoted } from './arrival.ts';
-import { compose, type DraftSource, factsIn, keepDraft } from './drafts.ts';
+import {
+  type Asked,
+  decide,
+  type Part,
+  readParts,
+  type Standing,
+  standsInTheWay,
+  type Turn,
+  wantsPicture,
+} from './decide.ts';
+import { type DraftSource, factsIn, keepDraft } from './drafts.ts';
 import { settingsOf } from './gateway.ts';
+import type { Timed } from './agreed-time.ts';
 import { greet } from './greeting.ts';
 import { handOver, type Letting } from './handover.ts';
-import { handoverReasons, type HandoverReason } from './handover-reasons.ts';
-import { complains, onlyGreets, saysPaid, saysYes, seesAnotherTotal, wantsPerson } from './hearing.ts';
-import { asksAboutSomething } from './lookup.ts';
 import type { Mode } from './mode.ts';
-import { customerOf, followupFrom, keepFacts, learn, planFollowup, recordAgreed } from './notes.ts';
+import { customerOf, keepFacts, learn, planFollowup, recordAgreed } from './notes.ts';
 
-/** How long the words of a voice note may take before a person listens to it. */
-const listensFor = 90;
 const listensAgain = 5;
 const longest = 4000;
 
-type Asked = { id: string; at: Date; said: string };
-type Work = { mode: Exclude<Mode, 'off'>; asked: Asked; chat: AgentChat | undefined };
+/** With what the last answer was about, and whether the agent may still answer that. */
+type Heard = AgentChat & { about?: { topic: string | null; still: boolean } };
+type Work = { mode: Exclude<Mode, 'off'>; asked: Asked; chat: Heard | undefined };
 
 /** The message to answer: the newest one of the customer, while nothing has answered it. */
 const openQuestion = async (tx: Transaction, conversation: string) =>
@@ -49,34 +57,38 @@ const openQuestion = async (tx: Transaction, conversation: string) =>
     )
   ).rows[0];
 
-/** A picture was only offered once the question about it left. An answer that was overtaken never asked. */
-async function heard(tx: Transaction, conversation: string, chat: AgentChat | undefined) {
-  if (!chat?.offered_image) return chat;
-  const { rows } = await tx.query<{ left: boolean }>(
-    `select state<>'failed' and (state<>'queued' or attempted_at is not null) "left" from messages
-     where conversation_id=$1 and answers_id is not null order by arrival desc limit 1`,
+/** What was asked at the end of an answer counts once that answer left. One that was overtaken never asked. */
+async function heard(
+  tx: Transaction,
+  conversation: string,
+  chat: Heard | undefined,
+): Promise<Heard | undefined> {
+  if (!chat?.offered_image && !chat?.notes.followup?.open) return chat;
+  const { rows } = await tx.query<{ left: boolean; topic: string | null; still: boolean }>(
+    `select m.state<>'failed' and (m.state<>'queued' or m.attempted_at is not null) "left",
+       t.id topic,t.id is null or t.approved_at is not null and t.archived_at is null still
+     from messages m left join ai_drafts d on (d.workspace_id,d.message_id)=(m.workspace_id,m.id)
+       left join agent_topics t on (t.workspace_id,t.id)=(d.workspace_id,d.topic_id)
+     where m.conversation_id=$1 and m.answers_id is not null order by m.arrival desc limit 1`,
     [conversation],
   );
-  if (rows[0]?.left) return chat;
-  const compared = chat.notes.compared?.filter((image) => image !== chat.offered_image);
-  return { ...chat, offered_image: null, notes: { ...chat.notes, compared } };
+  if (rows[0]?.left) return { ...chat, about: rows[0] };
+  const { followup } = chat.notes;
+  return {
+    ...chat,
+    offered_image: null,
+    notes: {
+      ...chat.notes,
+      compared: chat.notes.compared?.filter((image) => image !== chat.offered_image),
+      followup: followup?.open ? { ...followup, open: 'when' as const } : followup,
+    },
+  };
 }
 
-type Part = {
-  text: string;
-  type: string | null;
-  file: string | null;
-  at: Date;
-  heard: string | null;
-  sure: boolean;
-  failed: boolean;
-  /** Read by the person who started the agent again since. */
-  read: boolean;
-};
 /** Everything the customer sent since the last answer, each file with the words that were heard in it. */
 const partsOf = async (tx: Transaction, conversation: string) =>
   (
-    await tx.query<Part>(
+    await tx.query<Part & { file: string | null }>(
       `select m.text,a.id file,m.created_at at,t.text heard,
          case when a.voice or a.media_type like 'audio/%' then 'voice' when a.id is not null then 'file' end "type",
          coalesce(t.confirmed_at is not null or t.unclear='[]'::jsonb,false) sure,
@@ -92,48 +104,17 @@ const partsOf = async (tx: Transaction, conversation: string) =>
     )
   ).rows;
 
-/** Reads what the customer sent, or says why a person has to, or waits for the words of a voice note. */
-async function readQuestion(tx: Transaction, conversation: string, voice: boolean) {
-  const parts = await partsOf(tx, conversation);
-  const fresh = parts.filter(({ read }) => !read);
-  if (fresh.some(({ type }) => type === 'file')) return { reason: 'file' as const };
-  for (const part of fresh.filter(({ type }) => type === 'voice')) {
-    if (part.failed || !voice || (part.heard && !part.sure)) return { reason: 'voice' as const };
-    if (!part.heard)
-      return Date.now() - +part.at > listensFor * 1000 ? { reason: 'voice' as const } : { waits: true };
-  }
-  const wordsOf = (some: Part[]) =>
-    some
-      .flatMap(({ text, heard }) => [text, heard ?? ''])
-      .filter(Boolean)
-      .join('\n')
-      .trim();
-  const news = wordsOf(fresh);
-  const said = news || wordsOf(parts.slice(-1));
-  return said ? { said, news } : { reason: 'file' as const };
-}
-
-/** What a person has to do with this chat before any model is asked, or nothing. */
-async function standsInTheWay(
-  tx: Transaction,
-  workspace: string,
-  conversation: string,
-  said: string,
-): Promise<Letting | null> {
-  const { rows } = await tx.query(
-    `select 1 from conversations c where c.id=$1 and ${inCase('c.contact_id')}`,
-    [conversation],
-  );
-  if (rows.length) return { reason: 'caseOpen' };
-  if (asksToStop(said) || (await hasLeft(tx, workspace, conversation))) return { reason: 'optedOut' };
-  if (saysPaid(said) && (await wasQuoted(tx, conversation)))
-    return { reason: 'payment', trouble: 'payment', paid: true };
-  if (wantsPerson(said)) return { reason: 'asked' };
-  if (seesAnotherTotal(said) && (await wasQuoted(tx, conversation))) return { reason: 'total' };
-  if ((await answersToday(tx, conversation)) >= answersADay) return { reason: 'tooMany' };
-  if (await planStops(tx, workspace, 'messages')) return { reason: 'service' };
-  return null;
-}
+const standingOf = async (tx: Transaction, workspace: string, conversation: string): Promise<Standing> => ({
+  inCase: !!(
+    await tx.query(`select 1 from conversations c where c.id=$1 and ${inCase('c.contact_id')}`, [
+      conversation,
+    ])
+  ).rows.length,
+  left: await hasLeft(tx, workspace, conversation),
+  quoted: await wasQuoted(tx, conversation),
+  answers: await answersToday(tx, conversation),
+  spent: !!(await planStops(tx, workspace, 'messages')),
+});
 
 /** Answers one customer, or writes a suggestion where staff send everything. Every turn ends in one of three ways. */
 export async function answerCustomer({ workspace_id: workspace, subject: conversation }: Job) {
@@ -149,7 +130,7 @@ export async function answerCustomer({ workspace_id: workspace, subject: convers
     }
     if (mode === 'off') return null;
     if (!asked) return null;
-    const read = await readQuestion(tx, conversation, !!(await settingsOf(tx))?.voice);
+    const read = readParts(await partsOf(tx, conversation), !!(await settingsOf(tx))?.voice);
     if (read.waits) {
       await enqueue(tx, workspace, 'agent.reply', conversation, listensAgain);
       return null;
@@ -157,8 +138,8 @@ export async function answerCustomer({ workspace_id: workspace, subject: convers
     const said = read.said ?? '';
     const stands = read.reason
       ? { reason: read.reason }
-      : await standsInTheWay(tx, workspace, conversation, read.news ?? '');
-    if (!stands) return { mode, chat, asked: { ...asked, said } };
+      : standsInTheWay(read.news ?? '', await standingOf(tx, workspace, conversation));
+    if (!stands) return { mode, chat, asked: { id: asked.id, said } };
     if (mode === 'automatic') await handOver(tx, workspace, conversation, stands);
     return null;
   });
@@ -168,14 +149,17 @@ export async function answerCustomer({ workspace_id: workspace, subject: convers
     mode === 'automatic'
       ? scoped('', workspace, (tx) => letGo(tx, workspace, conversation, asked, letting))
       : null;
-  if (mode === 'automatic' && chat?.offered_image && saysYes(asked.said)) {
-    const copy = await copyOf(workspace, conversation, chat.offered_image);
+  const wanted = mode === 'automatic' && wantsPicture(chat?.offered_image, asked.said);
+  if (wanted) {
+    // The offer was made about a topic that the agent could answer then.
+    if (!chat?.about?.still) return void (await lets({ reason: 'notApproved' }));
+    const copy = await copyOf(workspace, conversation, wanted);
     if ('reason' in copy) await lets(copy);
-    else await sendPicture(workspace, conversation, asked, copy);
+    else await sendPicture(workspace, conversation, asked, copy, wanted, chat.about.topic);
     return;
   }
 
-  let turn: Awaited<ReturnType<typeof write>>;
+  let turn: Turn;
   try {
     turn = await write(workspace, conversation, mode, asked, chat);
   } catch (error) {
@@ -237,7 +221,7 @@ async function keepLearned(
   workspace: string,
   conversation: string,
   chat: AgentChat | undefined,
-  { news, found, contact, facts }: Awaited<ReturnType<typeof write>>,
+  { news, found, contact, facts, timed }: Turn,
   asked: boolean,
 ) {
   await tx.query(
@@ -250,15 +234,67 @@ async function keepLearned(
   );
   const before = { ...rows[0].notes, ...(chat?.notes.compared && { compared: chat.notes.compared }) };
   // A question that is not sent was never asked.
-  const learned = learn(before, asked ? news : { ...news, asks: null, compared: null }, facts.lines);
-  if (news.followup?.message) await recordAgreed(tx, workspace, news.followup.message);
-  const notes = await planFollowup(tx, workspace, conversation, 'system', before, learned);
+  const learned = learn(
+    before,
+    asked ? { ...news, followup: null } : { ...news, asks: null, compared: null },
+    facts.lines,
+  );
+  if (!asked && news.followup?.message) await recordAgreed(tx, workspace, news.followup.message);
+  const notes = asked
+    ? await keepTime(tx, workspace, conversation, before, learned, timed, facts.language)
+    : await planFollowup(tx, workspace, conversation, 'system', before, withoutOpen(learned));
   await tx.query(
     `update agent_chats set notes=$2::jsonb,notes_version=notes_version+(notes is distinct from $2::jsonb)::int,
        language=coalesce($3,language) where conversation_id=$1`,
     [conversation, JSON.stringify(notes), facts.asksFor ?? null],
   );
   await keepFacts(tx, workspace, contact, found);
+}
+
+/** A question about a time that was never answered goes away with the chat. What stood before it still stands. */
+const withoutOpen = (notes: AgentNotes): AgentNotes => {
+  if (!notes.followup?.open) return notes;
+  const { open, day, time, zone, ...kept } = notes.followup;
+  return { ...notes, followup: kept };
+};
+
+/**
+ * What this answer does to the time that the customer agreed to. A yes records it, an answer about something else lets an
+ * open question go, and a time that was recorded stands although the customer has written since.
+ */
+async function keepTime(
+  tx: Transaction,
+  workspace: string,
+  conversation: string,
+  before: AgentNotes,
+  learned: AgentNotes,
+  timed: Timed | null,
+  language: Language,
+): Promise<AgentNotes> {
+  const { outreach: earlier } = before.followup ?? {};
+  const record = timed?.record;
+  // An earlier time stands until the customer has said yes to another one.
+  if (!record && earlier) await keepAgreed(tx, workspace, conversation, earlier);
+  if (!timed) return withoutOpen(learned);
+  const { followup } = timed;
+  if (!record || !followup.message) return { ...learned, followup: { ...followup, outreach: earlier } };
+  await recordAgreed(tx, workspace, followup.message);
+  const about = learned.product?.name.replace(/[{}]/g, '');
+  const outreach = await agreeForAgent(tx, workspace, {
+    ...{ conversation, message: followup.message, due: record.at, zone: record.zone },
+    purpose: (about ?? followup.said).slice(0, 200),
+    text: about
+      ? agentWords[language].keepsAbout.replace('{about}', () => about)
+      : agentWords[language].keeps,
+  });
+  const agreed = { ...learned, followup };
+  // Where no message may go, a colleague writes at that time. Never both.
+  if (!outreach) return planFollowup(tx, workspace, conversation, 'system', before, agreed);
+  await planFollowup(tx, workspace, conversation, 'system', before, {
+    ...learned,
+    followup: { ...followup, at: null },
+  });
+  return { ...learned, followup: { ...followup, task: undefined, outreach } };
 }
 
 /** Whether the answer is still wanted: nobody took the chat, nobody answered and the customer wrote nothing more. */
@@ -293,178 +329,61 @@ async function copyOf(workspace: string, conversation: string, image: string): P
   }
 }
 
-async function sendPicture(workspace: string, conversation: string, asked: Asked, copy: Copy) {
+async function sendPicture(
+  workspace: string,
+  conversation: string,
+  asked: Asked,
+  copy: Copy,
+  image: string,
+  topicId: string | null,
+) {
   await scoped('', workspace, async (tx) => {
     if (!(await stillOpen(tx, workspace, conversation, asked, 'automatic'))) return;
     await tx.query('update agent_chats set offered_image=null,unclear=0 where conversation_id=$1', [
       conversation,
     ]);
-    await queueAnswer(tx, workspace, conversation, {
+    const [message] = await queueAnswer(tx, workspace, conversation, {
       ...{ answers: asked.id, text: copy.caption, files: [copy], introduces: false },
+    });
+    // The check before it leaves looks at the topic and the picture once more.
+    await keepDraft(tx, workspace, {
+      ...{ id: crypto.randomUUID(), conversation, by: null, answers: asked.id, message, text: copy.caption },
+      ...{ language: writtenIn(copy.caption) === 'en' ? 'en' : 'ar', topicId, service: null },
+      ...{ introducesAs: null, help: null, question: null, lookupMs: 0, totalMs: 0 },
+      sources: [{ kind: 'image', id: image, title: copy.caption, at: new Date().toISOString(), until: null }],
     });
     await audit(tx, workspace, 'system', 'agent.answered', conversation);
   });
 }
 
-const troubles = {
-  access: 'sign-in',
-  payment: 'payment',
-  refund: 'refund',
-  complaint: 'complaint',
-} as const;
-const reasonOf = (help: string): HandoverReason =>
-  handoverReasons.find((reason) => reason === help) ?? 'decision';
-/** Why an offer could not be prepared, in the words that staff know from suggestions. */
-const refusals: Record<string, HandoverReason> = {
-  chooseAccount: 'chooseAccount',
-  priceExpired: 'expired',
-  outOfStock: 'decision',
-  siteUnavailable: 'pricesUnavailable',
-};
-
-/** Asks the model and settles what its answer leads to. Everything that matters is decided here and not by the model. */
-async function write(
-  workspace: string,
-  conversation: string,
-  mode: Mode,
-  asked: Asked,
-  chat: AgentChat | undefined,
-) {
-  const { facts, customer, approved } = await scoped('', workspace, async (tx) => ({
-    facts: await factsIn(tx, conversation),
-    customer: await customerOf(tx, conversation),
-    approved: new Set(
-      (
-        await tx.query<{ id: string }>(
-          'select id from agent_topics where approved_at is not null and archived_at is null',
-        )
-      ).rows.map(({ id }) => id),
-    ),
-  }));
-  const offers = await offersNow(workspace, conversation).catch((error) => {
-    if (error instanceof ClientError) return null;
-    throw error;
-  });
-  const lookupMs = Math.round(performance.now());
-  const need = { operation: 'agent' as const, subject: conversation };
-  const before = chat?.notes ?? {};
-  const { lines, language, customer: name, staff } = facts;
-  const about = { customer, notes: before, lines, offers, language, names: { customer: name, staff } };
-  const { task, factsOf, asksFor, unsuited } = agentTask(about);
-  const written = await compose(workspace, need, facts, offers, task);
-  const { value, topic, finish, offerOf } = written;
-  const found = factsOf(value);
-  const followup = followupFrom(value.followup, customer.zone, lines);
-  const product = offerOf(value.buy) ?? offerOf(value.recommends);
-  const why = shorten(finish(value.why).text ?? '');
-  const asks = asksFor(value);
-  const news = {
-    ...{ purpose: value.purpose, message: asked.id, details: value.details, followup, asks },
-    product: product && { name: product.title, why },
-    compared: null as string | null,
-  };
-  const base = {
-    ...{ facts, written, news, found, contact: customer.contact, lookupMs },
-    ...{ offered: null as string | null, unclear: 0 },
-  };
-  const lets = (letting: Letting) => ({
-    ...{ ...base, lets: { toSettle: written.question, ...letting }, image: null },
-    ...{ text: written.text, sources: written.sources },
-  });
-
-  const { purpose } = value;
-  if (purpose === 'person') return lets({ reason: 'asked' });
-  if (value.differs && (facts.quotes.length || purpose === 'payment')) return lets({ reason: 'total' });
-  if (purpose in troubles)
-    return lets({
-      reason: purpose === 'payment' ? 'payment' : 'trouble',
-      trouble: troubles[purpose as keyof typeof troubles],
-      paid: value.paid || saysPaid(asked.said),
-    });
-  // Whoever is unhappy is not sold anything, whatever the model made of it.
-  const unhappy = complains(asked.said);
-  if (unhappy) return lets({ reason: 'trouble', trouble: unhappy });
-  if (value.paid && facts.quotes.length) return lets({ reason: 'payment', trouble: 'payment', paid: true });
-  // A colleague settled when to write, and the customer now says another time.
-  const agreed = before.followup;
-  if (agreed?.edited && followup?.at && Date.parse(followup.at) !== Date.parse(agreed.at ?? ''))
-    return lets({ reason: 'decision' });
-  if (topic?.route === 'team')
-    return lets({
-      ...{ reason: 'topic', team: topic.team!, holds: !topic.sells },
-      helper: { en: topic.helperEn!, ar: topic.helperAr! },
-    });
-  if (purpose === 'unclear') {
-    if (chat?.unclear || !written.text) return lets({ reason: 'unclear' });
-    return { ...base, lets: null, text: written.text, sources: written.sources, image: null, unclear: 1 };
-  }
-  // Without a topic only small talk is left, and nobody has to approve a thank you.
-  const chats =
-    !topic &&
-    purpose === 'other' &&
-    (asked.said.split('\n').every(onlyGreets) || !asksAboutSomething(asked.said));
-  // An offer to buy is a source by itself, and the words around it come from the app.
-  const wanted = offerOf(value.buy);
-  if (wanted && unsuited(wanted.id, found)) return lets({ reason: 'unsuited' });
-  // Without a source only what states nothing may go: the question by itself, or the time that the customer agreed to.
-  const unsourced = value.help === 'none' && written.help === 'policy' && !!written.text;
-  const plain = wanted
-    ? ''
-    : followup?.at && value.help === 'none' && (unsourced || !topic)
-      ? agentWords[language].again.replace('{time}', timeIn(followup.at, customer.zone, language))
-      : unsourced && !chats
-        ? questionOf(written.text)
-        : '';
-  const founded = value.help === 'none' && (wanted || plain || (written.text && chats));
-  if (written.help && !(written.help === 'policy' && founded))
-    return lets({ reason: reasonOf(written.help) });
-  if (mode === 'automatic' && !chats && !(followup?.at && !topic) && !(topic && approved.has(topic.id)))
-    return lets({ reason: 'notApproved' });
-  if (wanted && mode === 'automatic') {
-    if (!why) return lets({ reason: 'draftRefused' });
-    try {
-      const quote = await quoteFor(workspace, conversation, wanted, offers?.offers);
-      const { name, amount, currency } = quote.offer;
-      const text = [
-        why,
-        `${name}: ${priced(amount, currency, facts.language)}\n${quote.url}`,
-        agentWords[facts.language].checkTotal,
-      ].join('\n\n');
-      const at = new Date().toISOString();
-      const sources: DraftSource[] = [wanted, { kind: 'quote', id: quote.id, title: name, at, until: null }];
-      return { ...base, lets: null, text, sources, image: null };
-    } catch (error) {
-      if (!(error instanceof ClientError)) throw error;
-      return lets({ reason: refusals[error.code] ?? 'price' });
-    }
-  }
-
-  if (plain) return { ...base, lets: null, text: plain, sources: [], image: null };
-  if (!written.text) return lets({ reason: 'policy' });
-  // One question at a time, so the picture waits when the reply already asks something.
-  const offered =
-    written.image || questionsIn(written.text)
-      ? null
-      : await comparisonOf(workspace, conversation, facts.language, written.sources, before.compared);
-  const explains = product && why && !saysAlready(written.text, why);
-  const text = !explains
-    ? written.text
-    : questionsIn(written.text)
-      ? `${why}\n\n${written.text}`
-      : `${written.text}\n\n${why}`;
-  return {
-    ...{ ...base, lets: null, sources: written.sources, image: written.image?.id ?? null },
-    offered: mode === 'automatic' ? offered : null,
-    news: { ...news, compared: offered },
-    text: offered ? `${text}\n\n${agentWords[facts.language].compare}` : text,
-  };
-}
-
-const timeIn = (at: string, zone: string, language: Language) =>
-  new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
-    ...{ weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' },
-    ...{ timeZone: zone, timeZoneName: 'longGeneric' },
-  }).format(new Date(at));
+/** Brings the live chat to the one place that decides, and does what it asks for. */
+const write = (workspace: string, conversation: string, mode: Mode, asked: Asked, chat: Heard | undefined) =>
+  decide(
+    workspace,
+    { operation: 'agent', subject: conversation },
+    mode,
+    asked,
+    { unclear: chat?.unclear ?? 0, notes: chat?.notes ?? {} },
+    {
+      known: () =>
+        scoped('', workspace, async (tx) => ({
+          facts: await factsIn(tx, conversation),
+          customer: await customerOf(tx, conversation),
+          approved: await approvedTopics(tx),
+        })),
+      offers: () =>
+        offersNow(workspace, conversation).catch((error) => {
+          if (error instanceof ClientError) return null;
+          throw error;
+        }),
+      quote: async (wanted, offers) => {
+        const { id, url, offer } = await quoteFor(workspace, conversation, wanted, offers?.offers);
+        return { id, url, name: offer.name, amount: offer.amount, currency: offer.currency };
+      },
+      comparison: (language, sources, before) =>
+        comparisonOf(workspace, conversation, language, sources, before),
+    },
+  );
 
 /** The approved picture that compares the offers of a reply, unless this customer was asked about it or has it. */
 const comparisonOf = (
@@ -472,7 +391,7 @@ const comparisonOf = (
   conversation: string,
   language: Language,
   sources: DraftSource[],
-  compared: string[] = [],
+  compared: string[],
 ) =>
   scoped('', workspace, async (tx) => {
     const products = sources.flatMap(({ kind, id }) => (kind === 'offer' ? id : []));

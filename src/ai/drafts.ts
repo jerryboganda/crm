@@ -583,7 +583,7 @@ function needsOf({ needs }: Link, language: Language, written = '') {
 /** Asks for the words of one reply and puts the figures in. It writes nothing down, so a trial can use it too. */
 export async function compose<T extends z.ZodRawShape = Record<never, never>>(
   workspace: string,
-  need: { operation: 'draft' | 'preview' | 'agent'; subject?: string },
+  need: { operation: 'draft' | 'preview' | 'agent' | 'agent-test'; subject?: string; alone?: boolean },
   facts: Facts,
   offers: OfferList | null,
   task?: Task<T>,

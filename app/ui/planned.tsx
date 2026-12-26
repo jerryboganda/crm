@@ -41,7 +41,9 @@ export function Planned({ record, onNoted }: { record: ConversationRecord; onNot
   const holder = useHolder(record);
   const source = ({ workflow, planned_by: name, rule }: (typeof outreach)[number]) =>
     workflow === 'agreed'
-      ? fill(t.agreedBy, { name: name ?? '' })
+      ? name
+        ? fill(t.agreedBy, { name })
+        : t.agreedByAgent
       : name
         ? fill(t.scheduledBy, { name })
         : (rule ?? t[flowNames[workflow]]);
@@ -392,7 +394,7 @@ function PlanForm({
           {instead && (
             <p className="notice warning">
               {fill(t.agreeReplaces, {
-                by: instead.by,
+                by: instead.by ?? t.theAgent,
                 time: whenIn(instead.time_zone, locale, instead.due_at),
                 purpose: instead.purpose,
               })}

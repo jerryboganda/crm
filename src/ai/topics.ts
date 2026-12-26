@@ -6,8 +6,9 @@ import { type Topic, topicFields } from './agent.ts';
 import { namesIn } from './drafts.ts';
 import { settingsOf } from './gateway.ts';
 import { faultIn } from './greeting.ts';
-import { holdBack, type Mode, modeOf, withoutTopics } from './mode.ts';
+import { holdBack, type Mode, modeOf } from './mode.ts';
 import { redact } from './text.ts';
+import { changedSince, holdTopics, stopWithoutTopics, type Versions, versionsNow } from './versions.ts';
 
 const word = (most: number) => z.string().trim().min(1).max(most);
 const named = {
@@ -100,14 +101,26 @@ const readTopics = async (tx: Transaction) =>
     )
   ).rows;
 
-/** Automatic needs a published profile to speak with and a topic that was tested and approved. */
-const isReady = async (tx: Transaction) =>
-  (
-    await tx.query(
-      `select 1 from agent_topics where approved_at is not null and archived_at is null and exists
-         (select 1 from agent_profiles where channel_id is null and version is not null and retired_at is null) limit 1`,
-    )
-  ).rows.length > 0;
+/** The topics whose pass was made with what the business has now. The others wait for a new test. */
+async function currentPasses(tx: Transaction, onlyApproved = false) {
+  const { rows } = await tx.query<{ id: string; versions: Versions }>(
+    `select t.id,r.versions from agent_topics t join agent_test_runs r on (r.workspace_id,r.id)=(t.workspace_id,t.passed_run)
+     where r.passed and t.archived_at is null and (t.approved_at is not null or not $1::boolean)`,
+    [onlyApproved],
+  );
+  if (!rows.length) return new Set<string>();
+  const now = await versionsNow(tx);
+  return new Set(rows.flatMap(({ id, versions }) => (changedSince(versions, now).length ? [] : id)));
+}
+/** Why the agent may not be switched to automatic yet, or null. It needs a profile, and a topic that passed and was approved. */
+async function notReady(tx: Transaction) {
+  const { rows } = await tx.query<{ approved: boolean; profile: boolean }>(
+    `select exists (select 1 from agent_topics where approved_at is not null and archived_at is null) approved,
+       exists (select 1 from agent_profiles where channel_id is null and version is not null and retired_at is null) profile`,
+  );
+  if (!rows[0].approved || !rows[0].profile) return 'agentNotReady';
+  return (await currentPasses(tx, true)).size ? null : 'agentTestDue';
+}
 const isConnected = async (tx: Transaction) =>
   (await tx.query("select 1 from ai_services where purpose='text' and removed_at is null")).rows.length > 0;
 
@@ -118,7 +131,7 @@ async function read(tx: Transaction): Promise<Omit<AgentTopics, 'mayEdit'>> {
   );
   return {
     mode: modeOf(settings),
-    modes: ['off', 'drafts', ...((await isReady(tx)) ? (['automatic'] as const) : [])],
+    modes: ['off', 'drafts', ...((await notReady(tx)) ? [] : (['automatic'] as const))],
     connected: await isConnected(tx),
     paused: !!settings?.paused_at,
     topics: await readTopics(tx),
@@ -132,7 +145,8 @@ async function switchTo(tx: Transaction, workspace: string, actor: string, mode:
   if (mode !== 'off') {
     if (!settings || !(await isConnected(tx))) throw new ClientError(409, 'aiNotConnected');
     if (settings.paused_at) throw new ClientError(409, 'aiPaused');
-    if (mode === 'automatic' && !(await isReady(tx))) throw new ClientError(409, 'agentNotReady');
+    const missing = mode === 'automatic' && before !== 'automatic' && (await notReady(tx));
+    if (missing) throw new ClientError(409, missing);
   }
   if (mode === before) return;
   await tx.query('update ai_settings set drafts=$1,automatic=$2,updated_at=now()', [
@@ -207,12 +221,6 @@ const noWords = {
   dialect: 'standard' as const,
 };
 
-/** What waits to leave may be about the topic that just lost its approval, and nobody can tell once it is written. */
-async function stopWithoutTopics(tx: Transaction) {
-  await withoutTopics(tx);
-  await holdBack(tx);
-}
-
 async function judge(
   tx: Transaction,
   workspace: string,
@@ -231,7 +239,7 @@ async function judge(
 
 async function change(tx: Transaction, workspace: string, actor: string, action: TopicAction) {
   // An approval and a change to what was approved must not pass each other.
-  await tx.query('select pg_advisory_xact_lock(hashtextextended($1,130131))', [workspace]);
+  await holdTopics(tx, workspace);
   if (action.action === 'mode') return switchTo(tx, workspace, actor, action.mode);
   if (action.action === 'judge') return judge(tx, workspace, actor, action);
   const known = await readTopics(tx);
@@ -241,6 +249,7 @@ async function change(tx: Transaction, workspace: string, actor: string, action:
   if (action.action === 'approve') {
     if (one.approvedAt) return;
     if (!one.tested) throw new ClientError(409, 'topicUntested');
+    if (!(await currentPasses(tx)).has(one.id)) throw new ClientError(409, 'agentTestDue');
     if (one.right < enoughExamples) throw new ClientError(409, 'topicUnread');
     await tx.query('update agent_topics set approved_by=$2,approved_at=now() where id=$1', [one.id, actor]);
     return audit(tx, workspace, actor, 'agent.topic.approved', one.id, {

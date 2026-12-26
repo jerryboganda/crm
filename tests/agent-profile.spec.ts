@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { act, shop, type Shop } from './commerce';
 import { draftOf, type FakeAi, fakeAi } from './fake-ai';
 import { liveShops } from './live-shop';
+import { passTopics } from './agent-pass';
 import { asOwner, person, takesTurns, type User } from './people';
 import { answerAction, approvedAnswers } from '../src/ai/answers';
 import { draftAction, draftReply, passOn } from '../src/ai/drafts';
@@ -629,7 +630,7 @@ test('PH-Q1 · managers move between off and suggestions, and automatic is refus
   ).rejects.toThrow();
   await topics(business, { action: 'judge', draft: ids[0], right: false, note: 'It takes three' }, manager);
 
-  await asOwner('update agent_topics set passed_at=now() where id=$1', [topic]);
+  await passTopics(business.id, { approved: false });
   await expect(topics(business, { action: 'approve', id: topic }, manager)).rejects.toMatchObject({
     code: 'topicUnread',
   });
@@ -833,10 +834,7 @@ test('PH-Q1 · a topic under another name has to earn its approval again', async
   const business = await opened('Renamed topic');
   const topic = { action: 'topic', nameEn: 'Repairs', nameAr: 'التصليح', about: 'Repairs', route: 'agent' };
   const [{ id }] = (await topics(business, topic)).topics;
-  await asOwner('update agent_topics set passed_at=now(),approved_at=now(),approved_by=$2 where id=$1', [
-    id,
-    business.owner.id,
-  ]);
+  await passTopics(business.id);
   expect((await topics(business, { ...topic, id })).topics[0].approvedAt).not.toBeNull();
   expect((await topics(business, { ...topic, id, nameEn: 'Refunds' })).topics[0]).toMatchObject({
     tested: false,

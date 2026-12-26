@@ -95,6 +95,7 @@ export const turnOf = (reply: string, extra: object = {}) => ({
   ...draftOf(reply),
   ...{ purpose: 'question', buy: 'none', recommends: 'none', why: '', details: [], differs: false },
   ...{ facts: [], asks: 'none', paid: false, followup: { agreed: false, said: '', date: '', time: '' } },
+  lives: { place: '', zone: '' },
   topic: 'T1',
   ...extra,
 });

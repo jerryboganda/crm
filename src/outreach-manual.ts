@@ -15,6 +15,7 @@ import { enqueue } from './jobs.ts';
 import { decide, type Plan } from './outreach-policy.ts';
 import { holdOutreach, resumeOutreach, stopAgreed, stopOutreach } from './outreach-stop.ts';
 import { fieldsFor, fieldsIn } from './outreach-text.ts';
+import { followDates } from './reminder-rules.ts';
 import { freeUp } from './routing.ts';
 import { asksToStop, refuses } from './stop-words.ts';
 import { fillTemplate, readyTemplates, suits } from './templates.ts';
@@ -140,16 +141,101 @@ async function prepare(
   return { plan, due, verdict: await decide(tx, plan, due) };
 }
 
+/** Plans the one message that a customer agreed to, in the place of an older one and of everything automatic. */
+async function recordAgreement(
+  tx: Transaction,
+  workspace: string,
+  /** Null when the agent settled it with the customer. */
+  actor: string | null,
+  given: { plan: Plan; due: Date; id: string; purpose: string; zone: string; replaces: string | null },
+) {
+  const { plan, due, id, purpose, zone, replaces } = given;
+  await stopAgreed(tx, plan.conversation_id, 'replaced', actor);
+  await tx.query(
+    `insert into outreach (workspace_id,id,workflow,conversation_id,opportunity_id,ref,anchor,send_key,text,template,
+       due_at,first_due_at,created_by,purpose,agreed_message_id,time_zone)
+     values ($1,$2,'agreed',$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12,$13,$14)`,
+    [
+      workspace,
+      id,
+      plan.conversation_id,
+      plan.opportunity_id,
+      plan.ref,
+      plan.anchor,
+      `agreed:${id}`,
+      plan.text,
+      plan.template,
+      due.toISOString(),
+      actor,
+      purpose,
+      plan.agreed_message_id,
+      zone,
+    ],
+  );
+  const { rows } = await tx.query<{ contact_id: string }>(
+    'select contact_id from conversations where id=$1',
+    [plan.conversation_id],
+  );
+  await stopOutreach(tx, { contact: rows[0].contact_id }, 'agreed', { automaticOnly: true });
+  const wait = Math.ceil((due.getTime() - Date.now()) / 1000);
+  await enqueue(tx, workspace, 'outreach.send', id, Math.max(1, wait));
+  await audit(tx, workspace, actor ?? 'system', 'outreach.agreed', id, {
+    after: { due: due.toISOString(), message: plan.agreed_message_id!, replaces },
+  });
+}
+
+/** An agreed time belongs to the customer, whichever chat it was settled in. */
+const holdCustomer = (tx: Transaction, conversation: string) =>
+  tx.query(
+    'select pg_advisory_xact_lock(hashtextextended(contact_id::text,260001)) from conversations where id=$1',
+    [conversation],
+  );
+
+/**
+ * Keeps the time that a customer said yes to when the agent repeated it. It returns null where the customer may not be
+ * written to, and then a person has to see to it.
+ */
+export async function agreeForAgent(
+  tx: Transaction,
+  workspace: string,
+  asked: { conversation: string; message: string; due: string; zone: string; purpose: string; text: string },
+) {
+  const { conversation, message, zone, purpose, text } = asked;
+  const due = new Date(asked.due);
+  await holdCustomer(tx, conversation);
+  const { rows } = await tx.query<{ contact: string; anchor: string; open: string | null }>(
+    `select c.contact_id contact,
+       (select coalesce(max(m.arrival),0) from messages m where m.conversation_id in (
+         select a.id from conversations a where a.contact_id=c.contact_id))::text anchor,
+       (select o.id from outreach o where o.workflow='agreed' and o.state='scheduled' and o.conversation_id in (
+         select a.id from conversations a where a.contact_id=c.contact_id) limit 1) open
+     from conversations c where c.id=$1`,
+    [conversation],
+  );
+  const [{ contact, anchor, open }] = rows;
+  // Where the customer lives is known now, unless somebody stated it before.
+  const { rows: placed } = await tx.query(
+    'update contacts set time_zone=$2,updated_at=clock_timestamp() where id=$1 and time_zone is null returning id',
+    [contact, zone],
+  );
+  if (placed.length) await followDates(tx, workspace, [contact]);
+  const plan: Plan = {
+    ...{ id: null, workflow: 'agreed', agreed_message_id: message, conversation_id: conversation },
+    ...{ opportunity_id: null, ref: null, anchor, text, template: null, first_due_at: due },
+  };
+  if ((await decide(tx, plan, due)).do === 'stop') return null;
+  const id = crypto.randomUUID();
+  await recordAgreement(tx, workspace, null, { plan, due, id, purpose, zone, replaces: open });
+  return id;
+}
+
 type Agreement = z.infer<typeof agreed>;
 
 /** Checks that the customer really said yes, and reads the clock they live by. Holds the chat, then the customer. */
 async function agreementOf(tx: Transaction, actor: string, asked: Agreement) {
   await requireOwnChat(tx, asked.conversation, actor);
   await tx.query('select 1 from conversations where id=$1 for no key update', [asked.conversation]);
-  await tx.query(
-    'select pg_advisory_xact_lock(hashtextextended(contact_id::text,260001)) from conversations where id=$1',
-    [asked.conversation],
-  );
+  await holdCustomer(tx, asked.conversation);
   const { rows } = await tx.query<{ zone: string; own: boolean }>(
     `select coalesce(p.time_zone,w.time_zone) "zone",p.time_zone is not null own from conversations c
        join contacts p on p.id=c.contact_id join workspaces w on w.id=c.workspace_id where c.id=$1`,
@@ -172,7 +258,13 @@ async function agreementOf(tx: Transaction, actor: string, asked: Agreement) {
   );
   return { ...rows[0], message: asked.message, said: said[0].text, open: open[0] ?? null };
 }
-export type OpenAgreement = { id: string; purpose: string; due_at: Date; time_zone: string; by: string };
+export type OpenAgreement = {
+  id: string;
+  purpose: string;
+  due_at: Date;
+  time_zone: string;
+  by: string | null;
+};
 
 /** Shows exactly what would go out and when, without planning it. */
 export function previewManual(actor: string, workspace: string, asked: z.infer<typeof previewMessage>) {
@@ -276,38 +368,9 @@ export async function actOutreach(
       if ((agreement.open?.id ?? null) !== action.replaces) throw new ClientError(409, 'agreedExists');
       const { plan, due, verdict } = await prepare(tx, member, actor, action, agreement);
       if (verdict.do === 'stop') throw new ClientError(409, `why_${verdict.reason}`);
-      await stopAgreed(tx, action.conversation, 'replaced', actor);
-      await tx.query(
-        `insert into outreach (workspace_id,id,workflow,conversation_id,opportunity_id,ref,anchor,send_key,text,template,
-           due_at,first_due_at,created_by,purpose,agreed_message_id,time_zone)
-         values ($1,$2,'agreed',$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12,$13,$14)`,
-        [
-          workspace,
-          action.request,
-          plan.conversation_id,
-          plan.opportunity_id,
-          plan.ref,
-          plan.anchor,
-          `agreed:${action.request}`,
-          plan.text,
-          plan.template,
-          due.toISOString(),
-          actor,
-          action.purpose,
-          action.message,
-          agreement.zone,
-        ],
-      );
-      // The customer has a time now, so nothing automatic writes before it.
-      const { rows } = await tx.query<{ contact_id: string }>(
-        'select contact_id from conversations where id=$1',
-        [action.conversation],
-      );
-      await stopOutreach(tx, { contact: rows[0].contact_id }, 'agreed', { automaticOnly: true });
-      const wait = Math.ceil((due.getTime() - Date.now()) / 1000);
-      await enqueue(tx, workspace, 'outreach.send', action.request, Math.max(1, wait));
-      await audit(tx, workspace, actor, 'outreach.agreed', action.request, {
-        after: { due: due.toISOString(), message: action.message, replaces: action.replaces },
+      await recordAgreement(tx, workspace, actor, {
+        ...{ plan, due, id: action.request, purpose: action.purpose, zone: agreement.zone },
+        replaces: action.replaces,
       });
       return { id: action.request };
     }
