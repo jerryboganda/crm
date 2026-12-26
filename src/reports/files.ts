@@ -28,7 +28,9 @@ import { readSales, salesFilters } from '../sales.ts';
 import { major, type Column, type Report, type Sheet, type Value } from '../sheets.ts';
 import { listStages } from '../stages.ts';
 import { readTargets, targetFilters, type TargetRow } from '../targets.ts';
-import { campaignReport, isOwnCampaign } from './campaigns.ts';
+import { type AdvertRow, advertReport } from './adverts.ts';
+import { campaignReport, seesCampaign } from './campaigns.ts';
+import type { Figures } from './costs.ts';
 import { ages, facts } from './facts.ts';
 import { factValues, filterShape, type Journey, periodOf, previousOf, validPeriod } from './filters.ts';
 import { lossReport, type LossRow } from './losses.ts';
@@ -46,6 +48,7 @@ import { readSaved, savedFilters, type SavedReport } from './saved.ts';
 import { stalledReport } from './stalled.ts';
 import {
   ageLabels,
+  costGaps,
   countedNow,
   figureLabels,
   journeyLabels,
@@ -622,7 +625,39 @@ async function adverts(set: Setting, filters: Asked<'campaigns'>): Promise<Built
   type Campaign = (typeof campaigns)[number];
   const spent = [...new Set(campaigns.flatMap(({ spend }) => spend.map((one) => one.currency)))].sort();
   const costOf = (row: Campaign, of: string) => row.spend.find((one) => one.currency === of)?.amount;
-  const gaps = { noSpend: 'repNoSpend', zeroSpend: 'repZeroSpend', noRate: 'repNoCostRate' } as const;
+  const costs =
+    <T extends Figures>(name: keyof Figures & ('costPerQualified' | 'costPerPayer')) =>
+    (row: T): Value =>
+      row[name] === null
+        ? row.costGap && { code: row.costGap, word: t[costGaps[row.costGap]] }
+        : money(row[name], currency);
+  /** What stands behind a campaign, an ad set and an ad alike. */
+  const result = <T extends Figures & Record<'qualified' | 'converted' | 'enquiries', number>>(
+    spent: string[],
+  ): Field<T>[] => [
+    ...(spendCompares
+      ? [
+          field<T>('return', t.repReturnTimes, ({ ratio, gap }) =>
+            ratio === null ? gap && { code: gap, word: t[costGaps[gap]] } : Math.round(ratio * 100) / 100,
+          ),
+          ...spent.map((of) =>
+            field<T>(`cost_${of.toLowerCase()}`, fill(t.fileCostIn, { currency: of }), (row) => {
+              const minor = row.spend.find((one) => one.currency === of)?.amount;
+              return minor === undefined ? null : money(minor, of);
+            }),
+          ),
+          field<T>('cost_per_qualified', t.costPerQualified, costs('costPerQualified')),
+          field<T>('cost_per_paying_customer', t.costPerPayer, costs('costPerPayer')),
+        ]
+      : []),
+    field<T>('currency', t.currency, (row) => row.receipts.currency, true),
+    field<T>('net_receipts', t.net, (row) => money(row.receipts.netMinor, row.receipts.currency)),
+    field<T>('paying_customers', t.costPayers, ({ payers }) => payers),
+    field<T>('paid_orders', t.repPaidOrders, ({ orders }) => orders),
+    field<T>('paid_within_30_days', t.recConverted, ({ converted }) => converted),
+    field<T>('qualified', t.repQualified, ({ qualified }) => qualified),
+    field<T>('enquiries', t.newEnquiries, ({ enquiries }) => enquiries),
+  ];
   const fields: Field<Campaign>[] = [
     field('campaign', t.repCampaign, ({ name }) => name || t.repUnnamed),
     field('source', t.repSource, ({ family }) => coded(t, family, journeyLabels)),
@@ -632,25 +667,63 @@ async function adverts(set: Setting, filters: Asked<'campaigns'>): Promise<Built
       ({ proof }) => proof && { code: proof, word: proof === 'confirmed' ? t.repSure : t.repLikely },
       true,
     ),
-    ...(spendCompares
-      ? [
-          field<Campaign>('return', t.repReturnTimes, ({ ratio, gap }) =>
-            ratio === null ? gap && { code: gap, word: t[gaps[gap]] } : Math.round(ratio * 100) / 100,
-          ),
-          ...spent.map((of) =>
-            field<Campaign>(`cost_${of.toLowerCase()}`, fill(t.fileCostIn, { currency: of }), (row) => {
-              const minor = costOf(row, of);
-              return minor === undefined ? null : money(minor, of);
-            }),
-          ),
-        ]
-      : []),
-    field('currency', t.currency, (row) => row.receipts.currency, true),
-    field('net_receipts', t.net, (row) => money(row.receipts.netMinor, row.receipts.currency)),
-    field('paid_orders', t.repPaidOrders, ({ orders }) => orders),
-    field('paid_within_30_days', t.recConverted, ({ converted }) => converted),
-    field('qualified', t.repQualified, ({ qualified }) => qualified),
-    field('enquiries', t.newEnquiries, ({ enquiries }) => enquiries),
+    ...result<Campaign>(spent),
+  ];
+  const levels = await Promise.all(
+    (['set', 'ad'] as const).map(async (level) => {
+      const { rows, unsplit, unplaced } = await advertReport(
+        actor,
+        workspace,
+        { ...filters, compare: undefined },
+        level,
+        rowLimit,
+      );
+      const units: Field<AdvertRow>[] = [
+        field(level === 'set' ? 'ad_set' : 'ad', level === 'set' ? t.costSet : t.costAd, ({ name }) => name),
+        field('platform_id', t.fileAdId, ({ ref }) => ref),
+        ...(level === 'ad' ? [field<AdvertRow>('ad_set', t.costSet, ({ set: of }) => of)] : []),
+        field('campaign', t.repCampaign, (row) => row.campaign || t.repUnnamed),
+        field('source', t.repSource, ({ family }) => coded(t, family, journeyLabels), true),
+        ...result<AdvertRow>(
+          [...new Set(rows.flatMap(({ spend }) => spend.map((one) => one.currency)))].sort(),
+        ),
+      ];
+      // What no row can claim stands on lines of its own, so that the sheet does not seem to hold everything.
+      const loose: Value[][] = [
+        ...unsplit.map(({ currency: of, amount }) =>
+          totalLine(units, t.costUnsplit, { [`cost_${of.toLowerCase()}`]: money(amount, of) }),
+        ),
+        ...(unplaced.qualified || unplaced.payers
+          ? [
+              totalLine(units, t.fileUnplaced, {
+                qualified: unplaced.qualified,
+                paying_customers: unplaced.payers,
+                net_receipts: money(unplaced.netMinor, currency),
+                currency,
+              }),
+            ]
+          : []),
+      ];
+      return rows.length || loose.length
+        ? [sheetOf(level === 'set' ? t.costSets : t.costAds, units, rows, loose)]
+        : [];
+    }),
+  );
+  type Platform = (typeof report.platforms)[number];
+  const platformFields: Field<Platform>[] = [
+    field('platform', t.attPlatform, ({ family }) => coded(t, family, journeyLabels)),
+    field('conversations_platform', t.attConvTheirs, ({ conversations }) => conversations),
+    field('conversations_here', t.attConvOurs, ({ ours }) => ours.conversations),
+    field('purchases_platform', t.attBuyTheirs, ({ purchases }) => purchases),
+    field('paid_orders_here', t.attBuyOurs, ({ ours }) => ours.orders),
+    field(
+      'value_platform',
+      t.attValueTheirs,
+      ({ value }) => value && money(value.grossMinor, value.currency),
+    ),
+    field('net_receipts_here', t.attValueOurs, ({ ours }) =>
+      money(ours.receipts.netMinor, ours.receipts.currency),
+    ),
   ];
   type Way = (typeof report.journeys)[number];
   const order = Object.keys(journeyLabels);
@@ -668,7 +741,15 @@ async function adverts(set: Setting, filters: Asked<'campaigns'>): Promise<Built
   const line = (key: string, label: string, now: Value): Figure => ({ key, label, now });
   return {
     title: t.repCampaigns,
-    about: missing(t, receipts.missing),
+    about: [
+      ...missing(t, receipts.missing),
+      ...report.costs
+        .filter(({ missingDays }) => missingDays > 0)
+        .map(({ family, missingDays }): Line => [
+          t.fileUnknownCost,
+          `${Object.hasOwn(journeyLabels, family) ? t[journeyLabels[family as Journey]] : family}: ${missingDays}`,
+        ]),
+    ],
     sheets: [
       sheetOf(
         t.repCampaigns,
@@ -709,6 +790,8 @@ async function adverts(set: Setting, filters: Asked<'campaigns'>): Promise<Built
             ]),
           ]
         : []),
+      ...levels.flat(),
+      ...(report.platforms.length ? [sheetOf(t.attPlatforms, platformFields, report.platforms)] : []),
       sheetOf(
         t.repJourneys,
         wayFields,
@@ -1456,7 +1539,7 @@ async function narrowedTo(
     add(
       t.repCampaign,
       await one(
-        `select name from campaigns g where g.workspace_id=$1 and g.id::text=$2 and ${isOwnCampaign('g')}`,
+        `select name from campaigns g where g.workspace_id=$1 and g.id::text=$2 and ${seesCampaign('g')}`,
         campaign,
       ),
     );
@@ -1490,7 +1573,7 @@ async function narrowedTo(
         : came.startsWith('name:')
           ? came.slice(asked.measure === 'lost' ? 5 : came.indexOf(':', 5) + 1) || t.repUnnamed
           : await one(
-              `select name from campaigns g where g.workspace_id=$1 and g.id::text=$2 and ${isOwnCampaign('g')}`,
+              `select name from campaigns g where g.workspace_id=$1 and g.id::text=$2 and ${seesCampaign('g')}`,
               came,
             ),
     );

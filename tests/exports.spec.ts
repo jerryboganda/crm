@@ -268,6 +268,7 @@ test('PH-R10 · every report leaves as a file with the figures of its screen', a
   const costs = {
     csv: `source,campaign,date,amount,currency
 Instagram,Spring,${date(3)},50,GBP`,
+    covers: { from: range.from, through: range.through },
   };
   const { revision } = (await actSpend(
     owner.id,

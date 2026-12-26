@@ -40,7 +40,9 @@ export type Wait = {
  */
 const waits = (reach: string) => `with chats as materialized (
     select c.id,c.id::text subject,e.waiting_since from conversations c
-      left join inbox_escalations e on (e.workspace_id,e.conversation_id)=(c.workspace_id,c.id)
+      -- Looked up for each chat. As a join it could read every waiting chat of the business again for each one.
+      cross join lateral (select (select i.waiting_since from inbox_escalations i
+        where (i.workspace_id,i.conversation_id)=(c.workspace_id,c.id)) waiting_since) e
       where c.workspace_id=$1 and ${reach}
       and ($3::timestamptz is null or e.waiting_since is not null or greatest(c.last_message_at,c.resolved_at)>=$3)
   )

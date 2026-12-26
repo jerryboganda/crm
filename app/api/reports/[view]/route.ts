@@ -1,6 +1,7 @@
 import { requireUser } from '../../../../src/auth';
 import { ClientError, jsonRoute } from '../../../../src/http';
 import { requested } from '../../../../src/places';
+import { advertLevel, advertReport } from '../../../../src/reports/adverts';
 import { campaignNames, campaignReport } from '../../../../src/reports/campaigns';
 import { fromQuery, reportFilters } from '../../../../src/reports/filters';
 import { lossReport } from '../../../../src/reports/losses';
@@ -40,6 +41,11 @@ export function GET(request: Request, { params }: { params: Promise<{ view: stri
     if (Object.hasOwn(results, view)) return results[view](id, workspace, fromQuery(search));
     if (view === 'records') return reportRecords(id, workspace, recordFilters.parse(fromQuery(search)));
     if (view === 'names') return campaignNames(id, workspace);
+    if (view === 'adverts') {
+      const level = advertLevel.parse(search.get('level'));
+      search.delete('level');
+      return advertReport(id, workspace, reportFilters(search), level);
+    }
     if (!Object.hasOwn(views, view)) throw new ClientError(404, 'missing');
     return views[view as keyof typeof views](id, workspace, reportFilters(search));
   });

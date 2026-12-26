@@ -3,9 +3,11 @@ import { claimAccount } from './accounts.ts';
 import { audit } from './access.ts';
 import { closeLateCase } from './case-hold.ts';
 import { type MerchantEvent, merchantEvent } from './connector.ts';
+import { noteRefund, settingsOf } from './conversion-events.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { credentialsFor } from './integrations.ts';
+import { enqueue } from './jobs.ts';
 import { type IssueKind, openIssue, settleIssues } from './issues.ts';
 import {
   addSale,
@@ -16,6 +18,7 @@ import {
   orderRefOf,
   settleOrder,
 } from './orders.ts';
+import { noteVisit } from './touches.ts';
 
 export const signMerchant = (key: string, timestamp: string, raw: string) =>
   createHmac('sha256', key).update(`${timestamp}.${raw}`).digest('hex');
@@ -63,17 +66,28 @@ export async function receiveMerchant(workspace: string, timestamp: string, sign
   return { status: await takeEvent(workspace, merchantEvent.parse(JSON.parse(raw))) };
 }
 
+const browserSeconds = 48 * 3600;
+/** Who paid with which browser is kept only while this app reports the website's sales, and never for long. */
+async function withoutBrowser(tx: Transaction, event: MerchantEvent): Promise<MerchantEvent> {
+  if (event.event !== 'payment' || !event.browser) return event;
+  const settings = await settingsOf(tx);
+  return settings?.on && settings.website === 'crm' ? event : { ...event, browser: undefined };
+}
+
 /** Stores the event before anything acts on it, then applies it with whatever was waiting for it. */
-export const takeEvent = (workspace: string, event: MerchantEvent) =>
+export const takeEvent = (workspace: string, given: MerchantEvent) =>
   scoped('', workspace, async (tx) => {
     // shortcut: serialize merchant events within a workspace, switch to a provider-order claim table when event volume requires finer locks.
     await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 6943182))', [workspace]);
+    const event = await withoutBrowser(tx, given);
     const inserted = await tx.query(
       `insert into merchant_events (workspace_id,event_id,payload) values ($1,$2,$3)
        on conflict do nothing returning event_id`,
       [workspace, event.id, event],
     );
     if (!inserted.rows.length) return 'duplicate';
+    if ('browser' in event && event.browser)
+      await enqueue(tx, workspace, 'conversion.forget', event.id, browserSeconds);
     return (await applyWaiting(tx, workspace, event)) ?? 'pending';
   });
 
@@ -119,7 +133,9 @@ async function apply(tx: Transaction, workspace: string, event: MerchantEvent): 
   }
   if (event.event === 'checkout') {
     const order = event.ref ? await lockOrder(tx, event.ref) : undefined;
-    if (!order || order.status !== 'awaiting') return ignored;
+    // The payment may have been reported first. How the customer came is still true then.
+    if (order) await noteVisit(tx, workspace, order.conversation_id, event);
+    if (order?.status !== 'awaiting') return ignored;
     await tx.query('update orders set opened_at=coalesce(opened_at,$2) where ref=$1', [
       order.ref,
       event.occurredAt,
@@ -188,6 +204,7 @@ async function applyPayment(
       : review('unknownOrder');
   if (order.status !== 'awaiting') {
     if (event.kind === 'renewal' || event.kind === 'top_up') {
+      await noteVisit(tx, workspace, order.conversation_id, event);
       const sale = await addSale(tx, workspace, {
         opportunity: order.opportunity_id,
         parent: order,
@@ -213,6 +230,7 @@ async function applyPayment(
   if (at < order.created_at) return review('tooEarly', order);
   if (!order.sent_at || at < order.sent_at) return review('neverSent', order);
   if (at > order.expires_at) return review('afterExpiry', order);
+  await noteVisit(tx, workspace, order.conversation_id, event);
   await settleOrder(tx, workspace, order, {
     provider: event.orderId,
     at,
@@ -253,6 +271,7 @@ async function applyRefund(
   await tx.query('update orders set refunded=refunded+$1 where ref=$2', [event.amount, order.ref]);
   // Nobody waits for something they have been paid back for.
   if (order.refunded + event.amount === order.amount) await closeLateCase(tx, workspace, order.ref);
+  await noteRefund(tx, workspace, order.ref);
   await audit(tx, workspace, 'merchant', 'refund', order.ref, {
     before: { refunded: order.refunded },
     after: { refunded: order.refunded + event.amount },

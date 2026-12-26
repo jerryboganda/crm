@@ -44,7 +44,7 @@ export function LossReasons({
         <label>
           {t.lossItem}
           <select value={product} onChange={(event) => setProduct(event.target.value)}>
-            <option value="">{t.jUnknown}</option>
+            <option value="">{t.lossItemUnknown}</option>
             {snapshot.products.map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}

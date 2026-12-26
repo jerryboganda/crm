@@ -652,12 +652,14 @@ test('PH-W3 · answers, stock and ad spend for the whole company need the whole 
   await sell(owner, id, count);
 
   const csv = `source,campaign,id,date,amount\nFacebook,Spring,C-1,${today()},25.00\nFacebook,Secret,C-2,${today()},75.00\n`;
+  // The file speaks for the whole week that the report covers.
+  const covers = { from: new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10), through: today() };
   const { revision } = (await actSpend(
     owner.id,
     id,
-    spendAction.parse({ action: 'preview', csv }),
+    spendAction.parse({ action: 'preview', csv, covers }),
   )) as SpendPreview;
-  await actSpend(owner.id, id, spendAction.parse({ action: 'commit', csv, revision }));
+  await actSpend(owner.id, id, spendAction.parse({ action: 'commit', csv, covers, revision }));
   const { campaigns } = await campaignNames(owner.id, id);
   const spring = campaigns.find(({ name }) => name === 'Spring')!;
   await asOwner(

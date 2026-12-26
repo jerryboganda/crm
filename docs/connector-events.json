@@ -4,7 +4,11 @@
     "event": "registration",
     "occurredAt": "2026-12-01T09:00:00Z",
     "account": { "id": "acct_4821", "hint": "Sam E, joined 2026" },
-    "link": "0000000000000000000000000000000000000000000000000000000000000000"
+    "link": "0000000000000000000000000000000000000000000000000000000000000000",
+    "visit": {
+      "address": "https://shop.example.com/packs?utm_source=facebook&utm_medium=cpc&utm_campaign=Spring&campaign_id=1201&adset_id=1202&ad_id=1203",
+      "occurredAt": "2026-12-01T08:55:00Z"
+    }
   },
   {
     "id": "evt_1002",
@@ -23,7 +27,14 @@
     "orderId": "ord_7001",
     "amount": 10000,
     "currency": "GBP",
-    "items": [{ "id": "PACK-3M", "name": "Three month pack", "quantity": 1 }]
+    "items": [{ "id": "PACK-3M", "name": "Three month pack", "quantity": 1 }],
+    "browser": {
+      "address": "https://shop.example.com/thanks",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
+      "ip": "192.0.2.7",
+      "fbp": "fb.1.1766700000000.1098115397",
+      "adsConsent": true
+    }
   },
   {
     "id": "evt_1004",

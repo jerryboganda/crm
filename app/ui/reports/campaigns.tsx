@@ -1,14 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { currencyDigits } from '../../../src/money';
-import type { CampaignNames, CampaignReport as Report, CampaignRow } from '../../../src/reports/campaigns';
+import type { CampaignNames, CampaignReport as Report } from '../../../src/reports/campaigns';
 import { journeyLabels } from '../../../src/reports/words';
-import type { en } from '../../language';
 import { useRecord } from '../data';
-import { fill, usePreferences, useText } from '../preferences';
+import { fill, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
+import { Ends, FromAds, Platforms } from './attribution';
+import { Adverts, CostSources, FigureTable, useTimes } from './costs';
 import {
   ReportPage,
   ReportStatus,
@@ -19,12 +20,6 @@ import {
   type ReportQuery,
 } from './frame';
 import { SpendImport } from './spend-import';
-
-const gaps: Record<NonNullable<CampaignRow['gap']>, keyof typeof en> = {
-  noSpend: 'repNoSpend',
-  zeroSpend: 'repZeroSpend',
-  noRate: 'repNoCostRate',
-};
 
 export function CampaignReport() {
   const narrow = useReportQuery();
@@ -45,20 +40,18 @@ function Campaigns({ narrow }: { narrow: ReportQuery }) {
       {value && (
         <div className="stack report" aria-busy={!current}>
           {value.companySpend && <Return report={value} />}
+          {value.companySpend && <CostSources report={value} />}
+          <FromAds report={value} narrow={narrow} onChange={look} />
           <Table report={value} narrow={narrow} />
           {value.companySpend && <Joins report={value} onChange={look} />}
           <Journeys report={value} narrow={narrow} />
+          <Ends report={value} narrow={narrow} />
+          {value.companySpend && <Platforms report={value} />}
           {value.companySpend && <SpendImport onImported={look} />}
         </div>
       )}
     </>
   );
-}
-
-function useTimes() {
-  const { locale } = usePreferences();
-  const format = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 2 });
-  return (ratio: number) => `${format.format(ratio)}×`;
 }
 
 function Return({ report }: { report: Report }) {
@@ -71,7 +64,13 @@ function Return({ report }: { report: Report }) {
   return (
     <section className="section">
       {ratio === null ? (
-        <p>{spendCompares ? t.repNoReturn : t.repSpendFiltered}</p>
+        <p>
+          {!spendCompares
+            ? t.repSpendFiltered
+            : report.campaigns.some(({ costGap }) => costGap === 'incomplete')
+              ? t.costNoReturn
+              : t.repNoReturn}
+        </p>
       ) : (
         <>
           <p className="figure">
@@ -94,7 +93,6 @@ function Return({ report }: { report: Report }) {
           </p>
         </>
       )}
-      <p className="small muted">{t.repWindow}</p>
       {report.receipts.missing.length > 0 && (
         <p className="small">
           {fill(t.repNoRate, { currencies: report.receipts.missing.join(', ') })}{' '}
@@ -107,107 +105,43 @@ function Return({ report }: { report: Report }) {
   );
 }
 
+const levels = { campaign: 'repCampaign', set: 'costSet', ad: 'costAd' } as const;
+
 function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
   const t = useText();
-  const { active } = useWorkspace();
-  const { count, money } = useFormats(active.time_zone);
-  const records = useRecordsLink(narrow);
   const family = useFamily();
-  const times = useTimes();
+  const [level, setLevel] = useState<keyof typeof levels>('campaign');
   const { campaigns, companySpend, spendCompares } = report;
-  /** A campaign that only a link names has no id. Its sales are found by that name. */
-  const opens = (
-    { id, family, name }: CampaignRow,
-    measure: 'enquiries' | 'qualified' | 'converted' | 'advertised',
-    value: number,
-    shown: string,
-  ) =>
-    value && (id || measure === 'advertised') ? (
-      <Link
-        href={records(measure, id ? { campaign: id } : { came: `name:${family}:${name}` })}
-        prefetch={false}
-      >
-        <bdi>{shown}</bdi>
-      </Link>
-    ) : (
-      <bdi>{shown}</bdi>
-    );
   return (
     <section className="section">
       <h2>{t.repCampaigns}</h2>
       {!companySpend && <p className="muted">{t.repSpendWhole}</p>}
-      {!campaigns.length ? (
+      <div className="switch is-fitted" role="group" aria-label={t.costLevel}>
+        {(Object.keys(levels) as (keyof typeof levels)[]).map((name) => (
+          <button key={name} aria-pressed={level === name} onClick={() => setLevel(name)}>
+            {t[levels[name]]}
+          </button>
+        ))}
+      </div>
+      {level !== 'campaign' ? (
+        <Adverts narrow={narrow} level={level} />
+      ) : !campaigns.length ? (
         <p className="muted">{t.repNoCampaigns}</p>
       ) : (
-        <div className="scroll-x" role="group" aria-label={t.repCampaigns} tabIndex={0}>
-          <table className="numbers is-pinned">
-            <thead>
-              <tr>
-                {[
-                  t.repCampaign,
-                  ...(spendCompares ? [t.repReturnTimes, t.repCost] : []),
-                  t.net,
-                  t.repPaidOrders,
-                  t.recConverted,
-                  t.repQualified,
-                  t.newEnquiries,
-                ].map((heading) => (
-                  <th scope="col" key={heading}>
-                    {heading}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {campaigns.map((row) => (
-                <tr key={row.id ?? `${row.family} ${row.name}`}>
-                  <th scope="row">
-                    <bdi>{row.name || t.repUnnamed}</bdi>
-                    <span className="hint">
-                      {family(row.family)}
-                      {row.proof && ` · ${row.proof === 'confirmed' ? t.repSure : t.repLikely}`}
-                    </span>
-                  </th>
-                  {spendCompares && (
-                    <>
-                      <td>
-                        {row.ratio === null ? (
-                          <span className="muted">{row.gap && t[gaps[row.gap]]}</span>
-                        ) : (
-                          <strong>{opens(row, 'advertised', row.orders, times(row.ratio))}</strong>
-                        )}
-                      </td>
-                      <td>
-                        {row.spend.length ? (
-                          row.spend.map(({ currency, amount }) => (
-                            <bdi key={currency} className="stacked">
-                              {money(amount, currency)}
-                            </bdi>
-                          ))
-                        ) : (
-                          <span className="muted">{t.repNone}</span>
-                        )}
-                      </td>
-                    </>
-                  )}
-                  <td>
-                    {opens(
-                      row,
-                      'advertised',
-                      row.orders,
-                      money(row.receipts.netMinor, row.receipts.currency),
-                    )}
-                  </td>
-                  <td>{opens(row, 'advertised', row.orders, count(row.orders))}</td>
-                  <td>{opens(row, 'converted', row.converted, count(row.converted))}</td>
-                  <td>{opens(row, 'qualified', row.qualified, count(row.qualified))}</td>
-                  <td>{opens(row, 'enquiries', row.enquiries, count(row.enquiries))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <FigureTable
+          label={t.repCampaigns}
+          first={t.repCampaign}
+          rows={campaigns.map((row) => ({
+            ...row,
+            hint: `${family(row.family)}${row.proof ? ` · ${row.proof === 'confirmed' ? t.repSure : t.repLikely}` : ''}`,
+            more: { [row.id ? 'campaign' : 'came']: row.key },
+          }))}
+          currency={report.currency}
+          narrow={narrow}
+          spendCompares={spendCompares}
+        />
       )}
+      {spendCompares && <p className="small muted">{t.costHelp}</p>}
     </section>
   );
 }

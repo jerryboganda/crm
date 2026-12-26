@@ -8,11 +8,13 @@ import type { Measure, RecordPage, ReportRecord, WaitBand } from '../../../src/r
 import {
   ageLabels,
   countedNow,
+  journeyLabels,
   lossReasons,
   measureLabels,
   recordReasons,
   waitLabels,
 } from '../../../src/reports/words';
+import type { Journey } from '../../../src/reports/filters';
 import { useList } from '../data';
 import { Export } from '../export';
 import { Page } from '../frame';
@@ -93,6 +95,7 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
     }),
     ...(item ? [[t.repByItem, item === 'none' ? t.repNoItem : (page?.about.item ?? '')]] : []),
     ...(came ? [[t.repCampaign, came === 'none' ? t.repNoCampaign : (page?.about.came ?? '')]] : []),
+    ...(params.get('unit') ? [[t.costUnit, page?.about.unit ?? '']] : []),
     ...(stage
       ? [
           [
@@ -103,6 +106,12 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
       : []),
     ...(age && Object.hasOwn(ageLabels, age) ? [[t.repAge, t[ageLabels[age as Age]]]] : []),
     ...(waited && Object.hasOwn(waitLabels, waited) ? [[t.repWait, t[waitLabels[waited as WaitBand]]]] : []),
+    ...(['first', 'last'] as const).flatMap((end) => {
+      const journey = params.get(end);
+      return journey && Object.hasOwn(journeyLabels, journey)
+        ? [[t[end === 'first' ? 'attFirst' : 'attLast'], t[journeyLabels[journey as Journey]]]]
+        : [];
+    }),
     ...(reason ? [[t.lossReason, lossReasons[reason] ? t[lossReasons[reason]] : reason]] : []),
     ...(params.get('currency') ? [[t.repCurrency, params.get('currency')!]] : []),
   ].filter(([, value]) => value);
@@ -358,6 +367,16 @@ function Row({
           {why && <span>{why}</span>}
         </span>
       </Link>
+      {row.paid && (
+        <Link
+          className="line-link small"
+          href={`/overview/evidence?order=${row.id}`}
+          prefetch={false}
+          aria-label={fill(t.eviOpenOf, { customer: row.customer, item: row.label ?? '' })}
+        >
+          {t.eviOpen}
+        </Link>
+      )}
     </li>
   );
 }

@@ -86,7 +86,7 @@ export function Pay({ page, reference }: { page: PayPage; reference: string }) {
       const response = await fetch('/api/pay', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ref: reference }),
+        body: JSON.stringify({ ref: reference, query: window.location.search.slice(0, 4000) || undefined }),
       });
       if (response.ok) return window.location.assign((await response.json()).address);
       if (response.status === 409) router.refresh();

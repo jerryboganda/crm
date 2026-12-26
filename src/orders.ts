@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { audit } from './access.ts';
 import { closeLateCase, openLateCase } from './case-hold.ts';
 import { closeClaim } from './claims.ts';
+import { noteSale } from './conversion-events.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 import { openIssue } from './issues.ts';
@@ -133,6 +134,7 @@ export async function settleOrder(
   await stopPaid(tx, { opportunity: order.opportunity_id, conversation: order.conversation_id });
   await reviewDeal(tx, workspace, order.conversation_id);
   await takeStock(tx, workspace, order);
+  await noteSale(tx, workspace, order.ref);
   await enqueue(tx, workspace, 'order.check', order.ref, rows[0].minutes * 60);
   await notify(
     tx,

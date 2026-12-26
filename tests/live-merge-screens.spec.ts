@@ -108,13 +108,13 @@ for (const [locale, theme, t] of [
       locale === 'en'
         ? { yes: 'Opted in', none: 'No confirmed consent', save: 'Record consent' }
         : { yes: 'وافق على التواصل', none: 'لا توجد موافقة مؤكدة', save: 'تسجيل الموافقة' };
-    await expect(consent.locator('dd').getByText(words.none)).toHaveCount(4);
+    await expect(consent.locator('dd').getByText(words.none)).toHaveCount(6);
     await consent.locator('summary').first().click();
     await consent.locator('select[name=status]').selectOption('opt-in');
     await consent.locator('input[name=source]').fill('Ticked the box in the shop');
     await button(consent, words.save).click();
     await expect(consent.locator('dd').getByText(words.yes)).toHaveCount(1);
-    await expect(consent.locator('dd').getByText(words.none)).toHaveCount(3);
+    await expect(consent.locator('dd').getByText(words.none)).toHaveCount(5);
     for (const { value } of [first.identities[0], second.identities[0]])
       await expect(consent.getByRole('listitem').getByText(value).first()).toBeVisible();
     await screen('merged-profile');

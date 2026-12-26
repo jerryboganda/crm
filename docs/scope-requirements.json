@@ -561,65 +561,65 @@
   {
     "id": "PH-T1",
     "title": "Distinguish conversation started by ad vs qualified opportunity vs paid order; manager can inspect the evidence linking each order to a campaign.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["attribution.spec.ts", "attribution-screens.spec.ts", "attribution-upgrade.spec.ts"],
+    "note": "The report counts the three apart. Each paid order opens its evidence, step by step with dates."
   },
   {
     "id": "PH-T2",
     "title": "Capture channel, account, arrival time, referral data; ctwa_clid from WhatsApp ads; ad, ad set and campaign IDs; preserve UTM tags on website links.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["attribution.spec.ts", "attribution-screens.spec.ts", "attribution-upgrade.spec.ts"],
+    "note": "A WhatsApp or Page advert brings its own number and click ID. Its ad set and campaign need a connected ad account. No real advert has opened a chat yet."
   },
   {
     "id": "PH-T3",
     "title": "Tie internal opportunity reference to registration link and order; manual match if automatic fails; \"Unknown source\" when no evidence; verified organic sales separate.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["attribution.spec.ts", "attribution-screens.spec.ts", "attribution-upgrade.spec.ts"],
+    "note": "Orders carry the reference through registration and payment. A manager may choose the source with a reason."
   },
   {
     "id": "PH-T4",
     "title": "Meta CONVERSIONS API: send eligible events respecting permissions/channel/place of purchase; Purchase only after payment verified; event time, value, currency, permitted identifiers.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["conversions.spec.ts", "live-conversions.spec.ts"],
+    "note": "Needs a real dataset and token. Meta documents no refund event for website sales, so the log says so."
   },
   {
     "id": "PH-T5",
     "title": "Dedup: one owner per purchase event; same event name and event ID as Pixel; no second purchase event from another route.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["conversions.spec.ts", "live-conversions.spec.ts"],
+    "note": "Same name and order number as the Pixel, or the app stays silent. The Pixel itself is on the client's website."
   },
   {
     "id": "PH-T6",
     "title": "Ad spend import from Meta Ads Insights API or documented file; align currency, date range, time zone; display last sync time and missing data.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["ad-spend.spec.ts", "ad-spend-upgrade.spec.ts", "live-ad-spend.spec.ts"],
+    "note": "Costs come from the ad account or a file, and each day counts once. Needs a real account."
   },
   {
     "id": "PH-T7",
     "title": "Store first and last source; credit last documented click within company window; show Meta and CRM results side by side and explain differences.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["attribution.spec.ts", "attribution-screens.spec.ts", "attribution-upgrade.spec.ts"],
+    "note": "The owner sets 1 to 90 days. The platform's results come from the ad account or the cost file."
   },
   {
     "id": "PH-T8",
     "title": "ROAS = attributed net revenue / spend; include qualified leads and cost per paying customer; spend missing or zero shows unavailable.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["ad-spend.spec.ts", "live-ad-spend.spec.ts"],
+    "note": "By campaign, ad set and ad. An ad is known only when a visit brings its number. Needs a real account."
   },
   {
     "id": "PH-T9",
     "title": "Test trace: ad -> payment; replayed payment notification gives one CRM sale and one Meta purchase event (test event code support); message text and receipts excluded from events.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["conversions.spec.ts"],
+    "note": "One test follows a sale from the ad to the payment and replays the notice. Needs a real dataset for a live trace."
   },
   {
     "id": "PH-A01",

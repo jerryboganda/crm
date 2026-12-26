@@ -15,6 +15,7 @@ import { actTranscript } from '../src/ai/transcripts';
 import { approvedLinks, linkAction } from '../src/approved-links';
 import { attachImage, listAttachments } from '../src/attachments';
 import { branding } from '../src/branding';
+import { actConversions, conversionFilters, readConversions } from '../src/conversions';
 import { conversationConsent } from '../src/consent';
 import { readAttendance, readTeamAttendance } from '../src/attendance';
 import { readBilling } from '../src/billing';
@@ -180,6 +181,7 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     },
     product: { name: 'Item', sku: 'X', amount: 100 },
     'fulfil-limit': { minutes: 60 },
+    'attribution-window': { days: 30 },
     stage: { opportunity: uuid, stage: 'Interested' },
     'undo-stage': { opportunity: uuid },
     intent: { opportunity: uuid, intent: 'buy' },
@@ -298,6 +300,8 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
         id,
         previewMessage.parse({ action: 'preview-message', conversation, due: 'tomorrow', text: 'Hello' }),
       ),
+    'sales reported to Meta': () => readConversions(staff.id, id, conversionFilters.parse({})),
+    'stop reporting to Meta': () => actConversions(staff, id, { action: 'remove' }),
     'AI settings': () => aiSettings(staff.id, id),
     'AI pause': () => aiSettings(staff.id, id, { action: 'pause', paused: true }),
     'AI accuracy': () => calibrations(staff.id, id),

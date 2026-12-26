@@ -24,6 +24,7 @@ export const deliberate = [
   'subject_pointers',
   'channel_access',
   'comment_access',
+  'conversion_settings',
   'workspace_addresses',
   'workspace_closures',
   'service_pauses',
@@ -35,6 +36,9 @@ export const deliberate = [
   'message_allowances',
   'message_invoices',
   'message_invoice_lines',
+  // A new reading or file replaces rows, and beside them the old ones would count twice.
+  'ad_spend',
+  'ad_spend_days',
 ];
 /** Access, consent, money, attendance and the log. What happened after the backup always stands. */
 const settled = [
@@ -69,6 +73,9 @@ const settled = [
   'manual_payments',
   'payment_claims',
   'owner_changes',
+  'order_sources',
+  'ad_accounts',
+  'conversion_events',
   'sales_targets',
   'commission_rules',
   'commission_closings',
@@ -113,6 +120,10 @@ const asFound: Record<string, string> = {
   broadcasts: `to_jsonb(r)||case when r.approved_at is not null and r.planned_at is null and r.stopped_at is null
     then jsonb_build_object('stopped_at',now()) else '{}' end`,
   comment_actions: `to_jsonb(r)||case when r.state in ('queued','sending') then '{"state":"unsure"}' else '{}' end::jsonb`,
+  // Nothing here would remember to forget which browser paid.
+  merchant_events: `to_jsonb(r)||jsonb_build_object('payload',r.payload-'browser')`,
+  conversion_events: `to_jsonb(r)||case when r.state in ('queued','sending')
+    then '{"state":"unsure","reason":"unanswered"}' else '{}' end::jsonb`,
   outreach: `to_jsonb(r)||case when r.state='scheduled'
     then jsonb_build_object('state','stopped','reason','restored','settled_at',now()) else '{}' end`,
   // Nobody knows what was said since, so a person looks before the agent answers there again.

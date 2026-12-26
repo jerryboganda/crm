@@ -162,6 +162,8 @@ To turn it on, after the steps above:
 
 **Why this app receives first.** The pinned message server drops the advert, link or story behind most messages. So Meta sends to this app. It checks the signature, holds what belongs to the message, and passes the delivery on as it came: to `/bot` for Pages, to `/webhooks/instagram` for Instagram and to `/webhooks/whatsapp/<number>` for a number without an address of its own. A delivery that was passed on is not passed on again. While the message server does not answer, this app answers 503 and Meta sends again later. Do not enter the message server's own addresses in the Meta app as well.
 
+**What names the campaign.** Meta sends the number of the advert and, on WhatsApp, a click id. It does not send the ad set or the campaign. Those come from a connected [ad account](#ad-accounts-at-meta), from the link tags of a website visit or from a cost file that holds the advert's number.
+
 If Meta refuses to report adverts and links for a Page, messages still work and the card says so.
 
 Not tried yet, because it needs the real app: which events carry the advert on Instagram, how long a link to a story works, and whether the answers of Meta look like the stand-ins in `tests/fake-meta.ts`. An Instagram account without a Page cannot be connected. The message server reads only the first 25 Pages when a sign-in is renewed, so somebody with more Pages may have to allow only that Page in Meta's window.
@@ -261,6 +263,29 @@ Meta charges for each delivered message by its category and the market of the cu
 - the counted messages of one month beside Meta's own analytics for the same number and time zone,
 - the headings of a real invoice or export, for the upload,
 - the week that is free after an advert, on a number that really had one.
+
+### Ad accounts at Meta
+
+Built from Meta's own pages on the [Insights API](https://developers.facebook.com/docs/marketing-api/insights/), read on 26 December 2026. What the build relies on:
+
+- `act_<number>/insights` with `level=ad` and `time_increment=1` gives one row for each ad and day, in the currency and the time zone of the account. An ad without delivery has no row.
+- A breakdown by hour gives the hour in the time zone of the account. It reaches back 13 months, and other figures 37 months. This app stays one month inside both.
+- Meta may correct figures for up to 28 days.
+- Deleted and archived ads are left out unless the statuses are named, so the request names them.
+
+The token needs `ads_read`, and its system user needs to see the ad account. This stays unproven until one real account has shown it: the list of statuses, the breakdown by hour, the error codes for a request that is too large, and the names of the results Meta claims. The steps are in [OPERATIONS.md](OPERATIONS.md#ad-accounts). The stand-in is in `tests/fake-meta.ts`.
+
+### Sales reported to Meta
+
+Built from Meta's own pages on the [Conversions API](https://developers.facebook.com/documentation/ads-commerce/conversions-api/), read on 26 December 2026: using the API, server events, customer information parameters, and business messaging. The pages carry no date. Their examples use Graph API v27.0, and this app calls the version in `graphVersion` in `src/config.ts`. Read them again before a release. What the build relies on:
+
+- A website event needs `event_source_url` and `client_user_agent`, and something else that identifies the visitor. Meta drops a second event with the same name and ID within 48 hours.
+- A chat event needs the click ID and the business account for WhatsApp, or the Page or account with the customer's number there for Messenger and Instagram. Meta does not drop repeated chat events. The purchase must have happened in the chat.
+- Emails and phone numbers are hashed with SHA-256 after cleaning. Click IDs, cookies, internet addresses and browsers are not hashed.
+- Meta refuses events older than seven days. `test_event_code` shows an event under Test events, and the event still counts.
+- `OrderReturned` is documented for chats only, and nothing is documented for a partial refund.
+
+This stays unproven until one real dataset has shown it. The steps are in [OPERATIONS.md](OPERATIONS.md#sales-reported-to-meta). The token needs `whatsapp_business_manage_events` for WhatsApp, `page_events` for Messenger and `instagram_manage_events` for Instagram.
 
 ## Training on customer chats
 

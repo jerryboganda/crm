@@ -54,12 +54,13 @@ const en = {
         [
           `Our server and its encrypted backups. They are in: ${f.hosting.en}.`,
           'Meta, Telegram or the mail server of the business. Each gets the messages and files of its own channel, once the business connects it.',
+          'Meta, when a business chooses to report its sales there. It gets the time and the amount of a paid order with the click on the advert, the customer’s number at Meta or the browser that paid, and hashed email addresses and phone numbers only if the business allows it. It gets no messages, files or names. A customer who tells the business no is left out.',
           'The AI provider the business chooses. It gets recent messages, with email addresses, phone numbers and names taken out where the service recognises them, and voice notes as recorded. This happens only after the business connects one.',
           'The website of the business, if it connects one. It gets the offer and a reference without a name.',
         ],
         'These companies also work for us:',
         lines(f.suppliers.en),
-        'The service has no advertising or analytics trackers.',
+        'The pages of the service have no advertising or analytics trackers.',
       ],
     },
     {
@@ -230,12 +231,13 @@ const ar: typeof en = {
         [
           `خادمنا ونسخه الاحتياطية المشفّرة. مكانها: ${f.hosting.ar}.`,
           'ميتا أو تيليجرام أو خادم بريد النشاط. تصل إلى كل منها رسائل قناتها وملفاتها فقط، وبعد أن يربطها النشاط.',
+          'ميتا، عندما يختار النشاط إبلاغها بمبيعاته. يصل إليها وقت الطلب المدفوع ومبلغه مع النقرة على الإعلان أو رقم العميل لدى ميتا أو المتصفح الذي دفع، والبريد ورقم الهاتف مشفرين في اتجاه واحد وفقط إذا سمح النشاط بذلك. لا تصل إليها رسائل ولا ملفات ولا أسماء. ومن يرفض ذلك لدى النشاط لا يُبلَّغ عن مشترياته.',
           'مزود الذكاء الاصطناعي الذي يختاره النشاط. تصل إليه الرسائل الأخيرة بعد حذف ما تتعرف عليه الخدمة من أسماء وأرقام هواتف وعناوين بريد، والرسائل الصوتية كما سُجلت. لا يحدث ذلك إلا بعد أن يربطه النشاط.',
           'موقع النشاط إن ربطه. يصل إليه العرض ومرجع بلا اسم.',
         ],
         'تعمل معنا أيضًا هذه الشركات:',
         lines(f.suppliers.ar),
-        'لا توجد في الخدمة أدوات تتبع للإعلانات أو للتحليلات.',
+        'لا توجد في صفحات الخدمة أدوات تتبع للإعلانات أو للتحليلات.',
       ],
     },
     {

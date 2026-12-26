@@ -7,18 +7,20 @@ export type CommentRefusal = 'permission' | 'token' | 'gone' | 'repeated' | 'bus
 export class MetaCommentError extends Error {
   kind: CommentRefusal;
   code: number;
+  detail: number | undefined;
 
-  constructor(kind: CommentRefusal, code: number) {
+  constructor(kind: CommentRefusal, code: number, detail?: number) {
     super(`Meta: ${kind} ${code}`);
     this.kind = kind;
     this.code = code;
+    this.detail = detail;
   }
 }
 
 const refusal = z.object({
   error: z.looseObject({ code: z.number(), error_subcode: z.number().optional() }),
 });
-function reasonOf(status: number, body: unknown) {
+export function reasonOf(status: number, body: unknown) {
   const said = refusal.safeParse(body);
   if (!said.success) return new MetaCommentError(status >= 500 ? 'unknown' : 'refused', status);
   const { code, error_subcode: detail } = said.data.error;
@@ -36,10 +38,10 @@ function reasonOf(status: number, body: unknown) {
               : code === 3 || code === 10 || (code >= 200 && code <= 299)
                 ? 'permission'
                 : 'refused';
-  return new MetaCommentError(kind, code);
+  return new MetaCommentError(kind, code, detail);
 }
 
-async function ask<Out>(
+export async function ask<Out>(
   shape: z.ZodType<Out>,
   method: 'GET' | 'POST' | 'DELETE',
   path: string,

@@ -42,8 +42,8 @@ const areas = {
   ],
   Attendance: ['shifts attendance_events activity_spans attendance_corrections'],
   'Reports and advertising': [
-    'report_snapshots touches campaigns campaign_keys ad_spend fx_rates exports',
-    'sales_targets commission_rules commission_closings commission_lines',
+    'report_snapshots touches campaigns campaign_keys ad_accounts ad_units ad_spend ad_spend_days fx_rates exports',
+    'conversion_settings conversion_events order_sources sales_targets commission_rules commission_closings commission_lines',
   ],
   'Plans and operation': [
     'workspace_billing platform_plans subscriptions subscription_terms workspace_limits platform_invoices usage_periods use_days platform_costs erased_income',

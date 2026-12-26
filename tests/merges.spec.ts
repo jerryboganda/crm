@@ -682,7 +682,7 @@ test('PH-D6 · a no on either side quiets both, a yes stays with its chat, and u
   const [one, two] = ['Mona Adel', 'Second line'].map((name) => chats.find((row) => row.name === name)!);
   const consent = (
     conversation: string,
-    purpose: 'marketing' | 'sales-followup',
+    purpose: 'marketing' | 'sales-followup' | 'ads',
     status: 'opt-in' | 'opt-out',
   ) =>
     conversationConsent(at.owner.id, at.workspace, conversation, {
@@ -714,10 +714,15 @@ test('PH-D6 · a no on either side quiets both, a yes stays with its chat, and u
   const { contact } = await readContact(at.owner.id, at.workspace, kept);
   // Nobody said yes for the second number, so the profile does not say so either.
   expect(Object.fromEntries(contact.conversations.map(({ id, consent }) => [id, consent]))).toEqual({
-    [one.id]: { marketing: 'opt-in', 'sales-followup': null },
-    [two.id]: { marketing: null, 'sales-followup': 'opt-out' },
+    [one.id]: { marketing: 'opt-in', 'sales-followup': null, ads: null },
+    [two.id]: { marketing: null, 'sales-followup': 'opt-out', ads: null },
   });
   await undo(scope, kept);
+  expect(await state()).toEqual({ state: 'scheduled', reason: null, settled_at: null });
+  // A no to advertising platforms concerns no message.
+  await consent(two.id, 'sales-followup', 'opt-in');
+  await consent(two.id, 'ads', 'opt-out');
+  await join(scope, one.contact_id, two.contact_id);
   expect(await state()).toEqual({ state: 'scheduled', reason: null, settled_at: null });
 });
 
@@ -734,7 +739,7 @@ test('PH-D4 · a profile shows the latest answer of each chat for each purpose, 
         ({ channel, consent }) => [channel, consent],
       ),
     );
-  const none = { marketing: null, 'sales-followup': null };
+  const none = { marketing: null, 'sales-followup': null, ads: null };
   expect(await read()).toEqual({ 'Demo inbox': none, 'Second line': none });
   const say = (conversation: string, status: 'opt-in' | 'opt-out', verifiedAt?: string) =>
     conversationConsent(at.owner.id, at.id, conversation, {

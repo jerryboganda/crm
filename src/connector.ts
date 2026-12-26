@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { isProduction } from './config.ts';
 import { ClientError } from './http.ts';
 import { call } from './outbound.ts';
+import { bare, taggedAddress } from './touches.ts';
 
 /**
  * How this app and a business's own website talk to each other. docs/CONNECTOR.md explains it to the people who
@@ -21,6 +22,42 @@ const items = z
   .min(1)
   .max(20);
 
+/**
+ * How the customer came to the website. Only campaign tags are kept of the address, so nothing else is ever stored. A
+ * visit that cannot be read is left out, because a payment counts with or without it.
+ */
+const visited = z
+  .object({ address: z.string().max(4000).transform(taggedAddress), occurredAt: instant.optional() })
+  .transform(({ address, ...rest }) => (address ? { address, ...rest } : undefined))
+  .optional()
+  .catch(undefined);
+
+/**
+ * The browser that paid, for a business that lets this app report its website's sales to Meta. A part that cannot be
+ * read is left out as a whole, because a payment counts with or without it.
+ */
+const browser = z
+  .object({
+    address: z.string().max(4000).transform(bare).pipe(z.string()),
+    userAgent: z.string().trim().min(1).max(1000),
+    ip: z.union([z.ipv4(), z.ipv6()]).optional().catch(undefined),
+    fbc: z
+      .string()
+      .regex(/^fb\.\d\.\d{10,16}\.[\w.-]{1,500}$/)
+      .optional()
+      .catch(undefined),
+    fbp: z
+      .string()
+      .regex(/^fb\.\d\.\d{10,16}\.[\w.-]{1,100}$/)
+      .optional()
+      .catch(undefined),
+    /** What the visitor answered on the website about advertising. */
+    adsConsent: z.boolean().optional().catch(undefined),
+  })
+  .optional()
+  .catch(undefined);
+export type Browser = NonNullable<z.infer<typeof browser>>;
+
 const about = { id: identifier, occurredAt: instant, ref: checkoutRef.optional() };
 const order = { ...about, orderId: identifier };
 const priced = { amount: minor, currency: money };
@@ -30,19 +67,28 @@ export const merchantEvent = z.discriminatedUnion('event', [
     ...about,
     event: z.literal('registration'),
     account: z.object({ id: identifier, hint: label.max(120).optional() }),
+    visit: visited,
     /** The single-use code from the link this app asked for. Without it nobody can say which customer this is. */
     link: z
       .string()
       .regex(/^[a-f0-9]{64}$/)
       .optional(),
   }),
-  z.object({ ...about, event: z.literal('checkout'), orderId: identifier.optional(), ...optionalPrice }),
+  z.object({
+    ...about,
+    event: z.literal('checkout'),
+    orderId: identifier.optional(),
+    ...optionalPrice,
+    visit: visited,
+  }),
   z.object({
     ...order,
     event: z.literal('payment'),
     ...priced,
     kind: saleKind.optional(),
     parentOrderId: identifier.optional(),
+    visit: visited,
+    browser,
     items: items.optional(),
     accessUntil: instant.optional(),
   }),

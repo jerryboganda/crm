@@ -183,3 +183,25 @@ On a new server, copy the saved `env` folder or its keys into place and run `up.
 | **nothing stored under this person** | No connected account is known under that person's number at Meta. Every connected key is then checked, and one that was removed at Meta is disconnected. The status page says so too |
 
 A person who writes to you with a code can read its state at `/data-deletion`. Whoever wrote to a business as a customer has to ask that business, which removes them under **Settings → Your data**.
+
+## Ad accounts
+
+Each client connects its own ad account under **Settings → Ad accounts**. Nothing has to be set on the server. Before the first client relies on it, try it with a real account:
+
+1. Connect the account with a token that has only `ads_read`. Compare one finished day of **Overview → Campaigns** with Ads Manager, for the same account and currency: by campaign, by ad set and by ad.
+2. Do the same with an account in another time zone. Add up the hours in Ads Manager that belong to the day of the business.
+3. Look for an ad that was deleted or archived in that period. Its cost has to be there.
+4. Look at the same day a week later. A correction by Meta has to arrive by itself.
+
+A refused token or a missing permission opens a case under **Sales → To review**, and the account is then tried once a day. The costs that were read stay, and the days that are missing are listed in the report.
+
+## Sales reported to Meta
+
+Each client connects its own dataset under **Settings → Sales reported to Meta**. Nothing has to be set on the server. Before the first client relies on it, try it with a real dataset:
+
+1. Copy a code from **Test events** in Events Manager, save it with the dataset ID and the token, and press **Send a test event**. `TestEvent` has to appear there within a minute.
+2. Write to the number from a real advert, confirm a small payment in the chat, and compare the event in Events Manager with **Event details**: one `Purchase`, the same event ID, the right amount.
+3. If the app reports website sales, pay once on the website with the Pixel open. Events Manager has to show the server's and the browser's event as deduplicated.
+4. Clear the code. Events sent with it still count at Meta.
+
+An event stands as **Not certain** when Meta gave no answer. Only the client can settle it, by looking for the event ID in Events Manager. A refused token opens a case under **Sales → To review**, and a new token sends what was refused if it is still recent enough.

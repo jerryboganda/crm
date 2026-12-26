@@ -384,10 +384,10 @@ async function merge(
   return { id: to };
 }
 
-/** The latest choice of each chat with this person, by what the message is for. */
+/** What this person has refused in any chat, by what a message is for. Advertising platforms get none. */
 const refusals = `select distinct purpose from (select distinct on (e.conversation_id,e.purpose) e.purpose,e.status
     from conversation_consent_events e join conversations c on (c.workspace_id,c.id)=(e.workspace_id,e.conversation_id)
-    where c.contact_id=$1 order by e.conversation_id,e.purpose,e.verified_at desc,(e.status='opt-out') desc,e.recorded_at desc,e.id desc) x
+    where c.contact_id=$1 and e.purpose<>'ads' order by e.conversation_id,e.purpose,e.verified_at desc,(e.status='opt-out') desc,e.recorded_at desc,e.id desc) x
   where status='opt-out'`;
 const refused = async (tx: Transaction, contact: string) =>
   (await tx.query<{ purpose: string }>(refusals, [contact])).rows.map(({ purpose }) => purpose);

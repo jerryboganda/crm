@@ -257,6 +257,26 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
       conversations.splice(0, conversations.length, ...left);
       return [200, {}];
     }
+    if (person && method === 'GET') {
+      const account = Number(person[1]);
+      if (!users.find(({ access_token }) => access_token === token)?.accounts.has(account)) return [401, {}];
+      const theirs = conversations.filter(
+        (chat) => chat.account_id === account && chat.contact?.id === Number(person[2]),
+      );
+      if (!theirs.length) return [404, {}];
+      return [
+        200,
+        {
+          payload: {
+            ...theirs[0].contact,
+            contact_inboxes: theirs.map(({ inbox_id, contact }) => ({
+              source_id: `at-meta-${contact.id}`,
+              inbox: { id: inbox_id },
+            })),
+          },
+        },
+      ];
+    }
     const closed = /^\/platform\/api\/v1\/accounts\/(\d+)$/.exec(path);
     if (closed && method === 'DELETE') {
       if (token !== platformToken) return [401, {}];

@@ -94,6 +94,30 @@ Paid and active are separate states. An order still without access after the own
 
 A sale belongs to whoever owned the opportunity when the money was confirmed. `settleOrder` writes that to `orders.owner_id`, and the order card, the sales list, the reports and the export read it from there. A chat or an opportunity that changes hands later leaves the sale where it was. Only an approved row in `owner_changes` moves it: a trigger refuses any other change. An owner or a manager who can open the chat decides, and the one who asked decides only where nobody else can (`src/order-owner.ts`).
 
+### Where a sale came from
+
+Every arrival is a row in `touches`: the chat, the time, the platform, the campaign, ad set and ad, the link tags and the click id. A message with an advert, a visit of the website chat, and the `visit` of a signed event from the client's website all go through `recordTouch` in `src/touches.ts`. Rows are never overwritten, so the first and the last source can both be read at any time. `touch_kind()` says whether a visit was a paid click, an unpaid one, or cannot be told. A Facebook click id alone does not prove a paid click, because Facebook adds it to unpaid links too.
+
+`src/reports/facts.ts` gives each paid order one verdict from the visits of its customer before the payment: `ad`, `late`, `organic`, `other` or `unknown`. The last paid click within `workspaces.attribution_days` gets the credit, in whichever chat of the customer it was, and a qualified deal follows the same rule. A page opened without any tag proves no source, so it is `unknown`. The counts, the lists behind them and the evidence of one order read the same query, so they cannot disagree.
+
+An owner or manager may choose the source of an order by hand, with a reason (`src/reports/evidence.ts`). Each choice is a new row in `order_sources`. The newest one counts, and `automatic` gives the order back to the rules. Results that an ad platform claims for itself come in with the ad account or the cost file, stand beside the counts here and never change them.
+
+### What the ads cost
+
+Costs have two sources, and one day of a platform counts from one of them. An owner connects an ad account at Meta (`src/ad-accounts.ts`), or somebody imports a file (`src/reports/spend.ts`). Both write to `ad_spend`, and `ad_spend_days` holds the days each account was read for and each file speaks for. `src/reports/costs.ts` chooses for each platform and day: the accounts, if every one of them has told about the whole day; else the file, if it covers the day; else whatever is there, and the day counts as missing. So a file that overlaps an account never adds to it, and it counts again when the account is removed.
+
+A cost per customer and a return on spend need every day before today. One missing day, no cost at all, a cost of zero or a currency without a rate each give a reason in place of the number. The reasons are `incomplete`, `noSpend`, `zeroSpend` and `noRate`.
+
+The `ads` round of the worker queues `ads.sync` every six hours for each account. Each run reads yesterday and today again, and any day that was last read less than 28 days after it ended, because Meta still corrects those. A read replaces the rows of its days in one transaction. Long periods are asked for in windows of up to seven days, and in single days when Meta says the answer is too large or gives none in time. An answer that breaks off is not kept. When the days of the account begin at another hour than those of the business, costs are read by the hour and put on the day of the business. If the business changes its time zone, the days are read again.
+
+Campaigns are matched by their number or name. An ad set or an ad is matched by its number only (`ad_units`), because names repeat. What cannot be put on an ad stands below the table as a sum, so the levels can be compared.
+
+### Sales reported to Meta
+
+An owner may let the app tell Meta's Conversions API about paid orders. `settleOrder` is the one place where an order becomes paid, and it writes a row in `conversion_events` in the same transaction (`src/conversion-events.ts`). The row is unique for the order and the event name, so a payment notice that comes again adds nothing. `src/conversion-sending.ts` decides when the job runs, with the settings, consent, refunds and visits of that moment, and either sends or writes down one reason. `src/meta-conversions.ts` lists every field that can leave.
+
+Meta drops a repeated website event by its name and ID for 48 hours. It does not do so for events from a chat. So a website sale without an answer is sent again under the same ID, for 47 hours at most, and a chat sale without an answer is never sent again by the app. It waits as **Not certain** until an owner has looked in Events Manager. A row is marked `sending` before Meta is asked, so a worker that stops in the middle leads to the same two answers.
+
 ### Targets and commission
 
 `src/targets.ts` counts paid orders by the day their money was confirmed, in the time zone of the business, for the order's owner and for the chat's team. A refund lowers that day. Targets are rows that are only added: the newest one that has begun by a period stands for it, and a row without figures ends one. Each keeps its own currency, and other money joins only at a rate on record.

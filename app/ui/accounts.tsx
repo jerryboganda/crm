@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { Contact, ContactRecord } from '../../src/records';
+import { settledStages } from '../stages';
 import { useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
@@ -12,9 +13,11 @@ type Choice = { id: string; hint: string };
 export function LinkedAccounts({
   contact,
   accounts,
+  deals,
 }: {
   contact: Contact;
   accounts: ContactRecord['accounts'];
+  deals: Pick<ContactRecord['opportunities'][number], 'id' | 'name' | 'stage'>[];
 }) {
   const t = useText();
   const { active, busy, run, post, refresh, notify, ask } = useWorkspace();
@@ -22,9 +25,17 @@ export function LinkedAccounts({
   const readOnly = useReadOnly();
   const [choices, setChoices] = useState<Choice[]>();
   const [address, setAddress] = useState<string>();
+  // With one open deal the server knows which one a registration is for. With several, staff say so.
+  const open = deals.filter(({ stage }) => !['Lost', ...settledStages].includes(stage));
+  const [deal, setDeal] = useState('');
   const request = (account?: string) =>
     void run(async () => {
-      const { url } = await post('/api/accounts', { action: 'ask', contact: contact.id, account });
+      const { url } = await post('/api/accounts', {
+        action: 'ask',
+        contact: contact.id,
+        account,
+        opportunity: open.some(({ id }) => id === deal) ? deal : undefined,
+      });
       setAddress(url);
     });
   return (
@@ -105,6 +116,25 @@ export function LinkedAccounts({
                   {t.findAccount}
                 </button>
               </form>
+            )}
+            {open.length > 1 && (
+              <label>
+                {t.askForDeal}
+                <select
+                  value={deal}
+                  onChange={(event) => {
+                    setDeal(event.target.value);
+                    setAddress(undefined);
+                  }}
+                >
+                  <option value="">{t.askNoDeal}</option>
+                  {open.map(({ id, name }) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
             <div role="status" className="stack tight">
               {choices?.length === 0 && <p>{t.noAccountFound}</p>}

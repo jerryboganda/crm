@@ -504,6 +504,38 @@ test('PH-Q4 · approved pictures and links that were lost come back, with the li
   expect(await approvedLinks(one.owner.id, one.id)).toMatchObject({ links: [{ title: 'Join' }] });
 });
 
+test('PH-T6 · costs that were taken away on purpose come back only when somebody asks for them', async () => {
+  const one = await shop(await person('Costs Owner'), 'Costs back');
+  const campaign = crypto.randomUUID();
+  await one.query("insert into campaigns (workspace_id,id,family,name) values ($1,$2,'meta','Spring')", [
+    one.id,
+    campaign,
+  ]);
+  await one.query(
+    "insert into ad_spend (workspace_id,campaign_id,day,currency,amount) values ($1,$2,'2026-03-01','GBP',500)",
+    [one.id, campaign],
+  );
+  await one.query(
+    "insert into ad_spend_days (workspace_id,family,day,time_zone) values ($1,'meta','2026-03-01','UTC')",
+    [one.id],
+  );
+  const saved = await backup();
+  for (const table of ['ad_spend', 'ad_spend_days'])
+    await damage(`delete from ${table} where workspace_id=$1`, [one.id]);
+  const { lines } = await restore(saved, { workspace: one.id });
+  expect(lines).toEqual(
+    expect.arrayContaining(
+      ['ad_spend', 'ad_spend_days'].map((table) =>
+        expect.objectContaining({ table, missing: 1, action: 'skipped' }),
+      ),
+    ),
+  );
+  expect(await count(one, 'ad_spend')).toBe(0);
+  await restore(saved, { workspace: one.id, include: ['ad_spend', 'ad_spend_days'] });
+  expect([await count(one, 'ad_spend'), await count(one, 'ad_spend_days')]).toEqual([1, 1]);
+  await saved.close();
+});
+
 test('S2.09 · every table is either restored, or named with the reason that it is not', () => {
   for (const table of deliberate) expect(tenantTables).toContain(table);
 });

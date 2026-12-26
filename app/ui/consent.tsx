@@ -12,8 +12,11 @@ const text = {
     title: 'Outreach consent',
     marketing: 'Marketing',
     'sales-followup': 'Sales follow-up',
+    ads: 'Reporting purchases to ad platforms',
     'opt-in': 'Opted in',
     'opt-out': 'Opted out',
+    'ads-opt-in': 'Opted in',
+    'ads-opt-out': 'Opted out',
     unknown: 'No confirmed consent',
     purpose: 'Purpose',
     status: 'Confirmed choice',
@@ -26,18 +29,22 @@ const text = {
     verified: 'Verified',
     recorded: 'Recorded',
     history: 'Recent consent history',
-    policy: 'Every automatic follow-up checks this first. Recording consent sends no messages.',
+    policy:
+      'Every automatic follow-up checks this first. Recording consent sends no messages. The answer about ad platforms decides only whether a purchase may be reported to them.',
     customer: 'The customer asked in this conversation',
     link: 'The customer used the link in an email',
-    each: 'Each answer belongs to one chat. A refusal in any chat stops automatic messages in all of them.',
+    each: 'Each answer belongs to one chat. A refusal in any chat stops automatic messages in all of them. A refusal about ad platforms in any chat keeps all purchases from them.',
     record: 'Record or read answers',
   },
   ar: {
     title: 'الموافقة على التواصل',
     marketing: 'التسويق',
     'sales-followup': 'متابعة المبيعات',
+    ads: 'إبلاغ منصات الإعلان بالمشتريات',
     'opt-in': 'وافق على التواصل',
     'opt-out': 'رفض التواصل',
+    'ads-opt-in': 'وافق على الإبلاغ',
+    'ads-opt-out': 'رفض الإبلاغ',
     unknown: 'لا توجد موافقة مؤكدة',
     purpose: 'الغرض',
     status: 'الاختيار المؤكد',
@@ -50,14 +57,18 @@ const text = {
     verified: 'تاريخ التحقق',
     recorded: 'تاريخ التسجيل',
     history: 'سجل الموافقة الأخير',
-    policy: 'تُراجَع هذه الموافقة قبل كل متابعة تلقائية. تسجيلها لا يرسل أي رسائل.',
+    policy:
+      'تُراجَع هذه الموافقة قبل كل متابعة تلقائية. تسجيلها لا يرسل أي رسائل. أما الإجابة عن منصات الإعلان فتحدد فقط إمكان إبلاغها بالمشتريات.',
     customer: 'طلب العميل ذلك في هذه المحادثة',
     link: 'استخدم العميل الرابط في رسالة بريد',
-    each: 'كل إجابة تخص محادثة واحدة. الرفض في أي محادثة يوقف الرسائل التلقائية فيها كلها.',
+    each: 'كل إجابة تخص محادثة واحدة. الرفض في أي محادثة يوقف الرسائل التلقائية فيها كلها. ورفض إبلاغ منصات الإعلان في أي محادثة يمنع إبلاغها بأي مشتريات.',
     record: 'سجّل الإجابات أو اقرأها',
   },
 };
-const purposes = ['marketing', 'sales-followup'] as const;
+const purposes = ['marketing', 'sales-followup', 'ads'] as const;
+/** Arabic says what the answer was about, and being reported is something else than being written to. */
+const answerKey = (purpose: (typeof purposes)[number], status: 'opt-in' | 'opt-out') =>
+  purpose === 'ads' ? (`ads-${status}` as const) : status;
 
 export default function Consent({
   workspace,
@@ -77,6 +88,7 @@ export default function Consent({
 }) {
   const t = text[locale];
   const [open, setOpen] = useState(false);
+  const [purpose, setPurpose] = useState<(typeof purposes)[number]>('marketing');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<'error' | 'saved'>();
   const [result, setResult] = useState<{ scope: string; value: ConsentView }>();
@@ -117,7 +129,8 @@ export default function Consent({
             <>
               {purposes.map((purpose) => (
                 <p key={purpose}>
-                  <strong>{t[purpose]}</strong> · {t[view.current[purpose]?.status ?? 'unknown']}
+                  <strong>{t[purpose]}</strong> ·{' '}
+                  {view.current[purpose] ? t[answerKey(purpose, view.current[purpose].status)] : t.unknown}
                 </p>
               ))}
               <form
@@ -137,6 +150,7 @@ export default function Consent({
                     if (!response.ok) throw new Error('Consent unavailable');
                     setResult({ scope, value: await response.json() });
                     form.reset();
+                    setPurpose('marketing');
                     setNotice('saved');
                     onSaved?.();
                   } catch {
@@ -148,7 +162,11 @@ export default function Consent({
               >
                 <label>
                   {t.purpose}
-                  <select name="purpose">
+                  <select
+                    name="purpose"
+                    value={purpose}
+                    onChange={(event) => setPurpose(event.target.value as typeof purpose)}
+                  >
                     {purposes.map((purpose) => (
                       <option key={purpose} value={purpose}>
                         {t[purpose]}
@@ -162,8 +180,8 @@ export default function Consent({
                     <option value="" disabled>
                       {t.choose}
                     </option>
-                    <option value="opt-in">{t['opt-in']}</option>
-                    <option value="opt-out">{t['opt-out']}</option>
+                    <option value="opt-in">{t[answerKey(purpose, 'opt-in')]}</option>
+                    <option value="opt-out">{t[answerKey(purpose, 'opt-out')]}</option>
                   </select>
                 </label>
                 <label>
@@ -181,7 +199,7 @@ export default function Consent({
                     {view.history.map((entry) => (
                       <li key={entry.id}>
                         <p>
-                          {t[entry.purpose]} · {t[entry.status]} ·{' '}
+                          {t[entry.purpose]} · {t[answerKey(entry.purpose, entry.status)]} ·{' '}
                           {entry.byLink ? t.link : entry.recordedBy === null ? t.customer : entry.source}
                         </p>
                         <p className="small muted">
@@ -240,7 +258,7 @@ export function ConsentByChat({ chats }: { chats: Contact['conversations'] }) {
               {purposes.map((purpose) => (
                 <Fragment key={purpose}>
                   <dt>{t[purpose]}</dt>
-                  <dd>{t[consent[purpose] ?? 'unknown']}</dd>
+                  <dd>{consent[purpose] ? t[answerKey(purpose, consent[purpose])] : t.unknown}</dd>
                 </Fragment>
               ))}
             </dl>

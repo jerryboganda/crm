@@ -1,6 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import { answerFailed, watchAnswer } from './ai/handover.ts';
 import { answerCustomer } from './ai/turn.ts';
+import { scheduleAds, syncAds } from './ad-accounts.ts';
 import { calibrate } from './ai/calibration.ts';
 import { checkReply } from './ai/checks.ts';
 import { transcribeVoice } from './ai/transcripts.ts';
@@ -11,6 +12,7 @@ import { removeChannel } from './channel-settings.ts';
 import { answerComment } from './comment-answers.ts';
 import { lookAtPost } from './comment-events.ts';
 import { actOnComment } from './comment-sending.ts';
+import { forgetPayer, sendConversion } from './conversion-sending.ts';
 import { scoped } from './db.ts';
 import { forgetUnseen } from './devices.ts';
 import { buildExport, expireExport } from './exports.ts';
@@ -58,6 +60,9 @@ export const handlers: Record<string, Handler> = {
   'comment.look': lookAtPost,
   'comment.answer': answerComment,
   'comment.act': actOnComment,
+  'conversion.send': sendConversion,
+  'conversion.forget': forgetPayer,
+  'ads.sync': syncAds,
   'history.request': askForHistory,
   'history.finish': finishHistory,
   'order.check': checkOrder,
@@ -101,6 +106,7 @@ const rounds: Record<string, () => Promise<unknown>> = {
   reconcile: () => scheduleReconcile(),
   billing: () => scheduleBilling(),
   charges: () => scheduleCharges(),
+  ads: () => scheduleAds(),
   outreach: () => planOutreach(),
   health: () => watchHealth(),
   retention: () => scheduleRetention(),

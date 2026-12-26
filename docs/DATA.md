@@ -23,9 +23,15 @@ Each client business decides what it does with its customers' data. The operator
 | Cases: what is wrong, who works on it, until when, and the history with its notes | Customers and staff | With the customer. After the customer is removed, the dates and the people stay without the words |
 | Opportunities: the stage, the owner, where the customer came from, what the customer wants, and why one is left out of conversion | Customers | With the customer. After the customer is removed, figures without the reason stay |
 | Follow-ups for the team: what to do, when, who does it, what came of it, and why a date or a person changed | Customers and staff | With the customer. After the customer is removed, the dates and the people stay without the words |
-| Agreement to marketing and follow-ups | Customers | With the customer |
+| Agreement to marketing, to follow-ups and to reporting purchases to advertising platforms | Customers | With the customer |
 | Follow-ups agreed with a customer and reminders by date: when, what about, the message in which they agreed, and why one stopped | Customers and staff | With the customer. After the customer is removed, the time and the reason stay without the words or the date |
-| The advert or link that brought someone, with its click ID | Customers | With the customer |
+| The advert or link that brought someone: the platform, campaign, ad set and ad, the link tags, the page they opened without the rest of its address, and the click ID | Customers | With the customer |
+| The source that a person chose for an order, who chose it and why | Customers and staff | With the customer. After the customer is removed, the choice and the date stay without the reason |
+| The browser that paid on the client's website: its description, its internet address, the page and the cookies of the Meta Pixel. Only while the client lets this app report its website's sales to Meta | Customers | Until Meta has answered, at most two days |
+| Which sales were reported to Meta, when, by which kinds of detail but not the details themselves, and the answer | Customers | With the order, without a name |
+| The access token for the client's dataset at Meta, encrypted | The client | Until the owner removes the connection |
+| What each campaign, ad set and ad cost on each day, with its name and number and the results the platform claims. No customer is in it | The client | Costs of a connected account until the owner removes the account. Costs from files until the client's data is deleted |
+| The access token of a connected ad account, encrypted | The client | Until the owner stops reading the account |
 | The story, advert or link that a message answers, with its address | Customers | With the message. Removing the customer removes it too |
 | What Meta reports about an advert, a link or a story before the message is here, with Meta's number for the person | Customers | Emptied when the message arrives, or deleted after 7 days |
 | Comments on connected Facebook and Instagram posts and adverts: the text, the writer's name and Meta's number for them, the post, the answers and who wrote them | People who comment, and staff | Until an owner or manager erases the person, the comment is deleted at Meta and Meta says so, or by the client's own rule for quiet customers |
@@ -67,13 +73,15 @@ Card numbers never reach this product. Clients' keys are encrypted with a key th
 | The push service of the browser's maker, such as Google, Apple or Mozilla | A notification that only the device can open, and the time it was sent. It names the business and what happened. The customer's name and first words are in it only when the owner allows that | Only for a device where the person turned notifications on |
 | Meta | The access key of a connected account, to ask whose it is and whether it still works | Once a day for accounts connected with Facebook sign-in, when Meta reports a removal, and when an owner chooses a Page |
 | Meta | Answers to comments, and requests to hide or delete one | Only for a connected Page and its Instagram account |
+| Meta, for a client that connects an ad account | The number of the ad account, its access key and the days asked for. Nothing about customers | Every six hours, and when an owner presses **Read costs now** |
+| Meta, for a client that switches on **Sales reported to Meta** | A verified sale: the time, the amount, the currency and an event number, with the click on the advert or the customer's number at Meta for that Page. For a sale on the website, the browser that paid. Hashed emails and phone numbers only if the client allows it. Never words of a chat, a file, a name or a payment reference | Once for each sale, and for a chat sale once more when all of it is paid back. Never for a customer who refused. The client decides whether a recorded agreement is needed |
 | Meta, Telegram or the client's mail server | Messages and files of that channel. By email also the name of the colleague who answers, and a copy to the addresses that colleague chose | Only for channels the client connects |
 | Facebook sign-in | Meta's script sees the visit of the owner who opens the sign-in page for WhatsApp or for a Facebook Page | Only on those two pages, which show no customer data |
 | The client's AI provider | Recent messages, and a comment with the post it stands under, with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded. The AI agent also sends what the customer fields hold and what it noted, with the same things taken out. Calendar dates stay readable | Only after the client connects one. [What each provider says about training](PROVIDERS.md#training-on-customer-chats) is on the page where the client connects it |
 | Stripe | The client's billing name and email | Only when the client chooses a paid plan |
 | The client's own website | The offer and an opaque reference | Only when connected |
 
-There are no advertising or analytics trackers. This product trains no model on customers' chats. Whether an AI provider may do so depends on its terms and on the client's account there.
+There are no advertising or analytics trackers in the app itself. What a client reports to Meta goes from the server and only as the table says. The client needs a reason in law for it and has to name it in its own privacy notice. This product trains no model on customers' chats. Whether an AI provider may do so depends on its terms and on the client's account there.
 
 Attendance holds no location, no screenshots, no biometric data and no record of what somebody typed. From use of the app it keeps only from when until when, and only during a shift. Each person sees their own record in full under **My shift**.
 

@@ -1,4 +1,5 @@
 import type { en } from '../../app/language.ts';
+import type { Gap } from './costs.ts';
 import type { Age } from './facts.ts';
 import type { Journey } from './filters.ts';
 import type { Measure, WaitBand } from './records.ts';
@@ -92,11 +93,13 @@ export const lossSplits = {
 } as const satisfies Record<string, Label>;
 export const measureLabels: Record<Measure, Label> = {
   enquiries: 'newEnquiries',
+  started: 'attStarted',
   replies: 'repAnswered',
   handovers: 'recHandovers',
   waiting: 'repWaiting',
   opportunities: 'repOpportunities',
   qualified: 'repQualified',
+  qualifiedByAd: 'attQualified',
   excluded: 'repLeftOut',
   converted: 'recConverted',
   provisional: 'recProvisional',
@@ -106,6 +109,13 @@ export const measureLabels: Record<Measure, Label> = {
   repeats: 'repRepeat',
   refunds: 'recRefunds',
   advertised: 'recAdvertised',
+  payers: 'costPayers',
+  late: 'attLate',
+  organic: 'attOrganic',
+  otherSource: 'attOther',
+  unknownSource: 'jUnknown',
+  matched: 'attMatched',
+  paidByHand: 'attPaidByHand',
   followups: 'repFollowups',
   overdue: 'repOverdue',
   planned: 'repPlanned',
@@ -125,3 +135,10 @@ export const measureLabels: Record<Measure, Label> = {
 };
 /** These count what is open now, whatever period the report covers. */
 export const countedNow: Measure[] = ['waiting', 'overdue', 'planned', 'unowned', 'standing', 'idle'];
+/** Why nothing can be worked out from the cost of an advert. */
+export const costGaps: Record<Gap, Label> = {
+  noSpend: 'repNoSpend',
+  incomplete: 'costIncomplete',
+  zeroSpend: 'repZeroSpend',
+  noRate: 'repNoCostRate',
+};

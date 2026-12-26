@@ -1,12 +1,34 @@
 import { z } from 'zod';
 import type { Transaction } from './db.ts';
 
+const clicks = {
+  gclid: 'google',
+  gbraid: 'google',
+  wbraid: 'google',
+  ttclid: 'tiktok',
+  msclkid: 'bing',
+  // Facebook puts this on every link that leaves it, so it proves the place and not that somebody paid.
+  fbclid: 'meta',
+} as const;
+type LinkClick = keyof typeof clicks;
+export type ClickKind = LinkClick | 'ctwa_clid';
+
 export type Touch = {
   source: string;
   medium?: string;
   campaign?: string;
   campaign_ref?: string;
+  /** The advert, its set and its campaign, where whoever reported the visit says which id is which. */
+  ad_id?: string;
+  adset_id?: string;
+  ad_campaign_id?: string;
+  utm_term?: string;
+  utm_content?: string;
+  /** The words of the advert or post, and where it stands. */
+  headline?: string;
+  source_url?: string;
   click_id?: string;
+  click_kind?: ClickKind;
   landing?: string;
   evidence: 'platform' | 'link' | 'told';
 };
@@ -24,6 +46,11 @@ export const toldSources = [
 
 const part = (value: string | null | undefined, longest: number) =>
   value?.trim().slice(0, longest) || undefined;
+/** An address without its query, which can name a person. Undefined when it is no web address. */
+export const bare = (address: string | null | undefined) => {
+  const url = address ? URL.parse(address) : null;
+  return url && ['http:', 'https:'].includes(url.protocol) ? part(url.origin + url.pathname, 500) : undefined;
+};
 const referral = z.looseObject({
   source_url: z.string().nullish(),
   source_id: z.coerce.string().nullish(),
@@ -32,6 +59,8 @@ const referral = z.looseObject({
   ad_id: z.coerce.string().nullish(),
   ref: z.string().nullish(),
   source: z.string().nullish(),
+  headline: z.string().nullish().catch(null),
+  ads_context_data: z.looseObject({ ad_title: z.string().nullish() }).nullish().catch(null),
 });
 
 const platformOf = (host: string) =>
@@ -42,13 +71,6 @@ const platformOf = (host: string) =>
       : /(^|\.)tiktok\.com$/.test(host)
         ? 'tiktok'
         : undefined;
-const clicks = {
-  gclid: 'google',
-  gbraid: 'google',
-  wbraid: 'google',
-  ttclid: 'tiktok',
-  msclkid: 'bing',
-} as const;
 
 /**
  * What a messaging platform says about the advert or link that started this chat. WhatsApp names the advert by
@@ -67,6 +89,8 @@ export function touchFromReferral(
       medium: 'ad',
       campaign: part(data.ref, 200),
       campaign_ref: part(data.ad_id, 200),
+      ad_id: part(data.ad_id, 200),
+      headline: part(data.ads_context_data?.ad_title, 200),
       evidence: 'platform',
     };
   if (!(data.source_url || data.source_id || data.ctwa_clid))
@@ -74,69 +98,145 @@ export function touchFromReferral(
       ? { source: platform, medium: 'referral', campaign: part(data.ref, 200), evidence: 'platform' }
       : null;
   const url = data.source_url ? URL.parse(data.source_url) : null;
+  const post = data.source_type === 'post';
+  const click = part(data.ctwa_clid, 500);
   return {
     source: (url && platformOf(url.hostname)) ?? 'meta',
-    medium: data.source_type === 'post' ? 'post' : 'ad',
+    medium: post ? 'post' : 'ad',
     campaign_ref: part(data.source_id, 200),
-    click_id: part(data.ctwa_clid, 500),
+    ad_id: post ? undefined : part(data.source_id, 200),
+    headline: part(data.headline, 200),
+    source_url: bare(data.source_url),
+    click_id: click,
+    click_kind: click ? 'ctwa_clid' : undefined,
     evidence: 'platform',
   };
 }
 
-/** What the page address says. Only campaign tags are kept, because the rest of a query can name a person. */
+/** The names a link may give its campaign, and how much of each is kept. The rest of a query can name a person. */
+const tags = {
+  utm_source: 60,
+  utm_medium: 60,
+  utm_campaign: 200,
+  utm_id: 200,
+  utm_term: 200,
+  utm_content: 200,
+  campaign_id: 200,
+  gad_campaignid: 200,
+  adset_id: 200,
+  ad_id: 200,
+} as const;
+const longest: Record<string, number> = {
+  ...tags,
+  ...Object.fromEntries(Object.keys(clicks).map((name) => [name, 500])),
+};
+
+/** The campaign tags of a query, so they can travel on without anything else that stood there. */
+export function campaignTags(query: string) {
+  const given = new URLSearchParams(query);
+  return new URLSearchParams(
+    Object.entries(longest).flatMap(([name, length]) => {
+      const value = part(given.get(name), length);
+      return value ? [[name, value]] : [];
+    }),
+  );
+}
+
+/** An address with nothing in its query but campaign tags, or undefined when it is no web address. */
+export function taggedAddress(address: string) {
+  const page = bare(address);
+  if (!page) return undefined;
+  const given = campaignTags(new URL(address).search);
+  return given.size ? `${page}?${given}` : page;
+}
+
+/** What the page address says about how somebody came to it. */
 export function touchFromAddress(address: string | null | undefined): Touch | null {
-  const url = address ? URL.parse(address) : null;
-  if (!url || !['http:', 'https:'].includes(url.protocol)) return null;
-  const tag = (name: string) => part(url.searchParams.get(name), name === 'utm_campaign' ? 200 : 60);
-  const click = (Object.keys(clicks) as (keyof typeof clicks)[]).find((name) => url.searchParams.get(name));
+  const landing = bare(address);
+  if (!address || !landing) return null;
+  const given = campaignTags(new URL(address).search);
+  const tag = (name: string) => given.get(name) ?? undefined;
+  const click = (Object.keys(clicks) as LinkClick[]).find((name) => given.has(name));
   const source = tag('utm_source')?.toLowerCase() ?? (click && clicks[click]);
-  const landing = part(url.origin + url.pathname, 500);
   // A page opened without any tag says that much: nobody sent this visitor.
   if (!source) return { source: 'direct', landing, evidence: 'link' };
   return {
     source,
-    medium: tag('utm_medium')?.toLowerCase() ?? (click && 'ad'),
+    medium: tag('utm_medium')?.toLowerCase() ?? (click && click !== 'fbclid' ? 'ad' : undefined),
     campaign: tag('utm_campaign'),
-    campaign_ref: part(url.searchParams.get('utm_id'), 200),
-    click_id: click && part(url.searchParams.get(click), 500),
+    campaign_ref: tag('utm_id'),
+    ad_id: tag('ad_id'),
+    adset_id: tag('adset_id'),
+    ad_campaign_id: tag('campaign_id') ?? tag('gad_campaignid'),
+    utm_term: tag('utm_term'),
+    utm_content: tag('utm_content'),
+    click_id: click && tag(click),
+    click_kind: click,
     landing,
     evidence: 'link',
   };
 }
 
-/** Notes a visit and answers with its id, or with that of the same visit when it was noted before. */
+/** What makes two reports the same advert or link. */
+const identity = [
+  'source',
+  'medium',
+  'campaign',
+  'campaign_ref',
+  'ad_id',
+  'adset_id',
+  'ad_campaign_id',
+  'utm_term',
+  'utm_content',
+  'click_id',
+  'evidence',
+] as const satisfies (keyof Touch)[];
+/** The words and pages around it may differ. */
+const columns = [...identity, 'click_kind', 'headline', 'source_url', 'landing'] as const;
+
+/**
+ * Notes a visit and answers with its id, or with that of the same visit when it was noted before. A page address stays
+ * the same for a whole chat, so it counts once. A report that is `dated` tells of one click, so the same advert opened
+ * again later is another visit, and only the same click id or a report within half an hour is a repeat.
+ */
 export async function recordTouch(
   tx: Transaction,
   workspace: string,
   conversation: string,
   touch: Touch,
   at: string,
-  by: string | null = null,
+  { by = null, dated = touch.evidence === 'platform' }: { by?: string | null; dated?: boolean } = {},
 ) {
-  // The same advert or link reported with every message is one visit, not many.
+  const place = (name: (typeof columns)[number]) => `$${columns.indexOf(name) + 6}::text`;
   const { rows } = await tx.query<{ id: string }>(
     `with same as (
-       select id from touches where conversation_id=$2 and source=$3 and campaign is not distinct from $5
-         and campaign_ref is not distinct from $6 and click_id is not distinct from $7 order by occurred_at desc,id limit 1
+       select id from touches where conversation_id=$2
+         and ${identity.map((name) => `${name} is not distinct from ${place(name)}`).join(' and ')}
+         and (not $5::boolean or ${place('click_id')} is not null
+           or occurred_at between $3::timestamptz-interval '30 minutes' and $3::timestamptz+interval '30 minutes')
+       order by occurred_at desc,id limit 1
      ), noted as (
-       insert into touches (workspace_id,conversation_id,source,medium,campaign,campaign_ref,click_id,landing,evidence,
-         occurred_at,recorded_by)
-       select $1,$2::uuid,$3::text,$4,$5::text,$6::text,$7::text,$8,$9,$10,$11 where not exists (select 1 from same)
+       insert into touches (workspace_id,conversation_id,occurred_at,recorded_by,${columns.join(',')})
+       select $1,$2::uuid,$3::timestamptz,$4,${columns.map(place).join(',')} where not exists (select 1 from same)
        returning id
      ) select id from same union all select id from noted`,
-    [
-      workspace,
-      conversation,
-      touch.source,
-      touch.medium ?? null,
-      touch.campaign ?? null,
-      touch.campaign_ref ?? null,
-      touch.click_id ?? null,
-      touch.landing ?? null,
-      touch.evidence,
-      at,
-      by,
-    ],
+    [workspace, conversation, at, by, dated, ...columns.map((name) => touch[name] ?? null)],
   );
   return rows[0].id;
+}
+
+/** What the business's website says about how a customer came to it, noted in the chat of the sale it belongs to. */
+export async function noteVisit(
+  tx: Transaction,
+  workspace: string,
+  conversation: string,
+  { visit, occurredAt }: { visit?: { address: string; occurredAt?: string }; occurredAt: string },
+) {
+  const touch = touchFromAddress(visit?.address);
+  // Every customer opens the website from somewhere. A visit without a tag would only hide a better one.
+  if (!touch || touch.source === 'direct') return;
+  const at = Math.min(Date.parse(visit?.occurredAt ?? occurredAt), Date.parse(occurredAt), Date.now());
+  await recordTouch(tx, workspace, conversation, touch, new Date(at).toISOString(), {
+    dated: !!visit?.occurredAt,
+  });
 }

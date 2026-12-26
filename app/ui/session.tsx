@@ -54,6 +54,7 @@ const good: Notice[] = [
   'otherSessionsRevoked',
   'handedOver',
   'recGiven',
+  'sourceSaved',
   'agentPublished',
   'agentRestarted',
   'notesKept',
@@ -87,6 +88,8 @@ const good: Notice[] = [
 const outdated = [
   'suspended',
   'changed',
+  'sourceChanged',
+  'conversionSettled',
   'broadcastChanged',
   'contactChanged',
   // The refusal itself is a reason to suggest that the two customers are one.

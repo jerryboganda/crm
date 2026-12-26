@@ -28,7 +28,12 @@ const filters = (query: Record<string, string> = {}) =>
 const records = (user: User, workspace: string, measure: Measure, query: Record<string, string> = {}) =>
   reportRecords(user.id, workspace, recordFilters.parse({ ...range, measure, ...query }));
 const spend = (user: User, workspace: string, data: object) =>
-  actSpend(user.id, workspace, spendAction.parse(data));
+  actSpend(
+    user.id,
+    workspace,
+    // These files speak for every day that the reports below cover.
+    spendAction.parse('csv' in data ? { covers: range, ...data } : data),
+  );
 const rates = (user: User, workspace: string, data: object) =>
   actRates(user.id, workspace, rateAction.parse(data));
 

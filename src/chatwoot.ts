@@ -365,6 +365,18 @@ export class Chatwoot {
     if (!response.ok) throw new ChatwootError(response.status);
   }
 
+  /** The customer's own number at Meta in one inbox, as `contacts/_contact.json.jbuilder` lists it. */
+  async addressIn(account: number, token: string, contact: number, inbox: number) {
+    const shape = z.object({
+      payload: z.object({
+        contact_inboxes: z.array(z.object({ source_id: z.string(), inbox: z.object({ id: number }) })),
+      }),
+    });
+    const path = `/api/v1/accounts/${number.parse(account)}/contacts/${number.parse(contact)}`;
+    const { payload } = await this.#request(shape, path, { token });
+    return payload.contact_inboxes.find((one) => one.inbox.id === inbox)?.source_id ?? null;
+  }
+
   deleteContact(account: number, token: string, contact: number) {
     return this.#erase(token, `/api/v1/accounts/${number.parse(account)}/contacts/${number.parse(contact)}`);
   }
