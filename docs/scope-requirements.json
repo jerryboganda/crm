@@ -676,7 +676,7 @@
       "custom-fields.spec.ts",
       "field-screens.spec.ts"
     ],
-    "note": "An operator sets the name in both languages, the logo, the colour and the support address under Service console, Name and look of the service. The domain is CRM_PUBLIC_URL, one for each installation. Each company controls its own logo, colour, custom fields, items, approved answers and AI switch."
+    "note": "An operator sets the name in both languages, the logo, the colour and the support address under Service console, Name and look of the service. A report prints with it and with the logo of the business. The domain is CRM_PUBLIC_URL, one for each installation. Each company controls its own logo, colour, custom fields, items, approved answers and AI switch."
   },
   {
     "id": "PH-W7",
@@ -689,7 +689,7 @@
       "isolation.spec.ts",
       "team-scope.spec.ts"
     ],
-    "note": "route-isolation.spec.ts reads every route from the file system and fails when one is missing from its table. AI material between businesses is in isolation.spec.ts and between teams in team-scope.spec.ts. Views are kept 6 months unless an owner chooses between 1 and 24."
+    "note": "route-isolation.spec.ts reads every route from the file system and fails when one is missing from its table, or when an answer names a customer and leaves no line about who looked. AI material between businesses is in isolation.spec.ts and between teams in team-scope.spec.ts. Views are kept 6 months unless an owner chooses between 1 and 24."
   },
   {
     "id": "PH-W8",

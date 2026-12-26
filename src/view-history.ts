@@ -8,6 +8,7 @@ import { endViews, keepViews, viewKinds, type ViewKind, type ViewList } from './
 const day = z.iso.date();
 export const viewFilters = z
   .object({
+    /** A member, or `programs` or `support` for all of those. */
     person: z.string().min(1).max(200).optional(),
     kind: z.enum(viewKinds).optional(),
     /** Everything of one customer: the profile, the chats and the files in them. */
@@ -40,8 +41,15 @@ export type View = Omit<Row, 'viewer' | 'subject'> & {
   list: ViewList | null;
 };
 const pageSize = 50;
-/** The filter for whatever a program of the client read, whichever key it used. */
-export const programs = 'programs';
+/** The id that a line holds, when it is a line of this kind. */
+const idOf = (kind: ViewKind) => `case when v.kind='${kind}' then v.subject::uuid end`;
+/** Everything of one customer, and of the profiles that were joined to theirs. Found by id, because the list is long. */
+const ofCustomer = `v.subject in (
+  with people as (select p.id from contacts p where p.workspace_id=$1 and coalesce(p.merged_into,p.id)=
+      (select coalesce(asked.merged_into,asked.id) from contacts asked where asked.workspace_id=$1 and asked.id=$4)),
+    chats as (select c.id from conversations c where c.workspace_id=$1 and c.contact_id in (select id from people))
+  select id::text from people union all select id::text from chats
+  union all select f.id::text from attachments f where f.workspace_id=$1 and f.conversation_id in (select id from chats))`;
 
 async function requireOwner(tx: Transaction, workspace: string, actor: string) {
   const member = await membership(tx, workspace, actor);
@@ -59,25 +67,28 @@ export function readViews(actor: string, workspace: string, filters: z.infer<typ
       const { cursor: [before, after] = [null, null] } = filters;
       if (!before) await auditOnce(tx, workspace, actor, 'views.viewed', workspace);
       const { rows } = await tx.query<Row>(
-        `select v.id,to_char(v.viewed_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,v.viewer,m.name person,
+        // Fifty lines first and their names after, because the names of every line would take minutes.
+        `with page as materialized (select v.* from record_views v
+           where v.workspace_id=$1 and ($2::text is null or case $2 when 'programs' then v.viewer like 'key:%'
+               when 'support' then v.viewer not like 'key:%' and v.viewer not in (select user_id from memberships where workspace_id=$1)
+               else v.viewer=$2 end)
+             and ($3::text is null or v.kind=$3)
+             and ($4::uuid is null or ${ofCustomer})
+             and ($5::date is null or v.viewed_at>=($5::date::timestamp at time zone $7))
+             and ($6::date is null or v.viewed_at<(($6::date+1)::timestamp at time zone $7))
+             and ($8::timestamptz is null or (v.viewed_at,v.id)<($8::timestamptz,$9::uuid))
+           order by v.viewed_at desc,v.id desc limit ${pageSize + 1})
+         select v.id,to_char(v.viewed_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,v.viewer,m.name person,
            k.name program,v.kind,v.subject,case when p.erased_at is null then p.name end about,case when p.erased_at is null then a.name end file,
            case when p.erased_at is null then p.id end customer,case when p.erased_at is null then c.id end chat,e.kind export
-         from record_views v
-           left join memberships m on m.workspace_id=v.workspace_id and m.user_id=v.viewer
-           left join api_keys k on k.workspace_id=v.workspace_id and v.viewer='key:'||k.id
-           left join attachments a on v.kind='file' and a.workspace_id=v.workspace_id and a.id::text=v.subject
-           left join conversations c on c.workspace_id=v.workspace_id
-             and (c.id=a.conversation_id or (v.kind='conversation' and c.id::text=v.subject))
-           left join contacts p on p.workspace_id=v.workspace_id
-             and (p.id=c.contact_id or (v.kind='customer' and p.id::text=v.subject))
-           left join exports e on v.kind='export' and e.workspace_id=v.workspace_id and e.id::text=v.subject
-         where v.workspace_id=$1 and ($2::text is null or v.viewer=$2 or ($2='${programs}' and v.viewer like 'key:%'))
-           and ($3::text is null or v.kind=$3)
-           and ($4::uuid is null or p.id=$4)
-           and ($5::date is null or v.viewed_at>=($5::date::timestamp at time zone $7))
-           and ($6::date is null or v.viewed_at<(($6::date+1)::timestamp at time zone $7))
-           and ($8::timestamptz is null or (v.viewed_at,v.id)<($8::timestamptz,$9::uuid))
-         order by v.viewed_at desc,v.id desc limit ${pageSize + 1}`,
+         from page v
+           left join memberships m on m.workspace_id=$1 and m.user_id=v.viewer
+           left join api_keys k on k.workspace_id=$1 and v.viewer='key:'||k.id
+           left join attachments a on a.workspace_id=$1 and a.id=${idOf('file')}
+           left join conversations c on c.workspace_id=$1 and c.id=coalesce(a.conversation_id,${idOf('conversation')})
+           left join contacts p on p.workspace_id=$1 and p.id=coalesce(c.contact_id,${idOf('customer')})
+           left join exports e on e.workspace_id=$1 and e.id=${idOf('export')}
+         order by v.viewed_at desc,v.id desc`,
         [
           ...[workspace, filters.person ?? null, filters.kind ?? null, filters.customer ?? null],
           ...[filters.from ?? null, filters.through ?? null, zone, before, after],

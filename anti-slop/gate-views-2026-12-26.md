@@ -25,6 +25,9 @@ Found by this gate and fixed:
 - Opening the list of customers added a line about possible doubles, although none was shown. It is now noted only when names are shown.
 - After a shorter time was saved, the form was drawn again and lost a choice made meanwhile. It now keeps it.
 - A removed customer kept a link to an empty page. The line now stands without a name and without a link.
+- With many chats the page took minutes, so nobody would have seen it. It now finds its fifty lines first.
+- What support opened could not be picked out. **Who looked** now offers it.
+- A printed report showed the menus, and pale letters when the screen was dark. A button now prints the report alone, with the names of the service and the business.
 
 Decided while building:
 

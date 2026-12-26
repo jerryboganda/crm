@@ -56,6 +56,7 @@ export function Views() {
               </option>
             ))}
             <option value="programs">{t.viewsPrograms}</option>
+            <option value="support">{t.bySupport}</option>
           </select>
         </label>
         <label>

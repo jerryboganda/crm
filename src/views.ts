@@ -15,6 +15,7 @@ export const viewLists = [
   'comments',
   'opportunities',
   'orders',
+  'outreach',
 ] as const;
 export type ViewList = (typeof viewLists)[number];
 export const keepViews = { least: 1, most: 24, usual: 6 };
@@ -28,7 +29,8 @@ export const seen = (
 ) =>
   tx.query(
     'insert into record_views (workspace_id,viewer,kind,subject) values ($1,$2,$3,$4) on conflict do nothing',
-    [workspace, viewer, kind, subject],
+    // An id in capitals is the same record.
+    [workspace, viewer, kind, subject.toLowerCase()],
   );
 
 /** Lines past the time the business chose. A business that chose nothing keeps them for the usual time. */

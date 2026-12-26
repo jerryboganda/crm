@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { pictureResponse, takePicture } from './branding.ts';
-import { origin, scoped } from './db.ts';
+import { scoped } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { limit } from './limits.ts';
 import { objectStore } from './object-store.ts';
@@ -31,7 +31,7 @@ export const lookAction = z.discriminatedUnion('action', [
 
 const shown = async () => {
   forgetLook();
-  return { look: await platformLook(), neutral: neutralNames, home: origin };
+  return { look: await platformLook(), neutral: neutralNames };
 };
 export type OperatorLook = Awaited<ReturnType<typeof shown>>;
 

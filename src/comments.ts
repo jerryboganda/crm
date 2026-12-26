@@ -185,6 +185,7 @@ export function readComments(actor: string, workspace: string, id: string) {
       if (!readsInbox(member.role)) throw new ClientError(403, 'denied');
       const found = await threadOf(tx, id);
       if (!found) throw new ClientError(404, 'missing', await outOfReach(tx, id, 'comment_threads'));
+      await seen(tx, workspace, actor, 'list', 'comments');
       const { granted, failure, open, live, post, post_ref, channel: _, url, ...thread } = found;
       const { rows: comments } = await tx.query<Said>(
         `select c.id,c.external_id,c.author_name author,c.text,c.own,m.name "by",r.name topic,c.hidden,c.gone_at is not null gone,

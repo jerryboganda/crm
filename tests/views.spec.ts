@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { act, shop } from './commerce';
-import { asOwner, person, takesTurns, type User } from './people';
+import { asOwner, operator, person, takesTurns, type User } from './people';
 import { readActivity, activityFilters } from '../src/activity';
 import { downloadAttachment, grantDownload, viewAttachment } from '../src/attachments';
 import { applyRetention, forgetCustomer, scheduleRetention } from '../src/care';
@@ -10,7 +10,7 @@ import { developerAction, developers } from '../src/developers';
 import { actExports, buildExport, openExport } from '../src/exports';
 import { runJobs } from '../src/jobs';
 import { objectStore } from '../src/object-store';
-import { listContacts, readContact } from '../src/records';
+import { listContacts, readContact, readConversation } from '../src/records';
 import { overview } from '../src/reports/overview';
 import { recordFilters, reportRecords } from '../src/reports/records';
 import { actViews, readViews, viewAction, viewFilters } from '../src/view-history';
@@ -218,6 +218,72 @@ test('PH-W7 · erasing a customer leaves a line without a name, and the lines ne
   await work({ 'customer.forget': forgetCustomer });
   const [line] = (await look(owner, id, { kind: 'customer' })).rows;
   expect(line).toMatchObject({ person: 'Rana Rep', customer: null, about: null });
+});
+
+test('PH-W7 · an id written in capitals names the same record, so nobody hides what they opened', async () => {
+  const home = await staffed();
+  const { id, owner, rep, contact, conversation } = home;
+  const file = await fileIn(home);
+  for (const as of [conversation, conversation.toUpperCase()]) await readConversation(rep.id, id, as);
+  await viewAttachment(rep.id, id, file.toUpperCase(), null);
+  expect(await linesOf(owner, id, { customer: contact })).toEqual([
+    'Rana Rep · file · invoice.png',
+    'Rana Rep · conversation · Bicycle buyer',
+  ]);
+});
+
+test('PH-W7 · the lines of a customer include those about a profile that was joined to theirs', async () => {
+  const { id, owner, contact, conversation } = await staffed();
+  const twin = crypto.randomUUID();
+  await asOwner("insert into contacts (workspace_id,id,name) values ($1,$2,'Bicycle buyer twice')", [
+    id,
+    twin,
+  ]);
+  // Somebody without a chat of their own is not open to anyone yet.
+  await asOwner('update conversations set contact_id=$2 where id=$1', [conversation, twin]);
+  await readContact(owner.id, id, twin);
+  await asOwner('update conversations set contact_id=$2 where id=$1', [conversation, contact]);
+  await asOwner('update contacts set merged_into=$2 where id=$1', [twin, contact]);
+  for (const one of [contact, twin])
+    expect(await linesOf(owner, id, { customer: one })).toEqual([
+      'Olive Owner · customer · Bicycle buyer twice',
+    ]);
+});
+
+test('PH-W7 · an owner finds what support opened while it was let in', async () => {
+  const { id, owner, rep, contact } = await staffed();
+  await readContact(rep.id, id, contact);
+  const helper = await operator('Sami Support');
+  await asOwner(
+    `insert into support_grants (workspace_id,operator_id,operator_name,reason,hours,approved_at,decided_by,expires_at)
+     values ($1,$2,'Sami Support','A question about a chat',1,now(),$3,now()+interval '1 hour')`,
+    [id, helper.id, owner.id],
+  );
+  await readContact(helper.id, id, contact);
+  const { rows } = await look(owner, id, { person: 'support' });
+  expect(rows.map(({ by, kind }) => [by, kind])).toEqual([['support', 'customer']]);
+  // Support itself may not read who looked at what.
+  await expect(look(helper, id)).rejects.toMatchObject({ status: 403 });
+});
+
+test('PH-W7 · the list of one customer stays quick in a business with many chats', async () => {
+  const { id, owner, rep, contact } = await staffed();
+  await asOwner(
+    `with made as (insert into contacts (workspace_id,id,name) select $1,gen_random_uuid(),'Buyer '||n
+       from generate_series(1,3000) n returning id)
+     insert into conversations (workspace_id,id,contact_id,channel) select $1,gen_random_uuid(),id,'Demo inbox' from made`,
+    [id],
+  );
+  await asOwner(
+    `insert into record_views (workspace_id,viewer,kind,subject,quarter)
+     select $1,$2,'conversation',id::text,now()-make_interval(mins=>15*n) from conversations,generate_series(1,5) n
+     where workspace_id=$1`,
+    [id, rep.id],
+  );
+  const began = Date.now();
+  expect((await look(owner, id, { customer: contact })).rows).toHaveLength(5);
+  expect((await look(owner, id)).rows).toHaveLength(50);
+  expect(Date.now() - began).toBeLessThan(3000);
 });
 
 test('PH-W7 · a downloaded file is noted like an opened one, and figures without a name leave no line', async () => {

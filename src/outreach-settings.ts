@@ -18,6 +18,7 @@ import {
   type WorkflowKind,
   workflowKinds,
 } from './outreach-text.ts';
+import { seen } from './views.ts';
 import { listTemplates, pick, ready, suits, type Template } from './templates.ts';
 
 const kind = z.enum(workflowKinds);
@@ -299,7 +300,10 @@ export function outreachSettings(actor: string, workspace: string, action?: Sett
     workspace,
     async (tx): Promise<OutreachSettings | DryRun> => {
       const { mayEdit } = await requireLead(tx, workspace, actor);
-      if (action?.action === 'preview-workflow') return dryRun(tx, action);
+      if (action?.action === 'preview-workflow') {
+        await seen(tx, workspace, actor, 'list', 'outreach');
+        return dryRun(tx, action);
+      }
       if (action) {
         if (!mayEdit) throw new ClientError(403, 'denied');
         await save(tx, workspace, actor, action);
@@ -342,6 +346,7 @@ export const outreachHistory = (actor: string, workspace: string, filters: z.inf
     uuid.parse(workspace),
     async (tx) => {
       await requireLead(tx, workspace, actor);
+      await seen(tx, workspace, actor, 'list', 'outreach');
       const planned = filters.when === 'planned';
       const [at, compare, direction] = planned ? ['o.due_at', '>', 'asc'] : ['o.settled_at', '<', 'desc'];
       const { rows } = await tx.query<OutreachRow>(

@@ -1166,6 +1166,26 @@ test('PH-W7 · nobody reads another business through any route', async () => {
   expect(wrong).toEqual([]);
 });
 
+test('PH-W7 · whatever shows a customer by name leaves a line about who looked', async () => {
+  test.setTimeout(300_000);
+  const home = await business('Amber');
+  const lines = async () =>
+    (await home.query<{ kind: string; subject: string }>('select kind,subject from record_views')).length;
+  // The words that `customerOf` puts into what belongs to one customer.
+  const personal = new RegExp(
+    `${home.mark} (customer|twin|question|answer|draft|said|hint|excerpt|task|later|deal)`,
+  );
+  const silent: string[] = [];
+  for (const name of reads)
+    for (const ask of asked(name)) {
+      await asOwner('delete from record_views where workspace_id=$1', [home.id]);
+      const { text } = await call(name, { by: home.owner, in: home.id, ...placeOf(name, ask, home.ids) });
+      if (personal.test(text) && !(await lines())) silent.push(`${name} ${ask}`.trim());
+    }
+  // The list of who looked is noted in the log of the business, so that it does not fill itself.
+  expect(silent).toEqual(['GET views customer={contact}']);
+});
+
 test('PH-W7 · nobody changes another business through any route, whichever id is sent', async () => {
   test.setTimeout(300_000);
   const [a, b] = [await business('Amber'), await business('Cobalt')];

@@ -500,3 +500,32 @@
     padding: var(--s4);
   }
 }
+
+.print-only {
+  display: none;
+}
+/* On paper only the page itself counts, in dark ink whatever the screen shows. */
+@media print {
+  :root,
+  [data-theme] {
+    color-scheme: light;
+  }
+  .shell {
+    display: block;
+  }
+  .content {
+    padding: 0;
+  }
+  .rail,
+  .toast,
+  .page .tabs,
+  .page-head button {
+    display: none;
+  }
+  .print-only {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--s4);
+  }
+}

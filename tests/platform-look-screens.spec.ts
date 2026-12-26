@@ -50,7 +50,7 @@ for (const [locale, theme, t] of looks) {
         saved.push(route.request().postDataJSON());
         look = { ...neutralLook, names: { en: nameEn, ar: nameAr }, named: true, accent, support };
       }
-      return route.fulfill({ json: { look, neutral: neutralNames, home: '' } });
+      return route.fulfill({ json: { look, neutral: neutralNames } });
     });
     await page.goto('/operator/look');
     await expect(page.getByText(t.platformLookError)).toBeVisible();
@@ -71,6 +71,40 @@ for (const [locale, theme, t] of looks) {
     await expect(page.getByRole('status').filter({ hasText: t.saved })).toBeVisible();
     const sent = { nameEn: named.en, nameAr: named.ar, accent: '#1f6f8b', support: 'help@lantern.test' };
     expect(saved).toEqual([{ action: 'save', ...sent }]);
+    await context.close();
+  });
+
+  test(`PH-W5 · a printed report carries the name of the service and of the business, and none of the app, in ${locale}, ${theme} theme`, async ({
+    browser,
+  }, info) => {
+    const { context, page } = await member(browser, info, locale, theme);
+    const made = await page.request.post('/api/workspace', {
+      headers: { origin: new URL(info.project.use.baseURL!).origin, 'x-workspace': '' },
+      data: {
+        ...{ action: 'create', name: 'Corner bicycles', locale, currency: 'GBP' },
+        ...{ timeZone: 'UTC', template: 'retail' },
+      },
+    });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    await page.goto('/overview');
+    const onPaper = page.locator('.print-only .wordmark');
+    await expect(page.getByRole('region', { name: t.repPath })).toBeVisible();
+    await expect(onPaper).toBeHidden();
+    await page.evaluate(() => (window.print = () => void (document.title = 'printed')));
+    await page.getByRole('button', { name: t.printReport }).click();
+    await expect(page).toHaveTitle('printed');
+    await page.emulateMedia({ media: 'print' });
+    await page.setViewportSize({ width: 794, height: 1123 });
+    await expect(onPaper).toBeVisible();
+    await expect(onPaper).not.toBeEmpty();
+    await expect(page.getByRole('heading', { name: t.overview, level: 1 })).toBeVisible();
+    await expect(page.locator('.page-head')).toContainText('Corner bicycles');
+    for (const part of ['.rail', '.tabs']) await expect(page.locator(part)).toBeHidden();
+    await expect(page.getByRole('button', { name: t.printReport })).toBeHidden();
+    // Pale letters of a dark screen would hardly show on paper.
+    const ink = await page.locator('h1').evaluate((title) => getComputedStyle(title).color);
+    expect(ink).toBe('rgb(11, 42, 36)');
+    await page.screenshot({ path: info.outputPath(`report-on-paper-${locale}.png`) });
     await context.close();
   });
 

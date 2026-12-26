@@ -16,6 +16,7 @@ import { Page } from '../frame';
 import { fill, useChannelName, usePreferences, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import { ThreadLoader } from '../thread-line';
+import { Wordmark } from '../wordmark';
 
 type Label = keyof typeof en;
 export const journeyLabels: Record<Journey, Label> = {
@@ -154,8 +155,19 @@ export function ReportPage({ narrow, children }: { narrow: ReportQuery; children
     );
   const kept = narrow.kept.size ? `?${narrow.kept}` : '';
   return (
-    <Page title={t.overview} note={active.name}>
-      <p className="print-only small">{t.brand}</p>
+    <Page
+      title={t.overview}
+      note={active.name}
+      actions={
+        <button className="quiet" onClick={() => window.print()}>
+          {t.printReport}
+        </button>
+      }
+    >
+      <div className="print-only">
+        <Wordmark business={active} />
+        {active.logo_id && <span className="small">{t.brand}</span>}
+      </div>
       <nav className="tabs" aria-label={t.overview}>
         {tabs.map(({ href, label }) => (
           <Link

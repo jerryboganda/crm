@@ -2275,6 +2275,7 @@ export const en = {
   broadcastSettled: 'This broadcast was already approved or stopped, so it cannot be changed.',
   noChatHere: 'That person has no conversation on this channel.',
 
+  printReport: 'Print or save as PDF',
   outreachHistory: 'Follow-up history',
   outreachHistoryHelp: 'Every follow-up that went out, stopped or is still waiting, with the reason.',
   outreachDone: 'Finished',
@@ -4147,6 +4148,7 @@ export const en = {
   list_comments: 'comments',
   list_opportunities: 'opportunities',
   list_orders: 'orders',
+  list_outreach: 'follow-ups that were sent or planned',
   viewsKeep: 'How long to keep this list',
   viewsKeepHelp: 'Older lines are deleted each day. A shorter time deletes them at once.',
   viewsKeepMonths: 'Keep for',
@@ -6848,6 +6850,7 @@ export const ar: typeof en = {
   broadcastSettled: 'سبقت الموافقة على هذه الرسالة أو إيقافها، فلا يمكن تعديلها.',
   noChatHere: 'ليس لهذا الشخص محادثة على هذه القناة.',
 
+  printReport: 'طباعة أو حفظ بصيغة PDF',
   outreachHistory: 'سجل المتابعات',
   outreachHistoryHelp: 'كل متابعة خرجت أو توقفت أو ما زالت تنتظر، مع السبب.',
   outreachDone: 'المنتهية',
@@ -8673,6 +8676,7 @@ export const ar: typeof en = {
   list_comments: 'التعليقات',
   list_opportunities: 'الفرص',
   list_orders: 'طلبات الشراء',
+  list_outreach: 'المتابعات المرسلة والمخطط لها',
   viewsKeep: 'مدة الاحتفاظ بهذه القائمة',
   viewsKeepHelp: 'تُحذف السطور الأقدم كل يوم. والمدة الأقصر تحذفها فورًا.',
   viewsKeepMonths: 'الاحتفاظ لمدة',
