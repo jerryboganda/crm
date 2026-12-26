@@ -162,20 +162,25 @@ export type FieldChange = {
   /** The customer's message that the agent read it in. Left out, a person or a file says it. */
   message?: string;
 };
+/** A value that was kept, with the date that stood there before. */
+export type Written = { contact: string; field: string; was: string | null };
 /**
- * Keeps values and returns the ids of the fields that took one. What the agent read never replaces what somebody
+ * Keeps values and returns what took one, for `leaveMissed` to look at. What the agent read never replaces what somebody
  * entered, and a box that somebody emptied counts as entered.
  */
 export async function writeValues(tx: Transaction, workspace: string, changes: FieldChange[]) {
   if (!changes.length) return [];
-  const { rows } = await tx.query<{ field: string }>(
-    `insert into contact_field_values (workspace_id,contact_id,field_id,text_value,number_value,date_value,message_id)
+  const { rows } = await tx.query<Written>(
+    `with old as (select v.contact_id,v.field_id,v.date_value::text was from contact_field_values v
+       join jsonb_to_recordset($1::jsonb) x(contact uuid,field uuid) on (x.contact,x.field)=(v.contact_id,v.field_id))
+     insert into contact_field_values as v (workspace_id,contact_id,field_id,text_value,number_value,date_value,message_id)
      select $2,x.contact,x.field,x.text,x.number,x.date,x.message
      from jsonb_to_recordset($1::jsonb) x(contact uuid,field uuid,text text,number numeric,date date,message uuid)
      on conflict (workspace_id,contact_id,field_id) do update set text_value=excluded.text_value,
        number_value=excluded.number_value,date_value=excluded.date_value,message_id=excluded.message_id,updated_at=now()
-       where excluded.message_id is null or contact_field_values.message_id is not null
-     returning field_id field`,
+       where excluded.message_id is null or v.message_id is not null
+     returning field_id field,contact_id contact,
+       (select o.was from old o where (o.contact_id,o.field_id)=(v.contact_id,v.field_id)) was`,
     [
       JSON.stringify(
         changes.map(({ contact, field: { id, type }, value, message }) => ({
@@ -188,7 +193,7 @@ export async function writeValues(tx: Transaction, workspace: string, changes: F
       workspace,
     ],
   );
-  return rows.map(({ field }) => field);
+  return rows;
 }
 
 /** Keeps what staff entered on one customer. Fields that are not named stay as they are. */
@@ -197,7 +202,7 @@ export async function saveFields(
   workspace: string,
   contact: string,
   given: Record<string, FieldValue>,
-) {
+): Promise<Written[]> {
   // Held, so that a choice cannot be taken away between this check and the write.
   const { rows: fields } = await tx.query<ContactField & { archived: boolean }>(
     `select ${fieldColumns},f.archived_at is not null archived,(select ${valueJson} from contact_field_values v
@@ -218,7 +223,7 @@ export async function saveFields(
     if (value === null && field.required) throw new ClientError(400, 'fieldRequired');
     if (value !== field.value) changes.push({ contact, field, value });
   }
-  await writeValues(tx, workspace, changes);
+  return writeValues(tx, workspace, changes);
 }
 
 export const fieldsInUse = async (tx: Transaction) =>

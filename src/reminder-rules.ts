@@ -79,14 +79,18 @@ export const subjects = (rules: string, who = 'true') => `
   from (${rules}) r cross join ${ofOrder}
   where r.trigger='unpaid' and o.sent_at>now()-interval '400 days' and ${person} and ${who}`;
 
+/** The customer of the order $1 and the last day of its access, as a rule counts it. */
+export const endDay = `select c.contact_id contact,((${endOf('o')}) at time zone w.time_zone)::date::text was
+  from ${ofOrder} where o.ref=$1`;
+
 /** When a step comes round, on the clock of the customer. */
 export const dueAt = '((x.day+s.days+s.at) at time zone x.zone)';
-const keyed = "'rule:'||s.id||':'||x.contact_id||':'||x.basis";
+export const keyed = "'rule:'||s.id||':'||x.contact_id||':'||x.basis";
 /** The customer a planned reminder was made for. An erased one has lost it. */
 const madeFor = "case when o.send_key like 'rule:%' then split_part(o.send_key,':',3)::uuid end";
 
 /** A person took this one away, so it stays away. Everything else may come back when its reason has gone. */
-const final = "('cancelled','erased')";
+export const final = "('cancelled','erased')";
 /** Why this very reminder does not come again, or null. */
 export const doneWith = `(select case when e.reason in ${final} then e.reason else 'alreadySent' end from outreach e
   where e.send_key=${keyed} and (e.state in ('sent','task') or (e.state='stopped' and e.reason in ${final})))`;
@@ -121,7 +125,7 @@ const drifted = (where: string) => `
   select o.id,x.due,case when x.out is not null then x.out
       when r.enabled_at is null or s.removed_at is not null then 'turnedOff'
       when p.merged_into is not null then 'merged'
-      when x.send_key is not null then case when x.due<=now() then 'datePassed' end
+      when x.send_key is not null then case when x.due<=now() then 'movedPast' end
       when r.trigger='date' then case when exists (select 1 from contact_field_values v join custom_fields f on f.id=v.field_id
         where v.contact_id=p.id and v.field_id=r.field_id and v.date_value is not null and f.archived_at is null) then 'dateChanged' else 'dateRemoved' end
       when r.trigger='access-end' then case when exists (select 1 from orders z where z.ref=o.ref and (${endOf('z')}) is not null)
@@ -150,7 +154,13 @@ export async function reviewReminders(tx: Transaction, workspace: string, contac
      for update of o skip locked`,
     contacts ? [contacts] : [],
   );
-  const gone = rows.filter(({ reason }) => reason);
+  // One whose hour has passed on a new clock goes at once, and the check before the send leaves it to a person.
+  const missed = rows.filter(({ reason }) => reason === 'movedPast');
+  for (const { id } of missed) {
+    await tx.query('update outreach set due_at=now() where id=$1', [id]);
+    await enqueue(tx, workspace, 'outreach.send', id);
+  }
+  const gone = rows.filter(({ reason }) => reason && reason !== 'movedPast');
   await tx.query(
     `update outreach o set state='stopped',reason=x.reason,settled_at=now(),settled_by=null
      from unnest($1::uuid[],$2::text[]) x(id,reason) where o.id=x.id`,

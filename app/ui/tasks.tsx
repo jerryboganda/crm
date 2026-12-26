@@ -226,7 +226,7 @@ export function TaskLine({ task, helpers }: { task: Task; helpers: string[] }) {
   return (
     <div className="task">
       <strong>
-        <bdi>{task.note}</bdi>
+        <bdi className="reply-body">{task.note}</bdi>
       </strong>
       <p className="small muted">
         {date(task.due_at)} · {t[states[task.status]]} ·{' '}

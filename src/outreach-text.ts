@@ -154,6 +154,10 @@ export const taskNotes: Record<Language, Record<string, string>> = {
     paidOff: 'Follow up by hand. Follow-ups that cost money are switched off in this business.',
     notDelivered: 'This message was not delivered. The chat says why.',
     tooLate: 'This reminder was not sent, because its time passed more than a day ago.',
+    movedPast:
+      'This reminder was not sent, because the date or the time zone changed and its time had already passed.',
+    staffLeft:
+      'The colleague who planned this message no longer writes to customers, so it was not sent. Send it yourself if it still fits.',
     held: 'This reminder was not sent, because follow-ups to this customer are on hold.',
     agreed: 'This reminder was not sent, because a time was agreed with this customer. Do not write twice.',
     paused: 'This reminder was not sent, because follow-ups were paused at that moment.',
@@ -177,6 +181,9 @@ export const taskNotes: Record<Language, Record<string, string>> = {
     paidOff: 'تابع مع العميل بنفسك. المتابعات المدفوعة متوقفة في هذا النشاط.',
     notDelivered: 'لم تصل هذه الرسالة إلى العميل. ستجد السبب في المحادثة.',
     tooLate: 'لم يُرسل هذا التذكير لأن موعده مر عليه أكثر من يوم.',
+    movedPast: 'لم يُرسل هذا التذكير لأن التاريخ أو المنطقة الزمنية تغيّر، وكان موعده قد مضى.',
+    staffLeft:
+      'لم يعد الزميل الذي خطط لهذه الرسالة يراسل العملاء، فلم تُرسل. أرسلها بنفسك إن كانت ما زالت مناسبة.',
     held: 'لم يُرسل هذا التذكير لأن المتابعة مع هذا العميل معلّقة.',
     agreed: 'لم يُرسل هذا التذكير لأن هناك موعدًا متفقًا عليه مع هذا العميل. لا تراسله مرتين.',
     paused: 'لم يُرسل هذا التذكير لأن المتابعات كانت متوقفة مؤقتًا في ذلك الوقت.',

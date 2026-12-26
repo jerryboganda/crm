@@ -495,8 +495,12 @@ test('PH-C13 · a message planned by somebody who may no longer write to custome
     await by(at, at.owner, { ...change, member: seller.id });
     const reasons = (await plans(at)).map(({ state: now, reason }) => [now, reason]);
     expect(reasons).toEqual([
-      ['stopped', 'cancelled'],
+      ['task', 'staffLeft'],
       ['scheduled', null],
+    ]);
+    // It waits as a task without the words going out in that name.
+    expect(await query(at.workspace, 'select owner_id,note from tasks')).toEqual([
+      { owner_id: other.id, note: expect.stringContaining(`My own offer from ${name}`) },
     ]);
     await dueNow(at);
     await now(at.workspace);

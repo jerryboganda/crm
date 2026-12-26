@@ -104,6 +104,8 @@ Nothing is sent automatically until you turn it on. Open **Automatic follow-ups*
 
 **Pause everything** stops all of them at once. Your team can still write to customers.
 
+A message that cannot go leaves a task with the reason, also when the customer has no deal yet. One that somebody cancelled, or that the customer already answered, leaves none.
+
 **No messages from** and **Until** set your quiet hours. They follow the customer's own time zone when it is known.
 
 ### Remind by date
@@ -115,7 +117,7 @@ Nothing is sent automatically until you turn it on. Open **Automatic follow-ups*
 3. Press **See who would get it**. You see who comes next, and why others are left out. Nothing is sent.
 4. Press **Turn it on**.
 
-When the date changes, the reminder moves with it. It stops when the customer pays, renews or asks for no more messages, and while they have an open case. If a message may not go for another reason, or is not delivered, your team gets a task that names the reason.
+When the date changes, the reminder moves with it. If its new time has already passed, your team gets one task that says so. It stops when the customer pays, renews or asks for no more messages, and while they have an open case. If a message may not go for another reason, or is not delivered, your team gets a task that names the reason.
 
 ## Answer comments on Facebook and Instagram
 
@@ -160,7 +162,7 @@ Use **Send a test first** to see it in one chat. Then press **Check and approve*
 WhatsApp charges you for messages it delivers. **Message costs** counts each one once, by country, kind and number, and says which were free. Copy the prices from your provider into **Price list**, with the day they start. Until then messages are counted without a cost. **Free replies** holds how many replies your provider gives each number for free in a month.
 
 - **Send follow-ups that cost money** is a switch of its own. While it is off, broadcasts wait up to three days, surveys are not sent and other follow-ups go to your team. Replies to customers never stop.
-- **Limit for each month** makes paid follow-ups wait when it is reached. They leave when you raise the limit or a new month starts. One that found no room for three days is dropped, so it never arrives long after its time. Owners and managers of the whole business see a warning on **Today** at the share you choose and again at the limit. Phones with notifications on ring, and where the service sends mail an email comes too.
+- **Limit for each month** makes paid follow-ups wait when it is reached. They leave when you raise the limit or a new month starts. One that found no room for three days becomes a task for your team, so it never arrives long after its time. Broadcasts and surveys are dropped. Owners and managers of the whole business see a warning on **Today** at the share you choose and again at the limit. Phones with notifications on ring, and where the service sends mail an email comes too.
 
 When a month is over, open **Compare with the invoice** and press **Enter the invoice**, or upload its lines. A number with an invoice of its own gets its own comparison. Every line that differs shows what may explain it. Write a **Reason for the difference** for each one, then press **Settle this invoice**.
 
@@ -222,7 +224,7 @@ It passes the conversation to a person as soon as:
 
 The conversation goes to somebody who is free. Otherwise it waits in the shared queue, and its supervisors are told. The customer hears that a colleague will answer, or that you are closed now. The agent stays silent there until the person who has the conversation, a manager or an owner presses **Let it answer again**.
 
-When a customer writes that they paid, reminders to buy stop, a case opens and the order appears under **Payments to review**. If more than one order is waiting, only the case opens, and your colleague finds out which one.
+When a customer writes that they paid, every reminder to buy for that customer waits, a case opens and the order appears under **Payments to review**. If more than one order is waiting, only the case opens, and your colleague finds out which one.
 
 What it learns stands in the customer's fields and under **What the agent noted** beside the conversation, with a link to each message. It never replaces something your team entered. If a customer wants to hear from you later, the agent asks for the day, the time and where they live, and repeats it. After a yes it keeps that as the agreed follow-up, and one message goes out then. On WhatsApp, 24 hours after the customer last wrote, a plain message is no longer possible, so a colleague gets a task at that time instead. While the agent only suggests replies, it becomes a task for your team instead.
 

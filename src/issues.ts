@@ -1,4 +1,5 @@
 import { audit, can, inMoneyScope, membership } from './access.ts';
+import { releaseOrder } from './claims.ts';
 import type { Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 
@@ -70,6 +71,7 @@ export async function closeIssue(
     actor,
     resolution,
   ]);
+  if (issue.ref) await releaseOrder(tx, workspace, issue.ref);
   await audit(tx, workspace, actor, 'sales.issue_closed', issue.id, { reason: resolution });
 }
 

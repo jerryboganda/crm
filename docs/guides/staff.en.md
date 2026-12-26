@@ -138,7 +138,7 @@ You can plan the first one while you add the opportunity, under **First follow-u
 
 **Tasks** lists all your follow-ups: **Overdue**, today and **Later**. An owner or manager also sees those of others, with the person's name. Complete one there, or press the name to open the conversation.
 
-This reminds you. It sends the customer nothing. To write a message that goes out later, use **Messages for later**. It stops by itself when the customer replies or pays. If the conversation moves to a colleague, your message stays planned and shows that you planned it. If your business has switched off follow-ups that cost money, WhatsApp messages of that kind come back to you as work to do. At the monthly limit they wait for room, and after three days they are dropped. Your replies always go.
+This reminds you. It sends the customer nothing. To write a message that goes out later, use **Messages for later**. It stops by itself when the customer replies or pays. If the conversation moves to a colleague, your message stays planned and shows that you planned it. If your business has switched off follow-ups that cost money, WhatsApp messages of that kind come back to you as work to do. At the monthly limit they wait for room, and after three days they come back to you as a task. If a message cannot go for another reason, you get a task that names it. Your replies always go.
 
 ### When the customer names a time
 
@@ -160,7 +160,7 @@ A paid sale belongs to whoever owned it when the payment was confirmed. If someb
 
 **Targets and results**, under Sales, shows what you sold, how much of your target you reached, and your commission if the business pays one. **My results**, beside it, shows how fast you answered, your hours, messages and follow-ups for a day or longer. Press a number to see what it counts.
 
-If the customer only tells you that they paid, press **Customer says they paid**, beside your reply or on the order. Reminders to buy stop at once and the people who check payments are told. With **Add a screenshot** you can pass on the picture the customer sent. It helps them look, and proves nothing by itself. If the payment is not found, the order shows why and you can ask again.
+If the customer only tells you that they paid, press **Customer says they paid**, beside your reply or on the order. Every reminder to buy for this customer waits at once, and the people who check payments are told. Reminders about something they already bought go on. With **Add a screenshot** you can pass on the picture the customer sent. It helps them look, and proves nothing by itself. If the payment is not found, the order shows why and you can ask again.
 
 ## Get a problem solved
 

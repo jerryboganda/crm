@@ -5,12 +5,12 @@ import { scoped, type Transaction } from './db.ts';
 import { openIssue, settleIssues } from './issues.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { mark } from './outbox.ts';
-import { decide, type Plan, taskNote, type Verdict, type Workflow } from './outreach-policy.ts';
+import { handOver, type Held, planFields } from './outreach-hand.ts';
+import { decide, type Verdict, type Workflow } from './outreach-policy.ts';
 import { stopOutreach } from './outreach-stop.ts';
-import type { Language, WorkflowKind } from './outreach-text.ts';
+import type { WorkflowKind } from './outreach-text.ts';
 import { readChanges } from './reconcile.ts';
 import { planReminders, reviewReminders } from './reminder-rules.ts';
-import { inCharge, notify } from './routing.ts';
 import { commerceOf } from './site.ts';
 import { byMachine } from './trail.ts';
 
@@ -104,16 +104,6 @@ export async function planOutreach(clock = Date.now()) {
   }
 }
 
-const planFields = `id,workflow,broadcast_id,test,conversation_id,opportunity_id,ref,anchor::text,text,template,first_due_at,due_at,state,message_id,
-  created_by,step_id,purpose,agreed_message_id,case when step_id is not null then substring(send_key from '\\d{4}-\\d{2}-\\d{2}$') end "day"`;
-type Held = Plan & {
-  id: string;
-  due_at: Date;
-  state: string;
-  message_id: string | null;
-  created_by: string | null;
-};
-
 /** The deal comes after the chat, as it does when someone replies, so the two can never wait for each other. */
 async function lockPlan(tx: Transaction, id: string) {
   const find = (lock = '') => tx.query<Held>(`select ${planFields} from outreach where id=$1 ${lock}`, [id]);
@@ -191,52 +181,14 @@ async function wait(
   verdict: Extract<Verdict, { do: 'wait' }>,
 ) {
   await tx.query(
-    `update outreach set due_at=$2,reason=$3,first_due_at=case when $3='dateChanged' then $2 else first_due_at end where id=$1`,
+    // Days that a case or the search for a payment takes make nothing late, except what speaks of a date.
+    `update outreach set due_at=$2,reason=$3,first_due_at=case when $3='dateChanged' then $2
+       when $3 in ('caseOpen','paymentInReview') and workflow not in ('broadcast','rule') then greatest(first_due_at,now())
+       else first_due_at end where id=$1`,
     [id, verdict.until, verdict.reason],
   );
   const seconds = Math.max(1, Math.ceil((verdict.until.getTime() - Date.now()) / 1000));
   await enqueue(tx, workspace, 'outreach.send', id, seconds);
-}
-
-/** Hands a follow-up to a person, with the reason written where they will read it. */
-async function handOver(tx: Transaction, workspace: string, plan: Held, reason: string, clock: Date) {
-  const { rows } = await tx.query<{
-    sales_owner: string | null;
-    assignee: string | null;
-    locale: Language;
-    open: boolean;
-  }>(
-    `select d.sales_owner,c.assignee,w.locale,coalesce(d.stage not in ('Paid','Active','Fulfilled','Lost'),false) open
-     from conversations c join workspaces w on w.id=c.workspace_id left join opportunities d on d.id=$2 where c.id=$1`,
-    [plan.conversation_id, plan.opportunity_id],
-  );
-  const [{ sales_owner, assignee, locale, open }] = rows;
-  // A sale that is done takes no more changes to its tasks, so one about what comes after it hangs on the chat.
-  const deal = open ? plan.opportunity_id : null;
-  const people = await inCharge(tx, plan.conversation_id, [sales_owner, assignee]);
-  let task: string | null = null;
-  // Nobody would miss a silent chat, but a date that passes unseen is a promise forgotten.
-  const promised = plan.workflow === 'rule' || plan.workflow === 'agreed';
-  if (promised || (plan.opportunity_id && people[0])) {
-    task = crypto.randomUUID();
-    await tx.query(
-      `insert into tasks (workspace_id,id,opportunity_id,conversation_id,owner_id,due_at,note)
-       values ($1,$2,$3,$4,$5,now(),$6)`,
-      [
-        workspace,
-        task,
-        deal,
-        deal ? null : plan.conversation_id,
-        people[0] ?? null,
-        await taskNote(tx, plan, reason, clock, locale),
-      ],
-    );
-  } else await notify(tx, workspace, people, 'followup', plan.conversation_id);
-  await tx.query(
-    `update outreach set state='task',reason=$2,task_id=$3,settled_at=now(),message_id=case when $4::boolean then message_id end where id=$1`,
-    // Staff find a refused message in the chat and may send it again.
-    [plan.id, reason, task, reason === 'notDelivered'],
-  );
 }
 
 /** Runs when a follow-up is due. */
@@ -249,7 +201,7 @@ export async function sendOutreach({ workspace_id: workspace, subject: id }: Job
     async (tx, plan, verdict) => {
       if (verdict.do === 'wait') return wait(tx, workspace, id, verdict);
       if (verdict.do === 'stop') await stopOutreach(tx, { id }, verdict.reason);
-      else if (verdict.do === 'task') await handOver(tx, workspace, plan, verdict.reason, clock);
+      else if (verdict.do === 'task') return handOver(tx, workspace, plan, verdict.reason, clock);
       else {
         const message = crypto.randomUUID();
         // Whoever planned it wrote it, so it is reviewed as theirs. It answers nobody and counts for no reply time.
@@ -280,7 +232,7 @@ export async function sendOutreach({ workspace_id: workspace, subject: id }: Job
   );
 }
 
-/** Runs when the channel refused a message that staff count on. */
+/** Runs when the channel refused a planned message. */
 export const missOutreach = ({ workspace_id: workspace, subject: id }: Job, clock = new Date()) =>
   scoped('', workspace, async (tx) => {
     const plan = await lockPlan(tx, id);
@@ -290,7 +242,6 @@ export const missOutreach = ({ workspace_id: workspace, subject: id }: Job, cloc
     ]);
     if (!rows.length) return;
     await handOver(tx, workspace, plan, 'notDelivered', clock);
-    await audit(tx, workspace, 'system', 'outreach.task', id, { reason: 'notDelivered' });
   });
 
 /**

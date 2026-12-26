@@ -2077,7 +2077,8 @@ export const en = {
   why_datePassed: 'The date has passed.',
   why_noDate: 'No date is recorded.',
   why_noChat: 'They have no conversation on these channels.',
-  why_staffLeft: 'The colleague who agreed it has left.',
+  why_movedPast: 'The date or time zone changed, and its time had already passed.',
+  why_staffLeft: 'The colleague who planned it no longer writes to customers.',
   why_alreadySent: 'They had this reminder already.',
   why_notDelivered: 'The channel did not deliver it.',
   why_tooLateRule: 'Its time passed more than a day ago.',
@@ -2264,7 +2265,8 @@ export const en = {
     'On WhatsApp, Instagram and Messenger this lasts 24 hours. Check the rules where you sell first. Anyone who asked you to stop is still left alone.',
   saveLimits: 'Save limits',
   pauseChannels: 'Pause one source',
-  pauseChannelsHelp: 'A paused message waits. After three days it is dropped.',
+  pauseChannelsHelp:
+    'A paused message waits. After three days an automatic one is dropped, and one that your team planned becomes a task.',
   templatesTitle: 'WhatsApp templates',
   templatesHelp: 'Copied from WhatsApp every few minutes. You write and submit them in WhatsApp Manager.',
   templateReady: 'Ready to use',
@@ -4040,7 +4042,7 @@ export const en = {
     'This covers broadcasts, reminders and planned messages. A template counts as paid until your price list says 0. While this is off, broadcasts wait up to three days, surveys are not sent and other follow-ups become tasks. Replies to customers never stop.',
   costsCap: 'Limit for each month',
   costsCapHelp:
-    'Leave it empty for no limit. At the limit, a paid follow-up waits for room, and after three days it is dropped.',
+    'Leave it empty for no limit. At the limit, a paid follow-up waits for room, and after three days it becomes a task. Broadcasts and surveys are dropped.',
   costsCurrency: 'Currency of the limit',
   costsWarn: 'Warn at this share of the limit (%)',
   costsWarnHelp:
@@ -7705,7 +7707,8 @@ export const ar: typeof en = {
   why_datePassed: 'مضى التاريخ.',
   why_noDate: 'لا يوجد تاريخ مسجل.',
   why_noChat: 'لا توجد محادثة معهم على هذه القنوات.',
-  why_staffLeft: 'غادر الفريق الزميل الذي اتفق عليها.',
+  why_movedPast: 'تغيّر التاريخ أو المنطقة الزمنية، وكان موعدها قد مضى.',
+  why_staffLeft: 'لم يعد الزميل الذي خطط لها يراسل العملاء.',
   why_alreadySent: 'سبق أن أُنجز هذا التذكير معهم.',
   why_notDelivered: 'لم توصلها القناة إلى العميل.',
   why_tooLateRule: 'مر على موعدها أكثر من يوم.',
@@ -7887,7 +7890,8 @@ export const ar: typeof en = {
     'على واتساب وإنستجرام وماسنجر تكون المدة 24 ساعة. راجع القواعد في بلدك أولًا. من طلب التوقف لن يصله شيء في كل الأحوال.',
   saveLimits: 'حفظ الحدود',
   pauseChannels: 'إيقاف مصدر واحد',
-  pauseChannelsHelp: 'الرسالة المتوقفة تنتظر، وبعد ثلاثة أيام تُلغى.',
+  pauseChannelsHelp:
+    'الرسالة المتوقفة تنتظر. وبعد ثلاثة أيام تُلغى الرسالة التلقائية، وتتحول التي خطط لها فريقك إلى مهمة.',
   templatesTitle: 'قوالب واتساب',
   templatesHelp: 'ننسخها من واتساب كل بضع دقائق. تكتبها وتقدمها للاعتماد في مدير واتساب.',
   templateReady: 'جاهز للاستخدام',
@@ -9610,7 +9614,7 @@ export const ar: typeof en = {
     'يشمل ذلك الرسائل الجماعية والتذكيرات والرسائل المجدولة. يُعد القالب مدفوعًا ما لم يكن سعره 0 في قائمة الأسعار. عند الإيقاف تنتظر الرسائل الجماعية ثلاثة أيام على الأكثر، ولا تُرسل الاستبيانات، وتتحول بقية المتابعات إلى مهام. لا يتوقف الرد على العملاء أبدًا.',
   costsCap: 'الحد الشهري',
   costsCapHelp:
-    'اتركه فارغًا إن لم ترد حدًا. عند بلوغه تنتظر المتابعة المدفوعة حتى يتسع الحد، وتُلغى بعد ثلاثة أيام.',
+    'اتركه فارغًا إن لم ترد حدًا. عند بلوغه تنتظر المتابعة المدفوعة حتى يتسع الحد، وتصبح مهمة بعد ثلاثة أيام. أما الرسائل الجماعية والاستبيانات فتُلغى.',
   costsCurrency: 'عملة الحد',
   costsWarn: 'التنبيه عند هذه النسبة من الحد (%)',
   costsWarnHelp:
