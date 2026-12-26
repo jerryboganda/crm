@@ -8,6 +8,7 @@ import {
   teamOf,
   worksInbox,
 } from '../access.ts';
+import { qualityBetween } from '../ai/reviews.ts';
 import { shiftsIn, type Worked } from '../attendance.ts';
 import { day } from '../commission.ts';
 import { scoped, type Transaction } from '../db.ts';
@@ -425,6 +426,26 @@ const workItems = ({ waits, deals }: Work, figure: Figure): Item[] => {
   return waits.filter(({ kind }) => figure === 'waits' || kind === figure).map(wait);
 };
 
+/** What a manager decided about this person's replies, in thousandths without an error. Null until the first decision. */
+async function scoreOf(tx: Transaction, workspace: string, who: string, { windows, channel }: Answer) {
+  let approved = 0;
+  let wrong = 0;
+  for (const { from, until, person } of windows)
+    if (person === undefined || person === who) {
+      const found = await qualityBetween(
+        tx,
+        workspace,
+        from.toISOString(),
+        until.toISOString(),
+        { person: who },
+        channel ?? null,
+      );
+      approved += found.judged;
+      wrong += found.wrong;
+    }
+  return approved ? { approved, score: Math.floor(((approved - wrong) * 1000) / approved) } : null;
+}
+
 /** One person's work over some days. Staff read their own, and whoever leads them reads it too. */
 export function personSummary(
   actor: string,
@@ -477,8 +498,7 @@ export function personSummary(
         tasks: Object.fromEntries(
           taskStates.map((state) => [state, tasks.filter((task) => task.state === state).length]),
         ) as Record<TaskState, number>,
-        /** What a manager confirmed about this person's replies. The screen shows it from the first such decision on. */
-        quality: null as { approved: number; score: number } | null,
+        quality: await scoreOf(tx, workspace, who, answer),
       };
     },
     'report.summary',

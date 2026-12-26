@@ -154,6 +154,10 @@ When a customer has a problem, press **Open a case** beside the conversation or 
 
 **Cases** shows what waits for you and what nobody has taken yet. Write what happened under **Update the case**. When it is solved, use **Close the case** and say how. **Open it again** if the problem comes back. Whoever you give a case to can work on it, even without the conversation.
 
+## When a supervisor corrects your reply
+
+Supervisors read some replies, chosen at random, and judge them by the **Quality guide** in the settings. If one confirms an error in yours, you see the correction beside the message. Press **Read the reason or answer it** to open **My reviewed replies**. If you disagree, open **Answer this decision** and say why. You can answer each decision once, and the supervisor keeps it or reopens it. Being drawn says nothing about you, and only a confirmed error counts in your figure.
+
 ## Get told on your phone
 
 1. Open **This device** under **Settings**. It shows how to put the app on the Home Screen of the phone in your hand. An iPhone needs that first.

@@ -216,6 +216,19 @@ What it learns stands in the customer's fields and under **What the agent noted*
 
 It never confirms a payment, never promises a result and gives no discount that is not in your catalogue. To an unhappy customer it sells nothing. It says that it is automated when someone asks.
 
+## Check the quality of replies
+
+1. Open **Quality guide** in the settings and press **Write the guide**. Write one rule for each thing a reply is judged by, then press **Publish this version**. A later version counts only for what is sent after it.
+2. Under **What is reviewed**, set how many staff replies and agent replies a person reads. The app draws them at random the moment they leave, also those that somebody wrote ahead. Nothing is drawn while a share is 0.
+3. Open **Replies to review**. **Sample** holds the drawn replies. Each one stands beside the question, the prices, answers and links of that moment, and the guide that counted then.
+4. Write why the reply is fine and press **Nothing wrong here**. Or open **Report an error**, correct it and choose the rule it breaks.
+
+When you turn on the checks in **AI help**, the prices, offers and links in every staff reply are compared as well. What they find waits under **To settle**. Links are compared once you have approved at least one. You also choose how many replies the AI service reads for missing conditions. It can miss some, so keep a sample for people.
+
+Only errors that a supervisor confirms count in a person's figure. That person sees the reason and may answer it once. The answer waits under **Answered**, where you press **Keep the decision** or **Reopen**. Nobody settles their own reply while another supervisor can, and managers of some teams see only the replies of those teams.
+
+Automatic follow-ups, reminders, broadcasts and answers to comments are not part of this.
+
 ## Set targets, and commission if you pay it
 
 1. Open **Targets** in the settings. Choose a person, a team or **The whole business**, then a day, a week or a month.
@@ -242,7 +255,7 @@ Commission is off until you add a rule under **Commission** on the same settings
 - **See the evidence**, on each paid order behind those counts: every step from the ad to the payment, with its date. If the ad is missing and you know it, press **Choose the source by hand** and give a reason. **The numbers of the ad platforms** shows what a platform claims, if your ad account or cost file has it, and why that differs.
 - **Settings** → **Sales reported to Meta** tells Meta about sales after the payment is verified, so that Meta learns which ads bring paying customers. Choose first who reports the sales of your website, because Meta must hear of each sale once. The log shows every sale with Meta's answer, or the reason why nothing was sent. If one is **Not certain**, look for its event ID in Meta Events Manager and say whether it arrived.
 - **All planned follow-ups**: what your team still has to do, and who is away. Choose as many as you like and press **Give them to somebody**. When you remove somebody from the team, their follow-ups wait under **Follow-ups without an owner**.
-- **Replies to review**: replies that may hold a wrong price or fact. You decide. Nobody is told by a machine.
+- **Replies to review**: the sample, and replies that may hold a wrong price, fact or link. You decide. Nobody is told by a machine.
 - **Activity**: who changed what, and when. For a conversation it also says who had it before.
 
 ## Take a report away

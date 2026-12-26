@@ -691,7 +691,8 @@ test('4.02 and 4.09 · AI reads one business only, whichever business shares its
               reason: 'Mine',
             }),
           ),
-        clear: () => actReview(mine.owner.id, mine.id, { action: 'clear', message: other.message }),
+        clear: () =>
+          actReview(mine.owner.id, mine.id, { action: 'clear', message: other.message, reason: 'Mine' }),
         answer: () =>
           approvedAnswers(
             mine.owner.id,

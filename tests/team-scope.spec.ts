@@ -519,6 +519,7 @@ test('PH-W3 · no page or action opens another team, its people or its customers
     losses: () => lossReport(north.id, id, filters()),
     stalled: () => stalledReport(north.id, id, filters()),
     reviews: () => readReviews(north.id, id, reviewFilters.parse({})),
+    sample: () => readReviews(north.id, id, reviewFilters.parse({ state: 'drawn' })),
     followups: () => outreachHistory(north.id, id, historyFilters.parse({ view: 'history' })),
     files: () => listAttachments(north.id, id, northTeam.conversation),
     offers: () => listOffers(north.id, id, { conversation: northTeam.conversation, account: null }),

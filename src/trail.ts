@@ -7,6 +7,13 @@ export const senderKind = (message: string) => `case when ${message}.direction='
   when ${message}.by_ai then 'ai' when ${message}.actor is not null then 'person'
   when ${message}.sent_from='phone' then 'phone' when ${message}.automated then 'automation' else 'external' end`;
 
+/**
+ * True for what a person wrote, also when it was planned and left later. A text that a workflow sends by itself is
+ * nobody's reply, and what the agent sends (`by_ai`) is the agent's.
+ */
+export const byPerson = (message: string) =>
+  `(not ${message}.by_ai and (${message}.actor is not null or not ${message}.automated))`;
+
 /** True for a message that a program wrote by itself, such as a note of absence. Its sender said nothing yet. */
 export const byMachine = (message: string) => `coalesce(${message}.email ? 'auto',false)`;
 

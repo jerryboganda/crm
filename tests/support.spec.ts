@@ -12,6 +12,7 @@ import { actReview, readReviews, reviewFilters } from '../src/ai/reviews';
 import { aiSettings } from '../src/ai/settings';
 import { agentTopics, readExamples } from '../src/ai/topics';
 import { actTranscript } from '../src/ai/transcripts';
+import { quality } from '../src/quality';
 import { approvedLinks, linkAction } from '../src/approved-links';
 import { attachImage, listAttachments } from '../src/attachments';
 import { branding } from '../src/branding';
@@ -349,6 +350,10 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     'words of a voice note': () =>
       actTranscript(staff.id, id, { action: 'save-transcript', file: uuid, text: 'Hello' }),
     'replies to review': () => readReviews(staff.id, id, reviewFilters.parse({})),
+    'own reviewed replies': () => readReviews(staff.id, id, reviewFilters.parse({ state: 'mine' })),
+    'quality guide': () => quality(staff.id, id),
+    'quality shares': () =>
+      quality(staff.id, id, { action: 'shares', staffShare: 0, agentShare: 0, checkShare: 0 }),
     'hours of a person': () => readAttendance(staff.id, id, { person: owner.id }),
     'hours of the team': () => readTeamAttendance(staff.id, id, {}),
     'developer access': () => developers(staff.id, id),
@@ -356,7 +361,7 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     'business data': () => businessData(staff.id, id),
     'close the business': () => businessData(staff.id, id, { action: 'close', name: 'Any' }),
     'whole business export': () => actExports(staff.id, id, { action: 'business' }),
-    'review decision': () => actReview(staff.id, id, { action: 'clear', message: uuid }),
+    'review decision': () => actReview(staff.id, id, { action: 'clear', message: uuid, reason: 'Any' }),
   };
   for (const [name, attempt] of Object.entries(closed))
     await expect(attempt(), name).rejects.toMatchObject(denied);

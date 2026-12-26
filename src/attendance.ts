@@ -156,8 +156,8 @@ const openShift = async (tx: Transaction, workspace: string, person: string) =>
     )
   ).rows[0];
 
-/** The owners, and the managers this person works under. Nobody decides about their own hours if one of these can. */
-const approvers = (
+/** The owners, and the managers this person works under. Nobody decides about their own hours or replies if one of these can. */
+export const approvers = (
   person: string,
 ) => `select a.user_id from memberships a where a.user_id<>${person} and a.revoked_at is null
   and (a.role='owner' or (a.role='manager' and (a.scope='workspace' or exists (

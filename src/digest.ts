@@ -1,3 +1,4 @@
+import { waitingReviews } from './ai/reviews.ts';
 import { openClaims } from './claims.ts';
 import { can, inMoneyScope, inScope, membership, readsInbox } from './access.ts';
 import { scoped } from './db.ts';
@@ -41,8 +42,7 @@ export async function digestFor(person: string, workspace: string) {
         (select count(*)::int from ${tasksWith()}
           where $2 and t.status='scheduled' and t.due_at>=now() and t.due_at<now()+interval '16 hours'
             and ($3 or t.owner_id is null or t.owner_id=$1) and ${inScope('c')}) today,
-        (select count(*)::int from reviews r join conversations c on c.id=r.conversation_id
-          where $3 and r.state='open' and ${inScope('c')}) reviews,
+        case when $3 then ${waitingReviews('$1')} else 0 end reviews,
         (select count(*)::int from manual_payments m join orders o on o.ref=m.ref join quotes q on q.id=o.quote_id
           join opportunities p on p.id=q.opportunity_id join conversations c on c.id=p.conversation_id
           where $4 and m.state='waiting' and ${inMoneyScope('c')})

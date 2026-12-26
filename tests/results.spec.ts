@@ -388,7 +388,7 @@ test('PH-R5 · a person’s summary holds attendance, customers, messages, reply
     first: { count: 3, mean: 8 * 60, median: 3 * 60 },
     later: { count: 2, mean: 11.5 * 60, median: 11.5 * 60 },
     tasks: { done: 2, planned: 0, overdue: 1, cancelled: 1 },
-    // Nobody reviews replies against a guide yet, so there is no figure and no empty one either.
+    // Nobody has reviewed a reply yet, so there is no figure and no empty one either.
     quality: null,
   });
   expect(await summary(owner, shop, { person: ada.id })).toMatchObject({

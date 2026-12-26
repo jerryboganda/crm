@@ -5,6 +5,7 @@ import { scoped, type Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
 import { limit } from '../limits.ts';
 import { homeOf } from '../places.ts';
+import { sharesOf } from '../quality.ts';
 import { open, seal } from '../vault.ts';
 import { guardedFetch } from './fetch.ts';
 import { measured } from './calibration.ts';
@@ -240,7 +241,12 @@ async function read(tx: Transaction, workspace: string) {
 }
 type Settings = Awaited<ReturnType<typeof read>>;
 /** What was used is missing for a supervisor of single teams. */
-export type AiOverview = Omit<Settings, 'used'> & { used: Settings['used'] | null; mayEdit: boolean };
+export type AiOverview = Omit<Settings, 'used'> & {
+  used: Settings['used'] | null;
+  /** Percent of the replies by staff that the service reads. It is set beside the quality guide. */
+  checkShare: number;
+  mayEdit: boolean;
+};
 
 const view = (actor: string, workspace: string) =>
   scoped(
@@ -253,6 +259,7 @@ const view = (actor: string, workspace: string) =>
         ...(await read(tx, workspace)),
         // The bill is for every team together.
         ...(!leadsAll(member) && { used: null, spending: [] }),
+        checkShare: (await sharesOf(tx)).checkShare,
         mayEdit: member.role === 'owner',
       } satisfies AiOverview;
     },

@@ -3,11 +3,7 @@
     "id": "PH-M1",
     "title": "Tapping a notification opens the right conversation.",
     "status": "implemented",
-    "tests": [
-      "phone-app.spec.ts",
-      "phone-notices.spec.ts",
-      "shaky-line.spec.ts"
-    ],
+    "tests": ["phone-app.spec.ts", "phone-notices.spec.ts", "shaky-line.spec.ts"],
     "note": "Checked in Chromium. A real iPhone and Android phone are still to be tried."
   },
   {
@@ -42,22 +38,14 @@
     "id": "PH-M6",
     "title": "Web push notifications (incl. Apple web push for installed PWA) for new messages/assignment/escalation.",
     "status": "partial",
-    "tests": [
-      "phone-notices.spec.ts",
-      "phone-app.spec.ts"
-    ],
+    "tests": ["phone-notices.spec.ts", "phone-app.spec.ts"],
     "note": "Works for every kind in src/notice-kinds.ts, a reply due and overdue among them, and once through a real browser push service. Open: a real iPhone and the live server’s key pair."
   },
   {
     "id": "PH-M7",
     "title": "In-app alerts when push is disabled.",
     "status": "implemented",
-    "tests": [
-      "phone-app.spec.ts",
-      "phone-notices.spec.ts",
-      "interface.spec.ts",
-      "shaky-line.spec.ts"
-    ],
+    "tests": ["phone-app.spec.ts", "phone-notices.spec.ts", "interface.spec.ts", "shaky-line.spec.ts"],
     "note": "Replies that are due or overdue have a list of their own in Today."
   },
   {
@@ -120,12 +108,7 @@
     "id": "PH-C2",
     "title": "Log the sender (human or AI) and time of every action.",
     "status": "implemented",
-    "tests": [
-      "ownership.spec.ts",
-      "ownership-screens.spec.ts",
-      "activity.spec.ts",
-      "agent.spec.ts"
-    ],
+    "tests": ["ownership.spec.ts", "ownership-screens.spec.ts", "activity.spec.ts", "agent.spec.ts"],
     "note": ""
   },
   {
@@ -166,22 +149,14 @@
     "id": "PH-C11",
     "title": "Internal notes have a distinct colour and a separate save action.",
     "status": "implemented",
-    "tests": [
-      "drafts-and-place.spec.ts",
-      "live-screens.spec.ts",
-      "ai-screens.spec.ts",
-      "shaky-line.spec.ts"
-    ],
+    "tests": ["drafts-and-place.spec.ts", "live-screens.spec.ts", "ai-screens.spec.ts", "shaky-line.spec.ts"],
     "note": ""
   },
   {
     "id": "PH-C12",
     "title": "Route new messages by rotation or capacity, workload and expertise; skip absent reps and those on breaks.",
     "status": "implemented",
-    "tests": [
-      "routing.spec.ts",
-      "routing-screens.spec.ts"
-    ],
+    "tests": ["routing.spec.ts", "routing-screens.spec.ts"],
     "note": ""
   },
   {
@@ -209,11 +184,7 @@
     "id": "PH-C4",
     "title": "Facebook Messenger: Page messages, Page name, referral details, reply eligibility, reply in same thread.",
     "status": "partial",
-    "tests": [
-      "meta-pages.spec.ts",
-      "channel-checks.spec.ts",
-      "live-channels.spec.ts"
-    ],
+    "tests": ["meta-pages.spec.ts", "channel-checks.spec.ts", "live-channels.spec.ts"],
     "note": "Built against stand-ins. Needs Meta's review, a real Page and an outside customer."
   },
   {
@@ -262,11 +233,7 @@
     "id": "PH-D1",
     "title": "One profile per customer per business with multiple orders.",
     "status": "implemented",
-    "tests": [
-      "merges.spec.ts",
-      "live-merge-screens.spec.ts",
-      "restore.spec.ts"
-    ],
+    "tests": ["merges.spec.ts", "live-merge-screens.spec.ts", "restore.spec.ts"],
     "note": "Two profiles that share a verified phone or email, or one website account, are suggested as one person. Staff merge them, and the customer then holds every conversation, offer and order. Old links lead to the profile that stays."
   },
   {
@@ -300,12 +267,7 @@
     "id": "PH-D4",
     "title": "Profile stores contact details, country, language, interests, consent, conversation history.",
     "status": "implemented",
-    "tests": [
-      "merges.spec.ts",
-      "live-merge-screens.spec.ts",
-      "consent.spec.ts",
-      "broadcasts.spec.ts"
-    ],
+    "tests": ["merges.spec.ts", "live-merge-screens.spec.ts", "consent.spec.ts", "broadcasts.spec.ts"],
     "note": "The profile shows the latest answer for each purpose in each chat, and staff record a new one there. There is no answer for the customer as a whole. A refusal in any chat stops automatic messages in all of them, and a yes counts only for the number or address that gave it."
   },
   {
@@ -347,7 +309,13 @@
     "id": "PH-D8",
     "title": "Follow-up tasks record owner, reminder, local due time and OUTCOME; managers reassign overdue/unowned tasks at shift end; log old date and reason for every change.",
     "status": "implemented",
-    "tests": ["tasks.spec.ts", "deal-upgrade.spec.ts", "deal-screens.spec.ts", "outreach.spec.ts", "postgres.spec.ts"],
+    "tests": [
+      "tasks.spec.ts",
+      "deal-upgrade.spec.ts",
+      "deal-screens.spec.ts",
+      "outreach.spec.ts",
+      "postgres.spec.ts"
+    ],
     "note": "A follow-up ends with what came of it or is cancelled with a reason. Each change of date or person needs a reason and keeps the old and new values. A manager gives up to 100 at once to one person. Shifts do not exist here yet, so nothing prompts the manager when one ends."
   },
   {
@@ -451,7 +419,12 @@
     "id": "PH-S8",
     "title": "Missed clock-out: shift flagged; rep requests correction; manager approves with reason; old and new values kept with who changed.",
     "status": "implemented",
-    "tests": ["attendance.spec.ts", "attendance-math.spec.ts", "attendance-screens.spec.ts", "postgres.spec.ts"],
+    "tests": [
+      "attendance.spec.ts",
+      "attendance-math.spec.ts",
+      "attendance-screens.spec.ts",
+      "postgres.spec.ts"
+    ],
     "note": "A forgotten shift gets no invented end. Whoever leads the person decides, and nobody decides alone about their own hours while somebody else can."
   },
   {
@@ -465,7 +438,7 @@
     "id": "PH-S10",
     "title": "No biometric or location data collected.",
     "status": "implemented",
-      "tests": ["phone-work.spec.ts", "attendance-screens.spec.ts"],
+    "tests": ["phone-work.spec.ts", "attendance-screens.spec.ts"],
     "note": "Already met when audited on 2026-12-25."
   },
   {
@@ -499,9 +472,9 @@
   {
     "id": "PH-R5",
     "title": "Rep summary: attendance, breaks, activity, unique customers, message counts, MEAN and MEDIAN first and subsequent reply times, follow-up status, approved quality scores.",
-    "status": "partial",
-    "tests": ["results.spec.ts", "result-screens.spec.ts"],
-    "note": "Everything but quality scores. Their place is ready and stays hidden until managers confirm reviews against a guide, PH-Q5."
+    "status": "implemented",
+    "tests": ["results.spec.ts", "result-screens.spec.ts", "quality.spec.ts"],
+    "note": "The score appears once a manager has settled a reply of that person."
   },
   {
     "id": "PH-R6",
@@ -632,7 +605,13 @@
     "id": "PH-W1",
     "title": "Platform owner manages companies, plans, subscriptions, seats, channel limits and usage; SUSPEND and restore workspaces; conversation access off by default; support access needs authorisation, expiry, audit.",
     "status": "implemented",
-    "tests": ["operator.spec.ts", "operator-screens.spec.ts", "access-ends.spec.ts", "links.spec.ts", "support.spec.ts"],
+    "tests": [
+      "operator.spec.ts",
+      "operator-screens.spec.ts",
+      "access-ends.spec.ts",
+      "links.spec.ts",
+      "support.spec.ts"
+    ],
     "note": "The operator creates a business with plan and limits, sends the first admin a link, sees use against limits, and suspends or restores it with a reason. Conversations stay closed without approved support access."
   },
   {
@@ -738,21 +717,14 @@
     "id": "PH-AI5",
     "title": "Brief replies; understands mixed Arabic and English; uses earlier answers; switches to English on request; says honestly that it is automated when asked and offers a person.",
     "status": "partial",
-    "tests": [
-      "agent-selling.spec.ts",
-      "agent-profile.spec.ts",
-      "agent.spec.ts"
-    ],
+    "tests": ["agent-selling.spec.ts", "agent-profile.spec.ts", "agent.spec.ts"],
     "note": "Replies are short, ask one thing at a time and use what was said before. The language follows the customer, also mixed or in Latin letters, and changes on request. Whoever asks hears that it is automated and that a person can take over. Built and tested, but no business can switch automatic answers on until topics can pass a test (PH-Q2)."
   },
   {
     "id": "PH-AI6",
     "title": "Saves to CRM: intent, customer-confirmed details, recommendation and rationale, links sent, follow-up consent and agreed time; unknown fields empty.",
     "status": "implemented",
-    "tests": [
-      "agent-selling.spec.ts",
-      "agent-notes-screens.spec.ts"
-    ],
+    "tests": ["agent-selling.spec.ts", "agent-notes-screens.spec.ts"],
     "note": "What the agent learns goes into customer fields and an editable notes card, each with its message. Unknown parts stay empty and a value that a person entered is never replaced. An agreed time becomes consent and a follow-up task for staff. It works in drafts mode as well."
   },
   {
@@ -821,18 +793,19 @@
     "id": "PH-AI14",
     "title": "Confirm day, time and customer's time zone.",
     "status": "partial",
-    "tests": ["agreed-followup.spec.ts", "reminder-screens.spec.ts", "custom-fields.spec.ts", "field-screens.spec.ts"],
+    "tests": [
+      "agreed-followup.spec.ts",
+      "reminder-screens.spec.ts",
+      "custom-fields.spec.ts",
+      "field-screens.spec.ts"
+    ],
     "note": "The weekday, date, time and time zone of the customer are shown before an agreed follow-up is saved and in the chat's panel afterwards. The AI agent confirming them with the customer in the chat is still open."
   },
   {
     "id": "PH-AI15",
     "title": "Free-form only within 24h; after that consent + approved template; never a utility template for sales.",
     "status": "implemented",
-    "tests": [
-      "outreach.spec.ts",
-      "broadcasts.spec.ts",
-      "template-screens.spec.ts"
-    ],
+    "tests": ["outreach.spec.ts", "broadcasts.spec.ts", "template-screens.spec.ts"],
     "note": "Needs a real account to see it on a real number."
   },
   {
@@ -893,9 +866,15 @@
   {
     "id": "PH-Q5",
     "title": "Quality review of sample AI and human replies: question, reply, source, correction; manager justifies each decision; only approved flags affect rep score.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "quality.spec.ts",
+      "quality-screens.spec.ts",
+      "ai.spec.ts",
+      "ai-screens.spec.ts",
+      "postgres.spec.ts"
+    ],
+    "note": "Each business sets the share that is drawn. It starts at 0, so nothing is drawn until then. A person's figure is in their summary and on the review page."
   },
   {
     "id": "PH-Q6",
@@ -913,11 +892,7 @@
     "id": "PH-Q7",
     "title": "Paid follow-ups enabled separately from inbound replies; monthly reconciliation of deliveries with invoices.",
     "status": "implemented",
-    "tests": [
-      "message-charges.spec.ts",
-      "message-invoices.spec.ts",
-      "message-charges-screens.spec.ts"
-    ],
+    "tests": ["message-charges.spec.ts", "message-invoices.spec.ts", "message-charges-screens.spec.ts"],
     "note": "The switch for paid follow-ups starts on, so nothing stops for a business that already sends them. The comparison has been tried with made-up invoices. A real invoice waits for a real account."
   },
   {
@@ -930,9 +905,9 @@
   {
     "id": "PH-B02",
     "title": "Automated AI review of STAFF replies with a stated/configurable share checked; flag wrong prices, expired offers, missing conditions against rules in force at send time; manager decides before it affects score.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["quality.spec.ts", "ai.spec.ts"],
+    "note": "Prices, offers and links are compared by rule. How well a real model finds missing conditions is still to be measured."
   },
   {
     "id": "PH-H1",

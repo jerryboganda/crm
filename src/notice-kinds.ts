@@ -34,6 +34,12 @@ export const noticeKinds = {
   followup: { words: 'noticeFollowup', group: 'due' },
   mention: { words: 'noticeMentionPlain', named: 'noticeMention', group: 'mentions' },
   correction: { words: 'noticeCorrection', group: 'mentions' },
+  'correction-answer': {
+    words: 'noticeCorrectionAnswer',
+    named: 'noticeCorrectionAnswerBy',
+    group: 'mentions',
+    page: '/review',
+  },
   paid: { words: 'noticePaid', group: 'sales' },
   access: { words: 'noticeAccess', group: 'sales' },
   claim: { words: 'noticeClaim', group: 'sales', page: '/sales/review' },

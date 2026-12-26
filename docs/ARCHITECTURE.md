@@ -282,7 +282,23 @@ Known limits: promises, discounts, payments, complaints, requests for a person o
 
 A sold-out item or an account that may not buy is something the catalogue states, so the reply says it and nobody has to take over for it.
 
-`ai_drafts` keeps the versions used, the time the lookup took and the time of the whole reply. `message_checks.compared` keeps the versions that a reply typed by a person was compared with, when checks are on. A reply with an ended picture or link is refused when it is sent, and stopped if it ends while the message waits.
+`ai_drafts` keeps the versions used, the time the lookup took and the time of the whole reply. `message_checks.compared` keeps the facts and versions that a checked or drawn reply was compared with. A reply with an ended picture or link is refused when it is sent, and stopped if it ends while the message waits.
+
+### Quality of replies
+
+`quality_guides` holds every version of the guide that a business writes. A version is never changed, and a rule keeps its id when it is reworded. `guideAt` finds the version that counted when a reply was sent. `quality_settings` holds three shares: replies of people and of the agent that a person reviews, and checked replies that the AI service reads.
+
+The trigger `queue_reply_check` runs in the transaction in which a message really leaves. It draws once and sets `message_checks.drawn_at`. `byPerson` in `src/trail.ts` says whose reply it is: a message that somebody wrote ahead is theirs, and the text of a workflow is nobody's. The job `reply.check` then keeps what was true at `sent_at`. With checks on it compares figures (`src/ai/evidence.ts`) and links (`src/ai/links.ts`) by rule, and asks the service about the share it may read. A business that never approved a link has no wrong ones.
+
+| Step | Row | Counts in the figure |
+| --- | --- | --- |
+| Drawn, or found by a check | `message_checks`, `reviews.state = 'open'` | No |
+| Cleared with a reason | `message_checks.cleared_reason` | Yes, as right |
+| Confirmed, with the rule it breaks | `review_decisions.guide_id` and `rule_id` | Yes, as wrong |
+| Answered by its writer, then kept | `answered`, `upheld` | Still as wrong |
+| Reopened | `reopened` | No |
+
+`qualityBetween` in `src/ai/reviews.ts` gives the figures for everyone, for the agent or for one person. Who may settle a reply is `inScope` for the chat and for its writer, and nobody settles their own while somebody else can.
 
 ### Broadcasts
 

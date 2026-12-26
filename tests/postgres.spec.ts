@@ -11,6 +11,7 @@ import { follow, type LiveUpdate } from '../src/live';
 import { actCase, caseAction, caseCategories } from '../src/cases';
 import { deliverInboxEscalations, deliverStaffReminders } from '../src/reminders';
 import { actWorkspace, readWorkspace } from '../src/workspace';
+import { actReview, reviewAction } from '../src/ai/reviews';
 import { salesStages, stageAction } from '../src/stages';
 import { migratePostgres } from '../scripts/migrate-postgres.mjs';
 import { leave, leaveLinks } from '../src/unsubscribe';
@@ -998,4 +999,40 @@ test('PH-AI11 · two people close the last two cases of one customer at the same
   );
   expect(both.map(({ status }) => status)).toEqual(['fulfilled', 'fulfilled']);
   expect((await at.plans()).manual).toBe('scheduled');
+});
+
+test('PH-Q5 · an answer pressed twice is one answer, and two supervisors keep a decision once', async () => {
+  const [owner, manager, rep] = await Promise.all(['Judge owner', 'Judge manager', 'Judge rep'].map(person));
+  const business = await shop(owner, 'Judged twice');
+  await business.join(manager, 'manager');
+  await business.join(rep, 'agent');
+  await act(owner, business.id, {
+    action: 'assign',
+    conversation: business.conversation,
+    member: rep.id,
+    note: 'Yours',
+  });
+  await asOwner('insert into quality_settings (workspace_id,staff_share,updated_by) values ($1,100,$2)', [
+    business.id,
+    owner.id,
+  ]);
+  const { id: message } = await business.say('We open at eight.', rep);
+  const settle = (user: User, action: object) => actReview(user.id, business.id, reviewAction.parse(action));
+  const { id: review } = await settle(owner, {
+    action: 'report',
+    message,
+    category: 'condition',
+    excerpt: 'eight',
+    correction: 'At nine.',
+    reason: 'We open at nine',
+  });
+  const lock = 'select 1 from reviews where id=$1 for update';
+  const answer = () => settle(rep, { action: 'answer', review, reason: 'The sign says eight' });
+  expect(settled(await race(review, [answer, answer], lock)).refused).toMatchObject({
+    code: 'answeredAlready',
+  });
+  const uphold = (user: User) => () => settle(user, { action: 'uphold', review, reason: 'The sign is old' });
+  expect(settled(await race(review, [uphold(owner), uphold(manager)], lock)).refused).toMatchObject({
+    code: 'alreadySettled',
+  });
 });

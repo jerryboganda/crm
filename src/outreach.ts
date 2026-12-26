@@ -252,7 +252,7 @@ export async function sendOutreach({ workspace_id: workspace, subject: id }: Job
       else if (verdict.do === 'task') await handOver(tx, workspace, plan, verdict.reason, clock);
       else {
         const message = crypto.randomUUID();
-        // Whoever planned it wrote it, though it still answers nobody and counts for no one.
+        // Whoever planned it wrote it, so it is reviewed as theirs. It answers nobody and counts for no reply time.
         await tx.query(
           `insert into messages (workspace_id,id,conversation_id,direction,text,automated,state,outreach_id,template,actor)
            values ($1,$2,$3,'outgoing',$4,true,$5,$6,$7,$8)`,

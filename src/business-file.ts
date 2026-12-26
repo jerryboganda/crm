@@ -98,6 +98,8 @@ export const exported = [
   'agent_chats',
   'agent_handovers',
   'ai_drafts',
+  'quality_guides',
+  'quality_settings',
   'message_checks',
   'reviews',
   'review_decisions',

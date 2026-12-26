@@ -2706,3 +2706,21 @@ a.figure:hover {
     overflow-wrap: anywhere;
   }
 }
+
+/* What a business asks of a reply. The number is how people refer to a rule. */
+.guide-rules {
+  display: grid;
+  gap: var(--s4);
+  margin: 0;
+  padding-inline-start: 1.6rem;
+  max-width: 44rem;
+  list-style: decimal;
+  overflow-wrap: anywhere;
+}
+.guide-rules p {
+  white-space: pre-wrap;
+}
+.guide-rule + .guide-rule {
+  padding-top: var(--s4);
+  border-top: 1px solid var(--hairline);
+}
