@@ -112,7 +112,7 @@ The service console can hold automatic follow-ups, AI or outgoing updates for on
 
 ## Request limits
 
-Limits live in `request_limits`, so every app process shares them. The figures are in `src/limits.ts`. Sign-in and registration allow three attempts per address in ten seconds in production. The worker removes expired counters.
+Limits live in `request_limits`, so every app process shares them. The figures are in `src/limits.ts`. In production, sign-in allows three attempts in ten seconds for one account from one address, and 60 a minute from one address for all accounts together, so an office behind one address can start work at the same time. Registration allows three attempts per address in ten seconds. The worker removes expired counters.
 
 ## Refusals
 

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
@@ -94,6 +95,18 @@ async function fromHere(link: string, request?: Request): Promise<[url: string, 
   return [here + pathname + search, brand?.name];
 }
 
+/** An office shares one address, so guesses are held back for each account that is tried from it. */
+async function limitGuesses(email: unknown, address: string) {
+  const account = createHash('sha256').update(String(email).toLowerCase()).digest('hex');
+  const { allowed, retryAfter } = await take(`guess:${address}:${account}`, 3, 10);
+  if (!allowed)
+    throw new APIError(
+      'TOO_MANY_REQUESTS',
+      { message: 'Too many requests. Please try again later.' },
+      { 'x-retry-after': String(retryAfter) },
+    );
+}
+
 const byInvitation = () =>
   new APIError('FORBIDDEN', {
     code: 'INVITATION_REQUIRED',
@@ -122,6 +135,8 @@ async function makeAuth() {
     advanced: { ipAddress: { ipAddressHeaders: [addressHeader] } },
     rateLimit: {
       enabled: isProduction(),
+      // All accounts together. `limitGuesses` counts each one.
+      customRules: { '/sign-in/email': { window: 60, max: 60 } },
       customStorage: {
         get: async () => null,
         set: async () => {},
@@ -149,14 +164,15 @@ async function makeAuth() {
           },
         }
       : undefined,
-    hooks: linksOnly()
-      ? {
-          // Runs before the address is looked up, so a stranger cannot learn who has an account.
-          before: createAuthMiddleware(async ({ path, body }) => {
-            if (path === '/sign-up/email' && !(await linkFits(body?.link, body?.email))) throw byInvitation();
-          }),
-        }
-      : undefined,
+    hooks: {
+      before: createAuthMiddleware(async ({ path, body, headers }) => {
+        if (path === '/sign-in/email' && isProduction())
+          await limitGuesses(body?.email, headers?.get(addressHeader) ?? 'unknown');
+        // Runs before the address is looked up, so a stranger cannot learn who has an account.
+        if (path === '/sign-up/email' && linksOnly() && !(await linkFits(body?.link, body?.email)))
+          throw byInvitation();
+      }),
+    },
     databaseHooks: verified
       ? {
           session: {
