@@ -137,7 +137,9 @@ function Work() {
                     href={conversationLink(row.conversation_id, 'overdue', row.opportunity_id)}
                   >
                     <span>
-                      <strong dir="auto">{row.note}</strong>
+                      <strong>
+                        <bdi>{row.note}</bdi>
+                      </strong>
                       <br />
                       <span className="small muted">{date(row.due_at)}</span>
                     </span>

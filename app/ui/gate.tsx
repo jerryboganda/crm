@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { readLink } from '../../src/links';
 import type { Suspended } from '../../src/suspension';
+import { CurrencyOptions } from './currency-options';
 import { useSignOut } from './device';
 import { InvitedTo } from './invitations';
 import { LegalLinks } from './legal';
@@ -579,9 +580,7 @@ function Setup({ optional }: { optional: boolean }) {
         <label>
           {t.currency}
           <select name="currency" defaultValue={kept.currency ?? 'USD'}>
-            {Intl.supportedValuesOf('currency').map((code) => (
-              <option key={code}>{code}</option>
-            ))}
+            <CurrencyOptions />
           </select>
         </label>
         <label>

@@ -61,8 +61,8 @@ function Member({ person }: { person: Person }) {
           <strong>{person.name}</strong> <span className="muted small">{t[role]}</span>
         </span>
         {(sees || inTeams) && (
-          <span className="muted small" dir="auto">
-            {[sees, inTeams].filter(Boolean).join(': ')}
+          <span className="muted small">
+            <bdi>{[sees, inTeams].filter(Boolean).join(': ')}</bdi>
           </span>
         )}
       </span>

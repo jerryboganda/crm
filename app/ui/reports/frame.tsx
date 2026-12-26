@@ -11,7 +11,7 @@ import type { Measure } from '../../../src/reports/records';
 import { journeyLabels } from '../../../src/reports/words';
 import type { en } from '../../language';
 import { useChoices } from '../choices';
-import { localOf } from '../clock';
+import { localOf, zoneName } from '../clock';
 import { load, useRecord } from '../data';
 import { Export } from '../export';
 import { Page } from '../frame';
@@ -420,6 +420,7 @@ export function ReportStatus({
   retry: () => void;
 }) {
   const t = useText();
+  const { locale } = usePreferences();
   const { active } = useWorkspace();
   const { date } = useFormats(active.time_zone);
   const day = useDays();
@@ -440,7 +441,7 @@ export function ReportStatus({
             ? day(report.from)
             : fill(t.repSpan, { from: day(report.from), through: day(report.through) })}
           {' · '}
-          {fill(t.repAsOf, { time: date(report.generatedAt), zone: report.timeZone })}
+          {fill(t.repAsOf, { time: date(report.generatedAt), zone: zoneName(report.timeZone, locale) })}
         </p>
       )}
     </>

@@ -61,7 +61,9 @@ function Team() {
             {value.leftOpen.map(({ id, user_id, name, started_at }) => (
               <li key={id}>
                 <Link className="line" href={personLink(user_id)}>
-                  <strong dir="auto">{name}</strong>
+                  <strong>
+                    <bdi>{name}</bdi>
+                  </strong>
                   <span className="small muted">{fill(t.shiftUnfinished, { time: date(started_at) })}</span>
                 </Link>
               </li>

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type {
   ChannelAccess,
@@ -11,6 +12,7 @@ import type { ChannelKind } from '../../src/channels';
 import type { en } from '../language';
 import { ChannelSteps, TroubleContact } from './care';
 import { CheckMark, LiveCheck, Unproven } from './channel-checks';
+import { CopyButton } from './copy-field';
 import { useRecord } from './data';
 import { Page } from './frame';
 import { NumberQuestion, planIn } from './number-plan';
@@ -98,7 +100,14 @@ export function Channels() {
       )}
       {!value && !error && <ThreadLoader label={t.loading} />}
       <Removals settings />
-      {value && !value.ready && <p>{t.channelsAbsent}</p>}
+      {value && !value.ready && (
+        <div className="stack tight">
+          <p>{t.channelsAbsent}</p>
+          <Link className="line-link" href="/settings/connections">
+            {t.connections}
+          </Link>
+        </div>
+      )}
       {value?.channels
         .filter(({ kind }) => !value.access.some((access) => access.kind === kind))
         .map((channel) => (
@@ -434,16 +443,21 @@ function Connected({ channel, signIn }: { channel: ConnectedChannel; signIn?: st
       </details>
       {channel.kind === 'telegram' && <NewToken channel={channel} />}
       {channel.kind === 'web' && channel.snippet && (
-        <label>
-          {t.webCode}
-          <textarea
-            readOnly
-            dir="ltr"
-            rows={5}
-            value={channel.snippet}
-            onFocus={(event) => event.target.select()}
-          />
-        </label>
+        <div className="stack tight">
+          <label>
+            {t.webCode}
+            <textarea
+              readOnly
+              dir="ltr"
+              rows={5}
+              value={channel.snippet}
+              onFocus={(event) => event.target.select()}
+            />
+          </label>
+          <div>
+            <CopyButton value={channel.snippet} look="quiet" />
+          </div>
+        </div>
       )}
       {channel.kind === 'whatsapp' && <History channel={channel} />}
     </div>

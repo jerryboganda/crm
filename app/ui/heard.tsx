@@ -75,7 +75,9 @@ export function HowTheyFoundUs({ heard, conversation }: { heard: Heard[]; conver
           {heard.map((visit) => (
             <li key={visit.id} className="line">
               <span>
-                <strong dir="auto">{sourceName(visit.source)}</strong>
+                <strong>
+                  <bdi>{sourceName(visit.source)}</bdi>
+                </strong>
                 {visit.campaign && <span dir="auto"> · {visit.campaign}</span>}
                 <br />
                 <span className="small muted">

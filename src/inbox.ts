@@ -20,8 +20,9 @@ const queues = [
   'due',
   'scheduled',
   'awaiting',
+  'leads',
 ] as const;
-export type Queue = (typeof queues)[number] | 'leads' | 'all';
+export type Queue = (typeof queues)[number] | 'all';
 export const stages = [
   'New',
   'Interested',
@@ -39,7 +40,7 @@ export const inStage = (deal: string, asked: string) =>
 
 export const viewFilters = z
   .object({
-    queue: z.enum([...queues, 'leads', 'all']).optional(),
+    queue: z.enum([...queues, 'all']).optional(),
     q: z.string().trim().max(140).optional(),
     /** A member, or `none` for chats waiting in the shared queue. */
     owner: z.string().min(1).max(100).optional(),
@@ -146,7 +147,8 @@ const byEmail = `exists (select 1 from channels h where (h.workspace_id,h.id)=(c
 /** These hold more than one kind of chat, so a number puts them in order. The others go by one date. */
 const ranked = (queue: Queue) => ['all', 'mine', 'unassigned', 'leads'].includes(queue);
 
-function source(queue: Queue) {
+/** A count needs neither the order of its rows nor what they say. */
+function source(queue: Queue, scored = true) {
   const people = `from conversations c join contacts person on (person.workspace_id,person.id)=(c.workspace_id,c.contact_id)`;
   const common = `${inScope('c')} and (f.owner is null or c.assignee=f.owner or (f.owner='none' and c.assignee is null))
     and (f.channel is null or c.channel=f.channel) and (not f.pending or c.waiting_since is not null)
@@ -178,7 +180,7 @@ function source(queue: Queue) {
       where deal.stage='Awaiting payment' and ${common} and ${own}`;
   if (queue === 'leads')
     return `select c.id key,coalesce(c.last_message_at,c.created_at) at,null::uuid opportunity,null::text detail,${shown},
-        ${rankOf} rank,${leadJson} lead ${people} ${leadOf} cross join f where ${isLead} and ${common}
+        ${scored ? `${rankOf} rank,${leadJson} lead` : '0 rank'} ${people} ${scored ? leadOf : ''} cross join f where ${isLead} and ${common}
       and (f.stage is null or exists (select 1 from opportunities p
         where (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) and ${inStage('p', 'f.stage')}))
       and (f.product is null or ${quoted('(p.workspace_id,p.conversation_id)=(c.workspace_id,c.id)')})`;
@@ -201,7 +203,7 @@ function source(queue: Queue) {
 }
 
 export async function countQueues(tx: Transaction, member: Membership, actor: string) {
-  const columns = queues.map((queue) => `(select count(*)::int from (${source(queue)}) s) "${queue}"`);
+  const columns = queues.map((queue) => `(select count(*)::int from (${source(queue, false)}) s) "${queue}"`);
   const { rows } = await tx.query<Record<(typeof queues)[number], number>>(
     `with ${filterValues} select ${columns.join(',')}`,
     values(member, actor, {}),

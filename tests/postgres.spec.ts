@@ -189,7 +189,7 @@ test('3.03 · a warning reaches the assigned agent before the manager can reassi
     // A new business starts with shorter times than this story needs.
     await page.getByLabel('Warn after (working minutes)').fill('5');
     await page.getByLabel('Reply target (working minutes)').fill('10');
-    await page.getByRole('button', { name: 'Save escalation settings' }).click();
+    await page.getByRole('button', { name: 'Save hours and escalations' }).click();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     expect((await state(request)).escalationPolicy).toEqual(policy);
 

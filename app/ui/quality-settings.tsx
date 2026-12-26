@@ -229,7 +229,6 @@ function Drawn({ settings: { shares, checks, paused, mayEdit } }: { settings: Qu
                 className="short"
                 name={name}
                 type="number"
-                dir="ltr"
                 inputMode="numeric"
                 required
                 min={0}

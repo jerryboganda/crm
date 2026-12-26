@@ -118,7 +118,9 @@ export function OrderCard({ order, conversation }: { order: Order; conversation:
   return (
     <section className="order" aria-label={order.name}>
       <div className="deal-head">
-        <strong dir="auto">{order.name}</strong>
+        <strong>
+          <bdi>{order.name}</bdi>
+        </strong>
         <bdi>{money(order.amount, order.currency)}</bdi>
       </div>
       {order.kind !== 'initial' && (

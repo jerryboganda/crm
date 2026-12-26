@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { ar, en } from '../app/language';
+import { zoneName } from '../app/ui/clock';
 import { live } from '../playwright.config';
 import { fakeMeta } from './fake-meta';
 import { button, fill, liveApp } from './live-app';
@@ -104,7 +105,7 @@ for (const [locale, theme, t] of [
       },
     );
     await sees('America/New_York', row);
-    await sees(fill(t.adShifted, { zone: 'UTC' }), row);
+    await sees(fill(t.adShifted, { zone: zoneName('UTC', locale) }), row);
     await screen('ad-accounts');
 
     // The report: one row for each campaign, then the same money by ad set and by ad.

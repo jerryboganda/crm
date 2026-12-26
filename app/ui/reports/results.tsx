@@ -113,20 +113,23 @@ function Table({ report, asked }: { report: TeamResults; asked: Chosen }) {
       : []),
   ];
   const cells = (row: ResultRow) =>
-    columns.map(({ figure, label, show }) => (
-      <td key={label}>
-        {figure ? (
-          <Opens
-            on={row[figure as 'waits'] > 0}
-            to={listLink(asked.query, figure, row.kind === 'everyone' ? {} : { person: row.id ?? 'none' })}
-          >
-            {show(row)}
-          </Opens>
-        ) : (
-          show(row)
-        )}
-      </td>
-    ));
+    columns.map(({ figure, label, show }) => {
+      const shown = show(row);
+      return (
+        <td key={label}>
+          {figure && shown ? (
+            <Opens
+              on={row[figure as 'waits'] > 0}
+              to={listLink(asked.query, figure, row.kind === 'everyone' ? {} : { person: row.id ?? 'none' })}
+            >
+              {shown}
+            </Opens>
+          ) : (
+            shown
+          )}
+        </td>
+      );
+    });
   return (
     <section className="section" aria-label={t.resTitle}>
       <NoTarget report={report} />

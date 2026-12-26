@@ -120,6 +120,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
   return (
     <div className={`settings ${here?.slug ? 'has-open' : ''}`}>
       <nav aria-label={t.settings}>
+        {here && !here.slug && <strong className="settings-title phone-only">{t.settings}</strong>}
         {open.map(
           ({ label: group, sections }) =>
             sections.length > 0 && (
@@ -128,7 +129,8 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
                 {sections.map(({ slug, label }) => (
                   <Link
                     key={slug}
-                    href={`/settings${slug && `/${slug}`}`}
+                    // On a phone the menu stands above this page, so the way to it leads past the menu.
+                    href={slug ? `/settings/${slug}` : '/settings#settings-page'}
                     aria-current={here?.slug === slug ? 'page' : undefined}
                   >
                     {t[label]}
@@ -138,7 +140,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
             ),
         )}
       </nav>
-      <div className="stack">
+      <div className="stack" id="settings-page">
         {here?.slug && (
           <Link className="line-link phone-only" href="/settings">
             {t.settings}

@@ -656,7 +656,9 @@ function Sources({ settings }: { settings: OutreachSettings }) {
           return (
             <li className="line line-wraps" key={target}>
               <span>
-                <strong dir="auto">{name}</strong>
+                <strong>
+                  <bdi>{name}</bdi>
+                </strong>
                 {paused && <span className="small muted"> · {t.flowPaused}</span>}
               </span>
               <button

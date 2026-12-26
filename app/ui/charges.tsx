@@ -129,18 +129,6 @@ export function KindOptions() {
   ));
 }
 
-export function CurrencyOptions() {
-  const { locale } = usePreferences();
-  return useMemo(() => {
-    const names = new Intl.DisplayNames(locale, { type: 'currency' });
-    return Intl.supportedValuesOf('currency').map((code) => (
-      <option key={code} value={code}>
-        {code} · {names.of(code)}
-      </option>
-    ));
-  }, [locale]);
-}
-
 type Label = keyof typeof en;
 const tableWords: Record<TableIssue<string>['code'], Label> = {
   malformed: 'csvMalformed',

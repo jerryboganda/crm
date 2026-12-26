@@ -51,7 +51,9 @@ export function MailMessage({ mail, children }: { mail: Mail; children: ReactNod
     <>
       {subject && (
         <p className="mail-subject">
-          <strong dir="auto">{subject}</strong>
+          <strong>
+            <bdi>{subject}</bdi>
+          </strong>
         </p>
       )}
       {children}

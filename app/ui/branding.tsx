@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } 
 import { accentTokens, pageOf } from '../../src/accent';
 import type { Branding } from '../../src/branding';
 import { standardAccent as neutralAccent } from '../../src/platform-names';
+import { CopyButton } from './copy-field';
+import { CurrencyOptions } from './currency-options';
 import { Page } from './frame';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
@@ -84,9 +86,7 @@ export function BusinessDetails() {
         <label>
           {t.currency}
           <select name="currency" defaultValue={active.currency}>
-            {Intl.supportedValuesOf('currency').map((code) => (
-              <option key={code}>{code}</option>
-            ))}
+            <CurrencyOptions />
           </select>
           <span className="hint">{t.currencyHint}</span>
         </label>
@@ -249,10 +249,15 @@ export function Preview({
 
 function CopyField({ label, value }: { label: string; value: string }) {
   return (
-    <label>
-      {label}
-      <input value={value} readOnly dir="ltr" onFocus={(event) => event.target.select()} />
-    </label>
+    <div className="stack tight">
+      <label>
+        {label}
+        <input value={value} readOnly dir="ltr" onFocus={(event) => event.target.select()} />
+      </label>
+      <div>
+        <CopyButton value={value} name={label} look="quiet" />
+      </div>
+    </div>
   );
 }
 

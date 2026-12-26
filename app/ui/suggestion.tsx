@@ -125,44 +125,46 @@ export function Suggestion({
           exit={{ opacity: 0, y: 24 }}
         >
           <div className="suggestion-body stack tight">
-          <h3>{t.suggestTitle}</h3>
-          <div role="status" className="stack tight">
-            {working && <ThreadLoader label={t.suggestWorking} />}
-            {suggesting.fault && <p>{fault(suggesting.fault)}</p>}
-            {draft?.help && (
-              <p className="notice warning">
-                {t[helps[draft.help] ?? reasonWords(draft.help)]}
-                {draft.question && (
-                  <>
-                    <br />
-                    <span dir="auto">{fill(t.suggestSettle, { question: draft.question })}</span>
-                  </>
-                )}
-              </p>
+            <h3>{t.suggestTitle}</h3>
+            <div role="status" className="stack tight">
+              {working && <ThreadLoader label={t.suggestWorking} />}
+              {suggesting.fault && <p>{fault(suggesting.fault)}</p>}
+              {draft?.help && (
+                <p className="notice warning">
+                  {t[helps[draft.help] ?? reasonWords(draft.help)]}
+                  {draft.question && (
+                    <>
+                      <br />
+                      <span dir="auto">{fill(t.suggestSettle, { question: draft.question })}</span>
+                    </>
+                  )}
+                </p>
+              )}
+              {draft?.text && (
+                <p className="reply-body" dir="auto" lang={draft.language}>
+                  {draft.text}
+                </p>
+              )}
+            </div>
+            {draft?.image && <SuggestedPicture {...draft.image} />}
+            {topic && helper && (
+              <p>{fill(t.suggestTopic, { topic: locale === 'ar' ? topic.nameAr : topic.nameEn, helper })}</p>
             )}
-            {draft?.text && (
-              <p className="reply-body" dir="auto" lang={draft.language}>
-                {draft.text}
-              </p>
+            {draft?.text && <Sources sources={draft.sources} />}
+            {draft && (
+              <SuggestTimes lookupMs={draft.lookupMs} totalMs={draft.totalMs} says={t.suggestTimes} />
             )}
-          </div>
-          {draft?.image && <SuggestedPicture {...draft.image} />}
-          {topic && helper && (
-            <p>{fill(t.suggestTopic, { topic: locale === 'ar' ? topic.nameAr : topic.nameEn, helper })}</p>
-          )}
-          {draft?.text && <Sources sources={draft.sources} />}
-          {draft && <SuggestTimes lookupMs={draft.lookupMs} totalMs={draft.totalMs} says={t.suggestTimes} />}
             <div className="row">
-            {!working && (
-              <button type="button" className="quiet" onClick={() => void suggesting.ask(draft?.language)}>
-                {suggesting.fault ? t.retry : t.suggestAgain}
-              </button>
-            )}
-            {draft?.text && (
-              <button type="button" className="quiet" onClick={() => void suggesting.ask(other)}>
-                {other === 'ar' ? t.suggestInArabic : t.suggestInEnglish}
-              </button>
-            )}
+              {!working && (
+                <button type="button" className="quiet" onClick={() => void suggesting.ask(draft?.language)}>
+                  {suggesting.fault ? t.retry : t.suggestAgain}
+                </button>
+              )}
+              {draft?.text && (
+                <button type="button" className="quiet" onClick={() => void suggesting.ask(other)}>
+                  {other === 'ar' ? t.suggestInArabic : t.suggestInEnglish}
+                </button>
+              )}
             </div>
           </div>
           {long && (

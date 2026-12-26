@@ -374,7 +374,9 @@ function Person({ person, value }: { person: Rules['people'][number]; value: Rul
     <li>
       <div className="line line-wraps">
         <div className="stack tight">
-          <strong dir="auto">{name}</strong>
+          <strong>
+            <bdi>{name}</bdi>
+          </strong>
           <span className="small muted">
             {[
               fill(t.shareOf, { open: count(open), limit: count(most) }),
@@ -474,7 +476,9 @@ function Subjects({ value }: { value: Rules }) {
             <li key={subject.id}>
               <div className="line line-wraps">
                 <div className="stack tight">
-                  <strong dir="auto">{subject.name}</strong>
+                  <strong>
+                    <bdi>{subject.name}</bdi>
+                  </strong>
                   <span className="small muted breaks">
                     {subject.pointers
                       .map((one) => `${t[kindNames[one.kind]]}: \u2068${called(one)}\u2069`)

@@ -319,9 +319,9 @@ for (const [locale, theme, t] of [
     await press(button(t.retry), () => expect(page.getByText(t.connectionsError)).toHaveCount(0));
 
     await press(section.getByRole('link', { name: t.plan }), heading(t.plan));
-    await press(button(t.planStartTrial), () => expect(button(t.planSaveSeats)).toBeVisible());
-    await page.locator('input[name="seatLimit"]').fill('5');
-    await press(button(t.planSaveSeats), sees(t.saved));
+    // No plan is on offer here, so nobody is asked to start a trial that would only limit the seats.
+    await sees(t.planOpenTitle)();
+    await expect(button(t.planStartTrial)).toHaveCount(0);
     await screen('settings-plan');
 
     await press(section.getByRole('link', { name: t.businessDetails }), heading(t.businessDetails));

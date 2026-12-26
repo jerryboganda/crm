@@ -123,8 +123,8 @@ for (const [locale, theme, t] of [
     await screen('settings-address');
     const proof = page.getByRole('group', { name: t.ownershipRecord });
     records.set(
-      await proof.getByLabel(t.recordName).inputValue(),
-      await proof.getByLabel(t.recordValue).inputValue(),
+      await proof.getByRole('textbox', { name: t.recordName }).inputValue(),
+      await proof.getByRole('textbox', { name: t.recordValue }).inputValue(),
     );
     await button(t.checkNow).click();
     await expect(page.getByText(t.domainReady)).toBeVisible();

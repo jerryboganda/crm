@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { Integration, Messaging } from '../../src/integrations';
+import { CopyButton } from './copy-field';
 import { useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { SiteForm } from './site-form';
@@ -133,6 +134,9 @@ export default function Connections() {
             {t.webhookAddress}
             <input value={item.webhook} readOnly dir="ltr" onFocus={(event) => event.target.select()} />
           </label>
+          <div>
+            <CopyButton value={item.webhook} look="quiet" />
+          </div>
           {item.key_created_at && (
             <p className="small muted">
               {t.keyCreated} {date(item.key_created_at)}
@@ -195,10 +199,15 @@ export default function Connections() {
         </form>
       )}
       {loaded?.key && (
-        <label>
-          {t.copyKeyNow}
-          <input value={loaded.key} readOnly dir="ltr" onFocus={(event) => event.target.select()} />
-        </label>
+        <div className="stack tight">
+          <label>
+            {t.copyKeyNow}
+            <input value={loaded.key} readOnly dir="ltr" onFocus={(event) => event.target.select()} />
+          </label>
+          <div>
+            <CopyButton value={loaded.key} />
+          </div>
+        </div>
       )}
     </div>
   );

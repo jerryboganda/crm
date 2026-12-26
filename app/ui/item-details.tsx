@@ -30,7 +30,7 @@ export function DetailInputs({ item }: { item?: Product }) {
   const some = snapshot.attributes.filter(({ type }) => type !== 'choice');
   const lists = snapshot.attributes.filter(({ type }) => type === 'choice');
   return (
-    <fieldset className="stack">
+    <fieldset className="stack item-details">
       <legend>{t.itemDetails}</legend>
       {locked.length > 0 && <p className="hint">{t.itemOnSite}</p>}
       {lists.map((attribute) => (

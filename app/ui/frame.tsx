@@ -44,7 +44,9 @@ export function Person({ id, name, travels }: { id: string; name: string; travel
       <span className="avatar" aria-hidden="true">
         {initials(name)}
       </span>
-      <strong dir="auto">{name}</strong>
+      <strong>
+        <bdi>{name}</bdi>
+      </strong>
     </span>
   );
   return travels ? (

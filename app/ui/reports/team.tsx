@@ -204,6 +204,10 @@ function Results({ report, narrow }: { report: Overview; narrow: ReportQuery }) 
   };
   return (
     <NumberTable role="group" aria-label={t.repTeamResults}>
+      {/* Each button says this itself. On a phone their row stands apart from the figures, so it needs a title. */}
+      <p className="small muted phone-only" aria-hidden="true">
+        {t.repSort}
+      </p>
       <table className="numbers is-pinned">
         <thead>
           <tr>

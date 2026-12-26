@@ -183,6 +183,9 @@ label > textarea {
   gap: var(--s3);
   min-height: 44px;
 }
+.toggle:has(.hint) {
+  align-items: start;
+}
 legend {
   padding: 0;
   font-size: var(--label);

@@ -3,8 +3,9 @@
 import { useState, type ChangeEvent } from 'react';
 import type { SpendField, SpendIssue, SpendPreview } from '../../../src/reports/spend';
 import type { en } from '../../language';
+import { zoneName } from '../clock';
 import { NumberTable } from '../number-table';
-import { fill, useText } from '../preferences';
+import { fill, usePreferences, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import { useDays, useFamily } from './frame';
 
@@ -41,6 +42,7 @@ type Mapping = Partial<Record<SpendField, string>>;
 
 export function SpendImport({ onImported }: { onImported: () => void }) {
   const t = useText();
+  const { locale } = usePreferences();
   const { active, busy, run, post } = useWorkspace();
   const { count, money } = useFormats(active.time_zone);
   const day = useDays();
@@ -282,7 +284,9 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
                       </label>
                     ))}
                   </div>
-                  <p className="hint">{fill(t.spendCoversHelp, { zone: active.time_zone })}</p>
+                  <p className="hint">
+                    {fill(t.spendCoversHelp, { zone: zoneName(active.time_zone, locale) })}
+                  </p>
                 </fieldset>
               )}
               <div>

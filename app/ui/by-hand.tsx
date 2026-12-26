@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { PlansView } from '../../src/platform/plans';
 import type { en } from '../language';
+import { CurrencyOptions } from './currency-options';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useSession } from './session';
 
@@ -307,9 +308,7 @@ function HandPlanForm({ plan, act }: { plan?: PlansView['plans'][number]; act: A
         <label>
           {t.handCurrency}
           <select name="currency" defaultValue={plan?.currency ?? 'USD'} disabled={!!plan}>
-            {Intl.supportedValuesOf('currency').map((code) => (
-              <option key={code}>{code}</option>
-            ))}
+            <CurrencyOptions />
           </select>
         </label>
         <label>

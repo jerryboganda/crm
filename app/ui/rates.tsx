@@ -1,6 +1,7 @@
 'use client';
 
 import type { Rates } from '../../src/reports/spend';
+import { CurrencyOptions } from './currency-options';
 import { useRecord } from './data';
 import { Page } from './frame';
 import { fill, usePreferences, useText } from './preferences';
@@ -22,7 +23,6 @@ export function ExchangeRates() {
     notify('saved');
   };
   const missing = value?.used.filter((code) => !value.rates.some(({ currency }) => currency === code)) ?? [];
-  const names = new Intl.DisplayNames(locale, { type: 'currency' });
   return (
     <Page title={t.ratesTitle} note={t.ratesHelp}>
       {error && (
@@ -64,13 +64,11 @@ export function ExchangeRates() {
                 <label>
                   {t.repCurrency}
                   <select name="currency" required defaultValue={missing[0] ?? value.used[0] ?? 'USD'}>
-                    {[...new Set([...missing, ...value.used, ...Intl.supportedValuesOf('currency')])]
-                      .filter((code) => code !== value.home)
-                      .map((code) => (
-                        <option key={code} value={code}>
-                          {code} · {names.of(code)}
-                        </option>
-                      ))}
+                    <CurrencyOptions
+                      codes={[
+                        ...new Set([...missing, ...value.used, ...Intl.supportedValuesOf('currency')]),
+                      ].filter((code) => code !== value.home)}
+                    />
                   </select>
                 </label>
                 <label>
@@ -90,7 +88,6 @@ export function ExchangeRates() {
                     inputMode="decimal"
                     dir="ltr"
                     pattern="\s*[0-9]{1,9}(\.[0-9]{1,10})?\s*"
-                    placeholder="0.79"
                     autoComplete="off"
                   />
                 </label>

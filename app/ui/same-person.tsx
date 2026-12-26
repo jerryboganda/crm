@@ -73,7 +73,9 @@ export function SamePerson({ contact }: { contact: Contact }) {
           {value.matches.map((match: Match) => (
             <li key={match.id} className="line line-wraps">
               <span className="stack tight">
-                <strong dir="auto">{match.name}</strong>
+                <strong>
+                  <bdi>{match.name}</bdi>
+                </strong>
                 {match.reasons.map((reason) => (
                   <span key={`${reason.kind}${reason.value}${reason.other}`} className="small muted">
                     {say(reason, contact.name, match.name)}
@@ -95,7 +97,9 @@ export function SamePerson({ contact }: { contact: Contact }) {
             {value.merges.map((merge) => (
               <li key={merge.id} className="line line-wraps">
                 <span className="stack tight">
-                  <strong dir="auto">{merge.name}</strong>
+                  <strong>
+                    <bdi>{merge.name}</bdi>
+                  </strong>
                   <span className="small muted">
                     {fill(t.mergedBy, { name: merge.by, date: date(merge.at) })}
                   </span>
@@ -383,7 +387,9 @@ function Decision({ value, onDecided }: { value: Comparison; onDecided: () => vo
           <tr>
             {[kept, merged].map((side) => (
               <th scope="col" key={side.id}>
-                <strong dir="auto">{side.name}</strong>
+                <strong>
+                  <bdi>{side.name}</bdi>
+                </strong>
                 <br />
                 {side === kept ? t.profileStays : t.profileJoins}
               </th>

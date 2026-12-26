@@ -10,14 +10,19 @@
     "id": "PH-M2",
     "title": "In a conversation on mobile keep customer, channel, AI status, assigned rep and customer waiting time visible.",
     "status": "implemented",
-    "tests": ["phone-screens.spec.ts", "live-channels.spec.ts", "handover-screens.spec.ts"],
-    "note": "Customer, channel, account, who has the chat and the waiting time stay in view. Where the agent may answer by itself, the header also says whether it answers or is paused."
+    "tests": [
+      "phone-screens.spec.ts",
+      "phone-room.spec.ts",
+      "live-channels.spec.ts",
+      "handover-screens.spec.ts"
+    ],
+    "note": "Customer, channel, account, who has the chat and the waiting time stay in view. Where the agent may answer by itself, the header also says whether it answers or is paused. At 360 by 740 the messages keep 200 px or more, also with a suggestion, a picture or a deal."
   },
   {
     "id": "PH-M3",
     "title": "On-screen keyboard leaves reply box and send button accessible.",
     "status": "partial",
-    "tests": ["phone-screens.spec.ts"],
+    "tests": ["phone-screens.spec.ts", "phone-room.spec.ts"],
     "note": "Tested in a phone-sized Chromium with the space each keyboard leaves, both ways a phone does it. A real iPhone and a real Android phone still have to confirm it."
   },
   {
@@ -73,7 +78,7 @@
     "id": "PH-M11",
     "title": "At 360px width no horizontal scrolling on any screen.",
     "status": "implemented",
-    "tests": ["phone-screens.spec.ts"],
+    "tests": ["phone-screens.spec.ts", "phone-pages.spec.ts"],
     "note": "One test opens every page of the app in both languages. The operator's pages count only when it runs on PostgreSQL."
   },
   {
@@ -94,7 +99,7 @@
     "id": "PH-M14",
     "title": "Priority inbox showing count needing a reply, per row name, channel, preview, reason tag (human requested, new lead, activation support), waiting time; bottom navigation Inbox / Tasks / Contacts / My shift; rep availability shown; conversation shows AI paused/waiting state and Summary, Private note, Follow-up actions.",
     "status": "implemented",
-    "tests": ["phone-screens.spec.ts", "inbox-work.spec.ts", "agent.spec.ts"],
+    "tests": ["phone-screens.spec.ts", "phone-pages.spec.ts", "inbox-work.spec.ts", "agent.spec.ts"],
     "note": "A row and the chat say whether the agent answers or is paused. A chat that the agent passed on because the customer asked for a person carries that reason."
   },
   {

@@ -44,7 +44,9 @@ export function ForYou() {
             <m.li key={notice.id} layout="position" exit={{ opacity: 0 }}>
               <Link className="line" href={placeOf(notice)} prefetch={false}>
                 <span>
-                  <strong dir="auto">{notice.name ?? t.someCustomer}</strong>
+                  <strong>
+                    <bdi>{notice.name ?? t.someCustomer}</bdi>
+                  </strong>
                   <br />
                   <span className="small muted">
                     {text(notice)} · <bdi>{date(notice.at)}</bdi>
@@ -110,7 +112,9 @@ export function NewNotice({ open }: { open?: string }) {
             exit={{ opacity: 0, y: -16 }}
           >
             <Link href={placeOf(shown)} prefetch={false} onClick={() => setShown(undefined)}>
-              <strong dir="auto">{shown.name ?? t.someCustomer}</strong>
+              <strong>
+                <bdi>{shown.name ?? t.someCustomer}</bdi>
+              </strong>
               <span className="small">{text(shown)}</span>
             </Link>
             <button className="text" aria-label={t.dismiss} onClick={() => setShown(undefined)}>

@@ -354,7 +354,9 @@ function Choose({ view, change, leave }: { view: BillingView } & Actions) {
                 }}
               />
               <span>
-                <strong dir="auto">{one.name}</strong>
+                <strong>
+                  <bdi>{one.name}</bdi>
+                </strong>
                 <span className="hint">
                   {fill(every(one), { price: money(one.seat_minor, one.currency) })}
                 </span>
@@ -479,6 +481,8 @@ function TrialSeats({ view, change }: { view: BillingView; change: Actions['chan
   const { busy, submit } = useWorkspace();
   const { trial, seatsUsed } = view;
   if (live(view) || view.standing === 'restricted' || view.caps?.seats != null) return null;
+  // Where no plan is on offer nobody needs one, and a trial would only take seats away.
+  if (!trial && !view.plans.some(({ offered }) => offered)) return null;
   return (
     <form
       className="stack"

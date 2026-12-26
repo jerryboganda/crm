@@ -165,8 +165,8 @@ function List({ filters, open }: { filters: Filters; open?: string }) {
                       </>
                     )}
                   </span>
-                  <span dir="auto">
-                    {row.text === null ? t.commentWasDeleted : row.text || t.commentNoText}
+                  <span>
+                    <bdi>{row.text === null ? t.commentWasDeleted : row.text || t.commentNoText}</bdi>
                   </span>
                 </span>
                 <span className="when">
@@ -325,8 +325,8 @@ function Thread({ record }: { record: CommentRecord }) {
             {thread.campaign && ` · ${fill(t.commentCampaign, { name: `\u2068${thread.campaign}\u2069` })}`}
           </p>
           {thread.excerpt && (
-            <p className="muted" dir="auto">
-              {thread.excerpt}
+            <p className="muted">
+              <bdi>{thread.excerpt}</bdi>
             </p>
           )}
           <a className="line-link" href={thread.url} target="_blank" rel="noreferrer">

@@ -47,7 +47,9 @@ const measure = (page: Page) =>
           faults.push(`${name} is covered at ${Math.round(x)},${Math.round(y)}`);
       }
     }
-    for (const control of document.querySelectorAll('.thread :is(button, .button, summary, .toggle, textarea)')) {
+    for (const control of document.querySelectorAll(
+      '.thread :is(button, .button, summary, .toggle, textarea)',
+    )) {
       const { height } = control.getBoundingClientRect();
       if (control.checkVisibility() && height < 43.5)
         faults.push(`${control.textContent || 'the reply box'} is ${height}px high`);
@@ -70,7 +72,6 @@ for (const [locale, t, theme] of languages)
         await page.setViewportSize({ ...phone, height });
         await page.waitForTimeout(400);
         const seen = await measure(page);
-        console.log(`${locale} ${state} ${height}: ${seen.height}`);
         await page.screenshot({ path: info.outputPath(`${state}-${height}-${locale}.png`) });
         for (const fault of [...seen.faults, ...(await sideways(page))])
           found.push(`${state} ${height}: ${fault}`);
@@ -121,6 +122,13 @@ for (const [locale, t, theme] of languages)
     const panel = page.getByRole('region', { name: t.suggestTitle });
     await expect(panel).toContainText('comes in blue');
     await look('suggestion', { 740: 230, 640: 110 });
+    // On a laptop the same suggestion leaves the box and its own button in sight.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: info.outputPath(`suggestion-wide-${locale}.png`) });
+    expect((await measure(page)).faults.filter((fault) => fault.includes('covered'))).toEqual([]);
+    await expect(panel.getByRole('button', { name: t.suggestUse, exact: true })).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize(phone);
     // Everything that stands back for the suggestion is one tap away.
     const tools = page.getByRole('button', { name: t.replyTools, exact: true });
     await expect(page.getByRole('checkbox', { name: t.note })).toBeHidden();

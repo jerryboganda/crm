@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { Contact, ContactRecord } from '../../src/records';
 import { settledStages } from '../stages';
+import { CopyButton } from './copy-field';
 import { useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
@@ -165,10 +166,15 @@ export function LinkedAccounts({
               </button>
             )}
             {address && (
-              <label>
-                {t.signInLink}
-                <input value={address} readOnly dir="ltr" onFocus={(event) => event.target.select()} />
-              </label>
+              <div className="stack tight">
+                <label>
+                  {t.signInLink}
+                  <input value={address} readOnly dir="ltr" onFocus={(event) => event.target.select()} />
+                </label>
+                <div>
+                  <CopyButton value={address} look="quiet" />
+                </div>
+              </div>
             )}
           </div>
         </details>

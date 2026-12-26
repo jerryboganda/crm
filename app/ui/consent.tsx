@@ -254,7 +254,7 @@ export function ConsentByChat({ chats }: { chats: Contact['conversations'] }) {
               )}
               <time dateTime={at}>{date(at)}</time>
             </span>
-            <dl className="facts">
+            <dl className="facts is-roomy">
               {purposes.map((purpose) => (
                 <Fragment key={purpose}>
                   <dt>{t[purpose]}</dt>

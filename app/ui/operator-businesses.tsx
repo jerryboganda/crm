@@ -7,6 +7,7 @@ import type { BusinessesView } from '../../src/platform/businesses';
 import type { en } from '../language';
 import { AgreementFields, agreementOf } from './by-hand';
 import { LinkToShare } from './copy-field';
+import { CurrencyOptions } from './currency-options';
 import { ConsoleFrame } from './operator';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useSession } from './session';
@@ -209,9 +210,7 @@ function Create({ view, act, first }: { view: BusinessesView; act: Act; first: b
             <label>
               {t.currency}
               <select name="currency" defaultValue="USD">
-                {Intl.supportedValuesOf('currency').map((code) => (
-                  <option key={code}>{code}</option>
-                ))}
+                <CurrencyOptions />
               </select>
             </label>
             <label>

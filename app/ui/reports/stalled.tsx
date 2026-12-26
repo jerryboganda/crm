@@ -5,8 +5,9 @@ import type { Age } from '../../../src/reports/facts';
 import type { StalledReport as Report } from '../../../src/reports/stalled';
 import { ageLabels } from '../../../src/reports/words';
 import type { en } from '../../language';
+import { zoneName } from '../clock';
 import { NumberTable } from '../number-table';
-import { fill, useText } from '../preferences';
+import { fill, usePreferences, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import { useStages } from '../use-stages';
 import {
@@ -31,6 +32,7 @@ export function StalledReport() {
 
 function Stalled({ narrow }: { narrow: ReportQuery }) {
   const t = useText();
+  const { locale } = usePreferences();
   const { active } = useWorkspace();
   const { date } = useFormats(active.time_zone);
   // These deals stand now, so the days chosen for the other reports say nothing here.
@@ -50,7 +52,7 @@ function Stalled({ narrow }: { narrow: ReportQuery }) {
             <p className="muted">{t.repNoOpenDeals}</p>
           )}
           <p className="small muted">
-            {fill(t.repAsOf, { time: date(value.generatedAt), zone: value.timeZone })}
+            {fill(t.repAsOf, { time: date(value.generatedAt), zone: zoneName(value.timeZone, locale) })}
           </p>
         </section>
       )}

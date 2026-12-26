@@ -422,7 +422,7 @@ function ConnectForm({
                 ).map(([name, label]) => (
                   <label key={name}>
                     {t[label]}
-                    <input name={name} type="number" min={0} max={100_000} step="0.0001" dir="ltr" />
+                    <input name={name} type="number" min={0} max={100_000} step="0.0001" />
                   </label>
                 ))}
               </div>
@@ -510,7 +510,6 @@ function Uses({ overview: { settings, services, checkShare, mayEdit } }: { overv
               <input
                 name="textCap"
                 type="number"
-                dir="ltr"
                 required
                 min={10_000}
                 max={1_000_000_000}
@@ -522,7 +521,6 @@ function Uses({ overview: { settings, services, checkShare, mayEdit } }: { overv
               <input
                 name="speechMinutes"
                 type="number"
-                dir="ltr"
                 required
                 min={1}
                 max={160_000}

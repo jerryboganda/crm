@@ -430,11 +430,10 @@ function Context({
             {others.map((row) => (
               <li key={row.id}>
                 <Link className="line" href={`/inbox/${row.id}`}>
-                  <span>
+                  <span className="stack tight">
                     <strong>{channelName(row.channel)}</strong>
-                    <span className="muted small" dir="auto">
-                      {' '}
-                      {row.subject ?? row.preview}
+                    <span className="muted small">
+                      <bdi>{row.subject ?? row.preview}</bdi>
                     </span>
                   </span>
                 </Link>

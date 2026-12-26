@@ -29,7 +29,8 @@ Press **Summary** to read where the customer came from, what was offered at what
 1. Read the latest messages, then write under **Write a reply**.
 2. Check the button. It names where the reply goes, for example **Send on {channel}**.
 3. If the button is off, the reason is written beside it. On WhatsApp, Messenger and Instagram, a normal reply is possible for 24 hours after the customer's last message. The time that is left counts down beside the button.
-4. To send several files, add them all at once. Each one goes as its own message and has its own state. A file that the channel does not take is refused at once, with the types that work.
+4. On a phone, press **Reply tools** for **Saved replies**, **Pictures and links** and **Private files**. While a suggested reply is open, **Private note**, **Attach file** and **Record voice** are there too.
+5. To send several files, add them all at once. Each one goes as its own message and has its own state. A file that the channel does not take is refused at once, with the types that work.
 
 Above your draft you see when a colleague is writing in the same conversation. On the website chat you also see when the customer is typing. Other channels do not report it.
 
@@ -49,7 +50,7 @@ An email marked **Came back** never reached the customer, and its reason stands 
 
 ## Send an approved picture or link
 
-Open **Pictures and links** above the reply box. **Use in reply** adds the picture and its caption, and **Put in reply** adds the link with what the customer needs for it. You only see what your business approved and what still counts.
+Open **Pictures and links** above the reply box. On a phone it is under **Reply tools**. **Use in reply** adds the picture and its caption, and **Put in reply** adds the link with what the customer needs for it. You only see what your business approved and what still counts.
 
 A suggested reply lists what it is based on, with the version of each source, and how long it took. When it leaves the answer to you, it says why: your sources contradict each other, something has ended, or nothing approved covers the question.
 

@@ -181,7 +181,7 @@ export function ProductChoice({ value, name }: { value?: string | null; name?: s
   const gone = value && !snapshot.products.some(({ id }) => id === value);
   return (
     <select name="product" defaultValue={value ?? ''}>
-      <option value=""></option>
+      <option value="">{t.noOneItem}</option>
       {gone && <option value={value}>{name}</option>}
       {snapshot.products.map((product) => (
         <option key={product.id} value={product.id}>

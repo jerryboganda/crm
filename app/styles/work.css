@@ -529,6 +529,9 @@ audio {
 .comment-entry.is-stuck {
   border-color: var(--danger);
 }
+.unbroken {
+  white-space: nowrap;
+}
 .support-table {
   min-width: 46rem;
 }
@@ -1039,6 +1042,10 @@ aside.context {
 .settings nav:not(:has(p)) {
   gap: var(--s1);
 }
+.settings-title {
+  padding-inline: var(--s3);
+  font-size: 1.25rem;
+}
 .settings nav > div {
   display: grid;
 }
@@ -1320,7 +1327,8 @@ details > .guide-head {
   display: inline-block;
   min-height: 24px;
 }
-.note-details > legend {
+.note-details > legend,
+.item-details > legend {
   margin-block-end: var(--s2);
 }
 .note-line {
@@ -1368,9 +1376,15 @@ details > .guide-head {
 .flow:first-child {
   border-top: 0;
 }
+.flow-head > h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.flow-head > strong {
+  flex: none;
+}
 .flow-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--s1) var(--s3);
@@ -1977,6 +1991,23 @@ mark {
   border-radius: var(--r-panel);
   background: var(--surface);
 }
+/* Its words scroll, and the button that uses them stays in sight, as does the box below. */
+.composer > .suggestion {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 8.5rem;
+  padding: var(--s2) var(--s3);
+  background: var(--sunken);
+}
+.composer > .suggestion .suggestion-body {
+  gap: var(--s1);
+  min-height: 0;
+  overflow-y: auto;
+}
+.composer:has(> .suggestion) {
+  max-height: 70%;
+}
 .composer-tools > button {
   align-self: center;
 }
@@ -2506,7 +2537,7 @@ a.figure:hover {
     padding-block: var(--s3);
     border-bottom: 1px solid var(--hairline);
   }
-  .scroll-x :is(tbody, tfoot) :is(th, td):is(*, .numbers.is-pinned *) {
+  .scroll-x :is(tbody, tfoot) :is(th, td:not(:empty)):is(*, .numbers.is-pinned *) {
     position: static;
     display: flex;
     flex-wrap: wrap;
@@ -2700,19 +2731,8 @@ a.figure:hover {
   .composer:has(.suggestion):has(.reply-tools:not(.is-open)):not(.is-recording) .composer-foot > .row {
     display: none;
   }
-  /* Its words scroll, and the button that uses them stays in sight. */
   .composer > .suggestion {
-    display: flex;
-    flex: 0 1 auto;
-    flex-direction: column;
     min-height: 7rem;
-    padding: var(--s2) var(--s3);
-    background: var(--sunken);
-  }
-  .suggestion-body {
-    gap: var(--s1);
-    min-height: 0;
-    overflow-y: auto;
   }
   .suggestion-body > h3 {
     font-size: var(--label);

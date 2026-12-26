@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { PlansView } from '../../src/platform/plans';
 import type { en } from '../language';
 import { AgreeForm, HandAccount, HandPlans } from './by-hand';
+import { CurrencyOptions } from './currency-options';
 import { NumberTable } from './number-table';
 import { ConsoleFrame } from './operator';
 import { fill, usePreferences, useText } from './preferences';
@@ -431,9 +432,7 @@ function Costs({ view: { costs, month }, act }: { view: PlansView; act: Act }) {
           <label>
             {t.repCurrency}
             <select name="currency" defaultValue="USD">
-              {Intl.supportedValuesOf('currency').map((code) => (
-                <option key={code}>{code}</option>
-              ))}
+              <CurrencyOptions />
             </select>
           </label>
         </div>

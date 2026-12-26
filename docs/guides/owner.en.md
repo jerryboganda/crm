@@ -275,7 +275,7 @@ Commission is off until you add a rule under **Commission** on the same settings
 
 ### Choose who hears when something stops
 
-In **Settings**, open **Alerts** and choose one owner or manager. When a channel loses its connection, replies do not send, follow-ups pile up or something else stops, that person gets an email and a notification on their phone, and one more when it is over. **Today** shows the problem to everyone who leads the business, with that person's name. If they leave, the alerts go to the owners.
+In **Settings**, open **Alerts**. When a channel loses its connection, replies do not send, follow-ups pile up or something else stops, the owners get an email and a notification on their phone, and one more when it is over. You can choose one owner or manager to get them instead. **Today** shows the problem to everyone who leads the business, with that person's name. If they leave, the alerts go to the owners.
 
 ## Take a report away
 

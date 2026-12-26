@@ -12,6 +12,7 @@ export default function Teams() {
 
   return (
     <>
+      {teams.length === 0 && <p className="muted">{t.teamsNone}</p>}
       <div>
         {[...teams, undefined].map((team) => (
           <details key={team ? `${team.id}:${team.name}:${team.members.join()}` : `new:${teams.length}`}>

@@ -355,11 +355,13 @@ function Support() {
                 <th scope="row">{t[stepNames[step]]}</th>
                 {(['facebook', 'instagram'] as const).map((platform) => (
                   <td key={platform}>
-                    {permissionsFor[platform][step].map((name) => (
-                      <code dir="ltr" key={name}>
-                        {name}
-                      </code>
-                    ))}
+                    <span className="stack tight">
+                      {permissionsFor[platform][step].map((name) => (
+                        <code dir="ltr" key={name}>
+                          {name}
+                        </code>
+                      ))}
+                    </span>
                   </td>
                 ))}
               </tr>

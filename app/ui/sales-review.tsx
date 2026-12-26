@@ -166,7 +166,9 @@ export function DealLink({
       {name}
     </Link>
   ) : (
-    <strong dir="auto">{name}</strong>
+    <strong>
+      <bdi>{name}</bdi>
+    </strong>
   );
 }
 
@@ -452,7 +454,9 @@ function DealPicker({ onPick }: { onPick: (opportunity: string) => void }) {
           {found.map((deal) => (
             <li key={deal.id} className="line">
               <span>
-                <strong dir="auto">{deal.name}</strong>
+                <strong>
+                  <bdi>{deal.name}</bdi>
+                </strong>
                 {deal.customer && (
                   <span className="muted" dir="auto">
                     {' '}

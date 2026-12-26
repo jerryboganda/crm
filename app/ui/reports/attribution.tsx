@@ -5,9 +5,10 @@ import { useId } from 'react';
 import type { CampaignReport as Report, Proof } from '../../../src/reports/campaigns';
 import type { Measure } from '../../../src/reports/records';
 import type { en } from '../../language';
+import { zoneName } from '../clock';
 import { useSourceName } from '../heard';
 import { NumberTable } from '../number-table';
-import { fill, useText } from '../preferences';
+import { fill, usePreferences, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import { journeyLabels } from '../../../src/reports/words';
 import { useRecordsLink, type ReportQuery } from './frame';
@@ -174,6 +175,7 @@ export function Ends({ report, narrow }: { report: Report; narrow: ReportQuery }
 /** What an advert platform claims for itself, beside the same days here, and in words why the two differ. */
 export function Platforms({ report }: { report: Report }) {
   const t = useText();
+  const { locale } = usePreferences();
   const { active } = useWorkspace();
   const { count, money, duration } = useFormats(active.time_zone);
   const platformName = useSourceName();
@@ -250,7 +252,7 @@ export function Platforms({ report }: { report: Report }) {
       <h3>{t.attWhy}</h3>
       <ul className="method">
         <li>{fill(t.attWhyWindow, { days: duration(report.windowDays * 1440) })}</li>
-        <li>{fill(t.attWhyDay, { zone: timeZone })}</li>
+        <li>{fill(t.attWhyDay, { zone: zoneName(timeZone, locale) })}</li>
         {platforms
           .filter(({ days }) => days < periodDays)
           .map(({ family: name, days }) => (

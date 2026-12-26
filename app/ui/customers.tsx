@@ -325,15 +325,15 @@ export function Customer({ id }: { id: string }) {
                 {value.contact.conversations.map((row) => (
                   <li key={row.id}>
                     <Link className="line" href={`/inbox/${row.id}`}>
-                      <span>
-                        <strong>{channelName(row.channel)}</strong>{' '}
-                        <span className="small muted" dir="auto">
-                          {row.subject ?? row.preview}
+                      <span className="stack tight">
+                        <strong>{channelName(row.channel)}</strong>
+                        <span className="small muted">
+                          <bdi>{row.subject ?? row.preview}</bdi>
                         </span>
+                        <time className="small muted" dateTime={row.at}>
+                          {date(row.at)}
+                        </time>
                       </span>
-                      <time className="small muted" dateTime={row.at}>
-                        {date(row.at)}
-                      </time>
                     </Link>
                   </li>
                 ))}

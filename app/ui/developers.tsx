@@ -439,7 +439,18 @@ function Guide({ base }: { base: string }) {
           </a>
         </dd>
       </dl>
-      <p className="muted">{t.devSigned}</p>
+      <p className="muted">
+        {t.devSigned.split(/(x-event-[a-z]+)/).map((part, at) =>
+          // A name that breaks at its hyphen reads as two.
+          at % 2 ? (
+            <bdi dir="ltr" className="unbroken" key={at}>
+              {part}
+            </bdi>
+          ) : (
+            part
+          ),
+        )}
+      </p>
     </section>
   );
 }

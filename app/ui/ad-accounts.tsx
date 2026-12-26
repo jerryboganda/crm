@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import type { AdAccount, AdAccounts as Read } from '../../src/ad-accounts';
 import type { en } from '../language';
+import { zoneName } from './clock';
 import { useRecord } from './data';
 import { Page } from './frame';
-import { fill, useText } from './preferences';
+import { fill, usePreferences, useText } from './preferences';
 import { adFailures } from './reports/costs';
 import { useDays } from './reports/frame';
 import { useFormats, useWorkspace } from './session';
@@ -76,6 +77,7 @@ export function AdAccounts() {
 
 function Account({ account }: { account: AdAccount }) {
   const t = useText();
+  const { locale } = usePreferences();
   const { active, busy, run, ask } = useWorkspace();
   const { count, date } = useFormats(active.time_zone);
   const day = useDays();
@@ -133,7 +135,9 @@ function Account({ account }: { account: AdAccount }) {
         <dt>{t.adFrom}</dt>
         <dd>{day(account.from)}</dd>
       </dl>
-      {account.shifted && <p className="small">{fill(t.adShifted, { zone: active.time_zone })}</p>}
+      {account.shifted && (
+        <p className="small">{fill(t.adShifted, { zone: zoneName(active.time_zone, locale) })}</p>
+      )}
       {account.currency !== active.currency && (
         <p className="small">
           {fill(t.adCurrency, { currency: account.currency, home: active.currency })}{' '}
