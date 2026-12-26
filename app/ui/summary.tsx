@@ -3,6 +3,8 @@
 import type { ConversationRecord } from '../../src/records';
 import { CopyButton } from './copy-field';
 import { NextOf, SourceOf } from './deal-facts';
+import { serverNow } from './now';
+import { useOrderFacts } from './order-card';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { openKinds } from './stages';
@@ -65,7 +67,7 @@ export function Summary({ record }: { record: ConversationRecord }) {
         <Agreed
           key={deal.id}
           deal={deal}
-          order={orders.filter(({ opportunity_id }) => opportunity_id === deal.id).at(-1)}
+          order={orders.find(({ opportunity_id }) => opportunity_id === deal.id)}
           home={record.home}
         />
       ))}
@@ -86,7 +88,11 @@ function Agreed({
   const { active } = useWorkspace();
   const { date, money } = useFormats(active.time_zone);
   const stages = useStages();
-  const link = order && `${home}/pay/${order.ref}`;
+  const facts = useOrderFacts();
+  const link =
+    order?.status === 'awaiting' && order.sent_at && Date.parse(order.expires_at) > serverNow()
+      ? `${home}/pay/${order.ref}`
+      : undefined;
   return (
     <section aria-label={deal.name}>
       <h3>
@@ -110,12 +116,16 @@ function Agreed({
               <>
                 <bdi>{order.name}</bdi> · <bdi>{money(order.amount, order.currency)}</bdi>
                 <br />
+                {order.sent_at && (
+                  <span className="small muted">
+                    {fill(t.summarySent, { time: date(order.sent_at) })}
+                    <br />
+                  </span>
+                )}
                 <span className="small muted">
-                  {order.settled_at
-                    ? fill(t.paidAt, { time: date(order.settled_at) })
-                    : order.sent_at
-                      ? fill(t.summarySent, { time: date(order.sent_at) })
-                      : t.notSent}
+                  {facts(order)
+                    .map(({ text }) => text)
+                    .join(' · ')}
                 </span>
               </>
             ) : (
@@ -123,7 +133,7 @@ function Agreed({
             )}
           </dd>
         </div>
-        {link && order.sent_at && !order.settled_at && (
+        {link && (
           <div className="contents">
             <dt>{t.summaryLink}</dt>
             <dd className="stack tight">

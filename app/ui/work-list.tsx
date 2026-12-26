@@ -63,7 +63,7 @@ function Lists() {
 
 function Tasks({ name, list, rows, late }: { name: string; list: List; rows?: InboxRow[]; late?: boolean }) {
   const t = useText();
-  const { active } = useWorkspace();
+  const { active, snapshot } = useWorkspace();
   const { date } = useFormats(active.time_zone);
   const readOnly = useReadOnly();
   if (!rows?.length && !list.more) return null;
@@ -81,6 +81,11 @@ function Tasks({ name, list, rows, late }: { name: string; list: List; rows?: In
               <span className="stack tight">
                 <Person id={row.conversation} name={row.name} travels={false} />
                 <span dir="auto">{row.detail}</span>
+                {row.worker?.id !== snapshot.viewer && (
+                  <span className={`small ${row.worker ? 'muted' : 'unowned'}`}>
+                    <bdi>{row.worker?.name ?? t.nobody}</bdi>
+                  </span>
+                )}
               </span>
               <time className={`small ${late ? 'is-late' : 'muted'}`} dateTime={row.at}>
                 {date(row.at)}

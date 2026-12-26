@@ -60,7 +60,9 @@ const inMinutes = (seconds: number) => Math.round(seconds / 60);
 
 /** A zone where it is 20:00 to 21:00 now, so that hours ago is the same day whenever the test runs. */
 const evening = () => {
-  const ahead = 20 - new Date().getUTCHours();
+  const hour = new Date().getUTCHours();
+  // No zone is more than 14 hours ahead. Early in the day it is still yesterday evening somewhere.
+  const ahead = hour < 6 ? -4 - hour : 20 - hour;
   return `Etc/GMT${ahead > 0 ? '-' : '+'}${Math.abs(ahead)}`;
 };
 

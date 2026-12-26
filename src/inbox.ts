@@ -92,6 +92,8 @@ export type InboxRow = {
   closed: boolean;
   /** The message shown as the preview, when the customer wrote it. A screen reports when it appeared. */
   message: string | null;
+  /** Whose follow-up this is, in the lists of those. Null for one that nobody has. */
+  worker: { id: string; name: string } | null;
   /** Only in the list ordered by how likely a sale is. */
   lead: Lead | null;
 };
@@ -180,7 +182,8 @@ function source(queue: Queue) {
     all: 'true',
     mine: 'c.assignee=f.me and c.resolved_at is null',
     unassigned: 'c.assignee is null and c.resolved_at is null',
-    late: `exists (select 1 from inbox_escalations e
+    // A chat whose answer is on its way waits for nobody, and counts again only if that fails.
+    late: `c.waiting_since is not null and exists (select 1 from inbox_escalations e
       where (e.workspace_id,e.conversation_id)=(c.workspace_id,c.id) and e.escalated_at is not null)`,
     unanswered: 'c.waiting_since is not null',
     new: 'c.waiting_since is not null and c.first_reply_at is null',
@@ -239,6 +242,8 @@ export function listInbox(actor: string, workspace: string, filters: z.infer<typ
         coalesce(detail,newest.preview) detail,newest.message,
         to_char(at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,waiting_since "waitingSince",
         (select ${reasonsOf} from conversations c where c.id=page.conversation) why,
+        (select json_build_object('id',w.user_id,'name',w.name) from tasks t join memberships w
+          on (w.workspace_id,w.user_id)=(t.workspace_id,t.owner_id) where t.id=page.key) worker,
         ${byRank ? 'rank' : 'null::float8 rank'},${queue === 'leads' ? 'lead' : 'null::json lead'}
       from page left join lateral (select case when m.direction='incoming' then m.id end message,
           case when m.text='' then (select f.name from attachments f where f.message_id=m.id

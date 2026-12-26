@@ -233,3 +233,69 @@ test('PH-M14 · the summary of a chat has its newest note, however long ago that
   expect(messages.some(({ direction }) => direction === 'note')).toBe(false);
   expect(lastNote).toMatchObject({ text: 'Wants it blue', author: 'Olive Owner' });
 });
+
+test('PH-C8 · a late chat leaves the list while its answer is on the way, and nothing there is without a time', async () => {
+  const at = await bicycles();
+  const { chat } = await at.customer('Waits long', { age: '2 days' });
+  await scoped('', at.id, (tx) =>
+    tx.query(
+      'update inbox_escalations set warned_at=now(),escalated_at=now(),due_at=null where conversation_id=$1',
+      [chat],
+    ),
+  );
+  expect(await at.names({ queue: 'late' })).toEqual(['Waits long']);
+  const answer = crypto.randomUUID();
+  await scoped('', at.id, (tx) =>
+    tx.query(
+      `insert into messages (workspace_id,id,conversation_id,direction,actor,text,state) values ($1,$2,$3,'outgoing',$4,'Here you are','queued')`,
+      [at.id, answer, chat, at.owner.id],
+    ),
+  );
+  expect(await at.list({ queue: 'late' })).toEqual([]);
+  expect(await readCounts(at.owner.id, at.id)).toMatchObject({ late: 0 });
+  // An answer that did not get out leaves the customer as late as before.
+  await scoped('', at.id, (tx) => tx.query("update messages set state='failed' where id=$1", [answer]));
+  expect(await at.names({ queue: 'late' })).toEqual(['Waits long']);
+});
+
+test('PH-M14 · a customer who wants a person is known by the words people use, and others are not', async () => {
+  const at = await bicycles();
+  const asks = [
+    'Human please',
+    'I want a real person',
+    'I need an agent',
+    'Can someone call me?',
+    'Connect me to a manager',
+    'ممكن حد يكلمني',
+    'عايز موظف',
+    'أريد التحدث مع موظف',
+    'اريد التحدث إلى شخص',
+    'حولني لموظف',
+  ];
+  const others = [
+    'Is the blue one for one person?',
+    'I need a personal lock',
+    'Is it good for a tall person?',
+    'My travel agent sent me',
+    'هل حد جرب المقاس ده؟',
+    'كم شخص يحمل المقعد؟',
+  ];
+  for (const text of [...asks, ...others]) await at.customer(text, { text });
+  const found = (await at.list()).filter(({ why }) => why.includes('person')).map(({ name }) => name);
+  expect(found.sort()).toEqual([...asks].sort());
+});
+
+test('PH-M14 · a follow-up in the list says who has it', async () => {
+  const at = await bicycles();
+  const due = 'tomorrow';
+  const { chat } = await at.customer('Held by Sam', { holder: at.sam });
+  const plan = (note: string, more: object) =>
+    act(at.owner, at.id, { action: 'followup', conversation: chat, due, note, ...more });
+  await plan('For Sam', { assignedTo: at.sam.id });
+  await plan('For me', {});
+  const rows = await at.list({ queue: 'scheduled' });
+  expect(Object.fromEntries(rows.map(({ detail, worker }) => [detail, worker]))).toEqual({
+    'For Sam': { id: at.sam.id, name: 'Sam Rep' },
+    'For me': { id: at.owner.id, name: 'Olive Owner' },
+  });
+});

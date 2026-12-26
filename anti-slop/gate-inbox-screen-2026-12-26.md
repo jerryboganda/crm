@@ -27,6 +27,10 @@ Found by this gate and fixed:
 - Six tables of figures were up to three times as wide as a phone.
 - On a phone, sorting a stacked table was a pile of headings with space between them. They stand in one line now.
 - In Arabic the name of an opportunity in the summary stood at the wrong side.
+- A long reply ran on behind Send, on a phone and on a low laptop. The box now gives way, and its last line stays above Send.
+- The summary showed the first offer after a second one was sent, and a payment link that had ended. It shows the newest offer and only a link that still works.
+- **Tasks** did not say whose follow-up a manager was looking at. It names the person.
+- Somebody who works alone and uses shifts now sees in the inbox that no shift is running.
 
 Decided while building:
 

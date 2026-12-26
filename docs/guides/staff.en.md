@@ -124,7 +124,7 @@ The quickest way is **Follow-up** at the top of a conversation. For one about an
 
 You can plan the first one while you add the opportunity, under **First follow-up (optional)**. For something that belongs to no opportunity, use **Add a follow-up about this conversation**, or **Add a follow-up about this customer** on the customer's page.
 
-**Tasks** lists all your follow-ups: **Overdue**, today and **Later**. Complete one there, or press the name to open the conversation.
+**Tasks** lists all your follow-ups: **Overdue**, today and **Later**. An owner or manager also sees those of others, with the person's name. Complete one there, or press the name to open the conversation.
 
 This reminds you. It sends the customer nothing. To write a message that goes out later, use **Messages for later**. It stops by itself when the customer replies or pays. If the conversation moves to a colleague, your message stays planned and shows that you planned it. If your business has switched off follow-ups that cost money, WhatsApp messages of that kind come back to you as work to do. At the monthly limit they wait for room, and after three days they are dropped. Your replies always go.
 

@@ -6,9 +6,19 @@ export const reasons = ['person', 'claim', 'case', 'new'] as const;
 export type Reason = (typeof reasons)[number];
 
 /** Words of a customer who wants a person, not a machine. The spelling follows how people type on a phone. */
-const person =
-  '(real|actual|live) (person|human|agent)|(speak|talk|chat) (to|with) (a |an |the |your )?(someone|somebody|person|human|agent|manager|representative)|customer service' +
-  '|(اكلم|أكلم|اتكلم مع|أتكلم مع|التحدث مع|اتحدث مع|أتحدث مع|التكلم مع|كلمني) ?(حد|شخص|موظف|انسان|إنسان|مدير|احد|أحد|المدير)|خدمة العملاء';
+const person = [
+  '(real|actual|live) (person|human|agent)',
+  '(speak|talk|chat) (to|with) (a |an |the |your )?(someone|somebody|person|human|agent|manager|representative)',
+  '(want|need|get me|give me) (a|an) (person|human|agent|manager|representative)\\M',
+  '(connect|transfer|put) me (to|with|through to) (a |an |the |your )?(someone|somebody|person|human|agent|manager|representative)',
+  '(someone|somebody|anyone) (to )?(call|phone|contact|talk to|speak to|speak with) (me|us)\\M',
+  'human,? please|customer service',
+  '([اأ]كلم|كلمني|([اأ]تكلم|[اأ]تحدث|التكلم|التحدث) (مع|[اإ]لى)) ?(ال)?(حد|شخص|موظف|[اإ]نسان|مدير|مسؤول|[اأ]حد)',
+  '(حد|شخص|موظف) (يكلمني|يتصل بي|يتواصل مع|يرد علي)',
+  '(عايزة?|عاوزة?|محتاجة?|[اأ]ريد|[اأ]حتاج) (موظف|[اإ]نسان|مدير)',
+  '(حولني|وصلني) ?(ل|[اإ]لى |على |مع )?(ال)?(موظف|شخص|[اإ]نسان|مدير)',
+  'خدمة العملاء',
+].join('|');
 
 /** The reasons for chat `c`, strongest first. */
 export const reasonsOf = `array_remove(array[

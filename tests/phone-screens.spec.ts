@@ -238,6 +238,9 @@ for (const [locale, t] of languages)
       await expect(send).toBeInViewport({ ratio: 1 });
       await expect(box).toBeInViewport({ ratio: 0.3 });
     }
+    // The line being written is what somebody has to see, so Send may not cover the end of the box.
+    const [typed, foot] = [await box.boundingBox(), await page.locator('.composer-foot').boundingBox()];
+    expect(typed!.y + typed!.height).toBeLessThanOrEqual(foot!.y + 1);
     await page.screenshot({ path: info.outputPath(`keyboard-${locale}.png`) });
     await send.click();
     await expect(box).toHaveValue('');
@@ -253,6 +256,70 @@ for (const [locale, t] of languages)
     await expect(page.getByRole('checkbox', { name: t.note })).toBeInViewport({ ratio: 1 });
     await at.close();
   });
+
+for (const [width, height] of [
+  [1100, 700],
+  [1366, 650],
+])
+  test(`PH-M3 · a long answer ends above Send on a computer of ${width} by ${height}`, async ({
+    browser,
+  }, info) => {
+    const at = await shop(browser, 'en');
+    const { page } = at;
+    await page.setViewportSize({ width, height });
+    await page.goto(`/inbox/${at.chat}`);
+    const box = page.locator('.composer textarea');
+    await box.fill('A long answer that goes on and on.\n'.repeat(12));
+    await page.screenshot({ path: info.outputPath(`low-${height}.png`) });
+    const [typed, foot] = [await box.boundingBox(), await page.locator('.composer-foot').boundingBox()];
+    expect(typed!.y + typed!.height).toBeLessThanOrEqual(foot!.y + 1);
+    expect(typed!.height).toBeGreaterThan(60);
+    await at.close();
+  });
+
+for (const [locale, t] of languages)
+  test(`PH-M14 · the summary shows the newest offer, and no link once that has ended, in ${locale}`, async ({
+    browser,
+  }) => {
+    const at = await shop(browser, locale);
+    const { page } = at;
+    const first = await at.offer('City bike');
+    const { products } = await whole(page.request, at.id);
+    const second = await at.act({ action: 'quote', opportunity: first.deal, product: products[0].id });
+    await at.say(second.url);
+    await page.goto(`/inbox/${at.chat}`);
+    await button(page, t.summary).click();
+    const summary = page.getByRole('dialog', { name: t.summary });
+    await expect(summary).toContainText(second.url);
+    await expect(summary).not.toContainText(first.url);
+    // The same offer a year from now.
+    await page.route(`**/api/conversations/${at.chat}*`, async (route) => {
+      const answer = await route.fetch();
+      const body = await answer.json();
+      for (const order of body.orders) order.expires_at = new Date(Date.now() - 60_000).toISOString();
+      await route.fulfill({ response: answer, json: body });
+    });
+    await page.reload();
+    await button(page, t.summary).click();
+    await expect(summary).toContainText(
+      fill(t.offerEnded, { time: '' })
+        .trim()
+        .split(/\s{2,}/)[0],
+    );
+    await expect(summary).not.toContainText(second.url);
+    await at.close();
+  });
+
+test('PH-M14 · somebody who works alone sees that no shift is running', async ({ browser }) => {
+  const at = await shop(browser, 'en');
+  await at.act({
+    action: 'attendance-policy',
+    policy: { shifts: true, idleMinutes: 5, silenceMinutes: 3, longestHours: 14 },
+  });
+  await at.page.goto('/inbox');
+  await expect(at.page.locator('.inbox-now')).toContainText(en.shiftOffNow);
+  await at.close();
+});
 
 test('PH-M3 · an iPhone, which lays the keyboard over the page, gets the same', async ({ browser }) => {
   const at = await shop(browser, 'en');

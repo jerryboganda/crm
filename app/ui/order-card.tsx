@@ -33,7 +33,8 @@ export function useSell() {
     });
 }
 
-function useOrderFacts() {
+/** How far an order got, line by line. */
+export function useOrderFacts() {
   const t = useText();
   const { active } = useWorkspace();
   const { date, money } = useFormats(active.time_zone);

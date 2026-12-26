@@ -504,8 +504,10 @@ audio {
 .event time {
   white-space: nowrap;
 }
+/* The box gives way first, so what is being written and Send are both in sight. Only then does it all scroll. */
 .composer {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--s2);
   max-height: 60%;
   padding: var(--s3) var(--s4) var(--s4);
@@ -565,8 +567,19 @@ audio {
   border-inline-start: 3px solid var(--signal);
   background: var(--sunken);
 }
+.composer > *,
+.composer > form > * {
+  flex: none;
+}
 .composer > form {
-  grid-template-columns: minmax(0, 1fr);
+  display: contents;
+}
+.composer label:has(> textarea) {
+  --least: 5.25rem;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: calc(var(--least) + 1.75rem);
 }
 .mail-copies > summary > span {
   min-width: 0;
@@ -605,8 +618,26 @@ audio {
 .composer-send .primary:only-child {
   max-width: 100%;
 }
+/* A low laptop window. */
+@media (max-height: 760px) and (min-width: 720px) {
+  .timeline {
+    min-height: 5rem;
+  }
+  .composer {
+    max-height: 70%;
+  }
+  .composer label:has(> textarea) {
+    --least: 2.75rem;
+  }
+}
+/* So low that Send would lie over the box: here all of it scrolls. */
+@media (max-height: 640px) and (min-width: 720px) {
+  .composer-foot {
+    position: static;
+  }
+}
 .composer textarea {
-  min-height: 5.25rem;
+  min-height: var(--least);
   max-height: 12rem;
   field-sizing: content;
 }
@@ -2529,10 +2560,12 @@ a.figure:hover {
   }
   .composer {
     padding: var(--s1) var(--s3) var(--s2);
-    gap: 0;
+    gap: var(--s1);
+  }
+  .composer label:has(> textarea) {
+    --least: 3.75rem;
   }
   .composer textarea {
-    min-height: 3.75rem;
     max-height: 8rem;
   }
   .composer-send {
@@ -2604,6 +2637,9 @@ a.figure:hover {
   html[data-keyboard] .composer:not(:has(details[open])) .composer-tools,
   html[data-keyboard] .composer:not(.is-note, .is-recording) .composer-foot > .row {
     display: none;
+  }
+  html[data-keyboard] .composer label:has(> textarea) {
+    --least: 2.75rem;
   }
   html[data-keyboard] .timeline {
     min-height: 4rem;
