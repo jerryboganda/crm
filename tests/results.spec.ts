@@ -880,10 +880,15 @@ test('PH-R1 and PH-R11 · a shift is saved with its work when it ends, and shows
   const { ada, owner } = shop;
   await useShifts(shop);
   const { conversation } = await chat(shop, ada);
+  // The shift begins by the clock of the database, which can be a little ahead of the clock of this test.
+  const now = async () => {
+    const { rows } = (await asOwner('select clock_timestamp() "at"')) as { rows: { at: Date }[] };
+    return rows[0].at.toISOString();
+  };
   await act(ada, shop.id, { action: 'start-shift' });
-  await message(shop, conversation, new Date().toISOString());
-  await message(shop, conversation, new Date().toISOString(), ada);
-  const { ref } = await sold(shop, ada, { time: new Date().toISOString() });
+  await message(shop, conversation, await now());
+  await message(shop, conversation, await now(), ada);
+  const { ref } = await sold(shop, ada, { time: await now() });
   await act(ada, shop.id, { action: 'end-shift' });
   await asOwner('update orders set refunded=5000 where ref=$1', [ref]);
   const [{ day: started }] = await shop.query<{ day: string }>(

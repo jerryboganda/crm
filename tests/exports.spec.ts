@@ -608,6 +608,9 @@ test('PH-R10 · a page to print holds the name, the filters and the totals, and 
      from contacts n where workspace_id=$1 and not exists (select 1 from conversations c where c.contact_id=n.id)`,
     [business.id],
   );
+  // PostgreSQL does this by itself soon after so many new rows. Until then it can pick a plan that runs out of time.
+  await asOwner('analyze contacts');
+  await asOwner('analyze conversations');
   const long = await ask(owner, business.id, { kind: 'customers', format: 'page' });
   const sheetId = await ask(owner, business.id, { kind: 'customers', format: 'xlsx' });
   await build();
