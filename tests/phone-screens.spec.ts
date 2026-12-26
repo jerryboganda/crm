@@ -258,6 +258,8 @@ for (const [locale, t] of languages)
         .split(/\s{2,}/)[0],
     );
     await expect(summary).not.toContainText(second.url);
+    // The page keeps itself up to date, and may be asking again as the test ends.
+    await page.unrouteAll({ behavior: 'wait' });
     await at.close();
   });
 
