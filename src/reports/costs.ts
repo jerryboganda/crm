@@ -136,7 +136,9 @@ export type CostDays = { family: string; days: string[] }[];
 export async function costStates(tx: Transaction, days: CostDays, zone: string, period: Period) {
   if (!days.length) return [];
   const { rows: accounts } = await tx.query<CostState['accounts'][number]>(
-    `select id,name,synced_at "syncedAt",failure,ended_at is not null ended from ad_accounts order by ended_at is not null,name,id`,
+    `select id,name,synced_at "syncedAt",failure,ended_at is not null ended from ad_accounts a
+     where ended_at is null or exists (select 1 from ad_spend_days d where d.account_id=a.id)
+     order by ended_at is not null,name,id`,
   );
   const { rows: files } = await tx.query<{ family: string; at: string; by: string | null }>(
     `select distinct on (d.family) d.family,d.read_at at,m.name "by" from ad_spend_days d

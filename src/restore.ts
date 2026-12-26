@@ -36,6 +36,9 @@ export const deliberate = [
   'message_allowances',
   'message_invoices',
   'message_invoice_lines',
+  // A new reading or file replaces rows, and beside them the old ones would count twice.
+  'ad_spend',
+  'ad_spend_days',
 ];
 /** Access, consent, money, attendance and the log. What happened after the backup always stands. */
 const settled = [

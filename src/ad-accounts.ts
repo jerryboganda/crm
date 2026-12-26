@@ -365,12 +365,13 @@ async function keep(
   });
 }
 
-const settle = (workspace: string, id: string, failure: AdFailure | null, done = false) =>
+/** What a reading says about its account, unless the owner entered another token meanwhile. */
+const settle = (workspace: string, { id, secret }: Reading, failure: AdFailure | null) =>
   scoped('', workspace, async (tx) => {
     const { rows } = await tx.query(
-      `update ad_accounts set failure=$2,synced_at=case when $3::boolean then now() else synced_at end
-       where id=$1 and ended_at is null returning id`,
-      [id, failure, done],
+      `update ad_accounts set failure=$2,synced_at=case when $2::text is null then now() else synced_at end
+       where id=$1 and secret=$3 returning id`,
+      [id, failure, secret],
     );
     if (!rows.length) return;
     if (failure && lasting.includes(failure))
@@ -408,7 +409,8 @@ export async function syncAds({ workspace_id: workspace, subject: id }: Job) {
         );
       } catch (error) {
         const length = Temporal.PlainDate.from(span.since).until(span.until).days;
-        if (!tooMuch(error) || !length) throw error;
+        const slow = error instanceof MetaCommentError && error.kind === 'unknown';
+        if (!(slow || tooMuch(error)) || !length) throw error;
         // One day at a time then, the newest first as before.
         for (let back = length; back >= 0; back--) {
           const day = Temporal.PlainDate.from(span.until).subtract({ days: back }).toString();
@@ -421,9 +423,9 @@ export async function syncAds({ workspace_id: workspace, subject: id }: Job) {
   } catch (error) {
     if (!(error instanceof MetaCommentError)) throw error;
     const failure = failureOf(error);
-    await settle(workspace, id, failure);
+    await settle(workspace, reading, failure);
     if (failure === 'busy') throw error;
     return;
   }
-  await settle(workspace, id, null, true);
+  await settle(workspace, reading, null);
 }

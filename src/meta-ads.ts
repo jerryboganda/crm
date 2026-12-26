@@ -98,7 +98,8 @@ async function insights(
       },
     });
     lines.push(...data);
-    if (!paging?.next || !paging.cursors) return lines;
+    if (!paging?.next) return lines;
+    if (!paging.cursors) throw new MetaCommentError('unknown', 0);
     after = paging.cursors.after;
   }
 }

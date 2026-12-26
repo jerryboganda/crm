@@ -398,6 +398,69 @@ test('PH-T6 · a refused key is a problem to settle, a busy Meta is asked again,
   expect(await issues()).toEqual([]);
 });
 
+test('PH-T6 · an account that was removed leaves the report as well', async () => {
+  const business = await shop(await person('Removed'), 'Removed', 'retail');
+  const gone = await connect(business, account([{ ...blue, day: date(2), spend: 10 }]).id);
+  const kept = account([{ ...coats, day: date(2), spend: 4 }]);
+  kept.kept.name = 'Coat ads';
+  await connect(business, kept.id);
+  await manage(business, { action: 'stop', id: gone });
+  const names = async () => (await report(business)).costs[0].accounts.map(({ name }) => name);
+  expect(await names()).toEqual(['Coat ads', 'Bicycle ads']);
+  await manage(business, { action: 'remove', id: gone });
+  expect(await names()).toEqual(['Coat ads']);
+
+  // When the business itself is erased, nothing about its ads stays.
+  await asOwner(
+    `insert into workspace_closures (workspace_id,requested_by,requested_at,erase_at)
+     values ($1,$2,now()-interval '31 days',now()-interval '1 day')`,
+    [business.id, business.owner.id],
+  );
+  await scoped('', business.id, (tx) => tx.query('select erase_workspace($1)', [business.id]));
+  for (const table of ['ad_accounts', 'ad_units', 'ad_spend', 'ad_spend_days'])
+    expect(
+      (await asOwner(`select 1 from ${table} where workspace_id=$1`, [business.id])).rows,
+      table,
+    ).toEqual([]);
+});
+
+test('PH-T6 · a reading with the old token says nothing about the account after a new one was entered', async () => {
+  const business = await shop(await person('Late refusal'), 'Late refusal', 'retail');
+  const { id, kept } = account([{ ...blue, day: date(2), spend: 10 }]);
+  const saved = await connect(business, id);
+  let open = () => {};
+  meta.holdAds(new Promise<void>((done) => (open = done)));
+  kept.token = 'another-key-that-only-reads';
+  const late = syncAds({ workspace_id: business.id, subject: saved } as never);
+  // The owner's new token is stored while Meta still thinks about the old one.
+  await asOwner("update ad_accounts set secret='sealed-anew' where id=$1", [saved]);
+  open();
+  await late;
+  expect((await readAdAccounts(business.owner.id, business.id)).accounts).toMatchObject([{ failure: null }]);
+  expect(await business.query("select code from sales_issues where kind='connection'")).toEqual([]);
+});
+
+test('PH-T6 · a long question without an answer is asked by the day, and half an answer is not kept', async () => {
+  const business = await shop(await person('Slow'), 'Slow', 'retail');
+  const { id } = account(
+    [blue, red, coats, { ...coats, ad: ['212', 'Hat'] as [string, string] }].map((ad) => ({
+      ...{ ...ad, day: date(2), spend: 10 },
+    })),
+  );
+  meta.loseAdPages(true);
+  const saved = await connect(business, id);
+  expect(await business.query('select day from ad_spend')).toEqual([]);
+  expect(await business.query('select day from ad_spend_days where day=$1', [date(2)])).toEqual([]);
+  meta.loseAdPages(false);
+
+  meta.failAds({ code: 1 });
+  await again(business, saved);
+  expect((await readAdAccounts(business.owner.id, business.id)).accounts).toMatchObject([
+    { failure: null, open: 0, busy: false },
+  ]);
+  expect((await report(business)).campaigns.map(({ spendMinor }) => spendMinor)).toEqual([2000, 2000]);
+});
+
 test('PH-T6 · the worker reads every account again after some hours, and only owners see and change accounts', async () => {
   const business = await shop(await person('Round'), 'Round', 'retail');
   const { id } = account([{ ...blue, day: date(1), spend: 10 }]);

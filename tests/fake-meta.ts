@@ -61,6 +61,9 @@ export async function fakeMeta(port = 0) {
   const insightsAsked: { account: string; since: string; until: string; hourly: boolean }[] = [];
   /** More days than this in one question are too much for Meta. */
   let mostAdDays = 1000;
+  /** The answers about ads wait for this, and with `endless` they lose the way to their next page. */
+  let adGate = Promise.resolve();
+  let endless = false;
   let next = 9_000_000_000_000 + Math.floor(Math.random() * 1e9);
   const plain = () => ({ hidden: false, gone: false, privately: [] as string[] });
   const server = createServer(async (request, response) => {
@@ -83,6 +86,7 @@ export async function fakeMeta(port = 0) {
     const token = (request.headers.authorization ?? '').replace('Bearer ', '');
     const [, adAccount, insights] = /^\/act_(\d+)(\/insights)?$/.exec(url.pathname) ?? [];
     if (adAccount) {
+      await adGate;
       const fault = adFaults.shift();
       if (fault) return say(400, { error: fault });
       const account = adAccounts.get(adAccount);
@@ -141,7 +145,7 @@ export async function fakeMeta(port = 0) {
       return say(200, {
         data,
         paging: {
-          cursors: { after: String(from + size) },
+          ...(!endless && { cursors: { after: String(from + size) } }),
           ...(more && { next: 'https://more.example.test' }),
         },
       });
@@ -248,6 +252,8 @@ export async function fakeMeta(port = 0) {
     insightsAsked,
     failAds: (...faults: typeof adFaults) => void adFaults.push(...faults),
     limitAdDays: (days: number) => void (mostAdDays = days),
+    holdAds: (until: Promise<void>) => void (adGate = until),
+    loseAdPages: (lost: boolean) => void (endless = lost),
     failEvents: (...faults: typeof eventFaults) => void eventFaults.push(...faults),
     /** Puts a comment on Meta's side, as if somebody wrote it there. */
     write: (id: string, under: string, from: string, text: string, at = Date.now()) =>

@@ -153,7 +153,7 @@ function Account({ account }: { account: AdAccount }) {
             {t.adChange}
             <span className="sr-only">: {name}</span>
           </summary>
-          <Connection key={`${account.from} ${failure}`} account={account} today="" />
+          <Connection key={account.from} account={account} today="" />
         </details>
       )}
     </>

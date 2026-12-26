@@ -30,3 +30,9 @@ Decided while building:
 - A cost or a return that cannot be worked out shows its reason in the same cell, never a dash or a zero.
 - Costs that belong to no ad set or ad stand in a sentence below the table, so the levels can be compared.
 - The return comes first in the table, and the cost per customer beside the cost.
+
+Found by a second look and fixed:
+
+- "Days without a cost" stood beside a cost of 50.00 and could be read as days that cost nothing. A figure now says "Cost incomplete", and the list says "Days whose cost is not known".
+- A removed account was still named in the report beside another one.
+- A form with a half-typed token was emptied when the state of its account changed.

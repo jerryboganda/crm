@@ -94,10 +94,15 @@ for (const [locale, theme, t] of [
     const row = page.locator('li.rehearsal-row').filter({ hasText: 'Bicycle ads' });
     await expect(row).toBeVisible();
     await expect(form.getByLabel(t.cvToken)).toHaveValue('');
-    await expect
-      .poll(async () => (await shop.read('/api/ad-accounts')).accounts[0].syncedAt, { timeout: 30_000 })
-      .toBeTruthy();
-    await page.reload();
+    // The page hears by itself that the reading is over.
+    await expect(row.getByRole('status')).toContainText(
+      fill(t.costRead, { time: '' })
+        .replace(/[\u2068\u2069]/g, '')
+        .trim(),
+      {
+        timeout: 30_000,
+      },
+    );
     await sees('America/New_York', row);
     await sees(fill(t.adShifted, { zone: 'UTC' }), row);
     await screen('ad-accounts');
