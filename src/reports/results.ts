@@ -12,13 +12,14 @@ import { qualityBetween } from '../ai/reviews.ts';
 import { shiftsIn, type Worked } from '../attendance.ts';
 import { day } from '../commission.ts';
 import { scoped, type Transaction } from '../db.ts';
-import { answers } from '../handling.ts';
 import { ClientError, uuid } from '../http.ts';
 import { periodOf } from '../target-periods.ts';
 import { businessDay, inForce } from '../targets.ts';
 import { tasksWith } from '../tasks.ts';
 import { byMachine } from '../trail.ts';
 import { seen } from '../views.ts';
+import { answers } from '../waits.ts';
+import { speedOf } from './replies.ts';
 import {
   covers,
   everywhere,
@@ -379,16 +380,6 @@ async function tasksOf(tx: Transaction, workspace: string, who: string, answer: 
 const oneEach = (messages: Message[]) => [
   ...new Map(messages.map((message) => [message.contact, { ...message, id: message.contact }])).values(),
 ];
-const speedOf = (waits: WorkWait[]) => {
-  const times = waits.map(({ seconds }) => seconds).sort((a, b) => a - b);
-  const count = times.length;
-  return {
-    count,
-    mean: count ? times.reduce((sum, one) => sum + one, 0) / count : null,
-    median: count ? (times[Math.ceil(count / 2) - 1] + times[Math.floor(count / 2)]) / 2 : null,
-  };
-};
-
 const figureNames = [
   'waits',
   'inTime',
@@ -494,8 +485,8 @@ export function personSummary(
         customers: oneEach(sent).length,
         sent: sent.length,
         received: received.length,
-        first: speedOf(answered.filter(({ first }) => first)),
-        later: speedOf(answered.filter(({ first }) => !first)),
+        first: speedOf(answered.filter(({ first }) => first).map(({ seconds }) => seconds)),
+        later: speedOf(answered.filter(({ first }) => !first).map(({ seconds }) => seconds)),
         tasks: Object.fromEntries(
           taskStates.map((state) => [state, tasks.filter((task) => task.state === state).length]),
         ) as Record<TaskState, number>,

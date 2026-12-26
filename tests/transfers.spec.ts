@@ -7,6 +7,7 @@ import { openUntil } from '../src/calendar.mjs';
 import { sharesOf, stretchesOf } from '../src/handling';
 import { readConversation } from '../src/records';
 import { changeHands, drainQueue } from '../src/routing';
+import { waitsOf } from '../src/waits';
 
 takesTurns(test);
 const live = liveShops(test);
@@ -341,6 +342,47 @@ test('PH-S7 · a reply that never arrived after the chat was closed does not bri
   expect((await hours()).queue).toEqual([2, 2]);
 });
 
+test('PH-S7 · new opening hours leave the time each person had a finished wait as it was, and it adds up to the reply', async () => {
+  const { at, owner, one, two, chat, message, move, hours } = await story('Changed hours');
+  await asOwner('delete from reply_policies where workspace_id=$1', [at.id]);
+  await message('2026-01-05T15:00:00Z', 'incoming');
+  await move('2026-01-05T16:00:00Z', 'taken', null, one);
+  await move('2026-01-06T10:00:00Z', 'handed_over', one, two);
+  await message('2026-01-06T12:00:00Z', 'outgoing');
+  const before = await hours();
+  expect(before).toEqual({ queue: [1, 1], unknown: [0, 0], people: { One: [18, 2], Two: [2, 2] } });
+  await act(owner, at.id, {
+    action: 'escalation-policy',
+    policy: {
+      hours: [1, 2, 3, 4, 5, 6, 7].map((day) => ({ day, opens: '00:00', closes: '00:00' })),
+      holidays: [],
+      warningMinutes: 1,
+      escalationMinutes: 2,
+    },
+  });
+  expect(await hours()).toEqual(before);
+  const [wait] = await scoped(owner.id, at.id, (tx) => waitsOf(tx, at.id, { chats: [chat] }));
+  expect(wait.working / 3600).toBe(5);
+  // A wait that ends from now on is judged by the new hours, also for the days before them.
+  await message('2026-01-06T13:00:00Z', 'incoming');
+  const { people } = await hours();
+  expect(people.Two[0] - 2).toBeCloseTo(people.Two[1] - 2, 5);
+});
+
+test('PH-S7 · a reply that was refused and sent again ends the time of its holder when it really left', async () => {
+  const { at, owner, one, chat, message, move, hours } = await story('Sent again');
+  await message('2026-01-05T10:00:00Z', 'incoming');
+  await move('2026-01-05T10:30:00Z', 'taken', null, one);
+  await message('2026-01-05T11:00:00Z', 'outgoing', { state: 'sent' });
+  await asOwner(
+    "update messages set attempted_at=created_at,resent_at='2026-01-05T14:00:00Z' where conversation_id=$1 and direction='outgoing'",
+    [chat],
+  );
+  expect(await hours()).toEqual({ queue: [0.5, 0.5], unknown: [0, 0], people: { One: [3.5, 3.5] } });
+  const [wait] = await scoped(owner.id, at.id, (tx) => waitsOf(tx, at.id, { chats: [chat] }));
+  expect(wait.elapsed / 3600).toBe(4);
+});
+
 test('PH-S7 · a chat that never moved counts for whoever has had it since it began', async () => {
   const { one, two, chat, message, move, hours } = await story('Quiet');
   await message('2026-01-05T10:00:00Z', 'incoming');
@@ -364,7 +406,8 @@ test('PH-S7 · the conversation brings its transfers and the time each person ha
   expect(fresh.now!.queue.elapsed).toBeGreaterThanOrEqual(0);
   await by(at, one, { action: 'take', conversation });
   await asOwner(
-    `with moved as (update conversations set waiting_since=now()-interval '3 hours' where id=$1)
+    `with moved as (update conversations set waiting_since=now()-interval '3 hours' where id=$1),
+       clock as (update inbox_escalations set waiting_since=now()-interval '3 hours' where conversation_id=$1)
      update messages set created_at=now()-interval '3 hours' where conversation_id=$1`,
     [conversation],
   );

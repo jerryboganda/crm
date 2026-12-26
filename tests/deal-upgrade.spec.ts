@@ -180,3 +180,71 @@ test('PH-D8 · tasks from before this keep their deal and person, and say who fi
     await db.close();
   }
 });
+
+test('PH-B05c · losses from before this stay with whoever had the deal on that day', async () => {
+  const { db, home, chat, contact, add, deal, log } = await older();
+  try {
+    await db.exec(`insert into "user" (id,name,email,"createdAt","updatedAt")
+      values ('second','Second','second@example.test',now(),now())`);
+    await db.query(
+      "insert into memberships (workspace_id,user_id,role,name) values ($1,'second','agent','Second')",
+      [home],
+    );
+    // The seller had the chat until March, and the second one has it now.
+    await db.query("update conversations set assignee='second' where id=$1", [chat]);
+    await add('conversation_transfers', {
+      conversation_id: chat,
+      to_user: 'seller',
+      cause: 'taken',
+      at: '2026-02-01',
+    });
+    await add('conversation_transfers', {
+      conversation_id: chat,
+      from_user: 'seller',
+      to_user: 'second',
+      cause: 'routed',
+      at: '2026-03-01',
+    });
+    const lose = async (at: string, owner: string | null = null) => {
+      const id = await deal('2026-02-10');
+      await db.query('update opportunities set sales_owner=$2 where id=$1', [id, owner]);
+      await add('opportunity_losses', {
+        id: crypto.randomUUID(),
+        opportunity_id: id,
+        reason: 'price',
+        actor_id: 'seller',
+        lost_at: at,
+      });
+      return id;
+    };
+    const early = await lose('2026-02-20');
+    const late = await lose('2026-03-20');
+    const credited = await lose('2026-02-20', 'second');
+    // Reopened and only then given to somebody else.
+    const given = await lose('2026-02-20', 'second');
+    await log('opportunity.owner', given, '2026-02-25', {
+      before: { owner: 'seller' },
+      after: { owner: 'second' },
+    });
+    const queue = crypto.randomUUID();
+    await add('conversations', { id: queue, contact_id: contact, channel: 'Inbox' });
+    const nobody = await lose('2026-02-20');
+    await db.query('update opportunities set conversation_id=$2 where id=$1', [nobody, queue]);
+
+    await upgrade(db);
+    const { rows } = await db.query<{ opportunity_id: string; owner_id: string | null }>(
+      'select opportunity_id,owner_id from opportunity_losses',
+    );
+    expect(new Map(rows.map(({ opportunity_id, owner_id }) => [opportunity_id, owner_id]))).toEqual(
+      new Map([
+        [early, 'seller'],
+        [late, 'second'],
+        [credited, 'second'],
+        [given, 'seller'],
+        [nobody, null],
+      ]),
+    );
+  } finally {
+    await db.close();
+  }
+});

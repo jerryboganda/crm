@@ -14,14 +14,16 @@ import {
   validPeriod,
 } from './filters.ts';
 import { seen } from '../views.ts';
+import { waitsOf } from '../waits.ts';
+import { firstReplies, waitBands, type WaitBand } from './replies.ts';
 
 /** Which rows stand behind each number. A name that is not here cannot be asked for. */
 const measures = {
   enquiries: ['enquiry', 'true'],
   /** Conversations that an advert started. */
   started: ['enquiry', 'started'],
-  replies: ['enquiry', 'answered_at is not null'],
-  handovers: ['enquiry', 'given_at is not null'],
+  replies: ['answer', 'true'],
+  handovers: ['answer', 'held is not null'],
   waiting: ['waiting', 'true'],
   opportunities: ['deal', 'true'],
   qualified: ['deal', 'qualified'],
@@ -70,7 +72,8 @@ export const measureNames = Object.keys(measures) as [Measure, ...Measure[]];
 
 const extra: Record<(typeof measures)[Measure][0], string> = {
   enquiry:
-    'null::uuid deal_id,null::text label,null::float8 amount,null::float8 refunded,null::text currency,extract(epoch from answered_at-at)::float8 seconds,null::int score,null::text reason',
+    'null::uuid deal_id,null::text label,null::float8 amount,null::float8 refunded,null::text currency,null::float8 seconds,null::int score,null::text reason',
+  answer: 'null::uuid,null::text,null::float8,null::float8,null::text,seconds,null::int,null::text',
   waiting: 'null,null,null,null,null,extract(epoch from now()-at)::float8,null,null',
   deal: 'deal_id,label,null,null,null,null,null,excluded_as',
   standing: 'deal_id,label,null,null,null,extract(epoch from now()-at)::float8,null,null',
@@ -83,31 +86,27 @@ const extra: Record<(typeof measures)[Measure][0], string> = {
 
 /** What else a cell of a report can be about: the item, the campaign, the stage and how long a deal has stood in it. */
 const exact: Partial<Record<(typeof measures)[Measure][0], string>> = {
-  lost: 'item,campaign_key,stage_id::text,null::text',
-  standing: 'null::text,null::text,stage_id::text,age',
-  sale: 'null::text,campaign_key,null::text,null::text',
+  lost: `array(select x->>'item' from jsonb_array_elements(items) x),campaign_key,stage_id::text,null::text`,
+  standing: 'null::text[],null::text,stage_id::text,age',
+  sale: 'null::text[],campaign_key,null::text,null::text',
 };
 /** What people call that item and campaign, for the heading of the list. */
-const names: typeof exact = { lost: 'product,campaign', sale: 'null::text,campaign_name' };
+const names: typeof exact = {
+  lost: `(select x->>'product' from jsonb_array_elements(items) x where x->>'item'=$14 limit 1),campaign`,
+  sale: 'null::text,campaign_name',
+};
 /** Where the customer of a sale came from the first time and the last time. */
 const ends: typeof exact = { sale: 'first_source,last_source' };
 /** Which ad set and advert brought it, where the visit said so. */
 const units: typeof exact = {
   enquiry: 'set_unit,ad_unit',
+  answer: 'set_unit,ad_unit',
   deal: 'set_unit,ad_unit',
   sale: 'set_unit,ad_unit',
 };
 /** What only a lost deal has. */
-const loss = `json_build_object('item',product,'campaign',campaign,'stageId',stage_id,'stage',stage,
+const loss = `json_build_object('item',items->0->>'product','also',array(select x->>'product' from jsonb_array_elements(items-0) x),'campaign',campaign,'stageId',stage_id,'stage',stage,
   'journey',coalesce(journey,'unknown'),'reopened',reopened,'recovered',recovered is not null)`;
-/** How long a customer waited for the first reply, in seconds from and up to, as the bars of the report split it. */
-export const waitBands = {
-  under5: [0, 300],
-  under15: [300, 900],
-  under60: [900, 3600],
-  over60: [3600, null],
-} as const;
-export type WaitBand = keyof typeof waitBands;
 /** `none` asks for the rows that have no value. */
 const key = z.string().min(1).max(400).optional();
 
@@ -152,6 +151,8 @@ export type ReportRecord = {
   reason: string | null;
   lost: {
     item: string | null;
+    /** What else was in the last offer. */
+    also: string[];
     campaign: string | null;
     stageId: string | null;
     stage: string | null;
@@ -199,6 +200,7 @@ export function reportRecords(
       const { time_zone: zone } = await requireReader(tx, workspace, actor);
       await seen(tx, workspace, actor, 'list', 'records');
       const period = periodOf(asked, zone);
+      const replies = source === 'answer' && (await firstReplies(tx, workspace, zone, period));
       const { rows } = await tx.query<
         ReportRecord & {
           total: number;
@@ -207,8 +209,13 @@ export function reportRecords(
           advert: string | null;
         }
       >(
-        `with ${facts}, found (id,conversation_id,at,person,deal_id,label,amount,refunded,currency,seconds,score,reason,item,came,stage,age,product,campaign,first,last,set_unit,ad_unit,lost) as (
-           select id,conversation_id,at,staff,${extra[source]},${exact[source] ?? 'null::text,null::text,null::text,null::text'},${names[source] ?? 'null::text,null::text'},${ends[source] ?? 'null::text,null::text'},${units[source] ?? 'null::uuid,null::uuid'},${source === 'lost' ? loss : 'null::json'}
+        `with ${facts}, ${
+          replies
+            ? `answer as (select conversation::text id,conversation conversation_id,x.* from jsonb_to_recordset($23::jsonb)
+                x(conversation uuid,at timestamptz,staff text,seconds float8,held float8,set_unit uuid,ad_unit uuid)), `
+            : ''
+        }found (id,conversation_id,at,person,deal_id,label,amount,refunded,currency,seconds,score,reason,item,came,stage,age,product,campaign,first,last,set_unit,ad_unit,lost) as (
+           select id,conversation_id,at,staff,${extra[source]},${exact[source] ?? 'null::text[],null::text,null::text,null::text'},${names[source] ?? 'null::text,null::text'},${ends[source] ?? 'null::text,null::text'},${units[source] ?? 'null::uuid,null::uuid'},${source === 'lost' ? loss : 'null::json'}
            from ${source} where ${wanted}
          ) select f.id,f.conversation_id,f.deal_id,n.name customer,o.name staff,
              case when o.revoked_at is not null then 'left' when ${offShift('o')} then 'off' when o.away_since is not null then 'away' end absent,f.at,f.label,f.amount,f.refunded,f.currency,
@@ -218,7 +225,7 @@ export function reportRecords(
            join contacts n on (n.workspace_id,n.id)=(c.workspace_id,c.contact_id)
            left join memberships o on o.workspace_id=$1 and o.user_id=f.person
          where ($11::text is null or f.currency=$11) and ($12::text is null or f.reason=$12)
-           and ($14::text is null or coalesce(f.item,'none')=$14) and ($15::text is null or coalesce(f.came,'none')=$15)
+           and ($14::text is null or $14=any(f.item) or ($14='none' and coalesce(cardinality(f.item),0)=0)) and ($15::text is null or coalesce(f.came,'none')=$15)
            and ($16::text is null or coalesce(f.stage,'none')=$16) and ($17::text is null or f.age=$17)
            and ($20::text is null or f.first=$20) and ($21::text is null or f.last=$21)
            and ($22::uuid is null or $22 in (f.set_unit,f.ad_unit))
@@ -237,9 +244,17 @@ export function reportRecords(
           first ?? null,
           last ?? null,
           unit ?? null,
+          ...(replies ? [JSON.stringify(replies)] : []),
         ],
       );
       const shown = rows.slice(0, most);
+      if (source === 'enquiry' && shown.length)
+        for (const { conversation, first, reply, working } of await waitsOf(tx, workspace, {
+          chats: shown.map((row) => row.conversation_id),
+        })) {
+          const row = first && reply && shown.find((one) => one.conversation_id === conversation);
+          if (row) row.seconds = working;
+        }
       const helpers =
         source === 'task' && most === pageSize
           ? await helpersOf(

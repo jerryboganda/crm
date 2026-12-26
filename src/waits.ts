@@ -1,9 +1,34 @@
 import { inScope } from './access.ts';
 import { openSeconds, workingMinuteDeadline } from './calendar.mjs';
 import type { Transaction } from './db.ts';
-import { answers, closings, type Reach } from './handling.ts';
 import { byMachine } from './trail.ts';
 import type { EscalationPolicy } from './workspace.ts';
+
+export type Reach = {
+  /** Left out, every chat that this reader may open. */
+  chats?: string[];
+  from?: Date;
+  /** Left out, up to now. */
+  until?: Date;
+  /** Also the waits that began before `from` and went on into it. */
+  overlapping?: boolean;
+};
+
+/** What a person wrote to the customer, unless it is known to have failed. */
+export const answers = (message: string) => `${message}.direction='outgoing' and not ${message}.automated
+  and not ${message}.by_ai and not ${message}.imported and ${message}.state is distinct from 'failed'`;
+
+/**
+ * The moments at which somebody closed chat `c`, which end a wait without a reply. One that a colleague opened again,
+ * with no reply in between, does not count. `c.subject` is the id as text and $1 the business.
+ */
+export const closings = `select a.occurred_at at from tenant_audit a
+        where a.workspace_id=$1 and a.subject=c.subject and a.action='conversation.resolved'
+        and not exists (select 1 from tenant_audit r where r.workspace_id=$1 and r.subject=c.subject
+          and r.action='conversation.reopened' and r.detail->>'reason' is null and r.occurred_at>a.occurred_at
+          and not exists (select 1 from messages m where m.workspace_id=$1 and m.conversation_id=c.id
+            and (${answers('m')} and m.created_at>a.occurred_at and m.created_at<=r.occurred_at
+              or m.direction='outgoing' and m.created_at=r.occurred_at)))`;
 
 /** One time that a customer waited for a person. */
 export type Wait = {
@@ -67,12 +92,12 @@ const waits = (reach: string) => `with chats as materialized (
         where c.waiting_since is not null
     )
     select *,coalesce(count(reply) over (order by since,"open" rows between unbounded preceding and 1 preceding),0)=0 "first" from kept
-  ) part where ($3::timestamptz is null or part.since>=$3) and ($4::timestamptz is null or part.since<$4)
+  ) part where ($3::timestamptz is null or part.since>=$3 or $5 and part.until>$3) and ($4::timestamptz is null or part.since<$4)
   order by c.id,part.since,part."open"`;
 
 type Rules = { zone: string; policy: EscalationPolicy };
 /** What the business worked with, oldest first. The last one holds today. */
-async function rulesOf(tx: Transaction, workspace: string) {
+export async function rulesOf(tx: Transaction, workspace: string) {
   const { rows } = await tx.query<Rules & { until: Date | null }>(
     `select until,time_zone "zone",policy from reply_policies where workspace_id=$1
      union all select null,time_zone,escalation_policy from workspaces where id=$1 order by until nulls last`,
@@ -87,11 +112,37 @@ export async function dueFor(tx: Transaction, workspace: string, since: string) 
   return workingMinuteDeadline(since, zone, policy.hours, policy.holidays, policy.escalationMinutes);
 }
 
+/** A piece of a wait, in milliseconds, and the moment at which the whole wait ended. */
+type Piece = { from: number; until: number; ended: number };
+/**
+ * The working seconds of each piece, and the target in minutes. The settings that held when the whole wait ended judge
+ * every piece of it, so the pieces of one wait add up to the wait.
+ */
+export async function workingIn(tx: Transaction, workspace: string, pieces: Piece[]) {
+  const times: { working: number; target: number }[] = [];
+  if (!pieces.length) return times;
+  const rules = await rulesOf(tx, workspace);
+  const groups = new Map<(typeof rules)[number], number[]>();
+  pieces.forEach(({ ended }, place) => {
+    const rule = rules.find(({ until }) => !until || ended < until.getTime())!;
+    const places = groups.get(rule);
+    if (places) places.push(place);
+    else groups.set(rule, [place]);
+  });
+  for (const [{ zone, policy }, places] of groups) {
+    const spans = places.map((place): [number, number] => [pieces[place].from, pieces[place].until]);
+    openSeconds(spans, zone, policy.hours, policy.holidays).forEach((working, index) => {
+      times[places[index]] = { working, target: policy.escalationMinutes };
+    });
+  }
+  return times;
+}
+
 /** `from` and `until` pick the waits that began in between. The caller has checked that this reader may see the chats. */
 export async function waitsOf(
   tx: Transaction,
   workspace: string,
-  { chats, from, until }: Reach,
+  { chats, from, until, overlapping = false }: Reach,
 ): Promise<Wait[]> {
   const { rows } = await tx.query<{
     conversation: string;
@@ -108,28 +159,17 @@ export async function waitsOf(
     chats ?? null,
     from ?? null,
     until ?? null,
+    overlapping,
   ]);
-  if (!rows.length) return [];
-  const rules = await rulesOf(tx, workspace);
-  const groups = new Map<Rules, number[]>();
-  rows.forEach((row, place) => {
-    const rule = rules.find(({ until: ended }) => !ended || row.until < ended)!;
-    const places = groups.get(rule);
-    if (places) places.push(place);
-    else groups.set(rule, [place]);
-  });
-  const working: number[] = [];
-  const target: number[] = [];
-  for (const [{ zone, policy }, places] of groups) {
-    const spans = places.map((place): [number, number] => [
-      rows[place].since.getTime(),
-      rows[place].until.getTime(),
-    ]);
-    openSeconds(spans, zone, policy.hours, policy.holidays).forEach((seconds, index) => {
-      working[places[index]] = seconds;
-      target[places[index]] = policy.escalationMinutes;
-    });
-  }
+  const times = await workingIn(
+    tx,
+    workspace,
+    rows.map(({ since, until }) => ({
+      from: since.getTime(),
+      until: until.getTime(),
+      ended: until.getTime(),
+    })),
+  );
   return rows.map(({ began, since, until: ended, ...row }, place) => ({
     conversation: row.conversation,
     since: since.toISOString(),
@@ -141,8 +181,7 @@ export async function waitsOf(
     first: row.first,
     asked: row.first && began < since,
     elapsed: (ended.getTime() - (row.first ? began : since).getTime()) / 1000,
-    working: working[place],
-    target: target[place],
-    late: working[place] > target[place] * 60,
+    ...times[place],
+    late: times[place].working > times[place].target * 60,
   }));
 }

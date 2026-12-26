@@ -1936,13 +1936,14 @@
     "build": "0.1.0-handover",
     "tests": [
       "reports.spec.ts",
+      "report-rules.spec.ts",
       "qualified.spec.ts"
     ],
     "evidence": [
       "evidence/VERIFICATION.md"
     ],
     "blockers": [
-      "Independent review."
+      "Independent review. The product owner replaced the limit of 30 days: a qualified deal counts once it is paid by the last day of the report, and a deal that had less time than 30 days is marked."
     ]
   },
   "B.077": {

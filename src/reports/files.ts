@@ -54,6 +54,7 @@ import {
   journeyLabels,
   lossReasons,
   lossSplits,
+  lostItems,
   measureLabels,
   recordReasons,
   sourceLabels,
@@ -461,7 +462,7 @@ async function whole(set: Setting, filters: Asked<'overview'>): Promise<Built> {
       previous && seconds(previous.medianSeconds),
     ),
     line('mean_first_reply_seconds', t.repMean, seconds(firstReply.meanSeconds)),
-    line('median_seconds_in_opening_hours', t.repOpenWait, seconds(firstReply.openMedianSeconds)),
+    line('median_seconds_since_first_message', t.repWholeWait, seconds(firstReply.wholeMedianSeconds)),
     line('median_seconds_after_handover', t.repHandover, seconds(firstReply.handover.medianSeconds)),
     line('replies_under_5_minutes', t.repUnder5, firstReply.under5Minutes),
     line('replies_under_15_minutes', t.repUnder15, firstReply.under15Minutes),
@@ -470,14 +471,14 @@ async function whole(set: Setting, filters: Asked<'overview'>): Promise<Built> {
     line('opportunities', t.repOpportunities, conversion.opportunities, previous?.conversion.opportunities),
     line('excluded', t.repLeftOut, conversion.excluded, previous?.conversion.excluded),
     line('qualified', t.repQualified, conversion.qualified, previous?.conversion.qualified),
-    line('paid_within_30_days', t.recConverted, conversion.converted, previous?.conversion.converted),
+    line('paid', t.recConverted, conversion.converted, previous?.conversion.converted),
     line(
       'conversion',
-      t.repPaidIn30,
+      t.repConversion,
       share(conversion.converted, conversion.qualified),
       previous && share(previous.conversion.converted, previous.conversion.qualified),
     ),
-    line('still_inside_30_days', t.recProvisional, conversion.provisional),
+    line('less_than_30_days_to_pay', t.recProvisional, conversion.provisional),
     line(
       'net_receipts',
       t.net,
@@ -575,9 +576,9 @@ async function people(set: Setting, filters: Asked<'staff'>): Promise<Built> {
     field('opportunities', t.repOpportunities, (row) => row.opportunities, true),
     field('excluded', t.repAside, ({ excluded }) => excluded, true),
     field('qualified', t.repQualified, ({ qualified }) => qualified),
-    field('paid_within_30_days', t.recConverted, ({ converted }) => converted),
-    field('still_inside_30_days', t.recProvisional, ({ provisional }) => provisional, true),
-    field('conversion', t.repPaidIn30, ({ converted, qualified }) => share(converted, qualified)),
+    field('paid', t.recConverted, ({ converted }) => converted),
+    field('less_than_30_days_to_pay', t.recProvisional, ({ provisional }) => provisional, true),
+    field('conversion', t.repConversion, ({ converted, qualified }) => share(converted, qualified)),
     field('paid_orders', t.repPaidOrders, ({ orders }) => orders),
     field('repeat_orders', t.repRepeatOrders, ({ repeatOrders }) => repeatOrders, true),
     field('refunded_orders', t.repRefundedOrders, ({ refundedOrders }) => refundedOrders),
@@ -654,7 +655,7 @@ async function adverts(set: Setting, filters: Asked<'campaigns'>): Promise<Built
     field<T>('net_receipts', t.net, (row) => money(row.receipts.netMinor, row.receipts.currency)),
     field<T>('paying_customers', t.costPayers, ({ payers }) => payers),
     field<T>('paid_orders', t.repPaidOrders, ({ orders }) => orders),
-    field<T>('paid_within_30_days', t.recConverted, ({ converted }) => converted),
+    field<T>('paid', t.recConverted, ({ converted }) => converted),
     field<T>('qualified', t.repQualified, ({ qualified }) => qualified),
     field<T>('enquiries', t.newEnquiries, ({ enquiries }) => enquiries),
   ];
@@ -733,7 +734,7 @@ async function adverts(set: Setting, filters: Asked<'campaigns'>): Promise<Built
     field('enquiries', t.newEnquiries, ({ enquiries }) => enquiries),
     field('opportunities', t.repOpportunities, ({ opportunities }) => opportunities),
     field('qualified', t.repQualified, ({ qualified }) => qualified),
-    field('paid_within_30_days', t.recConverted, ({ converted }) => converted),
+    field('paid', t.recConverted, ({ converted }) => converted),
     field('paid_orders', t.repPaidOrders, ({ orders }) => orders),
     field('currency', t.currency, (row) => row.receipts.currency, true),
     field('net_receipts', t.net, (row) => money(row.receipts.netMinor, row.receipts.currency)),
@@ -773,7 +774,7 @@ async function adverts(set: Setting, filters: Asked<'campaigns'>): Promise<Built
                   currency,
                 ),
                 paid_orders: add(campaigns, ({ orders }) => orders),
-                paid_within_30_days: add(campaigns, ({ converted }) => converted),
+                paid: add(campaigns, ({ converted }) => converted),
                 qualified: add(campaigns, ({ qualified }) => qualified),
                 enquiries: add(campaigns, ({ enquiries }) => enquiries),
               }),
@@ -802,7 +803,7 @@ async function adverts(set: Setting, filters: Asked<'campaigns'>): Promise<Built
                 enquiries: add(ways, ({ enquiries }) => enquiries),
                 opportunities: add(ways, ({ opportunities }) => opportunities),
                 qualified: add(ways, ({ qualified }) => qualified),
-                paid_within_30_days: add(ways, ({ converted }) => converted),
+                paid: add(ways, ({ converted }) => converted),
                 paid_orders: add(ways, ({ orders }) => orders),
                 currency,
                 net_receipts: money(receipts.netMinor, receipts.currency),
@@ -857,7 +858,7 @@ async function records(set: Setting, filters: Asked<'records'>): Promise<Built> 
   if (found.next) throw new PermanentFailure('tooLarge');
   type Row = (typeof found.rows)[number];
   const source = sourceOf(measure);
-  const timed = source === 'enquiry' || source === 'waiting' || source === 'standing';
+  const timed = source === 'enquiry' || source === 'answer' || source === 'waiting' || source === 'standing';
   const fields: Field<Row>[] = [
     ...(source === 'sale' ? [field<Row>('order', t.fileOrder, ({ id }) => id)] : []),
     field('customer', t.fileCustomer, ({ customer }) => customer),
@@ -900,7 +901,11 @@ async function records(set: Setting, filters: Asked<'records'>): Promise<Built> 
     ...(source === 'lost'
       ? [
           field<Row>('reason', t.lossReason, (row) => coded(t, row.reason!, lossReasons)),
-          field<Row>('item', t.repByItem, (row) => row.lost!.item),
+          field<Row>(
+            'item',
+            t.repByItem,
+            (row) => [row.lost!.item, ...row.lost!.also].filter(Boolean).join(' / ') || null,
+          ),
           field<Row>('source', t.repSource, (row) => journeyOf(t, row.lost!.journey)),
           field<Row>('campaign', t.repCampaign, (row) => row.lost!.campaign),
           field<Row>('lost_from', t.repLostFrom, ({ lost }) => stageName(lost!.stageId, lost!.stage)),
@@ -950,12 +955,12 @@ async function losses(set: Setting, filters: Asked<'losses'>): Promise<Built> {
     }))
     .sort((a, b) => lost(b.rows) - lost(a.rows));
   const used = sorted([...new Set(rows.map(({ reason }) => reason))]);
-  const splits: Record<keyof typeof lossSplits, (row: LossRow) => [key: string, name: Value]> = {
-    item: (row) => [row.item ?? 'none', row.product ?? t.repNoItem],
-    campaign: (row) => [row.campaignKey ?? 'none', row.campaign ?? t.repNoCampaign],
-    source: (row) => [row.journey ?? 'unknown', journeyOf(t, row.journey)],
-    person: (row) => [row.staffId ?? 'none', person(row.staff)],
-    stage: (row) => [row.stageId ?? 'none', stageName(row.stageId, row.stage)],
+  const splits: Record<keyof typeof lossSplits, (row: LossRow) => [key: string, name: Value][]> = {
+    item: (row) => lostItems(row).map(({ item, product }) => [item, product ?? t.repNoItem]),
+    campaign: (row) => [[row.campaignKey ?? 'none', row.campaign ?? t.repNoCampaign]],
+    source: (row) => [[row.journey ?? 'unknown', journeyOf(t, row.journey)]],
+    person: (row) => [[row.staffId ?? 'none', person(row.staff)]],
+    stage: (row) => [[row.stageId ?? 'none', stageName(row.stageId, row.stage)]],
   };
   const split = (by: keyof typeof lossSplits) => {
     const fields: Field<Group>[] = [
@@ -968,10 +973,9 @@ async function losses(set: Setting, filters: Asked<'losses'>): Promise<Built> {
       ),
     ];
     const own = new Map<string, Group>();
-    for (const row of rows) {
-      const [key, name] = splits[by](row);
-      own.set(key, { name, rows: [...(own.get(key)?.rows ?? []), row] });
-    }
+    for (const row of rows)
+      for (const [key, name] of splits[by](row))
+        own.set(key, { name, rows: [...(own.get(key)?.rows ?? []), row] });
     return sheetOf(
       t[lossSplits[by]],
       fields,
@@ -983,7 +987,7 @@ async function losses(set: Setting, filters: Asked<'losses'>): Promise<Built> {
   const list = await records(set, { ...narrowed, measure: 'lost', cursor: 0 });
   return {
     title: t.repLosses,
-    about: [],
+    about: rows.some(({ also }) => also.length > 0) ? [[t.repByItem, t.repSeveralItems]] : [],
     counted: list.counted,
     sheets: [
       sheetOf(t.lossReasons, byReason, groups, [byReason.map(({ read }) => read(total))]),

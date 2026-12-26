@@ -2,9 +2,10 @@ import { inScope, teamOf } from '../access.ts';
 import { isAbout, openDeals, ownerOf, paidUnder } from '../deal-facts.ts';
 import { tasksWith } from '../tasks.ts';
 import { byMachine, byPerson } from '../trail.ts';
+import { answers } from '../waits.ts';
 
-/** A deal is judged by what was paid within this many days. How long a click counts is up to each business. */
-export const windowDays = 30;
+/** A deal that had fewer days than this by the end of the report is marked, because it may yet be paid. */
+const youngDays = 30;
 
 /** How long an open deal has stood in its stage, by the first day of each band. */
 export const ages = ['0', '3', '7', '14', '30'] as const;
@@ -54,9 +55,6 @@ const beforeSale = `v.workspace_id=o.workspace_id and ${visitsBefore('v', 'c.con
 /** A visit that names no source is only used where there is none that does. */
 const naming = `${kindOf('v')}='unknown'`;
 
-const human = `m.direction='outgoing' and (m.request_id is not null or m.sent_from is not null) and not m.automated
-  and not m.imported and m.state is distinct from 'failed' and m.created_at<=now()`;
-
 /**
  * Every number in a report and every list behind it is read from these rows, so the two cannot disagree.
  * $1 workspace, $2 time zone, $3 and $4 the days, then the filters in the order of `factValues`.
@@ -66,7 +64,7 @@ export const facts = `bounds as (
     ($4::date+1)::timestamp at time zone $2 end_at,now() as_at
 ), scope as (
   -- A chat that waits for anyone is nobody's performance yet, so one team's supervisor does not answer for it.
-  select c.workspace_id,c.id,c.contact_id,c.channel,c.assignee,c.assigned_at,c.imported from conversations c
+  select c.workspace_id,c.id,c.contact_id,c.channel,c.assignee,c.assigned_at,c.waiting_since,c.imported from conversations c
   where c.workspace_id=$1 and ${inScope('c')} and ($5::text is null or c.channel=$5)
     and (current_setting('crm.scope',true)<>'teams' or c.assignee is not null or ${teamOf('c')} is not null)
     and ($6::text is null or c.team_id::text=$6 or ($6='none' and ${teamOf('c')} is null))
@@ -77,29 +75,24 @@ export const facts = `bounds as (
     ${visit('v.workspace_id=s.workspace_id and v.conversation_id=s.id', `${naming},v.occurred_at,v.id`)}) f on true
   where ${about('f.journey', 'f.campaign_id')}
     and ($8::uuid is null or exists (select 1 from opportunities d where (d.workspace_id,d.conversation_id)=(s.workspace_id,s.id) and ${sells('d')}))
-), arrivals as (
-  select m.conversation_id,min(m.created_at) at from messages m join chats c on (m.workspace_id,m.conversation_id)=(c.workspace_id,c.id)
-  where m.direction='incoming' and not m.imported and not ${byMachine('m')} and m.created_at<=now() group by m.conversation_id
 ), enquiry as (
   -- A reply from the business phone answers the customer, but nobody can say who wrote it, so it stays unattributed.
-  select a.conversation_id::text id,a.conversation_id,a.at,h.created_at answered_at,h.actor,c.journey,c.campaign_id,c.family,c.ad_unit,c.set_unit,
+  select c.id::text id,c.id conversation_id,a.at,c.journey,c.campaign_id,c.family,c.ad_unit,c.set_unit,
     -- The first message carries the click. An advert that this customer opened later did not start the chat.
     coalesce(c.ad_at<=a.at+interval '1 hour',false) started,
-    case when h.created_at is null then c.assignee else h.actor end staff,
-    case when c.assigned_at between a.at and h.created_at then c.assigned_at end given_at
-  from arrivals a join chats c on c.id=a.conversation_id cross join bounds b left join lateral (
-    select m.actor,m.created_at from messages m where m.workspace_id=$1 and m.conversation_id=a.conversation_id and ${human}
+    case when h.id is null then c.assignee else h.actor end staff
+  -- Both looked up chat by chat. Joined as a whole, every message would be compared with every chat.
+  from chats c cross join bounds b cross join lateral (
+    select min(m.created_at) at from messages m where m.workspace_id=$1 and m.conversation_id=c.id
+      and m.direction='incoming' and not m.imported and not ${byMachine('m')} and m.created_at<=now()) a
+    left join lateral (
+    select m.id,m.actor from messages m where m.workspace_id=$1 and m.conversation_id=c.id and ${answers('m')}
       and has_left(m.state) and m.created_at>=a.at order by m.created_at,m.id limit 1) h on true
   where a.at>=b.start_at and a.at<b.end_at
-    and ${by('case when h.created_at is null then c.assignee else h.actor end')}
+    and ${by('case when h.id is null then c.assignee else h.actor end')}
 ), waiting as (
-  select m.conversation_id::text id,m.conversation_id,min(m.created_at) at,c.assignee staff
-  from messages m join chats c on (m.workspace_id,m.conversation_id)=(c.workspace_id,c.id)
-  where m.direction='incoming' and not m.imported and m.needs_answer and m.created_at<=now() and ${by('c.assignee')}
-    and m.arrival>coalesce((select resolved_arrival from conversations r where r.workspace_id=$1 and r.id=c.id),0)
-    and m.created_at>coalesce((select max(h.created_at) from messages h where h.workspace_id=$1 and h.conversation_id=c.id
-      and ${human.replaceAll('m.', 'h.')}),'-infinity'::timestamptz)
-  group by m.conversation_id,c.assignee
+  select c.id::text id,c.id conversation_id,c.waiting_since at,c.assignee staff from chats c
+  where c.waiting_since is not null and ${by('c.assignee')}
 ), deal as (
   -- A deal that was given to nobody belongs to whoever holds the chat, or nobody would answer for losing it.
   select p.id::text id,p.conversation_id,p.id deal_id,p.name label,p.created_at at,${owner} staff,
@@ -109,10 +102,10 @@ export const facts = `bounds as (
       and ${visitsBefore('v', 'c.contact_id', "p.qualified_at+interval '1 hour'")}
       and v.occurred_at>p.qualified_at-make_interval(days=>w.attribution_days)) by_ad,
     p.excluded_as,p.qualified_at is not null and p.excluded_as is null qualified,
-    p.excluded_as is null and p.created_at+interval '${windowDays * 24} hours'>b.as_at provisional,
+    p.excluded_as is null and p.created_at+interval '${youngDays * 24} hours'>least(b.as_at,b.end_at) provisional,
     p.qualified_at is not null and p.excluded_as is null and exists (select 1 from quotes q join orders o on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
       where (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id) and o.settled_at>=p.created_at
-        and o.settled_at<=p.created_at+interval '${windowDays * 24} hours' and o.settled_at<=b.as_at) converted
+        and o.settled_at<b.end_at and o.settled_at<=b.as_at) converted
   from opportunities p join chats c on (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) cross join bounds b
     join workspaces w on w.id=p.workspace_id
   where p.created_at>=b.start_at and p.created_at<b.end_at and p.created_at<=b.as_at and not c.imported
@@ -174,20 +167,31 @@ export const facts = `bounds as (
   from ${tasksWith('p', 'c', 'chats')}
   where t.status<>'cancelled' and ${by('t.owner_id')} and ${sells('p')}
 ), lost as (
-  select l.id::text id,p.conversation_id,p.id deal_id,p.name label,l.lost_at at,${owner} staff,l.reason,
-    l.reopened_at is not null reopened,l.recovered_order_ref recovered,c.journey,l.stage_id,f.kind stage,
+  select l.id::text id,p.conversation_id,p.id deal_id,p.name label,l.lost_at at,l.owner_id staff,l.reason,
+    l.reopened_at is not null reopened,l.recovered_order_ref recovered,f.journey,l.stage_id,z.kind stage,
     -- What the last offer was for, or what staff chose. An item only the website knows has a name and no id.
-    coalesce(i.item,y.id::text) item,coalesce(i.product,y.name) product,
-    coalesce(c.campaign_id::text,'name:'||lower(c.campaign_name)) campaign_key,coalesce(g.name,c.campaign_name) campaign
+    coalesce(i.items,case when y.id is not null then jsonb_build_array(jsonb_build_object('item',y.id,'product',y.name)) end,'[]') items,
+    coalesce(f.campaign_id::text,'name:'||lower(f.campaign_name)) campaign_key,coalesce(g.name,f.campaign_name) campaign
   from opportunity_losses l join opportunities p on (l.workspace_id,l.opportunity_id)=(p.workspace_id,p.id)
-    join chats c on (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) cross join bounds b
-    left join sales_stages f on (f.workspace_id,f.id)=(l.workspace_id,l.stage_id)
+    join scope c on (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) cross join bounds b
+    -- The visit that this deal came with. A second deal in the chat can have another one.
+    left join lateral (${visit(
+      `v.workspace_id=p.workspace_id and v.conversation_id=p.conversation_id and (p.source_touch_id is null or v.id=p.source_touch_id)`,
+      `${naming},v.occurred_at,v.id`,
+    )}) f on true
+    left join sales_stages z on (z.workspace_id,z.id)=(l.workspace_id,l.stage_id)
     left join products y on (y.workspace_id,y.id)=(l.workspace_id,l.product_id)
-    left join campaigns g on (g.workspace_id,g.id)=(c.workspace_id,c.campaign_id)
-    left join lateral (select coalesce(ln.product_id::text,'name:'||ln.name) item,coalesce(pr.name,ln.name) product from quotes q join quote_lines ln on (ln.workspace_id,ln.quote_id)=(q.workspace_id,q.id)
-      left join products pr on (pr.workspace_id,pr.id)=(ln.workspace_id,ln.product_id)
-      where (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id) order by q.created_at desc,ln.position limit 1) i on true
-  where l.lost_at>=b.start_at and l.lost_at<b.end_at and ${by(owner)} and ${sells('p')}
+    left join campaigns g on (g.workspace_id,g.id)=(p.workspace_id,f.campaign_id)
+    left join lateral (select jsonb_agg(jsonb_build_object('item',x.item,'product',x.product) order by x.place) items from (
+      select coalesce(ln.product_id::text,'name:'||ln.name) item,max(coalesce(pr.name,ln.name)) product,min(ln.position) place
+      from quote_lines ln left join products pr on (pr.workspace_id,pr.id)=(ln.workspace_id,ln.product_id)
+      where ln.workspace_id=p.workspace_id and ln.quote_id=(select q.id from quotes q
+        where (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id)
+          and exists (select 1 from quote_lines any_line where (any_line.workspace_id,any_line.quote_id)=(q.workspace_id,q.id))
+        order by q.created_at desc,q.id limit 1)
+      group by 1) x) i on true
+  where l.lost_at>=b.start_at and l.lost_at<b.end_at and ${by('l.owner_id')}
+    and ${about('f.journey', 'f.campaign_id')} and ${sells('p')}
 ), reply as (
   select m.id::text id,m.conversation_id,m.created_at at,m.actor staff,m.text label,not k.silent and k.state='done' checked,
     not k.silent and k.state='partial' partial,not k.silent and v.open waiting,

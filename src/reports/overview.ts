@@ -1,4 +1,3 @@
-import { openSeconds } from '../calendar.mjs';
 import { auditOnce, inScope } from '../access.ts';
 import { scoped, type Transaction } from '../db.ts';
 import { uuid } from '../http.ts';
@@ -12,6 +11,7 @@ import {
   type ReportFilters,
 } from './filters.ts';
 import { combine, type Combined, type Pile } from './money.ts';
+import { firstReplies, speedOf, waitBands, type FirstReply, type WaitBand } from './replies.ts';
 
 /** `converted` over `qualified` is the conversion. Both leave out the `excluded` deals, which `opportunities` still counts. */
 type Conversion = {
@@ -21,6 +21,7 @@ type Conversion = {
   provisional: number;
   excluded: number;
 };
+/** Working time from the message that needed a person, by the hours that held when the reply left. */
 type Latency = { replies: number; meanSeconds: number | null; medianSeconds: number | null };
 type Receipts = {
   currency: string;
@@ -82,12 +83,10 @@ export type Overview = {
     under15Minutes: number;
     under60Minutes: number;
     atLeast60Minutes: number;
-    /** The same replies, counting only the hours the business is open. */
-    openMedianSeconds: number | null;
-    /** From the moment someone was given the chat. Fewer replies have one. */
+    /** The same replies by the clock on the wall, from the first thing the customer wrote. */
+    wholeMedianSeconds: number | null;
+    /** From the moment someone was given the chat, in working time too. Fewer replies have one. */
     handover: { replies: number; medianSeconds: number | null };
-    /** Set when the period holds more replies than one report measures against the opening hours. */
-    openMeasured: number;
   };
   pending: {
     unanswered: number;
@@ -119,8 +118,7 @@ export type Headline = {
   satisfaction: Satisfaction;
 };
 
-type Raw = Omit<Overview, 'combined' | 'staff' | 'previous' | 'firstReply' | 'currency'> & {
-  firstReply: Omit<Overview['firstReply'], 'openMedianSeconds' | 'openMeasured'>;
+type Raw = Omit<Overview, 'combined' | 'staff' | 'previous' | 'firstReply' | 'staffReplies' | 'currency'> & {
   piles: (Pile & StaffCredit & { refundedOrders: number; repeatOrders: number })[];
   staffQuality: (StaffCredit & Quality)[];
   staffSatisfaction: (StaffCredit & Satisfaction)[];
@@ -134,8 +132,6 @@ const list = (rows: string, order: string) =>
 const conversion = `count(*)::int opportunities,(count(*) filter (where qualified))::int qualified,
   (count(*) filter (where converted))::int converted,(count(*) filter (where provisional))::int provisional,
   count(excluded_as)::int excluded`;
-const latency = (seconds: string) => `count(${seconds})::int replies,avg(${seconds}) "meanSeconds",
-  percentile_cont(0.5) within group (order by ${seconds}) "medianSeconds"`;
 const money = `count(*)::int orders,sum(amount)::text "grossMinor",sum(refunded)::text "refundsMinor",
   sum(amount-refunded)::text "netMinor"`;
 const quality = `count(*)::int sent,(count(*) filter (where checked))::int checked,(count(*) filter (where partial))::int partial,
@@ -143,15 +139,10 @@ const quality = `count(*)::int sent,(count(*) filter (where checked))::int check
 const satisfaction = `count(*)::int asked,count(score)::int answered,(count(*) filter (where score>=4))::int positive,(count(*) filter (where score<=2))::int poor,
   avg(score)::float8 mean`;
 
-/** Beyond this many, opening hours are measured on the newest replies and the report says how many. */
-const openLimit = 5000;
-
 async function read(tx: Transaction, workspace: string, timeZone: string, home: string, period: Period) {
   const values = factValues(workspace, timeZone, period);
   const { rows } = await tx.query<{ report: Raw }>(
-    `with ${facts}, timed as (
-       select *,extract(epoch from answered_at-at)::float8 seconds,extract(epoch from answered_at-given_at)::float8 held from enquiry
-     ), periods as (
+    `with ${facts}, periods as (
        select generate_series(date_trunc($11,first_day::timestamp),date_trunc($11,last_day::timestamp),
          case when $11='day' then interval '1 day' else interval '1 week' end) period from bounds
      ), activity as (
@@ -172,13 +163,6 @@ async function read(tx: Transaction, workspace: string, timeZone: string, home: 
        'buckets',(select json_agg(buckets order by date) from buckets),
        'enquiries',(select count(*)::int from enquiry),
        'conversion',(select row_to_json(x) from (select ${conversion} from deal) x),
-       'firstReply',(select row_to_json(x) from (select ${latency('seconds')},
-         (count(*) filter (where seconds<300))::int "under5Minutes",
-         (count(*) filter (where seconds>=300 and seconds<900))::int "under15Minutes",
-         (count(*) filter (where seconds>=900 and seconds<3600))::int "under60Minutes",
-         (count(*) filter (where seconds>=3600))::int "atLeast60Minutes",
-         json_build_object('replies',count(held),'medianSeconds',percentile_cont(0.5) within group (order by held)) handover
-         from timed) x),
        'pending',(select json_build_object('unanswered',count(*),'oldestUnansweredAt',min(at),
          'overdueTasks',(select count(*) from task where status='scheduled' and at<now()),
          'unownedTasks',(select count(*) from task where status='scheduled' and staff is null)) from waiting),
@@ -193,7 +177,6 @@ async function read(tx: Transaction, workspace: string, timeZone: string, home: 
        )},
        'staffReceipts',${list(named(`select staff "staffId",currency,${money} from sale group by staff,currency`), 'x."staffName",x."staffId",x.currency')},
        'staffConversion',${list(named(`select staff "staffId",${conversion} from deal group by staff`), 'x."staffName",x."staffId"')},
-       'staffReplies',${list(named(`select actor "staffId",${latency('seconds')} from timed where seconds is not null group by actor`), 'x."staffName",x."staffId"')},
        'staffWaiting',${list(named('select staff "staffId",count(*)::int unanswered from waiting group by staff'), 'x."staffName",x."staffId"')},
        'staffQuality',${list(named(`select staff "staffId",${quality} from reply group by staff`), 'x."staffName",x."staffId"')},
        'staffSatisfaction',${list(named(`select staff "staffId",${satisfaction} from rating group by staff`), 'x."staffName",x."staffId"')},
@@ -203,28 +186,44 @@ async function read(tx: Transaction, workspace: string, timeZone: string, home: 
     [...values, period.grain],
   );
   const raw = rows[0].report;
-  return { raw, combined: combine(raw.piles, home) };
+  const replies = await firstReplies(tx, workspace, timeZone, period);
+  return {
+    raw,
+    replies: summed(replies),
+    staffReplies: eachPerson(replies),
+    combined: combine(raw.piles, home),
+  };
 }
 
-async function openTimes(tx: Transaction, workspace: string, timeZone: string, period: Period) {
-  const { rows } = await tx.query<{ at: Date; answered_at: Date }>(
-    `with ${facts} select at,answered_at from enquiry where answered_at is not null order by at desc limit ${openLimit}`,
-    factValues(workspace, timeZone, period),
-  );
-  if (!rows.length) return { openMedianSeconds: null, openMeasured: 0 };
-  const { rows: found } = await tx.query<{
-    policy: { hours: { day: number; opens: string; closes: string }[]; holidays: string[] };
-  }>('select escalation_policy policy from workspaces where id=$1', [workspace]);
-  const { hours, holidays } = found[0].policy;
-  const sorted = openSeconds(
-    rows.map(({ at, answered_at }) => [at.getTime(), answered_at.getTime()] as [number, number]),
-    timeZone,
-    hours,
-    holidays,
-  ).sort((left, right) => left - right);
-  const middle = sorted.length / 2;
-  const median = sorted.length % 2 ? sorted[Math.floor(middle)] : (sorted[middle - 1] + sorted[middle]) / 2;
-  return { openMedianSeconds: median, openMeasured: sorted.length };
+const latency = (replies: FirstReply[]): Latency => {
+  const { count, mean, median } = speedOf(replies.map(({ seconds }) => seconds));
+  return { replies: count, meanSeconds: mean, medianSeconds: median };
+};
+
+function summed(replies: FirstReply[]): Overview['firstReply'] {
+  const inBand = (band: WaitBand) => {
+    const [from, upto] = waitBands[band];
+    return replies.filter(({ seconds }) => seconds >= from && (upto === null || seconds < upto)).length;
+  };
+  const handed = speedOf(replies.flatMap(({ held }) => (held === null ? [] : [held])));
+  return {
+    ...latency(replies),
+    under5Minutes: inBand('under5'),
+    under15Minutes: inBand('under15'),
+    under60Minutes: inBand('under60'),
+    atLeast60Minutes: inBand('over60'),
+    wholeMedianSeconds: speedOf(replies.map(({ whole }) => whole)).median,
+    handover: { replies: handed.count, medianSeconds: handed.median },
+  };
+}
+
+function eachPerson(replies: FirstReply[]): Overview['staffReplies'] {
+  const names = new Map(replies.map(({ staff, name }) => [staff, name]));
+  return [...names].map(([staffId, staffName]) => ({
+    staffId,
+    staffName,
+    ...latency(replies.filter(({ staff }) => staff === staffId)),
+  }));
 }
 
 const noConversion: Conversion = {
@@ -238,9 +237,17 @@ const noLatency: Latency = { replies: 0, meanSeconds: null, medianSeconds: null 
 const noQuality: Quality = { sent: 0, checked: 0, partial: 0, waiting: 0, judged: 0, wrong: 0 };
 const noSatisfaction: Satisfaction = { asked: 0, answered: 0, positive: 0, poor: 0, mean: null };
 
-function people(raw: Raw, home: string): StaffRow[] {
+/** Work that nobody is credited with stands last. */
+const byName = (left: StaffCredit, right: StaffCredit) =>
+  left.staffId === null
+    ? 1
+    : right.staffId === null
+      ? -1
+      : (left.staffName ?? '').localeCompare(right.staffName ?? '');
+
+function people(raw: Raw, staffReplies: Overview['staffReplies'], home: string): StaffRow[] {
   const all = [
-    raw.staffReplies,
+    staffReplies,
     raw.staffConversion,
     raw.staffWaiting,
     raw.piles,
@@ -256,7 +263,7 @@ function people(raw: Raw, home: string): StaffRow[] {
         piles.reduce((total, pile) => total + pile[field], 0);
       return {
         ...noLatency,
-        ...of(raw.staffReplies, staffId),
+        ...of(staffReplies, staffId),
         ...noConversion,
         ...of(raw.staffConversion, staffId),
         staffId,
@@ -270,13 +277,7 @@ function people(raw: Raw, home: string): StaffRow[] {
         satisfaction: of(raw.staffSatisfaction, staffId) ?? noSatisfaction,
       };
     })
-    .sort((left, right) =>
-      left.staffId === null
-        ? 1
-        : right.staffId === null
-          ? -1
-          : (left.staffName ?? '').localeCompare(right.staffName ?? ''),
-    );
+    .sort(byName);
 }
 
 export async function overview(actor: string, workspace: string, { compare, ...filters }: ReportFilters) {
@@ -287,8 +288,7 @@ export async function overview(actor: string, workspace: string, { compare, ...f
     async (tx): Promise<Overview> => {
       const { time_zone: zone, currency } = await requireReader(tx, workspace, actor);
       const period = periodOf(filters, zone);
-      const { raw, combined } = await read(tx, workspace, zone, currency, period);
-      const open = await openTimes(tx, workspace, zone, period);
+      const { raw, replies, staffReplies, combined } = await read(tx, workspace, zone, currency, period);
       const earlier = previousOf(period);
       const before = compare && (await read(tx, workspace, zone, currency, earlier));
       await auditOnce(tx, workspace, actor, 'report.viewed', `${period.from}/${period.through}`);
@@ -296,16 +296,17 @@ export async function overview(actor: string, workspace: string, { compare, ...f
       return {
         ...shown,
         currency,
-        firstReply: { ...raw.firstReply, ...open },
+        firstReply: replies,
+        staffReplies: staffReplies.sort(byName),
         combined,
-        staff: people(raw, currency),
+        staff: people(raw, staffReplies, currency),
         ...(before && {
           previous: {
             from: earlier.from,
             through: earlier.through,
             enquiries: before.raw.enquiries,
             conversion: before.raw.conversion,
-            medianSeconds: before.raw.firstReply.medianSeconds,
+            medianSeconds: before.replies.medianSeconds,
             combined: before.combined,
             orders: before.raw.piles.reduce((total, pile) => total + pile.orders, 0),
             quality: before.raw.quality,

@@ -554,9 +554,8 @@ export function readConversation(actor: string, workspace: string, id: string, b
         found[messagePage]?.id ?? null,
         before ? (messages.at(-1)?.id ?? before) : null,
       );
-      const waits = new Map(
-        (await waitsOf(tx, workspace, { chats: [id] })).map((wait) => [wait.reply, wait]),
-      );
+      const waited = await waitsOf(tx, workspace, { chats: [id] });
+      const waits = new Map(waited.map((wait) => [wait.reply, wait]));
       for (const message of messages) {
         message.events = events.get(message.id) ?? [];
         const wait = waits.get(message.id);
@@ -570,7 +569,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
             }
           : null;
       }
-      const handling = await handlingIn(tx, workspace, id);
+      const handling = await handlingIn(tx, workspace, id, waited);
       const latest = (
         await tx.query<{ id: string }>(
           'select id from messages where conversation_id=$1 order by arrival desc limit 1',

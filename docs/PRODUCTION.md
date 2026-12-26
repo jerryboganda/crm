@@ -212,5 +212,6 @@ Migrations run forward only. Take a dump before upgrading. An upgrade is one tra
 | `164-record-views` | Additive. The earlier app notes nobody who looks at a record, so those days are missing from the list. It also deletes no old lines, which end on the first day after the newer app returns |
 | `168-who-hears-about-trouble` | Additive. The earlier app writes to all owners again and does not know the alerts about late follow-ups and late messages. It would send a letter for them without an explanation, so switch off **Alert when follow-ups pile up** under **Settings → Alerts** first |
 | `169-service-alerts` | Additive. The earlier app keeps to the chosen operator, but its console cannot show or change who that is. Set it to **Everyone who runs the service** first |
+| `173-who-lost-the-deal` | Additive. The earlier app works out again who lost a deal, so its report changes when a chat gets a new owner. Deals that are lost while it runs keep no owner and stand under **Nobody credited** after going forward again |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

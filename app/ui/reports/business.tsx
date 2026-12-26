@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Overview, Quality, Satisfaction } from '../../../src/reports/overview';
-import type { Measure, WaitBand } from '../../../src/reports/records';
+import type { Measure } from '../../../src/reports/records';
+import type { WaitBand } from '../../../src/reports/replies';
 import { waitLabels } from '../../../src/reports/words';
 import type { en } from '../../language';
 import { NumberTable } from '../number-table';
@@ -228,7 +229,7 @@ function FirstReply({ report: { firstReply }, records }: Part) {
   const t = useText();
   const { active } = useWorkspace();
   const { count, wait } = useFormats(active.time_zone);
-  const { replies, medianSeconds, meanSeconds, openMedianSeconds, handover } = firstReply;
+  const { replies, medianSeconds, meanSeconds, wholeMedianSeconds, handover } = firstReply;
   const bins: [WaitBand, number][] = [
     ['under5', firstReply.under5Minutes],
     ['under15', firstReply.under15Minutes],
@@ -255,10 +256,13 @@ function FirstReply({ report: { firstReply }, records }: Part) {
               <strong>{behind(medianSeconds)}</strong>
               <span className="hint">{t.repWaitHelp}</span>
             </dd>
-            {openMedianSeconds !== null && (
+            {wholeMedianSeconds !== null && (
               <>
-                <dt>{t.repOpenWait}</dt>
-                <dd>{behind(openMedianSeconds)}</dd>
+                <dt>{t.repWholeWait}</dt>
+                <dd>
+                  {behind(wholeMedianSeconds)}
+                  <span className="hint">{t.repWholeWaitHelp}</span>
+                </dd>
               </>
             )}
             {handover.medianSeconds !== null && (

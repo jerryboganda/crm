@@ -669,8 +669,9 @@ test('PH-H8 · deals stand in the stage they stood in, and the figures are those
     ).toEqual([...plain].sort());
 
     const report = await overview(staff.owner.id, id, period);
-    // Written down by running the last release on this same business.
-    expect(report.conversion).toMatchObject({ opportunities: 14, converted: 5, provisional: 11 });
+    // Written down by running the last release on this same business. That one left out the deal that was paid after 40
+    // days, which counts since a report asks only whether a deal was paid by its last day.
+    expect(report.conversion).toMatchObject({ opportunities: 14, converted: 6, provisional: 11 });
     expect(report.receipts).toMatchObject([{ orders: 7, netMinor: '265000' }]);
     expect(report.kinds).toEqual({ initial: 6, renewal: 1, top_up: 0, repeat: 6 });
     expect(report.enquiries).toBe(13);

@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import type { Age } from '../../../src/reports/facts';
-import type { Measure, RecordPage, ReportRecord, WaitBand } from '../../../src/reports/records';
+import type { Measure, RecordPage, ReportRecord } from '../../../src/reports/records';
+import type { WaitBand } from '../../../src/reports/replies';
 import {
   ageLabels,
   countedNow,
@@ -299,6 +300,7 @@ function Row({
   // Without this, the list of lost deals said why each was lost and not what was lost or where it came from.
   const about = lost && [
     lost.item,
+    ...lost.also,
     family(lost.journey),
     lost.campaign,
     lost.stageId && lost.stage && `${t.repLostFrom}: ${nameOf(lost.stageId, lost.stage)}`,

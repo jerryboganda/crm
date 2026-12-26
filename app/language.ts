@@ -3446,10 +3446,10 @@ export const en = {
   repOpportunities: 'New opportunities',
   repPaidOrders: 'Paid orders',
   repTypical: 'Typical wait {time}',
-  repPaidShare: '{share} of qualified ones paid within 30 days',
+  repPaidShare: '{share} of qualified ones paid',
   repQualified: 'Qualified opportunities',
   repLeftOut: 'Duplicates and support left out',
-  repStillTime: 'Less than 30 days old: {count}',
+  repStillTime: 'Had less than 30 days to pay: {count}',
   repCombined: 'All currencies in {currency}',
 
   repAttention: 'Needs attention',
@@ -3472,9 +3472,10 @@ export const en = {
 
   repFirstReply: 'First reply',
   repWait: 'Typical wait',
-  repWaitHelp: 'Half of the customers waited less.',
+  repWaitHelp: 'Half of the customers waited less. Only opening hours count.',
   repMean: 'Average wait',
-  repOpenWait: 'Typical wait in opening hours',
+  repWholeWait: 'Typical time since the first message',
+  repWholeWaitHelp: 'From the first thing the customer wrote, with the hours you were closed.',
   repHandover: 'Typical wait after a handover',
   repHandoverHelp: 'From the moment someone was given the chat. Measured on {count} replies.',
   repUnder5: 'Under 5 minutes',
@@ -3503,10 +3504,10 @@ export const en = {
   repHow: 'How we count',
   repHowEnquiry: 'An enquiry is the first message in a chat. Imported history is left out.',
   repHowReply:
-    'A first reply is written by a person. Notes, automatic messages and failed messages do not count.',
+    'A first reply is written by a person. The wait for it starts with the message that needed a person and counts your opening hours, as they were when the reply left. Notes, automatic messages and failed messages do not count.',
   repHowPhone: 'A reply from the business phone stops the clock, but no team member gets credit for it.',
   repHowConversion:
-    'An opportunity is qualified once it moves on from a new enquiry to anything but lost. Conversion is the qualified ones that were paid within 30 days, out of all qualified ones that began on the same days. Duplicates and support matters are left out. Newer ones may still change the figure.',
+    'An opportunity is qualified once it moves on from a new enquiry to anything but lost. Conversion is the qualified ones that were paid by the last day of the report, out of all qualified ones that began in the report. Duplicates and support matters are left out. The report also says how many had less than 30 days to pay.',
   repHowCredit:
     'A sale belongs to the person who sent the first valid offer, even after the chat moves. An opportunity without an offer belongs to whoever has the chat.',
   repHowNet: 'Net receipts are confirmed payments less confirmed refunds, before payment fees.',
@@ -3514,9 +3515,10 @@ export const en = {
   repSortBy: 'Sort by {column}',
   repFirstReplies: 'First replies',
   repWaitingNow: 'Waiting now',
-  repPaidIn30: 'Paid in 30 days',
+  repConversion: 'Qualified and paid',
   repAside: 'Left out',
-  repAsideHelp: 'Left out: duplicates and support matters, which the share paid in 30 days does not count.',
+  repAsideHelp:
+    'Left out: duplicates and support matters, which the share of qualified and paid does not count. A wait counts opening hours only.',
   repRepeatOrders: 'Repeat orders',
   repRefundedOrders: 'Refunded orders',
   repGoodReplies: 'Replies without a mistake',
@@ -4117,11 +4119,13 @@ export const en = {
   repRecovered: 'Recovered: {count}',
   repReopened: 'Reopened: {count}',
   repNoItem: 'No item offered',
+  repSeveralItems:
+    'A deal with several items stands under each of them, so these lines can add up to more than the deals lost.',
   repNoLosses: 'No deal was lost in this period.',
   repLostTotal: 'Deals lost',
 
-  recConverted: 'Paid within 30 days',
-  recProvisional: 'Can still pay in time',
+  recConverted: 'Qualified and paid',
+  recProvisional: 'Had less than 30 days to pay',
   recHandovers: 'Replies after a handover',
   recRefunds: 'Refunded orders',
   recAdvertised: 'Orders from paid adverts',
@@ -8978,10 +8982,10 @@ export const ar: typeof en = {
   repOpportunities: 'فرص جديدة',
   repPaidOrders: 'طلبات مدفوعة',
   repTypical: 'الانتظار المعتاد {time}',
-  repPaidShare: 'دُفعت {share} من الفرص المؤهلة خلال 30 يومًا',
+  repPaidShare: 'دُفعت {share} من الفرص المؤهلة',
   repQualified: 'فرص مؤهلة',
   repLeftOut: 'المستبعد من المكررة وطلبات الدعم',
-  repStillTime: 'عمرها أقل من 30 يومًا: {count}',
+  repStillTime: 'أُتيح لها أقل من 30 يومًا للدفع: {count}',
   repCombined: 'كل العملات محسوبة بـ \u2068{currency}\u2069',
 
   repAttention: 'يحتاج إلى انتباهك',
@@ -9004,9 +9008,10 @@ export const ar: typeof en = {
 
   repFirstReply: 'الرد الأول',
   repWait: 'الانتظار المعتاد',
-  repWaitHelp: 'انتظر نصف العملاء أقل من ذلك.',
+  repWaitHelp: 'انتظر نصف العملاء أقل من ذلك. نحسب ساعات العمل فقط.',
   repMean: 'متوسط الانتظار',
-  repOpenWait: 'الانتظار المعتاد في ساعات العمل',
+  repWholeWait: 'المدة المعتادة منذ أول رسالة',
+  repWholeWaitHelp: 'من أول ما كتبه العميل، مع الساعات التي كنتم فيها مغلقين.',
   repHandover: 'الانتظار المعتاد بعد التسليم',
   repHandoverHelp: 'من لحظة إسناد المحادثة إلى موظف. محسوب من {count} رد.',
   repUnder5: 'أقل من 5 دقائق',
@@ -9034,10 +9039,11 @@ export const ar: typeof en = {
 
   repHow: 'طريقة الحساب',
   repHowEnquiry: 'الاستفسار هو أول رسالة في المحادثة. لا نحسب السجل المستورد.',
-  repHowReply: 'الرد الأول يكتبه شخص. لا نحسب الملاحظات ولا الرسائل التلقائية ولا التي فشل إرسالها.',
+  repHowReply:
+    'الرد الأول يكتبه شخص. يبدأ انتظاره من الرسالة التي احتاجت إلى شخص، ونحسب ساعات العمل كما كانت عند إرسال الرد. لا نحسب الملاحظات ولا الرسائل التلقائية ولا التي فشل إرسالها.',
   repHowPhone: 'يوقف الرد من هاتف النشاط حساب الانتظار، لكنه لا يُنسب إلى أي موظف.',
   repHowConversion:
-    'تصبح الفرصة مؤهلة عندما تتجاوز مرحلة الاستفسار الجديد إلى أي مرحلة غير الخسارة. نسبة التحويل هي الفرص المؤهلة التي دُفعت خلال 30 يومًا من كل الفرص المؤهلة التي بدأت في الأيام نفسها، دون المكررة وطلبات الدعم. قد تغيّر الفرص الأحدث هذه النسبة لاحقًا.',
+    'تصبح الفرصة مؤهلة عندما تتجاوز مرحلة الاستفسار الجديد إلى أي مرحلة غير الخسارة. نسبة التحويل هي الفرص المؤهلة التي دُفعت حتى آخر يوم في التقرير من كل الفرص المؤهلة التي بدأت خلاله، دون المكررة وطلبات الدعم. ويذكر التقرير أيضًا كم فرصة أُتيح لها أقل من 30 يومًا للدفع.',
   repHowCredit:
     'تُنسب عملية البيع إلى من أرسل أول عرض صالح، حتى لو انتقلت المحادثة بعد ذلك. أما الفرصة التي لم يُرسل لها عرض فتُنسب إلى من يتولى المحادثة.',
   repHowNet: 'صافي المتحصلات هو المدفوعات المؤكدة ناقص المبالغ المستردة المؤكدة، قبل رسوم الدفع.',
@@ -9045,9 +9051,10 @@ export const ar: typeof en = {
   repSortBy: 'ترتيب حسب {column}',
   repFirstReplies: 'ردود أولى',
   repWaitingNow: 'ينتظرون الآن',
-  repPaidIn30: 'دفعوا خلال 30 يومًا',
+  repConversion: 'مؤهلة ودُفعت',
   repAside: 'المستبعد',
-  repAsideHelp: 'المستبعد: الفرص المكررة وطلبات الدعم، ولا تدخل في نسبة من دفعوا خلال 30 يومًا.',
+  repAsideHelp:
+    'المستبعد: الفرص المكررة وطلبات الدعم، ولا تدخل في نسبة المؤهلة التي دُفعت. ونحسب في الانتظار ساعات العمل فقط.',
   repRepeatOrders: 'طلبات متكررة',
   repRefundedOrders: 'طلبات مستردة',
   repGoodReplies: 'ردود بلا أخطاء',
@@ -9632,11 +9639,13 @@ export const ar: typeof en = {
   repRecovered: 'استُعيدت: {count}',
   repReopened: 'أُعيد فتحها: {count}',
   repNoItem: 'لم يُعرض منتج',
+  repSeveralItems:
+    'تظهر الصفقة التي تضم عدة منتجات تحت كل منتج منها، فقد يزيد مجموع هذه الأسطر على عدد الصفقات الخاسرة.',
   repNoLosses: 'لم تُخسر أي صفقة في هذه الفترة.',
   repLostTotal: 'صفقات خاسرة',
 
-  recConverted: 'دُفعت خلال 30 يومًا',
-  recProvisional: 'ما زالت ضمن المهلة',
+  recConverted: 'مؤهلة ودُفعت',
+  recProvisional: 'أُتيح لها أقل من 30 يومًا للدفع',
   recHandovers: 'ردود بعد التسليم',
   recRefunds: 'طلبات مستردة',
   recAdvertised: 'طلبات من إعلانات مدفوعة',
