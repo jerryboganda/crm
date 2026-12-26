@@ -90,6 +90,8 @@ To answer email here, open the form under **Email** and enter what your mail pro
 
 Open **Connections** and press **Create a signing key**. Give the key and the address on that page to the person who runs your website. Payments, access and refunds then arrive by themselves. Without a website, staff record payments by hand and a second person confirms them.
 
+Whoever saves the website address there approves the items that come from it. The catalogue shows that name on each of them, and saving the address again puts your own name there. An item that a program writes shows who made its key.
+
 ## Name your sales stages
 
 Open **Sales stages** to use your own words in both languages and to give a stage a next step. You can add open stages, change their order and hide the ones you do not use. If a stage still holds opportunities, you choose where they go before it is hidden.
@@ -180,7 +182,7 @@ Before you connect a provider, read what it says about training its models on wh
 
 Open **Agent profile** under **WhatsApp**. Nothing is filled in for you except your business name.
 
-1. Under **Name and words**, write its name, role and business name in English and Arabic. Choose its tone and its kind of Arabic. The sentences that the app adds, for example when a colleague takes over, follow that choice. **What customers read** shows the result while you type.
+1. Under **Name and words**, write its name, role and business name in English and Arabic. Choose its tone and its kind of Arabic. The sentences that the app adds, for example when a colleague takes over, follow that choice. With Maghrebi they stay in standard Arabic. **What customers read** shows the result while you type.
 2. Leave the first words empty to use the ones you see, or write your own with the buttons below the box. The agent introduces itself once in each conversation. It does not do so again when a colleague takes over.
 3. Press **Save as a draft** to finish later. Try it under **Ask it something**, which sends nothing. Press **Publish** when it reads well.
 4. **Published versions** holds every earlier one. Press **Use it again** to bring one back.

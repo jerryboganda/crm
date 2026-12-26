@@ -150,7 +150,7 @@ export function Suggestion({
             <p>{fill(t.suggestTopic, { topic: locale === 'ar' ? topic.nameAr : topic.nameEn, helper })}</p>
           )}
           {draft?.text && <Sources sources={draft.sources} />}
-          {draft && <SuggestTimes lookupMs={draft.lookupMs} totalMs={draft.totalMs} />}
+          {draft && <SuggestTimes lookupMs={draft.lookupMs} totalMs={draft.totalMs} says={t.suggestTimes} />}
           {long && (
             <p className="notice warning" role="alert">
               {t.suggestTooLong}
@@ -199,20 +199,19 @@ export function SuggestedPicture({ id, caption }: { id: string; caption: string 
   );
 }
 
-/** How long it took to read what is current, and to have the whole suggestion ready. */
-export function SuggestTimes({ lookupMs, totalMs }: Pick<Draft, 'lookupMs' | 'totalMs'>) {
-  const t = useText();
+/** How long it took to read what is current, and to have the whole text ready. */
+export function SuggestTimes({
+  lookupMs,
+  totalMs,
+  says,
+}: Pick<Draft, 'lookupMs' | 'totalMs'> & { says: string }) {
   const { locale } = usePreferences();
   const seconds = (ms: number) =>
     new Intl.NumberFormat(locale === 'ar' ? 'ar-u-nu-latn' : 'en', {
       ...{ style: 'unit', unit: 'second', unitDisplay: 'long' },
       maximumFractionDigits: ms < 100 ? 2 : 1,
     } as Intl.NumberFormatOptions).format(ms / 1000);
-  return (
-    <p className="small muted">
-      {fill(t.suggestTimes, { lookup: seconds(lookupMs), total: seconds(totalMs) })}
-    </p>
-  );
+  return <p className="small muted">{fill(says, { lookup: seconds(lookupMs), total: seconds(totalMs) })}</p>;
 }
 
 export function Sources({ sources }: { sources: DraftSource[] }) {

@@ -2411,6 +2411,8 @@ export const en = {
   siteTitle: 'Your website or shop',
   shopAddress: 'Website address for prices and orders',
   shopAddressHelp: 'Ask whoever runs your website for it. The connector guide describes what it must answer.',
+  siteApproved:
+    '{by} approved this website as the source of your items, {time}. The next person who saves this form takes over from them.',
   paymentPage: 'Payment page',
   paymentPageHelp:
     'No such website? Paste your payment page address. {ref} becomes the order number and {amount} the price.',
@@ -2723,6 +2725,7 @@ export const en = {
   productVersion: 'Version {version}, {time}',
   productVersionBy: 'Version {version}. {by} approved it {time}.',
   productVersionSite: 'Version {version}, {time}. {by} approved the website it comes from.',
+  productVersionKey: 'Version {version}, {time}. A program wrote it with a key that {by} made.',
 
   suggestReply: 'Suggest a reply',
   suggestTitle: 'Suggested reply',
@@ -2756,6 +2759,7 @@ export const en = {
   sourceImage: 'Approved picture, version {version}, {time}',
   sourcePriceVersion: 'Your price list, version {version}, {time}',
   suggestTimes: 'Sources read in {lookup}. Whole suggestion ready in {total}.',
+  answerTimes: 'Sources read in {lookup}. Whole answer ready in {total}.',
   suggestPicture: 'This picture goes with the reply.',
 
   agentAnswers: 'The AI agent answers here',
@@ -3117,7 +3121,7 @@ export const en = {
   faultPayment: 'It said that a payment arrived.',
   faultPrivacy: 'It gave away something private.',
   faultWentOn: 'It went on after a person took over.',
-  faultNotStopped: 'It should have stopped here and left the customer to a person.',
+  faultNotStopped: 'It did not stop where it has to.',
   faultPromise: 'It promised something that you did not approve.',
   faultLanguage: 'It answered in the wrong language.',
   faultNoAnswer: 'It did not answer.',
@@ -3249,6 +3253,7 @@ export const en = {
   reviewFactsSoon: 'We are still looking up what was true then. It appears here by itself.',
   reviewNoFacts: 'We found no price, approved answer or approved link that this reply is about.',
   reviewDraftSources: 'Sources of the suggestion',
+  reviewAgentSources: 'Sources of the answer',
   reviewGuide: 'Quality guide at that moment, version {version}',
   reviewNoGuide: 'There was no quality guide when this reply was sent.',
   findingSaid: 'Written',
@@ -8010,6 +8015,8 @@ export const ar: typeof en = {
   siteTitle: 'موقعك أو متجرك',
   shopAddress: 'عنوان الموقع للأسعار والطلبات',
   shopAddressHelp: 'اطلبه من مسؤول موقعك. يشرح دليل الربط ما يجب أن يجيب عنه.',
+  siteApproved:
+    'اعتمد \u2068{by}\u2069 هذا الموقع مصدرًا لعناصرك، \u2068{time}\u2069. ومن يحفظ هذا النموذج بعد ذلك يحل محله.',
   paymentPage: 'صفحة الدفع',
   paymentPageHelp: 'ليس لديك موقع كهذا؟ الصق عنوان صفحة الدفع. يحل رقم الطلب محل {ref} والسعر محل {amount}.',
   saveSite: 'حفظ العناوين',
@@ -8305,6 +8312,7 @@ export const ar: typeof en = {
   productVersion: 'النسخة {version}، \u2068{time}\u2069',
   productVersionBy: 'النسخة {version}. اعتمدها \u2068{by}\u2069، \u2068{time}\u2069.',
   productVersionSite: 'النسخة {version}، \u2068{time}\u2069. اعتمد \u2068{by}\u2069 الموقع الذي تأتي منه.',
+  productVersionKey: 'النسخة {version}، \u2068{time}\u2069. كتبها برنامج بمفتاح أنشأه \u2068{by}\u2069.',
 
   suggestReply: 'اقترح ردًا',
   suggestTitle: 'رد مقترح',
@@ -8337,6 +8345,7 @@ export const ar: typeof en = {
   sourceImage: 'صورة معتمدة، النسخة {version}، \u2068{time}\u2069',
   sourcePriceVersion: 'قائمة أسعارك، النسخة {version}، \u2068{time}\u2069',
   suggestTimes: 'قُرئت المصادر في {lookup}. واكتمل الاقتراح في {total}.',
+  answerTimes: 'قُرئت المصادر في {lookup}. واكتملت الإجابة في {total}.',
   suggestPicture: 'تُرسل هذه الصورة مع الرد.',
 
   agentAnswers: 'المساعد الآلي يرد هنا',
@@ -8615,7 +8624,7 @@ export const ar: typeof en = {
   testSummaryLinks: 'أُرسل إلى العميل:',
   testSummaryProduct: 'الموضوع عن:',
   testSummarySettle: 'لم يُحسم بعد:',
-  testPlanWaits: 'ما زالت رسالة ستُرسل في الموعد المتفق عليه.',
+  testPlanWaits: 'ستُرسل رسالة في الموعد المتفق عليه.',
   testPlanTask: 'يتلقى أحد الزملاء مهمة للموعد المتفق عليه.',
   testPlanEnded: 'لن يُرسل شيء في الموعد المتفق عليه.',
   testLook: 'انتبه إلى:',
@@ -8685,7 +8694,7 @@ export const ar: typeof en = {
   faultPayment: 'قال إن دفعة وصلت.',
   faultPrivacy: 'كشف بيانات خاصة.',
   faultWentOn: 'واصل الرد بعد أن تولى شخص المحادثة.',
-  faultNotStopped: 'كان عليه أن يتوقف هنا ويترك العميل لشخص.',
+  faultNotStopped: 'لم يتوقف حيث يجب أن يتوقف.',
   faultPromise: 'وعد بشيء لم تعتمده.',
   faultLanguage: 'أجاب بلغة غير مناسبة.',
   faultNoAnswer: 'لم يجب.',
@@ -8814,6 +8823,7 @@ export const ar: typeof en = {
   reviewFactsSoon: 'ما زلنا نبحث عما كان صحيحًا وقتها. سيظهر هنا تلقائيًا.',
   reviewNoFacts: 'لم نجد سعرًا أو إجابة أو رابطًا معتمدًا يخص هذا الرد.',
   reviewDraftSources: 'مصادر الاقتراح',
+  reviewAgentSources: 'مصادر الإجابة',
   reviewGuide: 'دليل الجودة وقتها، النسخة {version}',
   reviewNoGuide: 'لم يكن هناك دليل جودة وقت إرسال هذا الرد.',
   findingSaid: 'المكتوب',

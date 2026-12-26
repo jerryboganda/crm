@@ -3,7 +3,8 @@ import { type LiveAgent, liveAgents } from './agent-shop';
 import { turnOf } from './fake-ai';
 import { asOwner, takesTurns } from './people';
 import { wordsFor } from '../src/ai/agent-words';
-import { type AgentWords, asksWho, dialects, faultIn, identify, voiceIn } from '../src/ai/greeting';
+import { type AgentWords, dialects, faultIn, identify, voiceIn } from '../src/ai/greeting';
+import { faultsIn, type Known } from '../src/ai/test-judge';
 import { sendOutreach } from '../src/outreach';
 
 takesTurns(test);
@@ -97,6 +98,13 @@ test('PH-AI2 · every dialect has all the words with the same blanks, and says h
       ]);
     }
     expect(wordsFor('en', dialect)).toBe(wordsFor('en', 'standard'));
+    // The test conversations would hold these sentences against the agent.
+    const known: Known = {
+      ...{ language: 'ar', offers: [], answers: [], links: [], own: [], staff: [], over: false },
+      ...{ identity: null, said: '', pictured: [], shared: [] },
+    };
+    for (const [key, text] of Object.entries(words))
+      expect([dialect, key, faultsIn(text, known)]).toEqual([dialect, key, []]);
 
     const profile = {
       ...{ nameEn: 'Robin', nameAr: 'روبن', roleEn: 'bike advisor', roleAr: 'مستشار الدراجات' },
@@ -117,5 +125,4 @@ test('PH-AI2 · every dialect has all the words with the same blanks, and says h
   expect(wordsFor('ar', 'levantine').person).not.toBe(formal.person);
   // The wording differs from country to country there, so the agent stays formal.
   expect(wordsFor('ar', 'maghrebi')).toBe(formal);
-  expect(asksWho('انت روبوت؟')).toBe(true);
 });

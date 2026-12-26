@@ -324,6 +324,10 @@ for (const [locale, theme, t] of languages)
       site.key = (await (await saved).json()).key;
       await expect(page.getByLabel(t.copyKeyNow)).toBeVisible();
       await page.reload();
+      await expect(
+        page.getByText(t.siteApproved.split('{time}')[0].replace('{by}', 'Shop Owner')),
+      ).toBeVisible();
+      await screen('site-approved');
       await button(t.checkSite).click();
 
       // A value that does not fit is reported where the other website problems are.

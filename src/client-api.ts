@@ -117,6 +117,8 @@ export async function writeItem(request: Request, name: string, body: string) {
   const sku = code.parse(name);
   const wanted = item.parse(JSON.parse(body));
   return scoped('', workspace, async (tx) => {
+    // The trigger that keeps versions names whoever made this key.
+    await tx.query("select set_config('crm.key',$1,true)", [key]);
     const { rows: home } = await tx.query<{ currency: string }>(
       'select currency from workspaces where id=$1',
       [workspace],

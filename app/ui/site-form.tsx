@@ -82,6 +82,11 @@ export function SiteForm({
               : t.neverCompared}
         </p>
       )}
+      {site?.endpoint && site.confirmed_by && (
+        <p className="small muted">
+          {fill(t.siteApproved, { by: site.confirmed_by, time: date(site.confirmed_at!) })}
+        </p>
+      )}
       <div className="row">
         <button className="primary" disabled={busy}>
           {t.saveSite}

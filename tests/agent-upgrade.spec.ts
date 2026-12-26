@@ -73,6 +73,50 @@ test('PH-Q4 · the log tells who approved a website and what came from it before
   }
 });
 
+test('PH-Q4 · the log tells whose key wrote an item before that was kept', async () => {
+  const { db, home, upgrade } = await older();
+  try {
+    const [key, item] = [crypto.randomUUID(), crypto.randomUUID()];
+    await db.query(
+      `insert into api_keys (workspace_id,id,name,digest,hint,scopes,created_by)
+       values ($1,$2,'Stock',repeat('a',64),'abcd','{catalogue:write}','second')`,
+      [home, key],
+    );
+    await db.query(
+      "insert into products (workspace_id,id,name,sku,amount,currency) values ($1,$2,'Road bike','ROAD',40000,'GBP')",
+      [home, item],
+    );
+    // The first two were written by a key, and nothing is known about the third.
+    for (const [at, actor] of [
+      ['2026-01-01', `key:${key}`],
+      ['2026-02-01', `key:${key}`],
+      ['2026-03-01', null],
+    ]) {
+      await db.query(
+        `insert into product_versions (workspace_id,product_id,name,amount,currency,active,inclusions,seen_at,version,source,language)
+         select $1,$2,'Road bike',40000,'GBP',true,'{}',$3,max(version)+1,'api','en' from product_versions`,
+        [home, item, at],
+      );
+      if (actor)
+        await db.query(
+          `insert into tenant_audit (workspace_id,id,actor,action,subject,occurred_at)
+           values ($1,gen_random_uuid(),$2,'product',$3,$4)`,
+          [home, actor, item, at],
+        );
+    }
+    await becomeKeeper(db);
+    await upgrade('177');
+    await upgrade('178');
+    await db.exec('reset role');
+    const { rows } = await db.query<{ approved_by: string | null }>(
+      "select approved_by from product_versions where seen_at<'2026-04-01' order by seen_at",
+    );
+    expect(rows.map((row) => row.approved_by)).toEqual(['second', 'second', null]);
+  } finally {
+    await db.close();
+  }
+});
+
 test('PH-Q3 · a pass of the older conversations approves nothing any more, and an unfinished test ends', async () => {
   const { db, home, upgrade } = await older();
   try {

@@ -811,7 +811,7 @@
       "agent-selling.spec.ts",
       "agent-tests.spec.ts"
     ],
-    "note": "\"I have paid\" stops reminders, opens a payment case and puts the order before the people who check payments. With several unpaid orders only the case opens. The agent confirms no payment, gives no discount outside the catalogue, promises nothing and does not sell to an unhappy customer."
+    "note": "\"I have paid\" stops reminders, opens a payment case and puts the order before the people who check payments. Something bought that is not active yet opens its own case. With several unpaid orders only the case opens. The agent confirms no payment, gives no discount outside the catalogue, promises nothing and does not sell to an unhappy customer."
   },
   {
     "id": "PH-AI12",
@@ -913,7 +913,7 @@
       "agent-upgrade.spec.ts",
       "attribute-screens.spec.ts"
     ],
-    "note": "The training setting in a client's own provider account needs a sign-in there. An item from the website shows who approved that website."
+    "note": "The training setting in a client's own provider account needs a sign-in there. An item from the website shows who approved that website, and one that a program writes shows who made its key."
   },
   {
     "id": "PH-Q5",
@@ -960,7 +960,7 @@
       "quality.spec.ts",
       "ai-screens.spec.ts"
     ],
-    "note": "Suggestions and automatic answers both use the same lookup, and an answer is checked against its sources again as it leaves. The test conversations go through the same lookup."
+    "note": "Suggestions and automatic answers both use the same lookup, and an answer is checked against its sources again as it leaves. The test conversations go through the same lookup. A reviewer sees how long the lookup and the whole text took."
   },
   {
     "id": "PH-B02",

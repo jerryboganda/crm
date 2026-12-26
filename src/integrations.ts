@@ -203,6 +203,9 @@ export type Integration = {
   channels: number;
   endpoint: string | null;
   payment_link: string | null;
+  /** Whoever chose this website or saved it last, and so stands behind the items that come from it. */
+  confirmed_by: string | null;
+  confirmed_at: string | null;
   synced_at: string | null;
   sync_failure: string | null;
   webhook: string;
@@ -294,6 +297,7 @@ export function integrations(actor: string, workspace: string, action?: z.infer<
       }
       const { rows } = await tx.query<Omit<Integration, 'webhook'>>(
         `select i.id,i.kind,i.external_id,i.created_at,i.endpoint,i.payment_link,i.synced_at,i.sync_failure,
+        (select m.name from memberships m where (m.workspace_id,m.user_id)=(i.workspace_id,i.confirmed_by)) confirmed_by,i.confirmed_at,
         (select max(created_at) from integration_credentials c where c.integration_id=i.id and c.purpose='signing' and c.expires_at is null) key_created_at,
         (select max(expires_at) from integration_credentials c where c.integration_id=i.id and c.purpose='signing' and c.expires_at>now()) old_key_until,
         (select count(*)::int from channels c where c.integration_id=i.id and c.archived_at is null) channels

@@ -19,6 +19,8 @@ import { storedBytes } from '../src/platform/usage';
 import { scoped } from '../src/db';
 import { integrationAction, integrations } from '../src/integrations';
 import { runJobs } from '../src/jobs';
+import { writeItem } from '../src/client-api';
+import { developerAction, developers } from '../src/developers';
 import { reconcile } from '../src/reconcile';
 import { actWorkspace, readWorkspace } from '../src/workspace';
 import { imageLibrary, largestPicture, libraryAction, uploadImage, viewImage } from '../src/library';
@@ -254,6 +256,44 @@ test('PH-Q4 · an item from the website names who chose that website, or confirm
   } finally {
     await site.stop();
   }
+});
+
+test('PH-Q4 · an item that a program writes with a key names who made that key', async () => {
+  const at = await shop(await person('Key owner'), 'Key shop');
+  const { secret } = (await developers(
+    at.owner.id,
+    at.id,
+    developerAction.parse({
+      action: 'new-key',
+      name: 'Stock program',
+      scopes: ['catalogue:write'],
+      days: null,
+    }),
+  )) as { secret: string };
+  const write = (amount: number) =>
+    writeItem(
+      new Request('https://crm.example.test/api/v1/catalogue/TANDEM', {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${secret}` },
+      }),
+      'TANDEM',
+      JSON.stringify({ name: 'Tandem', amount, currency: 'GBP' }),
+    );
+  await write(50000);
+  await write(52000);
+  expect(
+    await at.query(
+      `select v.amount,v.source,v.approved_by from product_versions v join products p on p.id=v.product_id
+       where p.sku='TANDEM' order by v.version`,
+    ),
+  ).toEqual([
+    { amount: 50000, source: 'api', approved_by: at.owner.id },
+    { amount: 52000, source: 'api', approved_by: at.owner.id },
+  ]);
+  const { products } = await readWorkspace(at.owner.id, at.id);
+  expect(products!.find(({ sku }) => sku === 'TANDEM')).toMatchObject({
+    ...{ approved_by: at.owner.name, version_source: 'api' },
+  });
 });
 
 test('PH-AI4 · a picture belongs to one product or a comparison, and only a current one can go into a chat', async () => {

@@ -381,7 +381,7 @@ function Reply({ reply, mine }: { reply: ReviewedReply; mine: boolean }) {
 }
 
 /** What was true and what was asked of a reply when it left. Later changes are not in here. */
-function Beside({ reply: { facts, guide, draft, findings, pending } }: { reply: ReviewedReply }) {
+function Beside({ reply: { agent, facts, guide, draft, findings, pending } }: { reply: ReviewedReply }) {
   const t = useText();
   const { active } = useWorkspace();
   const { count } = useFormats(active.time_zone);
@@ -405,10 +405,16 @@ function Beside({ reply: { facts, guide, draft, findings, pending } }: { reply: 
       )}
       {draft && draft.sources.length > 0 && (
         <details>
-          <summary>{t.reviewDraftSources}</summary>
+          <summary>{agent ? t.reviewAgentSources : t.reviewDraftSources}</summary>
           <Sources sources={draft.sources} />
           {/* A picture that was agreed to asked no service, so nothing was timed. */}
-          {!!draft.totalMs && <SuggestTimes lookupMs={draft.lookupMs ?? 0} totalMs={draft.totalMs} />}
+          {!!draft.totalMs && (
+            <SuggestTimes
+              lookupMs={draft.lookupMs ?? 0}
+              totalMs={draft.totalMs}
+              says={agent ? t.answerTimes : t.suggestTimes}
+            />
+          )}
         </details>
       )}
       {guide ? (
