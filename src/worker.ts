@@ -2,6 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { answerFailed, watchAnswer } from './ai/handover.ts';
 import { answerCustomer } from './ai/turn.ts';
 import { scheduleAds, syncAds } from './ad-accounts.ts';
+import { runTests } from './ai/agent-tests.ts';
 import { calibrate } from './ai/calibration.ts';
 import { checkReply } from './ai/checks.ts';
 import { transcribeVoice } from './ai/transcripts.ts';
@@ -74,6 +75,7 @@ export const handlers: Record<string, Handler> = {
   'agent.watch': watchAnswer,
   'agent.undelivered': answerFailed,
   'ai.calibrate': calibrate,
+  'agent.test': runTests,
   'voice.transcribe': transcribeVoice,
   'reply.check': checkReply,
   'export.build': buildExport,

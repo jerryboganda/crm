@@ -32,6 +32,7 @@ const uses: Record<Operation, Label> = {
   check: 'useCheck',
   calibration: 'useCalibration',
   agent: 'useAgent',
+  'agent-test': 'useAgentTest',
 };
 const forWhom = 'crm:ai-purpose';
 

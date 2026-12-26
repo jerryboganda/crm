@@ -45,6 +45,8 @@ const phrases = list(`stop messaging me
   unsubscribe me
   no more messages
   do not contact me
+  do not write to me
+  dont write to me
   dont contact me
   do not message me
   dont message me

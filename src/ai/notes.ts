@@ -12,8 +12,10 @@ import {
 import type { Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
 import type { Language } from '../outreach-text.ts';
+import { stopOutreach } from '../outreach-stop.ts';
 import { coveredField } from '../product-attributes.ts';
 import { addTask } from '../tasks.ts';
+import { likelyZone } from '../zones.ts';
 import type { AgentNotes } from './agent-chat.ts';
 import type { Line } from './drafts.ts';
 import { agreesToContact, saysYes } from './hearing.ts';
@@ -34,18 +36,34 @@ export type Customer = {
   until: string | null;
   /** The calendar day of the business. */
   today: string;
-  /** The customer's own zone where it is known. */
+  /** The customer's own zone, or the one of the business where nobody knows it. */
   zone: string;
+  /** Whether somebody stated it, or it follows from the country or the number. */
+  zoneKnown: boolean;
+  /** When the business does not write to anybody, on the customer's clock. */
+  quiet: { from: string; to: string };
 };
 export async function customerOf(tx: Transaction, conversation: string): Promise<Customer> {
-  const { rows } = await tx.query<Omit<Customer, 'until'>>(
+  const { rows } = await tx.query<
+    Pick<Customer, 'contact' | 'fields' | 'today' | 'quiet'> & {
+      own: string | null;
+      ours: string;
+      country: string | null;
+      phones: string[];
+    }
+  >(
     `select p.id contact,${fieldsOf('p')} fields,to_char(now() at time zone w.time_zone,'YYYY-MM-DD') today,
-       coalesce(p.time_zone,w.time_zone) "zone"
+       p.time_zone own,w.time_zone ours,p.country,
+       json_build_object('from',w.outreach_policy->>'quietFrom','to',w.outreach_policy->>'quietTo') quiet,
+       (select coalesce(array_agg(i.value),'{}') from contact_identities i
+         where i.contact_id=p.id and i.kind='phone') phones
      from conversations c join workspaces w on w.id=c.workspace_id
        join contacts p on (p.workspace_id,p.id)=(c.workspace_id,c.contact_id) where c.id=$1`,
     [conversation],
   );
-  return { ...rows[0], until: await coveredField(tx) };
+  const { own, ours, country, phones, ...known } = rows[0];
+  const zone = own ?? likelyZone(country, phones);
+  return { ...known, zone: zone ?? ours, zoneKnown: !!zone, until: await coveredField(tx) };
 }
 
 const spaced = (text: string) => ` ${text.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
@@ -186,7 +204,7 @@ const fromToday: [string[], (days: number) => boolean][] = [
   ],
 ];
 /** Whether these words can mean this day. Without any word for a day only today and tomorrow can be meant. */
-function meansDay(text: string, day: string, today: string) {
+export function meansDay(text: string, day: string, today: string) {
   const days = (Date.parse(day) - Date.parse(today)) / 86_400_000;
   const said = weekdays.filter((calls) => calls.some((name) => names(name, text)));
   if (said.length) return days >= 0 && days < 14 && said.includes(weekdays[new Date(day).getUTCDay()]);
@@ -195,31 +213,40 @@ function meansDay(text: string, day: string, today: string) {
   return fits ? fits(days) : days === 0 || days === 1;
 }
 
+/** Whether these words speak of a day at all, so a bare hour does not move one that is known. */
+export const namesDay = (text: string, day: string, today: string) =>
+  weekdays.some((calls) => calls.some((name) => names(name, text))) ||
+  fromToday.some(([calls]) => calls.some((name) => names(name, text))) ||
+  writesDay(text, day, today);
+/** Whether somebody wrote this hour, in 12 or in 24 hours. */
+export const writesHour = (text: string, time: string) =>
+  numbersIn(text).some((one) => parseInt(one, 10) % 12 === Number(time.split(':')[0]) % 12);
+export const isDay = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text);
+export const isTime = (text: string) => /^\d{2}:\d{2}$/.test(text);
+/** A day of the calendar where the customer lives. */
+export const todayIn = (zone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format();
+
 type Followup = NonNullable<AgentNotes['followup']>;
-/**
- * When a customer agreed to hear from the business again. Only what they wrote since the last answer counts, so one yes
- * is never taken twice. A time that they did not write themselves stays empty.
- */
-export function followupFrom(
-  { agreed, said, date, time }: { agreed: boolean; said: string; date: string; time: string },
-  zone: string,
-  lines: Line[],
-): Followup | null {
+type Agreed = { agreed: boolean; said: string; date: string; time: string };
+/** The message in which the customer agreed since the last answer, with the question that it answers. */
+export function agreedIn({ agreed, said }: Pick<Agreed, 'agreed' | 'said'>, lines: Line[]) {
   const at = agreed ? whereSaid(lines, said) : -1;
   if (at <= lines.findLastIndex(({ from }) => from === 'business') || !lines[at]?.id) return null;
   const question = askedBefore(lines, at);
   const { text, id } = lines[at];
-  if (!agreesToContact(text, question)) return null;
-  const hour = Number(time.split(':')[0]);
-  const wrote = numbersIn(`${text}\n${question}`).some((one) => parseInt(one, 10) % 12 === hour % 12);
+  return agreesToContact(text, question) ? { text, id, question, said: said.trim().slice(0, 300) } : null;
+}
+/**
+ * When a customer agreed to hear from the business again. Only what they wrote since the last answer counts, so one yes
+ * is never taken twice. A time that they did not write themselves stays empty.
+ */
+export function followupFrom(value: Agreed, zone: string, lines: Line[]): Followup | null {
+  const yes = agreedIn(value, lines);
+  if (!yes) return null;
+  const { date, time } = value;
+  const words = `${yes.text}\n${yes.question}`;
   let when: string | null = null;
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format();
-  if (
-    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
-    /^\d{2}:\d{2}$/.test(time) &&
-    wrote &&
-    meansDay(`${text}\n${question}`, date, today)
-  )
+  if (isDay(date) && isTime(time) && writesHour(words, time) && meansDay(words, date, todayIn(zone)))
     try {
       when = followupInstant(`${date}T${time}`, zone);
     } catch (error) {
@@ -227,7 +254,7 @@ export function followupFrom(
       if (!(error instanceof RangeError)) throw error;
     }
   const ahead = when ? Date.parse(when) - Date.now() : 0;
-  return { said: said.trim().slice(0, 300), at: ahead > 0 && ahead < year ? when : null, message: id };
+  return { said: yes.said, at: ahead > 0 && ahead < year ? when : null, message: yes.id };
 }
 
 type News = {
@@ -325,6 +352,8 @@ export async function planFollowup(
 ): Promise<AgentNotes> {
   const [had, now] = [before.followup, after.followup];
   if (had?.at === now?.at && !!had?.task === !!now?.at) return after;
+  // The planned message keeps this time by itself.
+  if (now?.outreach && had?.outreach === now.outreach) return after;
   const by = actor === 'system' ? null : actor;
   const { rows } = await tx.query<{ id: string }>(
     "select id from tasks where id=$1 and status='scheduled' for update",
@@ -400,7 +429,8 @@ export async function notesIn(tx: Transaction, conversation: string) {
     planned: boolean;
   }>(
     `select a.notes,a.notes_version "version",m.name "by",a.notes_at at,c.contact_id contact,
-       exists (select 1 from tasks t where t.id=(a.notes->'followup'->>'task')::uuid and t.status='scheduled') planned
+       exists (select 1 from tasks t where t.id=(a.notes->'followup'->>'task')::uuid and t.status='scheduled')
+         or exists (select 1 from outreach o where o.id=(a.notes->'followup'->>'outreach')::uuid and o.state='scheduled') planned
      from agent_chats a join conversations c on (c.workspace_id,c.id)=(a.workspace_id,a.conversation_id)
        left join memberships m on (m.workspace_id,m.user_id)=(a.workspace_id,a.notes_by) where a.conversation_id=$1`,
     [conversation],
@@ -425,7 +455,7 @@ export async function notesIn(tx: Transaction, conversation: string) {
   const { intent = null, details = [], product = null, followup = null } = notes;
   return {
     ...{ intent, details, product, values },
-    /** `planned` while the task for it is open. */
+    /** `planned` while the message or the task for it still stands. */
     followup: followup && { ...followup, planned },
     links: await linksSent(tx, conversation),
     version,
@@ -505,6 +535,8 @@ export async function editNotes(
         ? before.followup
         : { ...followup, task: before.followup?.task, edited }),
   };
+  if (before.followup?.outreach && !after.followup?.outreach)
+    await stopOutreach(tx, { id: before.followup.outreach }, 'cancelled', { by: actor });
   const kept = await planFollowup(tx, workspace, conversation, actor, before, after);
   await tx.query(
     `update agent_chats set notes=$2::jsonb,notes_version=notes_version+1,notes_by=$3,notes_at=now() where conversation_id=$1`,

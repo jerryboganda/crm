@@ -37,6 +37,7 @@ const areas = {
   ],
   'AI and reviews': [
     'ai_settings ai_services ai_sign_ins ai_usage agent_profiles agent_topics agent_chats agent_handovers',
+    'agent_test_cases agent_test_runs agent_test_results',
     'approved_answers approved_links media_assets media_asset_products ai_drafts transcripts',
     'quality_guides quality_settings message_checks reviews review_decisions ai_calibrations ai_labels',
   ],

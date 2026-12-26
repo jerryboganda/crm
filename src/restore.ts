@@ -32,6 +32,7 @@ export const deliberate = [
   'saved_views',
   'saved_replies',
   'agent_profiles',
+  'agent_test_cases',
   'message_prices',
   'message_allowances',
   'message_invoices',
@@ -126,6 +127,10 @@ const asFound: Record<string, string> = {
     then '{"state":"unsure","reason":"unanswered"}' else '{}' end::jsonb`,
   outreach: `to_jsonb(r)||case when r.state='scheduled'
     then jsonb_build_object('state','stopped','reason','restored','settled_at',now()) else '{}' end`,
+  // The profile and the model may be others by now, so every topic has to pass again.
+  agent_topics: `to_jsonb(r)||'{"passed_at":null,"passed_run":null,"approved_at":null,"approved_by":null}'`,
+  agent_test_runs: `to_jsonb(r)||case when r.finished_at is null
+    then jsonb_build_object('finished_at',now(),'failure','restored') else '{}' end`,
   // Nobody knows what was said since, so a person looks before the agent answers there again.
   agent_chats: `to_jsonb(r)||jsonb_build_object('busy_until',null,'stopped_at',coalesce(r.stopped_at,now()),
     'stopped_why',coalesce(r.stopped_why,'restored'))`,

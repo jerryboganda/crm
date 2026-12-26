@@ -93,3 +93,13 @@ export function agentRules(voice: Voice | undefined, greets: boolean, topics: { 
 
 export const helperOf = (topic: Topic, language: Language) =>
   language === 'ar' ? topic.helperAr : topic.helperEn;
+
+/** The topics that a manager approved, each on a pass that still stands. */
+export const approvedTopics = async (tx: Transaction) =>
+  new Set(
+    (
+      await tx.query<{ id: string }>(
+        'select id from agent_topics where approved_at is not null and passed_run is not null and archived_at is null',
+      )
+    ).rows.map(({ id }) => id),
+  );

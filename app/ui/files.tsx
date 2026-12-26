@@ -91,6 +91,7 @@ export function SentFile({ file, helped }: { file: MessageFile; helped: boolean 
 
   if (file.failure === 'historyFile') return <p className="file-note small">{t.fileInHistory}</p>;
   if (file.failure === 'fileExpired') return <p className="file-note small muted">{named(t.fileExpired)}</p>;
+  if (file.failure === 'fileUnsent') return <p className="file-note small muted">{named(t.fileUnsent)}</p>;
   if (file.failure === 'fileTooLarge') return <p className="file-note small">{named(t.fileOver)}</p>;
   if (file.failure)
     return (

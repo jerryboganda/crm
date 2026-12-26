@@ -33,6 +33,7 @@ import {
   type Service,
   type Training,
 } from './providers.ts';
+import { endPasses, holdTopics, versionsNow } from './versions.ts';
 
 const purposes = ['text', 'backup', 'speech'] as const;
 const price = z.number().min(0).max(100_000).nullable().default(null);
@@ -305,12 +306,15 @@ export async function aiSettings(actor: string, workspace: string, action?: AiAc
       const { enforces, tokens } = await tryOut(service, key);
       const secret = await seal(sealFor(workspace, service.id), key);
       await own(async (tx) => {
+        // First, as everywhere else, so nobody who settles a topic meanwhile waits for this and this for them.
+        await holdTopics(tx, workspace);
         await tx.query(
           `insert into ai_settings (workspace_id,agreed_at,agreed_by) values ($1,now(),$2)
            on conflict (workspace_id) do update set agreed_at=coalesce(ai_settings.agreed_at,excluded.agreed_at),
              agreed_by=coalesce(ai_settings.agreed_by,excluded.agreed_by)`,
           [workspace, actor],
         );
+        const { model: before } = await versionsNow(tx);
         await tx.query(
           'update ai_services set removed_at=now(),secret=null where purpose=$1 and removed_at is null',
           [action.purpose],
@@ -342,6 +346,8 @@ export async function aiSettings(actor: string, workspace: string, action?: AiAc
         // Findings from a model nobody has measured go back to being a trial.
         if (action.purpose === 'text')
           await tx.query("update ai_settings set checks='silent' where checks='on'");
+        // A new key for the same model changes nothing about what was tested.
+        if ((await versionsNow(tx)).model !== before) await endPasses(tx, workspace);
         await tx.query('delete from ai_sign_ins where expires_at<now() or id=$1', [action.signIn ?? null]);
         await audit(tx, workspace, actor, 'ai.connected', service.id, {
           after: { purpose: service.purpose, provider: service.provider, model: service.model },
@@ -351,6 +357,7 @@ export async function aiSettings(actor: string, workspace: string, action?: AiAc
     }
     case 'disconnect':
       await own(async (tx) => {
+        await holdTopics(tx, workspace);
         const { rows } = await tx.query<{ id: string }>(
           'update ai_services set removed_at=now(),secret=null where purpose=$1 and removed_at is null returning id',
           [action.purpose],
@@ -359,6 +366,7 @@ export async function aiSettings(actor: string, workspace: string, action?: AiAc
         if (action.purpose === 'text') {
           await tx.query('update ai_settings set automatic=false,updated_at=now() where automatic');
           await holdBack(tx);
+          await endPasses(tx, workspace);
         }
         await audit(tx, workspace, actor, 'ai.disconnected', rows[0].id, {
           before: { purpose: action.purpose },

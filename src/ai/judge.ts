@@ -41,9 +41,9 @@ const equals = (figure: Figure, amounts: number[], currency: string | null) =>
   currency !== null && amounts.some((amount) => sameMoney(figure, amount, currency));
 
 /** Items the reply names, longest names first so "Speaking Plus" is not taken for "Speaking". */
-function namedIn(text: string, offers: Evidence[]) {
+export function namedIn<T extends { title: string }>(text: string, offers: T[]) {
   let rest = ` ${plainWords(text)} `;
-  const found: Evidence[] = [];
+  const found: T[] = [];
   for (const offer of [...offers].sort((a, b) => b.title.length - a.title.length)) {
     const name = plainWords(offer.title);
     if (!rest.includes(name)) continue;

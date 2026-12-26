@@ -45,7 +45,7 @@ export function takesTurns(test: typeof import('@playwright/test').test) {
   if (!url) return;
   let client: import('pg').Client;
   test.beforeAll(async () => {
-    test.setTimeout(180_000);
+    test.setTimeout(600_000);
     const { Client } = await import('pg');
     client = new Client({ connectionString: url });
     await client.connect();

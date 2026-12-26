@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test';
 import { asOwner, operator, person, type User, takesTurns } from './people';
 import { readActivity } from '../src/activity';
 import { answerAction, approvedAnswers } from '../src/ai/answers';
+import { agentTests } from '../src/ai/agent-tests';
 import { calibrations } from '../src/ai/calibration';
 import { draftReply, passOn } from '../src/ai/drafts';
 import { agentProfile } from '../src/ai/profile';
@@ -307,6 +308,8 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     'AI pause': () => aiSettings(staff.id, id, { action: 'pause', paused: true }),
     'AI accuracy': () => calibrations(staff.id, id),
     'AI accuracy test': () => calibrations(staff.id, id, true),
+    'agent test': () => agentTests(staff.id, id),
+    'agent test to start': () => agentTests(staff.id, id, { action: 'start' }),
     'approved answers': () => approvedAnswers(staff.id, id),
     'reply to approve': () =>
       approvedAnswers(

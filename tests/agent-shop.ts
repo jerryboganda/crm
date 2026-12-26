@@ -1,6 +1,7 @@
 import type { test as Test } from '@playwright/test';
 import { type FakeAi, fakeAi } from './fake-ai';
 import { liveShops, type LiveShop } from './live-shop';
+import { passTopics } from './agent-pass';
 import { asOwner } from './people';
 import { answerAction, approvedAnswers } from '../src/ai/answers';
 import { agentProfile, type AgentProfile, profileAction } from '../src/ai/profile';
@@ -22,11 +23,7 @@ async function addTopic(at: Place, fields: object, approved = true) {
     at.workspace,
     topicAction.parse({ action: 'topic', about: 'Anything about bikes', sells: true, ...fields }),
   );
-  if (approved)
-    await asOwner(
-      `update agent_topics set passed_at=now(),approved_at=now(),approved_by=$2 where workspace_id=$1 and route<>'team'`,
-      [at.workspace, at.owner.id],
-    );
+  if (approved) await passTopics(at.workspace, { where: "route<>'team'" });
 }
 const setMode = (at: Place, automatic: boolean) =>
   asOwner('update ai_settings set automatic=$2,paused_at=null,paused_by=null where workspace_id=$1', [
@@ -94,7 +91,7 @@ export function liveAgents(test: typeof Test) {
     const service = await fakeAi();
     services.push(service);
     await answersItself(at, service, options);
-    return { ...at, service };
+    return { ...at, service, words };
   }
 
   const settle = async (at: LiveShop, rounds = 4) => {

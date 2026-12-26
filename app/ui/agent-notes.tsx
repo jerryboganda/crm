@@ -144,7 +144,9 @@ export function NotedFacts({
               <br />
               <bdi>{followup.said}</bdi> <Origin chat={chat} onShow={onShow} {...followup} />
               {'planned' in followup && followup.planned && (
-                <span className="hint note-line">{t.notesFollowupTask}</span>
+                <span className="hint note-line">
+                  {followup.outreach ? t.notesFollowupMessage : t.notesFollowupTask}
+                </span>
               )}
             </>
           ) : (
