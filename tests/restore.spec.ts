@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { expect, test } from '@playwright/test';
-import { act, shop, type Shop } from './commerce';
+import { act, sell, shop, type Shop } from './commerce';
 import { asOwner, person } from './people';
 import { agentProfile, profileAction } from '../src/ai/profile';
 import { approvedLinks, linkAction } from '../src/approved-links';
@@ -367,6 +367,56 @@ test('PH-R7 · deals that come back from a backup leave out what staff wrote abo
   await restore(saved, { workspace: one.id, replace: ['opportunities'] });
   expect(await marks()).toEqual([{ excluded_as: 'support', excluded_reason: null }]);
   await saved.close();
+});
+
+test('PH-D11 · a backup from before two customers who paid by hand were erased can be restored, and names neither', async () => {
+  const owner = await person('Restored Till');
+  const one = await shop(owner, 'Restored till', 'retail');
+  const [item] = (await readWorkspace(owner.id, one.id)).products!;
+  const second = crypto.randomUUID();
+  await one.query('insert into contacts (workspace_id,id,name) values ($1,$2,$3)', [one.id, second, 'Mona']);
+  const chat = crypto.randomUUID();
+  await one.query(
+    "insert into conversations (workspace_id,id,contact_id,channel) values ($1,$2,$3,'Demo inbox')",
+    [one.id, chat, second],
+  );
+  const paid = async (conversation: string, reference: string) => {
+    const deal = await act(owner, one.id, { action: 'opportunity', conversation, name: 'Bike' });
+    const { ref } = await act(owner, one.id, { action: 'quote', opportunity: deal.id, product: item.id });
+    const { id } = (await sell(owner, one.id, {
+      action: 'record-payment',
+      ref,
+      method: 'bank',
+      reference,
+      paidAt: new Date().toISOString(),
+    })) as { id: string };
+    await sell(owner, one.id, { action: 'review-payment', payment: id, approve: true });
+    return ref as string;
+  };
+  const refund = (ref: string, reference: string) =>
+    sell(owner, one.id, { action: 'record-refund', ref, amount: 100, reference, reason: 'A dent' });
+  const kept = await paid(one.conversation, 'SAM 1');
+  await refund(kept, 'BACK TO SAM 1');
+  const lost = await paid(one.conversation, 'SAM 2');
+  await refund(lost, 'BACK TO SAM 2');
+  await paid(chat, 'MONA 1');
+  const saved = await backup();
+  for (const contact of [one.contact, second])
+    await forgetCustomer({ workspace_id: one.id, subject: contact } as never);
+  await damage('delete from manual_payments where workspace_id=$1', [one.id]);
+  await damage('delete from refunds where workspace_id=$1 and ref=$2', [one.id, lost]);
+
+  const { lines } = await restore(saved, { workspace: one.id });
+  await saved.close();
+  expect(lines).toContainEqual(expect.objectContaining({ table: 'manual_payments', missing: 3, blocked: 0 }));
+  expect(lines).toContainEqual(expect.objectContaining({ table: 'refunds', missing: 1, blocked: 0 }));
+  expect(await one.query('select reference from manual_payments')).toEqual(
+    Array(3).fill({ reference: '[erased]' }),
+  );
+  // Each refund is there once, and neither says who got it.
+  const refunds = await one.query<{ ref: string; refund_id: string }>('select ref,refund_id from refunds');
+  expect(refunds.map(({ ref }) => ref).sort()).toEqual([kept, lost].sort());
+  expect(JSON.stringify(refunds)).not.toContain('SAM');
 });
 
 test('PH-D5 · lost customer details come back, and one that staff emptied or changed since stays that way', async () => {

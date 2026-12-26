@@ -298,6 +298,86 @@ test('PH-D9 · erasing the customer removes the screenshot and the words, and ke
   await expect(at.claim(open.ref, at.owner)).rejects.toMatchObject(missing);
 });
 
+/** Another customer of the same business, with a chat of their own. */
+async function another(at: Awaited<ReturnType<typeof bicycles>>, name: string) {
+  const [contact, chat] = [crypto.randomUUID(), crypto.randomUUID()];
+  await asOwner('insert into contacts (workspace_id,id,name) values ($1,$2,$3)', [at.id, contact, name]);
+  await asOwner(
+    "insert into conversations (workspace_id,id,contact_id,channel,assignee) values ($1,$2,$3,'Demo inbox',$4)",
+    [at.id, chat, contact, at.sam.id],
+  );
+  const offered = async (title: string) => {
+    const { id } = await act(at.sam, at.id, { action: 'opportunity', conversation: chat, name: title });
+    return (await act(at.sam, at.id, { action: 'quote', opportunity: id, product: at.item.id }))
+      .ref as string;
+  };
+  return { contact, offered };
+}
+
+test('PH-D11 · customers who paid by hand are erased, one after the other, and the sums stay', async () => {
+  const at = await bicycles();
+  const mona = await another(at, 'Mona Example');
+  const pay = async (ref: string, reference: string) =>
+    at.found((await at.claim(ref)).id, at.finn, reference);
+  const [first, second, refused] = [
+    await at.offered(),
+    await at.offered('Tandem'),
+    await at.offered('Trailer'),
+  ];
+  await pay(first.ref, 'JANE DOE 1');
+  await pay(second.ref, 'JANE DOE 2');
+  const back = (reference: string, amount: number) =>
+    sell(at.finn, at.id, { action: 'record-refund', ref: first.ref, amount, reference, reason: 'A dent' });
+  await back('BACK TO JANE 1', 100);
+  await back('BACK TO JANE 2', 100);
+  const { id } = (await sell(at.sam, at.id, {
+    action: 'record-payment',
+    ref: refused.ref,
+    method: 'cash',
+    reference: 'JANE DOE 3',
+    paidAt: new Date().toISOString(),
+    note: 'Jane came by',
+  })) as { id: string };
+  await sell(at.finn, at.id, {
+    action: 'review-payment',
+    payment: id,
+    approve: false,
+    reason: 'Jane paid nothing',
+  });
+  const theirs = await mona.offered('Child seat');
+  await pay(theirs, 'MONA 1');
+
+  const refunds = 'select ref,amount,refunded_at from refunds order by refunded_at';
+  const before = await at.query(refunds);
+  for (const subject of [at.contact, mona.contact])
+    await forgetCustomer({ workspace_id: at.id, subject } as never);
+  expect(await at.query('select name from contacts')).toEqual([
+    { name: 'Removed customer' },
+    { name: 'Removed customer' },
+  ]);
+  expect(
+    await at.query('select state,reference,note,reason from manual_payments order by recorded_at'),
+  ).toEqual([
+    { state: 'approved', reference: '[erased]', note: null, reason: null },
+    { state: 'approved', reference: '[erased]', note: null, reason: null },
+    { state: 'rejected', reference: '[erased]', note: null, reason: null },
+    { state: 'approved', reference: '[erased]', note: null, reason: null },
+  ]);
+  // What went back still counts, and nothing in it names anybody.
+  expect(await at.query(refunds)).toEqual(before);
+  expect(before).toHaveLength(2);
+  const { rows } = await asOwner('select row_to_json(r)::text row from refunds r where workspace_id=$1', [
+    at.id,
+  ]);
+  expect(JSON.stringify(rows)).not.toMatch(/jane/i);
+  expect(await at.query('select refunded from orders where ref=$1', [first.ref])).toEqual([
+    { refunded: 200 },
+  ]);
+  // A second look at the same person changes nothing, which a repeated job and a restore do.
+  await at.query('select forget_customer($1)', [at.contact]);
+  expect(await at.query(refunds)).toEqual(before);
+});
+
 test('PH-D10 · an order keeps its owner from the payment on, in the card, the list, the report and the file', async () => {
   const at = await bicycles();
   const { ref, deal } = await at.offered();

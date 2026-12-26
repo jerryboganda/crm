@@ -55,6 +55,8 @@ export type WaitingPayment = {
   settled: boolean;
   conversation: string;
   opportunity: string;
+  /** The method of another payment that carries the same reference. */
+  elsewhere: string | null;
   /** What the customer sent to show it. */
   file: ProofFile | null;
   /** Whether this person may open the chat. Finance and an agent who only confirms the money may not. */
@@ -109,6 +111,8 @@ export const readRepairs = (actor: string, workspace: string) =>
       const { rows: payments } = await tx.query<WaitingPayment>(
         `select y.id,y.ref,y.method,y.reference,y.paid_at,y.note,y.recorded_by,m.name recorder,y.recorded_at,q.name,
            q.amount,q.currency,o.status<>'awaiting' settled,p.conversation_id conversation,p.id opportunity,${opens} open,
+           (select e.method from manual_payments e where lower(e.reference)=lower(y.reference) and e.method<>y.method
+             and e.state<>'rejected' and e.reference<>'[erased]' order by e.recorded_at limit 1) elsewhere,
            (select ${fileOf('(k.workspace_id,k.attachment_id)')} from payment_claims k where k.ref=y.ref and k.state='open') file
          from manual_payments y join orders o on (o.workspace_id,o.ref)=(y.workspace_id,y.ref)
            join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)

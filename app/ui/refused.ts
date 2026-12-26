@@ -3,10 +3,13 @@ export class Refused extends Error {
   readonly status: number;
   /** The colleague who has the chat, when that is the reason. */
   readonly owner?: string;
-  constructor(status: number, answer: { error?: unknown; owner?: string } | undefined) {
+  /** What the refusal is about, in the words of the service. */
+  readonly about?: string;
+  constructor(status: number, answer: { error?: unknown; owner?: string; about?: string } | undefined) {
     super(typeof answer?.error === 'string' ? answer.error : 'unavailable');
     this.status = status;
     this.owner = answer?.owner;
+    this.about = answer?.about;
   }
 }
 

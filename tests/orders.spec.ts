@@ -331,6 +331,71 @@ test('2.08 · a business of one may confirm its own payment, and money given bac
   expect((await received(owner.id, business.id)).net).toEqual([{ currency: 'GBP', amount: 2000 }]);
 });
 
+/** A shop of one that takes money by hand, with as many paid orders as a test wants. */
+async function till(name: string) {
+  const owner = await person(`${name} owner`);
+  const at = await shop(owner, name, 'retail');
+  const { id: item } = await product(owner.id, at.id);
+  const offered = async () => (await at.offer(await at.deal('Bag'), { product: item })).ref;
+  const record = (ref: string, method: string, reference: string, extra: object = {}) =>
+    sell(owner, at.id, {
+      action: 'record-payment',
+      ...{ ref, method, reference, paidAt: new Date().toISOString() },
+      ...extra,
+    }) as Promise<{ id: string }>;
+  const confirm = ({ id }: { id: string }) =>
+    sell(owner, at.id, { action: 'review-payment', payment: id, approve: true });
+  return { at, owner, offered, record, confirm };
+}
+
+test('PH-D11 · one refund reference lowers net receipts once, on whichever order and however it is written', async () => {
+  const { at, owner, offered, record, confirm } = await till('Refund till');
+  const [first, second] = [await offered(), await offered()];
+  await confirm(await record(first, 'cash', 'TILL-A'));
+  await confirm(await record(second, 'cash', 'TILL-B'));
+  const refund = (ref: string, reference: string) =>
+    sell(owner, at.id, { action: 'record-refund', ref, amount: 500, reference, reason: 'Small mark' });
+  await refund(first, 'Till-2');
+  const net = async () => (await received(owner.id, at.id)).net;
+  const once = await net();
+  const used = { status: 409, code: 'referenceUsed' };
+  await expect(refund(first, 'TILL-2')).rejects.toMatchObject(used);
+  await expect(refund(second, 'Till-2')).rejects.toMatchObject(used);
+  await expect(refund(second, 'till-2')).rejects.toMatchObject(used);
+  expect(await net()).toEqual(once);
+  // Both at once, and only one of them counts.
+  const both = await Promise.allSettled([refund(first, 'TILL-3'), refund(second, 'till-3')]);
+  expect(both.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
+});
+
+test('PH-D10 · a reference counts once for each way of paying, and the same one elsewhere is pointed out first', async () => {
+  const { at, owner, offered, record, confirm } = await till('Reference till');
+  const [first, second, third] = [await offered(), await offered(), await offered()];
+  await confirm(await record(first, 'bank', 'No-778'));
+  await expect(record(second, 'bank', 'NO-778', { repeated: true })).rejects.toMatchObject({
+    status: 409,
+    code: 'referenceUsed',
+  });
+  const told = { status: 409, code: 'referenceElsewhere', detail: { about: 'bank' } };
+  await expect(record(second, 'wallet', 'NO-778')).rejects.toMatchObject(told);
+  // Nothing was saved by asking.
+  expect((await readRepairs(owner.id, at.id)).payments).toEqual([]);
+  const wallet = await record(second, 'wallet', 'NO-778', { repeated: true });
+  // Whoever confirms it learns the same.
+  expect((await readRepairs(owner.id, at.id)).payments).toMatchObject([{ id: wallet.id, elsewhere: 'bank' }]);
+  await confirm(wallet);
+  expect((await at.order(second)).status).toBe('paid');
+
+  const { id: claim } = (await sell(owner, at.id, { action: 'claim-payment', ref: third })) as { id: string };
+  const found = { method: 'cash', reference: 'no-778', paidAt: new Date().toISOString() };
+  const settle = (extra: object = {}) =>
+    sell(owner, at.id, { action: 'settle-claim', claim, found: { ...found, ...extra } });
+  await expect(settle()).rejects.toMatchObject({ status: 409, code: 'referenceElsewhere' });
+  expect((await at.order(third)).status).toBe('awaiting');
+  await settle({ repeated: true });
+  expect((await at.order(third)).status).toBe('paid');
+});
+
 test('S1.10 · a shop sells from its own catalogue with stock, delivery and dispatch', async () => {
   const owner = await person('Shop owner');
   const business = await shop(owner, 'Corner shop', 'retail');

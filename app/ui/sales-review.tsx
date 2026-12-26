@@ -10,7 +10,7 @@ import type { en } from '../language';
 import { OrderName, ProofLink } from './claims';
 import { load, useRecord } from './data';
 import { Page } from './frame';
-import { PaymentFields, paymentIn, paymentMethods, useSell } from './order-card';
+import { PaymentFields, paymentIn, paymentMethods, usePayment, useSell } from './order-card';
 import { fill, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useFormats, useWorkspace } from './session';
@@ -204,31 +204,13 @@ export function ReasonForm({
   );
 }
 
-/** Confirms a payment. The website may have reported one that looks the same, and only a person can tell. */
-function useConfirm() {
-  const t = useText();
-  const { run, post, refresh, notify, ask } = useWorkspace();
-  return (actionFor: (separate?: true) => object) =>
-    void run(async () => {
-      try {
-        await post('/api/sales', actionFor());
-      } catch (error) {
-        if (!(error instanceof Error) || error.message !== 'matchingOnline') throw error;
-        if (!(await ask({ title: t.twoPayments, confirm: t.countBoth }))) return;
-        await post('/api/sales', actionFor(true));
-      }
-      await refresh();
-      notify('saved');
-    });
-}
-
 /** The customer's word. Whoever looked either found the payment or says why there is none. */
 function Claim({ claim }: { claim: PaymentClaim }) {
   const t = useText();
   const { active, busy } = useWorkspace();
   const { money, date } = useFormats(active.time_zone);
   const sell = useSell();
-  const confirm = useConfirm();
+  const confirm = usePayment();
   return (
     <>
       <div className="deal-head">
@@ -257,10 +239,10 @@ function Claim({ claim }: { claim: PaymentClaim }) {
           onSubmit={(event) => {
             event.preventDefault();
             const found = paymentIn(new FormData(event.currentTarget), active.time_zone);
-            confirm((separate) => ({
+            void confirm((sure) => ({
               action: 'settle-claim',
               claim: claim.id,
-              found: { ...found, separate },
+              found: { ...found, ...sure },
             }));
           }}
         >
@@ -286,7 +268,7 @@ function Recorded({ payment }: { payment: WaitingPayment }) {
   const { active, busy } = useWorkspace();
   const { money, date } = useFormats(active.time_zone);
   const sell = useSell();
-  const confirm = useConfirm();
+  const confirm = usePayment();
   return (
     <>
       <div className="deal-head">
@@ -311,6 +293,11 @@ function Recorded({ payment }: { payment: WaitingPayment }) {
         {fill(t.paidOn, { time: date(payment.paid_at) })}.{' '}
         {fill(t.recordedBy, { name: payment.recorder, time: date(payment.recorded_at) })}.
       </p>
+      {payment.elsewhere && (
+        <p className="notice warning">
+          {fill(t.referenceAlso, { method: t[paymentMethods[payment.elsewhere]] })}
+        </p>
+      )}
       {payment.file && <ProofLink file={payment.file} />}
       {payment.settled ? (
         <p>{t.alreadyPaid}</p>
@@ -320,11 +307,11 @@ function Recorded({ payment }: { payment: WaitingPayment }) {
             className="primary"
             disabled={busy}
             onClick={() =>
-              confirm((separate) => ({
+              void confirm((sure) => ({
                 action: 'review-payment',
                 payment: payment.id,
                 approve: true,
-                separate,
+                ...sure,
               }))
             }
           >

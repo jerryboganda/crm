@@ -11,6 +11,7 @@ import { instantOf, localOf } from './clock';
 import { CopyButton } from './copy-field';
 import { OrderOwner } from './order-owner';
 import { fill, useText } from './preferences';
+import { Refused } from './refused';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
 
@@ -28,6 +29,34 @@ export function useSell() {
   return (action: object, notice: keyof typeof en = 'saved') =>
     run(async () => {
       await post('/api/sales', action);
+      await refresh();
+      notify(notice);
+    });
+}
+
+type Sure = { separate?: true; repeated?: true };
+/** Writes a payment down. One that looks like another is asked about first, because only a person can tell them apart. */
+export function usePayment() {
+  const t = useText();
+  const { post, refresh, run, notify, ask } = useWorkspace();
+  return (actionFor: (sure: Sure) => object, notice: keyof typeof en = 'saved') =>
+    run(async () => {
+      const sure: Sure = {};
+      for (;;)
+        try {
+          await post('/api/sales', actionFor(sure));
+          break;
+        } catch (error) {
+          if (!(error instanceof Refused)) throw error;
+          if (error.message === 'matchingOnline' && !sure.separate) {
+            if (!(await ask({ title: t.twoPayments, confirm: t.countBoth }))) return;
+            sure.separate = true;
+          } else if (error.message === 'referenceElsewhere' && !sure.repeated) {
+            const method = t[paymentMethods[error.about ?? 'other']];
+            if (!(await ask({ title: fill(t.sameReference, { method }), confirm: t.countBoth }))) return;
+            sure.repeated = true;
+          } else throw error;
+        }
       await refresh();
       notify(notice);
     });
@@ -282,20 +311,21 @@ export const paymentIn = (fields: FormData, timeZone: string) => ({
 function PaymentForm({ order }: { order: string }) {
   const t = useText();
   const { active, busy } = useWorkspace();
-  const sell = useSell();
+  const record = usePayment();
   return (
     <form
       className="stack"
       onSubmit={(event) => {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
-        void sell(
-          {
+        void record(
+          (sure) => ({
             action: 'record-payment',
             ref: order,
             ...paymentIn(fields, active.time_zone),
             note: filled(fields, 'note'),
-          },
+            ...sure,
+          }),
           'paymentSentToReview',
         );
       }}

@@ -20,6 +20,8 @@ const money = {
 };
 /** Says that a similar online payment was looked at and is a different one. */
 const separate = z.boolean().optional();
+/** Says that the same reference on a payment made another way was looked at and is a different one. */
+const repeated = z.boolean().optional();
 export const paymentActions = [
   z
     .object({
@@ -35,7 +37,7 @@ export const paymentActions = [
       claim: uuid,
       /** The payment that was found. Without it there has to be a reason why none was. */
       found: z
-        .object({ ...money, separate })
+        .object({ ...money, separate, repeated })
         .strict()
         .optional(),
       reason: words(500).optional(),
@@ -48,6 +50,7 @@ export const paymentActions = [
       ref: checkoutRef,
       ...money,
       note: words(1000).optional(),
+      repeated,
     })
     .strict(),
   z
@@ -137,6 +140,28 @@ const duplicateReference = (error: unknown) => {
   if (constraint === 'manual_payments_order') throw new ClientError(409, 'paymentRecorded');
   throw error;
 };
+
+/** The same money may have been typed in under another method, so whoever types it now hears of it before it is saved. */
+async function requireNewReference(
+  tx: Transaction,
+  workspace: string,
+  { method, reference, repeated }: { method: string; reference: string; repeated?: boolean },
+) {
+  if (repeated) return;
+  // Two people could type it at the same moment, and neither would hear of the other.
+  await tx.query('select pg_advisory_xact_lock(hashtextextended($1||lower($2),170001))', [
+    workspace,
+    reference,
+  ]);
+  const { rows } = await tx.query<{ method: string }>(
+    `select method from manual_payments where lower(reference)=lower($1) and state<>'rejected' and reference<>'[erased]'
+     order by method=$2 desc,recorded_at limit 1`,
+    [reference, method],
+  );
+  // With this very method it is refused below, whatever anybody says.
+  if (rows[0] && rows[0].method !== method)
+    throw new ClientError(409, 'referenceElsewhere', { about: rows[0].method });
+}
 
 const requirePast = (paidAt: string) => {
   if (Date.parse(paidAt) > Date.now() + 300_000) throw new ClientError(400, 'inFuture');
@@ -229,6 +254,7 @@ async function settleClaim(
   const paidAt = new Date(found.paidAt);
   if (!found.separate && (await onlineTwin(tx, { ...order, reference: found.reference, paidAt })))
     throw new ClientError(409, 'matchingOnline');
+  await requireNewReference(tx, workspace, found);
   const id = crypto.randomUUID();
   await tx
     .query(
@@ -264,6 +290,7 @@ export async function actPayment(tx: Transaction, workspace: string, actor: stri
       const order = await requireOrder(tx, action.ref);
       if (order.status !== 'awaiting') throw new ClientError(409, 'alreadyPaid');
       requirePast(action.paidAt);
+      await requireNewReference(tx, workspace, action);
       const id = crypto.randomUUID();
       await tx
         .query(
@@ -347,8 +374,9 @@ export async function actPayment(tx: Transaction, workspace: string, actor: stri
         throw new ClientError(409, 'refundOnline');
       if (order.refunded + action.amount > order.amount) throw new ClientError(409, 'refundTooLarge');
       const made = await tx.query(
-        `insert into refunds (workspace_id,ref,refund_id,amount) values ($1,$2,$3,$4) on conflict do nothing returning ref`,
-        [workspace, action.ref, `manual:${action.reference}`, action.amount],
+        `insert into refunds (workspace_id,ref,refund_id,amount,reference_key) values ($1,$2,$3,$4,lower($5))
+         on conflict do nothing returning ref`,
+        [workspace, action.ref, `manual:${action.reference}`, action.amount, action.reference],
       );
       if (!made.rows.length) throw new ClientError(409, 'referenceUsed');
       await tx.query('update orders set refunded=refunded+$2 where ref=$1', [action.ref, action.amount]);
