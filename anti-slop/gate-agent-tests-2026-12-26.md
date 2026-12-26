@@ -2,7 +2,7 @@
 
 Scoped report. Covers the Agent test page in the settings, its link under the topics, and the question before a new profile is published. Mode: during. Direction: `DESIGN.md`, ENERGY 3 / RHYTHM 2 / MOTION 3.
 
-Evidence comes from `agent-test-screens.spec.ts`. The spec walks an owner through a business with nothing set up, a whole run, the verdicts, a second run that is stopped, and a conversation of their own, in English with the light theme and in Arabic with the dark theme. The screens were then looked at in both languages at 390 and 1440px.
+Evidence comes from `agent-test-screens.spec.ts`. The spec walks an owner through a business with nothing set up, a whole run, the verdicts, a second run that is stopped, and a conversation of their own, in English and in Arabic, and saves each screen in both themes. The screens were then looked at in both languages and both themes at 360 and 1440px.
 
 | Rule | Result | Evidence |
 | --- | --- | --- |
@@ -25,6 +25,9 @@ Found by this gate and fixed:
 - "Test again" was the loudest button while conversations were still to be read, and it would have thrown the reading away. It is a quiet button until the result stands.
 - The Arabic page mixed Arabic-Indic digits in two sentences with the digits used everywhere else.
 - A manager of one team had buttons that the server refuses. The page says who may change it, and the buttons are gone.
+
+- An unread result could not be read any more once a later test was stopped. It can be judged under the earlier tests.
+- The page named 80 replies as the price of a test. A run asks about 50 times.
 
 Decided while building:
 
