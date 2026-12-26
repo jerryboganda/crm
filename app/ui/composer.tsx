@@ -4,6 +4,7 @@ import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { mostCopies } from '../../src/email-text';
 import type { Presence } from '../../src/live';
 import type { ConversationRecord } from '../../src/records';
@@ -385,7 +386,7 @@ export function Composer({
 
   return (
     <div
-      className={`composer ${draft.note ? 'is-note' : ''} ${over ? 'is-over' : ''}`}
+      className={`composer ${draft.note ? 'is-note' : ''} ${over ? 'is-over' : ''} ${recording ? 'is-recording' : ''}`}
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
@@ -567,7 +568,8 @@ export function Composer({
                 checked={draft.note}
                 onChange={(event) => {
                   if (recording) return notify('recordingFirst');
-                  draft.setNote(event.target.checked);
+                  flushSync(() => draft.setNote(event.target.checked));
+                  field.current?.focus();
                   if (notice === 'noteTextOnly' || notice === 'recordingFirst') notify(undefined);
                 }}
               />
@@ -614,7 +616,8 @@ export function Composer({
                   </>
                 )}
           </div>
-          <div className="composer-send">
+          {/* Tapping Send leaves the keyboard open, so the button does not move away under the finger. */}
+          <div className="composer-send" onMouseDown={(event) => event.preventDefault()}>
             {!off && !closed && !theirs && !draft.note && <TimeLeft until={until} />}
             {draft.note ? (
               <button disabled={busy || !ready} className="primary save-note">

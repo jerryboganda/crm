@@ -55,10 +55,11 @@ const steps: Partial<Record<HandoverReason, Label>> = {
   voice: 'nextVoice',
 };
 
-/** Said beside the name while nobody but the agent answers, so that staff know why the chat is quiet. */
-export function AgentAnswers({ agent }: { agent: ConversationRecord['agent'] }) {
+/** Said beside the name: the agent answers, or it is paused and the customer needs a person. */
+export function AgentState({ agent }: { agent: ConversationRecord['agent'] }) {
   const t = useText();
-  return agent?.answers ? <span className="small muted">{t.agentAnswers}</span> : null;
+  if (!agent?.answers && !agent?.stopped) return null;
+  return <span className="small muted">{agent.answers ? t.agentAnswers : t.agentPaused}</span>;
 }
 
 /** What the agent knows, right above the reply, until a person has written to the customer. */

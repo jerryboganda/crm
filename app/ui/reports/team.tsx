@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import type { Overview, StaffRow } from '../../../src/reports/overview';
 import type { Measure } from '../../../src/reports/records';
 import type { en } from '../../language';
+import { NumberTable } from '../number-table';
 import { fill, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import {
@@ -202,7 +203,7 @@ function Results({ report, narrow }: { report: Overview; narrow: ReportQuery }) 
     satisfaction: report.satisfaction,
   };
   return (
-    <div className="scroll-x" role="group" aria-label={t.repTeamResults} tabIndex={0}>
+    <NumberTable role="group" aria-label={t.repTeamResults}>
       <table className="numbers is-pinned">
         <thead>
           <tr>
@@ -261,6 +262,6 @@ function Results({ report, narrow }: { report: Overview; narrow: ReportQuery }) 
           </tr>
         </tfoot>
       </table>
-    </div>
+    </NumberTable>
   );
 }

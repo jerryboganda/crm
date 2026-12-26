@@ -4,6 +4,7 @@ import { useState, type ChangeEvent, type FormEvent } from 'react';
 import type { CatalogueIssue, CatalogueMapping, CataloguePreview } from '../../src/catalogue-import';
 import { useFieldWords } from './custom-fields';
 import { useItemFacts } from './item-details';
+import { NumberTable } from './number-table';
 import { useFormats, useWorkspace } from './session';
 
 const fields = ['sku', 'name', 'price'] as const;
@@ -284,7 +285,7 @@ export default function CatalogueImport({
       )}
       {preview?.status === 'ready' && (
         <>
-          <div className="scroll-x" role="group" aria-label={t.ready} tabIndex={0}>
+          <NumberTable role="group" aria-label={t.ready}>
             <table>
               <caption>
                 {t.ready} · <bdi>{preview.currency}</bdi>
@@ -332,7 +333,7 @@ export default function CatalogueImport({
                 ))}
               </tbody>
             </table>
-          </div>
+          </NumberTable>
           <button type="button" className="primary" disabled={busy} onClick={() => void submit('commit')}>
             {t.commit}
           </button>

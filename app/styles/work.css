@@ -170,6 +170,19 @@ a.line:hover {
 .inbox-list h1 {
   font-size: 1.5rem;
 }
+.inbox-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1) var(--s3);
+}
+.inbox-now > a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
 .inbox-scroll {
   flex: 1;
   min-height: 0;
@@ -226,6 +239,24 @@ a.line:hover {
   justify-content: space-between;
   column-gap: var(--s2);
 }
+.row-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  padding-inline-start: calc(2.5rem + var(--s3));
+}
+.kept-lines {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reason {
+  padding: 0.05rem 0.45rem;
+  border-radius: var(--r-control);
+  background: var(--leaf-wash);
+  color: var(--leaf-strong);
+  font-size: var(--meta);
+  font-weight: 550;
+}
 .unowned {
   color: var(--signal-text);
   font-weight: 550;
@@ -267,11 +298,21 @@ a.line:hover {
   overflow-wrap: anywhere;
 }
 .thread-facts {
+  line-height: 1.25rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s1) var(--s3);
   margin-inline-start: auto;
+}
+.thread-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.thread-acts .quiet {
+  padding-inline: 0.6rem;
+  font-size: var(--label);
 }
 .timeline {
   flex: 1;
@@ -463,8 +504,10 @@ audio {
 .event time {
   white-space: nowrap;
 }
+/* The box gives way first, so what is being written and Send are both in sight. Only then does it all scroll. */
 .composer {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--s2);
   max-height: 60%;
   padding: var(--s3) var(--s4) var(--s4);
@@ -503,12 +546,17 @@ audio {
 .composer-tools details[open] {
   flex-basis: 100%;
 }
+/* Send stays in sight when the box and what is above it are higher than their place. */
 .composer-foot {
+  position: sticky;
+  z-index: 1;
+  inset-block-end: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: var(--s2);
+  background: var(--surface);
 }
 .attached {
   display: flex;
@@ -519,8 +567,19 @@ audio {
   border-inline-start: 3px solid var(--signal);
   background: var(--sunken);
 }
+.composer > *,
+.composer > form > * {
+  flex: none;
+}
 .composer > form {
-  grid-template-columns: minmax(0, 1fr);
+  display: contents;
+}
+.composer label:has(> textarea) {
+  --least: 5.25rem;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: calc(var(--least) + 1.75rem);
 }
 .mail-copies > summary > span {
   min-width: 0;
@@ -559,8 +618,26 @@ audio {
 .composer-send .primary:only-child {
   max-width: 100%;
 }
+/* A low laptop window. */
+@media (max-height: 760px) and (min-width: 720px) {
+  .timeline {
+    min-height: 5rem;
+  }
+  .composer {
+    max-height: 70%;
+  }
+  .composer label:has(> textarea) {
+    --least: 2.75rem;
+  }
+}
+/* So low that Send would lie over the box: here all of it scrolls. */
+@media (max-height: 640px) and (min-width: 720px) {
+  .composer-foot {
+    position: static;
+  }
+}
 .composer textarea {
-  min-height: 5.25rem;
+  min-height: var(--least);
   max-height: 12rem;
   field-sizing: content;
 }
@@ -569,6 +646,9 @@ audio {
 }
 .composer.is-note {
   border-top: 1px dashed var(--signal-text);
+  background: var(--signal-wash);
+}
+.composer.is-note .composer-foot {
   background: var(--signal-wash);
 }
 .save-note {
@@ -870,9 +950,6 @@ aside.context {
 }
 .label-form > label:first-child {
   flex: 1 1 13rem;
-}
-.sheet-open {
-  display: none;
 }
 .sheet {
   width: min(26rem, 90vw);
@@ -1983,14 +2060,8 @@ mark {
   .conversation {
     grid-template-columns: minmax(0, 1fr);
   }
-  .sheet-open {
-    display: inline-flex;
-  }
   .thread-facts {
     margin-inline-start: 0;
-  }
-  .thread-head .sheet-open {
-    margin-inline-start: auto;
   }
   .customer,
   .today {
@@ -2015,7 +2086,7 @@ mark {
 }
 .tabs {
   display: flex;
-  overflow-x: auto;
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--hairline);
 }
 .tabs > a {
@@ -2384,16 +2455,76 @@ a.figure:hover {
     background: var(--surface);
   }
   .board {
-    display: flex;
-    margin-inline: calc(-1 * var(--s3));
-    padding-inline: var(--s3);
-    overflow-x: auto;
-    scroll-padding-inline: var(--s3);
-    scroll-snap-type: x mandatory;
+    grid-template-columns: minmax(0, 1fr);
   }
-  .board-column {
-    flex: 0 0 82%;
-    scroll-snap-align: start;
+  .sample {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .support-table {
+    min-width: 0;
+  }
+  .scroll-x table,
+  .scroll-x :is(tbody, tfoot, tr, caption) {
+    display: block;
+    width: 100%;
+  }
+  .scroll-x thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .scroll-x thead:has(button) {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  .scroll-x thead:has(button) tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--s3);
+  }
+  .scroll-x thead:has(button) th {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  .scroll-x thead:has(button) th:not(:has(button)) {
+    display: none;
+  }
+  .scroll-x :is(tbody, tfoot) tr {
+    padding-block: var(--s3);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .scroll-x :is(tbody, tfoot) :is(th, td):is(*, .numbers.is-pinned *) {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--s3);
+    max-width: none;
+    min-width: 0;
+    padding: var(--s1) 0;
+    border: 0;
+    background: none;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .scroll-x :is(tbody, tfoot) td:empty {
+    display: none;
+  }
+  .scroll-x td::before {
+    content: attr(data-label);
+    max-width: 55%;
+    color: var(--muted);
+    font-size: var(--meta);
+    font-weight: 420;
   }
   .money-steps {
     grid-template-columns: minmax(0, 1fr);
@@ -2453,7 +2584,11 @@ a.figure:hover {
     padding: var(--s1) var(--s1) var(--s2) var(--s3);
   }
   .thread-head h2 {
-    flex: 1 1 calc(100% - 60px);
+    flex: 1 1 0;
+  }
+  .thread-acts {
+    flex: 1 0 100%;
+    padding-inline-start: var(--s2);
   }
   .back {
     width: 44px;
@@ -2471,7 +2606,7 @@ a.figure:hover {
     transform: rotate(-135deg);
   }
   .thread-facts {
-    flex: 1;
+    flex: 1 0 100%;
     padding-inline-start: var(--s2);
   }
   .thread-subject {
@@ -2479,10 +2614,12 @@ a.figure:hover {
   }
   .composer {
     padding: var(--s1) var(--s3) var(--s2);
-    gap: 0;
+    gap: var(--s1);
+  }
+  .composer label:has(> textarea) {
+    --least: 3.75rem;
   }
   .composer textarea {
-    min-height: 3.75rem;
     max-height: 8rem;
   }
   .composer-send {
@@ -2540,6 +2677,45 @@ a.figure:hover {
   }
   .settings.has-open > nav {
     display: none;
+  }
+}
+/* While somebody types on a phone the thread, the box and Send have the whole screen above the keyboard. */
+@media (max-width: 719px) {
+  html[data-keyboard] .content:has(.inbox.has-open) {
+    position: fixed;
+    inset: var(--seen-top) 0 auto;
+    height: var(--seen-height);
+    padding-bottom: 0;
+  }
+  html[data-keyboard] .thread-acts,
+  html[data-keyboard] .composer:not(:has(details[open])) .composer-tools,
+  html[data-keyboard] .composer:not(.is-note, .is-recording) .composer-foot > .row {
+    display: none;
+  }
+  html[data-keyboard] .composer label:has(> textarea) {
+    --least: 2.75rem;
+  }
+  html[data-keyboard] .timeline {
+    min-height: 4rem;
+  }
+}
+/* Between a tablet and a large screen the list and the customer give way, so the thread stays wide enough to read. */
+@media (min-width: 1100px) and (max-width: 1439px) {
+  .content:has(.inbox) {
+    padding-inline: var(--s4);
+  }
+  .inbox {
+    grid-template-columns: 14rem minmax(0, 1fr);
+  }
+  .conversation {
+    grid-template-columns: minmax(0, 1fr) 15rem;
+  }
+  .composer :is(.quiet, .toggle, .call) {
+    padding-inline: 0.6rem;
+    font-size: var(--label);
+  }
+  .composer .toggle {
+    padding-inline-start: 0;
   }
 }
 @media (min-width: 720px) {

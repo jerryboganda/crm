@@ -6,6 +6,7 @@ import type { ChangedOrder, Saved, SavedReport } from '../../../src/reports/save
 import { figureLabels } from '../../../src/reports/words';
 import { useChoices } from '../choices';
 import { Export } from '../export';
+import { NumberTable } from '../number-table';
 import { fill, useText } from '../preferences';
 import { conversationLink } from '../queue';
 import { useFormats, useWorkspace } from '../session';
@@ -241,7 +242,7 @@ function Sides({ name, row, report, channel }: Part & { name: string; row: Saved
       </Opens>
     );
   return (
-    <div className="scroll-x" role="group" aria-label={name} tabIndex={0}>
+    <NumberTable role="group" aria-label={name}>
       <table className="numbers is-pinned is-sides">
         <thead>
           <tr>
@@ -275,7 +276,7 @@ function Sides({ name, row, report, channel }: Part & { name: string; row: Saved
           })}
         </tbody>
       </table>
-    </div>
+    </NumberTable>
   );
 }
 

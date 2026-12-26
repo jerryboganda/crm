@@ -5,29 +5,42 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { InboxRow, Queue as QueueName, ViewFilters } from '../../src/inbox';
 import type { SavedView } from '../../src/saved-views';
+import type { Reason } from '../../src/urgency';
 import type { en } from '../language';
 import { type ListPlace, useList, usePlace, useScrollMemory } from './data';
 import { Person } from './frame';
 import { LabelFilter } from './labels';
 import { priorityLabels, useLeadReasons } from './lead';
-import { useChannelName, usePreferences, useText } from './preferences';
+import { fill, useChannelName, usePreferences, useText } from './preferences';
 import { useSeen } from './seen';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
+import { useEachMinute } from './time-left';
 import { useStages } from './use-stages';
 
 type Filters = Omit<ViewFilters, 'queue' | 'q'>;
 
 export const queueLabels: Record<QueueName, keyof typeof en> = {
   all: 'all',
+  mine: 'viewMine',
+  unassigned: 'viewUnassigned',
   unanswered: 'unread',
-  leads: 'likelyBuyers',
-  new: 'newEnquiries',
-  overdue: 'followups',
+  late: 'viewLate',
   due: 'dueToday',
+  overdue: 'followups',
   scheduled: 'due',
+  new: 'newEnquiries',
+  leads: 'likelyBuyers',
   awaiting: 'awaiting',
 };
+const reasonLabels: Record<Reason, keyof typeof en> = {
+  person: 'whyPerson',
+  claim: 'whyClaim',
+  case: 'whyCase',
+  new: 'whyNew',
+};
+/** These list tasks and offers, which have a date of their own. */
+const dated: QueueName[] = ['due', 'overdue', 'scheduled', 'awaiting'];
 export const isQueue = (value: string | null): value is QueueName => !!value && value in queueLabels;
 
 export function conversationLink(conversation: string, queue: QueueName = 'all', deal?: string | null) {
@@ -47,10 +60,22 @@ export function useInboxRows(queue: QueueName, filters: Filters & { q?: string }
   return { ...list, path };
 }
 
-export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: string; deal?: string | null }) {
+export function InboxQueue({
+  queue,
+  open,
+  deal,
+  onQueue,
+}: {
+  queue: QueueName;
+  open?: string;
+  deal?: string | null;
+  onQueue: (queue: QueueName) => void;
+}) {
   const t = useText();
   const { active, cache } = useWorkspace();
-  const { date } = useFormats(active.time_zone);
+  const { date, since } = useFormats(active.time_zone);
+  const channelName = useChannelName();
+  useEachMinute();
   const saved = cache.get('inbox:search') as { typed: string; filters: Filters } | undefined;
   const [typed, setTyped] = useState(saved?.typed ?? '');
   const [q, setQ] = useState(saved?.typed.trim() ?? '');
@@ -82,7 +107,7 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
           onChange={(event) => setTyped(event.target.value)}
         />
       </label>
-      <Narrow filters={filters} onChange={setFilters} />
+      <Narrow filters={filters} onChange={setFilters} queue={queue} onQueue={onQueue} />
       {failed && (
         <div role="alert" className="stack tight">
           <p>{t.queueError}</p>
@@ -130,8 +155,34 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
                       <bdi>{reasons(row.lead)}</bdi>
                     </span>
                   )}
+                  {row.why.length > 0 && (
+                    <span className="row-reasons">
+                      <span className="sr-only">{t.whyHere}: </span>
+                      {row.why.map((reason) => (
+                        <span className="reason" key={reason}>
+                          {t[reasonLabels[reason]]}
+                        </span>
+                      ))}
+                    </span>
+                  )}
                   <span className="when">
-                    <time dateTime={row.at}>{date(row.at)}</time>
+                    <span>
+                      <bdi>{channelName(row.channel)}</bdi>
+                      {row.agent && !row.closed && (
+                        <>
+                          {' · '}
+                          {row.agent === 'answers' ? t.agentAnswers : t.agentPaused}
+                        </>
+                      )}
+                      {' · '}
+                      {row.waitingSince && !dated.includes(queue) ? (
+                        <time dateTime={row.waitingSince} title={date(row.waitingSince)}>
+                          {fill(t.waitingFor, { time: since(row.waitingSince) })}
+                        </time>
+                      ) : (
+                        <time dateTime={row.at}>{date(row.at)}</time>
+                      )}
+                    </span>
                     {row.closed ? (
                       <strong>{t.closedMark}</strong>
                     ) : (
@@ -171,7 +222,17 @@ export function InboxQueue({ queue, open, deal }: { queue: QueueName; open?: str
   );
 }
 
-function Narrow({ filters, onChange }: { filters: Filters; onChange: (filters: Filters) => void }) {
+function Narrow({
+  filters,
+  onChange,
+  queue,
+  onQueue,
+}: {
+  filters: Filters;
+  onChange: (filters: Filters) => void;
+  queue: QueueName;
+  onQueue: (queue: QueueName) => void;
+}) {
   const t = useText();
   const { locale } = usePreferences();
   const { active, snapshot } = useWorkspace();
@@ -185,7 +246,7 @@ function Narrow({ filters, onChange }: { filters: Filters; onChange: (filters: F
   const { colleagues: people, viewer, products, channels } = snapshot;
   const stages = useStages();
   const count = Object.keys(filters).length;
-  const view = views?.find(({ id }) => id === chosen);
+  const view = views?.find(({ id, filters: kept }) => id === chosen && (!kept.queue || kept.queue === queue));
 
   async function send(action?: object) {
     setBusy(true);
@@ -235,13 +296,15 @@ function Narrow({ filters, onChange }: { filters: Filters; onChange: (filters: F
           <label>
             {t.savedView}
             <select
-              value={chosen}
+              value={view?.id ?? ''}
               onChange={(event) => {
                 const next = views.find(({ id }) => id === event.target.value);
                 setChosen(event.target.value);
                 if (next) {
-                  const { queue, q, ...rest } = next.filters;
+                  const { queue: kept, q, ...rest } = next.filters;
                   onChange(rest);
+                  // A view from before lists were part of it stays on the list that is open.
+                  if (kept && kept !== queue) onQueue(kept);
                 } else onChange({});
               }}
             >
@@ -308,15 +371,22 @@ function Narrow({ filters, onChange }: { filters: Filters; onChange: (filters: F
           </label>
         )}
         {opened && <LabelFilter chosen={filters.label} onChange={(label) => pick('label', label)} />}
-        <label className="toggle">
-          <input
-            type="checkbox"
-            checked={filters.pending === '1'}
-            onChange={(event) => pick('pending', event.target.checked ? '1' : '')}
-          />
-          {t.pendingOnly}
+        <label>
+          {t.replyStatus}
+          <select
+            value={filters.pending ? 'pending' : filters.replied ? 'replied' : ''}
+            onChange={(event) => {
+              const { pending, replied, ...rest } = filters;
+              setChosen('');
+              onChange(event.target.value ? { ...rest, [event.target.value]: '1' } : rest);
+            }}
+          >
+            <option value="">{t.anyReply}</option>
+            <option value="pending">{t.pendingOnly}</option>
+            <option value="replied">{t.answeredOnly}</option>
+          </select>
         </label>
-        {count > 0 && !view && !readOnly && (
+        {(count > 0 || queue !== 'all') && !view && !readOnly && (
           <form
             className="stack"
             onSubmit={(event) => {
@@ -327,7 +397,7 @@ function Narrow({ filters, onChange }: { filters: Filters; onChange: (filters: F
                 action: 'save',
                 name: fields.get('viewName'),
                 shared: fields.has('viewShared'),
-                filters,
+                filters: { ...filters, queue },
               }).then((saved) => {
                 if (!saved) return;
                 form.reset();

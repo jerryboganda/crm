@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ConversationRecord } from '../../src/records';
-import { AgentAnswers, AgentPart, HandedOver } from './agent-chat';
+import { AgentState, AgentPart, HandedOver } from './agent-chat';
 import { AgentNotes } from './agent-notes';
 import { LinkedAccounts } from './accounts';
 import { Composer, type Draft, useDraft } from './composer';
@@ -21,7 +21,7 @@ import { ContactLabels } from './labels';
 import { LeadPriority } from './lead';
 import { type Message, MessageContent } from './message';
 import { TimeWithEach } from './handling';
-import { HandOver, Handler } from './ownership';
+import { HandOver, Handler, TakeChat } from './ownership';
 import { CloseConversation, ClosedNote, Planned } from './planned';
 import { fill, useChannelName, usePreferences, useText } from './preferences';
 import { AlsoHere, usePresence, useWriting } from './presence';
@@ -29,8 +29,10 @@ import { SamePerson } from './same-person';
 import { useSeen } from './seen';
 import { useWorkspace } from './session';
 import { Sheet, useMedia } from './sheet';
+import { openKinds } from './stages';
 import { useReadOnly } from './support';
-import { OtherTasks } from './tasks';
+import { Summary } from './summary';
+import { OtherTasks, TaskForm } from './tasks';
 import { EventLine } from './thread-event';
 import { ThreadLoader } from './thread-line';
 import { ReplyDue, TimeLeft } from './time-left';
@@ -107,6 +109,9 @@ function OpenConversation({
   const draft = useDraft(conversation.id, record.latest ?? '', record.messages);
   const present = usePresence(conversation.id, useWriting(draft.text) && !draft.note, readOnly);
   useReadNotices(conversation.id);
+  const open = record.opportunities.filter(({ stage }) => openKinds.includes(stage));
+  // With several deals nobody but the person knows which one is meant, so the follow-up is about the chat.
+  const onlyDeal = open.length === 1 ? open[0] : undefined;
   const context = (close?: () => void) => (
     <>
       {!wide && !readOnly && <CloseConversation record={record} />}
@@ -121,6 +126,11 @@ function OpenConversation({
           <h2>
             <Person id={conversation.id} name={contact.name} travels />
           </h2>
+          {!wide && (
+            <Link className="line-link small" href={`/customers/${contact.id}`}>
+              {t.viewProfile}
+            </Link>
+          )}
           <div className="thread-facts">
             <span className="muted small">
               {channelName(conversation.channel)}
@@ -135,12 +145,33 @@ function OpenConversation({
             {conversation.live && <TimeLeft until={conversation.window_until} />}
             {record.waiting && <ReplyDue {...record.waiting} />}
             <CustomerTime zone={contact.time_zone} />
-            <Handler record={record} silent={readOnly} />
-            <AgentAnswers agent={record.agent} />
+            <Handler record={record} />
+            <AgentState agent={record.agent} />
             <AlsoHere {...present} />
-            {wide && !readOnly && <CloseConversation record={record} />}
           </div>
-          {!wide && <Sheet label={t.customerAndOffers}>{(close) => context(close)}</Sheet>}
+          <div className="thread-acts">
+            {!readOnly && <TakeChat record={record} />}
+            <Sheet label={t.summary} fresh>
+              {() => <Summary record={record} />}
+            </Sheet>
+            {!readOnly && (
+              <Sheet label={t.followUp} fresh>
+                {(close) => (
+                  <TaskForm
+                    about={onlyDeal ? { opportunity: onlyDeal.id } : { conversation: conversation.id }}
+                    helpers={record.helpers}
+                    note={t.followupNote}
+                    onAdded={close}
+                  />
+                )}
+              </Sheet>
+            )}
+            {wide ? (
+              !readOnly && <CloseConversation record={record} />
+            ) : (
+              <Sheet label={t.customerAndOffers}>{(close) => context(close)}</Sheet>
+            )}
+          </div>
           {conversation.subject && (
             <p className="thread-subject">
               <span className="sr-only">{t.mailSubject}: </span>

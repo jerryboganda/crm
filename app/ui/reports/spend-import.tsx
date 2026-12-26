@@ -3,6 +3,7 @@
 import { useState, type ChangeEvent } from 'react';
 import type { SpendField, SpendIssue, SpendPreview } from '../../../src/reports/spend';
 import type { en } from '../../language';
+import { NumberTable } from '../number-table';
 import { fill, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import { useDays, useFamily } from './frame';
@@ -189,7 +190,7 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
               {preview.connected > 0 && <p>{fill(t.spendConnected, { count: count(preview.connected) })}</p>}
               {preview.replaced > 0 && <p>{fill(t.spendReplaced, { count: count(preview.replaced) })}</p>}
             </div>
-            <div className="scroll-x" role="group" aria-label={t.spendRows} tabIndex={0}>
+            <NumberTable role="group" aria-label={t.spendRows}>
               <table>
                 <caption>{t.spendRows}</caption>
                 <thead>
@@ -255,7 +256,7 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </NumberTable>
             <form
               className="stack"
               onSubmit={(event) => {

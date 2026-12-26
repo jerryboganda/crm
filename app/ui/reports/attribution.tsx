@@ -6,6 +6,7 @@ import type { CampaignReport as Report, Proof } from '../../../src/reports/campa
 import type { Measure } from '../../../src/reports/records';
 import type { en } from '../../language';
 import { useSourceName } from '../heard';
+import { NumberTable } from '../number-table';
 import { fill, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import { journeyLabels } from '../../../src/reports/words';
@@ -135,7 +136,7 @@ export function Ends({ report, narrow }: { report: Report; narrow: ReportQuery }
     <section className="section">
       <h2>{t.attEnds}</h2>
       <p className="muted">{t.attEndsHelp}</p>
-      <div className="scroll-x" role="group" aria-label={t.attEnds} tabIndex={0}>
+      <NumberTable role="group" aria-label={t.attEnds}>
         <table className="numbers is-pinned">
           <thead>
             <tr>
@@ -165,7 +166,7 @@ export function Ends({ report, narrow }: { report: Report; narrow: ReportQuery }
             ))}
           </tbody>
         </table>
-      </div>
+      </NumberTable>
     </section>
   );
 }
@@ -198,7 +199,7 @@ export function Platforms({ report }: { report: Report }) {
     <section className="section">
       <h2>{t.attPlatforms}</h2>
       <p className="muted">{t.attPlatformsHelp}</p>
-      <div className="scroll-x" role="group" aria-label={t.attPlatforms} tabIndex={0}>
+      <NumberTable role="group" aria-label={t.attPlatforms}>
         <table className="numbers is-pinned">
           <thead>
             <tr>
@@ -237,7 +238,7 @@ export function Platforms({ report }: { report: Report }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </NumberTable>
       {missing.length > 0 && (
         <p className="small">
           {fill(t.repNoRate, { currencies: missing.join(', ') })}{' '}

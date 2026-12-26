@@ -38,6 +38,7 @@ import {
 } from './custom-fields.ts';
 import { hasLabel, type Label, labelContact, labelsOf } from './labels.ts';
 import { isZone, likelyZone } from './zones.ts';
+import { homeOf } from './places.ts';
 import { readyTemplates, suits } from './templates.ts';
 import { followDates } from './reminder-rules.ts';
 import { settingsOf } from './ai/gateway.ts';
@@ -50,6 +51,7 @@ import type { Transcript } from './ai/transcripts.ts';
 import { isLead, type Lead, leadJson, leadOf } from './leads.ts';
 import { handlingIn } from './handling.ts';
 import { type OwnerTrace, ownerTrace } from './order-owner.ts';
+import { orderSought, soldAs } from './order-search.ts';
 import { forAgent, type NextStep, nextStep, type Outcome } from './tasks.ts';
 import { eventsIn, type SenderKind, senderKind, type ThreadEvent } from './trail.ts';
 import { dueFor, type Wait, waitsOf } from './waits.ts';
@@ -565,6 +567,11 @@ export function readConversation(actor: string, workspace: string, id: string, b
           [id],
         )
       ).rows[0];
+      const { rows: notes } = await tx.query<{ text: string; at: string; author: string | null }>(
+        `select m.text,m.created_at at,(select s.name from memberships s where (s.workspace_id,s.user_id)=(m.workspace_id,m.actor)) author
+         from messages m where m.conversation_id=$1 and m.direction='note' order by m.created_at desc,m.arrival desc limit 1`,
+        [id],
+      );
       const contact = await contactIn(tx, conversation.contact_id);
       const known = contact.identities.flatMap(({ kind, value }) =>
         kind === 'email' ? value.toLowerCase() : [],
@@ -597,6 +604,10 @@ export function readConversation(actor: string, workspace: string, id: string, b
           : [],
         /** The newest message to reach this app, which a reply must have seen. */
         latest: latest?.id ?? null,
+        /** Where a payment link of this business starts. */
+        home: await homeOf(tx),
+        /** The newest private note, which may be older than the messages here. */
+        lastNote: notes[0] ?? null,
         /** What a reply by email starts from. Null on every other channel. */
         mail: conversation.kind === 'email' ? await mailIn(tx, id, known, home) : null,
         messages: messages.map(({ email, ...message }): Message => ({
@@ -868,7 +879,9 @@ export function listContacts(actor: string, workspace: string, filters: z.infer<
          where p.erased_at is null and ($1::text is null or p.name ilike $1 or exists (select 1 from contact_identities i where i.contact_id=p.id
             and ((i.kind='email' and i.verified_at is not null and i.value ilike $1)
               or (i.kind='phone' and regexp_replace(i.value,'\\D','','g') like $2)))
-            or ${fieldsMatch('p', '$1')})
+            or ${fieldsMatch('p', '$1')}
+            or exists (select 1 from conversations c where (c.workspace_id,c.contact_id)=(p.workspace_id,p.id) and ${inScope('c')}
+              and ${soldAs('c', '$7::text')}))
           and ${meetsFilters('p', '$5::jsonb')}
           and ($6::uuid is null or ${hasLabel('p', 'array[$6::uuid]')})
           and ($3::timestamptz is null or (mine.at,p.id)<($3::timestamptz,$4::uuid))
@@ -880,6 +893,7 @@ export function listContacts(actor: string, workspace: string, filters: z.infer<
           filters.cursor?.[1] ?? null,
           JSON.stringify(asked),
           filters.label ?? null,
+          orderSought(filters.q),
         ],
       );
       const page = rows.slice(0, contactPage);

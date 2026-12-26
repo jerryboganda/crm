@@ -28,6 +28,28 @@ export async function readyIn(tx: Transaction, conversation: string): Promise<Mo
   return rows[0] && !rows[0].held && (await profileFor(tx, rows[0].channel_id)) ? mode : 'off';
 }
 
+export type AgentState = 'answers' | 'paused';
+
+/** What the agent does in many chats at once. A chat that it has nothing to do with is left out. */
+export async function agentStates(tx: Transaction, conversations: string[]) {
+  const states = new Map<string, AgentState>();
+  if (!conversations.length || modeOf(await settingsOf(tx)) !== 'automatic') return states;
+  const { rows } = await tx.query<{ id: string; channel_id: string; free: boolean }>(
+    `select c.id,c.channel_id,c.assignee is null and not exists (select 1 from agent_chats a
+         where a.conversation_id=c.id and a.stopped_at is not null) free
+     from conversations c join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
+     where c.id=any($1::uuid[]) and h.kind='whatsapp' and h.archived_at is null and c.erased_at is null
+       and not exists (select 1 from service_pauses where target='ai')`,
+    [conversations],
+  );
+  const spoken = new Set<string>();
+  for (const channel of new Set(rows.map(({ channel_id }) => channel_id)))
+    if (await profileFor(tx, channel)) spoken.add(channel);
+  for (const { id, channel_id, free } of rows)
+    if (spoken.has(channel_id)) states.set(id, free ? 'answers' : 'paused');
+  return states;
+}
+
 /** What the agent does in one chat: answer, write suggestions, or nothing. */
 export async function modeIn(tx: Transaction, conversation: string): Promise<Mode> {
   const mode = await readyIn(tx, conversation);

@@ -6,13 +6,23 @@
 
 1. Open **Today**. The customer who has waited longest is under **Next to answer**.
 2. Press **Open conversation**. Everyone else waiting is under **Also waiting**.
-3. To look for someone, open **Inbox** and search by name, phone, verified email or the subject of an email.
+3. To look for someone, open **Inbox** and search by name, phone, verified email, the subject of an email, order number or payment reference. You can paste a whole payment link.
+
+At the top of the **Inbox** stands how many customers need a reply. Whoever has waited longest comes first. Each row names the channel, how long the customer has waited and why it is there: **Asked for a person**, **Says they paid**, **Case open** or **New customer**.
+
+**Conversations** switches between **Mine**, **Unassigned**, **Overdue replies**, **Follow-ups today** and the other lists. Under **Filters and saved views** you narrow a list by channel, label, person or reply status, and save it under a name.
 
 A conversation in the **Shared queue** belongs to nobody yet. Press **Take this conversation** before you answer, so two people do not write at once. If a colleague was faster, the screen says who has it.
 
 Lines between the messages show who took, handed over, closed or opened the conversation again, and when.
 
 When you cannot take new conversations, press **Set me as busy** on **Today** or in the **Inbox**. Press **I am available** when you are back.
+
+## Know the customer before you answer
+
+The top of a conversation says who it is, which channel they use, who has the conversation and how long the customer has waited. On a phone, **View profile** opens their page.
+
+Press **Summary** to read where the customer came from, what was offered at what price, the payment link, the next follow-up and the latest private note.
 
 ## Reply
 
@@ -118,11 +128,15 @@ Prices end at the time shown. After that, the app checks the offer again before 
 
 ## Remember to follow up
 
-1. In the same place, open **Staff reminder** and choose **Later today**, **Tomorrow morning** or **Choose a time**.
+The quickest way is **Follow-up** at the top of a conversation. For one about an opportunity:
+
+1. Under **Customer and offers**, open **Staff reminder** and choose **Later today**, **Tomorrow morning** or **Choose a time**.
 2. Write what should happen next and press **Schedule follow-up**.
 3. When it is done, open **Complete** and choose what came of it. **Reschedule** and **Cancel this follow-up** ask you why. The earlier dates and people stay below the follow-up.
 
 You can plan the first one while you add the opportunity, under **First follow-up (optional)**. For something that belongs to no opportunity, use **Add a follow-up about this conversation**, or **Add a follow-up about this customer** on the customer's page.
+
+**Tasks** lists all your follow-ups: **Overdue**, today and **Later**. An owner or manager also sees those of others, with the person's name. Complete one there, or press the name to open the conversation.
 
 This reminds you. It sends the customer nothing. To write a message that goes out later, use **Messages for later**. It stops by itself when the customer replies or pays. If the conversation moves to a colleague, your message stays planned and shows that you planned it. If your business has switched off follow-ups that cost money, WhatsApp messages of that kind come back to you as work to do. At the monthly limit they wait for room, and after three days they are dropped. Your replies always go.
 

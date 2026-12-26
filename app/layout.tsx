@@ -27,6 +27,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export const viewport: Viewport = {
+  // On Android the page gives way to the keyboard. `useKeyboardRoom` does the same for an iPhone, which has no such rule.
+  interactiveWidget: 'resizes-content',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#0b2a24' },
     { media: '(prefers-color-scheme: dark)', color: '#051410' },

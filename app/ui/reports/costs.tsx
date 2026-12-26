@@ -9,6 +9,7 @@ import type { Measure } from '../../../src/reports/records';
 import { costGaps } from '../../../src/reports/words';
 import type { en } from '../../language';
 import { useSourceName } from '../heard';
+import { NumberTable } from '../number-table';
 import { fill, usePreferences, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import { ThreadLoader } from '../thread-line';
@@ -173,7 +174,7 @@ export function FigureTable({
       <bdi>{money(value, currency)}</bdi>
     );
   return (
-    <div className="scroll-x" role="group" aria-label={label} tabIndex={0}>
+    <NumberTable role="group" aria-label={label}>
       <table className="numbers is-pinned">
         <thead>
           <tr>
@@ -230,7 +231,7 @@ export function FigureTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </NumberTable>
   );
 }
 

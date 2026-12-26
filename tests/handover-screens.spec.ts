@@ -95,6 +95,7 @@ for (const [locale, theme, t] of [
     await expect(card.locator('dt').first()).toHaveText(t.agentNext);
     await expect(card).toContainText(t.nextAnswer);
     await expect(thread.getByText(t.agentAnswers, { exact: true })).toHaveCount(0);
+    await expect(thread.getByText(t.agentPaused, { exact: true })).toBeVisible();
     await checkScreen(page, 'handed-over', (file) => info.outputPath(`${file}-${locale}.png`));
 
     // The summary folds away with the keyboard, for a small screen.

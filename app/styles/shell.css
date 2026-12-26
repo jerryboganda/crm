@@ -122,6 +122,8 @@
   margin-bottom: var(--s3);
   color: var(--muted);
   font-size: var(--meta);
+  /* Whole pixels, so a thread below keeps its place to the pixel. */
+  line-height: 1.25rem;
 }
 .line-place {
   position: sticky;
@@ -411,7 +413,7 @@
   columns: 2;
 }
 
-@media (max-width: 1099px) and (min-width: 720px) {
+@media (max-width: 1439px) and (min-width: 720px) {
   .shell {
     grid-template-columns: 11.5rem minmax(0, 1fr);
   }
@@ -433,11 +435,8 @@
   .rail > .wordmark,
   .rail > label,
   .rail > .rail-account,
-  .rail .tab-cases,
-  .rail .tab-comments,
-  .rail .tab-overview,
-  .rail .tab-settings,
-  .rail.has-shifts .tab-sales,
+  .rail.sells :is(.tab-today, .tab-sales),
+  .rail :is(.tab-cases, .tab-comments, .tab-overview, .tab-settings),
   .shift-strip {
     display: none;
   }
@@ -482,6 +481,9 @@
   }
   .account-extra {
     display: grid;
+  }
+  html[data-keyboard] .rail {
+    display: none;
   }
   .content {
     padding-bottom: 6rem;

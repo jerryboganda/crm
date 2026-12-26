@@ -127,10 +127,12 @@ export function Availability() {
   const t = useText();
   const { snapshot, busy, run, write } = useWorkspace();
   const me = snapshot.colleagues.find(({ user_id }) => user_id === snapshot.viewer);
-  if (!me || snapshot.colleagues.length < 2) return null;
+  if (!me) return null;
   // Where shifts are used, nobody is available before one starts or during a break.
   if (me.shift === 'off' || me.shift === 'break')
     return <p className="small">{me.shift === 'off' ? t.shiftOffNow : t.shiftBreakNow}</p>;
+  // Nobody else could take what a person who works alone passes on.
+  if (snapshot.colleagues.length < 2) return null;
   return (
     <div className="availability" role="group" aria-label={t.availability}>
       <p className="small" role="status">

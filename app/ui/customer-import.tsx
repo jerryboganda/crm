@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { CustomerPreview, ImportIssue } from '../../src/customer-import';
 import type { en } from '../language';
+import { NumberTable } from './number-table';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 
@@ -119,7 +120,7 @@ export function CustomerImport() {
       {seen?.status === 'ready' && seen.rows.length === 0 && <p role="status">{t.importSame}</p>}
       {seen?.status === 'ready' && seen.rows.length > 0 && (
         <>
-          <div className="scroll-x" role="group" aria-label={t.importChanges} tabIndex={0}>
+          <NumberTable role="group" aria-label={t.importChanges}>
             <table>
               <caption>{t.importChanges}</caption>
               <thead>
@@ -147,7 +148,7 @@ export function CustomerImport() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </NumberTable>
           <div>
             <button className="primary" disabled={busy} onClick={() => save(seen.revision)}>
               {t.importSave}

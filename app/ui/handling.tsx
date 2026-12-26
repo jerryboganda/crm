@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from 'react';
 import type { Cause, Handling, Time, Transfer } from '../../src/handling';
 import type { en } from '../language';
 import { serverNow } from './now';
+import { NumberTable } from './number-table';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 
@@ -86,7 +87,7 @@ export function TimeWithEach({ handling: { transfers, earlier, waits, all, now }
       {waits === 0 ? (
         <p className="muted">{t.handlingNone}</p>
       ) : (
-        <div className="scroll-x" role="group" aria-labelledby={about} tabIndex={0}>
+        <NumberTable role="group" aria-labelledby={about}>
           <p className="hint" id={about}>
             {t.handlingCaption}
           </p>
@@ -118,7 +119,7 @@ export function TimeWithEach({ handling: { transfers, earlier, waits, all, now }
               ))}
             </tbody>
           </table>
-        </div>
+        </NumberTable>
       )}
       {transfers.length === 0 ? (
         <p className="muted">{t.transfersNone}</p>

@@ -15,7 +15,7 @@ Each client business decides what it does with its customers' data. The operator
 | Name, phone, email, country, language, time zone, interests, labels, and the fields the client adds for itself | Customers | Until the client removes them, or by the client's own rule for quiet customers |
 | Messages, private notes, files and voice notes with their words, and the name of whoever answered outside this app | Customers and staff | The same. Files can have a shorter rule |
 | Unsent replies and private notes | Customers and staff | Only in the writer's browser, until they are sent or the writer signs out |
-| Inbox searches and reading places | Customers and staff | Only in that browser tab, until it closes or the person signs out |
+| Inbox searches, the order numbers and payment references typed there, and reading places | Customers and staff | Only in that browser tab, until it closes or the person signs out |
 | Emails: the subject, the addresses in copy and the earlier letters quoted below them | Customers, and people they put in copy | With the messages. Removing a customer removes them too |
 | Offers, orders, payments, refunds, delivery address | Customers | With the customer. Sales figures stay without a name |
 | What customers say they paid: who passed it on, the picture that came with it, and the result with its reason | Customers and staff | With the customer. After the customer is removed, the result stays without the picture and the words |

@@ -9,6 +9,7 @@ import { onlyGreets, saysYes, seesAnotherTotal, wantsPerson } from '../src/ai/he
 import { answerCustomer } from '../src/ai/turn';
 import { chatPicture } from '../src/attachments';
 import { applyRetention } from '../src/care';
+import { listInbox } from '../src/inbox';
 import { objectStore } from '../src/object-store';
 import { actWorkspace } from '../src/workspace';
 
@@ -447,6 +448,9 @@ test('PH-AI16 · asking for a person stops the agent at once, in the middle of a
   expect(await chat(at)).toMatchObject({ waits: true });
   // The app never does this by itself, and staff without the chat cannot do it either.
   const { id: conversation } = await chat(at);
+  const row = async () =>
+    (await listInbox(at.owner.id, at.workspace, {})).rows.find((one) => one.conversation === conversation);
+  expect(await row()).toMatchObject({ agent: 'paused', why: ['person', 'new'] });
   const agent = await live.colleague(at, 'Somebody Else');
   await expect(act(at, { action: 'restart-agent', conversation }, agent)).rejects.toMatchObject({
     status: 403,
@@ -456,7 +460,9 @@ test('PH-AI16 · asking for a person stops the agent at once, in the middle of a
   await settle(at);
   expect(sent(at).at(-1)).toBe('Hello again.');
   expect((await live.only(at)).agent).toMatchObject({ answers: true, stopped: false });
+  expect(await row()).toMatchObject({ agent: 'answers' });
   await mode(at, false);
+  expect(await row()).toMatchObject({ agent: null });
   await act(at, { action: 'take', conversation });
   await expect(act(at, { action: 'restart-agent', conversation })).rejects.toMatchObject({
     code: 'agentNotAutomatic',

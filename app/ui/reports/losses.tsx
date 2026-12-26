@@ -5,6 +5,7 @@ import { useState, type CSSProperties } from 'react';
 import type { Journey } from '../../../src/reports/filters';
 import type { LossReport as Report, LossRow } from '../../../src/reports/losses';
 import { journeyLabels, lossReasons, lossSplits } from '../../../src/reports/words';
+import { NumberTable } from '../number-table';
 import { fill, useText } from '../preferences';
 import { Rolling } from '../rolling';
 import { useFormats, useWorkspace } from '../session';
@@ -183,7 +184,7 @@ function Split({ rows, narrow }: { rows: LossRow[]; narrow: ReportQuery }) {
           </button>
         ))}
       </div>
-      <div className="scroll-x" role="group" aria-label={t.repSplitBy} tabIndex={0}>
+      <NumberTable role="group" aria-label={t.repSplitBy}>
         <table className="numbers is-pinned">
           <thead>
             <tr>
@@ -228,7 +229,7 @@ function Split({ rows, narrow }: { rows: LossRow[]; narrow: ReportQuery }) {
             })}
           </tbody>
         </table>
-      </div>
+      </NumberTable>
     </section>
   );
 }

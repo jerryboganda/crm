@@ -7,10 +7,13 @@ import { useText } from './preferences';
 export function CopyButton({
   value,
   name,
+  text,
   look = 'primary',
 }: {
   value: string;
   name?: string;
+  /** What the button says when several stand side by side. */
+  text?: string;
   look?: 'primary' | 'quiet';
 }) {
   const t = useText();
@@ -30,7 +33,7 @@ export function CopyButton({
           )
         }
       >
-        {done ? t.devCopied : t.devCopy}
+        {done ? t.devCopied : (text ?? t.devCopy)}
       </button>
       <span className="sr-only" role="status">
         {done ? t.devCopied : ''}

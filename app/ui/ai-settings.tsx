@@ -10,6 +10,7 @@ import type { en } from '../language';
 import { useRecord } from './data';
 import { useFault } from './fault';
 import { Page } from './frame';
+import { NumberTable } from './number-table';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
@@ -619,7 +620,7 @@ function Spending({
       {spending.length === 0 ? (
         <p className="muted">{t.aiNoUse}</p>
       ) : (
-        <div className="scroll-x" role="region" aria-label={t.aiSpending} tabIndex={0}>
+        <NumberTable role="region" aria-label={t.aiSpending}>
           <table>
             <thead>
               <tr>
@@ -642,7 +643,7 @@ function Spending({
               ))}
             </tbody>
           </table>
-        </div>
+        </NumberTable>
       )}
     </section>
   );

@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import type { Figure, PersonSummary, ResultRow, TeamResults } from '../../../src/reports/results';
 import { figureLabels } from '../../../src/reports/words';
 import { Export } from '../export';
+import { NumberTable } from '../number-table';
 import { fill, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import { useAttendanceFormats } from '../shift';
@@ -129,7 +130,7 @@ function Table({ report, asked }: { report: TeamResults; asked: Chosen }) {
   return (
     <section className="section" aria-label={t.resTitle}>
       <NoTarget report={report} />
-      <div className="scroll-x" role="group" aria-label={t.resTitle} tabIndex={0}>
+      <NumberTable role="group" aria-label={t.resTitle}>
         <table className="numbers is-pinned">
           <thead>
             <tr>
@@ -174,7 +175,7 @@ function Table({ report, asked }: { report: TeamResults; asked: Chosen }) {
             </tr>
           </tfoot>
         </table>
-      </div>
+      </NumberTable>
       {summed && <p className="hint">{t.resSummed}</p>}
     </section>
   );

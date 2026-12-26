@@ -5,6 +5,7 @@ import { useState, type PointerEvent } from 'react';
 import type { Overview } from '../../../src/reports/overview';
 import type { Measure } from '../../../src/reports/records';
 import type { en } from '../../language';
+import { NumberTable } from '../number-table';
 import { fill, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import { useDays, type useRecordsLink } from './frame';
@@ -101,7 +102,7 @@ export function Activity({
       </figure>
       <details>
         <summary>{t.repAsTable}</summary>
-        <div className="scroll-x" role="group" aria-label={t.repActivity} tabIndex={0}>
+        <NumberTable role="group" aria-label={t.repActivity}>
           <table className="numbers">
             <thead>
               <tr>
@@ -139,7 +140,7 @@ export function Activity({
               ))}
             </tbody>
           </table>
-        </div>
+        </NumberTable>
       </details>
     </section>
   );

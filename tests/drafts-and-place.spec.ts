@@ -627,7 +627,11 @@ test('PH-M9 · a phone returns to the same place in the list, after a chat, a re
   await page.reload();
   await expect(target).toBeVisible();
   await kept();
-  await page.getByRole('link', { name: en.today, exact: true }).click();
+  await page.getByRole('button', { name: en.more, exact: true }).click();
+  await page
+    .locator('#account')
+    .getByRole('link', { name: new RegExp(`^${en.today}`) })
+    .click();
   await expect(page.getByRole('heading', { name: en.today, exact: true })).toBeVisible();
   await page.getByRole('link', { name: new RegExp(`^${en.inbox}`) }).click();
   await expect(target).toBeVisible();

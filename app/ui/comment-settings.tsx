@@ -8,6 +8,7 @@ import type { en } from '../language';
 import { platformNames, placementNames } from './comments';
 import { useRecord } from './data';
 import { Page } from './frame';
+import { NumberTable } from './number-table';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
@@ -310,7 +311,7 @@ function Support() {
     <section className="section" aria-label={t.supportTitle}>
       <h2>{t.supportTitle}</h2>
       <p className="muted">{t.supportHelp}</p>
-      <div className="scroll-x" role="region" aria-label={t.supportTitle} tabIndex={0}>
+      <NumberTable role="region" aria-label={t.supportTitle}>
         <table className="support-table">
           <thead>
             <tr>
@@ -337,8 +338,8 @@ function Support() {
             ))}
           </tbody>
         </table>
-      </div>
-      <div className="scroll-x" role="region" aria-label={t.supportPermissions} tabIndex={0}>
+      </NumberTable>
+      <NumberTable role="region" aria-label={t.supportPermissions}>
         <table className="support-table">
           <caption>{t.supportPermissions}</caption>
           <thead>
@@ -365,7 +366,7 @@ function Support() {
             ))}
           </tbody>
         </table>
-      </div>
+      </NumberTable>
     </section>
   );
 }

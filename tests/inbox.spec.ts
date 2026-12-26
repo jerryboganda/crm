@@ -121,7 +121,10 @@ test('3.02 · new, overdue, due today and awaiting payment stay distinct', async
     ),
   );
   const { counts } = await readWorkspace(owner.id, workspace);
-  expect(counts).toEqual({ new: 1, unanswered: 1, overdue: 2, due: 1, scheduled: 2, awaiting: 0 });
+  expect(counts).toEqual({
+    ...{ mine: 1, unassigned: 0, late: 0 },
+    ...{ new: 1, unanswered: 1, overdue: 2, due: 1, scheduled: 2, awaiting: 0 },
+  });
   const notes = async (queue: string) => (await every(owner, workspace, { queue })).map((row) => row.detail);
   expect(await notes('overdue')).toEqual(['Oldest', 'Second oldest']);
   expect(await notes('due')).toEqual(['Today']);

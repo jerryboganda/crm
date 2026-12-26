@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { PageFile, Value } from '../../src/sheets';
 import { ar, en } from '../language';
+import { NumberTable } from './number-table';
 import { useText } from './preferences';
 import { formatsFor, joinMoney, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
@@ -137,7 +138,7 @@ function Sheets({ page: { business, title, locale, zone, about, sheets } }: { pa
         <section key={index} aria-label={sheet.title}>
           {sheets.length > 1 && <h2>{sheet.title}</h2>}
           {sheet.rows.length ? (
-            <div className="scroll-x" role="group" aria-label={sheet.title} tabIndex={0}>
+            <NumberTable role="group" aria-label={sheet.title}>
               <table>
                 <thead>
                   <tr>
@@ -156,7 +157,7 @@ function Sheets({ page: { business, title, locale, zone, about, sheets } }: { pa
                 {/* Not a foot, which a browser would print again under every page. */}
                 {!!sheet.totals?.length && <tbody className="sums">{sheet.totals.map(line)}</tbody>}
               </table>
-            </div>
+            </NumberTable>
           ) : (
             <p>{t.fileNoRows}</p>
           )}
