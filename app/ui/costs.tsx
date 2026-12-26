@@ -15,6 +15,7 @@ import {
 } from './charges';
 import { useChoices } from './choices';
 import { useRecord } from './data';
+import { Export } from './export';
 import { Page } from './frame';
 import { fill, usePreferences, useText } from './preferences';
 import { useDays } from './reports/frame';
@@ -57,6 +58,7 @@ export function MessageCosts() {
             costs={value}
             onMonth={(next) => choose({ month: next === value.thisMonth ? '' : next })}
           />
+          <Export kind="costs" query={new URLSearchParams({ month: value.month })} />
           <Delivered costs={value} />
           {!value.mayEdit && <p className="muted">{t.leadOnly}</p>}
           <Limits costs={value} save={save} />

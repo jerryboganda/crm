@@ -100,6 +100,8 @@ export async function fakeSite(port = 0) {
     }
     return reply(404, { error: 'path' });
   });
+  // A test may pause for longer than the five seconds after which the server would hang up between two requests.
+  server.keepAliveTimeout = 0;
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
   return Object.assign(state, {
     address: `http://127.0.0.1:${(server.address() as AddressInfo).port}/crm`,

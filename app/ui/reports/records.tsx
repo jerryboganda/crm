@@ -4,11 +4,18 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import type { Age } from '../../../src/reports/facts';
-import type { Measure, RecordPage, ReportRecord } from '../../../src/reports/records';
-import type { en } from '../../language';
+import type { Measure, RecordPage, ReportRecord, WaitBand } from '../../../src/reports/records';
+import {
+  ageLabels,
+  countedNow,
+  lossReasons,
+  measureLabels,
+  recordReasons,
+  waitLabels,
+} from '../../../src/reports/words';
 import { useList } from '../data';
+import { Export } from '../export';
 import { Page } from '../frame';
-import { lossReasons } from '../moves';
 import { fill, useText } from '../preferences';
 import { conversationLink } from '../queue';
 import { useFormats, useWorkspace } from '../session';
@@ -16,51 +23,9 @@ import { useReadOnly } from '../support';
 import { usePersonName } from '../tasks';
 import { ThreadLoader } from '../thread-line';
 import { useStages } from '../use-stages';
-import { useDays, useFilterLists } from './frame';
-import { ageLabels } from './stalled';
+import { useDays, useFamily, useFilterLists } from './frame';
 
-const labels: Record<Measure, keyof typeof en> = {
-  enquiries: 'newEnquiries',
-  replies: 'repAnswered',
-  handovers: 'recHandovers',
-  waiting: 'repWaiting',
-  opportunities: 'repOpportunities',
-  qualified: 'repQualified',
-  excluded: 'repLeftOut',
-  converted: 'recConverted',
-  provisional: 'recProvisional',
-  orders: 'repPaidOrders',
-  renewals: 'renewals',
-  topups: 'topUps',
-  repeats: 'repRepeat',
-  refunds: 'recRefunds',
-  advertised: 'recAdvertised',
-  followups: 'repFollowups',
-  overdue: 'repOverdue',
-  planned: 'repPlanned',
-  unowned: 'repNoOwner',
-  standing: 'repStalled',
-  idle: 'recIdle',
-  lost: 'repLostTotal',
-  reopened: 'recReopened',
-  recovered: 'recRecovered',
-  sent: 'recSent',
-  judged: 'recJudged',
-  wrong: 'recWrong',
-  asked: 'recAsked',
-  answered: 'recAnswered',
-  positive: 'recPositive',
-  poor: 'repPoor',
-};
-/** Why a sale was lost, or why an opportunity is left out of conversion. */
-const reasons: Record<string, keyof typeof en> = {
-  ...lossReasons,
-  duplicate: 'aDuplicate',
-  support: 'aSupportMatter',
-};
 const absences = { left: 'personLeft', away: 'personAway' } as const;
-/** These count what is open now, whatever period the report covers. */
-const now: Measure[] = ['waiting', 'overdue', 'planned', 'unowned', 'standing', 'idle'];
 const reports = ['team', 'campaigns', 'stalled', 'losses'];
 /** Follow-ups that can be given to somebody else from here. */
 const tasks: Measure[] = ['followups', 'overdue', 'planned', 'unowned'];
@@ -79,7 +44,7 @@ export function RecordList() {
         <p>{t.denied}</p>
       </section>
     );
-  return Object.hasOwn(labels, measure) ? (
+  return Object.hasOwn(measureLabels, measure) ? (
     <Records key={params.toString()} measure={measure as Measure} params={params} />
   ) : (
     <Page title={t.overview}>
@@ -115,7 +80,9 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
   if (from && through)
     for (const [name, value] of Object.entries({ days: 'own', from, through })) kept.set(name, value);
   const reason = params.get('reason');
-  const [item, came, stage, age] = ['item', 'came', 'stage', 'age'].map((name) => params.get(name));
+  const [item, came, stage, age, waited] = ['item', 'came', 'stage', 'age', 'waited'].map((name) =>
+    params.get(name),
+  );
   const atStage = all.find(({ id }) => id === stage);
   const applied = [
     ...lists.flatMap(({ name, label, options }) => {
@@ -135,15 +102,16 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
         ]
       : []),
     ...(age && Object.hasOwn(ageLabels, age) ? [[t.repAge, t[ageLabels[age as Age]]]] : []),
+    ...(waited && Object.hasOwn(waitLabels, waited) ? [[t.repWait, t[waitLabels[waited as WaitBand]]]] : []),
     ...(reason ? [[t.lossReason, lossReasons[reason] ? t[lossReasons[reason]] : reason]] : []),
     ...(params.get('currency') ? [[t.repCurrency, params.get('currency')!]] : []),
   ].filter(([, value]) => value);
 
   return (
     <Page
-      title={t[labels[measure]]}
+      title={t[measureLabels[measure]]}
       note={
-        !now.includes(measure) &&
+        !countedNow.includes(measure) &&
         from &&
         through &&
         fill(t.repSpan, { from: day(from), through: day(through) })
@@ -166,6 +134,7 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
           ))}
         </dl>
       )}
+      <Export kind="records" query={asked} />
       {list.failed && (
         <div role="alert" className="row">
           <p>{t.repLoadError}</p>
@@ -176,7 +145,7 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
       )}
       {!rows && !list.failed && <ThreadLoader label={t.loading} />}
       {page && rows && (
-        <section className="section" aria-label={t[labels[measure]]}>
+        <section className="section" aria-label={t[measureLabels[measure]]}>
           {rows.length ? (
             <>
               <p className="muted">{fill(t.recTotal, { count: count(page.total) })}</p>
@@ -306,7 +275,18 @@ function Row({
   const t = useText();
   const { active } = useWorkspace();
   const { date, money, wait } = useFormats(active.time_zone);
-  const why = row.reason && Object.hasOwn(reasons, row.reason) ? t[reasons[row.reason]] : undefined;
+  const family = useFamily();
+  const { nameOf } = useStages();
+  const { lost } = row;
+  // Without this, the list of lost deals said why each was lost and not what was lost or where it came from.
+  const about = lost && [
+    lost.item,
+    family(lost.journey),
+    lost.campaign,
+    lost.stageId && lost.stage && `${t.repLostFrom}: ${nameOf(lost.stageId, lost.stage)}`,
+  ];
+  const why =
+    row.reason && Object.hasOwn(recordReasons, row.reason) ? t[recordReasons[row.reason]] : undefined;
   return (
     <li className={chosen === undefined ? undefined : 'pickable'}>
       {chosen !== undefined && (
@@ -334,6 +314,11 @@ function Row({
           {row.label && (
             <span className="clipped">
               <bdi>{row.label}</bdi>
+            </span>
+          )}
+          {about && (
+            <span className="small">
+              <bdi>{about.filter(Boolean).join(' · ')}</bdi>
             </span>
           )}
           <span className="small muted">

@@ -71,6 +71,8 @@ export async function fakeAi(port = 0) {
       usage: { prompt_tokens: 120, completion_tokens: 30, total_tokens: 150 },
     });
   });
+  // A test may pause for longer than the five seconds after which the server would hang up between two requests.
+  server.keepAliveTimeout = 0;
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
   return Object.assign(state, {
     address: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,

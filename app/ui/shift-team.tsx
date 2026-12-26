@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { Correction, TeamAttendance, TeamMemberDay } from '../../src/attendance';
 import { useRecord } from './data';
+import { Export } from './export';
 import { fill, useText } from './preferences';
 import { useDays } from './reports/frame';
 import { useFormats, useWorkspace } from './session';
@@ -80,6 +81,7 @@ function Team() {
           </label>
         </div>
         {!value && !error && <ThreadLoader label={t.loading} />}
+        {value && <Export kind="attendance" query={new URLSearchParams({ day: value.day })} />}
         {value && <Hours value={value} />}
       </section>
     </>

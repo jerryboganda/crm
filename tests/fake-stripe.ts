@@ -255,6 +255,8 @@ export async function fakeStripe(port = 0) {
     }
     missing();
   });
+  // A test may pause for longer than the five seconds after which the server would hang up between two requests.
+  server.keepAliveTimeout = 0;
   await new Promise<void>((done) => server.listen(port, '127.0.0.1', done));
   const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const signer = new Stripe(fakeKeys.key);

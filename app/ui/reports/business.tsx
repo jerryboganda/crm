@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Overview, Quality, Satisfaction } from '../../../src/reports/overview';
-import type { Measure } from '../../../src/reports/records';
+import type { Measure, WaitBand } from '../../../src/reports/records';
+import { waitLabels } from '../../../src/reports/words';
 import type { en } from '../../language';
 import { fill, useText } from '../preferences';
 import { Rolling } from '../rolling';
@@ -227,12 +228,18 @@ function FirstReply({ report: { firstReply }, records }: Part) {
   const { active } = useWorkspace();
   const { count, wait } = useFormats(active.time_zone);
   const { replies, medianSeconds, meanSeconds, openMedianSeconds, handover } = firstReply;
-  const bins: [string, number][] = [
-    [t.repUnder5, firstReply.under5Minutes],
-    [t.repUnder15, firstReply.under15Minutes],
-    [t.repUnder60, firstReply.under60Minutes],
-    [t.repOver60, firstReply.atLeast60Minutes],
+  const bins: [WaitBand, number][] = [
+    ['under5', firstReply.under5Minutes],
+    ['under15', firstReply.under15Minutes],
+    ['under60', firstReply.under60Minutes],
+    ['over60', firstReply.atLeast60Minutes],
   ];
+  /** A typical and a mean wait are made of every first reply, so that is what they open. */
+  const behind = (seconds: number) => (
+    <Link href={records('replies')} prefetch={false}>
+      {wait(seconds)}
+    </Link>
+  );
   const most = Math.max(...bins.map(([, value]) => value));
   return (
     <section className="section">
@@ -244,13 +251,13 @@ function FirstReply({ report: { firstReply }, records }: Part) {
           <dl className="facts is-roomy">
             <dt>{t.repWait}</dt>
             <dd>
-              <strong>{wait(medianSeconds)}</strong>
+              <strong>{behind(medianSeconds)}</strong>
               <span className="hint">{t.repWaitHelp}</span>
             </dd>
             {openMedianSeconds !== null && (
               <>
                 <dt>{t.repOpenWait}</dt>
-                <dd>{wait(openMedianSeconds)}</dd>
+                <dd>{behind(openMedianSeconds)}</dd>
               </>
             )}
             {handover.medianSeconds !== null && (
@@ -265,13 +272,21 @@ function FirstReply({ report: { firstReply }, records }: Part) {
               </>
             )}
             <dt>{t.repMean}</dt>
-            <dd>{wait(meanSeconds)}</dd>
+            <dd>{behind(meanSeconds)}</dd>
           </dl>
           <dl className="spread">
             {bins.map(([label, value]) => (
               <div key={label} style={{ '--share': most ? value / most : 0 } as React.CSSProperties}>
-                <dt>{label}</dt>
-                <dd>{count(value)}</dd>
+                <dt>{t[waitLabels[label]]}</dt>
+                <dd>
+                  {value ? (
+                    <Link href={records('replies', { waited: label })} prefetch={false}>
+                      {count(value)}
+                    </Link>
+                  ) : (
+                    count(0)
+                  )}
+                </dd>
               </div>
             ))}
           </dl>
@@ -322,9 +337,21 @@ function Receipts({ report: { receipts, combined, kinds }, records }: Part) {
                     {count(orders)}
                   </Link>
                 </td>
-                {[grossMinor, refundsMinor, netMinor].map((minor, index) => (
+                {(
+                  [
+                    ['orders', grossMinor],
+                    ['refunds', refundsMinor],
+                    ['orders', netMinor],
+                  ] as const
+                ).map(([measure, minor], index) => (
                   <td key={index}>
-                    <bdi>{money(Number(minor), currency)}</bdi>
+                    {measure === 'refunds' && !Number(minor) ? (
+                      <bdi>{money(0, currency)}</bdi>
+                    ) : (
+                      <Link href={records(measure, { currency })} prefetch={false}>
+                        <bdi>{money(Number(minor), currency)}</bdi>
+                      </Link>
+                    )}
                   </td>
                 ))}
               </tr>
@@ -341,9 +368,22 @@ function Receipts({ report: { receipts, combined, kinds }, records }: Part) {
                     </span>
                   )}
                 </th>
-                {[combined.grossMinor, combined.refundsMinor, combined.netMinor].map((minor, index) => (
+                {(
+                  [
+                    ['orders', combined.grossMinor],
+                    ['refunds', combined.refundsMinor],
+                    ['orders', combined.netMinor],
+                  ] as const
+                ).map(([measure, minor], index) => (
                   <td key={index}>
-                    <bdi>{money(minor, combined.currency)}</bdi>
+                    {/* Without a rate for every currency the sum leaves orders out, and the list would not. */}
+                    {combined.missing.length || !minor ? (
+                      <bdi>{money(minor, combined.currency)}</bdi>
+                    ) : (
+                      <Link href={records(measure)} prefetch={false}>
+                        <bdi>{money(minor, combined.currency)}</bdi>
+                      </Link>
+                    )}
                   </td>
                 ))}
               </tr>

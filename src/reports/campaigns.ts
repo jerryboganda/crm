@@ -80,6 +80,13 @@ type Raw = {
   }[];
 };
 
+/** A campaign whose name this person may read: one that brought a customer they can open. */
+export const isOwnCampaign = (campaign: string) => `(current_setting('crm.scope',true)='all' or exists (
+           select 1 from campaign_keys k join touches v on v.workspace_id=k.workspace_id and touch_family(v.source)=k.family
+               and k.key in (lower(v.campaign_ref),lower(v.campaign))
+             join conversations c on (c.workspace_id,c.id)=(v.workspace_id,v.conversation_id)
+           where (k.workspace_id,k.campaign_id)=(${campaign}.workspace_id,${campaign}.id) and ${inScope('c')}))`;
+
 /** What the filters offer. Whoever left and whatever was archived still has past work, so they stay in the lists. */
 export const campaignNames = (actor: string, workspace: string) =>
   scoped(
@@ -88,11 +95,7 @@ export const campaignNames = (actor: string, workspace: string) =>
     async (tx) => {
       await requireReader(tx, workspace, actor);
       const { rows } = await tx.query<{ id: string; family: string; name: string }>(
-        `select id,family,name from campaigns g where current_setting('crm.scope',true)='all' or exists (
-           select 1 from campaign_keys k join touches v on v.workspace_id=k.workspace_id and touch_family(v.source)=k.family
-               and k.key in (lower(v.campaign_ref),lower(v.campaign))
-             join conversations c on (c.workspace_id,c.id)=(v.workspace_id,v.conversation_id)
-           where (k.workspace_id,k.campaign_id)=(g.workspace_id,g.id) and ${inScope('c')})
+        `select id,family,name from campaigns g where ${isOwnCampaign('g')}
          order by lower(name),family limit 500`,
       );
       const { rows: people } = await tx.query<{ id: string; name: string; left: boolean }>(

@@ -4,6 +4,7 @@ import { asOwner, person, takesTurns, type User } from './people';
 import { listAttachments, viewAttachment } from '../src/attachments';
 import { forgetCustomer } from '../src/care';
 import { digestFor } from '../src/digest';
+import { tableIn } from '../src/csv';
 import { actExports, buildExport, exportAction, openExport } from '../src/exports';
 import { runJobs } from '../src/jobs';
 import { objectStore } from '../src/object-store';
@@ -326,10 +327,8 @@ test('PH-D10 · an order keeps its owner from the payment on, in the card, the l
     exportAction.parse({ action: 'request', kind: 'sales' }),
   );
   await runJobs({ 'export.build': buildExport });
-  const lines = Buffer.from((await openExport(at.owner.id, at.id, file)).bytes)
-    .toString('utf8')
-    .slice(1)
-    .trim()
+  const lines = tableIn(Buffer.from((await openExport(at.owner.id, at.id, file)).bytes).toString('utf8'))
+    .text.trim()
     .split('\r\n')
     .map((line) => line.split(','));
   const cell = (name: string) => lines[1][lines[0].indexOf(name)];

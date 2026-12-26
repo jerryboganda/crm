@@ -1,21 +1,53 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import type { ExportKind, ExportRow, Exports } from '../../src/exports';
+import type { Format } from '../../src/reports/files';
+import type { Measure } from '../../src/reports/records';
+import { measureLabels } from '../../src/reports/words';
 import type { en } from '../language';
+import { useChargeWords } from './charges';
 import { localOf } from './clock';
 import { useRecord } from './data';
 import { Page } from './frame';
-import { fill, useText } from './preferences';
-import { useDays } from './reports/frame';
+import { fill, usePreferences, useText } from './preferences';
+import { useDays, useFilterLists } from './reports/frame';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
 
-const labels: Record<ExportRow['kind'], [name: keyof typeof en, help: keyof typeof en]> = {
-  sales: ['fileSales', 'fileSalesHelp'],
-  customers: ['fileCustomers', 'fileCustomersHelp'],
-  staff: ['fileStaff', 'fileStaffHelp'],
-  business: ['repWhole', 'repWhole'],
+type Label = keyof typeof en;
+const labels: Record<ExportRow['kind'], Label> = {
+  sales: 'fileSales',
+  customers: 'fileCustomers',
+  staff: 'fileStaff',
+  business: 'repWhole',
+  overview: 'overview',
+  campaigns: 'repCampaigns',
+  stalled: 'repStalledTitle',
+  losses: 'repLosses',
+  records: 'overview',
+  deals: 'offers',
+  targets: 'targetsTitle',
+  attendance: 'shiftTeamTitle',
+  costs: 'costsTitle',
+  results: 'resTitle',
+  summary: 'resPerson',
+  saved: 'resSaved',
+};
+const helps: Record<ExportKind, Label> = {
+  sales: 'fileSalesHelp',
+  customers: 'fileCustomersHelp',
+  staff: 'fileStaffHelp',
+};
+export const formats: { format: Format; label: Label; help: Label }[] = [
+  { format: 'xlsx', label: 'fileExcel', help: 'fileExcelHelp' },
+  { format: 'page', label: 'filePage', help: 'filePageHelp' },
+  { format: 'csv', label: 'fileCsv', help: 'fileCsvHelp' },
+];
+const failures: Record<NonNullable<ExportRow['failure']>, Label> = {
+  tooLarge: 'fileTooMany',
+  tooLong: 'fileTooLong',
 };
 
 export function Downloads() {
@@ -62,6 +94,8 @@ function Prepare({ exports: { kinds, fullContacts }, onChange }: { exports: Expo
   const today = localOf(Date.now(), active.time_zone).slice(0, 10);
   const month = new Date(Date.parse(today) - 29 * 86_400_000).toISOString().slice(0, 10);
   const everyone = kind === 'customers';
+  const { locale } = usePreferences();
+  const leads = active.role === 'owner' || active.role === 'manager';
   return (
     <form
       className="section"
@@ -77,8 +111,16 @@ function Prepare({ exports: { kinds, fullContacts }, onChange }: { exports: Expo
           await post('/api/exports', {
             action: 'request',
             kind,
-            filters: { grain: 'week', ...(from && { from, through }) },
+            filters: {
+              grain: 'week',
+              ...(from && { from, through }),
+              ...Object.fromEntries(
+                narrowing.flatMap((name) => (fields.get(name) ? [[name, String(fields.get(name))]] : [])),
+              ),
+            },
             fullContacts: !!fields.get('full'),
+            format: fields.get('format'),
+            locale,
           });
           onChange();
         })
@@ -98,8 +140,8 @@ function Prepare({ exports: { kinds, fullContacts }, onChange }: { exports: Expo
                 onChange={() => setKind(name)}
               />
               <span>
-                <strong>{t[labels[name][0]]}</strong>
-                <span className="hint">{t[labels[name][1]]}</span>
+                <strong>{t[labels[name]]}</strong>
+                <span className="hint">{t[helps[name]]}</span>
               </span>
             </label>
           ))}
@@ -114,7 +156,18 @@ function Prepare({ exports: { kinds, fullContacts }, onChange }: { exports: Expo
           {t.repThrough}
           <input name="through" type="date" required={!everyone} defaultValue={everyone ? '' : today} />
         </label>
+        <label>
+          {t.fileFormat}
+          <select name="format" defaultValue="csv">
+            {formats.map(({ format, label }) => (
+              <option key={format} value={format}>
+                {t[label]}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
+      {leads && <NarrowFile key={`${kind} filters`} names={everyone ? ['channel', 'team'] : narrowing} />}
       {everyone && fullContacts && (
         <label className="toggle">
           <input type="checkbox" name="full" />
@@ -133,17 +186,65 @@ function Prepare({ exports: { kinds, fullContacts }, onChange }: { exports: Expo
   );
 }
 
-function File({ row, onChange }: { row: ExportRow; onChange: () => void }) {
+const narrowing = ['channel', 'team', 'staff', 'product', 'source', 'campaign'] as const;
+/** The same filters as on the reports, each only where the file can follow it. */
+function NarrowFile({ names }: { names: readonly (typeof narrowing)[number][] }) {
+  const t = useText();
+  const lists = useFilterLists().filter(({ name, options }) => names.includes(name) && options.length);
+  return (
+    <details>
+      <summary>{t.repMore}</summary>
+      <div className="fields">
+        {lists.map(({ name, label, all, options }) => (
+          <label key={name}>
+            {t[label]}
+            <select name={name} defaultValue="">
+              <option value="">{t[all]}</option>
+              {options.map(([id, text]) => (
+                <option key={id} value={id}>
+                  {text}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+/** Saves the file on this device. */
+async function save(workspace: string, row: ExportRow) {
+  const response = await fetch(`/api/exports/${row.id}`, {
+    method: 'POST',
+    headers: { 'x-workspace': workspace },
+  });
+  if (!response.ok) throw new Error((await response.json()).error);
+  const address = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = address;
+  link.download =
+    response.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? `${row.kind}.csv`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(address), 1000);
+}
+
+export function File({ row, onChange }: { row: ExportRow; onChange: () => void }) {
   const t = useText();
   const { active, busy, run, post } = useWorkspace();
   const { date, count } = useFormats(active.time_zone);
   const day = useDays();
-  const { from, through } = row.filters;
+  const { month } = useChargeWords();
+  const { from, through, measure } = row.filters;
+  const written = formats.find(({ format }) => format === row.format);
   const name = [
-    t[labels[row.kind][0]],
+    row.kind === 'records' && measure ? t[measureLabels[measure as Measure]] : t[labels[row.kind]],
     row.kind === 'business' &&
       (row.part === 1 ? t.fileRecords : fill(t.filePart, { part: String(row.part - 1) })),
     from && through && fill(t.repSpan, { from: day(from), through: day(through) }),
+    row.kind !== 'targets' && row.filters.day && day(row.filters.day),
+    row.filters.month && month(row.filters.month),
+    row.kind !== 'business' && row.format !== 'csv' && written && t[written.label],
   ]
     .filter(Boolean)
     .join(' · ');
@@ -153,23 +254,8 @@ function File({ row, onChange }: { row: ExportRow; onChange: () => void }) {
       : row.state === 'waiting'
         ? t.fileWaiting
         : row.state === 'failed'
-          ? t.fileFailed
+          ? t[row.failure ? failures[row.failure] : 'fileFailed']
           : t.fileGone;
-  const download = () =>
-    run(async () => {
-      const response = await fetch(`/api/exports/${row.id}`, {
-        method: 'POST',
-        headers: { 'x-workspace': active.id },
-      });
-      if (!response.ok) throw new Error((await response.json()).error);
-      const address = URL.createObjectURL(await response.blob());
-      const link = document.createElement('a');
-      link.href = address;
-      link.download =
-        response.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? `${row.kind}.csv`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(address), 1000);
-    });
   return (
     <li className="line line-wraps">
       <span className="stack tight">
@@ -182,14 +268,20 @@ function File({ row, onChange }: { row: ExportRow; onChange: () => void }) {
       </span>
       {row.state === 'ready' && (
         <div className="row">
-          <button
-            className="quiet"
-            disabled={busy}
-            aria-label={`${t.fileDownload}: ${name}`}
-            onClick={() => void download()}
-          >
-            {t.fileDownload}
-          </button>
+          {row.format === 'page' ? (
+            <Link className="line-link" href={`/downloads/${row.id}`} aria-label={`${t.fileOpen}: ${name}`}>
+              {t.fileOpen}
+            </Link>
+          ) : (
+            <button
+              className="quiet"
+              disabled={busy}
+              aria-label={`${t.fileDownload}: ${name}`}
+              onClick={() => void run(() => save(active.id, row))}
+            >
+              {t.fileDownload}
+            </button>
+          )}
           <button
             className="text"
             disabled={busy}

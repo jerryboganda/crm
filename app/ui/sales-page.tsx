@@ -4,16 +4,17 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { can } from '../../src/permissions';
 import type { Repairs } from '../../src/repair';
+import { journeyLabels } from '../../src/reports/words';
 import type { DealRow, SalesOverview } from '../../src/sales';
 import { Board, DealMoney, DealTrail, Late, LeftOut } from './board';
 import { useChoices } from './choices';
 import { useList, useRecord } from './data';
+import { Export } from './export';
 import { Stage } from './deals';
 import { Page } from './frame';
 import { MoneyThread } from './money-thread';
 import { fill, useText } from './preferences';
 import { conversationLink } from './queue';
-import { journeyLabels } from './reports/frame';
 import { OwnersWaiting } from './sale-owners';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
@@ -51,6 +52,11 @@ export function SalesPage() {
               {t.targetsLink}
             </Link>
           )}
+          {active.role !== 'support' && active.role !== 'finance' && (
+            <Link className="line-link" href="/overview/results">
+              {active.role === 'agent' ? t.resMine : t.resTitle}
+            </Link>
+          )}
           {can(active, 'export_data') && (
             <Link className="line-link" href="/downloads">
               {t.filesTitle}
@@ -75,6 +81,10 @@ export function SalesPage() {
           <MoneyThread overview={overview} />
           <section className="section" aria-label={t.offers} aria-busy={!list.page}>
             <Narrow people={overview.people} chosen={chosen} choose={choose} narrowed={narrowed} />
+            <Export
+              kind="deals"
+              query={new URLSearchParams([...narrowing, 'q' as const].map((name) => [name, chosen[name]]))}
+            />
             {!settled ? (
               <ThreadLoader label={t.loading} />
             ) : board ? (

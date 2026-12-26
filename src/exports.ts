@@ -1,32 +1,28 @@
 import { z } from 'zod';
-import { audit, can, inScope, membership, type Membership, teamOf } from './access.ts';
+import { audit, can, membership, type Membership } from './access.ts';
 import { filesAfter, writeFiles, writeRecords } from './business-file.ts';
-import { csvLine } from './csv.ts';
-import { marketingIn } from './consent.ts';
-import { type FieldValue, fieldsInUse, valuesOf } from './custom-fields.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { enqueue, PermanentFailure, type Job } from './jobs.ts';
-import { labelNames } from './labels.ts';
 import { limit } from './limits.ts';
-import { currencyDigits } from './money.ts';
 import { objectStore } from './object-store.ts';
-import { facts } from './reports/facts.ts';
-import { factValues, filterShape, periodOf, validPeriod } from './reports/filters.ts';
-import { overview } from './reports/overview.ts';
+import { buildReport, filtersFor, type Format, type ReportKind, reportKinds } from './reports/files.ts';
+import { csvFile, pageFile } from './sheets.ts';
+import { workbook } from './xlsx.ts';
 
-const kinds = ['sales', 'customers', 'staff'] as const;
-export type ExportKind = (typeof kinds)[number];
-type AnyKind = ExportKind | 'business';
+/** What the page of downloads offers. The other reports and lists are asked for where they are read. */
+const offered = ['sales', 'customers', 'staff'] as const;
+export type ExportKind = (typeof offered)[number];
+type AnyKind = ReportKind | 'business';
 /** What each role can read on screen, as files. Finance sees money and no names, and staff reports are for supervisors. */
-const readable: Partial<Record<Membership['role'], readonly ExportKind[]>> = {
-  owner: kinds,
-  manager: kinds,
-  finance: ['sales'],
-  agent: ['sales', 'customers'],
+const readable: Partial<Record<Membership['role'], readonly ReportKind[]>> = {
+  owner: reportKinds,
+  manager: reportKinds,
+  finance: ['sales', 'deals', 'targets'],
+  agent: ['sales', 'customers', 'deals', 'targets', 'results', 'summary', 'saved'],
 };
 const kindsFor = (member: Membership) =>
-  (can(member, 'export_data') && readable[member.role]) || ([] as readonly ExportKind[]);
+  (can(member, 'export_data') && readable[member.role]) || ([] as readonly ReportKind[]);
 
 async function requireExporter(tx: Transaction, workspace: string, actor: string) {
   const member = await membership(tx, workspace, actor);
@@ -35,17 +31,29 @@ async function requireExporter(tx: Transaction, workspace: string, actor: string
   return { role: member.role, allowed };
 }
 const lifetimeHours = 24;
-const rowLimit = 100_000;
+
+const written: Record<Format, [ending: string, type: string]> = {
+  csv: ['csv', 'text/csv; charset=utf-8'],
+  xlsx: ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  page: ['json', 'application/json; charset=utf-8'],
+};
 
 export const exportAction = z.discriminatedUnion('action', [
   z
     .object({
       action: z.literal('request'),
-      kind: z.enum(kinds),
-      filters: z.object(filterShape).strict().refine(validPeriod).default({ grain: 'day' }),
+      kind: z.enum(reportKinds),
+      /** The address of the report or list on the screen, without its place. */
+      filters: z.record(z.string().max(20), z.string().max(8000)).default({}),
       fullContacts: z.boolean().default(false),
+      format: z.enum(['csv', 'xlsx', 'page']).optional(),
+      locale: z.enum(['en', 'ar']).optional(),
     })
-    .strict(),
+    .strict()
+    .superRefine(({ kind, filters }, context) => {
+      if (!filtersFor[kind].safeParse(filters).success)
+        context.addIssue({ code: 'custom', path: ['filters'], message: 'Unknown filter' });
+    }),
   z.object({ action: z.literal('business') }).strict(),
   z.object({ action: z.literal('discard'), export: uuid }).strict(),
 ]);
@@ -54,11 +62,14 @@ export type ExportRow = {
   id: string;
   kind: AnyKind;
   part: number;
-  filters: { from?: string; through?: string };
+  filters: Record<string, string>;
+  format: Format;
   full_contacts: boolean;
   by: string;
   mine: boolean;
   state: 'waiting' | 'ready' | 'failed' | 'gone';
+  /** Why there is no file, where asking again the same way would not help. */
+  failure: 'tooLarge' | 'tooLong' | null;
   rows: number | null;
   byte_count: number | null;
   created_at: string;
@@ -75,13 +86,17 @@ export function readExports(actor: string, workspace: string) {
     async (tx) => {
       const { role, allowed } = await requireExporter(tx, workspace, actor);
       const { rows } = await tx.query<ExportRow>(
-        `select e.id,e.kind,e.part,e.filters,e.full_contacts,m.name "by",e.requested_by=$1 mine,
+        `select e.id,e.kind,e.part,e.filters,e.format,e.failure,e.full_contacts,m.name "by",e.requested_by=$1 mine,
            case when e.state='ready' and e.expires_at<=now() then 'gone' else e.state end state,e.rows,e.byte_count::float8 byte_count,
            e.created_at,e.expires_at from exports e join memberships m on (m.workspace_id,m.user_id)=(e.workspace_id,e.requested_by)
          where $2 or e.requested_by=$1 order by e.created_at desc,e.id limit 50`,
         [actor, role === 'owner'],
       );
-      return { kinds: allowed, fullContacts: role === 'owner', rows };
+      return {
+        kinds: offered.filter((kind) => allowed.includes(kind)),
+        fullContacts: role === 'owner',
+        rows,
+      };
     },
     'export.list',
   );
@@ -120,12 +135,25 @@ export async function actExports(actor: string, workspace: string, action: z.inf
       if (!allowed.includes(action.kind) || (action.fullContacts && role !== 'owner'))
         throw new ClientError(403, 'denied');
       const { rows } = await tx.query<{ id: string }>(
-        'insert into exports (workspace_id,kind,filters,full_contacts,requested_by) values ($1,$2,$3,$4,$5) returning id',
-        [workspace, action.kind, action.filters, action.fullContacts && action.kind === 'customers', actor],
+        `insert into exports (workspace_id,kind,filters,full_contacts,requested_by,format,locale)
+         values ($1,$2,$3,$4,$5,$6,$7) returning id`,
+        [
+          workspace,
+          action.kind,
+          action.filters,
+          action.fullContacts && action.kind === 'customers',
+          actor,
+          action.format ?? 'csv',
+          action.locale ?? 'en',
+        ],
       );
       await enqueue(tx, workspace, 'export.build', rows[0].id);
       await audit(tx, workspace, actor, 'export.requested', rows[0].id, {
-        after: { kind: action.kind, contacts: action.fullContacts ? 'full' : 'masked' },
+        after: {
+          kind: action.kind,
+          format: action.format ?? 'csv',
+          contacts: action.fullContacts ? 'full' : 'masked',
+        },
       });
       return { id: rows[0].id };
     },
@@ -157,11 +185,12 @@ export async function openExport(actor: string, workspace: string, id: string) {
       const allowed = kindsFor(member);
       const { rows } = await tx.query<{
         kind: AnyKind;
+        format: Format;
         part: number;
         byte_count: number;
         full_contacts: boolean;
       }>(
-        `select kind,part,byte_count::float8 byte_count,full_contacts from exports where id=$1 and ($2 or requested_by=$3)
+        `select kind,format,part,byte_count::float8 byte_count,full_contacts from exports where id=$1 and ($2 or requested_by=$3)
            and state='ready' and expires_at>now()`,
         [id, role === 'owner', actor],
       );
@@ -176,13 +205,18 @@ export async function openExport(actor: string, workspace: string, id: string) {
     },
     'export.download',
   );
+  const [ending, type] = file.kind === 'business' ? ['zip', 'application/zip'] : written[file.format];
   const name =
-    file.kind === 'business'
-      ? file.part === 1
-        ? 'business-records.zip'
-        : `business-files-${file.part - 1}.zip`
-      : `${file.kind}.csv`;
-  return { bytes: await objectStore().get(objectKey(workspace, id), file.byte_count), name };
+    file.kind !== 'business'
+      ? file.kind
+      : file.part === 1
+        ? 'business-records'
+        : `business-files-${file.part - 1}`;
+  return {
+    bytes: await objectStore().get(objectKey(workspace, id), file.byte_count),
+    name: `${name}.${ending}`,
+    type,
+  };
 }
 
 /**
@@ -200,270 +234,28 @@ export async function closeFiles(tx: Transaction, workspace: string, people: str
   for (const { id } of rows) await enqueue(tx, workspace, 'export.expire', id);
 }
 
-const major = (minor: number, currency: string) =>
-  (minor / 10 ** currencyDigits(currency)).toFixed(currencyDigits(currency));
-export const maskPhone = (value: string) =>
-  `${value.slice(0, 3)}${'*'.repeat(Math.max(3, value.length - 6))}${value.slice(-3)}`;
-export const maskEmail = (value: string) => value.replace(/^(.).*(@.+)$/, '$1***$2');
-
-type Written = { text: string; rows: number };
-type Builder = (
-  tx: Transaction,
-  workspace: string,
-  member: Membership,
-  filters: z.infer<z.ZodObject<typeof filterShape>>,
-  full: boolean,
-) => Promise<Written>;
-
-const table = (header: string[], lines: Parameters<typeof csvLine>[0][]): Written => {
-  if (lines.length > rowLimit) throw new PermanentFailure('tooLarge');
-  // The mark at the front is how Excel knows that Arabic names are in UTF-8.
-  return { text: '\uFEFF' + csvLine(header) + lines.map(csvLine).join(''), rows: lines.length };
-};
-
-const sales: Builder = async (tx, workspace, member, filters) => {
-  const period = periodOf(filters, member.time_zone);
-  const names = member.role !== 'finance';
-  const { rows } = await tx.query<{
-    id: string;
-    customer: string;
-    label: string;
-    kind: string;
-    at: Date;
-    amount: number;
-    refunded: number;
-    currency: string;
-    staff: string | null;
-    team: string | null;
-    channel: string;
-    journey: string | null;
-    campaign: string | null;
-    origin: string;
-    reference: string | null;
-  }>(
-    `with ${facts} select x.id,x.reference,n.name customer,x.label,x.kind,x.at,x.amount::float8,x.refunded::float8,x.currency,s.name staff,
-       t.name team,c.channel,x.journey,coalesce(g.name,x.campaign_name) campaign,x.origin
-     from sale x join conversations c on c.workspace_id=$1 and c.id=x.conversation_id
-       join contacts n on (n.workspace_id,n.id)=(c.workspace_id,c.contact_id)
-       left join teams t on (t.workspace_id,t.id)=(c.workspace_id,c.team_id) and t.archived_at is null
-       left join campaigns g on g.workspace_id=$1 and g.id=x.campaign_id
-       left join memberships s on s.workspace_id=$1 and s.user_id=x.staff order by x.at,x.id limit ${rowLimit + 1}`,
-    factValues(workspace, member.time_zone, period),
-  );
-  return table(
-    [
-      'order',
-      ...(names ? ['customer'] : []),
-      'item',
-      'kind',
-      'paid_at',
-      'currency',
-      'amount',
-      'refunded',
-      'net',
-      'credited_to',
-      'team',
-      'channel',
-      'source',
-      'campaign',
-      'recorded',
-      'reference',
-    ],
-    rows.map((row) => [
-      row.id,
-      ...(names ? [row.customer] : []),
-      row.label,
-      row.kind,
-      row.at.toISOString(),
-      row.currency,
-      major(row.amount, row.currency),
-      major(row.refunded, row.currency),
-      major(row.amount - row.refunded, row.currency),
-      row.staff,
-      row.team,
-      row.channel,
-      row.journey ?? 'unknown',
-      row.campaign,
-      row.origin,
-      row.reference,
-    ]),
-  );
-};
-
-const customers: Builder = async (tx, workspace, member, filters, full) => {
-  const fields = await fieldsInUse(tx);
-  // Without dates this is everyone, because a customer list for one week is rarely what somebody wants.
-  const { rows } = await tx.query<{
-    id: string;
-    name: string;
-    phones: string[];
-    emails: string[];
-    country: string | null;
-    language: string | null;
-    time_zone: string | null;
-    fields: Record<string, FieldValue>;
-    interests: string[];
-    labels: string[];
-    created_at: Date;
-    last_at: Date | null;
-    chats: number;
-    deals: number;
-    orders: number;
-    net: { currency: string; net: number }[];
-    marketing: string | null;
-  }>(
-    `select n.id,n.name,n.country,n.language,n.time_zone,n.interests,${labelNames('n')} labels,n.created_at,${valuesOf('n')} fields,
-       array(select value from contact_identities i where i.workspace_id=$1 and i.contact_id=n.id and i.kind='phone' order by value) phones,
-       array(select value from contact_identities i where i.workspace_id=$1 and i.contact_id=n.id and i.kind='email' order by value) emails,
-       c.last_at,c.chats,c.deals,coalesce(o.orders,0) orders,coalesce(o.net,'[]'::json) net,
-       ${marketingIn('select unnest(c.ids)')} marketing
-     from contacts n join lateral (select max(coalesce(c.last_message_at,c.created_at)) last_at,count(*)::int chats,array_agg(c.id) ids,
-         sum((select count(*) from opportunities p where p.workspace_id=$1 and p.conversation_id=c.id))::int deals
-       from conversations c where c.workspace_id=$1 and c.contact_id=n.id and ${inScope('c')}
-         and ($4::text is null or c.channel=$4) and ($5::text is null or c.team_id::text=$5 or ($5='none' and ${teamOf('c')} is null))) c on c.chats>0
-     left join lateral (select sum(k)::int orders,json_agg(json_build_object('currency',currency,'net',net) order by currency) net from (
-         select q.currency,count(*) k,sum(q.amount-o.refunded)::float8 net from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
-           join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
-         where o.workspace_id=$1 and p.conversation_id=any(c.ids) and o.settled_at is not null group by q.currency) s) o on true
-     where n.workspace_id=$1 and ($2::date is null or n.created_at>=$2::date::timestamp at time zone $6)
-       and ($3::date is null or n.created_at<($3::date+1)::timestamp at time zone $6)
-     order by n.created_at,n.id limit ${rowLimit + 1}`,
-    [
-      workspace,
-      filters.from ?? null,
-      filters.through ?? null,
-      filters.channel ?? null,
-      filters.team ?? null,
-      member.time_zone,
-    ],
-  );
-  return table(
-    [
-      'customer_id',
-      'name',
-      'phones',
-      'emails',
-      'country',
-      'language',
-      'time_zone',
-      'interests',
-      'labels',
-      'first_seen',
-      'last_message',
-      'conversations',
-      'opportunities',
-      'paid_orders',
-      'net_receipts',
-      'marketing_consent',
-      ...fields.map(({ key }) => key),
-    ],
-    rows.map((row) => [
-      row.id,
-      row.name,
-      // The quote keeps a spreadsheet from reading a number that starts with a plus as a sum.
-      row.phones.map((value) => (full ? value : maskPhone(value))).join(' / '),
-      row.emails.map((value) => (full ? value : maskEmail(value))).join(' / '),
-      row.country,
-      row.language,
-      row.time_zone,
-      row.interests.join(' / '),
-      row.labels.join(' / '),
-      row.created_at.toISOString(),
-      row.last_at?.toISOString(),
-      row.chats,
-      row.deals,
-      row.orders,
-      row.net.map(({ currency, net }) => `${currency} ${major(net, currency)}`).join(' / '),
-      row.marketing ?? 'none',
-      ...fields.map(({ key, options }) => {
-        const value = row.fields[key];
-        return options.find((option) => option.value === value)?.en ?? value;
-      }),
-    ]),
-  );
-};
-
-async function staffFile(
-  actor: string,
-  workspace: string,
-  filters: z.infer<z.ZodObject<typeof filterShape>>,
-) {
-  const report = await overview(actor, workspace, filters);
-  const share = (part: number, whole: number) => (whole ? (part / whole).toFixed(4) : null);
-  return table(
-    [
-      'person',
-      'first_replies',
-      'median_first_reply_seconds',
-      'mean_first_reply_seconds',
-      'waiting_now',
-      'opportunities',
-      'excluded',
-      'qualified',
-      'paid_within_30_days',
-      'still_inside_30_days',
-      'conversion',
-      'paid_orders',
-      'repeat_orders',
-      'refunded_orders',
-      'currency',
-      'net_receipts',
-      'currencies_without_a_rate',
-      'replies_sent',
-      'replies_judged',
-      'replies_with_an_error',
-      'surveys_asked',
-      'surveys_answered',
-      'positive_share',
-    ],
-    report.staff.map((row) => [
-      row.staffName ?? 'nobody credited',
-      row.replies,
-      row.medianSeconds === null ? null : Math.round(row.medianSeconds),
-      row.meanSeconds === null ? null : Math.round(row.meanSeconds),
-      row.unanswered,
-      row.opportunities,
-      row.excluded,
-      row.qualified,
-      row.converted,
-      row.provisional,
-      share(row.converted, row.qualified),
-      row.orders,
-      row.repeatOrders,
-      row.refundedOrders,
-      row.receipts.currency,
-      major(row.receipts.netMinor, row.receipts.currency),
-      row.receipts.missing.join(' / '),
-      row.quality.sent,
-      row.quality.judged,
-      row.quality.wrong,
-      row.satisfaction.asked,
-      row.satisfaction.answered,
-      share(row.satisfaction.positive, row.satisfaction.answered),
-    ]),
-  );
-}
-
 /** Builds as the person who asked, so the file holds only what they could have read on the screen. */
 export async function buildExport({ workspace_id: workspace, subject: id }: Job) {
   const { rows } = await scoped('', workspace, (tx) =>
     tx.query<{
       kind: AnyKind;
-      filters: z.infer<z.ZodObject<typeof filterShape>>;
+      filters: Record<string, string>;
+      format: Format;
+      locale: 'en' | 'ar';
       full_contacts: boolean;
       requested_by: string;
       part: number;
       after_file: string | null;
     }>(
-      "select kind,filters,full_contacts,requested_by,part,after_file from exports where id=$1 and state='waiting'",
+      "select kind,filters,format,locale,full_contacts,requested_by,part,after_file from exports where id=$1 and state='waiting'",
       [id],
     ),
   );
   const asked = rows[0];
   if (!asked) return;
-  const fail = () =>
+  const fail = (reason: string | null) =>
     scoped('', workspace, (tx) =>
-      tx.query("update exports set state='failed' where id=$1 and state='waiting'", [id]),
+      tx.query("update exports set state='failed',failure=$2 where id=$1 and state='waiting'", [id, reason]),
     );
   const { kind } = asked;
   let made: { bytes: Buffer; rows: number };
@@ -481,20 +273,25 @@ export async function buildExport({ workspace_id: workspace, subject: id }: Job)
       // The first part holds the records, so its files all still wait.
       if (found.records ? found.files.length : found.more) next = found.records ? '' : found.files.at(-1)!.id;
     } else {
-      const written = await scoped(asked.requested_by, workspace, async (tx) => {
-        const member = await membership(tx, workspace, asked.requested_by);
-        if (!kindsFor(member).includes(kind)) throw new ClientError(403, 'denied');
-        if (kind === 'staff') return null;
-        const build = kind === 'sales' ? sales : customers;
-        return build(tx, workspace, member, asked.filters, asked.full_contacts && member.role === 'owner');
-      });
-      const { text, rows } = written ?? (await staffFile(asked.requested_by, workspace, asked.filters));
-      made = { bytes: Buffer.from(text, 'utf8'), rows };
+      const report = await buildReport(
+        kind,
+        asked.filters,
+        {
+          actor: asked.requested_by,
+          workspace,
+          locale: asked.locale,
+          format: asked.format,
+          full: asked.full_contacts,
+        },
+        (member) => kindsFor(member).includes(kind),
+      );
+      const file = { csv: csvFile, xlsx: workbook, page: pageFile }[asked.format];
+      made = { bytes: file(report), rows: report.rows };
     }
   } catch (error) {
     // Someone who has left, or a file nobody could open, will not get better by trying again.
-    if (error instanceof ClientError || error instanceof PermanentFailure) {
-      await fail();
+    if (error instanceof ClientError || error instanceof PermanentFailure || error instanceof z.ZodError) {
+      await fail(['tooLarge', 'tooLong'].includes(error.message) ? error.message : null);
       return;
     }
     throw error;
@@ -503,7 +300,7 @@ export async function buildExport({ workspace_id: workspace, subject: id }: Job)
   const key = objectKey(workspace, id);
   // A try that stopped half way may have left the file behind.
   await objectStore().remove(key);
-  await objectStore().put(key, bytes, kind === 'business' ? 'application/zip' : 'text/csv; charset=utf-8');
+  await objectStore().put(key, bytes, kind === 'business' ? 'application/zip' : written[asked.format][1]);
   await scoped('', workspace, async (tx) => {
     const { rows: kept } = await tx.query(
       `update exports set state='ready',rows=$2,byte_count=$3,ready_at=now(),expires_at=now()+interval '${lifetimeHours} hours'

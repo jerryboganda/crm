@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import type { Age } from '../../../src/reports/facts';
 import type { StalledReport as Report } from '../../../src/reports/stalled';
+import { ageLabels } from '../../../src/reports/words';
 import type { en } from '../../language';
 import { fill, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
@@ -16,13 +17,6 @@ import {
   type ReportQuery,
 } from './frame';
 
-export const ageLabels: Record<Age, keyof typeof en> = {
-  0: 'repAge0',
-  3: 'repAge3',
-  7: 'repAge7',
-  14: 'repAge14',
-  30: 'repAge30',
-};
 const ages = Object.keys(ageLabels) as Age[];
 
 export function StalledReport() {

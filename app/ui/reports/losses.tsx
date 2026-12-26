@@ -4,13 +4,12 @@ import Link from 'next/link';
 import { useState, type CSSProperties } from 'react';
 import type { Journey } from '../../../src/reports/filters';
 import type { LossReport as Report, LossRow } from '../../../src/reports/losses';
-import { lossReasons } from '../moves';
+import { journeyLabels, lossReasons, lossSplits } from '../../../src/reports/words';
 import { fill, useText } from '../preferences';
 import { Rolling } from '../rolling';
 import { useFormats, useWorkspace } from '../session';
 import { useStages } from '../use-stages';
 import {
-  journeyLabels,
   ReportPage,
   ReportStatus,
   useRecordsLink,
@@ -96,8 +95,13 @@ function Reasons({ report, narrow }: { report: Report; narrow: ReportQuery }) {
           )}
         </div>
       </div>
-      {reopened + recovered > 0 && (
+      {rows.length + reopened + recovered > 0 && (
         <p className="row">
+          {rows.length > 0 && (
+            <Link className="line-link" href={records('lost')} prefetch={false}>
+              {t.fileAllLost}
+            </Link>
+          )}
           {reopened > 0 && (
             <Link className="line-link" href={records('reopened')} prefetch={false}>
               {fill(t.repReopened, { count: count(reopened) })}
@@ -137,13 +141,7 @@ function Reasons({ report, narrow }: { report: Report; narrow: ReportQuery }) {
   );
 }
 
-const splits = {
-  item: 'repByItem',
-  campaign: 'repCampaign',
-  source: 'repBySource',
-  person: 'repByPerson',
-  stage: 'repLostFrom',
-} as const;
+const splits = lossSplits;
 type By = keyof typeof splits;
 
 function Split({ rows, narrow }: { rows: LossRow[]; narrow: ReportQuery }) {

@@ -76,7 +76,7 @@ create trigger running_only before update of approved_at on broadcasts for each 
 -- Work that only takes in, looks something up or keeps the account in order. Everything else waits for the end of a stop.
 create function runs_suspended(kind text) returns boolean language sql immutable set search_path=pg_catalog as $$
   select kind=any(array['inbox.catch-up','file.fetch','message.check','history.request','history.finish','order.check',
-    'sales.reconcile','meta.check','address.check','chatwoot.provision','channel.remove','export.build','export.expire',
+    'sales.reconcile','meta.check','address.check','chatwoot.provision','channel.remove','export.build','export.expire','day.save',
     'customer.forget','workspace.close','workspace.erase','billing.sync','billing.measure','billing.tell'])
 $$;
 grant execute on function runs_suspended(text) to crm_schedule_reader,crm_operator_reader,crm_runtime;

@@ -206,6 +206,23 @@ for (const [locale, theme, t] of [
     await summary(t.repHow, page).click();
     await screen('results', page);
 
+    // Each figure opens the sales behind it, and leads back to the same period.
+    for (const [open, title] of [
+      [cell('Kit Rep').getByRole('link'), t.targetDeals],
+      [lineOf(t.targetBusiness).getByRole('cell').nth(1).getByRole('link'), t.repPaidOrders],
+      [commission.locator('.money-sum').getByRole('link'), t.commissionTitle],
+    ] as const) {
+      await open.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+      await expect(page.locator('.lines > li')).toHaveCount(1);
+      await sees(products[0].name, page);
+      if (title === t.commissionTitle) await screen('commission-sales', page);
+      await page.getByRole('link', { name: t.recBack }).click();
+      await expect(cell('Kit Rep')).toHaveText(number.format(1));
+    }
+    await expect(cell('Sam Rep').getByRole('link')).toHaveCount(0);
+
     // Last month is over, so the owner may close it, and it says from then on that it stands.
     await button(t.targetBack, page).click();
     await sees(t.commissionNone, commission);

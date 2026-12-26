@@ -14,6 +14,7 @@ import {
 import { customerImportAction, type CustomerPreview, importCustomers } from '../src/customer-import';
 import { scoped } from '../src/db';
 import { developerAction, developers } from '../src/developers';
+import { tableIn } from '../src/csv';
 import { actExports, buildExport, openExport } from '../src/exports';
 import { runJobs } from '../src/jobs';
 import { labelAction, labels } from '../src/labels';
@@ -373,7 +374,9 @@ test('PH-D5 · the fields go into the customer file and come back in from one', 
   });
   await runJobs({ 'export.build': buildExport });
   const file = Buffer.from((await openExport(at.owner.id, at.id, id)).bytes).toString();
-  const [head, ...lines] = file.replace('﻿', '').trim().split('\r\n');
+  // What the file holds stands above its table, and comes back with it without harm.
+  expect(await read(file)).toMatchObject({ status: 'ready' });
+  const [head, ...lines] = tableIn(file).text.trim().split('\r\n');
   expect(head).toContain('time_zone');
   expect(head).toMatch(/,height_in_cm,next_service,bike_type$/);
   expect(lines.find((line) => line.startsWith(at.contact))).toMatch(/,172\.5,2027-03-09,City bike$/);

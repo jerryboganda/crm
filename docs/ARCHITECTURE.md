@@ -100,6 +100,18 @@ A sale belongs to whoever owned the opportunity when the money was confirmed. `s
 
 `src/commission.ts` works on the same orders, one by one, in integer minor units: `(net × hundredths of a percent + 5000) / 10000`, rounded down. The rule of the person comes before that of the team, and that before the one for everyone. Money is never converted here. Closing a month writes its lines to `commission_lines`, where the app's own login can change nothing.
 
+### Files and pages to print
+
+`src/exports.ts` takes the request, the job `export.build` writes the file to the private store, and `src/reports/files.ts` decides what is in it. Every kind there calls the reader of its screen as the person who asked, so scope and totals cannot differ from what they see. The permission is asked for at the request, again when the file is built, and again when it is opened.
+
+A builder returns sheets of typed cells (`Value` in `src/sheets.ts`): money in minor units with its currency, moments, days, lengths, shares, and codes with their word. Three writers read them:
+
+- CSV: a part that says what the file holds, with the totals, then an empty line and the table. Column names and codes stay in English for programs, and times are on the clock of the business. `tableIn` in `src/csv.ts` skips the first part, and the importers use it, so a corrected file comes back as it is.
+- Excel: `src/xlsx.ts` on `src/zip.ts`. The first sheet says what the file holds. Numbers, money and dates are numbers with a format, text is marked as text, and Arabic sheets run from the right.
+- Page: the cells as JSON, drawn by `/downloads/{id}` in the language the file was made in. The browser prints it or saves it as a PDF. Columns marked `aside` are left off.
+
+No text can run as a formula. In CSV, `cell` puts a quote before what a spreadsheet would run, at the start and after a semicolon, a tab or a new line, and `unquoted` takes it away again. A workbook holds no formulas at all. A file has at most 100,000 rows and a page 5,000. Beyond that nothing is cut off: the file fails and says why.
+
 ### What a customer reports
 
 "I have paid" is a row in `payment_claims`, never a payment. While it is open, no reminder about that opportunity leaves, and the people with the right to verify payments see it in **Payments to review**. It ends as verified, with a reference, or as not found, with a reason. Whoever passed it on cannot confirm it, unless nobody else can. A customer who writes it to the agent opens the claim with their own message: `claimed_by` is empty and `message_id` names it, so any one person who may check payments can settle it. The agent does that only when one sent order waits for payment, because with several nobody knows which one was meant. A signed event or a payment recorded by hand for the same order ends it too. The screenshot is a file beside it that no rule reads.
@@ -335,6 +347,10 @@ A business switches shifts on in `workspaces.attendance_policy`. While they are 
 During a shift each open screen says about once a minute that it is there and whether it was used. Uses that lie within the idle limit join into one span in `activity_spans`, over all devices of a person. Their sum is the estimate of active time. It never touches the hours.
 
 The worker marks a shift as left open after the number of hours that the business chose. It then ends nothing and guesses nothing. The person asks for a correction, and somebody who leads them decides, with a reason. `attendance_corrections` keeps both sets of times. Ending a shift writes a row to `report_snapshots` with the totals and the settings of that moment. An approved correction adds a row beside it. The app has no right to change or delete either one.
+
+After midnight on the clock of each business the worker saves the day that ended as one more row of `report_snapshots`. `report_days_due()` names each missing day of the last month, the job `day.save` counts one of them and is tried again if it fails, and a unique index lets each day be saved once. A saved report holds the waits, orders and shifts it counted by their ids, the targets of that day and the settings, and no name or word of a customer. `src/reports/saved.ts` counts the same stretch of time again when somebody opens it and sets the two side by side, with the refunds, new owners and corrected hours that made the difference.
+
+`src/reports/work.ts` decides what a wait, a deal and their owner are. The team report, a person's results, the saved reports and every list behind a figure read the same rows, so a figure and its list cannot differ. A wait belongs to whoever replied, or else to whoever had the chat when it ended. Somebody keeps the work they did after a chat moved on. The list then counts it without the customer's name, a link or a word, because that person may not open the chat any more.
 
 ## Comments
 

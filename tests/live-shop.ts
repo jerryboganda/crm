@@ -65,6 +65,10 @@ export function liveShops(test: typeof Test) {
       if (await scoped('', workspace, (tx) => credentialsFor(tx, workspace, 'chatwoot')))
         external_id = rows[0]?.external_id;
     }
+    if (!external_id)
+      throw new Error(
+        `${name} was not connected: ${JSON.stringify(await query(workspace, 'select kind,attempts,run_at,failed_at,last_error from jobs'))}`,
+      );
     const account = Number(external_id);
     const inbox = server.addInbox(account, {
       name: `${name} WhatsApp`,

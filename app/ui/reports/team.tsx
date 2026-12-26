@@ -247,8 +247,16 @@ function Results({ report, narrow }: { report: Overview; narrow: ReportQuery }) 
         <tfoot>
           <tr>
             <th scope="row">{t.repEveryone}</th>
-            {columns.map(({ label, show }) => (
-              <td key={label}>{show(everyone)}</td>
+            {columns.map(({ label, measure, show, rank: value }) => (
+              <td key={label}>
+                {value(everyone) ? (
+                  <Link href={records(measure)} prefetch={false}>
+                    {show(everyone)}
+                  </Link>
+                ) : (
+                  show(everyone)
+                )}
+              </td>
             ))}
           </tr>
         </tfoot>

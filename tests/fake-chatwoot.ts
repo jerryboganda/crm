@@ -443,6 +443,8 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     if (failing || sending) return void response.destroy();
     response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(result));
   });
+  // A test may pause for longer than the five seconds after which the server would hang up between two requests.
+  server.keepAliveTimeout = 0;
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return {

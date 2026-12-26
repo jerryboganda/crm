@@ -48,7 +48,9 @@ Each client business decides what it does with its customers' data. The operator
 | If the business uses shifts: when somebody signed in or out, started and ended a shift or a break, was busy or available or lost the connection, when the app was in use during a shift, and every correction with its reason | Staff | While the business exists |
 | When the app was last looked at and last open behind another window, whether somebody is busy, and the languages, subjects and limit that decide which conversations they get | Staff | Only the latest, while the business exists |
 | Who had each conversation, when it moved and why | Staff | While the business exists. The reason is a private note and is removed with the customer |
+| A saved report of each day and shift: hours, waits, orders by number and targets, without a customer's name or words | Staff | While the business exists |
 | Sales targets, commission rules, and the commission of each closed month | Staff | While the business exists |
+| Files that somebody prepared to take away or print: what the report or list held on that day, with who asked | Customers and staff | 24 hours. What somebody searched for goes once the file is made. The line that says who asked and who opened it stays with the record of who did what |
 | Plan and invoices of the client, also periods, payments and refunds that were agreed by hand, with the number of a receipt or transfer | The client | After closing: the date, an anonymous number and what was paid |
 | How many people worked at the same time each day and how much room the files take, as counts without names | The client | While the business exists |
 | Limits the operator set for the business, and why and when it was suspended | The client | While the business exists |

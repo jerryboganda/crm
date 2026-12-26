@@ -3,12 +3,14 @@ import { expect, test } from '@playwright/test';
 import { cairoToday, type LiveShop, liveShops } from './live-shop';
 import { paidShops } from './paid-shop';
 import { asOwner, operator, person, takesTurns, withMail } from './people';
+import { openWorkbook, values } from './workbook';
 import { ar, en } from '../app/language';
 import { type Broadcasts, broadcasts } from '../src/broadcasts';
 import { catchUp } from '../src/catch-up';
 import { costAction } from '../src/charges/costs';
 import { marketFrom, marketName, microsFrom, nearest } from '../src/charges/markets';
 import { scoped } from '../src/db';
+import { actExports, buildExport, exportAction, openExport } from '../src/exports';
 import { runJobs } from '../src/jobs';
 import { queueReply } from '../src/outbox';
 import { actInvoices, invoiceAction, type Invoices } from '../src/charges/invoices';
@@ -53,6 +55,40 @@ test('PH-Q6 · a delivered WhatsApp message is counted once, with its number, co
   expect(charge).toMatchObject({ country: 'EG', category: 'service', exempt: null, followup: false });
   const other = await shop('Another shop');
   expect(await charges(other)).toEqual([]);
+});
+
+test('PH-R10 · the message costs of a month leave as a file with the prices and totals of the screen', async () => {
+  const at = await shop('Costs to take away');
+  await price(at, 'EG', 'service', '0.0051');
+  await at.deliver((await at.says('Do you repair wheels?')).event);
+  for (const text of ['Yes, bring it in.', 'We close at six.']) {
+    await reply(at, text);
+    await now(at.workspace);
+    await work();
+  }
+  await arrive(at);
+  const screen = await costs(at);
+  expect(screen.amounts).toEqual([{ currency: 'USD', amount: 10_200 }]);
+  const { id } = await actExports(
+    at.owner.id,
+    at.workspace,
+    exportAction.parse({
+      action: 'request',
+      kind: 'costs',
+      filters: { month: screen.month },
+      format: 'xlsx',
+      locale: 'ar',
+    }),
+  );
+  await runJobs({ 'export.build': buildExport });
+  const { sheets } = openWorkbook((await openExport(at.owner.id, at.workspace, id)).bytes);
+  const [head, ...rows] = values(sheets[1].rows);
+  const cell = (row: (string | number | null)[], name: string) => row[head.indexOf(name)];
+  expect(cell(rows[0], ar.fileCountry)).toBe(marketName('EG', 'ar'));
+  expect(cell(rows[0], ar.costsKind)).toBe(ar.kind_service);
+  expect(cell(rows[0], ar.costsEach)).toBe(0.0051);
+  expect(cell(rows.at(-1)!, ar.costsCount)).toBe(2);
+  expect(cell(rows.at(-1)!, ar.costsCost)).toBe(0.0102);
 });
 
 test('PH-Q6 · a delivery that nobody reported counts in the month of its message, not in the month it was found', async () => {

@@ -2245,6 +2245,9 @@ a.figure:hover {
 .numbers thead th {
   vertical-align: bottom;
 }
+.saved-report {
+  padding-block: var(--s3);
+}
 .numbers.is-spaced thead th {
   min-width: 5.5rem;
 }
@@ -2353,6 +2356,14 @@ a.figure:hover {
   }
   .numbers.is-pinned :is(th, td):first-child {
     max-width: 9rem;
+  }
+  /* What was, what changed and what is now are read together, so all three fit beside their name. */
+  .numbers.is-sides :is(th, td):first-child {
+    min-width: 6rem;
+    max-width: 6.5rem;
+  }
+  .numbers.is-sides :is(th, td):not(:first-child) {
+    padding-inline: var(--s2) 0;
   }
   .compare {
     grid-template-columns: minmax(0, 1fr);
@@ -2560,4 +2571,138 @@ a.figure:hover {
 }
 .business-acts > details[open] {
   flex: 1 0 100%;
+}
+
+.file-choices {
+  margin-block-start: var(--s2);
+}
+
+/* A report as it goes on paper. The screen shows the same sheet. */
+.paper {
+  display: grid;
+  gap: var(--s5);
+  min-width: 0;
+}
+.paper > * {
+  min-width: 0;
+}
+.paper > header {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+}
+.paper > header img {
+  width: auto;
+  max-width: 12rem;
+  height: 3rem;
+  object-fit: contain;
+}
+.paper > section {
+  display: grid;
+  gap: var(--s3);
+}
+.paper table {
+  font-size: var(--label);
+}
+.paper :is(th, td) {
+  padding: var(--s2) var(--s3);
+  text-align: start;
+  vertical-align: top;
+}
+.paper :is(th, td):first-child {
+  padding-inline-start: 0;
+}
+.paper .counted {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+.paper .counted:first-child {
+  text-align: start;
+}
+.paper .sums td {
+  border-top: 2px solid var(--edge);
+  font-weight: 620;
+}
+@page {
+  margin: 14mm 12mm 16mm;
+  @bottom-center {
+    /* Kept in one direction, or an Arabic page would call the first of three "3 / 1". */
+    content: '\2066' counter(page) ' / ' counter(pages) '\2069';
+    font-size: 9pt;
+  }
+}
+@page wide {
+  size: landscape;
+}
+@media print {
+  /* Black on white, also for somebody whose screen is dark and on a printer without colour. */
+  :root:root {
+    color-scheme: light;
+    --canvas: #fff;
+    --surface: #fff;
+    --sunken: #fff;
+    --ink: #000;
+    --muted: #000;
+    --edge: #000;
+    --hairline: #999;
+  }
+  .rail,
+  .account,
+  .skip,
+  .toast,
+  .new-notice,
+  .line-place,
+  .demo,
+  .not-printed {
+    display: none !important;
+  }
+  .shell,
+  .content,
+  .page,
+  .paper,
+  .paper > section {
+    display: block;
+    max-width: none;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+  }
+  .content:has(.paper) > :not(.page) {
+    display: none;
+  }
+  .paper > :is(header, dl, section) {
+    margin-block-end: 6mm;
+  }
+  .paper.is-wide {
+    page: wide;
+  }
+  .paper h1 {
+    font-size: 16pt;
+  }
+  .paper h2 {
+    margin-block-end: 2mm;
+    font-size: 12pt;
+    break-after: avoid;
+  }
+  .paper .facts,
+  .paper table {
+    font-size: 9pt;
+  }
+  .paper .scroll-x {
+    overflow: visible;
+  }
+  .paper thead {
+    display: table-header-group;
+  }
+  .paper tr {
+    break-inside: avoid;
+  }
+  .paper :is(th, td) {
+    padding: 1.5mm 2mm;
+  }
+  /* A heading keeps its words whole, and only a long text gives way. */
+  .paper td {
+    overflow-wrap: anywhere;
+  }
 }

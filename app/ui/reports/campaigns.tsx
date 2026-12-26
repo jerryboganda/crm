@@ -4,12 +4,12 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { currencyDigits } from '../../../src/money';
 import type { CampaignNames, CampaignReport as Report, CampaignRow } from '../../../src/reports/campaigns';
+import { journeyLabels } from '../../../src/reports/words';
 import type { en } from '../../language';
 import { useRecord } from '../data';
 import { fill, usePreferences, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import {
-  journeyLabels,
   ReportPage,
   ReportStatus,
   useFamily,
@@ -115,17 +115,22 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
   const family = useFamily();
   const times = useTimes();
   const { campaigns, companySpend, spendCompares } = report;
-  const counted = (
-    id: string | null,
+  /** A campaign that only a link names has no id. Its sales are found by that name. */
+  const opens = (
+    { id, family, name }: CampaignRow,
     measure: 'enquiries' | 'qualified' | 'converted' | 'advertised',
     value: number,
+    shown: string,
   ) =>
-    id && value ? (
-      <Link href={records(measure, { campaign: id })} prefetch={false}>
-        {count(value)}
+    value && (id || measure === 'advertised') ? (
+      <Link
+        href={records(measure, id ? { campaign: id } : { came: `name:${family}:${name}` })}
+        prefetch={false}
+      >
+        <bdi>{shown}</bdi>
       </Link>
     ) : (
-      count(value)
+      <bdi>{shown}</bdi>
     );
   return (
     <section className="section">
@@ -169,9 +174,7 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
                         {row.ratio === null ? (
                           <span className="muted">{row.gap && t[gaps[row.gap]]}</span>
                         ) : (
-                          <strong>
-                            <bdi>{times(row.ratio)}</bdi>
-                          </strong>
+                          <strong>{opens(row, 'advertised', row.orders, times(row.ratio))}</strong>
                         )}
                       </td>
                       <td>
@@ -188,12 +191,17 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
                     </>
                   )}
                   <td>
-                    <bdi>{money(row.receipts.netMinor, row.receipts.currency)}</bdi>
+                    {opens(
+                      row,
+                      'advertised',
+                      row.orders,
+                      money(row.receipts.netMinor, row.receipts.currency),
+                    )}
                   </td>
-                  <td>{counted(row.id, 'advertised', row.orders)}</td>
-                  <td>{counted(row.id, 'converted', row.converted)}</td>
-                  <td>{counted(row.id, 'qualified', row.qualified)}</td>
-                  <td>{counted(row.id, 'enquiries', row.enquiries)}</td>
+                  <td>{opens(row, 'advertised', row.orders, count(row.orders))}</td>
+                  <td>{opens(row, 'converted', row.converted, count(row.converted))}</td>
+                  <td>{opens(row, 'qualified', row.qualified, count(row.qualified))}</td>
+                  <td>{opens(row, 'enquiries', row.enquiries, count(row.enquiries))}</td>
                 </tr>
               ))}
             </tbody>
@@ -359,7 +367,13 @@ function Journeys({ report, narrow }: { report: Report; narrow: ReportQuery }) {
                   ),
                 )}
                 <td>
-                  <bdi>{money(row.receipts.netMinor, row.receipts.currency)}</bdi>
+                  {row.orders ? (
+                    <Link href={records('orders', { source: row.journey })} prefetch={false}>
+                      <bdi>{money(row.receipts.netMinor, row.receipts.currency)}</bdi>
+                    </Link>
+                  ) : (
+                    <bdi>{money(row.receipts.netMinor, row.receipts.currency)}</bdi>
+                  )}
                 </td>
               </tr>
             ))}

@@ -10,11 +10,11 @@ export function POST(request: Request, { params }: { params: Promise<{ id: strin
   return jsonRoute(async () => {
     const { workspace } = await requested(request, true);
     const actor = await requireUser(request);
-    const { bytes, name } = await openExport(actor.id, workspace, (await params).id);
+    const { bytes, name, type } = await openExport(actor.id, workspace, (await params).id);
     return new Response(new Uint8Array(bytes), {
       headers: {
         'cache-control': 'no-store',
-        'content-type': name.endsWith('.zip') ? 'application/zip' : 'text/csv; charset=utf-8',
+        'content-type': type,
         'content-disposition': `attachment; filename="${name}"`,
         'x-content-type-options': 'nosniff',
       },

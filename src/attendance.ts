@@ -3,6 +3,7 @@ import { audit, inTurn, isColleague, membership, type Membership, worksInbox } f
 import { asEvents, summarize } from './attendance-math.mjs';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
+import { figuresOf, workIn } from './reports/work.ts';
 import { freeUp } from './routing.ts';
 
 const policySchema = z
@@ -249,6 +250,40 @@ async function summariesOf(
   );
 }
 
+export type Worked = Pick<
+  Summary,
+  'grossSeconds' | 'breakSeconds' | 'netSeconds' | 'disconnectedSeconds' | 'activeSeconds'
+> & { shift: string; staff: string };
+/** The shifts that began in between, of everyone or of these people, with what each comes to by now. Null without shifts. */
+export async function shiftsIn(
+  tx: Transaction,
+  workspace: string,
+  { from, until, people, shifts }: { from?: Date; until?: Date; people?: string[]; shifts?: string[] },
+) {
+  const policy = await policyOf(tx, workspace);
+  const { rows } = await tx.query<Row>(
+    `select ${columns} from shifts s where s.workspace_id=$1 and ($2::timestamptz is null or s.started_at>=$2)
+       and ($3::timestamptz is null or s.started_at<$3) and ($4::text[] is null or s.user_id=any($4))
+       and ($5::uuid[] is null or s.id=any($5)) order by s.started_at,s.id`,
+    [workspace, from ?? null, until ?? null, people ?? null, shifts ?? null],
+  );
+  if (!policy.shifts && !rows.length) return null;
+  const now = await clock(tx);
+  const summaries = await summariesOf(tx, workspace, rows, policy, now);
+  return rows.map((row) => {
+    const summary = summaries.get(row.id)!;
+    const { grossSeconds, breakSeconds, netSeconds, disconnectedSeconds, activeSeconds } = summary;
+    return {
+      shift: row.id,
+      staff: row.user_id,
+      from: row.started_at,
+      until: row.ended_at ?? (row.flagged_at ? row.connected_until : new Date(now)),
+      ended: !!row.ended_at,
+      hours: { grossSeconds, breakSeconds, netSeconds, disconnectedSeconds, activeSeconds },
+    };
+  });
+}
+
 /** Keeps what the shift comes to, with the settings of this moment. A correction adds a row beside the first one. */
 async function report(
   tx: Transaction,
@@ -267,6 +302,16 @@ async function report(
   const [shift] = rows;
   const summary = (await summariesOf(tx, workspace, [shift], shift.attendance_policy, now)).get(id)!;
   const { grossSeconds, breakSeconds, netSeconds, disconnectedSeconds, activeSeconds } = summary;
+  const work = await workIn(tx, workspace, [
+    { person: shift.user_id, from: new Date(summary.startedAt), until: new Date(summary.endedAt ?? now) },
+  ]);
+  const { rows: aims } = await tx.query<{ deals: number | null }>(
+    `select deals from sales_targets where user_id=$1 and period='day' and starts_on<=$2::date
+     order by starts_on desc,set_at desc limit 1`,
+    [shift.user_id, shift.day],
+  );
+  const target = aims[0]?.deals ?? null;
+  const hours = { grossSeconds, breakSeconds, netSeconds, disconnectedSeconds, activeSeconds };
   await tx.query(
     `insert into report_snapshots (workspace_id,kind,user_id,shift_id,correction_id,local_day,time_zone,starts_at,ends_at,config,rows,totals)
      values ($1,'shift',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
@@ -279,12 +324,17 @@ async function report(
       shift.time_zone,
       summary.startedAt,
       summary.endedAt,
-      { attendance: shift.attendance_policy, replies: shift.escalation_policy },
+      {
+        attendance: shift.attendance_policy,
+        replies: shift.escalation_policy,
+        targets: { everyone: null, people: target ? { [shift.user_id]: target } : {} },
+      },
       JSON.stringify([
         ...summary.breaks.map((span) => ({ kind: 'break', ...span })),
         ...summary.disconnected.map((span) => ({ kind: 'disconnected', ...span })),
+        { kind: 'work', ...work, hours: [{ shift: id, staff: shift.user_id, ...hours }] },
       ]),
-      { grossSeconds, breakSeconds, netSeconds, disconnectedSeconds, activeSeconds },
+      { ...hours, ...figuresOf(work, target) },
     ],
   );
 }

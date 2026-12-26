@@ -144,7 +144,7 @@ For cash or a bank transfer, press **Record a payment** and enter its reference.
 
 A paid sale belongs to whoever owned it when the payment was confirmed. If somebody else sold it, open **Change the owner of this sale** on the order, name the person and say why. A manager who did not ask decides, and the order shows what came of it.
 
-**Targets and results**, under Sales, shows what you sold, how much of your target you reached, and your commission if the business pays one.
+**Targets and results**, under Sales, shows what you sold, how much of your target you reached, and your commission if the business pays one. **My results**, beside it, shows how fast you answered, your hours, messages and follow-ups for a day or longer. Press a number to see what it counts.
 
 If the customer only tells you that they paid, press **Customer says they paid**, beside your reply or on the order. Reminders to buy stop at once and the people who check payments are told. With **Add a screenshot** you can pass on the picture the customer sent. It helps them look, and proves nothing by itself. If the payment is not found, the order shows why and you can ask again.
 
