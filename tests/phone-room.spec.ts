@@ -121,7 +121,11 @@ for (const [locale, t, theme] of languages)
     await page.getByRole('button', { name: t.suggestReply, exact: true }).click();
     const panel = page.getByRole('region', { name: t.suggestTitle });
     await expect(panel).toContainText('comes in blue');
-    await look('suggestion', { 740: 230, 640: 110 });
+    // Nobody can use a text unread, so the messages give some of their room to it.
+    await look('suggestion', { 740: 150, 640: 110 });
+    const [reads, body] = [panel.locator('.reply-body'), panel.locator('.suggestion-body')];
+    const [text, window] = [(await reads.boundingBox())!, (await body.boundingBox())!];
+    expect(window.y + window.height - text.y, 'three lines of the suggestion').toBeGreaterThanOrEqual(72);
     // On a laptop the same suggestion leaves the box and its own button in sight.
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForTimeout(400);

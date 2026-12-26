@@ -2819,7 +2819,7 @@ a.figure:hover {
 }
 @media (max-width: 719px) and (min-height: 701px) {
   html:not([data-keyboard]) .conversation .timeline:has(~ .composer .suggestion) {
-    min-height: 14.5rem;
+    min-height: 10rem;
   }
 }
 @media (max-width: 719px) and (max-height: 700px) {
