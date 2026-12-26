@@ -983,16 +983,17 @@ type Business = Awaited<ReturnType<typeof business>>;
 
 /** Everything a business has, as one text for each table. */
 async function contentsOf(workspace: string, except: string[] = []) {
-  const all: Record<string, string> = {};
-  for (const name of tenantTables.filter((one) => !except.includes(one))) {
-    const column = name === 'workspaces' ? 'id' : 'workspace_id';
-    const { rows } = (await asOwner(
-      `select coalesce(string_agg(t::text,E'\\n' order by t::text),'') held from ${name} t where ${column}=$1`,
-      [workspace],
-    )) as { rows: { held: string }[] };
-    all[name] = rows[0].held;
-  }
-  return all;
+  const parts = tenantTables
+    .filter((name) => !except.includes(name))
+    .map(
+      (name) =>
+        `select '${name}' name,coalesce(string_agg(t::text,E'\\n' order by t::text),'') held
+         from ${name} t where ${name === 'workspaces' ? 'id' : 'workspace_id'}=$1`,
+    );
+  const { rows } = (await asOwner(parts.join(' union all '), [workspace])) as {
+    rows: { name: string; held: string }[];
+  };
+  return Object.fromEntries(rows.map(({ name, held }) => [name, held]));
 }
 const rested = () => asOwner('delete from request_limits');
 /** The secrets of a customer or a business that stand in an answer, apart from those that stood in the question. */

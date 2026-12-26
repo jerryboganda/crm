@@ -102,15 +102,18 @@ const undo = async (at: { id: string; owner: User }, contact: string) => {
 const logs = ['contact_merges', 'tenant_audit', 'record_views', 'webhook_deliveries', 'jobs'];
 /** Every row of every table of one business. */
 async function everything(workspace: string) {
-  const found: Record<string, unknown[]> = {};
-  for (const table of tenantTables.filter((name) => !logs.includes(name)))
-    found[table] = (
-      await asOwner(
-        `select to_jsonb(r) row from ${table} r where ${table === 'workspaces' ? 'id' : 'workspace_id'}=$1 order by to_jsonb(r)::text`,
-        [workspace],
-      )
-    ).rows.map((row) => (row as { row: unknown }).row);
-  return found;
+  const parts = tenantTables
+    .filter((name) => !logs.includes(name))
+    .map(
+      (
+        table,
+      ) => `select '${table}' "table",coalesce(jsonb_agg(to_jsonb(r) order by to_jsonb(r)::text),'[]') rows
+        from ${table} r where ${table === 'workspaces' ? 'id' : 'workspace_id'}=$1`,
+    );
+  const { rows } = (await asOwner(parts.join(' union all '), [workspace])) as {
+    rows: { table: string; rows: unknown[] }[];
+  };
+  return Object.fromEntries(rows.map((found) => [found.table, found.rows]));
 }
 
 test('PH-D1 · a phone is one person with or without its plus and country code, once one side is verified', async () => {

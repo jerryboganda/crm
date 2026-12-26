@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 import { GET as manifest } from '../app/app.webmanifest/route';
 import { GET as described } from '../app/api/v1/openapi.json/route';
 import { ar, en } from '../app/language';
-import { asOwner, operator, person, takesTurns, type User } from './people';
+import { asOwner, nameTurn, operator, person, takesTurns, type User } from './people';
 import { unzip } from './unzip';
 import { sendMail, sendTrouble } from '../src/mail';
 import { objectStore } from '../src/object-store';
@@ -23,7 +23,7 @@ import { scoped } from '../src/db';
 import { actWorkspace } from '../src/workspace';
 
 // There is one service, so nobody else may rename it meanwhile.
-takesTurns(test);
+takesTurns(test, nameTurn);
 let boss: User;
 const named = { en: 'Blue Lantern', ar: 'الفانوس الأزرق' };
 const blank = { action: 'save', nameEn: '', nameAr: '', accent: null, support: '' };
