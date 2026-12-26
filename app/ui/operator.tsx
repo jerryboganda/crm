@@ -7,6 +7,7 @@ import type { Console } from '../../src/operators';
 import type { en } from '../language';
 import { LinkToShare } from './copy-field';
 import { useSignOut } from './device';
+import { NumberTable } from './number-table';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useSession } from './session';
 import { useHours } from './support';
@@ -293,7 +294,7 @@ function Delays({ spans }: { spans: Console['delays'] }) {
                 : t.delaysNone}
             </p>
             {rows.length > 0 && (
-              <div className="scroll-x" role="region" aria-label={title} tabIndex={0}>
+              <NumberTable role="region" aria-label={title}>
                 <table className="numbers">
                   <thead>
                     <tr>
@@ -314,7 +315,7 @@ function Delays({ spans }: { spans: Console['delays'] }) {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </NumberTable>
             )}
             {span.recovered > 0 && (
               <p className="small">{fill(t.delaysRecovered, { count: count(span.recovered) })}</p>

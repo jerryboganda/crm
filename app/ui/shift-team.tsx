@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { Correction, TeamAttendance, TeamMemberDay } from '../../src/attendance';
 import { useRecord } from './data';
+import { NumberTable } from './number-table';
 import { fill, useText } from './preferences';
 import { useDays } from './reports/frame';
 import { useFormats, useWorkspace } from './session';
@@ -155,7 +156,7 @@ function Hours({ value: { day, today, people } }: { value: TeamAttendance }) {
   ) => (shifts.length ? length(shifts.reduce((total, { summary }) => total + summary[part], 0)) : '–');
   return (
     <>
-      <div className="scroll-x" role="group" aria-label={t.shiftTeamTitle} tabIndex={0}>
+      <NumberTable role="group" aria-label={t.shiftTeamTitle}>
         <table className="numbers is-pinned">
           <thead>
             <tr>
@@ -200,7 +201,7 @@ function Hours({ value: { day, today, people } }: { value: TeamAttendance }) {
             })}
           </tbody>
         </table>
-      </div>
+      </NumberTable>
       <FiguresHelp />
     </>
   );

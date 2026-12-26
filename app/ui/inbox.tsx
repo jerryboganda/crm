@@ -26,6 +26,8 @@ export function InboxFrame({ children }: { children: ReactNode }) {
   const counts = snapshot.counts;
   const number = new Intl.NumberFormat(locale);
 
+  const show = (next: Queue) => router.replace(next === 'all' ? path : `${path}?queue=${next}`);
+
   useEffect(() => {
     sessionStorage.setItem(inboxPlace, params.size ? `${path}?${params}` : path);
   }, [path, params]);
@@ -35,7 +37,17 @@ export function InboxFrame({ children }: { children: ReactNode }) {
     <div className={`inbox ${id ? 'has-open' : ''}`}>
       <section className="inbox-list" aria-label={t.inbox}>
         <h1>{t.inbox}</h1>
-        <Availability />
+        <div className="inbox-now">
+          {counts &&
+            (counts.unanswered > 0 ? (
+              <Link href={`${path}?queue=unanswered`} replace>
+                {fill(t.needReply, { count: number.format(counts.unanswered) })}
+              </Link>
+            ) : (
+              <p className="muted">{t.caughtUp}</p>
+            ))}
+          <Availability />
+        </div>
         {!!snapshot.comments?.waiting && (
           <Link href="/comments" className="line-link phone-only">
             {fill(t.commentsWaiting, { count: number.format(snapshot.comments.waiting) })}
@@ -43,13 +55,7 @@ export function InboxFrame({ children }: { children: ReactNode }) {
         )}
         <label>
           {t.queue}
-          <select
-            value={queue}
-            onChange={(event) => {
-              const next = event.target.value;
-              router.replace(next === 'all' ? path : `${path}?queue=${next}`);
-            }}
-          >
+          <select value={queue} onChange={(event) => show(event.target.value as Queue)}>
             {(Object.keys(queueLabels) as Queue[]).map((name) => (
               <option key={name} value={name}>
                 {t[queueLabels[name]]}
@@ -58,7 +64,7 @@ export function InboxFrame({ children }: { children: ReactNode }) {
             ))}
           </select>
         </label>
-        <InboxQueue queue={queue} open={id} deal={params.get('deal')} />
+        <InboxQueue queue={queue} open={id} deal={params.get('deal')} onQueue={show} />
       </section>
       <div className="inbox-main">{children}</div>
     </div>

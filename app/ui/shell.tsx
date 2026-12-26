@@ -8,6 +8,7 @@ import { CareBanner } from './care';
 import { Checkout } from './checkout';
 import { useClearRead, useSignOut } from './device';
 import { Icon, type IconName } from './icons';
+import { useKeyboardRoom } from './keyboard';
 import { NewNotice } from './notices';
 import { fill, usePreferences, useText } from './preferences';
 import { Rolling } from './rolling';
@@ -26,6 +27,7 @@ export function Shell({ children }: { children: ReactNode }) {
   useAccent(active.accent);
   useClearRead();
   useSignsOfLife();
+  useKeyboardRoom();
 
   useEffect(() => {
     // Back at the inbox, its link clears the selection. Elsewhere it returns to the open conversation.
@@ -35,15 +37,21 @@ export function Shell({ children }: { children: ReactNode }) {
   const sells = active.role !== 'finance';
   const leads = active.role === 'owner' || active.role === 'manager';
   const { attendance } = snapshot;
+  const alerts = snapshot.notices.length + snapshot.linkNotices.length + snapshot.removals.length;
   const links: { href: string; name: IconName; count?: number }[] = [
     {
       href: '/today',
       name: 'today',
-      count: snapshot.notices.length + snapshot.linkNotices.length + snapshot.removals.length,
+      count: alerts,
     },
     ...(sells
       ? ([
           { href: inbox, name: 'inbox', count: snapshot.counts?.unanswered },
+          {
+            href: '/tasks',
+            name: 'tasks',
+            count: snapshot.counts ? snapshot.counts.overdue + snapshot.counts.due : 0,
+          },
           ...(snapshot.comments?.on
             ? [{ href: '/comments', name: 'comments', count: snapshot.comments.waiting } as const]
             : []),
@@ -93,7 +101,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <a className="skip" href="#main">
         {t.skip}
       </a>
-      <aside className={`rail ${attendance ? 'has-shifts' : ''}`}>
+      <aside className={`rail ${sells ? 'sells' : ''}`}>
         <Wordmark business={active} named={!!flags.place} />
         {!flags.place && switcher('rail-workspace')}
         <nav aria-label={t.mainNavigation}>
@@ -118,13 +126,15 @@ export function Shell({ children }: { children: ReactNode }) {
                     <span className="sr-only">
                       {name === 'today'
                         ? t.alerts
-                        : name === 'cases'
-                          ? t.casesMine
-                          : name === 'comments'
-                            ? t.commentsToAnswer
-                            : name === 'shift'
-                              ? t.shiftWaiting
-                              : t.unread}
+                        : name === 'tasks'
+                          ? t.tasksDue
+                          : name === 'cases'
+                            ? t.casesMine
+                            : name === 'comments'
+                              ? t.commentsToAnswer
+                              : name === 'shift'
+                                ? t.shiftWaiting
+                                : t.unread}
                       :{' '}
                     </span>
                     <Rolling value={count} />
@@ -137,12 +147,23 @@ export function Shell({ children }: { children: ReactNode }) {
         <button className="tab tab-more" popoverTarget="account">
           <Icon name="more" />
           <span>{t.more}</span>
+          {sells && alerts > 0 && (
+            <span className="tab-count">
+              <span className="sr-only">{t.alerts}: </span>
+              <Rolling value={alerts} />
+            </span>
+          )}
         </button>
         <button className="rail-account" popoverTarget="account">
           {t.account}
         </button>
       </aside>
-      <Account switcher={!flags.place && switcher('account-workspace')} sells={sells} leads={leads} />
+      <Account
+        switcher={!flags.place && switcher('account-workspace')}
+        sells={sells}
+        leads={leads}
+        alerts={alerts}
+      />
       <main id="main" tabIndex={-1} className="content">
         <div className="line-place" role="status">
           {line !== 'ok' && (
@@ -164,7 +185,17 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-function Account({ switcher, sells, leads }: { switcher: ReactNode; sells: boolean; leads: boolean }) {
+function Account({
+  switcher,
+  sells,
+  leads,
+  alerts,
+}: {
+  switcher: ReactNode;
+  sells: boolean;
+  leads: boolean;
+  alerts: number;
+}) {
   const t = useText();
   const { locale, setLocale } = usePreferences();
   const { flags, snapshot, run, busy } = useWorkspace();
@@ -175,15 +206,19 @@ function Account({ switcher, sells, leads }: { switcher: ReactNode; sells: boole
     <div id="account" popover="auto" ref={box} className="account stack" role="group" aria-label={t.account}>
       <div className="account-extra stack">
         {switcher}
-        {snapshot.attendance && (
-          <Link href="/sales" className="line-link" onClick={close}>
-            {t.sales}
-          </Link>
-        )}
         {sells && (
-          <Link href="/cases" className="line-link" onClick={close}>
-            {t.cases}
-          </Link>
+          <>
+            <Link href="/today" className="line-link" onClick={close}>
+              {t.today}
+              {alerts > 0 && ` · ${t.alerts}: ${new Intl.NumberFormat(locale).format(alerts)}`}
+            </Link>
+            <Link href="/sales" className="line-link" onClick={close}>
+              {t.sales}
+            </Link>
+            <Link href="/cases" className="line-link" onClick={close}>
+              {t.cases}
+            </Link>
+          </>
         )}
         {snapshot.comments?.on && (
           <Link href="/comments" className="line-link" onClick={close}>

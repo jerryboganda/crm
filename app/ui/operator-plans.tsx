@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { PlansView } from '../../src/platform/plans';
 import type { en } from '../language';
 import { AgreeForm, HandAccount, HandPlans } from './by-hand';
+import { NumberTable } from './number-table';
 import { ConsoleFrame } from './operator';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useSession } from './session';
@@ -107,7 +108,7 @@ function Money({ view: { money: rows } }: { view: PlansView }) {
         <p className="muted">{t.opsNoMoney}</p>
       ) : (
         <>
-          <div className="scroll-x" role="region" aria-label={t.opsMoney} tabIndex={0}>
+          <NumberTable role="region" aria-label={t.opsMoney}>
             <table className="numbers">
               <thead>
                 <tr>
@@ -131,7 +132,7 @@ function Money({ view: { money: rows } }: { view: PlansView }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </NumberTable>
           <p className="small muted">{t.opsMarginHelp}</p>
         </>
       )}
@@ -480,7 +481,7 @@ function Delivered({ view: { messages } }: { view: PlansView }) {
       {!messages.length ? (
         <p className="muted">{t.opsMessagesNone}</p>
       ) : (
-        <div className="scroll-x" role="region" aria-label={t.opsMessages} tabIndex={0}>
+        <NumberTable role="region" aria-label={t.opsMessages}>
           <table className="numbers">
             <thead>
               <tr>
@@ -505,7 +506,7 @@ function Delivered({ view: { messages } }: { view: PlansView }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </NumberTable>
       )}
     </section>
   );
@@ -521,7 +522,7 @@ function Income({ view: { income, clients } }: { view: PlansView }) {
       {!income.length ? (
         <p className="muted">{t.opsHistoryNone}</p>
       ) : (
-        <div className="scroll-x" role="region" aria-label={t.opsHistory} tabIndex={0}>
+        <NumberTable role="region" aria-label={t.opsHistory}>
           <table className="numbers">
             <thead>
               <tr>
@@ -546,7 +547,7 @@ function Income({ view: { income, clients } }: { view: PlansView }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </NumberTable>
       )}
     </section>
   );

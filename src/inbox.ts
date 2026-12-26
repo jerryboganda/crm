@@ -4,9 +4,21 @@ import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { hasLabel } from './labels.ts';
 import { isLead, type Lead, leadJson, leadOf, rankOf } from './leads.ts';
+import { orderSought, soldAs } from './order-search.ts';
 import { forAgent, tasksWith } from './tasks.ts';
+import { type Reason, reasonsOf, urgencyOf } from './urgency.ts';
 
-const queues = ['new', 'unanswered', 'overdue', 'due', 'scheduled', 'awaiting'] as const;
+const queues = [
+  'mine',
+  'unassigned',
+  'unanswered',
+  'late',
+  'new',
+  'overdue',
+  'due',
+  'scheduled',
+  'awaiting',
+] as const;
 export type Queue = (typeof queues)[number] | 'leads' | 'all';
 export const stages = [
   'New',
@@ -33,7 +45,10 @@ export const viewFilters = z
     stage: stageFilter.optional(),
     product: uuid.optional(),
     label: uuid.optional(),
+    /** Customers who wait for our reply. */
     pending: z.literal('1').optional(),
+    /** Customers who have had it. */
+    replied: z.literal('1').optional(),
   })
   .strict();
 export type ViewFilters = z.infer<typeof viewFilters>;
@@ -73,6 +88,7 @@ export type InboxRow = {
   subject: string | null;
   at: string;
   waitingSince: string | null;
+  why: Reason[];
   closed: boolean;
   /** The message shown as the preview, when the customer wrote it. A screen reports when it appeared. */
   message: string | null;
@@ -83,7 +99,7 @@ export type InboxRow = {
 const pageSize = 50;
 
 const filterValues = `f as (select $1::text zone,$2::text task_owner,$3::text owner,$4::text channel,$5::text stage,
-  $6::uuid product,$7::boolean pending,$8::text pattern,$9::text digits,$10::uuid label)`;
+  $6::uuid product,$7::boolean pending,$8::text pattern,$9::text digits,$10::uuid label,$11::boolean replied,$12::text sought,$13::text me)`;
 
 export function searchPatterns(q = '') {
   const latin = q.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (digit) => String(digit.charCodeAt(0) & 15));
@@ -108,6 +124,9 @@ function values(member: Membership, actor: string, filters: ViewFilters) {
     pattern,
     digits,
     filters.label ?? null,
+    filters.replied === '1',
+    orderSought(filters.q),
+    actor,
   ];
 }
 
@@ -118,16 +137,20 @@ const quoted = (scope: string) => `exists (select 1 from quotes q join opportuni
 /** In a chat by email the address is where the letters came from. Anywhere else it is what somebody typed. */
 const byEmail = `exists (select 1 from channels h where (h.workspace_id,h.id)=(c.workspace_id,c.channel_id) and h.kind='email')`;
 
+/** These hold more than one kind of chat, so a number puts them in order. The others go by one date. */
+const ranked = (queue: Queue) => ['all', 'mine', 'unassigned', 'leads'].includes(queue);
+
 function source(queue: Queue) {
   const people = `from conversations c join contacts person on (person.workspace_id,person.id)=(c.workspace_id,c.contact_id)`;
   const common = `${inScope('c')} and (f.owner is null or c.assignee=f.owner or (f.owner='none' and c.assignee is null))
     and (f.channel is null or c.channel=f.channel) and (not f.pending or c.waiting_since is not null)
+    and (not f.replied or (c.waiting_since is null and c.first_reply_at is not null))
     and (f.label is null or ${hasLabel('person', 'array[f.label]')})
     and (f.pattern is null or person.name ilike f.pattern or exists (
       select 1 from contact_identities i where (i.workspace_id,i.contact_id)=(c.workspace_id,c.contact_id)
       and ((i.kind='email' and i.value ilike f.pattern and (i.verified_at is not null or ${byEmail}))
         or (i.kind='phone' and regexp_replace(i.value,'\\D','','g') like f.digits)))
-      or c.subject ilike f.pattern)`;
+      or c.subject ilike f.pattern or ${soldAs('c', 'f.sought')})`;
   const own = `(f.stage is null or ${inStage('deal', 'f.stage')}) and (f.product is null or ${quoted('q.opportunity_id=deal.id')})`;
   const shown = `c.id conversation,person.name,c.channel,c.assignee,c.waiting_since,c.resolved_at is not null closed`;
   if (queue === 'overdue' || queue === 'due' || queue === 'scheduled') {
@@ -153,14 +176,18 @@ function source(queue: Queue) {
       and (f.stage is null or exists (select 1 from opportunities p
         where (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) and ${inStage('p', 'f.stage')}))
       and (f.product is null or ${quoted('(p.workspace_id,p.conversation_id)=(c.workspace_id,c.id)')})`;
-  const waiting = {
+  const which = {
     all: 'true',
+    mine: 'c.assignee=f.me and c.resolved_at is null',
+    unassigned: 'c.assignee is null and c.resolved_at is null',
+    late: `exists (select 1 from inbox_escalations e
+      where (e.workspace_id,e.conversation_id)=(c.workspace_id,c.id) and e.escalated_at is not null)`,
     unanswered: 'c.waiting_since is not null',
     new: 'c.waiting_since is not null and c.first_reply_at is null',
   }[queue];
-  return `select c.id key,${queue === 'all' ? 'coalesce(c.last_message_at,c.created_at)' : 'c.waiting_since'} at,
-      null::uuid opportunity,null::text detail,${shown} ${people} cross join f
-    where ${waiting} and ${common}
+  return `select c.id key,${ranked(queue) ? 'coalesce(c.last_message_at,c.created_at)' : 'c.waiting_since'} at,
+      null::uuid opportunity,null::text detail,${shown},${urgencyOf} rank ${people} cross join f
+    where ${which} and ${common}
     and (f.stage is null or exists (select 1 from opportunities p
       where (p.workspace_id,p.conversation_id)=(c.workspace_id,c.id) and ${inStage('p', 'f.stage')}))
     and (f.product is null or ${quoted('(p.workspace_id,p.conversation_id)=(c.workspace_id,c.id)')})`;
@@ -195,14 +222,14 @@ export function listInbox(actor: string, workspace: string, filters: z.infer<typ
       const member = await membership(tx, workspace, actor);
       if (!readsInbox(member.role)) throw new ClientError(403, 'denied');
       const { cursor: after, queue = 'all', ...rest } = filters;
-      const leads = queue === 'leads';
-      if (after && (typeof after[0] === 'number') !== leads) throw new ClientError(400, 'invalid');
-      const [compare, direction] = queue === 'all' || leads ? ['<', 'desc'] : ['>', 'asc'];
-      const [column, type] = leads ? ['rank', 'float8'] : ['at', 'timestamptz'];
+      const byRank = ranked(queue);
+      if (after && (typeof after[0] === 'number') !== byRank) throw new ClientError(400, 'invalid');
+      const [compare, direction] = byRank ? ['<', 'desc'] : ['>', 'asc'];
+      const [column, type] = byRank ? ['rank', 'float8'] : ['at', 'timestamptz'];
       const { rows } = await tx.query<InboxRow & { rank: number | null }>(
         `with ${filterValues}, page as (
         select s.* from (${source(queue)}) s
-        where $11::${type} is null or (s.${column},s.key)${compare}($11::${type},$12::uuid)
+        where $14::${type} is null or (s.${column},s.key)${compare}($14::${type},$15::uuid)
         order by s.${column} ${direction},s.key ${direction} limit ${pageSize + 1}
       ) select key,conversation,opportunity,name,channel,assignee,closed,
         (select i.value from conversations c join contact_identities i
@@ -211,7 +238,8 @@ export function listInbox(actor: string, workspace: string, filters: z.infer<typ
         (select c.subject from conversations c where c.id=page.conversation) subject,
         coalesce(detail,newest.preview) detail,newest.message,
         to_char(at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') at,waiting_since "waitingSince",
-        ${leads ? 'rank,lead' : 'null::float8 rank,null::json lead'}
+        (select ${reasonsOf} from conversations c where c.id=page.conversation) why,
+        ${byRank ? 'rank' : 'null::float8 rank'},${queue === 'leads' ? 'lead' : 'null::json lead'}
       from page left join lateral (select case when m.direction='incoming' then m.id end message,
           case when m.text='' then (select f.name from attachments f where f.message_id=m.id
             order by f.created_at,f.id limit 1) else left(m.text,160) end preview

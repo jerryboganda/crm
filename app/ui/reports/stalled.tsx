@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type { Age } from '../../../src/reports/facts';
 import type { StalledReport as Report } from '../../../src/reports/stalled';
 import type { en } from '../../language';
+import { NumberTable } from '../number-table';
 import { fill, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import { useStages } from '../use-stages';
@@ -98,7 +99,7 @@ function Standing({ report: { rows }, query }: { report: Report; query: URLSearc
     </>
   );
   return (
-    <div className="scroll-x" role="group" aria-label={t.repStalledTitle} tabIndex={0}>
+    <NumberTable role="group" aria-label={t.repStalledTitle}>
       <table className="numbers is-pinned is-spaced">
         <thead>
           <tr>
@@ -131,6 +132,6 @@ function Standing({ report: { rows }, query }: { report: Report; query: URLSearc
           </tfoot>
         )}
       </table>
-    </div>
+    </NumberTable>
   );
 }

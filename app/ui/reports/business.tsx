@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import type { Overview, Quality, Satisfaction } from '../../../src/reports/overview';
 import type { Measure } from '../../../src/reports/records';
 import type { en } from '../../language';
+import { NumberTable } from '../number-table';
 import { fill, useText } from '../preferences';
 import { Rolling } from '../rolling';
 import { useFormats, useWorkspace } from '../session';
@@ -300,7 +301,7 @@ function Receipts({ report: { receipts, combined, kinds }, records }: Part) {
   return (
     <section className="section">
       <h2>{t.repReceipts}</h2>
-      <div className="scroll-x" role="group" aria-label={t.repReceipts} tabIndex={0}>
+      <NumberTable role="group" aria-label={t.repReceipts}>
         <table className="numbers">
           <thead>
             <tr>
@@ -350,7 +351,7 @@ function Receipts({ report: { receipts, combined, kinds }, records }: Part) {
             </tfoot>
           )}
         </table>
-      </div>
+      </NumberTable>
       {counts.some(([, , value]) => value > 0) && (
         <dl className="money-counts">
           {counts

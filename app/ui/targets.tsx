@@ -10,6 +10,7 @@ import { useChoices } from './choices';
 import { localOf } from './clock';
 import { useRecord } from './data';
 import { Page } from './frame';
+import { NumberTable } from './number-table';
 import { fill, useText } from './preferences';
 import { useDays, useShare } from './reports/frame';
 import { useFormats, useWorkspace } from './session';
@@ -290,7 +291,7 @@ function Table({ name, rows, figures }: { name: string; rows: TargetRow[]; figur
   );
   const whole = rows.filter(({ kind }) => kind === 'everyone');
   return (
-    <div className="scroll-x" role="group" aria-label={name} tabIndex={0}>
+    <NumberTable role="group" aria-label={name}>
       <table className="numbers is-pinned">
         <thead>
           <tr>
@@ -305,7 +306,7 @@ function Table({ name, rows, figures }: { name: string; rows: TargetRow[]; figur
         <tbody>{rows.filter(({ kind }) => kind !== 'everyone').map(line)}</tbody>
         {whole.length > 0 && <tfoot>{whole.map(line)}</tfoot>}
       </table>
-    </div>
+    </NumberTable>
   );
 }
 

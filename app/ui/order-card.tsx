@@ -8,6 +8,7 @@ import type { en } from '../language';
 import { useCheckout } from './checkout';
 import { ClaimState, OrderName } from './claims';
 import { instantOf, localOf } from './clock';
+import { CopyButton } from './copy-field';
 import { OrderOwner } from './order-owner';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
@@ -94,6 +95,10 @@ export function OrderCard({ order, conversation }: { order: Order; conversation:
       <p className="small muted">
         <OrderName order={order} />
       </p>
+      <div className="row">
+        <CopyButton value={order.ref} text={t.copyOrder} look="quiet" />
+        {order.reference && <CopyButton value={order.reference} text={t.copyReference} look="quiet" />}
+      </div>
       <ul className="small muted">
         {facts.map(({ text, late }) => (
           <li key={text} className={late ? 'is-late' : undefined}>

@@ -24,17 +24,22 @@ export function useMinutesLeft(until: string | null) {
   return { minutes: Math.floor(left / 60_000), ended: left <= 0 };
 }
 
+/** Draws again each minute, for a length of time that grows. */
+export function useEachMinute() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => tick((count) => count + 1), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+}
+
 /** How long the customer has waited for a person, and how much of the target is left. */
 export function ReplyDue({ since, due }: { since: string; due: string }) {
   const t = useText();
   const { active } = useWorkspace();
   const { date, left: lengthOf, since: sinceThen } = useFormats(active.time_zone);
   const { minutes, ended } = useMinutesLeft(due)!;
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const timer = window.setInterval(() => tick((count) => count + 1), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  useEachMinute();
   return (
     <span className={`small ${ended || minutes < 1 ? 'unowned' : 'muted'}`}>
       {fill(t.waitingFor, { time: sinceThen(since) })}

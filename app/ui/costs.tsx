@@ -16,6 +16,7 @@ import {
 import { useChoices } from './choices';
 import { useRecord } from './data';
 import { Page } from './frame';
+import { NumberTable } from './number-table';
 import { fill, usePreferences, useText } from './preferences';
 import { useDays } from './reports/frame';
 import { useFormats, useWorkspace } from './session';
@@ -150,7 +151,7 @@ function Delivered({ costs: { rows, numbers } }: { costs: Costs }) {
       {!rows.length ? (
         <p className="muted">{t.costsEmpty}</p>
       ) : (
-        <div className="scroll-x" role="region" aria-label={t.costsTable} tabIndex={0}>
+        <NumberTable role="region" aria-label={t.costsTable}>
           <table className="numbers">
             <thead>
               <tr>
@@ -193,7 +194,7 @@ function Delivered({ costs: { rows, numbers } }: { costs: Costs }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </NumberTable>
       )}
     </section>
   );
@@ -466,7 +467,7 @@ function PriceTable({ rows, label }: { rows: PriceSheet['rows']; label: string }
   const t = useText();
   const { market, kind, each } = useChargeWords();
   return (
-    <div className="scroll-x" role="group" aria-label={label} tabIndex={0}>
+    <NumberTable role="group" aria-label={label}>
       <table className="numbers">
         <caption>{label}</caption>
         <thead>
@@ -491,7 +492,7 @@ function PriceTable({ rows, label }: { rows: PriceSheet['rows']; label: string }
           ))}
         </tbody>
       </table>
-    </div>
+    </NumberTable>
   );
 }
 

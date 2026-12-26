@@ -7,35 +7,33 @@ import type { Draft } from './composer';
 import { fill, useText } from './preferences';
 import { useWorkspace } from './session';
 
-/** Who has this chat, shown beside the customer's name. An unowned chat can be taken from here. */
-export function Handler({
-  record: { conversation },
-  silent,
-}: {
-  record: ConversationRecord;
-  silent: boolean;
-}) {
+/** Who has this chat, shown beside the customer's name. */
+export function Handler({ record: { conversation } }: { record: ConversationRecord }) {
   const t = useText();
-  const { snapshot, busy, run, write } = useWorkspace();
-  if (!conversation.assignee)
-    return silent ? (
-      <span className="small muted">{t.sharedQueue}</span>
-    ) : (
-      <button
-        className="primary"
-        disabled={busy}
-        onClick={() => void run(() => write({ action: 'take', conversation: conversation.id }))}
-      >
-        {t.take}
-      </button>
-    );
-  if (snapshot.colleagues.length < 2 && conversation.assignee === snapshot.viewer) return null;
+  const { snapshot } = useWorkspace();
+  if (!conversation.assignee) return <span className="small unowned">{t.sharedQueue}</span>;
   return (
     <span className="small muted">
       {conversation.assignee === snapshot.viewer
         ? t.handledByYou
         : fill(t.handledByName, { name: conversation.assignee_name ?? '' })}
     </span>
+  );
+}
+
+/** Takes a chat that nobody has. */
+export function TakeChat({ record: { conversation } }: { record: ConversationRecord }) {
+  const t = useText();
+  const { busy, run, write } = useWorkspace();
+  if (conversation.assignee) return null;
+  return (
+    <button
+      className="primary"
+      disabled={busy}
+      onClick={() => void run(() => write({ action: 'take', conversation: conversation.id }))}
+    >
+      {t.take}
+    </button>
   );
 }
 

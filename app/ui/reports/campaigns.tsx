@@ -6,6 +6,7 @@ import { currencyDigits } from '../../../src/money';
 import type { CampaignNames, CampaignReport as Report, CampaignRow } from '../../../src/reports/campaigns';
 import type { en } from '../../language';
 import { useRecord } from '../data';
+import { NumberTable } from '../number-table';
 import { fill, usePreferences, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import {
@@ -134,7 +135,7 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
       {!campaigns.length ? (
         <p className="muted">{t.repNoCampaigns}</p>
       ) : (
-        <div className="scroll-x" role="group" aria-label={t.repCampaigns} tabIndex={0}>
+        <NumberTable role="group" aria-label={t.repCampaigns}>
           <table className="numbers is-pinned">
             <thead>
               <tr>
@@ -198,7 +199,7 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </NumberTable>
       )}
     </section>
   );
@@ -322,7 +323,7 @@ function Journeys({ report, narrow }: { report: Report; narrow: ReportQuery }) {
   return (
     <section className="section">
       <h2>{t.repJourneys}</h2>
-      <div className="scroll-x" role="group" aria-label={t.repJourneys} tabIndex={0}>
+      <NumberTable role="group" aria-label={t.repJourneys}>
         <table className="numbers is-pinned">
           <thead>
             <tr>
@@ -365,7 +366,7 @@ function Journeys({ report, narrow }: { report: Report; narrow: ReportQuery }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </NumberTable>
     </section>
   );
 }

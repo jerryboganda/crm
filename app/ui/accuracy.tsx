@@ -7,6 +7,7 @@ import { categoryLabels } from './categories';
 import { useRecord } from './data';
 import { useFault } from './fault';
 import { Page } from './frame';
+import { NumberTable } from './number-table';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
@@ -231,7 +232,7 @@ function Group({
   const { active } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   return (
-    <div className="scroll-x" role="region" aria-label={title} tabIndex={0}>
+    <NumberTable role="region" aria-label={title}>
       <table>
         <caption>{title}</caption>
         <thead>
@@ -259,6 +260,6 @@ function Group({
             ))}
         </tbody>
       </table>
-    </div>
+    </NumberTable>
   );
 }

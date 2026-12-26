@@ -76,9 +76,9 @@ for (const [locale, theme, t] of [
     await expect(page.getByText(t.noMatches)).toBeVisible();
     await press(button(t.clearFilters), () => expect(page.locator('.thread-row').first()).toBeVisible());
     await press(page.locator('summary').filter({ hasText: t.filters }), () =>
-      expect(page.getByLabel(t.pendingOnly)).toBeVisible(),
+      expect(page.getByLabel(t.replyStatus)).toBeVisible(),
     );
-    await page.getByLabel(t.pendingOnly).check();
+    await page.getByLabel(t.replyStatus).selectOption({ label: t.pendingOnly });
     await page.getByRole('combobox', { name: t.stage }).selectOption('New');
     await page.getByRole('combobox', { name: t.stage }).selectOption('');
     await page.getByLabel(t.viewName).fill('Waiting');
@@ -86,9 +86,9 @@ for (const [locale, theme, t] of [
     await press(button(t.saveView), sees(t.viewSaved));
     const views = page.getByRole('combobox', { name: t.savedView });
     await views.selectOption('');
-    await expect(page.getByLabel(t.pendingOnly)).not.toBeChecked();
+    await expect(page.getByLabel(t.replyStatus)).toHaveValue('');
     await views.selectOption({ label: 'Waiting' });
-    await expect(page.getByLabel(t.pendingOnly)).toBeChecked();
+    await expect(page.getByLabel(t.replyStatus)).toHaveValue('pending');
     await screen('inbox-filters');
     await press(button(t.removeView), sees(t.viewRemoved));
     await page.getByRole('combobox', { name: t.queue }).selectOption('unanswered');

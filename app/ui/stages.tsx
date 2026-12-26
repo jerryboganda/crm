@@ -13,7 +13,7 @@ import { ThreadLoader } from './thread-line';
 
 type Stage = StageSettings['stages'][number];
 const path = '/api/stages';
-const openKinds = ['New', 'Interested', 'Offer sent', 'Awaiting payment'];
+export const openKinds = ['New', 'Interested', 'Offer sent', 'Awaiting payment'];
 const isOpen = ({ kind }: Stage) => openKinds.includes(kind);
 /** Only a sent offer or payment link fills the later kinds, so a stage of those gives its opportunities to its own kind. */
 const takes = (from: Stage, to: Stage) =>

@@ -3,6 +3,7 @@
 import { animate, useMotionValue, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useText } from './preferences';
 
 const subscribe = (query: string) => (changed: () => void) => {
@@ -23,13 +24,23 @@ const settle = { type: 'spring', duration: 0.24, bounce: 0.1 } as const;
  * Side drawer on a tablet, bottom sheet on a phone. On a phone the opening button can also be dragged up
  * and the sheet pushed down, but every movement has a plain button that does the same.
  */
-export function Sheet({ label, children }: { label: string; children: (close: () => void) => ReactNode }) {
+export function Sheet({
+  label,
+  fresh,
+  children,
+}: {
+  label: string;
+  /** What is in it starts anew each time it opens. Otherwise a form keeps what was typed. */
+  fresh?: boolean;
+  children: (close: () => void) => ReactNode;
+}) {
   const t = useText();
   const phone = useMedia('(max-width: 719px)');
   const still = useReducedMotion();
   const box = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [filled, setFilled] = useState(!fresh);
   const dragged = useRef(false);
   const offset = useMotionValue(0);
   const axis = phone ? 'y' : 'x';
@@ -44,6 +55,8 @@ export function Sheet({ label, children }: { label: string; children: (close: ()
   // A person dragging sees the sheet before it becomes modal, so their finger never loses the button.
   const reveal = () => {
     if (box.current?.open) return;
+    // How far it has to travel depends on what is in it.
+    if (fresh) flushSync(() => setFilled(true));
     box.current?.show();
     offset.set(away());
   };
@@ -61,6 +74,7 @@ export function Sheet({ label, children }: { label: string; children: (close: ()
     setOpen(false);
     void move(away()).then(() => {
       box.current?.close();
+      if (fresh) setFilled(false);
       trigger.current?.focus();
     });
   };
@@ -130,7 +144,7 @@ export function Sheet({ label, children }: { label: string; children: (close: ()
               {t.close}
             </button>
           </m.div>
-          {children(close)}
+          {filled && children(close)}
         </div>
       </m.dialog>
     </>

@@ -14,15 +14,15 @@
     "id": "PH-M2",
     "title": "In a conversation on mobile keep customer, channel, AI status, assigned rep and customer waiting time visible.",
     "status": "partial",
-    "tests": ["live-channels.spec.ts"],
-    "note": "The chat shows the number, Page or account the customer writes to. AI status and customer waiting time are not shown yet."
+    "tests": ["phone-screens.spec.ts", "live-channels.spec.ts"],
+    "note": "Customer, channel, account, who has the chat and the waiting time stay in view. The assistant's state is open: nothing stands there until the assistant can answer by itself."
   },
   {
     "id": "PH-M3",
     "title": "On-screen keyboard leaves reply box and send button accessible.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["phone-screens.spec.ts"],
+    "note": "Tested in a phone-sized Chromium with the space each keyboard leaves, both ways a phone does it. A real iPhone and a real Android phone still have to confirm it."
   },
   {
     "id": "PH-M4",
@@ -63,8 +63,8 @@
   {
     "id": "PH-M8",
     "title": "Laptop/desktop show inbox, conversation and customer record side by side.",
-    "status": "partial",
-    "tests": [],
+    "status": "implemented",
+    "tests": ["phone-screens.spec.ts"],
     "note": ""
   },
   {
@@ -84,9 +84,9 @@
   {
     "id": "PH-M11",
     "title": "At 360px width no horizontal scrolling on any screen.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["phone-screens.spec.ts"],
+    "note": "One test opens every page of the app in both languages. The operator's pages count only when it runs on PostgreSQL."
   },
   {
     "id": "PH-M12",
@@ -99,15 +99,15 @@
     "id": "PH-M13",
     "title": "Usability: 4 of 5 new reps reply, apply a label and set a follow-up within one minute without help (are all three actions reachable and quick on mobile?).",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["phone-screens.spec.ts"],
+    "note": "A scripted run on a phone screen needs seven taps and about 17 seconds. Five real first-time users have not tried it."
   },
   {
     "id": "PH-M14",
     "title": "Priority inbox showing count needing a reply, per row name, channel, preview, reason tag (human requested, new lead, activation support), waiting time; bottom navigation Inbox / Tasks / Contacts / My shift; rep availability shown; conversation shows AI paused/waiting state and Summary, Private note, Follow-up actions.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["phone-screens.spec.ts", "inbox-work.spec.ts"],
+    "note": "Everything but the assistant's paused state, which has nothing to show until the assistant can answer by itself."
   },
   {
     "id": "PH-C1",
@@ -130,15 +130,15 @@
   {
     "id": "PH-C7",
     "title": "Find a contact by name, phone, or ORDER REFERENCE.",
-    "status": "partial",
-    "tests": [],
+    "status": "implemented",
+    "tests": ["phone-screens.spec.ts", "inbox-work.spec.ts"],
     "note": ""
   },
   {
     "id": "PH-C8",
     "title": "Filter by channel, label, owner and reply status; include views Mine, Unassigned, Overdue, Follow-ups due today.",
-    "status": "partial",
-    "tests": [],
+    "status": "implemented",
+    "tests": ["phone-screens.spec.ts", "inbox-work.spec.ts"],
     "note": ""
   },
   {

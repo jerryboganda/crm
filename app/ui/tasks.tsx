@@ -110,14 +110,14 @@ export function WhenFields({
 export const whenIn = (fields: FormData) =>
   fields.get('when') === 'specific' ? fields.get('due') : fields.get('when');
 
-/** Asks when, and what should happen then. */
-export function FollowupFields({ label, none }: { label: string; none?: string }) {
+/** Asks when, and what should happen then. `note` is there from the start, for whoever has nothing to add. */
+export function FollowupFields({ label, none, note }: { label: string; none?: string; note?: string }) {
   const t = useText();
   return (
     <WhenFields label={label} none={none}>
       <label>
         {t.taskNote}
-        <input name="note" required maxLength={4000} dir="auto" />
+        <input name="note" required maxLength={4000} dir="auto" defaultValue={note} />
       </label>
     </WhenFields>
   );
@@ -127,7 +127,17 @@ export function FollowupFields({ label, none }: { label: string; none?: string }
 export const followupIn = (fields: FormData) =>
   fields.get('when') ? { due: whenIn(fields), note: fields.get('note') } : undefined;
 
-function TaskForm({ about, helpers, onAdded }: { about: About; helpers: string[]; onAdded: () => void }) {
+export function TaskForm({
+  about,
+  helpers,
+  note,
+  onAdded,
+}: {
+  about: About;
+  helpers: string[];
+  note?: string;
+  onAdded: () => void;
+}) {
   const t = useText();
   const { snapshot, busy, submit, write } = useWorkspace();
   return (
@@ -145,7 +155,7 @@ function TaskForm({ about, helpers, onAdded }: { about: About; helpers: string[]
         })
       }
     >
-      <FollowupFields label={t.chooseTime} />
+      <FollowupFields label={t.chooseTime} note={note} />
       <Assignees helpers={helpers} label={t.reminderOwner} empty={t.me} without={snapshot.viewer} />
       <button disabled={busy} className="primary">
         {t.task}
@@ -276,44 +286,51 @@ export function TaskLine({ task, helpers }: { task: Task; helpers: string[] }) {
   );
 }
 
+/** Finishes a task with one tap on what came of it. */
+export function TaskDone({ task }: { task: string }) {
+  const t = useText();
+  const { busy, run, write } = useWorkspace();
+  const [words, setWords] = useState('');
+  return (
+    <details>
+      <summary>{t.done}</summary>
+      <div className="stack tight">
+        <label>
+          {t.taskWords}
+          <input
+            value={words}
+            maxLength={400}
+            dir="auto"
+            onChange={(event) => setWords(event.target.value)}
+          />
+        </label>
+        <p className="hint">{t.taskHow}</p>
+        <div className="row" role="group" aria-label={t.taskHow}>
+          {Object.entries(outcomes).map(([outcome, label]) => (
+            <button
+              key={outcome}
+              className="quiet"
+              disabled={busy}
+              onClick={() =>
+                void run(() => write({ action: 'complete', task, outcome, note: words.trim() || undefined }))
+              }
+            >
+              {t[label]}
+            </button>
+          ))}
+        </div>
+      </div>
+    </details>
+  );
+}
+
 /** Finish it, move it or drop it. Each asks for what the next person will want to know. */
 function TaskSteps({ task, helpers }: { task: Task; helpers: string[] }) {
   const t = useText();
-  const { active, busy, run, submit, write } = useWorkspace();
-  const [words, setWords] = useState('');
+  const { active, busy, submit, write } = useWorkspace();
   return (
     <>
-      <details>
-        <summary>{t.done}</summary>
-        <div className="stack tight">
-          <label>
-            {t.taskWords}
-            <input
-              value={words}
-              maxLength={400}
-              dir="auto"
-              onChange={(event) => setWords(event.target.value)}
-            />
-          </label>
-          <p className="hint">{t.taskHow}</p>
-          <div className="row" role="group" aria-label={t.taskHow}>
-            {Object.entries(outcomes).map(([outcome, label]) => (
-              <button
-                key={outcome}
-                className="quiet"
-                disabled={busy}
-                onClick={() =>
-                  void run(() =>
-                    write({ action: 'complete', task: task.id, outcome, note: words.trim() || undefined }),
-                  )
-                }
-              >
-                {t[label]}
-              </button>
-            ))}
-          </div>
-        </div>
-      </details>
+      <TaskDone task={task.id} />
       <details key={`${task.due_at}:${task.owner_id}`}>
         <summary>{t.reschedule}</summary>
         <form
