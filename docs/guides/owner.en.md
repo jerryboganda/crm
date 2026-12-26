@@ -193,6 +193,19 @@ Take the tick from **This is about buying** when a topic is about something else
 
 **Turn the agent off** and **Suggest replies** work at once, and the inbox carries on as before.
 
+## Check the quality of replies
+
+1. Open **Quality guide** in the settings and press **Write the guide**. Write one rule for each thing a reply is judged by, then press **Publish this version**. A later version counts only for what is sent after it.
+2. Under **What is reviewed**, set how many staff replies and agent replies a person reads. The app draws them at random the moment they leave, also those that somebody wrote ahead. Nothing is drawn while a share is 0.
+3. Open **Replies to review**. **Sample** holds the drawn replies. Each one stands beside the question, the prices, answers and links of that moment, and the guide that counted then.
+4. Write why the reply is fine and press **Nothing wrong here**. Or open **Report an error**, correct it and choose the rule it breaks.
+
+When you turn on the checks in **AI help**, the prices, offers and links in every staff reply are compared as well. What they find waits under **To settle**. Links are compared once you have approved at least one. You also choose how many replies the AI service reads for missing conditions. It can miss some, so keep a sample for people.
+
+Only errors that a supervisor confirms count in a person's figure. That person sees the reason and may answer it once. The answer waits under **Answered**, where you press **Keep the decision** or **Reopen**. Nobody settles their own reply while another supervisor can, and managers of some teams see only the replies of those teams.
+
+Automatic follow-ups, reminders, broadcasts and answers to comments are not part of this.
+
 ## Set targets, and commission if you pay it
 
 1. Open **Targets** in the settings. Choose a person, a team or **The whole business**, then a day, a week or a month.
@@ -213,7 +226,7 @@ Commission is off until you add a rule under **Commission** on the same settings
 - **Open deals**, a tab of the overview: how long deals have stood in each stage, and which are **Without a follow-up**. Press a number to see those deals.
 - **Lost deals**, beside it: the reasons by item, campaign, source, person, or the stage a deal was lost from.
 - **All planned follow-ups**: what your team still has to do, and who is away. Choose as many as you like and press **Give them to somebody**. When you remove somebody from the team, their follow-ups wait under **Follow-ups without an owner**.
-- **Replies to review**: replies that may hold a wrong price or fact. You decide. Nobody is told by a machine.
+- **Replies to review**: the sample, and replies that may hold a wrong price, fact or link. You decide. Nobody is told by a machine.
 - **Activity**: who changed what, and when. For a conversation it also says who had it before.
 
 ## What a phone may show

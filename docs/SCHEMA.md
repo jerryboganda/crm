@@ -326,6 +326,7 @@ erDiagram
   products ||--o{ approved_answers : has
   products ||--o{ approved_links : has
   products ||--o{ media_asset_products : has
+  quality_guides ||--o{ review_decisions : has
   reviews ||--o{ review_decisions : has
   teams ||--o{ agent_topics : has
 ```
@@ -344,9 +345,11 @@ erDiagram
 | `media_asset_products` | One business. In its copy | `workspace_id` uuid, `image_id` uuid, `product_id` uuid |
 | `ai_drafts` | One business. In its copy | `workspace_id` uuid, `id` uuid, `conversation_id` uuid?, `asked_by` text, `service_id` uuid?, `language` text, `text` text, `sources` jsonb, `help` text?, `question` text?, `state` text, `edited` boolean?, `message_id` uuid?, `created_at` timestamptz, `settled_at` timestamptz?, `comment_id` uuid?, `comment_action_id` uuid?, `topic_id` uuid?, `introduces_as` text?, `judged` text?, `judged_note` text?, `judged_by` text?, `judged_at` timestamptz?, `lookup_ms` integer?, `total_ms` integer? |
 | `transcripts` | One business. In its copy | `workspace_id` uuid, `attachment_id` uuid, `conversation_id` uuid, `service_id` uuid?, `machine_text` text?, `text` text?, `language` text?, `seconds` integer?, `unclear` jsonb, `failure` text?, `confirmed_by` text?, `confirmed_at` timestamptz?, `created_at` timestamptz, `updated_at` timestamptz |
-| `message_checks` | One business. In its copy | `workspace_id` uuid, `message_id` uuid, `conversation_id` uuid, `staff_id` text?, `medium` text, `language` text?, `sent_at` timestamptz, `state` text, `reason` text?, `silent` boolean, `service_id` uuid?, `checked_at` timestamptz, `cleared_by` text?, `cleared_at` timestamptz?, `compared` jsonb |
+| `quality_guides` | One business. In its copy | `workspace_id` uuid, `id` uuid, `version` integer, `rules` jsonb, `published_by` text, `published_at` timestamptz |
+| `quality_settings` | One business. In its copy | `workspace_id` uuid, `staff_share` integer, `agent_share` integer, `check_share` integer, `updated_by` text, `updated_at` timestamptz |
+| `message_checks` | One business. In its copy | `workspace_id` uuid, `message_id` uuid, `conversation_id` uuid, `staff_id` text?, `medium` text, `language` text?, `sent_at` timestamptz, `state` text, `reason` text?, `silent` boolean, `service_id` uuid?, `checked_at` timestamptz, `cleared_by` text?, `cleared_at` timestamptz?, `compared` jsonb, `drawn_at` timestamptz?, `cleared_reason` text? |
 | `reviews` | One business. In its copy | `workspace_id` uuid, `id` uuid, `message_id` uuid, `conversation_id` uuid, `category` text, `excerpt` text, `evidence` jsonb, `problem` text?, `correction` text?, `confidence` text, `needs_listening` boolean, `silent` boolean, `found_by` text, `service_id` uuid?, `state` text, `decided_by` text?, `decided_at` timestamptz?, `created_at` timestamptz |
-| `review_decisions` | One business. In its copy | `workspace_id` uuid, `id` uuid, `review_id` uuid, `decision` text, `reason` text, `correction` text?, `actor_id` text, `decided_at` timestamptz |
+| `review_decisions` | One business. In its copy | `workspace_id` uuid, `id` uuid, `review_id` uuid, `decision` text, `reason` text, `correction` text?, `actor_id` text, `decided_at` timestamptz, `guide_id` uuid?, `rule_id` uuid? |
 | `ai_calibrations` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `service_id` uuid, `examples` text, `asked_by` text, `results` jsonb, `total` integer, `started_at` timestamptz, `finished_at` timestamptz?, `failure` text? |
 | `ai_labels` | Shared by the service | `examples` text, `example` text, `errors` text[], `labelled_by` text, `labelled_at` timestamptz |
 

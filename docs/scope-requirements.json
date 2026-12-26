@@ -42,10 +42,7 @@
     "id": "PH-M6",
     "title": "Web push notifications (incl. Apple web push for installed PWA) for new messages/assignment/escalation.",
     "status": "partial",
-    "tests": [
-      "phone-notices.spec.ts",
-      "phone-app.spec.ts"
-    ],
+    "tests": ["phone-notices.spec.ts", "phone-app.spec.ts"],
     "note": "Works for every kind in src/notice-kinds.ts, a reply due and overdue among them, and once through a real browser push service. Open: a real iPhone and the live server’s key pair."
   },
   {
@@ -177,10 +174,7 @@
     "id": "PH-C12",
     "title": "Route new messages by rotation or capacity, workload and expertise; skip absent reps and those on breaks.",
     "status": "implemented",
-    "tests": [
-      "routing.spec.ts",
-      "routing-screens.spec.ts"
-    ],
+    "tests": ["routing.spec.ts", "routing-screens.spec.ts"],
     "note": ""
   },
   {
@@ -346,28 +340,49 @@
     "id": "PH-D8",
     "title": "Follow-up tasks record owner, reminder, local due time and OUTCOME; managers reassign overdue/unowned tasks at shift end; log old date and reason for every change.",
     "status": "implemented",
-    "tests": ["tasks.spec.ts", "deal-upgrade.spec.ts", "deal-screens.spec.ts", "outreach.spec.ts", "postgres.spec.ts"],
+    "tests": [
+      "tasks.spec.ts",
+      "deal-upgrade.spec.ts",
+      "deal-screens.spec.ts",
+      "outreach.spec.ts",
+      "postgres.spec.ts"
+    ],
     "note": "A follow-up ends with what came of it or is cancelled with a reason. Each change of date or person needs a reason and keeps the old and new values. A manager gives up to 100 at once to one person. Shifts do not exist here yet, so nothing prompts the manager when one ends."
   },
   {
     "id": "PH-D9",
     "title": "\"Customer reports payment\": purchase reminders pause immediately; an authorised rep verifies in the payment system and records reference and result; screenshot alone never confirms.",
     "status": "implemented",
-    "tests": ["payment-claims.spec.ts", "case-screens.spec.ts", "team-scope.spec.ts", "postgres.spec.ts"],
+    "tests": [
+      "payment-claims.spec.ts",
+      "case-screens.spec.ts",
+      "team-scope.spec.ts",
+      "postgres.spec.ts"
+    ],
     "note": "One tap on the order or beside the reply passes on that the customer says they paid, with an optional screenshot. Reminders pause at once and the people who may verify payments are told. They record the method, reference and time, or say why nothing was found, which lets reminders go on. A picture never marks anything paid."
   },
   {
     "id": "PH-D10",
     "title": "Verified payment records order ID, product, amount, currency, payment time, deal owner; each reference counted once per company and payment source even if notified twice.",
     "status": "implemented",
-    "tests": ["payment-claims.spec.ts", "case-upgrade.spec.ts", "orders.spec.ts", "case-screens.spec.ts"],
+    "tests": [
+      "payment-claims.spec.ts",
+      "case-upgrade.spec.ts",
+      "orders.spec.ts",
+      "case-screens.spec.ts"
+    ],
     "note": "The order keeps the owner it had when the payment was confirmed, whoever has the chat later. Card, sales list, reports and export show its number, payment reference and owner, and Sales finds it by either. The same reference from the same source counts once."
   },
   {
     "id": "PH-D11",
     "title": "Activation delay opens a LINKED SUPPORT TICKET; full/partial refunds recorded separately, deducted once, original sale kept.",
     "status": "implemented",
-    "tests": ["cases.spec.ts", "orders.spec.ts", "case-upgrade.spec.ts", "case-screens.spec.ts"],
+    "tests": [
+      "cases.spec.ts",
+      "orders.spec.ts",
+      "case-upgrade.spec.ts",
+      "case-screens.spec.ts"
+    ],
     "note": "A paid order that is not given in time opens one case by itself, linked to the order, the chat and the customer, for the person who sold it. Giving the order or a full refund closes it. Refunds are records of their own, are deducted once and leave the sale as it was."
   },
   {
@@ -388,7 +403,12 @@
     "id": "PH-B05c",
     "title": "Show where deals stalled (stage) and group loss reasons by product, ad source and rep, with drill-down to the deals.",
     "status": "implemented",
-    "tests": ["pace.spec.ts", "deal-upgrade.spec.ts", "deal-screens.spec.ts", "reports.spec.ts"],
+    "tests": [
+      "pace.spec.ts",
+      "deal-upgrade.spec.ts",
+      "deal-screens.spec.ts",
+      "reports.spec.ts"
+    ],
     "note": "Open deals are counted by stage and by how long they have stood in it. Losses are split by item, campaign, source, person and the stage they were lost from. Every number opens exactly its deals."
   },
   {
@@ -402,21 +422,33 @@
     "id": "PH-S2",
     "title": "Server timestamps and company time zone regardless of device clock.",
     "status": "implemented",
-    "tests": ["attendance.spec.ts", "attendance-math.spec.ts", "attendance-screens.spec.ts"],
+    "tests": [
+      "attendance.spec.ts",
+      "attendance-math.spec.ts",
+      "attendance-screens.spec.ts"
+    ],
     "note": "No press carries a time. Tried with a computer three hours fast."
   },
   {
     "id": "PH-S3",
     "title": "Log sign-in, sign-out, shift start/end, breaks, returns, and changes between available, busy and disconnected; deduct breaks from shift duration; show disconnected periods separately.",
     "status": "implemented",
-    "tests": ["attendance.spec.ts", "attendance-math.spec.ts", "attendance-screens.spec.ts"],
+    "tests": [
+      "attendance.spec.ts",
+      "attendance-math.spec.ts",
+      "attendance-screens.spec.ts"
+    ],
     "note": "Logged only where shifts are used, and connection only during a shift."
   },
   {
     "id": "PH-S4",
     "title": "Active-time estimate from in-app activity with configurable idle threshold; merge overlapping periods across devices; shown separately from attendance.",
     "status": "implemented",
-    "tests": ["attendance.spec.ts", "attendance-math.spec.ts", "attendance-screens.spec.ts"],
+    "tests": [
+      "attendance.spec.ts",
+      "attendance-math.spec.ts",
+      "attendance-screens.spec.ts"
+    ],
     "note": "Named an estimate on every page and never part of the hours."
   },
   {
@@ -450,21 +482,31 @@
     "id": "PH-S8",
     "title": "Missed clock-out: shift flagged; rep requests correction; manager approves with reason; old and new values kept with who changed.",
     "status": "implemented",
-    "tests": ["attendance.spec.ts", "attendance-math.spec.ts", "attendance-screens.spec.ts", "postgres.spec.ts"],
+    "tests": [
+      "attendance.spec.ts",
+      "attendance-math.spec.ts",
+      "attendance-screens.spec.ts",
+      "postgres.spec.ts"
+    ],
     "note": "A forgotten shift gets no invented end. Whoever leads the person decides, and nobody decides alone about their own hours while somebody else can."
   },
   {
     "id": "PH-S9",
     "title": "Response alerts: target five working minutes, per-business thresholds; warn assigned rep BEFORE deadline; escalate overdue to manager or auto reassign.",
     "status": "implemented",
-    "tests": ["reply-alerts.spec.ts", "reply-screens.spec.ts", "reply-upgrade.spec.ts", "postgres.spec.ts"],
+    "tests": [
+      "reply-alerts.spec.ts",
+      "reply-screens.spec.ts",
+      "reply-upgrade.spec.ts",
+      "postgres.spec.ts"
+    ],
     "note": "New businesses start with a target of five working minutes and a warning after three. Older ones keep their times."
   },
   {
     "id": "PH-S10",
     "title": "No biometric or location data collected.",
     "status": "implemented",
-      "tests": ["phone-work.spec.ts", "attendance-screens.spec.ts"],
+    "tests": ["phone-work.spec.ts", "attendance-screens.spec.ts"],
     "note": "Already met when audited on 2026-12-25."
   },
   {
@@ -631,7 +673,13 @@
     "id": "PH-W1",
     "title": "Platform owner manages companies, plans, subscriptions, seats, channel limits and usage; SUSPEND and restore workspaces; conversation access off by default; support access needs authorisation, expiry, audit.",
     "status": "implemented",
-    "tests": ["operator.spec.ts", "operator-screens.spec.ts", "access-ends.spec.ts", "links.spec.ts", "support.spec.ts"],
+    "tests": [
+      "operator.spec.ts",
+      "operator-screens.spec.ts",
+      "access-ends.spec.ts",
+      "links.spec.ts",
+      "support.spec.ts"
+    ],
     "note": "The operator creates a business with plan and limits, sends the first admin a link, sees use against limits, and suspends or restores it with a reason. Conversations stay closed without approved support access."
   },
   {
@@ -655,14 +703,22 @@
     "id": "PH-W3",
     "title": "Team supervisor role: review team performance, reassign, approve shift corrections, review quality within assigned scope only; no credentials or other companies.",
     "status": "implemented",
-    "tests": ["team-scope.spec.ts", "staff-screens.spec.ts", "attendance-screens.spec.ts"],
+    "tests": [
+      "team-scope.spec.ts",
+      "staff-screens.spec.ts",
+      "attendance-screens.spec.ts"
+    ],
     "note": "A supervisor limited to teams sees and changes only what those teams have, their hours and corrections included. Company-wide answers, stock counts and ad spend need the whole business."
   },
   {
     "id": "PH-W4",
     "title": "Sales/support role: payment verification, target changes and data export are separately grantable permissions, independent of reply permission.",
     "status": "implemented",
-    "tests": ["permissions.spec.ts", "staff-screens.spec.ts", "targets.spec.ts"],
+    "tests": [
+      "permissions.spec.ts",
+      "staff-screens.spec.ts",
+      "targets.spec.ts"
+    ],
     "note": "The owner gives or takes away verifying payments, setting targets and downloading files for each person."
   },
   {
@@ -695,7 +751,11 @@
     "id": "PH-W9",
     "title": "Owner manages subscriptions and renewals MANUALLY in first release (without needing Stripe).",
     "status": "implemented",
-    "tests": ["operator.spec.ts", "operator-screens.spec.ts", "platform.spec.ts"],
+    "tests": [
+      "operator.spec.ts",
+      "operator-screens.spec.ts",
+      "platform.spec.ts"
+    ],
     "note": "Agreed plans, payments, renewals, reminders, seven days of grace and a history work without Stripe and beside it. Refunds by hand are recorded beside each payment."
   },
   {
@@ -783,7 +843,13 @@
     "id": "PH-AI11",
     "title": "\"I've paid\"/complaint: stop reminders; open support case (payment, sign-in, activation, refund); AI never verifies payment, grants discount or guarantees results.",
     "status": "partial",
-    "tests": ["cases.spec.ts", "payment-claims.spec.ts", "case-screens.spec.ts", "team-scope.spec.ts", "postgres.spec.ts"],
+    "tests": [
+      "cases.spec.ts",
+      "payment-claims.spec.ts",
+      "case-screens.spec.ts",
+      "team-scope.spec.ts",
+      "postgres.spec.ts"
+    ],
     "note": "The case is built: a category the business names, a person, a due time, notes and history, and a hold on every sales message to that customer until it closes. Still missing is the AI's part: noticing that a customer paid or complains, and checking its replies for promises about payment, discounts or results."
   },
   {
@@ -804,7 +870,12 @@
     "id": "PH-AI14",
     "title": "Confirm day, time and customer's time zone.",
     "status": "partial",
-    "tests": ["agreed-followup.spec.ts", "reminder-screens.spec.ts", "custom-fields.spec.ts", "field-screens.spec.ts"],
+    "tests": [
+      "agreed-followup.spec.ts",
+      "reminder-screens.spec.ts",
+      "custom-fields.spec.ts",
+      "field-screens.spec.ts"
+    ],
     "note": "The weekday, date, time and time zone of the customer are shown before an agreed follow-up is saved and in the chat's panel afterwards. The AI agent confirming them with the customer in the chat is still open."
   },
   {
@@ -869,15 +940,20 @@
     "id": "PH-Q4",
     "title": "Knowledge base: every answer, product AND image has source, version, validity dates, approver; version behind each reply logged; companies separate; no model training on customer chats.",
     "status": "partial",
-    "tests": ["knowledge.spec.ts", "knowledge-screens.spec.ts", "care.spec.ts", "restore.spec.ts"],
+    "tests": [
+      "knowledge.spec.ts",
+      "knowledge-screens.spec.ts",
+      "care.spec.ts",
+      "restore.spec.ts"
+    ],
     "note": "The training setting in a client's own provider account needs a sign-in there"
   },
   {
     "id": "PH-Q5",
     "title": "Quality review of sample AI and human replies: question, reply, source, correction; manager justifies each decision; only approved flags affect rep score.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["quality.spec.ts", "quality-screens.spec.ts", "ai.spec.ts"],
+    "note": "Each business sets the share that is drawn. It starts at 0, so nothing is drawn until then."
   },
   {
     "id": "PH-Q6",
@@ -912,9 +988,9 @@
   {
     "id": "PH-B02",
     "title": "Automated AI review of STAFF replies with a stated/configurable share checked; flag wrong prices, expired offers, missing conditions against rules in force at send time; manager decides before it affects score.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["quality.spec.ts", "ai.spec.ts"],
+    "note": "Prices, offers and links are compared by rule. How well a real model finds missing conditions is still to be measured."
   },
   {
     "id": "PH-H1",

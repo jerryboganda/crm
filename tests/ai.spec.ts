@@ -680,9 +680,17 @@ test('4.06, 4.07 · a supervisor settles each finding with a reason, and only se
   ]);
 
   const [right] = (await reviews(business, { state: 'unread' })).rows;
-  await actReview(manager.id, business.id, { action: 'clear', message: right.message });
+  await actReview(manager.id, business.id, {
+    action: 'clear',
+    message: right.message,
+    reason: 'Every price is right',
+  });
   await expect(
-    actReview(manager.id, business.id, { action: 'clear', message: right.message }),
+    actReview(manager.id, business.id, {
+      action: 'clear',
+      message: right.message,
+      reason: 'Every price is right',
+    }),
   ).rejects.toMatchObject({ code: 'alreadySettled' });
   await expect(
     actReview(

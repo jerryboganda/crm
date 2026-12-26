@@ -15,7 +15,7 @@ import { answersAt } from './answers.ts';
 /** One fact a reply can be compared with, as it stood when the reply was sent. */
 export type Evidence = {
   id: string;
-  kind: 'offer' | 'quote' | 'answer';
+  kind: 'offer' | 'quote' | 'answer' | 'link';
   title: string;
   /** When it was approved, read or prepared. */
   at: string;

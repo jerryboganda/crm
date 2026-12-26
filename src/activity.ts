@@ -145,6 +145,7 @@ const names = [
   ['link.', 'link', 'automatic'],
   ['image.', 'image', 'automatic'],
   ['review.', 'review', 'automatic'],
+  ['quality.', 'quality', 'settings'],
   ['workspace.create', 'created', 'settings'],
   ['workspace.restored', 'restored', 'settings'],
   ['workspace.', 'business', 'settings'],

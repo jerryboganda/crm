@@ -1,7 +1,7 @@
 import { inScope, teamOf } from '../access.ts';
 import { isAbout, openDeals, ownerOf, paidUnder } from '../deal-facts.ts';
 import { tasksWith } from '../tasks.ts';
-import { byMachine } from '../trail.ts';
+import { byMachine, byPerson } from '../trail.ts';
 
 /** A paid visit counts towards a sale for this many days, and a deal is judged after the same number. */
 export const windowDays = 30;
@@ -145,7 +145,7 @@ export const facts = `bounds as (
     left join message_checks k on (k.workspace_id,k.message_id)=(m.workspace_id,m.id)
     left join lateral (select coalesce(bool_or(state='open'),false) open,coalesce(bool_or(state in ('accepted','amended')),false) wrong,
       coalesce(bool_or(state='dismissed'),false) dismissed from reviews where workspace_id=$1 and message_id=m.id) v on true
-  where m.direction='outgoing' and not m.automated and not m.imported and (m.state is null or m.state in ('sent','delivered','read'))
+  where m.direction='outgoing' and ${byPerson('m')} and not m.imported and (m.state is null or m.state in ('sent','delivered','read'))
     and m.created_at>=b.start_at and m.created_at<b.end_at and ${by('m.actor')}
 ), rating as (
   select o.id::text id,o.conversation_id,coalesce(a.answered_at,o.settled_at) at,coalesce(a.staff_id,o.created_by) staff,a.score

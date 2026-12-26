@@ -9,29 +9,35 @@ import type { Evidence } from '../../src/ai/evidence';
 import type { Finding, ReviewedReply, ReviewPage } from '../../src/ai/reviews';
 import type { Category } from '../../src/ai/judge';
 import type { en } from '../language';
-import { categoryLabels, categoryNames } from './categories';
+import { categoryLabels, reviewNames } from './categories';
 import { useList } from './data';
 import { useFileAddress } from './files';
 import { Page } from './frame';
 import { fill, usePreferences, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useCountUp } from './rolling';
+import { Sources } from './suggestion';
+import { Rules } from './quality-rules';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
 import { Marked, WordsForm } from './words';
 
 type Label = keyof typeof en;
-type State = 'open' | 'decided' | 'unread';
+type State = 'open' | 'drawn' | 'answered' | 'decided' | 'unread' | 'mine';
 
 const states: Record<State, [name: Label, none: Label]> = {
   open: ['reviewOpen', 'reviewNoneOpen'],
+  drawn: ['reviewDrawn', 'reviewNoneDrawn'],
+  answered: ['reviewAnswered', 'reviewNoneAnswered'],
   decided: ['reviewDecided', 'reviewNoneDecided'],
   unread: ['reviewUnread', 'reviewNoneUnread'],
+  mine: ['reviewMine', 'reviewNoneMine'],
 };
 const partly: Record<string, Label> = {
   waitingTranscript: 'waitingTranscript',
   noTranscript: 'noTranscript',
   pricesUnknown: 'pricesUnknown',
+  outsideShare: 'outsideShare',
 };
 const foundBy: Record<Finding['found_by'], Label> = {
   rule: 'findingByRule',
@@ -48,6 +54,8 @@ const decided: Record<Finding['decisions'][number]['decision'], Label> = {
   amended: 'decisionAmended',
   dismissed: 'decisionDismissed',
   reopened: 'decisionReopened',
+  answered: 'decisionAnswered',
+  upheld: 'decisionUpheld',
 };
 export const overLabels: Record<NonNullable<Evidence['over']>, Label> = {
   ended: 'findingOver',
@@ -55,12 +63,17 @@ export const overLabels: Record<NonNullable<Evidence['over']>, Label> = {
   notEligible: 'findingNotEligible',
 };
 const path = '/api/reviews';
+/** The lists that wait for a supervisor, each with how many. */
+const none = { open: 0, drawn: 0, answered: 0 };
 /** Below this many settled replies, one mistake moves the figure too far to mean anything. */
 const enough = 30;
+/** Findings that name an error have one. A drawn reply and one without findings do not. */
+const byCategory = (state: State) => state !== 'unread' && state !== 'drawn';
 
 export function Review() {
   const t = useText();
   const { active } = useWorkspace();
+  if (active.role === 'agent') return <Replies leads={false} />;
   if (active.role !== 'owner' && active.role !== 'manager')
     return (
       <section className="panel stack">
@@ -68,59 +81,77 @@ export function Review() {
         <p>{t.denied}</p>
       </section>
     );
-  return <Replies />;
+  return <Replies leads />;
 }
 
-function Replies() {
+/** A supervisor sees what waits for them. Everyone else sees what was confirmed about their own replies. */
+function Replies({ leads }: { leads: boolean }) {
   const t = useText();
-  const { snapshot } = useWorkspace();
+  const { active, snapshot } = useWorkspace();
+  const { count } = useFormats(active.time_zone);
   const message = useSearchParams().get('message');
-  const [state, setState] = useState<State>('open');
+  const [state, setState] = useState<State>(leads ? 'open' : 'mine');
   const [staff, setStaff] = useState('');
   const [category, setCategory] = useState<Category | ''>('');
-  const query = new URLSearchParams(message ? { message } : { state });
-  if (!message && staff) query.set('staff', staff);
-  if (!message && category && state !== 'unread') query.set('category', category);
+  const query = new URLSearchParams(message ? (leads ? { message } : { message, state }) : { state });
+  const mine = state === 'mine';
+  if (!message && staff && !mine) query.set('staff', staff);
+  if (!message && category && byCategory(state)) query.set('category', category);
   const list = useList<ReviewedReply, Omit<ReviewPage, 'rows' | 'next'>>(`${path}?${query}`);
   const { page, rows, more, busy, failed, retry, showMore } = list;
-  const narrowed = !!staff || (!!category && state !== 'unread');
+  const narrowed = (!!staff && !mine) || (!!category && byCategory(state));
   return (
     <Page
-      title={t.reviewTitle}
-      note={t.reviewHelp}
+      title={leads ? t.reviewTitle : t.reviewMineTitle}
+      note={leads ? t.reviewHelp : t.reviewMineHelp}
       actions={
-        <Link href={message ? '/review' : '/overview'} className="line-link">
-          {message ? t.reviewAll : t.overview}
-        </Link>
+        <div className="row">
+          <Link href="/settings/quality" className="line-link">
+            {t.guideTitle}
+          </Link>
+          {(message || leads) && (
+            <Link href={message ? '/review' : '/overview'} className="line-link">
+              {message ? t.reviewAll : t.overview}
+            </Link>
+          )}
+        </div>
       }
     >
-      {page && !message && <Standing page={page} />}
+      {page && !message && <Standing page={page} mine={mine} />}
       {!message && (
         <div className="narrow">
-          <div className="switch" role="group" aria-label={t.view}>
-            {(Object.keys(states) as State[]).map((name) => (
-              <button key={name} aria-pressed={state === name} onClick={() => setState(name)}>
-                {t[states[name][0]]}
-              </button>
-            ))}
-          </div>
-          <label>
-            {t.reviewStaff}
-            <select value={staff} onChange={(event) => setStaff(event.target.value)}>
-              <option value="">{t.anyStaff}</option>
-              {snapshot.colleagues.map(({ user_id, name }) => (
-                <option key={user_id} value={user_id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {state !== 'unread' && (
+          {leads && (
+            <div className="switch is-fitted" role="group" aria-label={t.view}>
+              {(Object.keys(states) as State[]).map((name) => {
+                const waiting = name in none ? page?.waiting?.[name as keyof typeof none] : 0;
+                return (
+                  <button key={name} aria-pressed={state === name} onClick={() => setState(name)}>
+                    {t[states[name][0]]}
+                    {!!waiting && ` (${count(waiting)})`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {!mine && (
+            <label>
+              {t.reviewStaff}
+              <select value={staff} onChange={(event) => setStaff(event.target.value)}>
+                <option value="">{t.anyStaff}</option>
+                {snapshot.colleagues.map(({ user_id, name }) => (
+                  <option key={user_id} value={user_id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {byCategory(state) && (
             <label>
               {t.reviewCategory}
               <select value={category} onChange={(event) => setCategory(event.target.value as Category | '')}>
                 <option value="">{t.anyCategory}</option>
-                {categoryNames.map((name) => (
+                {reviewNames.map((name) => (
                   <option key={name} value={name}>
                     {t[categoryLabels[name]]}
                   </option>
@@ -143,7 +174,13 @@ function Replies() {
       {!rows && !failed && <ThreadLoader label={t.loading} />}
       {rows?.length === 0 && (
         <p className="muted">
-          {message ? t.reviewNotHere : narrowed ? t.reviewNoneHere : t[states[state][1]]}
+          {message
+            ? t[leads ? 'reviewNotHere' : 'reviewNoneMine']
+            : narrowed
+              ? t.reviewNoneHere
+              : state === 'drawn' && page && page.shares.staffShare + page.shares.agentShare === 0
+                ? t.reviewNoShare
+                : t[states[state][1]]}
         </p>
       )}
       {rows && rows.length > 0 && (
@@ -158,7 +195,7 @@ function Replies() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, x: 48 }}
               >
-                <Reply reply={reply} />
+                <Reply reply={reply} mine={mine} />
               </m.li>
             ))}
           </AnimatePresence>
@@ -175,19 +212,21 @@ function Replies() {
   );
 }
 
-/** How far the checks reach and what people settled. An open finding says nothing about anyone. */
-function Standing({ page: { quality, checks, paused } }: { page: Omit<ReviewPage, 'rows' | 'next'> }) {
+type Totals = Omit<ReviewPage, 'rows' | 'next'>;
+/** How far the checks and the sample reach, and what people settled. An open finding says nothing about anyone. */
+function Standing({ page, mine }: { page: Totals; mine: boolean }) {
   const t = useText();
   const { locale } = usePreferences();
   const { active } = useWorkspace();
   const { count } = useFormats(active.time_zone);
-  const { sent, checked, partial, judged, wrong, waiting } = quality;
+  const { checks, paused, shares, agent } = page;
+  const { sent, drawn, checked, partial, judged, wrong, waiting } = page.quality;
   const share = useCountUp(judged ? Math.floor(((judged - wrong) / judged) * 100) : 0, judged > 0);
   const percent = new Intl.NumberFormat(locale, { style: 'percent' });
   const trial = checks === 'silent' && !paused;
   return (
     <>
-      {(checks !== 'on' || paused) && (
+      {!mine && (checks !== 'on' || paused) && (
         <p className={trial ? 'muted' : 'notice warning'}>
           {checks === 'off' ? t.reviewOff : paused ? t.reviewStopped : t.reviewTrial}
         </p>
@@ -199,7 +238,7 @@ function Standing({ page: { quality, checks, paused } }: { page: Omit<ReviewPage
             <strong className="figure">{percent.format(share / 100)}</strong> {t.qualityGood}
           </p>
         ) : (
-          <p>{t.qualityNone}</p>
+          <p>{mine ? t.qualityNoneMine : t.qualityNone}</p>
         )}
         <p className="small muted">
           {[
@@ -209,29 +248,53 @@ function Standing({ page: { quality, checks, paused } }: { page: Omit<ReviewPage
             !(trial && checked + partial === 0) &&
               fill(t.qualityCoverage, { checked: count(checked + partial), sent: count(sent) }),
             partial > 0 && fill(t.qualityPartial, { count: count(partial) }),
+            drawn > 0 && fill(t.qualityDrawn, { count: count(drawn) }),
             waiting > 0 && fill(t.qualityWaiting, { count: count(waiting) }),
           ]
             .filter(Boolean)
             .join(' ')}
         </p>
+        {agent && agent.sent > 0 && (
+          <p className="small muted">
+            {fill(t.qualityAgent, {
+              sent: count(agent.sent),
+              drawn: count(agent.drawn),
+              judged: count(agent.judged),
+              wrong: count(agent.wrong),
+            })}
+          </p>
+        )}
+        {!mine && (
+          <p className="small muted">
+            {fill(t.qualityShares, {
+              staff: percent.format(shares.staffShare / 100),
+              agent: percent.format(shares.agentShare / 100),
+            })}{' '}
+            {checks !== 'off' && fill(t.qualityRead, { share: percent.format(shares.checkShare / 100) })}{' '}
+            {t.qualityLeftOut}
+          </p>
+        )}
       </section>
     </>
   );
 }
 
-function Reply({ reply }: { reply: ReviewedReply }) {
+function Reply({ reply, mine }: { reply: ReviewedReply; mine: boolean }) {
   const t = useText();
   const { active } = useWorkspace();
   const { date } = useFormats(active.time_zone);
   const address = useFileAddress();
   const disputed = reply.findings.map(({ excerpt }) => excerpt);
+  const writer = reply.agent
+    ? t.reviewReplyAgent
+    : reply.staff
+      ? fill(t.reviewReply, { name: reply.staff })
+      : t.reviewReplyUnknown;
+  const settles = !mine && !reply.own;
   return (
-    <article
-      className="stack"
-      aria-label={fill(t.reviewReply, { name: reply.staff ?? t.reviewReplyUnknown })}
-    >
+    <article className="stack" aria-label={writer}>
       <div className="exchange">
-        {reply.question && (
+        {reply.question && reply.customer && (
           <div className="stack tight">
             <span className="small muted">{fill(t.reviewAsked, { name: reply.customer })}</span>
             <p className="message incoming" dir="auto">
@@ -241,8 +304,15 @@ function Reply({ reply }: { reply: ReviewedReply }) {
         )}
         <div className="stack tight">
           <span className="small muted">
-            {reply.staff ? fill(t.reviewReply, { name: reply.staff }) : t.reviewReplyUnknown}
+            {writer}
             {reply.medium === 'voice' && `, ${t.reviewByVoice}`} · <bdi>{date(reply.sent_at)}</bdi>
+            {[
+              reply.drawn && !mine && t.reviewIsDrawn,
+              reply.planned && t.reviewPlanned,
+              reply.draft && (reply.draft.edited ? t.reviewDraftEdited : t.reviewDraft),
+            ]
+              .filter(Boolean)
+              .map((label) => ` · ${label}`)}
           </span>
           {reply.text && (
             <p className="message outgoing" dir="auto">
@@ -260,7 +330,7 @@ function Reply({ reply }: { reply: ReviewedReply }) {
               ) : (
                 <p className="small muted">{t.noTranscript}</p>
               )}
-              {!file.confirmed && (
+              {!file.confirmed && settles && (
                 <details>
                   <summary>{file.text ? t.wordsCorrect : t.wordsType}</summary>
                   <WordsForm file={file.id} text={file.text ?? ''} />
@@ -275,11 +345,65 @@ function Reply({ reply }: { reply: ReviewedReply }) {
           {fill(t.reviewPartly, { reason: partly[reply.reason] ? t[partly[reply.reason]] : '' })}
         </p>
       )}
+      <Beside reply={reply} />
+      {!mine && reply.own && <p className="notice">{t.ownReply}</p>}
       {reply.findings.map((finding) => (
-        <OneFinding key={finding.id} finding={finding} />
+        <OneFinding key={finding.id} finding={finding} guide={reply.guide} settles={settles} mine={mine} />
       ))}
-      <Read reply={reply} />
+      {reply.cleared && (
+        <p className="small">
+          {fill(t.reviewCleared, { by: reply.cleared.by, time: date(reply.cleared.at) })}
+          {reply.cleared.reason && (
+            <>
+              <br />
+              <span dir="auto">{reply.cleared.reason}</span>
+            </>
+          )}
+        </p>
+      )}
+      <Read reply={reply} settles={settles} />
     </article>
+  );
+}
+
+/** What was true and what was asked of a reply when it left. Later changes are not in here. */
+function Beside({ reply: { facts, guide, draft, findings } }: { reply: ReviewedReply }) {
+  const t = useText();
+  const { active } = useWorkspace();
+  const { count } = useFormats(active.time_zone);
+  return (
+    <div className="stack tight">
+      {facts.length > 0 ? (
+        <details open={!findings.length}>
+          <summary>
+            {t.reviewFacts} ({count(facts.length)})
+          </summary>
+          <ul className="history small">
+            {facts.map((fact) => (
+              <li key={fact.id}>
+                <Fact fact={fact} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : (
+        !findings.length && <p className="small muted">{t.reviewNoFacts}</p>
+      )}
+      {draft && draft.sources.length > 0 && (
+        <details>
+          <summary>{t.reviewDraftSources}</summary>
+          <Sources sources={draft.sources} />
+        </details>
+      )}
+      {guide ? (
+        <details>
+          <summary>{fill(t.reviewGuide, { version: count(guide.version) })}</summary>
+          <Rules rules={guide.rules} />
+        </details>
+      ) : (
+        <p className="small muted">{t.reviewNoGuide}</p>
+      )}
+    </div>
   );
 }
 
@@ -292,9 +416,13 @@ function useSettle() {
   };
 }
 
-function OneFinding({ finding }: { finding: Finding }) {
+type Guided = { finding: Finding; guide: ReviewedReply['guide'] };
+function OneFinding({ finding, guide, settles, mine }: Guided & { settles: boolean; mine: boolean }) {
   const t = useText();
   const open = finding.state === 'open';
+  // Nothing on record speaks for what a person reported, so their correction stands in its place.
+  const reported =
+    !open && finding.found_by === 'person' && !finding.evidence.length ? finding.correction : null;
   return (
     <section className="finding stack" aria-label={t[categoryLabels[finding.category]]}>
       <div className="stack tight">
@@ -314,7 +442,7 @@ function OneFinding({ finding }: { finding: Finding }) {
           </dd>
         </div>
         <div>
-          <dt>{t.findingTrue}</dt>
+          <dt>{reported ? t.findingFix : t.findingTrue}</dt>
           {finding.evidence.length ? (
             finding.evidence.map((fact) => (
               <dd key={fact.id}>
@@ -322,12 +450,24 @@ function OneFinding({ finding }: { finding: Finding }) {
               </dd>
             ))
           ) : (
-            <dd>{finding.category === 'promise' ? t.findingNoEvidence : t.findingNoAnswer}</dd>
+            <dd dir="auto">
+              {finding.found_by === 'person'
+                ? (reported ?? t.findingSeeReason)
+                : finding.category === 'promise'
+                  ? t.findingNoEvidence
+                  : finding.category === 'link'
+                    ? t.findingNoLink
+                    : t.findingNoAnswer}
+            </dd>
           )}
         </div>
       </dl>
-      {finding.problem && <p dir="auto">{finding.problem}</p>}
-      {open ? <Decide finding={finding} /> : <Settled finding={finding} />}
+      {finding.problem && !reported && <p dir="auto">{finding.problem}</p>}
+      {open ? (
+        settles && <Decide finding={finding} guide={guide} />
+      ) : (
+        <Settled finding={finding} fix={reported ? null : finding.correction} settles={settles} mine={mine} />
+      )}
     </section>
   );
 }
@@ -339,14 +479,16 @@ function Fact({ fact }: { fact: Evidence }) {
   const price = (amount: number) => money(amount, fact.currency ?? active.currency);
   // The checks write these few words in English for the model. An approved answer is the client's own text.
   const body =
-    fact.kind === 'answer'
+    fact.kind === 'answer' || fact.kind === 'link'
       ? fact.body
       : fact.body
           .replace('Includes:', t.factIncludes)
           .replace('For customers in:', t.factRegion)
           .replace('This customer cannot buy it:', t.factRefused)
           .replace('Already paid', t.factPaid);
-  const source = { answer: t.factApproved, offer: t.factPriced, quote: t.sourceQuote }[fact.kind];
+  const source = { answer: t.factApproved, link: t.factApproved, offer: t.factPriced, quote: t.sourceQuote }[
+    fact.kind
+  ];
   return (
     <>
       <strong>
@@ -363,7 +505,11 @@ function Fact({ fact }: { fact: Evidence }) {
       <span className="small muted">
         {[
           fact.usual !== null && fill(t.findingUsual, { price: price(fact.usual) }),
-          fact.over ? t[overLabels[fact.over]] : null,
+          fact.over
+            ? fact.kind === 'link' && fact.over === 'replaced'
+              ? t.factOldLink
+              : t[overLabels[fact.over]]
+            : null,
           fact.until && fill(t.sourceUntil, { time: date(fact.until) }),
           fill(source, { time: date(fact.at) }),
         ]
@@ -374,7 +520,38 @@ function Fact({ fact }: { fact: Evidence }) {
   );
 }
 
-function Decide({ finding }: { finding: Finding }) {
+/** Ties a confirmed error to the guide that counted then. Saying that no rule covers it is an answer as well. */
+function RuleChoice({ guide, needed = false }: { guide: ReviewedReply['guide']; needed?: boolean }) {
+  const t = useText();
+  if (!guide) return null;
+  return (
+    <label>
+      {t.guideRule}
+      <select
+        name="rule"
+        defaultValue=""
+        required={needed}
+        onChange={(event) => event.target.setCustomValidity('')}
+      >
+        <option value="" disabled>
+          {t.guideChooseOne}
+        </option>
+        {guide.rules.map(({ id, title }) => (
+          <option key={id} value={id}>
+            {title}
+          </option>
+        ))}
+        <option value="none">{t.guideNoRule}</option>
+      </select>
+    </label>
+  );
+}
+const ruleIn = (fields: FormData) => {
+  const chosen = fields.get('rule');
+  return chosen ? { rule: chosen === 'none' ? null : chosen } : {};
+};
+
+function Decide({ finding, guide }: Guided) {
   const t = useText();
   const { busy, run } = useWorkspace();
   const settle = useSettle();
@@ -388,6 +565,12 @@ function Decide({ finding }: { finding: Finding }) {
         const correction = String(fields.get('correction')).trim();
         const changed = !!correction && correction !== finding.correction;
         const decision = pressed?.value === 'dismissed' ? 'dismissed' : changed ? 'amended' : 'accepted';
+        const choice = event.currentTarget.elements.namedItem('rule') as HTMLSelectElement | null;
+        // Only an error needs a rule, so the browser is told about it once "Confirm the error" is pressed.
+        if (choice && !choice.value && decision !== 'dismissed') {
+          choice.setCustomValidity(t.guideChoose);
+          return void choice.reportValidity();
+        }
         void run(() =>
           settle({
             action: 'decide',
@@ -395,6 +578,7 @@ function Decide({ finding }: { finding: Finding }) {
             decision,
             reason: fields.get('reason'),
             ...(decision === 'amended' && { correction }),
+            ...(decision !== 'dismissed' && ruleIn(fields)),
           }),
         );
       }}
@@ -416,6 +600,7 @@ function Decide({ finding }: { finding: Finding }) {
           <textarea name="reason" dir="auto" rows={2} required maxLength={500} />
         </label>
       </div>
+      <RuleChoice guide={guide} />
       <div className="row">
         <button className="primary" value="accepted" disabled={busy || finding.needs_listening}>
           {t.findingConfirm}
@@ -428,123 +613,195 @@ function Decide({ finding }: { finding: Finding }) {
   );
 }
 
-function Settled({ finding }: { finding: Finding }) {
+function Settled({
+  finding,
+  fix,
+  settles,
+  mine,
+}: {
+  finding: Finding;
+  fix: string | null;
+  settles: boolean;
+  mine: boolean;
+}) {
   const t = useText();
-  const { active, busy, submit } = useWorkspace();
+  const { active } = useWorkspace();
   const { date } = useFormats(active.time_zone);
-  const settle = useSettle();
+  const last = finding.decisions.findLastIndex(({ decision }) => ['accepted', 'amended'].includes(decision));
+  const answers = mine && !finding.decisions.slice(last).some(({ decision }) => decision === 'answered');
   return (
     <div className="stack tight">
-      {finding.correction && finding.state !== 'dismissed' && (
+      {fix && finding.state !== 'dismissed' && (
         <p>
           <span className="small muted">{t.findingFix}</span>
           <br />
-          <span dir="auto">{finding.correction}</span>
+          <span dir="auto">{fix}</span>
         </p>
       )}
       <ol className="history small">
         {finding.decisions.map((step) => (
           <li key={step.at}>
             {fill(t[decided[step.decision]], { by: step.by, time: date(step.at) })}
+            {step.rule && (
+              <>
+                <br />
+                {fill(t.guideCited, { rule: step.rule })}
+              </>
+            )}
             <br />
             <span dir="auto">{step.reason}</span>
           </li>
         ))}
       </ol>
-      <details>
-        <summary>{t.findingReopen}</summary>
-        <form
-          className="stack tight"
-          onSubmit={(event) =>
-            submit(event, (fields) =>
-              settle({
-                action: 'decide',
-                review: finding.id,
-                decision: 'reopened',
-                reason: fields.get('reason'),
-              }),
-            )
-          }
-        >
-          <label>
-            {t.findingWhy}
-            <textarea name="reason" dir="auto" rows={2} required maxLength={500} />
-          </label>
-          <div>
-            <button className="quiet" disabled={busy}>
-              {t.findingReopen}
-            </button>
-          </div>
-        </form>
-      </details>
+      {answers && (
+        <Because
+          action={{ action: 'answer', review: finding.id }}
+          title={t.findingAnswer}
+          label={t.findingAnswerWords}
+        />
+      )}
+      {settles && finding.answered && (
+        <Because
+          action={{ action: 'uphold', review: finding.id }}
+          title={t.findingUphold}
+          label={t.findingWhy}
+          open
+        />
+      )}
+      {settles && (
+        <Because
+          action={{ action: 'decide', review: finding.id, decision: 'reopened' }}
+          title={t.findingReopen}
+          label={t.findingWhy}
+        />
+      )}
     </div>
   );
 }
 
+/** One step that is only taken with a few words about it. */
+function Because({
+  action,
+  title,
+  label,
+  open,
+}: {
+  action: { action: string } & Record<string, string>;
+  title: string;
+  label: string;
+  open?: boolean;
+}) {
+  const { busy, submit } = useWorkspace();
+  const settle = useSettle();
+  return (
+    <details open={open}>
+      <summary>{title}</summary>
+      <form
+        className="stack tight"
+        onSubmit={(event) => submit(event, (fields) => settle({ ...action, reason: fields.get('reason') }))}
+      >
+        <label>
+          {label}
+          <textarea name="reason" dir="auto" rows={2} required maxLength={500} />
+        </label>
+        <div>
+          <button className="quiet" disabled={busy}>
+            {title}
+          </button>
+        </div>
+      </form>
+    </details>
+  );
+}
+
 /** What a supervisor can say about the reply as a whole. */
-function Read({ reply }: { reply: ReviewedReply }) {
+function Read({ reply, settles }: { reply: ReviewedReply; settles: boolean }) {
   const t = useText();
-  const { busy, run, submit } = useWorkspace();
+  const { busy, submit } = useWorkspace();
   const settle = useSettle();
   return (
     <div className="verdict-foot">
-      <div className="row">
-        {!reply.findings.length && (
-          <button
-            className="primary"
-            disabled={busy}
-            onClick={() => void run(() => settle({ action: 'clear', message: reply.message }))}
-          >
-            {t.reviewClear}
-          </button>
-        )}
-        <Link className="line-link" href={`${conversationLink(reply.conversation)}?message=${reply.message}`}>
-          {t.reviewSeeMessage}
-        </Link>
-      </div>
-      <details>
-        <summary>{t.reviewReport}</summary>
+      {settles && !reply.findings.length && !reply.cleared && (
         <form
-          className="stack"
+          className="stack tight"
           onSubmit={(event) =>
             submit(event, (fields) =>
-              settle({ action: 'report', message: reply.message, ...Object.fromEntries(fields) }),
+              settle({ action: 'clear', message: reply.message, reason: fields.get('reason') }),
             )
           }
         >
-          <div className="fields">
-            <label>
-              {t.reviewCategory}
-              <select name="category">
-                {categoryNames.map((name) => (
-                  <option key={name} value={name}>
-                    {t[categoryLabels[name]]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t.reviewExcerpt}
-              <input name="excerpt" dir="auto" required maxLength={1000} />
-            </label>
-          </div>
-          <div className="fields">
-            <label>
-              {t.findingFix}
-              <textarea name="correction" dir="auto" rows={2} required maxLength={1000} />
-            </label>
-            <label>
-              {t.findingWhy}
-              <textarea name="reason" dir="auto" rows={2} required maxLength={500} />
-            </label>
-          </div>
+          <label>
+            {t.reviewClearWhy}
+            <textarea name="reason" dir="auto" rows={2} required maxLength={500} />
+          </label>
           <div>
-            <button className="quiet" disabled={busy}>
-              {t.reviewSaveReport}
+            <button className="primary" disabled={busy}>
+              {t.reviewClear}
             </button>
           </div>
         </form>
-      </details>
+      )}
+      {reply.conversation && (
+        <div>
+          <Link
+            className="line-link"
+            href={`${conversationLink(reply.conversation)}?message=${reply.message}`}
+          >
+            {t.reviewSeeMessage}
+          </Link>
+        </div>
+      )}
+      {settles && (
+        <details>
+          <summary>{t.reviewReport}</summary>
+          <form
+            className="stack"
+            onSubmit={(event) =>
+              submit(event, (fields) =>
+                settle({
+                  action: 'report',
+                  message: reply.message,
+                  ...Object.fromEntries(fields),
+                  ...ruleIn(fields),
+                }),
+              )
+            }
+          >
+            <div className="fields">
+              <label>
+                {t.reviewCategory}
+                <select name="category">
+                  {reviewNames.map((name) => (
+                    <option key={name} value={name}>
+                      {t[categoryLabels[name]]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {t.reviewExcerpt}
+                <input name="excerpt" dir="auto" required maxLength={1000} />
+              </label>
+            </div>
+            <div className="fields">
+              <label>
+                {t.findingFix}
+                <textarea name="correction" dir="auto" rows={2} required maxLength={1000} />
+              </label>
+              <label>
+                {t.findingWhy}
+                <textarea name="reason" dir="auto" rows={2} required maxLength={500} />
+              </label>
+            </div>
+            <RuleChoice guide={reply.guide} needed />
+            <div>
+              <button className="quiet" disabled={busy}>
+                {t.reviewSaveReport}
+              </button>
+            </div>
+          </form>
+        </details>
+      )}
     </div>
   );
 }

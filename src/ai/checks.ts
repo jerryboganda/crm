@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { scoped } from '../db.ts';
 import { ClientError } from '../http.ts';
 import { languageOf } from '../inbound.ts';
@@ -6,13 +7,20 @@ import { namesIn, recentLines } from './drafts.ts';
 import { closest } from './answers.ts';
 import { type Evidence, evidenceAt } from './evidence.ts';
 import { ask, settingsOf } from './gateway.ts';
+import { sharesOf } from '../quality.ts';
+import { byPerson } from '../trail.ts';
+import { addressesAt, checkLinks, linksUsed } from './links.ts';
 import { checkClaims, checkFigures, type Finding, merge, type Reply } from './judge.ts';
 import { figuresIn } from './text.ts';
 
 const passing = ['aiTimeout', 'aiUnavailable', 'aiBusy'];
 const tries = 4;
-/** How many of the facts that a reply was compared with are written down beside it. */
+/** How many of the facts that a reply was compared with are written down beside it. Its approved links come on top. */
 const mostKept = 20;
+
+/** The same reply is always in or out, or a second try would change which ones the AI service reads. */
+const picked = (id: string, share: number) =>
+  createHash('sha256').update(id).digest().readUInt32BE(0) % 100 < share;
 
 type Piece = { text: string; heard: boolean };
 
@@ -23,34 +31,38 @@ type Piece = { text: string; heard: boolean };
 export async function checkReply({ workspace_id: workspace, subject: id, attempts }: Job) {
   const work = await scoped('', workspace, async (tx) => {
     const settings = await settingsOf(tx);
-    if (!settings || settings.checks === 'off' || settings.paused_at) return null;
+    const checks = settings && !settings.paused_at ? settings.checks : 'off';
     const { rows } = await tx.query<{
       conversation_id: string;
       actor: string | null;
       text: string;
       created_at: Date;
+      drawn: boolean;
       voices: { id: string; text: string | null; confirmed: boolean; failure: string | null }[];
     }>(
-      `select m.conversation_id,m.actor,m.text,m.created_at,coalesce((select json_agg(json_build_object('id',a.id,
+      `select m.conversation_id,m.actor,m.text,m.created_at,k.drawn_at is not null drawn,coalesce((select json_agg(json_build_object('id',a.id,
            'text',t.text,'confirmed',t.confirmed_at is not null,'failure',coalesce(t.failure,a.failure)) order by a.created_at,a.id)
          from attachments a left join transcripts t on (t.workspace_id,t.attachment_id)=(a.workspace_id,a.id)
          where a.message_id=m.id and a.voice),'[]') voices
-       from messages m where m.id=$1 and m.direction='outgoing' and not m.automated and not m.imported
-         and (m.state is null or m.state in ('sent','delivered','read'))`,
+       from messages m left join message_checks k on (k.workspace_id,k.message_id)=(m.workspace_id,m.id)
+       where m.id=$1 and m.direction='outgoing' and (${byPerson('m')} or m.by_ai and k.drawn_at is not null)
+         and not m.imported and (m.state is null or m.state in ('sent','delivered','read'))`,
       [id],
     );
     const message = rows[0];
-    if (!message) return null;
+    if (!message || (checks === 'off' && !message.drawn)) return null;
     const lines = await recentLines(tx, message.conversation_id, 8, id);
     return {
       ...message,
-      silent: settings.checks === 'silent',
+      checks,
+      addresses: await addressesAt(tx, message.conversation_id, message.created_at.toISOString()),
+      read: picked(id, (await sharesOf(tx)).checkShare),
       names: await namesIn(tx, message.conversation_id),
       before: lines.slice(0, -1),
     };
   });
   if (!work) return;
-  const { voices, conversation_id: conversation } = work;
+  const { voices, conversation_id: conversation, addresses, checks } = work;
   const at = work.created_at.toISOString();
   const pieces: Piece[] = [
     ...(work.text ? [{ text: work.text, heard: true }] : []),
@@ -70,7 +82,8 @@ export async function checkReply({ workspace_id: workspace, subject: id, attempt
     const { facts, pricesKnown } = await evidenceAt(workspace, conversation, at);
     const said = pieces.map(({ text }) => text).join('\n');
     compared = closest(facts, said, ({ title, body }) => `${title}\n${body}`, 12_000).slice(0, mostKept);
-    for (const { text, heard } of pieces) {
+    if (addresses) compared.push(...linksUsed(said, addresses));
+    for (const { text, heard } of checks === 'off' ? [] : pieces) {
       const reply: Reply = {
         text,
         language: languageOf(text) ?? 'en',
@@ -81,25 +94,39 @@ export async function checkReply({ workspace_id: workspace, subject: id, attempt
       const own: Finding[] = [];
       if (pricesKnown) own.push(...checkFigures(reply));
       else if (figuresIn(text).length) reason ??= 'pricesUnknown';
-      try {
-        const claims = await checkClaims(reply, async (question) => {
-          const { value, service: used } = await ask(
-            workspace,
-            { operation: 'check', subject: id, timeout: 60_000 },
-            question,
-          );
-          service = used;
-          return value;
-        });
-        own.push(...claims);
-      } catch (error) {
-        if (!(error instanceof ClientError)) throw error;
-        if (passing.includes(error.code) && attempts < tries) throw error;
-        reason = error.code;
-      }
-      findings.push(...merge(own).map((finding) => ({ ...finding, needs_listening: !heard })));
+      if (!work.read) reason ??= 'outsideShare';
+      else
+        try {
+          const claims = await checkClaims(reply, async (question) => {
+            const { value, service: used } = await ask(
+              workspace,
+              { operation: 'check', subject: id, timeout: 60_000 },
+              question,
+            );
+            service = used;
+            return value;
+          });
+          own.push(...claims);
+        } catch (error) {
+          if (!(error instanceof ClientError)) throw error;
+          if (passing.includes(error.code) && attempts < tries) throw error;
+          reason = error.code;
+        }
+      const links = addresses ? checkLinks(text, addresses) : [];
+      findings.push(...[...merge(own), ...links].map((finding) => ({ ...finding, needs_listening: !heard })));
     }
   }
+  const seen = JSON.stringify(compared.map(({ id: _, source, ...fact }) => ({ ...fact, ...source })));
+  // A drawn reply gets its facts even when nothing is checked, so whoever reviews it sees what was true.
+  if (checks === 'off')
+    return void (await scoped('', workspace, (tx) =>
+      tx.query('update message_checks set compared=$2,medium=$3,language=$4 where message_id=$1', [
+        id,
+        seen,
+        voices.length ? 'voice' : 'text',
+        language,
+      ]),
+    ));
   const state = !pieces.length ? 'waiting' : reason ? 'partial' : 'done';
   await scoped('', workspace, async (tx) => {
     // Nobody has judged these yet, so a fresh look replaces them. Decided ones stay as they were decided.
@@ -124,7 +151,7 @@ export async function checkReply({ workspace_id: workspace, subject: id, attempt
           finding.correction,
           finding.confidence,
           finding.needs_listening,
-          work.silent,
+          checks === 'silent',
           finding.found_by,
           finding.found_by === 'ai' ? service : null,
         ],
@@ -137,6 +164,7 @@ export async function checkReply({ workspace_id: workspace, subject: id, attempt
       `insert into message_checks (workspace_id,message_id,conversation_id,staff_id,medium,language,sent_at,state,reason,silent,service_id,compared)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
        on conflict (workspace_id,message_id) do update set state=excluded.state,reason=excluded.reason,language=excluded.language,
+         medium=excluded.medium,
          silent=message_checks.silent and excluded.silent,service_id=excluded.service_id,compared=excluded.compared,checked_at=now()`,
       [
         workspace,
@@ -148,9 +176,9 @@ export async function checkReply({ workspace_id: workspace, subject: id, attempt
         at,
         state,
         reason,
-        work.silent,
+        checks === 'silent',
         service,
-        JSON.stringify(compared.map(({ kind, title, at, source }) => ({ kind, title, at, ...source }))),
+        seen,
       ],
     );
   });

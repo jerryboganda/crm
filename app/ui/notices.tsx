@@ -19,7 +19,10 @@ function useNoticeText() {
 }
 
 /** Where the work that a notice asks for is done. */
-const placeOf = ({ kind, conversation }: Notice) => noticeKind(kind).page ?? conversationLink(conversation);
+const placeOf = ({ kind, conversation, message }: Notice) =>
+  kind === 'correction-answer'
+    ? `/review?message=${message}`
+    : (noticeKind(kind).page ?? conversationLink(conversation));
 
 /** These have lists of their own beside this one, which stay until the work is done. */
 const listedElsewhere = ['task', 'reply-due', 'reply-overdue'];

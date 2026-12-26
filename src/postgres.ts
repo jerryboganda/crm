@@ -184,6 +184,8 @@ export const tenantTables = [
   'offer_readings',
   'ai_drafts',
   'transcripts',
+  'quality_guides',
+  'quality_settings',
   'message_checks',
   'reviews',
   'review_decisions',

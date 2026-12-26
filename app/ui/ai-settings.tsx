@@ -447,8 +447,10 @@ const trials = [
   ['on', 'aiChecksOn', 'aiChecksOnHelp'],
 ] as const;
 
-function Uses({ overview: { settings, services, mayEdit } }: { overview: AiOverview }) {
+function Uses({ overview: { settings, services, checkShare, mayEdit } }: { overview: AiOverview }) {
   const t = useText();
+  const { locale } = usePreferences();
+  const share = new Intl.NumberFormat(locale, { style: 'percent' }).format(checkShare / 100);
   const { busy, submit } = useWorkspace();
   const send = useSend();
   const has = (purpose: Purpose) => services.some((one) => one.purpose === purpose);
@@ -493,6 +495,10 @@ function Uses({ overview: { settings, services, mayEdit } }: { overview: AiOverv
                 </span>
               </label>
             ))}
+            <p className="hint">
+              {fill(t.aiChecksShare, { share })} {t.qualityLeftOut}{' '}
+              <Link href="/settings/quality">{t.aiChecksToShare}</Link>
+            </p>
           </fieldset>
           <div className="fields">
             <label>

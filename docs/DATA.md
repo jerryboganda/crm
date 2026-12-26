@@ -21,6 +21,7 @@ Each client business decides what it does with its customers' data. The operator
 | What customers say they paid: who passed it on, the picture that came with it, and the result with its reason | Customers and staff | With the customer. After the customer is removed, the result stays without the picture and the words |
 | Requests to give a paid sale to somebody else: who asked, why, who decided and why | Customers and staff | With the customer. After the customer is removed, the people and the dates stay without the reasons |
 | Cases: what is wrong, who works on it, until when, and the history with its notes | Customers and staff | With the customer. After the customer is removed, the dates and the people stay without the words |
+| Quality of replies: which ones were drawn or checked, what was true at that moment, what a supervisor decided and why, and what the writer answered | Staff and customers | With the customer. After the customer is removed, the decisions and the people stay without the words |
 | Opportunities: the stage, the owner, where the customer came from, what the customer wants, and why one is left out of conversion | Customers | With the customer. After the customer is removed, figures without the reason stay |
 | Follow-ups for the team: what to do, when, who does it, what came of it, and why a date or a person changed | Customers and staff | With the customer. After the customer is removed, the dates and the people stay without the words |
 | Agreement to marketing and follow-ups | Customers | With the customer |

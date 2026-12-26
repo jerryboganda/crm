@@ -378,7 +378,9 @@ for (const [locale, theme] of languages) {
     await written.locator('summary').getByText(t.findingReopen).click();
     await written.getByLabel(t.findingWhy).first().fill('I misread the list');
     await press(button(t.findingReopen, written), () => expect(written).toHaveCount(0));
-    await press(button(t.reviewOpen), () => expect(written).toBeVisible());
+    await press(button(`${t.reviewOpen} (${new Intl.NumberFormat(locale).format(1)})`), () =>
+      expect(written).toBeVisible(),
+    );
     await written.getByLabel(t.findingWhy).first().fill('This customer has an old promise');
     await press(button(t.findingDismiss, written), () => expect(written).toHaveCount(0));
 
@@ -396,8 +398,10 @@ for (const [locale, theme] of languages) {
     await crm.screen('review-report');
     await first.getByLabel(t.reviewExcerpt).fill('Speaking Plus');
     await press(button(t.reviewSaveReport, first), () => expect(unread).toHaveCount(before - 1));
-    if (before > 1)
+    if (before > 1) {
+      await unread.first().getByLabel(t.reviewClearWhy).fill('It says what the list says');
       await press(button(t.reviewClear, unread.first()), () => expect(unread).toHaveCount(before - 2));
+    }
     await page.getByLabel(t.reviewStaff).selectOption({ label: 'Mona Owner' });
     await button(t.reviewDecided).click();
     await page.getByLabel(t.reviewCategory).selectOption('promise');

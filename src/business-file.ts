@@ -92,6 +92,8 @@ export const exported = [
   'agent_profiles',
   'agent_topics',
   'ai_drafts',
+  'quality_guides',
+  'quality_settings',
   'message_checks',
   'reviews',
   'review_decisions',

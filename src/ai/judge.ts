@@ -3,6 +3,7 @@ import { priced } from '../outreach-text.ts';
 import type { Evidence } from './evidence.ts';
 import { type Figure, figuresIn, plainDigits, plainWords, redact, sameMoney } from './text.ts';
 
+/** What the example replies are labelled with, and what a service is measured by. */
 export const categories = [
   'price',
   'currency',
@@ -12,7 +13,9 @@ export const categories = [
   'eligibility',
   'promise',
 ] as const;
-export type Category = (typeof categories)[number];
+/** The rules find a link by themselves, and only a person can say that a reply breaks the guide. */
+export const reviewCategories = [...categories, 'link', 'guide'] as const;
+export type Category = (typeof reviewCategories)[number];
 export type Finding = {
   category: Category;
   /** The disputed words exactly as they were written. */

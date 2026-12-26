@@ -185,11 +185,11 @@ function Corrected({ message }: { message: Message }) {
         ))}
       </ul>
       <p>{t.correctedHelp}</p>
-      {(active.role === 'owner' || active.role === 'manager') && (
-        <p>
-          <Link href={`/review?message=${message.id}`}>{t.reviewTitle}</Link>
-        </p>
-      )}
+      <p>
+        <Link href={`/review?message=${message.id}`}>
+          {active.role === 'agent' ? t.correctedAnswer : t.reviewTitle}
+        </Link>
+      </p>
     </div>
   );
 }
