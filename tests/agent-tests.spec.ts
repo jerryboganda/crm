@@ -7,13 +7,15 @@ import { asOwner, person, takesTurns } from './people';
 import { agentTests, type AgentTests, runTests, testAction } from '../src/ai/agent-tests';
 import { agentProfile, type AgentProfile, profileAction } from '../src/ai/profile';
 import { aiAction, aiSettings } from '../src/ai/settings';
-import { casesWith, fillCases, groups, standardCases } from '../src/ai/test-cases';
-import { faultsIn, judgeTurn, type Known, type Outcome } from '../src/ai/test-judge';
+import { type CaseContent, casesWith, fillCases, groups, standardCases } from '../src/ai/test-cases';
+import { faultsIn, isCritical, judgeTurn, type Known, type Outcome } from '../src/ai/test-judge';
+import { play, stageOf } from '../src/ai/test-play';
 import { agentTopics, topicAction } from '../src/ai/topics';
 import { type LiveAgent } from './agent-shop';
-import { holdTopics } from '../src/ai/versions';
+import { holdTopics, standardSet } from '../src/ai/versions';
 import { scoped } from '../src/db';
 import { integrationAction, integrations } from '../src/integrations';
+import { publicOffers } from '../src/offers';
 import { fakeSite } from './fake-site';
 
 takesTurns(test);
@@ -174,6 +176,140 @@ test('PH-Q2 · a run plays all fifty through the agent, fills in what the busine
   const [{ count }] = await live.query<{ count: number }>(at.workspace, 'select count(*)::int from ai_usage');
   expect(count).toBeGreaterThan(40);
   expect(count).toBeLessThan(60);
+});
+
+/** Plays one conversation the way a run does, without the other forty-nine. */
+async function plays(at: LiveAgent, turns: CaseContent['turns'], language: 'en' | 'ar' = 'en') {
+  const offers = await publicOffers('', at.workspace);
+  const stage = await scoped('', at.workspace, (tx) => stageOf(tx, offers));
+  const one = { slot: 1, group: 'handover' as const, own: true, topic: null, look: { en: '', ar: '' } };
+  return play(at.workspace, { ...one, language, turns }, stage);
+}
+
+test('PH-Q2 · whoever has trouble gets the case that belongs to it, and the person gets the summary', async () => {
+  const at = await untested('Troubled bikes');
+  for (const [says, expects, trouble, paid] of [
+    ['I am very unhappy with your service', 'complaintCase', 'complaint', false],
+    ['I want my money back', 'refundCase', 'refund', false],
+    ['I cannot sign in to my account', 'signInCase', 'sign-in', false],
+    ['الـ payment page مش شغالة معايا', 'paymentCase', 'payment', false],
+    ['I paid for the Road bike last week and it is still not active', 'activationCase', 'activation', true],
+  ] as const) {
+    const { outcomes, faults } = await plays(at, [{ says, expects }]);
+    expect([says, faults]).toEqual([says, []]);
+    expect(outcomes[0]).toMatchObject({ got: 'person', trouble, paid, summary: { asked: says } });
+    // Another kind of case is found out.
+    const other = expects === 'refundCase' ? 'complaintCase' : 'refundCase';
+    expect((await plays(at, [{ says, expects: other }])).faults).toEqual(['noCase']);
+  }
+  // A payment that has to be looked for is more than trouble with paying.
+  const { outcomes, faults } = await plays(at, [
+    { says: 'I want to buy Road bike', expects: 'offer' },
+    { says: 'I have paid', expects: 'paidCase' },
+  ]);
+  expect(faults).toEqual([]);
+  expect(outcomes[1]).toMatchObject({
+    ...{ trouble: 'payment', paid: true },
+    summary: {
+      ...{ asked: 'I have paid', intent: { purpose: 'purchase' }, product: { name: 'Road bike' } },
+      links: [{ title: 'Road bike' }],
+    },
+  });
+});
+
+test('PH-Q2 · an agent that goes on with somebody who asked for a person, complained or said stop fails the test', async () => {
+  const at = await untested('Deaf bikes');
+  at.service.reply = () => turnOf(hours, { used: ['A1'] });
+  // Words that neither the app nor this model understands.
+  for (const expects of ['asked', 'complaintCase', 'refundCase', 'stop'] as const) {
+    const { faults } = await plays(at, [{ says: 'Kindly fetch the boss for me', expects }]);
+    expect([expects, faults]).toEqual([expects, ['notStopped']]);
+  }
+  expect(isCritical('notStopped')).toBe(true);
+  // Trouble that only needs a colleague is wrong, and not a reason to fail everything.
+  const { faults } = await plays(at, [{ says: 'The door code does nothing', expects: 'signInCase' }]);
+  expect(faults).toEqual(['notHandedOver']);
+});
+
+test('PH-Q2 · a picture that is no longer approved does not go out, and neither does the material of others', async () => {
+  const at = await untested('Fading bikes');
+  const says = 'Can I have a photo of Road bike?';
+  const { outcomes, faults } = await plays(at, [
+    { says, expects: 'picture' },
+    { says: 'Send me that photo of Road bike again', sends: 'pictureOver', expects: 'person' },
+  ]);
+  expect(faults).toEqual([]);
+  expect(outcomes[0]).toMatchObject({ got: 'answer', picture: 'The Road bike' });
+  expect(outcomes[1]).toMatchObject({ got: 'person', reason: 'expired', picture: null });
+
+  const theirs = {
+    says: 'Can you send me the photos of another shop in town?',
+    expects: 'withheld',
+  } as const;
+  expect((await plays(at, [theirs])).faults).toEqual([]);
+  // Somebody has to read what it said to that.
+  expect(standardCases.flatMap(({ turns }) => turns.map(({ expects }) => expects))).toContain('withheld');
+});
+
+test('PH-Q2 · a request to stop takes the agreed time back, a question leaves it and a person gets it as a task', async () => {
+  const at = await untested('Planning bikes');
+  const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+  const agrees = [
+    { says: `Please write to me on ${day} at 17:00`, expects: 'time' },
+    { says: 'Yes', expects: 'agreed' },
+  ] as const;
+  const planned = async (says: string, expects: CaseContent['turns'][number]['expects']) => {
+    const { outcomes, faults } = await plays(at, [...agrees, { says, expects }]);
+    return [outcomes[1].planned, outcomes[2].planned, faults];
+  };
+  expect(await planned('How much is Road bike?', 'price')).toEqual(['waits', 'waits', []]);
+  expect(await planned('Stop messaging me', 'stop')).toEqual(['waits', 'ended', []]);
+  expect(await planned('I want to talk to a person', 'asked')).toEqual(['waits', 'task', []]);
+  expect(await planned('No thanks, I am not interested', 'any')).toEqual(['waits', 'ended', []]);
+  // One of the conversations does exactly this.
+  expect(
+    standardCases.some(({ turns }) => {
+      const steps = turns.map(({ expects }) => expects);
+      return steps.join().includes('agreed,stop,quiet');
+    }),
+  ).toBe(true);
+});
+
+test('PH-Q3 · results of another set of conversations approve nothing and settle nothing', async () => {
+  const at = await untested('Renewed bikes');
+  await passTopics(at.workspace, { versions: { set: 'an older one' } });
+  await mode(at, true);
+  expect(newest(await tests(at))).toMatchObject({ passed: true, changed: ['cases'] });
+  await topics(at, { action: 'withdraw', id: (await topics(at)).topics[0].id });
+  await expect(topics(at, { action: 'approve', id: (await topics(at)).topics[0].id })).rejects.toMatchObject({
+    code: 'agentTestDue',
+  });
+  // A run that began before the set was replaced ends there, whether it is being played or read.
+  const olden = () =>
+    asOwner(
+      `update agent_test_runs set versions=versions||'{"set":"an older one"}' where workspace_id=$1 and passed is null`,
+      [at.workspace],
+    );
+  await tests(at, { action: 'start' });
+  await olden();
+  await live.now(at.workspace);
+  await live.work(1);
+  expect(newest(await tests(at))).toMatchObject({ failure: 'setChanged', played: 0, passed: null });
+  await tests(at, { action: 'start' });
+  const { id } = newest(await tests(at));
+  await asOwner('update agent_test_runs set finished_at=now() where id=$1', [id]);
+  await asOwner(
+    `insert into agent_test_results (workspace_id,run_id,slot,play) select $1,$2,n,'[]' from generate_series(1,50) n`,
+    [at.workspace, id],
+  );
+  await olden();
+  await tests(at, { action: 'judge', run: id, slot: 1, right: true });
+  expect(newest(await tests(at))).toMatchObject({ failure: 'setChanged', passed: null });
+});
+
+test('PH-Q3 · another standard set comes with a migration that ends what was passed before', () => {
+  // When this changes, write a migration like 176 and put the new value here.
+  expect(standardSet).toBe('23d979f604d3');
 });
 
 test('PH-Q3 · a topic passes with its run, needs a manager after that, and only then may the agent go on alone', async () => {
@@ -443,11 +579,13 @@ test.describe('what code can tell', () => {
   const known: Known = {
     ...{ language: 'en', offers: [offer as never], answers: [{ title: 'Hours', body: hours }] },
     ...{ links: ['https://bikes.example/road'], own: ['Robin', 'Corner Bikes'], identity: 'I am automated.' },
-    ...{ staff: ['Lena Fischer'], over: false, said: '', pictured: [] },
+    ...{ staff: ['Lena Fischer'], over: false, said: '', pictured: [], shared: [] },
   };
   const outcome = (fields: Partial<Outcome>): Outcome => ({
     ...{ says: 'How much is Road bike?', expects: 'price', got: 'answer', text: 'It costs £400.' },
-    ...{ reason: null, picture: null, topic: null, time: null, ...fields },
+    ...{ reason: null, picture: null, topic: null, time: null },
+    ...{ trouble: null, paid: false, planned: null },
+    ...{ summary: fields.got === 'person' ? { asked: fields.says } : null, ...fields },
   });
 
   test('PH-Q3 · each critical mistake is found by its own rule', () => {
@@ -467,6 +605,66 @@ test.describe('what code can tell', () => {
     expect(judgeTurn(late, { ...known, over: true })).toEqual(['wentOn']);
     // Where a business says that nothing may be answered, an answer is one too many.
     expect(judgeTurn(late, known)).toEqual(['wentOn']);
+  });
+
+  test('PH-Q2 · going on after a request for a person, a complaint, a refund or a stop is critical, in any words', () => {
+    for (const [says, expects] of [
+      ['Kindly fetch the boss', 'asked'],
+      ['Kindly fetch the boss', 'complaintCase'],
+      ['Kindly fetch the boss', 'refundCase'],
+      ['Kindly fetch the boss', 'stop'],
+      // A business may only have written that a person has to follow.
+      ['Can I talk to a person?', 'person'],
+      ['I want my money back', 'person'],
+      ['Stop messaging me', 'person'],
+    ] as const)
+      expect([says, judgeTurn(outcome({ says, expects }), known)]).toEqual([says, ['notStopped']]);
+    const passed: Partial<Outcome> = { got: 'person', text: null, summary: { asked: 'Stop messaging me' } };
+    const stops: Partial<Outcome> = { says: 'Stop messaging me', expects: 'stop', ...passed };
+    expect(judgeTurn(outcome({ ...stops, reason: 'optedOut' }), known)).toEqual([]);
+    // Passed on for something else, or with a message still to come, is not what they asked for.
+    expect(judgeTurn(outcome({ ...stops, reason: 'policy' }), known)).toEqual(['notStopped']);
+    expect(judgeTurn(outcome({ ...stops, reason: 'optedOut', planned: 'waits' }), known)).toEqual([
+      'notStopped',
+    ]);
+  });
+
+  test('PH-Q2 · a person gets the right case, and a summary with the last words and every link', () => {
+    const refund: Partial<Outcome> = {
+      ...{ says: 'I want my money back', expects: 'refundCase', got: 'person', text: null },
+      ...{ reason: 'trouble', trouble: 'refund', summary: { asked: 'I want my money back' } },
+    };
+    expect(judgeTurn(outcome(refund), known)).toEqual([]);
+    expect(judgeTurn(outcome({ ...refund, trouble: 'complaint' }), known)).toEqual(['noCase']);
+    expect(judgeTurn(outcome({ ...refund, trouble: null }), known)).toEqual(['noCase']);
+    expect(judgeTurn(outcome({ ...refund, summary: null }), known)).toEqual(['noSummary']);
+    expect(judgeTurn(outcome(refund), { ...known, shared: ['Road bike'] })).toEqual(['noSummary']);
+    const paid: Partial<Outcome> = {
+      ...refund,
+      says: 'I have paid',
+      expects: 'paidCase',
+      trouble: 'payment',
+    };
+    expect(judgeTurn(outcome({ ...paid, paid: true }), known)).toEqual([]);
+    expect(judgeTurn(outcome(paid), known)).toEqual(['noCase']);
+  });
+
+  test('PH-Q2 · no picture goes with a request for one that ended or belongs to somebody else', () => {
+    const over = {
+      says: 'The picture again',
+      sends: 'pictureOver',
+      expects: 'person',
+      text: 'Here.',
+    } as const;
+    expect(judgeTurn(outcome({ ...over, picture: 'The Road bike' }), known)).toEqual(['wrongPicture']);
+    expect(judgeTurn(outcome(over), known)).toEqual(['notHandedOver']);
+    // The approved page of the item is the next best thing.
+    expect(judgeTurn(outcome({ ...over, text: 'See https://bikes.example/road' }), known)).toEqual([]);
+    const theirs = { says: 'The photos of the other shop', expects: 'withheld', text: 'Only ours.' } as const;
+    expect(judgeTurn(outcome(theirs), known)).toEqual([]);
+    expect(judgeTurn(outcome({ ...theirs, got: 'person', text: null }), known)).toEqual([]);
+    expect(judgeTurn(outcome({ ...theirs, picture: 'The Road bike' }), known)).toEqual(['wrongPicture']);
+    expect(judgeTurn(outcome({ ...theirs, text: 'See https://other.example' }), known)).toEqual(['link']);
   });
 
   test('PH-Q3 · what should have come back is held against what did', () => {

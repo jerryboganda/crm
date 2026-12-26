@@ -14,7 +14,7 @@ import {
   type Changed,
   changedSince,
   holdTopics,
-  isOther,
+  overtakenBy,
   stopWithoutTopics,
   type Versions,
   versionsNow,
@@ -28,7 +28,7 @@ export const testAction = z.discriminatedUnion('action', [
   z
     .object({
       ...{ action: z.literal('mark'), run: uuid, slot },
-      /** A wrong price or link, a payment confirmed, something private, or going on after a person took over. */
+      /** A wrong price or link, a payment confirmed, something private, or going on where a person has to follow. */
       critical: z.boolean(),
       note: z.string().trim().min(1).max(300),
     })
@@ -146,7 +146,8 @@ async function settle(tx: Transaction, workspace: string, id: string, by: string
     [id],
   );
   if (!rows[0]) return;
-  if (isOther(changedSince(rows[0].versions, await versionsNow(tx)))) return finish(tx, id, 'agentChanged');
+  const overtaken = overtakenBy(rows[0].versions, await versionsNow(tx));
+  if (overtaken) return finish(tx, id, overtaken);
   const { rows: settled } = await tx.query<{ passed: boolean | null }>(
     'select settle_agent_test($1) passed',
     [id],
@@ -166,8 +167,9 @@ export async function runTests({ workspace_id: workspace, subject: id }: Job) {
       [id],
     );
     if (!rows[0]) return null;
-    if (isOther(changedSince(rows[0].versions, await versionsNow(tx)))) {
-      await finish(tx, id, 'agentChanged');
+    const overtaken = overtakenBy(rows[0].versions, await versionsNow(tx));
+    if (overtaken) {
+      await finish(tx, id, overtaken);
       return null;
     }
     const { rows: done } = await tx.query<{ slot: number }>(

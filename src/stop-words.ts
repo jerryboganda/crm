@@ -160,6 +160,13 @@ export function refuses(text: string) {
   return declines.some((phrase) => [said, bare].some((one) => ` ${one}`.endsWith(` ${phrase}`)));
 }
 
+/**
+ * What a message does to the time that was agreed with its customer. Whatever they say ends it, and an answer of the agent
+ * brings it back only after `replied`.
+ */
+export const endsAgreed = (text: string) =>
+  asksToStop(text) ? 'optedOut' : refuses(text) ? 'refused' : 'replied';
+
 /** A rating is one number from 1 to 5, alone or set apart from a comment. "2 bags please" is an order. */
 export function ratingIn(text: string) {
   const latin = text

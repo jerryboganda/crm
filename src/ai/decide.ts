@@ -140,6 +140,7 @@ export type Turn = {
 
 const troubles = {
   access: 'sign-in',
+  activation: 'activation',
   payment: 'payment',
   refund: 'refund',
   complaint: 'complaint',

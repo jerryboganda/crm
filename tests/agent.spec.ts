@@ -193,6 +193,26 @@ test('PH-AI7 · trouble opens a case and stops selling, and another topic goes t
   expect((await live.only(other)).conversation.team_id).toBe(team);
 });
 
+test('PH-AI11 · something bought that is not active opens its own kind of case, with or without the word paid', async () => {
+  for (const [name, says, paid] of [
+    ['Inactive bikes', 'The lock app that I ordered is still not active', false],
+    ['Waiting bikes', 'I paid last week and the lock app is still not active', true],
+  ] as const) {
+    const at = await open(name);
+    at.service.reply = () => turnOf('', { purpose: 'activation', topic: 'none', paid });
+    await turn(at, says);
+    expect(await handovers(at)).toMatchObject([
+      { reason: 'trouble', summary: { intent: { purpose: 'activation' }, asked: says } },
+    ]);
+    expect(
+      await live.query(
+        at.workspace,
+        `select k.kind from customer_cases c join case_categories k on (k.workspace_id,k.id)=(c.workspace_id,c.category_id)`,
+      ),
+    ).toEqual([{ kind: 'activation' }]);
+  }
+});
+
 test('PH-AI7 · it asks once what the customer wants, and then a person does', async () => {
   const at = await open('Unclear bikes');
   at.service.reply = () =>

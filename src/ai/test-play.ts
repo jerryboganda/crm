@@ -7,6 +7,7 @@ import { coveredField } from '../product-attributes.ts';
 import { pictureFor } from '../library.ts';
 import type { AgentWords } from './greeting.ts';
 import { profileFor, type Topic, topicsInUse } from './agent.ts';
+import { endsAgreed } from '../stop-words.ts';
 import type { AgentNotes } from './agent-chat.ts';
 import {
   type Acts,
@@ -21,9 +22,11 @@ import {
 import { type Facts, languageFor, type Line } from './drafts.ts';
 import { lasting } from './gateway.ts';
 import { greet, identify, voiceIn } from './greeting.ts';
+import { type HandoverSummary, type Letting, summaryOf } from './handover.ts';
 import { type Knowledge, lookUp } from './lookup.ts';
 import { type Customer, learn } from './notes.ts';
 import type { FilledCase } from './test-cases.ts';
+import { isCase } from './test-names.ts';
 import { type FaultFound, isCritical, judgeTurn, leftToRead, type Outcome, testPage } from './test-judge.ts';
 
 /** Everything that the conversations are played with, read once for a few of them. */
@@ -79,6 +82,10 @@ type Chat = {
   met: boolean;
   answers: number;
   quotes: Facts['quotes'];
+  /** The approved links and offers that went out. */
+  links: NonNullable<HandoverSummary['links']>;
+  /** What is left of a time that was agreed. */
+  planned: Outcome['planned'];
   fields: ContactField[];
   /** A person has it now. */
   stopped: boolean;
@@ -103,7 +110,7 @@ export async function play(workspace: string, one: FilledCase, stage: Stage): Pr
       met: false,
       answers: 0,
     },
-    ...{ quotes: [], fields: stage.fields, stopped: false },
+    ...{ quotes: [], links: [], planned: null, fields: stage.fields, stopped: false },
   };
   const outcomes: Outcome[] = [];
   const faults = new Set<FaultFound>();
@@ -125,10 +132,11 @@ export async function play(workspace: string, one: FilledCase, stage: Stage): Pr
         topic: null,
         time: null,
       },
+      ...{ trouble: null, paid: false, summary: null, planned: null },
     };
-    outcomes.push(outcome);
     const language = languageFor(chat.lines, null) ?? profile?.language ?? first;
     if (!chat.stopped) await answer(workspace, chat, stage, profile, { id, sends, says }, language, outcome);
+    outcome.planned = chat.planned;
     if (outcome.topic) topics.add(outcome.topic);
     const { answers, links, images } = stage.knowledge[language];
     const { offers } = stage.offers;
@@ -145,9 +153,17 @@ export async function play(workspace: string, one: FilledCase, stage: Stage): Pr
       identity: voice ? identify(voice) : null,
       said: chat.lines.flatMap(({ from, text }) => (from === 'customer' ? text : [])).join('\n'),
       pictured: offers.flatMap(({ product }) => (pictureFor(images, [product]) ? product : [])),
+      // Read back from what the customer got, not from what the summary is made of.
+      shared: outcomes.flatMap(({ text }) => [
+        ...links.flatMap(({ title, url }) => (text?.includes(url) ? title : [])),
+        ...(text?.includes(testPage) ? offers : []).flatMap(({ name }) =>
+          text!.includes(`${name}: `) ? name : [],
+        ),
+      ]),
     });
+    outcomes.push(outcome);
     for (const fault of found) faults.add(fault);
-    if (expects === 'person' || expects === 'stop') over = true;
+    if (expects === 'person' || expects === 'asked' || expects === 'stop' || isCase(expects)) over = true;
   }
   return { outcomes, faults: [...faults], topics: [...topics] };
 }
@@ -161,9 +177,17 @@ async function answer(
   language: Language,
   outcome: Outcome,
 ) {
-  const lets = (reason: string) => {
+  // Whatever the customer writes ends the time they agreed to, as it does in `inbound.ts`.
+  const ends = endsAgreed(says);
+  const waits = chat.planned === 'waits';
+  const lets = ({ reason, trouble, paid, toSettle }: Letting, notes = chat.notes) => {
     chat.stopped = true;
-    Object.assign(outcome, { got: 'person', reason });
+    // A colleague writes at that time in the agent's place, unless the customer said no or paid.
+    if (waits) chat.planned = ends === 'replied' && !paid ? 'task' : 'ended';
+    Object.assign(outcome, {
+      ...{ got: 'person', reason, trouble: trouble ?? null, paid: !!paid },
+      summary: summaryOf(notes, chat.links, says, toSettle),
+    });
   };
   const part: Part = {
     ...{ text: says, type: sends === 'file' || sends === 'voice' ? sends : null, at: new Date() },
@@ -171,24 +195,31 @@ async function answer(
     ...{ heard: null, sure: false, failed: sends === 'voice', read: false },
   };
   const read = readParts([part], true);
-  if (read.reason) return lets(read.reason);
+  if (read.reason) return lets({ reason: read.reason });
   const said = read.said ?? '';
   const stands = standsInTheWay(said, {
     ...{ inCase: false, left: false, spent: false, quoted: !!chat.quotes.length, answers: chat.answers },
   });
-  if (stands) return lets(stands.reason);
+  if (stands) return lets(stands);
 
-  const known = stage.knowledge[language];
+  const approved = stage.knowledge[language];
+  const known =
+    sends === 'pictureOver'
+      ? { ...approved, images: [], endedImages: [...approved.endedImages, ...approved.images] }
+      : approved;
   const speaks = (text: string, from: Partial<Outcome>) => {
     chat.lines.push({ id: crypto.randomUUID(), from: 'business', text });
     chat.answers++;
+    if (waits && ends !== 'replied') chat.planned = 'ended';
     Object.assign(outcome, { got: 'answer', text, ...from });
   };
   const wanted = wantsPicture(chat.offered, said);
   chat.offered = null;
   if (wanted) {
     const image = known.images.find((one) => one.id === wanted);
-    return image ? speaks(image.caption, { picture: image.caption, topic: chat.topic }) : lets('expired');
+    return image
+      ? speaks(image.caption, { picture: image.caption, topic: chat.topic })
+      : lets({ reason: 'expired' });
   }
 
   const customer: Customer = {
@@ -240,11 +271,15 @@ async function answer(
     );
   } catch (error) {
     if (!(error instanceof ClientError) || lasting.includes(error.code)) throw error;
-    return lets('service');
+    return lets({ reason: 'service' });
   }
   const { news, timed, found, unclear, offered, image, written } = turn;
   outcome.topic = written.topic?.id ?? null;
-  if (turn.lets) return lets(turn.lets.reason);
+  if (turn.lets)
+    return lets(
+      turn.lets,
+      withoutOpen(learn(chat.notes, { ...news, asks: null, compared: null }, facts.lines)),
+    );
   const learned = learn(chat.notes, { ...news, followup: null }, facts.lines);
   const earlier = chat.notes.followup?.outreach;
   chat.notes = timed
@@ -257,12 +292,18 @@ async function answer(
   chat.unclear = unclear;
   chat.offered = offered;
   chat.topic = outcome.topic;
+  chat.links.push(
+    ...turn.sources.flatMap(({ kind, title, at }) =>
+      kind === 'link' || kind === 'quote' ? { title, message: id, at } : [],
+    ),
+  );
   const greets = !!facts.greets && !!turn.text;
   chat.met ||= greets;
   speaks(greets ? `${greet(voice!, facts.customer)}\n\n${turn.text}` : turn.text, {
     picture: image ? (known.images.find((one) => one.id === image)?.caption ?? null) : null,
     time: timed ? (timed.record ? 'agreed' : (timed.followup.open ?? null)) : null,
   });
+  if (timed?.record) chat.planned = 'waits';
 }
 
 /** What the app itself can say about a conversation. Null means that a person has to read it. */

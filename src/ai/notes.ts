@@ -22,7 +22,15 @@ import { agreesToContact, saysYes } from './hearing.ts';
 import { numbersIn, plainWords } from './text.ts';
 
 /** What a customer can want that is worth writing down. */
-export const intents = ['purchase', 'question', 'access', 'payment', 'refund', 'complaint'] as const;
+export const intents = [
+  'purchase',
+  'question',
+  'access',
+  'activation',
+  'payment',
+  'refund',
+  'complaint',
+] as const;
 export type Intent = (typeof intents)[number];
 const mostDetails = 12;
 const year = 366 * 86_400_000;

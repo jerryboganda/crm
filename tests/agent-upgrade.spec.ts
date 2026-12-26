@@ -72,3 +72,51 @@ test('PH-Q4 · the log tells who approved a website and what came from it before
     await db.close();
   }
 });
+
+test('PH-Q3 · a pass of the older conversations approves nothing any more, and an unfinished test ends', async () => {
+  const { db, home, upgrade } = await older();
+  try {
+    const [passed, unread, open] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    const run = (id: string, finished: string | null, good: boolean | null) =>
+      db.query(
+        `insert into agent_test_runs (workspace_id,id,asked_by,versions,cases,finished_at,passed,settled_at)
+         values ($1,$2,'first','{}','[]',$3::timestamptz,$4::boolean,case when $4::boolean then now() end)`,
+        [home, id, finished, good],
+      );
+    await run(passed, '2026-02-01', true);
+    await run(unread, '2026-03-01', null);
+    await run(open, null, null);
+    await db.query(
+      `insert into agent_topics (workspace_id,id,name_en,name_ar,about,route) values ($1,gen_random_uuid(),'Bikes','الدراجات','Bikes','agent')`,
+      [home],
+    );
+    await db.query(
+      `update agent_topics set passed_at=now(),passed_run=$1,approved_at=now(),approved_by='first'`,
+      [passed],
+    );
+    await db.query(
+      `insert into ai_settings (workspace_id,drafts,automatic,agreed_at,agreed_by) values ($1,true,true,now(),'first')`,
+      [home],
+    );
+    await becomeKeeper(db);
+    await upgrade('176');
+    await db.exec('reset role');
+    const { rows: topics } = await db.query(
+      'select passed_at,passed_run,approved_at,approved_by from agent_topics',
+    );
+    expect(topics).toEqual([{ passed_at: null, passed_run: null, approved_at: null, approved_by: null }]);
+    expect((await db.query('select drafts,automatic from ai_settings')).rows).toEqual([
+      { drafts: true, automatic: false },
+    ]);
+    const { rows: runs } = await db.query(
+      'select id,passed,failure,finished_at is not null finished from agent_test_runs',
+    );
+    expect(runs).toHaveLength(3);
+    // The result stays to be read.
+    expect(runs).toContainEqual({ id: passed, passed: true, failure: null, finished: true });
+    for (const id of [unread, open])
+      expect(runs).toContainEqual({ id, passed: null, failure: 'setChanged', finished: true });
+  } finally {
+    await db.close();
+  }
+});

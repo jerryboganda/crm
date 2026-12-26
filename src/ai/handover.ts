@@ -29,7 +29,19 @@ export type HandoverSummary = Pick<AgentNotes, 'intent' | 'details' | 'product' 
   /** What the agent could not settle, in its own words. */
   toSettle?: string | null;
 };
-type Trouble = 'sign-in' | 'payment' | 'refund' | 'complaint';
+export type Trouble = 'sign-in' | 'activation' | 'payment' | 'refund' | 'complaint';
+/** What the next person gets. The test conversations are held against the same summary. */
+export const summaryOf = (
+  notes: AgentNotes | undefined,
+  links: HandoverSummary['links'],
+  asked: string | null,
+  toSettle: string | null | undefined,
+): HandoverSummary => ({
+  ...{ intent: notes?.intent, details: notes?.details, product: notes?.product, followup: notes?.followup },
+  links,
+  asked: asked?.slice(0, 1000) || undefined,
+  toSettle: toSettle?.slice(0, 500) || undefined,
+});
 export type Letting = {
   reason: HandoverReason;
   /** The team that answers for its topic. Left out, the chat stays in its team. */
@@ -83,13 +95,7 @@ export async function handOver(tx: Transaction, workspace: string, conversation:
   await stopAgent(tx, workspace, [conversation], reason);
   await stopOutreach(tx, { conversation }, 'staffTook', { automaticOnly: true });
   if (agent && !paid) agent.notes = await keepPromise(tx, workspace, conversation, agent.notes);
-  const { intent, details, product, followup } = agent?.notes ?? {};
-  const summary: HandoverSummary = {
-    ...{ intent, details, product, followup },
-    links: await linksSent(tx, conversation),
-    asked: chat.asked_text?.slice(0, 1000) || undefined,
-    toSettle: toSettle?.slice(0, 500) || undefined,
-  };
+  const summary = summaryOf(agent?.notes, await linksSent(tx, conversation), chat.asked_text, toSettle);
   await tx.query(
     'insert into agent_handovers (workspace_id,conversation_id,reason,summary) values ($1,$2,$3,$4::jsonb)',
     [workspace, conversation, reason, JSON.stringify(summary)],

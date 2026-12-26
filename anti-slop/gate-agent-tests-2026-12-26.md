@@ -29,7 +29,10 @@ Found by this gate and fixed:
 - An unread result could not be read any more once a later test was stopped. It can be judged under the earlier tests.
 - The page named 80 replies as the price of a test. A run asks about 50 times.
 
+Added later the same day, with its own step in the walk and looked at in both languages and both themes: the kind of case, the summary for the next person, what is left of an agreed time, and the expectations that belong to them.
+
 Decided while building:
 
 - What a person has to read comes first and all other conversations are folded, because reading is the only work on this page.
+- The summary for the next person is folded under each handover, because most of it stands in the conversation above. The kind of case and what is left of an agreed time stand open in one line each.
 - The original of a conversation stays available after an edit, so nobody has to fear trying their own words.

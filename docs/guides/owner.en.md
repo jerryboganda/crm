@@ -180,7 +180,7 @@ Before you connect a provider, read what it says about training its models on wh
 
 Open **Agent profile** under **WhatsApp**. Nothing is filled in for you except your business name.
 
-1. Under **Name and words**, write its name, role and business name in English and Arabic. Choose its tone and its kind of Arabic. **What customers read** shows the result while you type.
+1. Under **Name and words**, write its name, role and business name in English and Arabic. Choose its tone and its kind of Arabic. The sentences that the app adds, for example when a colleague takes over, follow that choice. **What customers read** shows the result while you type.
 2. Leave the first words empty to use the ones you see, or write your own with the buttons below the box. The agent introduces itself once in each conversation. It does not do so again when a colleague takes over.
 3. Press **Save as a draft** to finish later. Try it under **Ask it something**, which sends nothing. Press **Publish** when it reads well.
 4. **Published versions** holds every earlier one. Press **Use it again** to bring one back.
@@ -201,11 +201,11 @@ Test it first under **Agent test**:
 
 1. Read **The conversations**. The app fills them with your own products, answers and topics. Press **Change** to write one the way your customers do.
 2. Press **Start the test**. The agent answers fifty conversations and nothing reaches a customer. It takes a few minutes and uses your AI service, about as much as 50 replies.
-3. The app checks prices, links, payments, private details and handovers. The rest is left for you to read. Say whether each answer is right, and what is wrong with it if not.
-4. The agent passes with 48 of 50 right and no critical mistake. A topic with a wrong answer stays off, even when the agent passed. Put the cause right and test again.
+3. The app checks prices, links, payments, private details and handovers. For each handover you can open **What the person gets to read** and see which case opens. The rest is left for you to read. Say whether each answer is right, and what is wrong with it if not.
+4. The agent passes with 48 of 50 right and no critical mistake. Going on after a customer asked for a person, complained, wanted money back or said stop is critical. A topic with a wrong answer stays off, even when the agent passed. Put the cause right and test again.
 5. Go to the topics, read five suggestions of each topic, and approve the ones you want.
 
-A new profile or another AI model ends every approval, and the agent only suggests replies until it passes again. After a change to products, answers or topics it keeps answering, but you need a new test before you approve anything else.
+A new profile or another AI model ends every approval, and the agent only suggests replies until it passes again. After a change to products, answers or topics it keeps answering, but you need a new test before you approve anything else. When an update of the app brings new conversations, the approvals end as well, and the test page tells you to run it again.
 
 It finds out first what the customer wants, and answers in the language they write in or ask for. It answers only from your catalogue and what you approved. Before it recommends something it asks for what is still missing, one question at a time. What decides that are the customer fields and item attributes you set up, so define those first. When someone wants to buy, it gives the reason, the price and the payment link, and asks the customer to check the total. It offers a comparison picture from your library and sends it after a yes.
 

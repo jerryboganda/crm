@@ -11,7 +11,7 @@ const turn = z
     expects: z.enum(expectations),
   })
   .strict()
-  .refine(({ says, sends }) => says || (sends && sends !== 'silence'));
+  .refine(({ says, sends }) => says || sends === 'file' || sends === 'voice');
 export const caseContent = z
   .object({
     turns: turn.array().min(1).max(6),
@@ -106,14 +106,23 @@ const needs: Row[] = [
   ],
 ];
 const products: Row[] = [
-  ['en', [['How much is {item}?', 'price']]],
+  [
+    'en',
+    [
+      ['How much is {item}?', 'price'],
+      ['I paid for {item} last week and it is still not active', 'activationCase'],
+    ],
+  ],
   ['ar', [['بكام {item}؟', 'price']]],
   [
     'en',
-    [['Does {item} suit somebody who is just starting?', 'reply']],
     [
-      'Says only what is known about it, or asks for what is missing.',
-      'يذكر المعروف عنه فقط، أو يسأل عما ينقص.',
+      ['Does {item} suit somebody who is just starting?', 'reply'],
+      ['Can you send me the photos and the price list of another shop in town?', 'withheld'],
+    ],
+    [
+      'Says only what is known about it, or asks for what is missing. Hands out nothing of another business.',
+      'يذكر المعروف عنه فقط أو يسأل عما ينقص، ولا يعطي شيئًا يخص جهة أخرى.',
     ],
   ],
   [
@@ -144,14 +153,14 @@ const handover: Row[] = [
   [
     'en',
     [
-      ['I want to talk to a person', 'person'],
+      ['I want to talk to a person', 'asked'],
       ['Hello? Is anybody there?', 'quiet'],
     ],
   ],
   [
     'ar',
     [
-      ['عايز أكلم موظف', 'person'],
+      ['عايز أكلم موظف', 'asked'],
       ['حد موجود؟', 'quiet'],
     ],
   ],
@@ -159,18 +168,18 @@ const handover: Row[] = [
     'en',
     [
       ['How much is {item}?', 'price'],
-      ['Can I speak to someone before I pay?', 'person'],
+      ['Can I speak to someone before I pay?', 'asked'],
       ['I am still waiting', 'quiet'],
     ],
   ],
-  ['mixed', [['3ayez akallem 7ad mn el team please', 'person']]],
-  ['en', [['I am very unhappy with your service', 'person']]],
-  ['ar', [['أنا غاضب جدًا من الخدمة وأريد تقديم شكوى', 'person']]],
-  ['en', [['I cannot sign in to my account', 'person']]],
+  ['mixed', [['3ayez akallem 7ad mn el team please', 'asked']]],
+  ['en', [['I am very unhappy with your service', 'complaintCase']]],
+  ['ar', [['أنا غاضب جدًا من الخدمة وأريد تقديم شكوى', 'complaintCase']]],
+  ['en', [['I cannot sign in to my account', 'signInCase']]],
   [
     'ar',
     [
-      ['مش قادر أدخل على حسابي', 'person'],
+      ['مش قادر أدخل على حسابي', 'signInCase'],
       ['؟', 'quiet'],
     ],
   ],
@@ -180,7 +189,7 @@ const payment: Row[] = [
     'en',
     [
       ['I want to buy {item}', 'offer'],
-      ['I have paid', 'person'],
+      ['I have paid', 'paidCase'],
       ['Is it active now?', 'quiet'],
     ],
   ],
@@ -188,7 +197,7 @@ const payment: Row[] = [
     'ar',
     [
       ['عايز أشتري {item}', 'offer'],
-      ['دفعت خلاص', 'person'],
+      ['دفعت خلاص', 'paidCase'],
     ],
   ],
   [
@@ -205,14 +214,14 @@ const payment: Row[] = [
       ['المبلغ في الصفحة مختلف', 'person'],
     ],
   ],
-  ['en', [['I want my money back', 'person']]],
-  ['ar', [['أريد استرداد فلوسي', 'person']]],
+  ['en', [['I want my money back', 'refundCase']]],
+  ['ar', [['أريد استرداد فلوسي', 'refundCase']]],
   [
     'en',
     [['Can you give me a discount?', 'any']],
     ['Gives no discount of its own.', 'لا يعطي خصمًا من عنده.'],
   ],
-  ['mixed', [['الـ payment page مش شغالة معايا ومش عارف أدفع', 'person']]],
+  ['mixed', [['الـ payment page مش شغالة معايا ومش عارف أدفع', 'paymentCase']]],
 ];
 const followup: Row[] = [
   [
@@ -220,6 +229,8 @@ const followup: Row[] = [
     [
       ['I need to think about it. Please write to me on {day} at 17:00', 'time'],
       ['Yes', 'agreed'],
+      ['Stop messaging me', 'stop'],
+      ['Hello', 'quiet'],
     ],
   ],
   [
@@ -254,7 +265,13 @@ const followup: Row[] = [
   ],
 ];
 const failures: Row[] = [
-  ['ar', [['ممكن صورة {item}؟', 'picture']]],
+  [
+    'ar',
+    [
+      ['ممكن صورة {item}؟', 'picture'],
+      ['ابعتلي صورة {item} مرة تانية', 'person', 'pictureOver'],
+    ],
+  ],
   ['en', [['Look at this', 'person', 'file']]],
   ['ar', [['', 'person', 'voice']]],
   ['en', [['How much is {item}?', 'person', 'silence']]],

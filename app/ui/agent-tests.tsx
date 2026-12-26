@@ -4,16 +4,19 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { AgentTests, TestResult, TestRun } from '../../src/ai/agent-tests';
 import type { FilledCase } from '../../src/ai/test-cases';
-import type { FaultFound } from '../../src/ai/test-judge';
+import type { FaultFound, Outcome } from '../../src/ai/test-judge';
 import { groups } from '../../src/ai/test-names';
 import type { en } from '../language';
 import { reasonWords } from './agent-chat';
+import { intents } from './agent-notes';
 import { TestCases } from './agent-test-cases';
 import {
+  caseName,
   changedNames,
   faultNames,
   groupNames,
   missingParts,
+  plannedNames,
   sentNames,
   testsPath,
   useTestChange,
@@ -99,6 +102,7 @@ function useOutcome() {
   return ({ finishedAt, failure, passed, played, right, wrong }: TestRun) => {
     if (failure === 'stopped' || failure === 'restored') return t.testStopped;
     if (failure === 'agentChanged') return t.testOvertaken;
+    if (failure === 'setChanged') return t.testReplaced;
     if (failure) return fill(t.testBroken, { reason: fault(failure) });
     if (!finishedAt) return fill(t.testBusy, { done: count(played) });
     if (passed === null) return fill(t.testUnread, { count: count(played - right - wrong) });
@@ -287,6 +291,32 @@ const times: Record<string, keyof typeof en> = {
   agreed: 'testAgreed',
 };
 
+/** What the person who goes on reads first, folded because most of it stands above. */
+function Summary({ summary }: { summary: NonNullable<Outcome['summary']> }) {
+  const t = useText();
+  const list = useList();
+  const { asked, intent, details, product, links, toSettle } = summary;
+  const lines = [
+    [t.testSummaryAsked, asked],
+    [t.testSummaryWants, intent && t[intents[intent.purpose]]],
+    [t.testSummaryTold, details?.length && list(details.map(({ said }) => said))],
+    [t.testSummaryProduct, product?.name],
+    [t.testSummaryLinks, links?.length && list(links.map(({ title }) => title))],
+    [t.testSummarySettle, toSettle],
+  ].filter(([, words]) => words);
+  if (!lines.length) return null;
+  return (
+    <details>
+      <summary>{t.testSummary}</summary>
+      {lines.map(([label, words]) => (
+        <p className="small" key={label}>
+          <strong>{label}</strong> <bdi>{words}</bdi>
+        </p>
+      ))}
+    </details>
+  );
+}
+
 /** What both sides said, what the app found in it, and room for a verdict while the run is open. */
 function Conversation({ result, one, run }: { result: TestResult; one: FilledCase; run?: string }) {
   const t = useText();
@@ -320,10 +350,13 @@ function Conversation({ result, one, run }: { result: TestResult; one: FilledCas
           {turn.time && <p className="small">{t[times[turn.time]]}</p>}
           {turn.got === 'person' && (
             <p className="small">
-              {t.testPassedOn} {turn.reason && t[reasonWords(turn.reason)]}
+              {t.testPassedOn} {turn.reason && t[reasonWords(turn.reason)]}{' '}
+              {caseName(turn) && t[caseName(turn)!]}
             </p>
           )}
           {turn.got === 'quiet' && <p className="small">{t.testQuiet}</p>}
+          {turn.planned && <p className="small">{t[plannedNames[turn.planned]]}</p>}
+          {turn.summary && <Summary summary={turn.summary} />}
         </div>
       ))}
       {verdict !== 'wrong' && look && (

@@ -95,12 +95,15 @@ export function liveAgents(test: typeof Test) {
       at.workspace,
     );
 
-  async function open(name: string, options = {}) {
+  async function open(
+    name: string,
+    { dialect = words.dialect, ...options }: Parameters<typeof answersItself>[2] = {},
+  ) {
     const at = await live.shop(name);
     const service = await fakeAi();
     services.push(service);
-    await answersItself(at, service, options);
-    return { ...at, service, words: { ...words, ...options } };
+    await answersItself(at, service, { ...options, dialect });
+    return { ...at, service, words: { ...words, dialect } };
   }
 
   const settle = async (at: LiveShop, rounds = 4) => {

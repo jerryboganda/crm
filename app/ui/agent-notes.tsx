@@ -12,10 +12,11 @@ import { fill, usePreferences, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useFormats, useWorkspace } from './session';
 
-const intents: Record<Intent, keyof typeof en> = {
+export const intents: Record<Intent, keyof typeof en> = {
   purchase: 'wantsPurchase',
   question: 'wantsQuestion',
   access: 'wantsAccess',
+  activation: 'wantsActivation',
   payment: 'wantsPayment',
   refund: 'wantsRefund',
   complaint: 'wantsComplaint',
