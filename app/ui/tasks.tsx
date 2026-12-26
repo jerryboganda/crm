@@ -210,7 +210,8 @@ export function TaskLine({ task, helpers }: { task: Task; helpers: string[] }) {
   const { count } = useFormats(active.time_zone);
   const open = task.status === 'scheduled';
   const owner = snapshot.colleagues.find(({ user_id }) => user_id === task.owner_id);
-  const who = open && owner ? nameOf(owner) : (task.owner ?? t.nobody);
+  // A mark beside the name takes its direction from the page. A bdi would take that of the name.
+  const who = open && owner ? nameOf(owner) : <bdi>{task.owner ?? t.nobody}</bdi>;
   const time = task.closed_at && date(task.closed_at);
   return (
     <div className="task">
@@ -219,9 +220,7 @@ export function TaskLine({ task, helpers }: { task: Task; helpers: string[] }) {
       </strong>
       <p className="small muted">
         {date(task.due_at)} · {t[states[task.status]]} ·{' '}
-        <span className={task.owner_id || !open ? undefined : 'unowned'}>
-          <bdi>{who}</bdi>
-        </span>
+        <span className={task.owner_id || !open ? undefined : 'unowned'}>{who}</span>
       </p>
       {task.outcome && (
         <p className="small">

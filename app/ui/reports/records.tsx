@@ -245,34 +245,28 @@ function GiveAway({
           <p className="small muted" aria-live="polite">
             {fill(t.recChosen, { count: count(picked.length) })}
           </p>
-          {people.length ? (
-            <>
-              <div className="fields">
-                <label>
-                  {t.dealGiveTo}
-                  <select name="to" required defaultValue="">
-                    <option value="">{t.chooseColleague}</option>
-                    {people.map((person) => (
-                      <option key={person.user_id} value={person.user_id}>
-                        {nameOf(person)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {t.taskWhyMove}
-                  <input name="reason" required maxLength={400} dir="auto" />
-                </label>
-              </div>
-              <div>
-                <button className="primary" disabled={busy}>
-                  {t.recGive}
-                </button>
-              </div>
-            </>
-          ) : (
-            <p role="status">{t.recNobody}</p>
-          )}
+          <div className="fields">
+            <label>
+              {t.dealGiveTo}
+              <select name="to" required defaultValue="">
+                <option value="">{t.chooseColleague}</option>
+                {people.map((person) => (
+                  <option key={person.user_id} value={person.user_id}>
+                    {nameOf(person)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t.taskWhyMove}
+              <input name="reason" required maxLength={400} dir="auto" />
+            </label>
+          </div>
+          <div>
+            <button className="primary" disabled={busy}>
+              {t.recGive}
+            </button>
+          </div>
         </>
       )}
     </form>
@@ -350,7 +344,8 @@ function Row({
             {row.staff ? (
               <>
                 {' · '}
-                <bdi>{row.absent ? fill(t[absences[row.absent]], { name: row.staff }) : row.staff}</bdi>
+                {/* The mark takes its direction from the page. A bdi would take that of the name. */}
+                {row.absent ? fill(t[absences[row.absent]], { name: row.staff }) : <bdi>{row.staff}</bdi>}
               </>
             ) : (
               tasks.includes(measure) && (

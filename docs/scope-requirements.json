@@ -248,7 +248,8 @@
       "stages.spec.ts",
       "postgres.spec.ts",
       "team-scope.spec.ts",
-      "staff-screens.spec.ts"
+      "staff-screens.spec.ts",
+      "give-screens.spec.ts"
     ],
     "note": "An open deal shows its owner, where the customer came from and the next follow-up with its date, in the chat, on the customer's page, in the sales list and on the board. Owners and managers change the owner with a reason. A conversation, an opportunity and a follow-up are offered and given only to people who can open the conversation. Staff correct the source, and Sales finds deals without a follow-up. A closed deal shows why it was lost."
   },
@@ -317,7 +318,8 @@
       "deal-screens.spec.ts",
       "outreach.spec.ts",
       "postgres.spec.ts",
-      "team-scope.spec.ts"
+      "team-scope.spec.ts",
+      "give-screens.spec.ts"
     ],
     "note": "A follow-up ends with what came of it or is cancelled with a reason. Each change of date or person needs a reason and keeps the old and new values. A manager gives up to 100 at once to one person. The list of follow-ups marks people who are busy, off shift or gone, so whoever hands work over at the end of a shift finds it there. No message is sent when a shift ends."
   },
@@ -516,8 +518,8 @@
     "id": "PH-R9",
     "title": "Optional commission rules on revenue net of refunds.",
     "status": "implemented",
-    "tests": ["targets.spec.ts", "target-screens.spec.ts"],
-    "note": "The settings show an earlier rule with its last day while a month it counts in is open. Closing a month is final. What changes afterwards stands beside it."
+    "tests": ["targets.spec.ts", "target-screens.spec.ts", "give-screens.spec.ts"],
+    "note": "The settings show an earlier rule with its last day while it counts for a day of this month or the last one, unless that month is closed. Closing a month is final. What changes afterwards stands beside it."
   },
   {
     "id": "PH-R10",
