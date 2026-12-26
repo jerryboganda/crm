@@ -54,11 +54,17 @@ export function liveShops(test: typeof Test) {
       timeZone: 'Africa/Cairo',
       template: 'retail',
     })) as { id: string };
-    await work();
-    const [{ external_id }] = await query<{ external_id: string }>(
-      workspace,
-      "select external_id from integrations where kind='chatwoot'",
-    );
+    // Work that the businesses of earlier tests left behind may come first.
+    let external_id: string | undefined;
+    for (let round = 0; !external_id && round < 20; round++) {
+      await work();
+      const rows = await query<{ external_id: string }>(
+        workspace,
+        "select external_id from integrations where kind='chatwoot'",
+      );
+      if (await scoped('', workspace, (tx) => credentialsFor(tx, workspace, 'chatwoot')))
+        external_id = rows[0]?.external_id;
+    }
     const account = Number(external_id);
     const inbox = server.addInbox(account, {
       name: `${name} WhatsApp`,

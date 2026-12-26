@@ -7,9 +7,10 @@ test('PH-S9 · a business that was at work before keeps its own times, and its o
   const db = await PGlite.create();
   try {
     await db.exec('create table schema_migrations (id text primary key)');
-    // A server that already runs the later scripts gets this one after them.
+    // A server that already runs the later scripts gets this one after them, and with it the one that builds on it.
+    const late = ['085-reply-times.sql', '146-erased-chats-wait-for-nobody.sql'];
     for (const name of readdirSync('migrations')
-      .filter((file) => /^\d{3}-.+\.sql$/.test(file) && file !== '085-reply-times.sql')
+      .filter((file) => /^\d{3}-.+\.sql$/.test(file) && !late.includes(file))
       .sort()) {
       await db.exec(readFileSync(`migrations/${name}`, 'utf8'));
       await db.query('insert into schema_migrations values ($1)', [name.slice(0, -4)]);

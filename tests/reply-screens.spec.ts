@@ -126,6 +126,7 @@ for (const [locale, theme, t] of looks)
 
     // Today lists what waits, and the note at the top of any screen names it and opens the chat.
     let told = false;
+    const notice = crypto.randomUUID();
     await page.route('**/api/workspace*', async (route) => {
       if (route.request().method() !== 'GET') return route.fallback();
       const response = await route.fetch();
@@ -133,7 +134,7 @@ for (const [locale, theme, t] of looks)
       if (told)
         snapshot.notices = [
           {
-            id: crypto.randomUUID(),
+            id: notice,
             kind: 'reply-overdue',
             conversation: chat,
             name: 'Mona Adel',

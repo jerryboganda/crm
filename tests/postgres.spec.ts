@@ -515,6 +515,21 @@ test('PH-S6 PH-S7 · the waits of a whole business are split in seconds, whateve
        from conversations where workspace_id=$1 and channel<>'Inbox' and channel like 'Inbox %'`,
       [at.id, day % 2 ? 'outgoing' : 'incoming', day],
     );
+  // The server does this by itself within a minute of so many changes. Before that, both reads take seconds longer.
+  const watched = [
+    'messages',
+    'conversations',
+    'conversation_transfers',
+    'inbox_escalations',
+    'tenant_audit',
+  ];
+  const { rows: kept } = await asOwner(
+    `select relname from pg_class where relnamespace='public'::regnamespace and relname=any($1)
+       and reloptions @> array['autovacuum_analyze_scale_factor=0','autovacuum_analyze_threshold=1000']`,
+    [watched],
+  );
+  expect(kept).toHaveLength(watched.length);
+  await asOwner(`analyze ${watched.join(',')}`);
   const from = new Date(Date.now() - 30 * 86_400_000);
   const quickly = <T>(read: (tx: Transaction) => Promise<T>) =>
     scoped(owner.id, at.id, async (tx) => {

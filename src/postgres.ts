@@ -176,6 +176,8 @@ export const tenantTables = [
   'ai_usage',
   'agent_profiles',
   'agent_topics',
+  'agent_chats',
+  'agent_handovers',
   'approved_answers',
   'approved_links',
   'media_assets',

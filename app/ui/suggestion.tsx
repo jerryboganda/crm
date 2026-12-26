@@ -5,6 +5,7 @@ import * as m from 'motion/react-m';
 import { useEffect, useRef, useState } from 'react';
 import type { Draft, DraftSource } from '../../src/ai/drafts';
 import type { en } from '../language';
+import { reasonWords } from './agent-chat';
 import { usePictureAddress } from './approval';
 import { useFault } from './fault';
 import { fill, usePreferences, useText } from './preferences';
@@ -34,8 +35,11 @@ const kinds = {
 } as const;
 const path = '/api/ai/drafts';
 
-/** Asks for a draft beside the reply box. It never holds up typing or sending while it waits. `about` says what for. */
-export function useSuggestion(about: object) {
+/**
+ * Asks for a draft beside the reply box. It never holds up typing or sending while it waits. `about` says what for, and
+ * `ready` is one that the agent wrote when the customer wrote, which shows until something else takes its place.
+ */
+export function useSuggestion(about: object, ready: Draft | null = null) {
   const { post } = useWorkspace();
   const [state, setState] = useState<{ working?: boolean; draft?: Draft; fault?: string }>({});
   const turn = useRef(0);
@@ -45,6 +49,15 @@ export function useSuggestion(about: object) {
   const discard = (draft?: Draft) => {
     if (draft) void post(path, { action: 'discard', draft: draft.id }).catch(() => {});
   };
+  const given = useRef<string>(undefined);
+  useEffect(() => {
+    if (ready?.id === given.current) return;
+    const before = given.current;
+    given.current = ready?.id;
+    setState((now) =>
+      now.working || (now.draft && now.draft.id !== before) ? now : ready ? { draft: ready } : {},
+    );
+  }, [ready]);
   useEffect(
     () => () => {
       turn.current++;
@@ -122,7 +135,7 @@ export function Suggestion({
             {suggesting.fault && <p>{fault(suggesting.fault)}</p>}
             {draft?.help && (
               <p className="notice warning">
-                {t[helps[draft.help] ?? 'helpPolicy']}
+                {t[helps[draft.help] ?? reasonWords(draft.help)]}
                 {draft.question && (
                   <>
                     <br />

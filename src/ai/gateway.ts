@@ -19,7 +19,7 @@ import { planStops } from '../platform/usage.ts';
 // The library would print a provider's warnings, which can quote what was sent.
 globalThis.AI_SDK_LOG_WARNINGS = false;
 
-export type Operation = 'test' | 'draft' | 'preview' | 'transcript' | 'check' | 'calibration';
+export type Operation = 'test' | 'draft' | 'preview' | 'transcript' | 'check' | 'calibration' | 'agent';
 export type AiSettings = {
   drafts: boolean;
   voice: boolean;
@@ -78,6 +78,7 @@ const allows: Record<Operation, (settings: AiSettings) => boolean> = {
   transcript: ({ voice }) => voice,
   check: ({ checks }) => checks !== 'off',
   calibration: () => true,
+  agent: ({ drafts }) => drafts,
 };
 
 type Need = { operation: Operation; subject?: string; tokens?: number; seconds?: number };

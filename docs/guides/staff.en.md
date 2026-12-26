@@ -54,6 +54,18 @@ A suggested reply lists what it is based on, with the version of each source, an
 - If an answer was not sent, the reason stands under the comment. Answer on Facebook or Instagram, then press **Mark as answered**.
 - **Not clear** means that the connection broke while sending. Look on Facebook or Instagram, then choose **It is there** or **It is not there. Send it**.
 
+## Work beside the AI agent
+
+**The AI agent answers here** under the customer's name means that nobody has to do anything now. Take the conversation if you want to answer yourself, and what the agent had ready does not leave.
+
+When it needs a person, **The AI agent passed this conversation to your team** stands above the reply box. It says why, what the customer wrote and told, what the agent recommended and what to do next. It stays there until you have replied. Later you find it beside the conversation, under **AI agent**.
+
+**What the agent noted** stands beside the conversation too: what the customer wants, what they told, the recommendation, the links sent and any time they agreed to hear from you. **Show the message** takes you to where they said it. Press **Change the notes** to put something right. The agent leaves what you wrote as it is. An agreed time is also a follow-up in the list. It belongs to whoever has the conversation, or to nobody yet.
+
+If your business lets staff decide, a suggestion is ready when you open a WhatsApp conversation. Press **Put in my reply**, change what you like and send it.
+
+Under **AI agent**, whoever has the conversation can press **Let it answer again**. Close an open case first.
+
 ## Leave a note for a colleague
 
 Choose **Private note**. The box changes colour and its button says **Save private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over**. Say why, and what they should know. You need no reason to take one from the shared queue. If you are away while a customer waits, the app may pass the conversation on by itself, and a line between the messages says so.

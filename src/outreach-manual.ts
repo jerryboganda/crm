@@ -335,7 +335,7 @@ export async function actOutreach(
       if (!rows.length) return { id: conversation };
       await tx.query('delete from inbox_escalations where conversation_id=$1', [conversation]);
       await tx.query(
-        "update notifications set read_at=now() where conversation_id=$1 and read_at is null and kind in ('unassigned','assigned')",
+        "update notifications set read_at=now() where conversation_id=$1 and read_at is null and kind in ('unassigned','assigned','handover')",
         [conversation],
       );
       await stopOutreach(tx, { conversation }, 'resolved', { by: actor });

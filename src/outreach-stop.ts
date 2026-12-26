@@ -95,7 +95,7 @@ export const agreedLater = (
   where n.workflow='agreed' and n.state='scheduled' and n.id<>${o}.id and nc.contact_id=(select contact_id from conversations where id=${o}.conversation_id))`;
 
 /** Keeps every planned message of one chat back until somebody lets it go on. */
-export async function holdOutreach(tx: Transaction, conversation: string, by: string) {
+export async function holdOutreach(tx: Transaction, conversation: string, by: string | null) {
   await tx.query(
     'update conversations set outreach_held_at=coalesce(outreach_held_at,now()),outreach_held_by=$2 where id=$1',
     [conversation, by],

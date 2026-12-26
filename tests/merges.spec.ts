@@ -304,6 +304,12 @@ async function pair(at: Shop) {
      select $1,id,$2,$3,$4 from integrations where kind='commerce'`,
     [at.id, two.id, createHash('sha256').update(two.id).digest('hex'), owner.id],
   );
+  // The agent read this one in a message, and that stays known on whichever profile it stands.
+  await asOwner(
+    `update contact_field_values set message_id=(select id from messages where workspace_id=$1 limit 1)
+     where contact_id=$2 and field_id=$3`,
+    [at.id, two.id, fields.visits],
+  );
   return { one, two, fields, labels: { vip, repairs, old }, deal, second };
 }
 
@@ -349,6 +355,11 @@ test('PH-D6 · a merge moves everything in one go and undoing it puts every row 
     [fields.visits]: 12.5,
     [fields.colour]: 'blue',
   });
+  const heardIn = (await at.query(
+    'select field_id from contact_field_values where contact_id=$1 and message_id is not null',
+    [one.id],
+  )) as { field_id: string }[];
+  expect(heardIn).toEqual([{ field_id: fields.visits }]);
   expect(contact.labels.map(({ id }) => id).sort()).toEqual([marks.vip, marks.repairs, marks.old].sort());
   expect(contact.identities.map(({ value, verified }) => [value, verified]).sort()).toEqual([
     ['+12025550101', false],

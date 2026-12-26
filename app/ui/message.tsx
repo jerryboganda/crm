@@ -241,6 +241,7 @@ function Undelivered({ message, record }: { message: Message; record: Conversati
           {open &&
             holder === null &&
             !returned &&
+            !message.answers &&
             !['heldBack', 'writeAgain', 'agentOff'].includes(message.failure ?? '') && (
               <button
                 className="quiet"

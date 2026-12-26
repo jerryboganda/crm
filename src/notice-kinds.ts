@@ -26,6 +26,7 @@ type Kind = { words: Text; named?: Text; group: NoticeGroup; page?: string };
 export const noticeKinds = {
   message: { words: 'noticeMessage', group: 'messages' },
   assigned: { words: 'noticeAssigned', named: 'noticeAssignedBy', group: 'chats' },
+  handover: { words: 'noticeHandover', group: 'chats' },
   unassigned: { words: 'noticeUnassigned', group: 'chats' },
   'reply-due': { words: 'noticeReplyDue', group: 'replies' },
   'reply-overdue': { words: 'noticeReplyOverdue', group: 'replies' },

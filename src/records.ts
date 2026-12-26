@@ -4,6 +4,7 @@ import {
   auditOnce,
   inScope,
   isColleague,
+  type Membership,
   membership,
   opensFor,
   outOfReach,
@@ -40,6 +41,10 @@ import { isZone, likelyZone } from './zones.ts';
 import { readyTemplates, suits } from './templates.ts';
 import { followDates } from './reminder-rules.ts';
 import { settingsOf } from './ai/gateway.ts';
+import { readyIn } from './ai/arrival.ts';
+import { readyDraft } from './ai/drafts.ts';
+import type { HandoverSummary } from './ai/handover.ts';
+import { notesIn } from './ai/notes.ts';
 import type { Category } from './ai/judge.ts';
 import type { Transcript } from './ai/transcripts.ts';
 import { isLead, type Lead, leadJson, leadOf } from './leads.ts';
@@ -75,6 +80,8 @@ type Message = {
   /** It began as a suggestion from AI, which its author sent as it was or changed first. */
   drafted: 'unchanged' | 'edited' | null;
   automated: boolean;
+  /** The agent wrote it by itself to answer the customer, so nobody sends it again. */
+  answers: boolean;
   imported: boolean;
   sent_from: 'phone' | 'chatwoot' | null;
   /** Null on a demo message, which never leaves this app. */
@@ -191,7 +198,8 @@ export type Order = {
   claim: {
     state: 'open' | 'verified' | 'not_found';
     at: string;
-    by: string;
+    /** Null when the customer told the agent. */
+    by: string | null;
     file: ProofFile | null;
     reference: string | null;
     reason: string | null;
@@ -389,6 +397,37 @@ const helpIn = async (tx: Transaction) => {
   return { drafts: on && settings.drafts, voice: on && settings.voice };
 };
 
+/** The agent's part in one chat, or null where it never had one. */
+async function agentIn(tx: Transaction, conversation: string, actor: string, role: Membership['role']) {
+  const ready = await readyIn(tx, conversation);
+  const { rows } = await tx.query<{
+    assignee: string | null;
+    stopped: boolean;
+    handover: { reason: string; at: string; summary: HandoverSummary; fresh: boolean } | null;
+  }>(
+    `select c.assignee,exists (select 1 from agent_chats a where a.conversation_id=c.id and a.stopped_at is not null) stopped,
+       (select json_build_object('reason',h.reason,'at',h.at,'summary',h.summary,'fresh',not exists (select 1 from messages m
+           where m.conversation_id=c.id and m.direction='outgoing' and not m.automated and m.state is distinct from 'failed' and m.created_at>h.at)
+           and exists (select 1 from agent_chats a where a.conversation_id=c.id and a.stopped_at is not null))
+         from agent_handovers h where h.conversation_id=c.id order by h.at desc limit 1) handover
+     from conversations c where c.id=$1`,
+    [conversation],
+  );
+  const { assignee, stopped, handover } = rows[0];
+  const draft = await readyDraft(tx, conversation);
+  if (ready !== 'automatic' && !handover && !draft) return null;
+  const automatic = ready === 'automatic';
+  return {
+    /** Nobody but the agent answers here now. */
+    answers: automatic && !stopped && !assignee,
+    stopped: automatic && (stopped || !!assignee),
+    mayRestart:
+      automatic && (stopped || !!assignee) && (assignee === actor || role === 'owner' || role === 'manager'),
+    handover,
+    draft,
+  };
+}
+
 export type PlannedMessage = {
   id: string;
   workflow: OutreachKind;
@@ -472,12 +511,12 @@ export function readConversation(actor: string, workspace: string, id: string, b
       if (!conversation) throw new ClientError(404, 'missing', await outOfReach(tx, id));
       const found = (
         await tx.query<Omit<Message, 'mail'> & { email: MailFields | null }>(
-          `select id,text,email,context,direction,created_at,automated,imported,sent_from,state,failure,${senderKind('m')} sender,
+          `select id,text,email,context,direction,created_at,automated,answers_id is not null answers,imported,sent_from,state,failure,${senderKind('m')} sender,
              case when m.actor=$3 then m.request_id end request,
              coalesce((select s.name from memberships s where (s.workspace_id,s.user_id)=(m.workspace_id,m.actor)),m.sender_name) author,
              m.actor is not null and m.outreach_id is not null scheduled,
              (select case when a.edited then 'edited' else 'unchanged' end from ai_drafts a
-               where (a.workspace_id,a.conversation_id,a.message_id)=(m.workspace_id,m.conversation_id,m.id) limit 1) drafted,
+               where (a.workspace_id,a.conversation_id,a.message_id)=(m.workspace_id,m.conversation_id,m.id) and m.actor is not null limit 1) drafted,
              coalesce((select array_agg(s.name order by s.name) from message_mentions n join memberships s
                on (s.workspace_id,s.user_id)=(n.workspace_id,n.user_id) where n.message_id=m.id),'{}') mentions,
              coalesce((select json_agg(json_build_object('id',f.id,'message_id',f.message_id,'name',f.name,
@@ -550,6 +589,8 @@ export function readConversation(actor: string, workspace: string, id: string, b
         },
         /** Which kinds of help are switched on here, so a screen offers only what works. */
         ai: await helpIn(tx),
+        agent: await agentIn(tx, id, actor, member.role),
+        notes: await notesIn(tx, id),
         /** Approved wording for writing to this customer after the reply window has closed. */
         templates: conversation.channel_id
           ? (await readyTemplates(tx, conversation.channel_id)).filter((one) => suits('manual', one))

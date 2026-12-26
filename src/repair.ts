@@ -65,7 +65,8 @@ export type PaymentClaim = {
   id: string;
   ref: string;
   claimed_at: string;
-  claimed_by: string;
+  /** Null when the customer told the agent. */
+  claimed_by: string | null;
   /** Whether the reader passed it on, and so cannot be the one who confirms it. */
   mine: boolean;
   file: ProofFile | null;
@@ -117,11 +118,11 @@ export const readRepairs = (actor: string, workspace: string) =>
         [readsInbox(role)],
       );
       const { rows: claims } = await tx.query<PaymentClaim>(
-        `select k.id,k.ref,k.claimed_at,m.name claimed_by,k.claimed_by=$2 mine,${fileOf('(k.workspace_id,k.attachment_id)')} file,
+        `select k.id,k.ref,k.claimed_at,m.name claimed_by,coalesce(k.claimed_by=$2,false) mine,${fileOf('(k.workspace_id,k.attachment_id)')} file,
            q.name,q.amount,q.currency,o.status<>'awaiting' settled,c.id conversation,${opens} open,
            case when ${opens} then n.name end customer
          from ${openClaims} join contacts n on (n.workspace_id,n.id)=(c.workspace_id,c.contact_id)
-           join memberships m on (m.workspace_id,m.user_id)=(k.workspace_id,k.claimed_by)
+           left join memberships m on (m.workspace_id,m.user_id)=(k.workspace_id,k.claimed_by)
          where ${inMoneyScope('c')} order by k.claimed_at,k.id limit 100`,
         [readsInbox(role), actor],
       );

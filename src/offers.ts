@@ -394,7 +394,7 @@ async function insertQuote(
        (select id from touches where conversation_id=$4 order by occurred_at,id limit 1))`,
     [workspace, offer.ref, id, conversation],
   );
-  await audit(tx, workspace, actor, 'quote.checked', id, {
+  await audit(tx, workspace, actor || 'system', 'quote.checked', id, {
     after: { amount: offer.amount, currency: offer.currency },
   });
   return {
@@ -406,8 +406,17 @@ async function insertQuote(
 }
 
 /** Prices an offer. A business with a website has its site do it, and an answer that never comes gives no offer. */
-export async function prepareOffer(actor: string, workspace: string, action: z.infer<typeof quoteAction>) {
+export async function prepareOffer(
+  /** Empty for the agent, which works for the business itself. */
+  actor: string,
+  workspace: string,
+  action: z.infer<typeof quoteAction>,
+) {
   uuid.parse(workspace);
+  const allow = async (tx: Transaction) => {
+    if (!actor) await tx.query("select set_config('crm.scope','all',true)");
+    else if (!worksInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
+  };
   const items = action.items ?? [{ product: action.product!, quantity: 1 }];
   if (new Set(items.map(({ product }) => product)).size !== items.length)
     throw new ClientError(400, 'invalid');
@@ -416,7 +425,7 @@ export async function prepareOffer(actor: string, workspace: string, action: z.i
     actor,
     workspace,
     async (tx) => {
-      if (!worksInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
+      await allow(tx);
       const deal = await requireOpportunity(tx, action.opportunity);
       allowOpen(deal.stage);
       const commerce = await commerceOf(tx, workspace);
@@ -487,7 +496,7 @@ export async function prepareOffer(actor: string, workspace: string, action: z.i
     'quote',
   );
   if (first.made) return first.made;
-  await limit('lookup', actor);
+  if (actor) await limit('lookup', actor);
   const terms = await ask.quote(first.at.site, {
     ref,
     account: first.account,
@@ -499,7 +508,7 @@ export async function prepareOffer(actor: string, workspace: string, action: z.i
     actor,
     workspace,
     async (tx) => {
-      await membership(tx, workspace, actor);
+      await allow(tx);
       const deal = await requireOpportunity(tx, action.opportunity);
       allowOpen(deal.stage);
       const { rows } = await tx.query<{ id: string; sku: string }>(
@@ -528,3 +537,62 @@ export async function prepareOffer(actor: string, workspace: string, action: z.i
     'quote',
   );
 }
+
+/** The offer of one such item that this sale already has, while it can still be paid at the price of today. */
+export async function standingOffer(tx: Transaction, opportunity: string, now: Offer) {
+  const { rows } = await tx.query<{ id: string; ref: string; name: string }>(
+    `select q.id,o.ref,q.name from quotes q join orders o on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
+     where q.opportunity_id=$1 and o.status='awaiting' and q.expires_at>now()+interval '10 minutes'
+       and q.delivery_amount=0 and q.amount=$3 and q.currency=$4
+       and (select array_agg(l.product_id) from quote_lines l
+         where (l.workspace_id,l.quote_id)=(q.workspace_id,q.id) and l.quantity=1)=array[$2::uuid]
+       and (select count(*) from quote_lines l where (l.workspace_id,l.quote_id)=(q.workspace_id,q.id))=1
+     order by o.sent_at desc nulls last,q.expires_at desc limit 1`,
+    [opportunity, now.product, now.amount, now.currency],
+  );
+  if (!rows[0]) return null;
+  const { id, ref, name } = rows[0];
+  return {
+    ...{ id, ref, url: `${await homeOf(tx)}/pay/${ref}` },
+    offer: { name, amount: now.amount, currency: now.currency },
+  };
+}
+
+/** A price or stock count that moved after the offer was prepared must not reach the customer as if it still held. */
+export async function requireCurrent(tx: Transaction, quote: string) {
+  const { rows } = await tx.query<{ changed: boolean; short: boolean }>(
+    `select bool_or(p.amount<>l.unit_amount or p.currency<>q.currency or not p.active) changed,
+       coalesce(bool_or(p.stock<l.quantity),false) short
+     from quotes q join orders o on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
+       join quote_lines l on (l.workspace_id,l.quote_id)=(q.workspace_id,q.id)
+       join products p on (p.workspace_id,p.id)=(l.workspace_id,l.product_id)
+     where q.id=$1 and q.source_id is null and o.sent_at is null`,
+    [quote],
+  );
+  if (rows[0]?.changed) throw new ClientError(409, 'priceChanged');
+  if (rows[0]?.short) throw new ClientError(409, 'outOfStock');
+}
+
+/**
+ * Marks one offer of a chat as sent, at the moment its payment page goes to the customer. It is refused when the offer has
+ * ended or when a price or the stock has moved. The sale belongs to `owner`, or to nobody while the agent sells alone.
+ */
+export async function sendOffer(tx: Transaction, conversation: string, ref: string, owner: string | null) {
+  const { rows } = await tx.query<{ opportunity_id: string; quote_id: string }>(
+    `select p.id opportunity_id,q.id quote_id from orders o join quotes q on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
+       join opportunities p on (q.workspace_id,q.opportunity_id)=(p.workspace_id,p.id)
+     where o.ref=$1 and p.conversation_id=$2 and o.status='awaiting' and q.expires_at>now()
+       and p.stage not in ('Lost','Paid','Active','Fulfilled') for update of p`,
+    [ref, conversation],
+  );
+  if (!rows[0]) throw new ClientError(409, 'invalidQuote');
+  await requireCurrent(tx, rows[0].quote_id);
+  await tx.query('update orders set sent_at=coalesce(sent_at,now()) where ref=$1', [ref]);
+  await tx.query(
+    "update opportunities set stage='Awaiting payment',sales_owner=coalesce(sales_owner,$1) where id=$2",
+    [owner, rows[0].opportunity_id],
+  );
+}
+export const refsIn = (text: string) => [
+  ...new Set([...text.matchAll(/\/pay\/([0-9a-f]{32})\b/g)].map((match) => match[1])),
+];

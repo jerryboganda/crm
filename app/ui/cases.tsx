@@ -218,6 +218,7 @@ function CaseCard({ one, listed }: { one: CustomerCase; listed?: boolean }) {
           <Person id={one.contact} name={one.customer} travels={false} />
         ))}
       {one.late && <p>{t.whyLate}</p>}
+      {one.agent && <p>{t.whyAgentCase}</p>}
       {last?.note && (
         <p className="reply-body" dir="auto">
           {last.note}

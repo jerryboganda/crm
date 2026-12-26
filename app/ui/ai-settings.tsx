@@ -4,6 +4,7 @@ import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import type { Operation } from '../../src/ai/gateway';
 import type { AiOverview, AiService } from '../../src/ai/settings';
 import type { en } from '../language';
 import { useRecord } from './data';
@@ -23,13 +24,14 @@ const purposes: Record<Purpose, [name: Label, help: Label]> = {
   speech: ['aiSpeech', 'aiSpeechHelp'],
   backup: ['aiBackup', 'aiBackupHelp'],
 };
-const uses: Record<string, Label> = {
+const uses: Record<Operation, Label> = {
   test: 'useTest',
   draft: 'useDraft',
   preview: 'usePreview',
   transcript: 'useTranscript',
   check: 'useCheck',
   calibration: 'useCalibration',
+  agent: 'useAgent',
 };
 const forWhom = 'crm:ai-purpose';
 

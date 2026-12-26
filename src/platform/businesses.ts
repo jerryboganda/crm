@@ -182,7 +182,7 @@ async function dropWaiting(tx: Transaction, workspace: string) {
     [workspace],
   );
   await tx.query(
-    `delete from jobs where kind in ('message.send','comment.act','message.retry','away.reply','push.send','push.alert','push.spending','digest.send')`,
+    `delete from jobs where kind in ('message.send','comment.act','message.retry','away.reply','agent.reply','push.send','push.alert','push.spending','digest.send')`,
   );
 }
 

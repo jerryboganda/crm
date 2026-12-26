@@ -37,6 +37,7 @@ Each client business decides what it does with its customers' data. The operator
 | Deletion requests and removed permissions that Meta reports: a code, the kind and the time. No name and no Meta number | People who connected an account | With the service, so the status page keeps working |
 | Replies the AI agent suggested, their topic, the versions of the facts they used, how long that took, and whether a manager marked them right or wrong | Customers and staff | With the customer |
 | Approved answers, links and pictures, and every version of an item for sale, with their source, dates and who approved them | The client and staff | While the business exists |
+| What the AI agent noted: the customer's purpose, the details they gave with the message each came from, what it recommended, an agreed follow-up time, and for the next person the last words and why it stopped | Customers | With the customer |
 | The AI agent's name, words, topics and every published version, with who published them | The client and staff | While the business exists |
 | Which WhatsApp messages were delivered, when, to which country, of which kind and whether free | Customers | The count stays after a customer is removed, without a name, a number or words |
 | WhatsApp prices, monthly limits and the provider's invoices with their reasons | The client | While the business exists |
@@ -66,7 +67,7 @@ Card numbers never reach this product. Clients' keys are encrypted with a key th
 | Meta | Answers to comments, and requests to hide or delete one | Only for a connected Page and its Instagram account |
 | Meta, Telegram or the client's mail server | Messages and files of that channel. By email also the name of the colleague who answers, and a copy to the addresses that colleague chose | Only for channels the client connects |
 | Facebook sign-in | Meta's script sees the visit of the owner who opens the sign-in page for WhatsApp or for a Facebook Page | Only on those two pages, which show no customer data |
-| The client's AI provider | Recent messages, and a comment with the post it stands under, with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded. Calendar dates stay readable | Only after the client connects one. [What each provider says about training](PROVIDERS.md#training-on-customer-chats) is on the page where the client connects it |
+| The client's AI provider | Recent messages, and a comment with the post it stands under, with emails, phone numbers and names taken out where they are recognised, and voice notes as recorded. The AI agent also sends what the customer fields hold and what it noted, with the same things taken out. Calendar dates stay readable | Only after the client connects one. [What each provider says about training](PROVIDERS.md#training-on-customer-chats) is on the page where the client connects it |
 | Stripe | The client's billing name and email | Only when the client chooses a paid plan |
 | The client's own website | The offer and an opaque reference | Only when connected |
 

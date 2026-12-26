@@ -18,6 +18,8 @@ export type Cause =
   | 'team'
   /** The customer waited with somebody who was away for too long. */
   | 'holder_away'
+  /** The agent let go of it, or got it back. */
+  | 'agent'
   | 'carried_over';
 
 /** Part of one wait during which nothing about who had the chat changed. */

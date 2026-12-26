@@ -1,4 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises';
+import { answerFailed, watchAnswer } from './ai/handover.ts';
+import { answerCustomer } from './ai/turn.ts';
 import { calibrate } from './ai/calibration.ts';
 import { checkReply } from './ai/checks.ts';
 import { transcribeVoice } from './ai/transcripts.ts';
@@ -62,6 +64,9 @@ export const handlers: Record<string, Handler> = {
   'outreach.send': (job) => sendOutreach(job),
   'outreach.undelivered': (job) => missOutreach(job),
   'broadcast.start': startBroadcast,
+  'agent.reply': answerCustomer,
+  'agent.watch': watchAnswer,
+  'agent.undelivered': answerFailed,
   'ai.calibrate': calibrate,
   'voice.transcribe': transcribeVoice,
   'reply.check': checkReply,

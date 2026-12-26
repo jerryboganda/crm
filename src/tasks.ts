@@ -142,7 +142,7 @@ const requireAhead = (due: string) => {
 export async function addTask(
   tx: Transaction,
   workspace: string,
-  { due, note, owner, ...about }: Partial<About> & { due: string; note: string; owner: string },
+  { due, note, owner, ...about }: Partial<About> & { due: string; note: string; owner: string | null },
 ) {
   requireAhead(due);
   const id = crypto.randomUUID();

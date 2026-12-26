@@ -15,6 +15,7 @@ import {
   answer,
   failureCode,
   hear,
+  type Operation,
   sealFor,
   serviceFields,
   settingsOf,
@@ -175,7 +176,7 @@ export type AiService = {
   last_failure: { code: string; at: string } | null;
 };
 export type AiSpending = {
-  operation: string;
+  operation: Operation;
   calls: number;
   failed: number;
   tokens: number;

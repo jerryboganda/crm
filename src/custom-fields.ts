@@ -155,19 +155,32 @@ export async function checkFilters(tx: Transaction, filters: FieldFilter[]): Pro
   });
 }
 
-export type FieldChange = { contact: string; field: Pick<CustomField, 'id' | 'type'>; value: FieldValue };
+export type FieldChange = {
+  contact: string;
+  field: Pick<CustomField, 'id' | 'type'>;
+  value: FieldValue;
+  /** The customer's message that the agent read it in. Left out, a person or a file says it. */
+  message?: string;
+};
+/**
+ * Keeps values and returns the ids of the fields that took one. What the agent read never replaces what somebody
+ * entered, and a box that somebody emptied counts as entered.
+ */
 export async function writeValues(tx: Transaction, workspace: string, changes: FieldChange[]) {
-  if (!changes.length) return;
-  await tx.query(
-    `insert into contact_field_values (workspace_id,contact_id,field_id,text_value,number_value,date_value)
-     select $2,x.contact,x.field,x.text,x.number,x.date
-     from jsonb_to_recordset($1::jsonb) x(contact uuid,field uuid,text text,number numeric,date date)
+  if (!changes.length) return [];
+  const { rows } = await tx.query<{ field: string }>(
+    `insert into contact_field_values (workspace_id,contact_id,field_id,text_value,number_value,date_value,message_id)
+     select $2,x.contact,x.field,x.text,x.number,x.date,x.message
+     from jsonb_to_recordset($1::jsonb) x(contact uuid,field uuid,text text,number numeric,date date,message uuid)
      on conflict (workspace_id,contact_id,field_id) do update set text_value=excluded.text_value,
-       number_value=excluded.number_value,date_value=excluded.date_value,updated_at=now()`,
+       number_value=excluded.number_value,date_value=excluded.date_value,message_id=excluded.message_id,updated_at=now()
+       where excluded.message_id is null or contact_field_values.message_id is not null
+     returning field_id field`,
     [
       JSON.stringify(
-        changes.map(({ contact, field: { id, type }, value }) => ({
+        changes.map(({ contact, field: { id, type }, value, message }) => ({
           contact,
+          message,
           field: id,
           [type === 'choice' ? 'text' : type]: value,
         })),
@@ -175,6 +188,7 @@ export async function writeValues(tx: Transaction, workspace: string, changes: F
       workspace,
     ],
   );
+  return rows.map(({ field }) => field);
 }
 
 /** Keeps what staff entered on one customer. Fields that are not named stay as they are. */

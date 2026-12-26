@@ -277,8 +277,10 @@ const work = async (workspace: string, kinds = '%') => {
 };
 const parts = ['owner', 'manager', 'lead', 'agent', 'colleague', 'finance', 'gone'] as const;
 const nothing = new URLSearchParams();
-const day = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
-const period = reportFilters(new URLSearchParams({ from: day(80), through: day(0) }));
+// The days of the business that is furthest ahead, where it is tomorrow before it is in UTC.
+const day = (days: number) =>
+  new Date(Date.now() - days * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+const period = reportFilters(new URLSearchParams({ from: day(81), through: day(0) }));
 
 const untouched = async () => {
   const db = await open();
@@ -444,7 +446,7 @@ test('PH-H8 · everyone still sees what they saw, on every page, and nobody sees
     ...measureNames.map((measure): Reader => [
       `records of ${measure}`,
       leads,
-      (who) => reportRecords(who, id, recordFilters.parse({ measure, from: day(80), through: day(0) })),
+      (who) => reportRecords(who, id, recordFilters.parse({ measure, from: day(81), through: day(0) })),
     ]),
   ];
   const opened: Record<string, string> = {};

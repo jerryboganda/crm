@@ -323,10 +323,10 @@ async function merge(
          where v.contact_id=$1 and num_nonnulls(v.text_value,v.number_value,v.date_value)>0
            and (coalesce(num_nonnulls(k.text_value,k.number_value,k.date_value),0)=0 or v.field_id=any($3::uuid[]))),
        old as (select v.field_id,to_jsonb(v) before from contact_field_values v where v.contact_id=$2),
-       new as (insert into contact_field_values (workspace_id,contact_id,field_id,text_value,number_value,date_value,updated_at)
-         select workspace_id,$2,field_id,text_value,number_value,date_value,clock_timestamp() from theirs
+       new as (insert into contact_field_values (workspace_id,contact_id,field_id,text_value,number_value,date_value,message_id,updated_at)
+         select workspace_id,$2,field_id,text_value,number_value,date_value,message_id,clock_timestamp() from theirs
          on conflict (workspace_id,contact_id,field_id) do update set text_value=excluded.text_value,number_value=excluded.number_value,
-           date_value=excluded.date_value,updated_at=excluded.updated_at returning *)
+           date_value=excluded.date_value,message_id=excluded.message_id,updated_at=excluded.updated_at returning *)
      select n.field_id "key",o.before,to_jsonb(n) "after" from new n left join old o on o.field_id=n.field_id`,
     [from, to, differences.filter(({ key, field }) => field && taken(key)).map(({ key }) => key)],
   );

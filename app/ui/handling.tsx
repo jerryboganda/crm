@@ -20,6 +20,7 @@ const causes: Record<Exclude<Cause, 'carried_over'>, keyof typeof en> = {
   topic: 'transferTopic',
   team: 'transferTeamBy',
   holder_away: 'transferHolderAway',
+  agent: 'transferAgent',
 };
 const nothing: Time = { elapsed: 0, working: 0 };
 const plus = (one: Time, other: Time): Time => ({

@@ -38,6 +38,8 @@ export type CustomerCase = {
   due_at: string;
   /** The app opened it, because a paid order was not given in time. */
   late: boolean;
+  /** The agent opened it, from what the customer wrote. */
+  agent: boolean;
   opened_by: string | null;
   opened_at: string;
   closed_at: string | null;
@@ -74,7 +76,7 @@ const named = (table: string, person: string) =>
 async function casesWhere(tx: Transaction, actor: string, where: string, values: unknown[], rest: string) {
   const { rows } = await tx.query<Omit<CustomerCase, 'entries'> & { due: string; closed: string | null }>(
     `select k.id,k.category_id category,k.status,k.owner_id,${named('k', 'k.owner_id')} "owner",k.due_at,
-       k.cause is not null late,${named('k', 'k.opened_by')} opened_by,k.opened_at,k.closed_at,
+       coalesce(k.cause='late',false) late,coalesce(k.cause='agent',false) agent,${named('k', 'k.opened_by')} opened_by,k.opened_at,k.closed_at,
        (select json_build_object('ref',o.ref,'name',q.name) from orders o join quotes q
          on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id) where (o.workspace_id,o.ref)=(k.workspace_id,k.ref)) "order",
        k.conversation_id conversation,n.id contact,n.name customer,${inScope('c')} open

@@ -123,9 +123,10 @@
     "tests": [
       "ownership.spec.ts",
       "ownership-screens.spec.ts",
-      "activity.spec.ts"
+      "activity.spec.ts",
+      "agent.spec.ts"
     ],
-    "note": "Replies of an agent that sends by itself already have a sender kind. Nothing sets it yet."
+    "note": ""
   },
   {
     "id": "PH-C7",
@@ -423,8 +424,8 @@
     "id": "PH-S5",
     "title": "First human reply time: working time from first message requiring a person OR handover request to first successful human reply; also total elapsed from first customer message; exclude AI replies and internal notes.",
     "status": "partial",
-    "tests": ["reply-times.spec.ts", "reply-screens.spec.ts"],
-    "note": "A person is asked for by setting needs_answer on the customer’s message, which starts the wait. Open: the AI agent that asks."
+    "tests": ["reply-times.spec.ts", "reply-screens.spec.ts", "agent.spec.ts"],
+    "note": "The agent asks for a person by setting needs_answer on the customer’s message, which starts the wait. Answers of the agent never count as a reply by a person."
   },
   {
     "id": "PH-S6",
@@ -722,44 +723,51 @@
   {
     "id": "PH-AI3",
     "title": "The AI agent sends approved automatic WhatsApp replies: qualify, recommend, send a comparison image, hand over with the chat, the collected details, the suggested package and the reason.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "partial",
+    "tests": ["agent.spec.ts", "live-agent.spec.ts", "handover-screens.spec.ts"],
+    "note": "The agent answers, recommends, sends the comparison after a yes and hands over with details, product and reason. In drafts mode staff find the answer ready. A topic can only be approved after its test, and the test set is not built yet, so no business can switch automatic answers on from the screen."
   },
   {
     "id": "PH-AI4",
     "title": "Choose current approved IMAGE from a company library by product and language with short caption; else approved link or transfer; agent makes no calls and sends no voice notes.",
     "status": "partial",
-    "tests": ["knowledge.spec.ts", "knowledge-screens.spec.ts"],
-    "note": "Choosing by itself waits for automatic replies"
+    "tests": ["knowledge.spec.ts", "knowledge-screens.spec.ts", "agent.spec.ts"],
+    "note": "The agent offers and sends the comparison picture by itself once its topic is approved. The test set that comes before an approval is not built yet."
   },
   {
     "id": "PH-AI5",
     "title": "Brief replies; understands mixed Arabic and English; uses earlier answers; switches to English on request; says honestly that it is automated when asked and offers a person.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": [
+      "agent-selling.spec.ts",
+      "agent-profile.spec.ts",
+      "agent.spec.ts"
+    ],
+    "note": "Replies are short, ask one thing at a time and use what was said before. The language follows the customer, also mixed or in Latin letters, and changes on request. Whoever asks hears that it is automated and that a person can take over. Built and tested, but no business can switch automatic answers on until topics can pass a test (PH-Q2)."
   },
   {
     "id": "PH-AI6",
     "title": "Saves to CRM: intent, customer-confirmed details, recommendation and rationale, links sent, follow-up consent and agreed time; unknown fields empty.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": [
+      "agent-selling.spec.ts",
+      "agent-notes-screens.spec.ts"
+    ],
+    "note": "What the agent learns goes into customer fields and an editable notes card, each with its message. Unknown parts stay empty and a value that a person entered is never replaced. An agreed time becomes consent and a follow-up task for staff. It works in drafts mode as well."
   },
   {
     "id": "PH-AI7",
     "title": "Identifies purpose first; resolves access problems before selling; routes study questions to education team.",
-    "status": "open",
-    "tests": [],
-    "note": ""
+    "status": "partial",
+    "tests": ["agent.spec.ts"],
+    "note": "Trouble opens a case and holds sales messages. A topic of another team goes there without sales messages. An unclear purpose is asked about once. Built and tested, but no business can switch automatic answers on until topics can pass a test (PH-Q2)."
   },
   {
     "id": "PH-AI8",
     "title": "\"Unsure of level\": approved placement test link and account requirements; study chats kept separate.",
     "status": "partial",
-    "tests": ["knowledge.spec.ts", "knowledge-screens.spec.ts"],
-    "note": "Answering by itself waits for automatic replies"
+    "tests": ["knowledge.spec.ts", "knowledge-screens.spec.ts", "agent.spec.ts"],
+    "note": "The agent gives the link by itself once its topic is approved. The test set that comes before an approval is not built yet."
   },
   {
     "id": "PH-AI9",
@@ -768,30 +776,39 @@
     "tests": [
       "recommend.spec.ts",
       "product-attributes.spec.ts",
-      "attribute-screens.spec.ts"
+      "attribute-screens.spec.ts",
+      "agent-selling.spec.ts"
     ],
-    "note": "A business defines the attributes, how each is matched and what decides. Items carry values, how long they last and approved links. The offer form shows what suits, what is missing and why. The agent does not ask or recommend by itself yet."
+    "note": "The agent asks only for the customer fields that decide between items, then recommends one that suits and says why. An item that is ruled out is neither recommended nor sold. Built and tested, but no business can switch automatic answers on until topics can pass a test (PH-Q2)."
   },
   {
     "id": "PH-AI10",
     "title": "Ready to register: name, reason, price, currency and the correct link; ask the customer to check the total; escalate a mismatch.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["agent.spec.ts"],
+    "note": "Name, price and link come from the stored offer, never from the model. A total that differs goes to a person. Built and tested, but no business can switch automatic answers on until topics can pass a test (PH-Q2)."
   },
   {
     "id": "PH-AI11",
     "title": "\"I've paid\"/complaint: stop reminders; open support case (payment, sign-in, activation, refund); AI never verifies payment, grants discount or guarantees results.",
     "status": "partial",
-    "tests": ["cases.spec.ts", "payment-claims.spec.ts", "case-screens.spec.ts", "team-scope.spec.ts", "postgres.spec.ts"],
-    "note": "The case is built: a category the business names, a person, a due time, notes and history, and a hold on every sales message to that customer until it closes. Still missing is the AI's part: noticing that a customer paid or complains, and checking its replies for promises about payment, discounts or results."
+    "tests": [
+      "cases.spec.ts",
+      "payment-claims.spec.ts",
+      "case-screens.spec.ts",
+      "team-scope.spec.ts",
+      "postgres.spec.ts",
+      "agent.spec.ts",
+      "agent-selling.spec.ts"
+    ],
+    "note": "\"I have paid\" stops reminders, opens a payment case and puts the order before the people who check payments. With several unpaid orders only the case opens. The agent confirms no payment, gives no discount outside the catalogue, promises nothing and does not sell to an unhappy customer. Built and tested, but no business can switch automatic answers on until topics can pass a test (PH-Q2)."
   },
   {
     "id": "PH-AI12",
     "title": "Missing info / voice note: clarify or transfer with a reason when approved source missing, audio needs review, or AI service fails.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["agent.spec.ts", "handover-screens.spec.ts"],
+    "note": "Every turn ends in an answer, one question or a handover with its reason. Built and tested, but no business can switch automatic answers on until topics can pass a test (PH-Q2)."
   },
   {
     "id": "PH-AI13",
@@ -822,20 +839,21 @@
     "id": "PH-AI16",
     "title": "Handover takes priority: stop queued messages; send summary, last question, next action to available rep, else queue and alert supervisor; only authorised rep restarts the AI.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["agent.spec.ts", "handover-screens.spec.ts"],
+    "note": "The assignee, a manager or an owner starts the agent again. Built and tested, but no business can switch automatic answers on until topics can pass a test (PH-Q2)."
   },
   {
     "id": "PH-H4",
     "title": "Two reps claiming the same chat: one succeeds; queued AI replies cancelled; waiting time preserved.",
-    "status": "partial",
+    "status": "implemented",
     "tests": [
       "ownership.spec.ts",
       "ownership-screens.spec.ts",
       "postgres.spec.ts",
-      "hand-over.spec.ts"
+      "hand-over.spec.ts",
+      "agent.spec.ts"
     ],
-    "note": "No agent answers by itself yet. Its queued replies have to stop in changeHands too."
+    "note": "A claim cancels the agent's queued answer in the same transaction."
   },
   {
     "id": "PH-W6",
@@ -848,8 +866,8 @@
     "id": "PH-Q1",
     "title": "Start in drafts mode; managers review anonymised examples and approve topics one by one; switch back to drafts or disable agent without interrupting inbox.",
     "status": "partial",
-    "tests": ["agent-profile.spec.ts", "agent-screens.spec.ts"],
-    "note": "Automatic answers are refused by the server and not offered on the screen until a topic has passed its test. The agent and the test set are not built yet."
+    "tests": ["agent-profile.spec.ts", "agent-screens.spec.ts", "agent.spec.ts"],
+    "note": "Automatic answers are refused by the server and not offered on the screen until a topic has passed its test. The agent is built. The test set is not."
   },
   {
     "id": "PH-Q2",
@@ -906,8 +924,8 @@
     "id": "PH-B01",
     "title": "RAG: before every factual AI reply retrieve current approved info for the right business; check prices, discounts, eligibility against current catalogue; log source and version, retrieval time and total reply time; hand over if missing, expired or conflicting.",
     "status": "partial",
-    "tests": ["knowledge.spec.ts", "knowledge-screens.spec.ts", "ai.spec.ts"],
-    "note": "Every suggestion does this. Automatic replies are not built yet and must use the same lookup"
+    "tests": ["knowledge.spec.ts", "knowledge-screens.spec.ts", "ai.spec.ts", "agent.spec.ts"],
+    "note": "Suggestions and automatic answers both use the same lookup, and an answer is checked against its sources again as it leaves. Open: the test set."
   },
   {
     "id": "PH-B02",

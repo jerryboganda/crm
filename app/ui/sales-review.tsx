@@ -241,7 +241,11 @@ function Claim({ claim }: { claim: PaymentClaim }) {
         )}
         <OrderName order={{ ref: claim.ref, reference: null, owner: null }} />
       </p>
-      <p>{fill(t.claimBy, { name: claim.claimed_by, time: date(claim.claimed_at) })}</p>
+      <p>
+        {claim.claimed_by === null
+          ? fill(t.claimFromAgent, { time: date(claim.claimed_at) })
+          : fill(t.claimBy, { name: claim.claimed_by, time: date(claim.claimed_at) })}
+      </p>
       {claim.file && <ProofLink file={claim.file} />}
       {claim.mine && <p className="hint">{t.claimMine}</p>}
       <details>
