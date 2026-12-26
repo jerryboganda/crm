@@ -137,12 +137,14 @@ type Taps = { isOn: (id: string) => boolean; tap: (id: string) => void };
 
 /** Shows a tap at once and saves taps one after another, so quick ones all count, in their order. */
 function useTaps(contact: Contact): Taps {
-  const { run, post, refresh } = useWorkspace();
+  const { run, post, refresh, fail } = useWorkspace();
   const [asked, setAsked] = useState<Record<string, boolean>>({});
   /** What the last save answered, until the record itself has loaded again. */
   const [saved, setSaved] = useState<Label[]>();
   const line = useRef(Promise.resolve());
   const waiting = useRef(0);
+  /** Why one of the quick taps was refused. The next one that is saved would otherwise take the words away. */
+  const refused = useRef<unknown>(undefined);
   useEffect(() => setSaved(undefined), [contact]);
   const isOn = (id: string) => asked[id] ?? (saved ?? contact.labels).some((label) => label.id === id);
   const save = async (id: string, on: boolean) => {
@@ -150,6 +152,9 @@ function useTaps(contact: Contact): Taps {
       const now: Contact = await post(`/api/contacts/${contact.id}`, {
         action: on ? 'add-label' : 'remove-label',
         label: id,
+      }).catch((error) => {
+        refused.current = error;
+        throw error;
       });
       setSaved(now.labels);
     });
@@ -157,6 +162,9 @@ function useTaps(contact: Contact): Taps {
     if (waiting.current) return;
     setAsked({});
     await refresh().catch(() => undefined);
+    const problem = refused.current;
+    refused.current = undefined;
+    if (problem) await fail(problem);
   };
   return {
     isOn,

@@ -130,7 +130,11 @@ test('PH-S9 · a chat that nobody holds warns the supervisors of its team, and n
     await colleague(at, 'Omar North', 'manager'),
     await colleague(at, 'Huda South', 'manager'),
   ];
-  const team = await act(at.owner, at.workspace, { action: 'team', name: 'North', members: [north.id] });
+  const team = await act(at.owner, at.workspace, {
+    action: 'team',
+    name: 'North',
+    members: [north.id, agent.id],
+  });
   const other = await act(at.owner, at.workspace, { action: 'team', name: 'South', members: [south.id] });
   await query(at.workspace, "update memberships set scope='teams' where user_id=any($1::text[])", [
     [north.id, south.id],

@@ -57,7 +57,8 @@ const joins = {
 export function Evidence() {
   const t = useText();
   const { active } = useWorkspace();
-  const ref = useSearchParams().get('order') ?? '';
+  const params = useSearchParams();
+  const ref = params.get('order') ?? '';
   if (active.role !== 'owner' && active.role !== 'manager')
     return (
       <section className="panel stack">
@@ -65,10 +66,17 @@ export function Evidence() {
         <p>{t.denied}</p>
       </section>
     );
-  return <Order key={ref} order={ref} />;
+  return <Order key={ref} order={ref} list={params.get('list')} />;
 }
 
-function Order({ order }: { order: string }) {
+function Order({
+  order,
+  list,
+}: {
+  order: string;
+  /** What the list of orders that led here was asked for. */
+  list: string | null;
+}) {
   const t = useText();
   const { active } = useWorkspace();
   const { money, duration } = useFormats(active.time_zone);
@@ -77,7 +85,7 @@ function Order({ order }: { order: string }) {
     `/api/attribution?order=${encodeURIComponent(order)}`,
   );
   const back = (
-    <Link className="line-link" href="/overview/campaigns">
+    <Link className="line-link" href={list ? `/overview/records?${list}` : '/overview/campaigns'}>
       {t.recBack}
     </Link>
   );

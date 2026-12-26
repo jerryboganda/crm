@@ -571,3 +571,52 @@ test('PH-D6 · a yes from one number of a merged customer never counts for the o
   await query(at.workspace, 'update conversations set last_message_at=now() where id=$1', [met[0].chat]);
   expect(await count()).toMatchObject({ matched: 1, reach: 1 });
 });
+
+test('PH-AI15 · a save, a question or an approval sent again after its answer was lost finds what it did', async () => {
+  const { at } = await market('Repeating shop', [mona]);
+  const lead = await colleague(at, 'Marketing Lead', 'manager');
+  const id = crypto.randomUUID();
+  const draft = async (fields: Fields = {}) => ({
+    ...{ action: 'save', id, revision: null },
+    ...(await spring(at, { due: '2040-03-01T10:00', audience: { ...everyone, language: 'en' }, ...fields })),
+  });
+  const logged = async (action: string) =>
+    (await query(at.workspace, 'select 1 from tenant_audit where action=$1', [action])).length;
+  // Pressed twice, and once more later: one broadcast and one line in the log.
+  await Promise.all([does(at, await draft(), lead), does(at, await draft(), lead)]);
+  await does(at, await draft(), lead);
+  expect((await list(at)).rows).toHaveLength(1);
+  const first = await only(at);
+  expect(first).toMatchObject({ id, name: 'Spring bags', state: 'draft' });
+  expect(await logged('broadcast.saved')).toBe(1);
+  // Other words under the same name are somebody else's work, and still refused.
+  await expect(does(at, await draft({ name: 'Other bags' }), lead)).rejects.toMatchObject({
+    code: 'broadcastChanged',
+  });
+
+  const edit = { revision: first.revision, name: 'Summer bags' };
+  await does(at, await draft(edit), lead);
+  const second = await only(at);
+  await does(at, await draft(edit), lead);
+  expect(await only(at)).toEqual(second);
+  expect(await logged('broadcast.saved')).toBe(2);
+  await expect(does(at, await draft({ ...edit, perMinute: 30 }), lead)).rejects.toMatchObject({
+    code: 'broadcastChanged',
+  });
+
+  // A question that was asked meanwhile stands, because nothing in it changed.
+  const seen = { id, revision: second.revision };
+  for (let press = 0; press < 2; press++) await does(at, { action: 'ask', ...seen }, lead);
+  expect(await logged('broadcast.asked')).toBe(1);
+  await does(at, await draft(edit), lead);
+  expect(await only(at)).toMatchObject({ state: 'asked' });
+
+  for (let press = 0; press < 2; press++) await does(at, { action: 'approve', ...seen });
+  expect(await logged('broadcast.approved')).toBe(1);
+  expect(
+    await query(at.workspace, "select 1 from jobs where kind='broadcast.start' and subject=$1", [id]),
+  ).toHaveLength(1);
+  await expect(does(at, await draft(edit), lead)).rejects.toMatchObject({ code: 'broadcastChanged' });
+  await does(at, { action: 'stop', id });
+  await expect(does(at, { action: 'approve', ...seen })).rejects.toMatchObject({ code: 'broadcastSettled' });
+});

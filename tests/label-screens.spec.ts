@@ -151,6 +151,29 @@ for (const [locale, theme, t] of [
     expect((await held()).length).toBe(2);
     await post('/api/labels', { action: 'restore', id: at[parts] }, workspace);
 
+    // One tap of several is refused. What was said about it stays when the next one is saved.
+    await page.reload();
+    await on(repair);
+    let refuse = true;
+    let both = () => {};
+    const tapped = new Promise<void>((done) => (both = done));
+    await page.route('**/api/contacts/*', async (route) => {
+      if (route.request().method() !== 'POST' || !refuse) return route.fallback();
+      refuse = false;
+      await tapped;
+      await route.fulfill({ status: 503, json: { error: 'unavailable' } });
+    });
+    await pick(parts).click();
+    await pick(wholesale).click();
+    both();
+    await expect.poll(held).toEqual([repair]);
+    await expect(page.locator('.toast')).toContainText(t.unavailable);
+    await off(parts);
+    await off(wholesale);
+    await page.unroute('**/api/contacts/*');
+    await pick(wholesale).click();
+    await expect.poll(async () => (await held()).length).toBe(2);
+
     // When the list of labels does not load, the customer's own ones still show, and one button tries again.
     await page.route('**/api/labels', (route) =>
       route.fulfill({ status: 503, json: { error: 'unavailable' } }),
@@ -162,6 +185,34 @@ for (const [locale, theme, t] of [
     await button(t.retry, labels).click();
     await off(parts);
     await expect(labels.getByText(t.labelsError)).toHaveCount(0);
+
+    // An archived label still counts in an audience that has it, so the form says what it is.
+    await post(
+      '/api/broadcasts',
+      {
+        ...{ action: 'save', id: crypto.randomUUID(), revision: null, name: 'Spring bikes', channel: null },
+        audience: {
+          ...{ language: 'en', labels: [at[parts]], interests: [], fields: [], countries: [], stages: [] },
+          ...{ bought: 'any', product: null, wroteWithin: null, silentFor: null },
+        },
+        ...{ en: 'Our spring bikes are here.', ar: null, templates: {}, due: null, perMinute: 60 },
+      },
+      workspace,
+    );
+    await post('/api/labels', { action: 'archive', id: at[parts] }, workspace);
+    await page.goto('/settings/broadcasts');
+    await button(t.editDraft).click();
+    await page
+      .locator('summary')
+      .filter({ hasText: new RegExp(`^${t.labels}`) })
+      .click();
+    await expect(
+      page.getByRole('checkbox', { name: fill(t.repTeamArchived, { name: parts }) }),
+    ).toBeChecked();
+    await screen('broadcast-archived-label');
+    await post('/api/labels', { action: 'restore', id: at[parts] }, workspace);
+    await page.goto(`/inbox/${conversation}`);
+    await on(repair);
 
     // On a phone the same labels are the first thing in the sheet.
     await page.setViewportSize({ width: 360, height: 800 });

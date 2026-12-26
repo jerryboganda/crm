@@ -262,6 +262,11 @@ export async function forgetCustomer({ workspace_id: workspace, subject: id }: J
       );
   for (const file of found.files) await objectStore().remove(`${workspace}/${file.id}`);
   await scoped('', workspace, async (tx) => {
+    // Everyone who works in a chat locks it first. Without this the two would wait for each other.
+    await tx.query(
+      'select 1 from conversations where contact_id=any($1::uuid[]) order by id for no key update',
+      [found.everyone],
+    );
     await tx.query('select forget_customer($1)', [id]);
     for (const person of found.everyone) await audit(tx, workspace, 'system', 'contact.erased', person);
   });

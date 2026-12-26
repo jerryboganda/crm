@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ar, en } from '../app/language';
 import { live } from '../playwright.config';
+import type { Console } from '../src/operators';
 import { button, fill, liveApp } from './live-app';
 import { checkScreen } from './screens';
 
@@ -220,7 +221,7 @@ for (const [locale, theme, t] of looks) {
       outside_most: null,
       recovered: 0,
     };
-    let delays: object[] = [
+    let delays: Console['delays'] = [
       { hours: 24, ...empty },
       { hours: 168, ...empty },
     ];
@@ -235,6 +236,8 @@ for (const [locale, theme, t] of looks) {
             oldest_overdue: null,
             backup_at: new Date().toISOString(),
           },
+          copies: { outside_at: null, here_at: null, seen_at: null, restored_at: null },
+          service: [],
           delays,
           clients: [],
           failed: [],
@@ -246,7 +249,10 @@ for (const [locale, theme, t] of looks) {
           signupOpen: true,
           recovery: false,
           links: false,
-        },
+          grants: [],
+          people: [],
+          mail: true,
+        } satisfies Console,
       }),
     );
     await page.goto('/operator');

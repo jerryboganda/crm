@@ -70,6 +70,12 @@ export const inScope = (conversation: string) => readableBy(conversation, reader
 /** Whether the member in one row may read the chat in another. */
 export const opensFor = (member: string, conversation: string) =>
   `(${member}.role<>'finance' and ${readableBy(conversation, { person: `${member}.user_id`, scope: `(${scopeOf(member)})` })})`;
+/** The teams whose chats a member may be given, as ids. Null for somebody who opens every chat. */
+export const givenIn = (member: string) =>
+  `case when ${scopeOf(member)}='all' then null else array(${teamsOf(`${member}.user_id`)}) end`;
+/** Whether a chat of this team, or of none, may be given to a member. Whoever holds a chat opens it, wherever it lies. */
+export const mayHold = (member: string, team: string) =>
+  `(${team} is null or ${scopeOf(member)}='all' or ${team} in ${teamsOf(`${member}.user_id`)})`;
 /**
  * Payments that somebody who may verify them can reach. An agent with that right sees them all, as finance does, and
  * still opens only their own chats. A team's supervisor stays with the team.

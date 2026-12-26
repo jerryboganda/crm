@@ -496,3 +496,31 @@ test('PH-R9 · a percentage is read as people write it', () => {
   ]);
   expect(['', '100.01', '1.234', '-1', 'ten'].map(basisPoints)).toEqual(Array(5).fill(undefined));
 });
+
+test('PH-R9 · the settings show an earlier rule with its last day for as long as a month it counts in is open', async () => {
+  const at = await crew();
+  const rules = async () =>
+    (await readTargetSettings(at.owner.id, at.id)).commission!.rules.map(
+      ({ starts_on, rate_bps, through }) => ({
+        from: starts_on,
+        rate: rate_bps,
+        through,
+      }),
+    );
+  const rule = (from: string, rate: number | null) =>
+    set(at.owner, at.id, { action: 'set-commission', from, rate });
+  const month = periodOf('month', today).from;
+  const before = periodOf('month', today, -3).from;
+  const dayBefore = (day: string) => new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10);
+  await rule(before, 200);
+  await rule(past.from, 500);
+  await rule(middle, 900);
+  // The oldest ended before the last two months. The next one still counts for the first half of last month.
+  const still = { from: past.from, rate: 500, through: dayBefore(middle) };
+  expect(await rules()).toEqual([still, { from: middle, rate: 900, through: null }]);
+  await rule(month, null);
+  expect(await rules()).toEqual([still, { from: middle, rate: 900, through: past.through }]);
+  // Nothing in a closed month can change, so it has no place in the settings.
+  await set(at.owner, at.id, { action: 'close-commission', month: past.from });
+  expect(await rules()).toEqual([]);
+});

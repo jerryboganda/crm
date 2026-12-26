@@ -339,22 +339,32 @@ export async function copiesOf(tx: Transaction, conversation: string, wanted: st
 
 /** What a reply by email starts from: who was in the customer's last letter, and what goes under it. */
 export async function mailIn(tx: Transaction, conversation: string, known: string[], home: string[]) {
-  const { rows } = await tx.query<{ address: string | null; signature: string; last: MailFields | null }>(
+  const { rows } = await tx.query<{
+    address: string | null;
+    signature: string;
+    last: MailFields | null;
+    missed: string[];
+  }>(
     `select h.address,${signature} signature,(select m.email from messages m where m.conversation_id=c.id
          and m.direction='incoming' and m.email is not null and not m.email ? 'auto'
-         order by m.created_at desc,m.arrival desc limit 1) last
+         order by m.created_at desc,m.arrival desc limit 1) last,
+       array(select a.address from messages m cross join jsonb_array_elements_text(m.email->'missed') a(address)
+         where m.conversation_id=c.id and m.direction='outgoing' and m.email ? 'missed'
+           and not exists (select 1 from messages i where i.conversation_id=c.id and i.direction='incoming'
+             and i.email->>'from'=a.address and (i.created_at,i.arrival)>(m.created_at,m.arrival))) missed
      from conversations c join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id)
        join workspaces w on w.id=c.workspace_id where c.id=$1 and h.kind='email'`,
     [conversation],
   );
   if (!rows[0]) return null;
-  const { address, signature: below, last } = rows[0];
+  const { address, signature: below, last, missed } = rows[0];
   const people = [last?.from, ...(last?.to ?? []), ...(last?.cc ?? [])].filter((one) => one !== undefined);
-  const others = [...new Set(people)].filter((one) => !known.includes(one) && !home.includes(one));
+  // A copy that came back would come back again, so nobody is offered that address until it has written itself.
+  const others = [...new Set(people)].filter((one) => ![...known, ...home, ...missed].includes(one));
   return {
     address,
     signature: below,
-    /** Everybody the customer wrote to besides us. A reply goes to them too unless somebody takes them out. */
+    /** Everybody the customer wrote to besides us, and whom a copy can reach. A reply goes to them too unless somebody takes them out. */
     copies: others.slice(0, mostCopies),
     /** The last letter went to more people than one reply can. */
     more: others.length > mostCopies,

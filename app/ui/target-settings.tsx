@@ -291,9 +291,10 @@ function Rules({
       <h2 id="commission">{t.commissionTitle}</h2>
       <p className="muted">{t.commissionHelp}</p>
       {closedThrough && <p className="muted">{fill(t.commissionAfter, { day: day(closedThrough) })}</p>}
-      {rules.length ? (
+      {!rules.some(({ through }) => !through) && <p>{t.commissionOff}</p>}
+      {rules.length > 0 && (
         <ul className="lines">
-          {rules.map(({ id, who, kind, subject, starts_on, rate_bps: rate, by }) => {
+          {rules.map(({ id, who, kind, subject, starts_on, rate_bps: rate, through, by }) => {
             const name = kind === 'everyone' ? t.commissionEveryone : (who ?? '');
             const words =
               rate === null
@@ -305,9 +306,10 @@ function Rules({
                   <strong>{words}</strong>
                   <span className="small muted">
                     {fill(t.setTargetBy, { day: day(starts_on), name: by })}
+                    {through && <> · {fill(t.commissionUntil, { day: day(through) })}</>}
                   </span>
                 </span>
-                {rate !== null && (
+                {rate !== null && !through && (
                   <button
                     className="quiet"
                     disabled={busy}
@@ -337,8 +339,6 @@ function Rules({
             );
           })}
         </ul>
-      ) : (
-        <p>{t.commissionOff}</p>
       )}
       <form
         className="stack"

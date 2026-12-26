@@ -78,7 +78,7 @@ Under **AI agent**, whoever has the conversation can press **Let it answer again
 
 ## Leave a note for a colleague
 
-Choose **Private note**. The box changes colour and its button says **Save private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over**. Say why, and what they should know. You need no reason to take one from the shared queue. If you are away while a customer waits, the app may pass the conversation on by itself, and a line between the messages says so.
+Choose **Private note**. The box changes colour and its button says **Save private note**. The customer never sees it. **Call a colleague** puts it on that person's list. To pass the whole conversation on, use **Hand over**. Say why, and what they should know. When the conversation belongs to a team, the list holds only people who can open that team's conversations. You need no reason to take one from the shared queue. If you are away while a customer waits, the app may pass the conversation on by itself, and a line between the messages says so.
 
 Under each reply stands how long the customer had waited for it, in all and in opening hours. At the top of the conversation you see how much time is left for the reply that is due now. You are told shortly before it runs out, and the notice goes once your reply has left.
 
@@ -92,7 +92,7 @@ An opportunity is one thing a customer may buy. On a new one, answer **What does
 
 Sometimes the customer already has an open opportunity for the same item. The app then says so, and **Mark this one as a duplicate** settles it. For a question about something already bought, open **Leave out of conversion** and give a reason. Both stay in view, and **Count it again** takes the mark back. The cards under **Sales**, **Board** have the same two buttons.
 
-Each opportunity shows its owner, where the customer came from and what happens next. The owner is whoever had the conversation when it was added. Only an owner or a manager can use **Give to somebody else**. If the customer tells you something different about how they found you, use **Correct where they came from**. Under **Sales**, **Filters** finds opportunities **Without a follow-up**.
+Each opportunity shows its owner, where the customer came from and what happens next. The owner is whoever had the conversation when it was added. Only an owner or a manager can use **Give to somebody else**, and only for people who can open the conversation. If the customer tells you something different about how they found you, use **Correct where they came from**. Under **Sales**, **Filters** finds opportunities **Without a follow-up**.
 
 When you use **Close as lost** and nothing was offered yet, choose the item it was about first, then the reason.
 

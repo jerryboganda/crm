@@ -155,6 +155,15 @@ for (const [locale, theme, t] of [
       await sees(t.eviBecauseUnknown);
       await sees(t.eviNoVisit);
       await screen('evidence-unknown');
+      // Back leads to the same list, with everything it was narrowed to.
+      const [asked] = (await page.getByRole('link', { name: t.recBack }).getAttribute('href'))!
+        .split('?')
+        .slice(1);
+      expect(Object.fromEntries(new URLSearchParams(asked))).toMatchObject({ measure: 'unknownSource' });
+      await page.getByRole('link', { name: t.recBack }).click();
+      await expect(page.getByRole('heading', { name: t.jUnknown, exact: true })).toBeVisible();
+      await page.getByText(t.eviOpen, { exact: true }).click();
+      await sees(t.eviBecauseUnknown);
 
       // A decision by hand needs a reason. It counts at once, and can be taken back.
       await summary(t.eviMatch).click();

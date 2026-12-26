@@ -220,7 +220,7 @@
     "title": "Two-way EMAIL in the shared inbox with thread history, attachments and a named rep, answerable from a phone.",
     "status": "implemented",
     "tests": ["email.spec.ts", "live-email.spec.ts"],
-    "note": "Tried against a stand-in for the message server. A real mailbox is still to be connected. The name of the colleague stands under the email, because the message server cannot put it in the From line for each colleague."
+    "note": "Tried against a stand-in for the message server. An address from which a copy came back is not offered again until it writes itself. A real mailbox is still to be connected. The name of the colleague stands under the email, because the message server cannot put it in the From line for each colleague."
   },
   {
     "id": "PH-B08",
@@ -246,9 +246,12 @@
       "deal-screens.spec.ts",
       "losses.spec.ts",
       "stages.spec.ts",
-      "postgres.spec.ts"
+      "postgres.spec.ts",
+      "team-scope.spec.ts",
+      "staff-screens.spec.ts",
+      "give-screens.spec.ts"
     ],
-    "note": "An open deal shows its owner, where the customer came from and the next follow-up with its date, in the chat, on the customer's page, in the sales list and on the board. Owners and managers change the owner with a reason, staff correct the source, and Sales finds deals without a follow-up. A closed deal shows why it was lost."
+    "note": "An open deal shows its owner, where the customer came from and the next follow-up with its date, in the chat, on the customer's page, in the sales list and on the board. Owners and managers change the owner with a reason. A conversation, an opportunity and a follow-up are offered and given only to people who can open the conversation. Staff correct the source, and Sales finds deals without a follow-up. A closed deal shows why it was lost."
   },
   {
     "id": "PH-D3",
@@ -314,9 +317,11 @@
       "deal-upgrade.spec.ts",
       "deal-screens.spec.ts",
       "outreach.spec.ts",
-      "postgres.spec.ts"
+      "postgres.spec.ts",
+      "team-scope.spec.ts",
+      "give-screens.spec.ts"
     ],
-    "note": "A follow-up ends with what came of it or is cancelled with a reason. Each change of date or person needs a reason and keeps the old and new values. A manager gives up to 100 at once to one person. Shifts do not exist here yet, so nothing prompts the manager when one ends."
+    "note": "A follow-up ends with what came of it or is cancelled with a reason. Each change of date or person needs a reason and keeps the old and new values. A manager gives up to 100 at once to one person. The list of follow-ups marks people who are busy, off shift or gone, so whoever hands work over at the end of a shift finds it there. No message is sent when a shift ends."
   },
   {
     "id": "PH-D9",
@@ -336,8 +341,14 @@
     "id": "PH-D11",
     "title": "Activation delay opens a LINKED SUPPORT TICKET; full/partial refunds recorded separately, deducted once, original sale kept.",
     "status": "implemented",
-    "tests": ["cases.spec.ts", "orders.spec.ts", "case-upgrade.spec.ts", "case-screens.spec.ts"],
-    "note": "A paid order that is not given in time opens one case by itself, linked to the order, the chat and the customer, for the person who sold it. Giving the order or a full refund closes it. Refunds are records of their own, are deducted once and leave the sale as it was."
+    "tests": [
+      "cases.spec.ts",
+      "orders.spec.ts",
+      "case-upgrade.spec.ts",
+      "case-screens.spec.ts",
+      "postgres.spec.ts"
+    ],
+    "note": "A paid order that is not given in time opens one case by itself, linked to the order, the chat and the customer, for the person who sold it. Giving the order or a full refund closes it. A case never outlives the customer it is about: one that opens or changes while the customer is erased ends closed and empty. Refunds are records of their own, are deducted once and leave the sale as it was."
   },
   {
     "id": "PH-D12",
@@ -507,8 +518,8 @@
     "id": "PH-R9",
     "title": "Optional commission rules on revenue net of refunds.",
     "status": "implemented",
-    "tests": ["targets.spec.ts", "target-screens.spec.ts"],
-    "note": "Closing a month is final. What changes afterwards stands beside it."
+    "tests": ["targets.spec.ts", "target-screens.spec.ts", "give-screens.spec.ts"],
+    "note": "The settings show an earlier rule with its last day while it counts for a day of this month or the last one, unless that month is closed. Closing a month is final. What changes afterwards stands beside it."
   },
   {
     "id": "PH-R10",
@@ -821,8 +832,8 @@
     "id": "PH-AI15",
     "title": "Free-form only within 24h; after that consent + approved template; never a utility template for sales.",
     "status": "implemented",
-    "tests": ["outreach.spec.ts", "broadcasts.spec.ts", "template-screens.spec.ts"],
-    "note": "Needs a real account to see it on a real number."
+    "tests": ["outreach.spec.ts", "broadcasts.spec.ts", "template-screens.spec.ts", "shaky-line.spec.ts"],
+    "note": "A broadcast saved again after its answer was lost stays one broadcast. Needs a real account to see it on a real number."
   },
   {
     "id": "PH-AI16",

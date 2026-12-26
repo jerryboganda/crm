@@ -120,7 +120,10 @@ const lastClosed = async (tx: Transaction) =>
     )
   ).rows[0].through;
 
-/** The rules that stand now or begin later, for the owner. */
+/**
+ * The rules that stand now or begin later, for the owner, and with their last day the earlier ones that still count for a
+ * day of this month or the last one. A closed month keeps its figures, so no rule counts there any more.
+ */
 export async function commissionRules(tx: Transaction) {
   const { rows } = await tx.query<{
     id: string;
@@ -129,19 +132,26 @@ export async function commissionRules(tx: Transaction) {
     subject: string | null;
     starts_on: string;
     rate_bps: number | null;
+    /** The day before a newer rule took over. Null while this one stands. */
+    through: string | null;
     by: string;
   }>(
     `select s.id,case when s.user_id is not null then 'person' when s.team_id is not null then 'team' else 'everyone' end kind,
-       coalesce(s.user_id,s.team_id::text) subject,s.starts_on::text,s.rate_bps,
+       coalesce(s.user_id,s.team_id::text) subject,s.starts_on::text,s.rate_bps,(next.day-1)::text through,
        coalesce((select m.name from memberships m where (m.workspace_id,m.user_id)=(s.workspace_id,s.user_id)),
          (select t.name from teams t where (t.workspace_id,t.id)=(s.workspace_id,s.team_id))) who,
        (select m.name from memberships m where (m.workspace_id,m.user_id)=(s.workspace_id,s.set_by)) "by"
      from commission_rules s join workspaces w on w.id=s.workspace_id
+       cross join lateral (select (now() at time zone w.time_zone)::date today) now
+       left join lateral (select min(n.starts_on) "day" from commission_rules n where n.workspace_id=s.workspace_id
+         and n.user_id is not distinct from s.user_id and n.team_id is not distinct from s.team_id
+         and n.starts_on>s.starts_on and n.starts_on<=now.today) next on true
      where not exists (select 1 from commission_rules n where n.workspace_id=s.workspace_id
          and n.user_id is not distinct from s.user_id and n.team_id is not distinct from s.team_id
-         and ((n.starts_on=s.starts_on and n.set_at>s.set_at)
-           or (n.starts_on>s.starts_on and n.starts_on<=(now() at time zone w.time_zone)::date)))
-       and (s.rate_bps is not null or s.starts_on>(now() at time zone w.time_zone)::date)
+         and n.starts_on=s.starts_on and n.set_at>s.set_at)
+       and (next.day is null or next.day>greatest((date_trunc('month',now.today)-interval '1 month')::date,
+         (select (max(month)+interval '1 month')::date from commission_closings)))
+       and (s.rate_bps is not null or s.starts_on>now.today)
      order by s.user_id is null and s.team_id is null desc,s.team_id is not null desc,who,s.starts_on`,
   );
   return { rules: rows, closedThrough: await lastClosed(tx) };

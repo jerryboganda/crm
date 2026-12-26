@@ -15,6 +15,18 @@ const inOrder = (tx: Transaction, conversation: string) =>
     [conversation],
   );
 
+/**
+ * Holds the chat that a case is about, before anything else is locked. False when its customer was erased. The erasure
+ * holds the same chat, so whoever comes second sees what the first did and no case is left open behind it.
+ */
+export async function holdChat(tx: Transaction, conversation: string) {
+  const { rows } = await tx.query(
+    'select 1 from conversations where id=$1 and erased_at is null for no key update',
+    [conversation],
+  );
+  return rows.length > 0;
+}
+
 /** Nobody is asked to buy while something is wrong. What is planned waits, and says why at once. */
 export async function holdSales(tx: Transaction, conversation: string) {
   await inOrder(tx, conversation);
@@ -56,15 +68,11 @@ export const addEntry = (
     [workspace, id, actor, note, JSON.stringify(changes)],
   );
 
-/**
- * Opens a case for a sale that was paid and not given in time. False when one is open already, or when the customer was
- * erased and nobody could work on it.
- */
+/** Opens a case for a sale that was paid and not given in time. False when one is open already. Needs `holdChat`. */
 export async function openLateCase(tx: Transaction, workspace: string, order: Order, owner: string | null) {
   const { rows } = await tx.query<{ id: string }>(
     `insert into customer_cases (workspace_id,category_id,conversation_id,ref,owner_id,due_at,cause)
      select $1,id,$2,$3,$4,coalesce($5::timestamptz,now()),'late' from case_categories where kind='activation'
-       and exists (select 1 from conversations where id=$2 and erased_at is null)
      on conflict do nothing returning id`,
     [workspace, order.conversation_id, order.ref, owner, order.access_due_at],
   );

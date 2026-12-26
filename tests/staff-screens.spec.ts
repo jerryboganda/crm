@@ -230,13 +230,33 @@ for (const [locale, theme, t] of looks) {
       expect(
         await refusal(await lead.send('/api/workspace', { action: 'assign', conversation, ...data }, id)),
       ).toEqual([403, 'outsideTeams']);
-    // Lent to somebody of another team, it can still be read here, and the form says who has it.
-    await act({
-      action: 'assign',
-      conversation,
-      member: await idOf('Sara Rep'),
-      note: 'Better placed to help',
-    });
+    // The owner sees the people of the chosen team, and gives a conversation away together with its team.
+    await owner.page.goto(`/inbox/${conversation}`);
+    const [anyone, ofTeam] = [t.handOverTo, t.assignedTeam].map((name) =>
+      owner.page.getByRole('combobox', { name }),
+    );
+    const offered = anyone.locator('option').filter({ hasText: 'Sara Rep' });
+    await expect(anyone.locator('option').filter({ hasText: 'Nick Rep' })).toHaveCount(1);
+    await expect(offered).toHaveCount(0);
+    await expect(owner.page.getByText(t.holdersOnly)).toBeVisible();
+    await checkScreen(owner.page, 'hand-over-people', shot);
+    await ofTeam.selectOption({ label: 'South' });
+    await expect(offered).toHaveCount(1);
+    await anyone.selectOption({ value: await idOf('Sara Rep') });
+    await ofTeam.selectOption({ label: 'North' });
+    await expect(anyone).toHaveValue('');
+    await ofTeam.selectOption({ label: 'South' });
+    await anyone.selectOption({ value: await idOf('Sara Rep') });
+    await owner.page.getByLabel(t.handOverNote).fill('Better placed to help');
+    await owner.page
+      .locator('form')
+      .filter({ has: anyone })
+      .getByRole('button', { name: t.handOver })
+      .click();
+    await expect(anyone.locator('option:checked')).toHaveText(/Sara Rep/);
+    await expect(ofTeam.locator('option:checked')).toHaveText('South');
+    // Lent by its holder's team, it can be read here again, and the form says who has it.
+    await act({ action: 'assign', conversation, member: await idOf('Sara Rep'), team: teams.north });
     await page.reload();
     await expect(to.locator('option:checked')).toHaveText('Sara Rep');
     await checkScreen(page, 'team-hand-over', shot);
