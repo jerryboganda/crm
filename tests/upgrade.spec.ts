@@ -278,7 +278,8 @@ const work = async (workspace: string, kinds = '%') => {
 const parts = ['owner', 'manager', 'lead', 'agent', 'colleague', 'finance', 'gone'] as const;
 const nothing = new URLSearchParams();
 const day = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
-const period = reportFilters(new URLSearchParams({ from: day(80), through: day(0) }));
+// East of Greenwich it is tomorrow already in the last hours of a day.
+const period = reportFilters(new URLSearchParams({ from: day(80), through: day(-1) }));
 
 const untouched = async () => {
   const db = await open();
