@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
-import { readFile, rm, statfs, writeFile } from 'node:fs/promises';
+import { readFile, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
-import { sendTrouble } from '../src/mail.ts';
-import { poolFor, postgresUrl } from '../src/postgres.ts';
+import { countedWith, countsQuery, differences, missingFrom } from '../src/backup-list.ts';
+import { pgTransaction, poolFor, postgresUrl } from '../src/postgres.ts';
+import { recordService, tellService } from '../src/service-alerts.ts';
 import { backupDue, look, outdated, stampOf } from '../src/watch.ts';
 
 const {
@@ -68,13 +69,16 @@ function login(url, database) {
   };
 }
 
-const databases = [
-  { dump: 'crm.dump', url: owner, count: 'select count(*) from messages' },
-  ...(chat ? [{ dump: 'chat.dump', url: chat, count: 'select count(*) from messages' }] : []),
-];
+const databases = [{ dump: 'crm.dump', url: owner }, ...(chat ? [{ dump: 'chat.dump', url: chat }] : [])];
 const databaseOf = (url) => new URL(url).pathname.slice(1);
 const ask = async (url, name, query) =>
-  (await run('psql', ['-qXAtc', query], { env: login(url, name) })).trim();
+  (
+    await run('psql', ['-qXAtc', query], {
+      // Counting what one login may see would give fewer than there are, so that is an error instead.
+      env: { ...login(url, name), PGOPTIONS: '-c row_security=off' },
+    })
+  ).trim();
+const countIn = async (url, name, dump) => JSON.parse(await ask(url, name, countsQuery(dump)));
 
 /** A dump only goes back into a server of its own version, so each server is served by its own tools. */
 async function tool(name, url) {
@@ -97,21 +101,46 @@ const cloud = {
 };
 const rclone = (...args) => run('rclone', [...args, '--stats=0', '--retries=3'], { env: cloud });
 
+/** Puts one file into the backup. Reading it back is the only proof that it arrived whole and that the password opens it. */
+async function store(stamp, file) {
+  await rclone('copyto', `${place}/${file}`, `safe:db/${stamp}/${file}`);
+  await rclone('check', place, `safe:db/${stamp}`, '--download', '--one-way', '--include', `/${file}`);
+}
+
+/** Dumps one database and counts what the dump holds, both on the same view of it. */
+async function dumpTo(local, { dump, url }) {
+  const program = await tool('pg_dump', url);
+  const counting = poolFor(url, 1);
+  try {
+    return await pgTransaction(counting, (tx) =>
+      countedWith(tx, dump, (snapshot) =>
+        run(program, ['--format=custom', `--snapshot=${snapshot}`, '--file', local], { env: login(url) }),
+      ),
+    );
+  } finally {
+    await counting.end();
+  }
+}
+
+const listFile = 'list.json';
 async function backup(at) {
   const stamp = stampOf(at);
-  for (const { dump: file, url } of databases) {
+  const list = { stamp, dumps: {}, files: [] };
+  for (const one of databases) {
+    const { dump: file, url } = one;
     const local = `${place}/${file}`;
     await rm(local, { force: true });
     try {
-      await run(await tool('pg_dump', url), ['--format=custom', '--file', local], { env: login(url) });
-      await rclone('copyto', local, `safe:db/${stamp}/${file}`);
-      // Reading the stored copy back is the only proof that it arrived whole and that the password opens it.
-      await rclone('check', place, `safe:db/${stamp}`, '--download', '--one-way', '--include', `/${file}`);
+      list.dumps[file] = await dumpTo(local, one);
+      list.files.push({ name: file, bytes: (await stat(local)).size });
+      await store(stamp, file);
       await run(await tool('pg_restore', url), ['--list', local]);
     } finally {
       await rm(local, { force: true });
     }
   }
+  await writeFile(`${place}/${listFile}`, JSON.stringify(list), { mode: 0o600 });
+  await store(stamp, listFile);
   for (const [from, name] of [
     [`store:${process.env.CRM_S3_BUCKET}`, 'files'],
     ...(process.env.CRM_CHAT_FILES ? [[process.env.CRM_CHAT_FILES, 'chat-files']] : []),
@@ -122,7 +151,7 @@ async function backup(at) {
     for (const name of outdated(names.split('\n').filter(Boolean), keepDays, at))
       await rclone('purge', `safe:${folder}/${name}`);
   }
-  return stamp;
+  return list;
 }
 
 const copies = async () => (await rclone('lsf', 'safe:db', '--dirs-only')).split('\n').filter(Boolean).sort();
@@ -151,19 +180,36 @@ async function bringIn(stamp, { dump, url }, name) {
 }
 const spare = 'crm_backup';
 
-/** Puts the newest copies into spare databases and counts the messages that came back. */
+/** The list that was stored with a backup. Those made before lists existed have none. */
+async function listOf(stamp) {
+  const names = (await rclone('lsf', `safe:db/${stamp}`)).split('\n');
+  return names.includes(listFile) ? JSON.parse(await rclone('cat', `safe:db/${stamp}/${listFile}`)) : null;
+}
+const inWords = (counts) =>
+  Object.entries(counts)
+    .map(([name, count]) => `${name} ${count}`)
+    .join(', ');
+
+/** Puts the newest copies into spare databases and compares what came back with the list that was stored beside them. */
 async function rehearse(stamp) {
-  const counts = [];
+  const list = await listOf(stamp);
+  if (!list) throw new Error('The backup has no list of what it holds');
+  const same = [];
+  const wrong = [];
   for (const one of databases) {
     const name = `${databaseOf(one.url)}_rehearsal`;
     try {
       await bringIn(stamp, one, name);
-      counts.push(`${one.dump} ${await ask(one.url, name, one.count)}`);
+      const found = await countIn(one.url, name, one.dump);
+      const differs = differences(list.dumps[one.dump] ?? {}, found);
+      if (differs.length) wrong.push(`${one.dump}: ${differs.join('; ')}`);
+      else same.push(`${one.dump}: ${inWords(found)}`);
     } finally {
       await discard(one.url, name);
     }
   }
-  return counts.join(', ');
+  if (wrong.length) throw new Error(`Other numbers came back. ${wrong.join('. ')}`);
+  return same.join('. ');
 }
 
 /** Puts everything back as it was at one backup. The app, the worker and the message server must be stopped. */
@@ -177,16 +223,21 @@ async function replaceAll(stamp) {
     );
     if (connected !== '0') throw new Error('Something still uses the databases. Stop the services first.');
   }
+  const list = await listOf(stamp);
+  if (!list) console.log('This backup is older than the lists, so its numbers cannot be compared.');
   // Every copy has to come back whole before the first live database goes.
   for (const one of databases) {
     const name = `${databaseOf(one.url)}_incoming`;
     try {
       await bringIn(stamp, one, name);
+      const found = await countIn(one.url, name, one.dump);
+      const differs = list ? differences(list.dumps[one.dump] ?? {}, found) : [];
+      if (differs.length) throw new Error(`Other numbers came back. ${differs.join('; ')}`);
+      console.log(`${one.dump} came back whole. ${inWords(found)}`);
     } catch (error) {
       for (const { url } of databases) await discard(url, `${databaseOf(url)}_incoming`);
       throw new Error(`Nothing was replaced. ${error.message}`, { cause: error });
     }
-    console.log(`${one.dump} came back whole, messages: ${await ask(one.url, name, one.count)}`);
   }
   for (const { url } of databases) {
     const name = databaseOf(url);
@@ -208,9 +259,11 @@ async function replaceAll(stamp) {
   console.log('The databases and files are back. Next: node scripts/restore.mjs server');
 }
 
-const beat = () =>
+/** The service console reads these: `backup` for a copy outside the server, `backup-here` for one on it. */
+const beat = (name) =>
   pool.query(
-    `insert into worker_beats (name,beat_at) values ('backup',now()) on conflict (name) do update set beat_at=now()`,
+    `insert into worker_beats (name,beat_at) values ($1,now()) on conflict (name) do update set beat_at=now()`,
+    [name],
   );
 const answer = async (url) => {
   const response = await fetch(url, { signal: AbortSignal.timeout(15_000), redirect: 'manual' });
@@ -218,40 +271,84 @@ const answer = async (url) => {
 };
 
 const file = `${place}/keeper.json`;
-const kept = await readFile(file, 'utf8').then(JSON.parse, () => ({}));
+const notes = () => readFile(file, 'utf8').then(JSON.parse, () => ({}));
 const state = {
   watch: { seen: [], told: [], toldAt: 0 },
   backup: { day: '', triedAt: 0 },
   failed: [],
+  details: {},
   rehearsed: '',
-  ...kept,
+  newest: null,
+  lookedAt: 0,
+  ...(await notes()),
 };
 const save = () => writeFile(file, JSON.stringify(state), { mode: 0o600 });
+
+const failed = (code, error) => {
+  state.failed = [...new Set([...state.failed, code])];
+  state.details[code] = error.message.slice(0, 1000);
+};
+const mended = (code) => {
+  state.failed = state.failed.filter((one) => one !== code);
+  delete state.details[code];
+};
+
+const sixHours = 6 * 3_600_000;
+/** A copy that arrived can still go: somebody empties the account, or a rule there deletes it. */
+async function seeNewest(at) {
+  if (at.getTime() - state.lookedAt < sixHours) return;
+  try {
+    // A keeper that lost its notes finds the newest list again. Before the first backup there is nothing to look for.
+    const [stamp] = state.newest ? [] : (await copies().catch(() => [])).slice(-1);
+    const list = state.newest ?? (stamp && (await listOf(stamp.slice(0, -1))));
+    if (!list) return;
+    const found = JSON.parse(await rclone('lsjson', `safe:db/${list.stamp}`));
+    const missing = missingFrom(list, found);
+    if (missing.length) throw new Error(`Not whole in ${list.stamp}: ${missing.join(', ')}`);
+    state.newest = { stamp: list.stamp, files: list.files };
+    // One that is missing is looked for again in every round.
+    state.lookedAt = at.getTime();
+    mended('backup-missing');
+    await beat('backup-seen');
+  } catch (error) {
+    failed('backup-missing', error);
+    console.error('The newest copy is not where it was put.', error.message);
+  }
+}
 
 async function backUp(at) {
   state.backup.triedAt = at.getTime();
   try {
-    const stamp = await backup(at);
+    const { stamp, files } = await backup(at);
+    state.newest = { stamp, files };
+    state.lookedAt = at.getTime();
+    mended('backup-missing');
     state.backup.day = at.toISOString().slice(0, 10);
-    state.failed = state.failed.filter((one) => one !== 'backup-failed');
+    mended('backup-failed');
     // A copy beside the original does not survive the loss of the server, so it never counts as today's backup.
-    if (offServer) await beat();
+    await beat(offServer ? 'backup' : 'backup-here');
+    await beat('backup-seen');
     console.log(`Backed up ${stamp}${offServer ? '' : ' on this server only'}`);
     const week = `${at.getUTCFullYear()}-${Math.floor(at.getTime() / 604_800_000)}`;
     if (state.rehearsed !== week)
       try {
         const counts = await rehearse(stamp);
         state.rehearsed = week;
-        state.failed = state.failed.filter((one) => one !== 'restore-failed');
-        console.log(`Restored that copy into spare databases. Messages: ${counts}`);
+        mended('restore-failed');
+        await beat('restore');
+        console.log(
+          `Restored that copy into spare databases, and the numbers agree with its list. ${counts}`,
+        );
       } catch (error) {
-        state.failed = [...new Set([...state.failed, 'restore-failed'])];
+        failed('restore-failed', error);
         console.error('The restore rehearsal failed.', error.message);
       }
   } catch (error) {
-    state.failed = [...new Set([...state.failed, 'backup-failed'])];
+    failed('backup-failed', error);
     console.error('The backup failed.', error.message);
   }
+  // A backup by hand takes a while, and the keeper that runs beside it may have told somebody meanwhile.
+  state.watch = (await notes()).watch ?? state.watch;
   await save();
 }
 
@@ -280,12 +377,22 @@ async function round() {
   if (bavail / blocks < 0.1 || bavail * bsize < 5e9) found.add('disk');
   const { tell, watch } = look(state.watch, [...found], Date.now());
   if (tell) {
-    const told = await sendTrouble(operator, `${process.env.APP_ORIGIN}/operator`, tell);
-    console.log(
-      `${told ? 'Told the operator' : 'No mail account, so this is only logged'}. Open: ${tell.problems.join(', ') || 'nothing'}. Ended: ${tell.ended.join(', ') || 'nothing'}`,
+    const { mails, phones, who, lost } = await tellService(
+      pool,
+      { ...tell, details: state.details },
+      { fallback: operator, origin: process.env.APP_ORIGIN },
     );
+    console.log(
+      `${mails || phones ? `Told ${who} (emails ${mails}, phones ${phones})` : 'Nobody could be told, so this is only logged'}. Open: ${tell.problems.join(', ') || 'nothing'}. Ended: ${tell.ended.join(', ') || 'nothing'}`,
+    );
+    if (lost) return console.error('The mail server took nothing. The next round tries again.');
   }
   state.watch = watch;
+  // Written every time, because the database may have been the part that was down.
+  if (!tell) await recordService(pool, watch.told, { details: state.details }).catch(() => {});
+  await save();
+  // Last, because a storage account that hangs must not hold up the news about everything else.
+  await seeNewest(new Date());
   await save();
 }
 
@@ -325,6 +432,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => stop.abor
 console.log(`Keeper ready. Backups at ${hour}:00 UTC, kept ${keepDays} days.`);
 while (!stop.signal.aborted) {
   const at = new Date();
+  // Somebody may have made a backup by hand, which ends the trouble with the last one.
+  Object.assign(state, await notes());
   if (backupDue(state.backup, hour, at)) await backUp(at);
   await round().catch((error) => console.error('This look failed.', error.message));
   await new Promise((done) => {

@@ -962,16 +962,16 @@
   {
     "id": "PH-H6a",
     "title": "Alerts on connection failures, delivery failures and task backlogs, to a named responsible person.",
-    "status": "partial",
-    "tests": [],
-    "note": ""
+    "status": "implemented",
+    "tests": ["alerts.spec.ts", "alert-screens.spec.ts", "care.spec.ts", "phone-notices.spec.ts", "live-channels.spec.ts"],
+    "note": "One named person for each business and one for the service, by email and phone, with what it means, what to do and an end."
   },
   {
     "id": "PH-H6b",
     "title": "Encrypted connections and backups, multi-factor authentication for admins (recorded departure: optional), and a restore test that reconciles message and order counts.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["alerts.spec.ts", "alert-screens.spec.ts", "watch.spec.ts", "upgrade-time.spec.ts"],
+    "note": "Backups are encrypted and carry a list of counts that the test restore must match. Open: the authenticator stays optional (DEC-014), copies outside the server are off until a place is set, and the backup service itself still has to run once on a server."
   },
   {
     "id": "PH-H7",
@@ -998,7 +998,7 @@
     "id": "PH-B07",
     "title": "Documented implementation period, warranty, maintenance, support hours, escalation contacts, response/restoration targets by severity, who receives alerts; disconnected-inbox demo with alert, responsible person, recovery, no loss/duplicates.",
     "status": "partial",
-    "tests": [],
-    "note": ""
+    "tests": ["disconnected-inbox.spec.ts"],
+    "note": "The cut inbox is shown against a stand-in and written down as a runbook. Open: the commercial terms are the owner's, and a rehearsal needs a real channel."
   }
 ]

@@ -48,7 +48,7 @@ const areas = {
   ],
   'Plans and operation': [
     'workspace_billing platform_plans subscriptions subscription_terms workspace_limits platform_invoices usage_periods use_days platform_costs erased_income',
-    'service_pauses health_alerts jobs worker_beats request_limits service_pages meta_requests meta_deliveries schema_migrations',
+    'service_pauses health_alerts service_alerts jobs worker_beats request_limits service_pages meta_requests meta_deliveries schema_migrations',
   ],
 };
 

@@ -10,7 +10,8 @@ import { asOwner, operator, person, takesTurns } from './people';
 import { unzip } from './unzip';
 import { exported, withheld } from '../src/business-file';
 import { customFieldAction, customFields } from '../src/custom-fields';
-import { applyRetention, scheduleRetention, watchHealth } from '../src/care';
+import { applyRetention, scheduleRetention } from '../src/care';
+import { lookAtHealth } from './health-clock';
 import { businessData, dataAction } from '../src/closure';
 import { scoped } from '../src/db';
 import { developerAction, developers } from '../src/developers';
@@ -168,8 +169,7 @@ test('S2.07 · trouble in one business is told once to the people who can fix it
   const staff = await operator('Health operator');
   const [ill, well] = [await live.shop('Ill'), await live.shop('Well')];
   await query(ill.workspace, "update channels set state='attention'");
-  let clock = Date.now() + 86_400_000;
-  const look = () => watchHealth((clock += 600_000));
+  const look = lookAtHealth;
   await look();
   await look();
   await work(ill.workspace, 'health.tell');
@@ -512,20 +512,14 @@ test('S2.08 · closing stops everything at once, can be undone, and then erases 
   expect(key).toBeTruthy();
 });
 
+/** The rows of one business in every table. One question for all, since each would open a connection of its own. */
 async function counts(workspace: string) {
-  const found: Record<string, number> = {};
-  for (const table of tenantTables)
-    found[table] = Number(
-      (
-        (
-          await asOwner(
-            `select count(*) n from ${table} where ${table === 'workspaces' ? 'id' : 'workspace_id'}=$1`,
-            [workspace],
-          )
-        ).rows[0] as { n: string }
-      ).n,
-    );
-  return found;
+  const each = tenantTables.map(
+    (table) =>
+      `select '${table}' name,count(*)::int n from ${table} where ${table === 'workspaces' ? 'id' : 'workspace_id'}=$1`,
+  );
+  const { rows } = await asOwner(each.join(' union all '), [workspace]);
+  return Object.fromEntries((rows as { name: string; n: number }[]).map(({ name, n }) => [name, n]));
 }
 
 test('S2.08 · nobody can erase a business that is not closing, whatever they call', async () => {

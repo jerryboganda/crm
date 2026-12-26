@@ -253,6 +253,7 @@ test('S1.08 · support gets in only with a reason and approval, reads without ch
     'cancel-message': { id: uuid },
     digest: { on: true },
     'phone-notices': { names: true },
+    alerts: { contact: null, lateFollowups: 5 },
     resolve: { conversation },
     reopen: { conversation },
     hold: { conversation, on: true },

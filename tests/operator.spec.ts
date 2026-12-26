@@ -12,7 +12,7 @@ import { scoped } from '../src/db';
 import { developerAction, developers } from '../src/developers';
 import { runJobs } from '../src/jobs';
 import { readLink } from '../src/links';
-import { watchHealth } from '../src/care';
+import { lookAtHealth } from './health-clock';
 import { actConsole } from '../src/operators';
 import { actBusinesses, businessAction, readBusinesses } from '../src/platform/businesses';
 import { actPlans, planAction, readPlans } from '../src/platform/plans';
@@ -295,7 +295,7 @@ test('PH-W1 · a suspended business keeps what arrives, sends nothing and shuts 
   ).rejects.toMatchObject({ code: 'CRM02' });
   // Work that waits on purpose is no trouble.
   await asOwner("update jobs set run_at=now()-interval '1 hour' where workspace_id=$1", [workspace]);
-  await watchHealth(Date.now() + 86_400_000);
+  await lookAtHealth();
   expect(await query(workspace, 'select code from health_alerts where cleared_at is null')).toEqual([]);
 
   await run({ action: 'restore', workspace });

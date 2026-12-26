@@ -87,7 +87,7 @@ export function deviceLabel(agent: string | null) {
   return [browser, system].filter(Boolean).join(', ') || 'Browser';
 }
 
-export async function choicesOf(tx: Transaction, person: string): Promise<Choices> {
+export async function choicesOf(tx: Pick<Transaction, 'query'>, person: string): Promise<Choices> {
   const { rows } = await tx.query<{
     muted: NoticeGroup[];
     quiet_from: string | null;
@@ -116,6 +116,8 @@ export const devicesOf = ({ id, sessionId }: Signed) =>
   }));
 
 const context = (digest: string) => `push:${digest}`;
+export const openAddress = async (digest: string, sealed: string) =>
+  JSON.parse(await open(context(digest), sealed)) as Address;
 
 export async function actDevices(
   { id, sessionId }: Signed,
@@ -232,7 +234,7 @@ export async function deviceFor(id: string) {
   if (!row) return null;
   const { sealed, endpoint_digest: digest, ...device } = row;
   try {
-    return { ...device, address: JSON.parse(await open(context(digest), sealed)) as Address };
+    return { ...device, address: await openAddress(digest, sealed) };
   } catch {
     // The server's key was replaced since. The person turns this device on again.
     await forgetDevice(id);

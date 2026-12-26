@@ -268,6 +268,10 @@ Commission is off until you add a rule under **Commission** on the same settings
 - **Replies to review**: the sample, and replies that may hold a wrong price, fact or link. You decide. Nobody is told by a machine.
 - **Activity**: who changed what, and when. For a conversation it also says who had it before.
 
+### Choose who hears when something stops
+
+In **Settings**, open **Alerts** and choose one owner or manager. When a channel loses its connection, replies do not send, follow-ups pile up or something else stops, that person gets an email and a notification on their phone, and one more when it is over. **Today** shows the problem to everyone who leads the business, with that person's name. If they leave, the alerts go to the owners.
+
 ## Take a report away
 
 Open **Export** on a report, on the customers, on the deals under Sales, on **Targets and results**, on **Waits and deals**, on the attendance of your team or on **Message costs**. The file follows the filters you see there. Choose **Excel** to count further, **Print or PDF** for a page with your name and logo, or **CSV** for another program. Each file says who made it, when, and what it was narrowed to.

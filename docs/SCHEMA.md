@@ -33,14 +33,14 @@ erDiagram
 
 | Table | Kept for | Columns |
 | --- | --- | --- |
-| `workspaces` | One business. In its copy | `id` uuid, `name` text, `locale` text, `currency` character(3), `created_at` timestamptz, `time_zone` text, `escalation_policy` jsonb, `completion_stage` text, `pipeline` text?, `setup_skipped` text[], `setup_finished_at` timestamptz?, `accent` text?, `sender_name` text?, `logo_id` uuid?, `logo_type` text?, `logo_bytes` integer?, `auto_assign` boolean, `away_reply` jsonb?, `fulfil_minutes` integer, `outreach_policy` jsonb, `digested_on` date?, `attendance_policy` jsonb, `names_in_notices` boolean, `share_by` text, `chat_limit` integer, `away_minutes` integer?, `attribution_days` integer |
+| `workspaces` | One business. In its copy | `id` uuid, `name` text, `locale` text, `currency` character(3), `created_at` timestamptz, `time_zone` text, `escalation_policy` jsonb, `completion_stage` text, `pipeline` text?, `setup_skipped` text[], `setup_finished_at` timestamptz?, `accent` text?, `sender_name` text?, `logo_id` uuid?, `logo_type` text?, `logo_bytes` integer?, `auto_assign` boolean, `away_reply` jsonb?, `fulfil_minutes` integer, `outreach_policy` jsonb, `digested_on` date?, `attendance_policy` jsonb, `names_in_notices` boolean, `share_by` text, `chat_limit` integer, `away_minutes` integer?, `attribution_days` integer, `alert_contact` text?, `late_followups` integer? |
 | `memberships` | One business. In its copy | `workspace_id` uuid, `user_id` text, `role` text, `name` text, `revoked_at` timestamptz?, `scope` text, `away_since` timestamptz?, `seen_at` timestamptz?, `languages` text[], `digest` boolean, `permissions` text[], `deputy` boolean, `chat_limit` integer?, `screen_at` timestamptz? |
 | `invitations` | One business. Left out of its copy | `workspace_id` uuid, `digest` text, `email` text, `role` text, `issuer` text?, `expires_at` timestamptz, `used_at` timestamptz?, `id` uuid, `revoked_at` timestamptz?, `sent_at` timestamptz?, `operator_id` text? |
 | `teams` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `archived_at` timestamptz?, `chatwoot_id` bigint? |
 | `team_members` | One business. In its copy | `workspace_id` uuid, `team_id` uuid, `user_id` text |
 | `workspace_addresses` | One business. In its copy | `workspace_id` uuid, `kind` text, `host` text, `token` text, `created_at` timestamptz, `checked_at` timestamptz?, `verified_at` timestamptz?, `missing_since` timestamptz?, `taken` boolean, `seen_at` timestamptz? |
 | `support_grants` | One business. In its copy | `workspace_id` uuid, `id` uuid, `operator_id` text, `operator_name` text, `reason` text, `hours` integer, `requested_at` timestamptz, `decided_by` text?, `approved_at` timestamptz?, `declined_at` timestamptz?, `expires_at` timestamptz?, `ended_at` timestamptz? |
-| `operators` | Shared by the service | `user_id` text, `added_at` timestamptz |
+| `operators` | Shared by the service | `user_id` text, `added_at` timestamptz, `takes_alerts` boolean |
 | `owner_approvals` | Shared by the service | `id` uuid, `email` text, `approved_by` text, `created_at` timestamptz, `used_at` timestamptz?, `revoked_at` timestamptz?, `link_digest` text?, `claimed_by` text? |
 | `authenticator_resets` | Shared by the service | `id` uuid, `user_id` text, `requested_by` text, `reason` text, `cancel_digest` text, `created_at` timestamptz, `run_at` timestamptz, `cancelled_at` timestamptz?, `done_at` timestamptz? |
 | `password_links` | Shared by the service | `id` uuid, `user_id` text, `made_by` text, `reason` text, `created_at` timestamptz |
@@ -444,7 +444,8 @@ erDiagram
 | `platform_costs` | Shared by the service | `id` uuid, `month` date, `supplier` text, `amount` integer, `currency` character(3), `saved_by` text, `saved_at` timestamptz |
 | `erased_income` | Shared by the service | `month` date, `currency` character(3), `live` boolean, `paid` bigint, `refunded` bigint |
 | `service_pauses` | One business. Left out of its copy | `workspace_id` uuid, `target` text, `reason` text, `paused_by` text, `paused_at` timestamptz |
-| `health_alerts` | One business. Left out of its copy | `workspace_id` uuid, `code` text, `opened_at` timestamptz, `cleared_at` timestamptz?, `told_at` timestamptz? |
+| `health_alerts` | One business. Left out of its copy | `workspace_id` uuid, `code` text, `opened_at` timestamptz, `cleared_at` timestamptz?, `told_at` timestamptz?, `told_to` text[]?, `rung_at` timestamptz?, `mailed` text[], `platform_state` text?, `platform_lead` uuid?, `platform_at` timestamptz? |
+| `service_alerts` | Shared by the service | `code` text, `opened_at` timestamptz, `cleared_at` timestamptz?, `told_to` text?, `detail` text? |
 | `jobs` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `kind` text, `subject` text, `run_at` timestamptz, `attempts` integer, `failed_at` timestamptz?, `last_error` text?, `created_at` timestamptz |
 | `worker_beats` | Shared by the service | `name` text, `beat_at` timestamptz |
 | `request_limits` | Shared by the service | `key` text, `count` integer, `resets_at` timestamptz |

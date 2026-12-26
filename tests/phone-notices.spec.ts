@@ -8,7 +8,7 @@ import { cairoToday, liveShops, type LiveShop } from './live-shop';
 import { paidShops } from './paid-shop';
 import { asOwner, operator, person, takesTurns, type User, withoutMail } from './people';
 import { ar, en } from '../app/language';
-import { watchHealth } from '../src/care';
+import { lookAtHealth } from './health-clock';
 import { actCase, caseAction, caseCategories } from '../src/cases';
 import { productionProblems, pushKeys } from '../src/config';
 import { scoped } from '../src/db';
@@ -543,7 +543,7 @@ test('PH-M6 · trouble rings for the service operator, and for an owner who can 
   // At a client's own address nothing of the service behind it may show.
   await phoneOf(staff, 'operator at client', { place: at.workspace });
   await query(at.workspace, "update channels set state='attention'");
-  await watchHealth(Date.now() + 90 * 86_400_000);
+  await lookAtHealth();
   await query(at.workspace, "update jobs set run_at=now() where kind='health.tell'");
   await runJobs(handlers, 64);
   await send(at);

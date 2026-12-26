@@ -38,6 +38,21 @@ The worker also processes unanswered conversations. Owners open **Working hours 
 
 Back up the dedicated integration database before changing schemas. Roll back with the pre-upgrade dump restored to a new offline database and switch the two connection URLs together after testing. Automated checks apply migrations twice on a fresh PostgreSQL database and upgrade and restore the embedded fixture. Single-workspace restoration, migration rollback rehearsal, production TLS, service hosts, retention and recovery alarms are open.
 
+## How long an upgrade takes
+
+All outstanding migrations run in one transaction. Either all of them are there afterwards or none. They lock the tables they change until the end, so the app cannot work meanwhile: plan a short pause.
+
+Measured on 2026-12-26, from the last release (migration 034) to migration 169, on PostgreSQL 18.7 on a Windows desktop computer:
+
+| Messages | Conversations | Customers | Orders | Size | Time |
+| --- | --- | --- | --- | --- | --- |
+| 2,074 | 315 | 315 | 210 | 17 MB | 1.6 seconds |
+| 1,020,034 | 150,015 | 150,015 | 100,010 | 861 MB | 2 minutes 13 seconds |
+
+The rows were made up and stood in one business. Another server has other disks, so measure there with a copy of the real database before you promise a time. An upgrade needs free disk space for the tables it rewrites. To repeat this, set `CRM_TEST_UPGRADE_COPIES=10000` and run `npm.cmd run test:postgres -- tests/upgrade-time.spec.ts`. It makes a database of its own and removes it.
+
+**The database owner.** `CRM_MIGRATION_DATABASE_URL` has to belong to a superuser, as it does in `deploy/compose.yml`. The migrations create roles, give functions to them and carry rows over in tables that hide rows from their owner. A hosted database without a superuser needs an administrator to prepare this first: the roles `crm_runtime`, `crm_identity`, `crm_directory_reader`, `crm_schedule_reader`, `crm_operator_reader`, `crm_session_closer` and `crm_eraser`, all without login, inheritance or `BYPASSRLS`, and an owner that has `BYPASSRLS` and may `SET ROLE` to each of them. That second way has not been rehearsed.
+
 ## Verify email and password recovery locally
 
 Set `CRM_LOCAL_AUTH_MAIL_DIR` to an ignored private directory such as `.data/identity-mail` before starting the loopback app. Register a synthetic `.test` address and open the verification link from its new mailbox file. On the sign-in screen, **Forgot password?** generates a local reset link. Treat mailbox files as credentials and open them only from the local test environment. Password reset revokes active sessions. **Sign out other sessions** leaves the current session active. [Better Auth email and password](https://better-auth.com/docs/authentication/email-password) · [Better Auth session management](https://better-auth.com/docs/concepts/session-management)

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { createTransport, type Transporter } from 'nodemailer';
 import { isProduction, mailUrl, sendsMail } from './config.ts';
 import { PermanentFailure } from './jobs.ts';
+import type { Trouble as BusinessTrouble } from './operators.ts';
 import type { LeaveLinks } from './unsubscribe.ts';
 import type { Trouble } from './watch.ts';
 
@@ -113,20 +114,10 @@ const copy = {
     en: `Last month is over for ${business}. Enter or upload the invoice from your WhatsApp provider, and compare it line by line with the messages counted here:`,
     ar: `انتهى الشهر الماضي لـ ${business}. أدخل فاتورة مزود واتساب أو ارفعها، ثم قارنها بندًا بندًا بالرسائل المحسوبة هنا:`,
   }),
-  'needs-attention': (business: string) => ({
-    subject: `A connection for ${business} needs you · اتصال في ${business} يحتاج إليك`,
-    en: `One of the connections for ${business} stopped working, so messages or orders may not arrive. See which one and fix it here:`,
-    ar: `توقف أحد اتصالات ${business} عن العمل، وقد لا تصل الرسائل أو الطلبات. اعرف أيها وأصلحه من هنا:`,
-  }),
   'channel-removed': (business: string) => ({
     subject: `Meta ended a connection for ${business} · أنهت ميتا اتصالًا لدى ${business}`,
     en: `Meta told us that we may no longer use one of the channels of ${business}. We disconnected it, so new messages no longer arrive here. Your earlier messages and customers stay. See which channel it was and connect it again here:`,
     ar: `أبلغتنا ميتا بأنه لم يعد يحق لنا استخدام إحدى قنوات ${business}. فصلنا القناة، ولن تصل رسائلها الجديدة إلى هنا. تبقى رسائلك السابقة وعملاؤك. اعرف القناة وأعد ربطها من هنا:`,
-  }),
-  'client-trouble': (business: string) => ({
-    subject: `${business} needs a look · ${business} يحتاج إلى مراجعة`,
-    en: `Something went wrong for ${business}. The service console says what:`,
-    ar: `حدثت مشكلة لدى ${business}. التفاصيل في لوحة الخدمة:`,
   }),
   'webhook-stopped': (business: string) => ({
     subject: `Updates from ${business} to your program stopped · توقفت التحديثات من ${business} إلى برنامجك`,
@@ -206,35 +197,85 @@ export function sendDigest(
   );
 }
 
-const troubleWords: Record<Trouble, [en: string, ar: string]> = {
-  app: ['The app does not answer.', 'التطبيق لا يستجيب.'],
-  worker: [
-    'The worker stopped. Replies and reminders wait until it runs again.',
-    'توقف منفّذ المهام. تنتظر الردود والتذكيرات حتى يعمل من جديد.',
-  ],
-  queue: ['Work has waited more than 15 minutes.', 'تأخرت بعض المهام أكثر من 15 دقيقة.'],
-  backup: [
-    'The last good backup is more than 26 hours old.',
-    'مضى على آخر نسخة احتياطية سليمة أكثر من 26 ساعة.',
-  ],
-  'backup-failed': [
-    'The last backup failed. The keeper tries again every hour, and its log says why.',
-    'فشلت آخر نسخة احتياطية. تتكرر المحاولة كل ساعة، والسبب في سجل خدمة النسخ.',
-  ],
-  'backup-local': [
-    'Backups stay on this server only. Losing the server would lose them too. Set an outside place for them.',
-    'النسخ الاحتياطية على هذا الخادم فقط، وفقدانه يعني فقدانها. حدد مكانًا خارجيًا لها.',
-  ],
-  'restore-failed': [
-    'The weekly test restore failed, so do not rely on the newest backup yet.',
-    'فشلت تجربة الاستعادة الأسبوعية، فلا تعتمد على أحدث نسخة قبل فحصها.',
-  ],
-  chat: ['The message server does not answer.', 'خادم الرسائل لا يستجيب.'],
-  disk: ['The disk is almost full.', 'مساحة القرص أوشكت على النفاد.'],
-  public: [
-    'The public address does not open, although the app may be running.',
-    'العنوان العام لا يفتح، وقد يكون التطبيق نفسه يعمل.',
-  ],
+/** What each one means, then what to do first. */
+export const troubleWords: Record<Trouble, { en: [string, string]; ar: [string, string] }> = {
+  app: {
+    en: ['The app does not answer.', 'See which container stopped, then read the log of the app.'],
+    ar: ['التطبيق لا يستجيب.', 'اعرف أي حاوية توقفت، ثم اقرأ سجل التطبيق.'],
+  },
+  worker: {
+    en: [
+      'The worker stopped. Replies and reminders wait until it runs again.',
+      'Read the log of the worker and start it again. Nothing is lost.',
+    ],
+    ar: [
+      'توقف منفّذ المهام. تنتظر الردود والتذكيرات حتى يعمل من جديد.',
+      'اقرأ سجل منفّذ المهام ثم شغّله من جديد. لم يضع شيء.',
+    ],
+  },
+  queue: {
+    en: [
+      'Work has waited more than 15 minutes.',
+      'Look at the stopped and late jobs in the service console.',
+    ],
+    ar: ['تأخرت بعض المهام أكثر من 15 دقيقة.', 'راجع المهام المتوقفة والمتأخرة في لوحة الخدمة.'],
+  },
+  backup: {
+    en: ['The last good backup is more than 26 hours old.', 'Read the log of the keeper.'],
+    ar: ['مضى على آخر نسخة احتياطية سليمة أكثر من 26 ساعة.', 'اقرأ سجل خدمة النسخ.'],
+  },
+  'backup-failed': {
+    en: [
+      'The last backup failed. The keeper tries again every hour.',
+      'Read the log of the keeper, which says why.',
+    ],
+    ar: ['فشلت آخر نسخة احتياطية. تتكرر المحاولة كل ساعة.', 'اقرأ سجل خدمة النسخ، ففيه السبب.'],
+  },
+  'backup-local': {
+    en: [
+      'Backups stay on this server only. Losing the server would lose them too.',
+      'Set an outside place for them in CRM_BACKUP_REMOTE.',
+    ],
+    ar: [
+      'النسخ الاحتياطية على هذا الخادم فقط، وفقدانه يعني فقدانها.',
+      'حدد مكانًا خارجيًا لها في CRM_BACKUP_REMOTE.',
+    ],
+  },
+  'backup-missing': {
+    en: [
+      'The newest copy is not whole in the place where it was put.',
+      'Check the storage account, then make a new backup.',
+    ],
+    ar: ['أحدث نسخة ليست كاملة في المكان الذي حُفظت فيه.', 'راجع حساب التخزين ثم أنشئ نسخة جديدة.'],
+  },
+  'restore-failed': {
+    en: [
+      'The weekly test restore failed, or brought back other numbers than the backup listed.',
+      'Do not rely on the newest backup. Read the log of the keeper and make a new one.',
+    ],
+    ar: [
+      'فشلت تجربة الاستعادة الأسبوعية، أو أعادت أعدادًا تخالف قائمة النسخة.',
+      'لا تعتمد على أحدث نسخة. اقرأ سجل خدمة النسخ وأنشئ نسخة جديدة.',
+    ],
+  },
+  chat: {
+    en: [
+      'The message server does not answer.',
+      'Read the logs of chat and chat-jobs. Replies wait and go out later.',
+    ],
+    ar: ['خادم الرسائل لا يستجيب.', 'اقرأ سجلي chat وchat-jobs. تنتظر الردود وتخرج لاحقًا.'],
+  },
+  disk: {
+    en: ['The disk is almost full.', 'Remove old images of the app first.'],
+    ar: ['مساحة القرص أوشكت على النفاد.', 'احذف صور التطبيق القديمة أولًا.'],
+  },
+  public: {
+    en: [
+      'The public address does not open, although the app may be running.',
+      'Check the proxy, the certificate and DNS, in that order.',
+    ],
+    ar: ['العنوان العام لا يفتح، وقد يكون التطبيق نفسه يعمل.', 'راجع الوكيل العكسي ثم الشهادة ثم DNS.'],
+  },
 };
 
 const troubleNames: Record<Trouble, [en: string, ar: string]> = {
@@ -244,6 +285,7 @@ const troubleNames: Record<Trouble, [en: string, ar: string]> = {
   backup: ['the age of the backup', 'عمر النسخة الاحتياطية'],
   'backup-failed': ['the nightly backup', 'النسخ الاحتياطي الليلي'],
   'backup-local': ['the outside place for backups', 'المكان الخارجي للنسخ'],
+  'backup-missing': ['the newest copy', 'أحدث نسخة'],
   'restore-failed': ['the weekly test restore', 'تجربة الاستعادة الأسبوعية'],
   chat: ['the message server', 'خادم الرسائل'],
   disk: ['disk space', 'مساحة القرص'],
@@ -254,13 +296,17 @@ const troubleNames: Record<Trouble, [en: string, ar: string]> = {
 export function sendTrouble(
   to: string,
   url: string,
-  { problems, ended }: { problems: Trouble[]; ended: Trouble[] },
+  { problems, ended, who = to }: { problems: Trouble[]; ended: Trouble[]; who?: string },
 ) {
-  const letter = (language: 0 | 1, well: string, open: string, comma: string) => {
-    const over = ended.map((one) => troubleNames[one][language]).join(comma);
+  const letter = (language: 'en' | 'ar', well: string, first: string, holds: string, open: string) => {
+    const comma = language === 'en' ? ', ' : '، ';
+    const over = ended.map((one) => troubleNames[one][language === 'en' ? 0 : 1]).join(comma);
     return [
-      problems.map((one) => `• ${troubleWords[one][language]}`).join('\n'),
+      problems
+        .map((one) => `• ${troubleWords[one][language][0]} ${first} ${troubleWords[one][language][1]}`)
+        .join('\n'),
       over && `${well} ${over}.`,
+      problems.length > 0 && `${holds} ${oneLine(who)}.`,
       open,
     ]
       .filter(Boolean)
@@ -274,9 +320,127 @@ export function sendTrouble(
       subject: problems.length
         ? 'The service needs you · الخدمة تحتاج إليك'
         : 'The service is well again · عادت الخدمة إلى عملها',
-      en: letter(0, 'Working again:', 'Open the service console:', ', '),
-      ar: letter(1, 'عاد إلى العمل:', 'افتح لوحة الخدمة:', '، '),
+      en: letter('en', 'Working again:', 'First:', 'This is with', 'Open the service console:'),
+      ar: letter('ar', 'عاد إلى العمل:', 'ابدأ هنا:', 'المسؤول عن ذلك:', 'افتح لوحة الخدمة:'),
     },
+    '',
+  );
+}
+
+/** The same for one business, in words for its own people. */
+const businessTrouble: Record<BusinessTrouble, { en: [string, string]; ar: [string, string] }> = {
+  channel: {
+    en: ['A channel lost its connection', 'New messages may not arrive until it is connected again.'],
+    ar: ['انقطع اتصال إحدى القنوات', 'قد لا تصل الرسائل الجديدة حتى تعيد توصيلها.'],
+  },
+  website: {
+    en: ['The website has not answered for a day', 'Orders and prices here may be out of date.'],
+    ar: ['لم يستجب الموقع منذ يوم', 'قد تكون الطلبات والأسعار هنا قديمة.'],
+  },
+  updates: {
+    en: ['Updates to your own program stopped', 'Check that program, then turn its address on again.'],
+    ar: ['توقفت التحديثات إلى برنامجك', 'افحص البرنامج ثم شغّل عنوانه من جديد.'],
+  },
+  sending: {
+    en: [
+      'Several replies did not send in the last hour',
+      'Look for messages marked as not sent and send them again.',
+    ],
+    ar: ['لم تُرسل عدة ردود خلال الساعة الأخيرة', 'ابحث عن الرسائل التي لم تُرسل وأرسلها من جديد.'],
+  },
+  ai: {
+    en: ['The AI service keeps failing', 'Check its key and its balance.'],
+    ar: ['خدمة الذكاء الاصطناعي تخفق باستمرار', 'راجع مفتاحها ورصيدها.'],
+  },
+  late: {
+    en: [
+      'Many follow-ups are more than a day late',
+      'Share them out, or change the ones that no longer matter.',
+    ],
+    ar: ['متابعات كثيرة تأخرت أكثر من يوم', 'وزّعها على الفريق، أو عدّل ما لم يعد مهمًا منها.'],
+  },
+  work: {
+    en: ['Background work is late', 'Replies and reminders may leave late. We are looking into it.'],
+    ar: ['الأعمال الخلفية متأخرة', 'قد تتأخر الردود والتذكيرات. نعمل على حل ذلك.'],
+  },
+  notices: {
+    en: [
+      'Messages arrive late',
+      'They are fetched about once a minute, so none is lost. We are looking into it.',
+    ],
+    ar: ['الرسائل تصل متأخرة', 'نجلبها كل دقيقة تقريبًا، فلا يضيع شيء منها. نعمل على حل ذلك.'],
+  },
+};
+
+/** To the person in the business who takes its alerts. */
+export function sendBusinessTrouble(
+  to: string,
+  url: string,
+  { business, code, over }: { business: string; code: BusinessTrouble; over: boolean },
+) {
+  const name = oneLine(business);
+  const { en, ar } = businessTrouble[code];
+  const [left, leftAr] =
+    code === 'sending'
+      ? [
+          'Replies marked as not sent still wait for you to send them again.',
+          'الردود التي لم تُرسل ما زالت تنتظر أن تعيد إرسالها.',
+        ]
+      : ['You do not need to do anything.', 'لا تحتاج إلى فعل شيء.'];
+  // These two are for whoever runs the service to repair.
+  const ours = code === 'work' || code === 'notices';
+  const [yours, yoursAr] = ours
+    ? ['You do not need to do anything.', 'لا تحتاج إلى فعل شيء.']
+    : [
+        `This is with you, because you take the alerts for ${name}.`,
+        `هذا التنبيه عندك لأنك تستلم تنبيهات ${name}.`,
+      ];
+  return deliver(
+    over ? 'attention-over' : 'needs-attention',
+    to,
+    url,
+    over
+      ? {
+          subject: `Over at ${name}: ${en[0]} · انتهت المشكلة في ${name}: ${ar[0]}`,
+          en: `This is over at ${name}: ${en[0]}.\n\n${left} Open Today:`,
+          ar: `انتهت هذه المشكلة في ${name}: ${ar[0]}.\n\n${leftAr} افتح صفحة اليوم:`,
+        }
+      : {
+          subject: `${name}: ${en[0]} · ${name}: ${ar[0]}`,
+          en: `${en[0]}. ${en[1]}\n\n${yours} We write once more when it is over. Open Today:`,
+          ar: `${ar[0]}. ${ar[1]}\n\n${yoursAr} سنكتب إليك مرة أخرى عندما تنتهي المشكلة. افتح صفحة اليوم:`,
+        },
+    '',
+  );
+}
+
+/** To whoever runs the service. One fault that reached many businesses makes one letter that names them. */
+export function sendClientTrouble(
+  to: string,
+  url: string,
+  { businesses, code, over }: { businesses: string[]; code: BusinessTrouble; over: boolean },
+) {
+  const names = businesses.map(oneLine);
+  const [first] = names;
+  const more = names.length - 1;
+  const { en, ar } = businessTrouble[code];
+  const list = more ? `\n\n${names.map((name) => `• ${name}`).join('\n')}` : '';
+  const [enWho, arWho] = more ? [`${first} and ${more} more`, `${first} و${more} غيره`] : [first, first];
+  return deliver(
+    over ? 'client-trouble-over' : 'client-trouble',
+    to,
+    url,
+    over
+      ? {
+          subject: `${enWho} back to normal: ${en[0]} · ${arWho}: انتهت المشكلة`,
+          en: `This is over at ${enWho}: ${en[0]}.${list}\n\nOpen the service console:`,
+          ar: `انتهت هذه المشكلة لدى ${arWho}: ${ar[0]}.${list}\n\nافتح لوحة الخدمة:`,
+        }
+      : {
+          subject: `${enWho} ${more ? 'need' : 'needs'} a look: ${en[0]} · ${arWho}: ${ar[0]}`,
+          en: `${en[0]} at ${enWho}. The service console says what to do.${list}\n\nWe write once more when it is over. Open the console:`,
+          ar: `${ar[0]} لدى ${arWho}. تجد ما عليك فعله في لوحة الخدمة.${list}\n\nسنكتب إليك مرة أخرى عندما تنتهي المشكلة. افتح اللوحة:`,
+        },
     '',
   );
 }
