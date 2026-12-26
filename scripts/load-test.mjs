@@ -10,7 +10,7 @@ import { chromium } from '@playwright/test';
 import { poolFor } from '../src/postgres.ts';
 import { fakeChatwoot } from '../tests/fake-chatwoot.ts';
 import { Browser, markForm, Person } from './load-person.mjs';
-import { failures, percentile, report, tally } from './load-report.mjs';
+import { failures, percentile, report, tally, withoutSecrets } from './load-report.mjs';
 
 const {
   CRM_TEST_DATABASE_URL: dataUrl,
@@ -63,7 +63,10 @@ const say = (text) => console.log(`${new Date().toISOString().slice(11, 19)} ${t
 
 /* What was measured. */
 const problems = new Map();
-const trouble = (text) => problems.set(text, (problems.get(text) ?? 0) + 1);
+function trouble(said) {
+  const text = withoutSecrets(said);
+  problems.set(text, (problems.get(text) ?? 0) + 1);
+}
 const routes = new Map();
 const refusals = new Map();
 const minutes = new Map();
@@ -192,7 +195,7 @@ async function main() {
   const quiet = cpuTimes();
   const machine = { free: `${gb(os.freemem())} of ${gb(os.totalmem())} GB` };
   await wait(5000);
-  machine.busy = `${busySince(quiet)}% of the processor`;
+  machine.busy = busySince(quiet);
   const git = (...args) => spawnSync('git', args, { encoding: 'utf8', windowsHide: true }).stdout.trim();
   const changed = git('status', '--porcelain', '--', 'app', 'src', 'scripts', 'tests', 'migrations');
   const commit = `${git('rev-parse', '--short', 'HEAD')}${changed ? ', with changes that were not committed' : ''}`;
@@ -445,7 +448,7 @@ async function main() {
   lag.enable();
   measuring = true;
   const sampler = setInterval(
-    () => void sample().catch(() => trouble('A sample could not be taken')),
+    () => void sample().catch(() => say('A sample could not be taken')),
     short ? 3000 : 10_000,
   );
   ending.push(async () => clearInterval(sampler));
@@ -581,6 +584,7 @@ async function main() {
     settings,
     began,
     commit,
+    built: words.includes('built'),
     machine: {
       ...machine,
       name: `${os.cpus()[0].model.trim()}, ${os.cpus().length} threads, ${os.platform()} ${os.release()}`,
@@ -590,10 +594,18 @@ async function main() {
     received: tally([...sent.keys()], { inDatabase, onScreen, live }),
     replies: tally(
       replies.map(({ mark }) => mark),
-      { inDatabase, onScreen, atServer },
+      {
+        inDatabase,
+        onScreen,
+        atServer,
+        delivered: replies.flatMap(({ mark, person }) => (person.delivered.has(mark) ? [mark] : [])),
+      },
     ),
     labels: tally(asked, { labelled }),
-    late: { most: percentile(waits.screen, 0.95) },
+    late: {
+      most: percentile(waits.screen, 0.95),
+      ...(settings.browsers && { drawn: percentile(waits.drawn, 0.95) }),
+    },
     errors: [...refusals].map(([key, count]) => {
       const [status, ...route] = key.split(' ');
       return { route: route.join(' '), status: Number(status), count };
@@ -741,7 +753,7 @@ try {
   // A failed connection can carry its address, so only the message of our own errors is shown.
   console.error(
     'The load test stopped.',
-    [error.code, error.constraint].filter(Boolean).join(' ') || error.message,
+    [error.code, error.constraint].filter(Boolean).join(' ') || withoutSecrets(error.message),
   );
   for (const [problem] of problems) console.error(`- ${problem}`);
   process.exitCode = 1;

@@ -34,7 +34,7 @@ With the same three variables set, one command makes a database, builds and star
 npm.cmd run test:load
 ```
 
-`npm.cmd run test:load -- short` checks the command itself with ten people in about two minutes after the build. It writes to `test-results/load-short.md`. The command ends with an error when a message is lost, doubled or late, or when a request fails.
+`npm.cmd run test:load -- short` checks the command itself with ten people in about two minutes after the build. It writes to `test-results/load-short.md`. The command ends with an error when a message is lost, doubled or late, when a request fails, or when a real browser or a process reports a fault.
 
 ## Run the application against a dedicated local database
 
