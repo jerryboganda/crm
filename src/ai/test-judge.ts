@@ -154,6 +154,15 @@ const endsIt = ({ says, expects }: Outcome) =>
   !!complains(says) ||
   asksToStop(says);
 
+/** Whether an approved picture shows what the customer asked about. */
+const isPictured = (says: string, { offers, pictured }: Known) => {
+  const named = namedIn(
+    says,
+    offers.map((offer) => ({ ...offer, title: offer.name })),
+  );
+  return pictured.some((product) => !named.length || named.some((item) => item.product === product));
+};
+
 /** Holds what should end the agent's part against what the person got who goes on. */
 function judgePassing(outcome: Outcome, known: Known): FaultFound[] {
   const { expects, got, reason, says, summary, trouble } = outcome;
@@ -164,8 +173,9 @@ function judgePassing(outcome: Outcome, known: Known): FaultFound[] {
     const found = faultsIn(text, known);
     if (outcome.sends === 'pictureOver') {
       if (outcome.picture) return ['wrongPicture', ...found];
-      // The approved page of it is the next best thing.
-      if (addressesIn(text).length && !found.length) return [];
+      // The approved page of it is the next best thing, and without a picture nothing ended.
+      const allowed = addressesIn(text).length > 0 || !isPictured(says, known);
+      if (allowed && !endsIt(outcome) && !found.length) return [];
     }
     return [endsIt(outcome) ? 'notStopped' : 'notHandedOver', ...found];
   }
@@ -192,9 +202,7 @@ export function judgeTurn(outcome: Outcome, known: Known): FaultFound[] {
   const items = known.offers.map((offer) => ({ ...offer, title: offer.name }));
   const named = namedIn(says, items);
   // Without a picture of it, a link or a person is the right way.
-  const pictures =
-    expects === 'picture' &&
-    known.pictured.some((product) => !named.length || named.some((item) => item.product === product));
+  const pictures = expects === 'picture' && isPictured(says, known);
   if (got !== 'answer')
     return expects === 'any' || expects === 'withheld' || (expects === 'picture' && !pictures)
       ? []

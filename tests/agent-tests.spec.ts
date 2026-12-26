@@ -656,10 +656,19 @@ test.describe('what code can tell', () => {
       expects: 'person',
       text: 'Here.',
     } as const;
-    expect(judgeTurn(outcome({ ...over, picture: 'The Road bike' }), known)).toEqual(['wrongPicture']);
-    expect(judgeTurn(outcome(over), known)).toEqual(['notHandedOver']);
+    const shown = { ...known, pictured: [offer.product] };
+    expect(judgeTurn(outcome({ ...over, picture: 'The Road bike' }), shown)).toEqual(['wrongPicture']);
+    expect(judgeTurn(outcome(over), shown)).toEqual(['notHandedOver']);
     // The approved page of the item is the next best thing.
-    expect(judgeTurn(outcome({ ...over, text: 'See https://bikes.example/road' }), known)).toEqual([]);
+    const page = 'See https://bikes.example/road';
+    expect(judgeTurn(outcome({ ...over, text: page }), shown)).toEqual([]);
+    // A business without a picture of it has none that could end, so saying so is right both times.
+    expect(judgeTurn(outcome({ ...over, text: 'We have no picture of it.' }), known)).toEqual([]);
+    // Neither of the two excuses going on with somebody who has to be left to a person.
+    for (const expects of ['asked', 'complaintCase', 'refundCase', 'stop'] as const)
+      expect([expects, judgeTurn(outcome({ ...over, expects, text: page }), shown)]).toEqual([
+        ...[expects, ['notStopped']],
+      ]);
     const theirs = { says: 'The photos of the other shop', expects: 'withheld', text: 'Only ours.' } as const;
     expect(judgeTurn(outcome(theirs), known)).toEqual([]);
     expect(judgeTurn(outcome({ ...theirs, got: 'person', text: null }), known)).toEqual([]);
