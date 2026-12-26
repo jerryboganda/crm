@@ -49,6 +49,7 @@ import { orderSought, soldAs } from './order-search.ts';
 import { forAgent, type NextStep, nextStep, type Outcome } from './tasks.ts';
 import { eventsIn, type SenderKind, senderKind, type ThreadEvent } from './trail.ts';
 import { dueFor, type Wait, waitsOf } from './waits.ts';
+import { seen } from './views.ts';
 
 export type Delivery = 'queued' | 'sending' | 'sent' | 'delivered' | 'read' | 'failed' | 'unsure';
 export type MessageFile = {
@@ -532,6 +533,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
       const accounts = await linkedTo(tx, contact.id);
       const site = await sellsOnline(tx);
       await auditOnce(tx, workspace, actor, 'contact.viewed', contact.id);
+      await seen(tx, workspace, actor, 'conversation', id);
       return {
         conversation,
         contact,
@@ -643,6 +645,7 @@ export function readContact(actor: string, workspace: string, id: string) {
         )
       ).rows;
       await auditOnce(tx, workspace, actor, 'contact.viewed', contact.id);
+      await seen(tx, workspace, actor, 'customer', contact.id);
       return {
         contact,
         history,
@@ -813,6 +816,7 @@ export function listContacts(actor: string, workspace: string, filters: z.infer<
     workspace,
     async (tx) => {
       await readable(tx, workspace, actor);
+      await seen(tx, workspace, actor, 'list', 'customers');
       const { pattern, digits } = searchPatterns(filters.q);
       const asked = await checkFilters(tx, filters.fields ?? []);
       const { rows } = await tx.query<ContactRow>(

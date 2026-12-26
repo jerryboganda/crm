@@ -13,14 +13,17 @@ import { accentTokens } from '../src/accent';
 import { brandHere, preferences } from './title';
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { locale } = await preferences();
+  const { locale, look } = await preferences();
   const t = locale === 'ar' ? ar : en;
-  const name = (await brandHere())?.name ?? t.brand;
+  const here = await brandHere();
+  const name = here?.name ?? look.names[locale];
+  // A client's own address stays free of the picture of the service behind it.
+  const icon = !here && look.icon && `/api/look/${look.icon}`;
   return {
     title: { default: name, template: `%s · ${name.replaceAll('%s', '')}` },
     description: t.loginText,
     manifest: `/app.webmanifest?lang=${locale}`,
-    icons: { icon: '/icons/app-192.png', apple: '/icons/apple-180.png' },
+    icons: { icon: icon || '/icons/app-192.png', apple: icon || '/icons/apple-180.png' },
     // The name under the icon on an iPhone, which does not always read the manifest.
     appleWebApp: { capable: true, title: name, statusBarStyle: 'default' },
   };
@@ -37,7 +40,7 @@ export const viewport: Viewport = {
 
 export default async function Layout({ children }: Readonly<{ children: React.ReactNode }>) {
   const chosen = await preferences();
-  const accent = (await brandHere())?.accent;
+  const accent = (await brandHere())?.accent ?? chosen.look.accent;
   return (
     <html
       lang={chosen.locale}

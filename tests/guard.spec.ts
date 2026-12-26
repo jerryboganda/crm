@@ -148,7 +148,7 @@ test('S1.05 · production refuses to start with missing, shared or development s
     CRM_AUTH_DATABASE_URL: 'postgresql://crm_identity:two@database:5432/crm',
     CRM_CREDENTIAL_KEYS: `1:${randomBytes(32).toString('base64')}`,
     CRM_SMTP_URL: 'smtps://user:secret-value@mail.example.test',
-    CRM_MAIL_FROM: 'Conversation Sales <no-reply@example.test>',
+    CRM_MAIL_FROM: 'Sales workspace <no-reply@example.test>',
     CRM_S3_ENDPOINT: 'http://files:9000',
     CRM_S3_BUCKET: 'crm-files',
     CRM_S3_ACCESS_KEY: 'key',

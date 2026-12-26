@@ -6,6 +6,7 @@ import { cursor, encodeCursor } from '../inbox.ts';
 import { notify } from '../routing.ts';
 import type { Evidence } from './evidence.ts';
 import { categories, type Category } from './judge.ts';
+import { seen } from '../views.ts';
 
 const reason = z.string().trim().min(1).max(500);
 const correction = z.string().trim().min(1).max(1000);
@@ -126,6 +127,7 @@ export function readReviews(actor: string, workspace: string, filters: z.infer<t
     workspace,
     async (tx) => {
       await requireLead(tx, workspace, actor);
+      await seen(tx, workspace, actor, 'list', 'reviews');
       const { state, staff, category, message, cursor: after } = filters;
       const wanted = message
         ? '($2::text is null or true)'

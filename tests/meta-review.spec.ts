@@ -902,3 +902,15 @@ test('PH-W8 · a server put back from a backup removes again what Meta had ended
     cleared_at: expect.anything(),
   });
 });
+
+test('PH-H6b · the privacy notice says which traffic is encrypted, and which is not, in both languages', () => {
+  const said = (language: 'en' | 'ar') =>
+    legalText('privacy', language, facts)
+      .flatMap(({ body }) => body.map(String))
+      .join('\n');
+  expect(said('en')).toContain('Connections to the service are encrypted');
+  expect(said('en')).toContain('its encrypted backups');
+  expect(said('en')).toContain('That traffic is not encrypted again.');
+  expect(said('ar')).toContain('الاتصال بالخدمة مشفّر');
+  expect(said('ar')).toContain('ولا تُشفَّر هذه الحركة مرة أخرى');
+});

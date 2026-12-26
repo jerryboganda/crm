@@ -47,7 +47,7 @@ test('the account API registers and validates the v4.21 webhook envelope', async
     expect(request.headers.get('authorization')).toBe('Bearer application-fixture');
     expect(await request.json()).toEqual({
       webhook: {
-        name: 'Conversation Sales',
+        name: 'CRM',
         url: 'https://crm.example.test/api/webhooks/chatwoot',
         subscriptions: [
           'message_created',

@@ -17,6 +17,7 @@ import { ClientError, uuid } from './http.ts';
 import { cursor, encodeCursor } from './inbox.ts';
 import { enqueue } from './jobs.ts';
 import { noteErasure } from './recover.ts';
+import { seen } from './views.ts';
 
 const pageSize = 30;
 export const commentFilters = z.object({
@@ -73,6 +74,7 @@ export function listComments(actor: string, workspace: string, filters: z.infer<
     async (tx) => {
       const member = await membership(tx, workspace, actor);
       if (!readsInbox(member.role)) throw new ClientError(403, 'denied');
+      await seen(tx, workspace, actor, 'list', 'comments');
       const { view, platform, placement, cursor: after } = filters;
       const waits = view === 'waiting';
       const at = waits ? 't.waiting_since' : 't.last_at';

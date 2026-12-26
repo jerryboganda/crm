@@ -266,7 +266,7 @@ export class Chatwoot {
       {
         token,
         body: {
-          webhook: { name: 'Conversation Sales', url: url.href, subscriptions },
+          webhook: { name: 'CRM', url: url.href, subscriptions },
         },
       },
     );

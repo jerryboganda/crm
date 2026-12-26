@@ -11,7 +11,7 @@ import { fill } from '../app/fill';
 import { ar, en } from '../app/language';
 import { live } from '../playwright.config';
 import { fakePush, type Shown } from './fake-push';
-import { asOwner } from './people';
+import { asOwner, holdName } from './people';
 import { checkScreen } from './screens';
 import { whole } from './whole';
 
@@ -168,6 +168,7 @@ async function press({ context }: Visitor) {
 }
 
 test('PH-M4 · the app installs under its own name and in either direction', async ({ browser }, info) => {
+  const letGo = await holdName(info);
   const origin = originOf(info);
   const { page, context } = await visitor(browser, { origin });
   for (const [locale, , t] of looks) {
@@ -212,6 +213,7 @@ test('PH-M4 · the app installs under its own name and in either direction', asy
     expect(errors).toEqual([]);
     await cdp.detach();
   }
+  await letGo();
   await context.close();
 });
 
@@ -671,6 +673,7 @@ test('PH-M7 · without notifications the app says so, and its title counts what 
   browser,
 }, info) => {
   test.setTimeout(120_000);
+  const letGo = await holdName(info);
   const origin = originOf(info);
   const owner = await visitor(browser, { origin });
   await owner.signUp('Nour Owner');
@@ -749,6 +752,7 @@ test('PH-M7 · without notifications the app says so, and its title counts what 
   });
   await expect(page).toHaveTitle(`${name} · ${en.brand}`);
   expect(agent.faults).toEqual([]);
+  await letGo();
   await owner.context.close();
   await agent.context.close();
 });

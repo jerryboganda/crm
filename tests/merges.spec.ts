@@ -99,7 +99,7 @@ const undo = async (at: { id: string; owner: User }, contact: string) => {
   return actMatch(at.owner.id, at.id, contact, { action: 'undo', merge: merges[0].id });
 };
 /** What a merge writes beside the records themselves: its own log, the log of the business and messages about both. */
-const logs = ['contact_merges', 'tenant_audit', 'webhook_deliveries', 'jobs'];
+const logs = ['contact_merges', 'tenant_audit', 'record_views', 'webhook_deliveries', 'jobs'];
 /** Every row of every table of one business. */
 async function everything(workspace: string) {
   const found: Record<string, unknown[]> = {};

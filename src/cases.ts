@@ -17,6 +17,7 @@ import { ClientError, uuid } from './http.ts';
 import { cursor, encodeCursor } from './inbox.ts';
 import { notify } from './routing.ts';
 import { dueOf, when } from './tasks.ts';
+import { seen } from './views.ts';
 
 /** What the app itself knows a case to be about. Every other category is the business's own. */
 export type CaseKind = 'payment' | 'sign-in' | 'activation' | 'refund' | 'complaint' | 'other';
@@ -116,6 +117,7 @@ export function readCases(actor: string, workspace: string, filters: z.infer<typ
     workspace,
     async (tx) => {
       if (!readsInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
+      await seen(tx, workspace, actor, 'list', 'cases');
       const closed = filters.view === 'closed';
       const [column, after] = closed ? ['k.closed_at', '<'] : ['k.due_at', '>'];
       const rows = await casesWhere(

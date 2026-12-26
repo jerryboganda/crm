@@ -1,6 +1,6 @@
 # Connecting a business website
 
-This page is for the people who build a client's website. It explains how that website and Conversation Sales
+This page is for the people who build a client's website. It explains how that website and the sales workspace
 exchange prices, orders and accounts. Every client uses the same contract. The app holds no code for any one client.
 
 A client can connect in three ways, and may start with the simplest:

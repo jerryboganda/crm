@@ -7,6 +7,7 @@ import { isLead, type Lead, leadJson, leadOf, rankOf } from './leads.ts';
 import { orderSought, soldAs } from './order-search.ts';
 import { forAgent, tasksWith } from './tasks.ts';
 import { type Reason, reasonsOf, urgencyOf } from './urgency.ts';
+import { seen } from './views.ts';
 
 const queues = [
   'mine',
@@ -224,6 +225,7 @@ export function listInbox(actor: string, workspace: string, filters: z.infer<typ
     async (tx) => {
       const member = await membership(tx, workspace, actor);
       if (!readsInbox(member.role)) throw new ClientError(403, 'denied');
+      await seen(tx, workspace, actor, 'list', 'inbox');
       const { cursor: after, queue = 'all', ...rest } = filters;
       const byRank = ranked(queue);
       if (after && (typeof after[0] === 'number') !== byRank) throw new ClientError(400, 'invalid');

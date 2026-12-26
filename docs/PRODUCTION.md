@@ -16,7 +16,7 @@ The app starts in production only when every setting below is present and valid.
 | `CRM_SIGNUP` | Set to `open` to allow public registration, which needs the mail account. While it is closed, invited people and owners approved in the service console can register |
 | `CRM_CHATWOOT_URL`, `CRM_CHATWOOT_PLATFORM_TOKEN` | Optional pair. Message server address and platform app token. With them each new business gets its own message account. The token reaches every client account, so it stays on the server |
 | `CRM_CHATWOOT_PUBLIC_URL` | Public `https` address of the message server, for Meta. Needed when `CRM_CHATWOOT_URL` is a private address |
-| `CRM_CONTACT_EMAIL` | Optional. Shown on the public front page |
+| `CRM_CONTACT_EMAIL` | Optional. Shown on the public front page until **Service console → Name and look of the service** holds a support address |
 | `CRM_VAPID_PUBLIC_KEY`, `CRM_VAPID_PRIVATE_KEY` | Optional pair. Signs notifications to staff phones. Without it the app says that this server cannot send any. [OPERATIONS.md](OPERATIONS.md#notifications-on-phones) shows how to make one |
 | `CRM_META_APP_SECRET` | Optional. Secret of the platform's Meta app. Checks deliveries of past WhatsApp chats, and Meta's messages about deleted data and removed permission. Without it those messages are refused |
 | `CRM_META_APP_ID`, `CRM_META_CONFIG_ID` | Optional pair, with the secret above. Lets owners connect a WhatsApp number by signing in with Facebook. [PROVIDERS.md](PROVIDERS.md#signing-in-with-facebook) lists what Meta needs first |
@@ -168,6 +168,7 @@ Migrations run forward only. Take a dump before upgrading.
 | `090-sales-targets`, `092-commission`, `093-larger-targets` | Additive. The earlier app shows neither targets nor commission. What was set and closed stays |
 | `091-order-owner-changes` | Additive. Decide every open request first, because the earlier app does not show them. Its trigger keeps the owner of a paid sale fixed there too. Delete the rows of kind `owner-asked` and `owner-decided` from `notifications`, because the earlier app has no words for them |
 | `100-phone-notices` | Additive. Stop the worker first, then empty `push_devices` and delete the rows of kind `message` and `task` from `notifications`. The earlier app has no words for those two kinds, and its worker cannot tell a phone. Afterwards each person turns notifications on again |
+| `105-urgent-chats` | Adds one index. The earlier app works with it as before |
 | `108-sharing-out-chats` | Additive. The earlier app gives chats to whoever has the fewest waiting, ignores limits and subjects, and leaves a waiting chat with somebody who is away. A chat that already moved for that reason shows its move there without words |
 | `110-channel-proof`, `111-meta-events`, `112-channel-news` | Additive. The earlier app shows no live checks and asks nothing about a number on a phone. It passes no message from Meta on, so Pages connected through this app get no new messages under it. Before going back, point the Page and Instagram webhooks of the Meta app at the message server's `/bot` and `/webhooks/instagram`. If TikTok was ever connected, remove that channel first |
 | `114-service-pages-and-meta-access` | Additive. The earlier app has no public pages and answers 404 to Meta's requests and to the unsubscribe links in emails already sent. Who unsubscribed stays unsubscribed. Take the addresses out of the Meta app if the newer app will not return |
@@ -184,5 +185,7 @@ Migrations run forward only. Take a dump before upgrading.
 | `159-business-limits` | Additive. The earlier app enforces the seats and channels of a plan, but not the limits an operator set, and it knows no limit for numbers. A first admin who has not joined yet cannot use the link, so make a new one after going forward again |
 | `160-plans-by-hand` | Additive for the database, which keeps deciding what each plan allows. The earlier app shows an agreed plan as one paid by card, with buttons that Stripe refuses, and sends no reminders. Tell the owners concerned before going back |
 | `161-agreements-to-the-letter` | Not additive. The earlier app cannot open **Businesses and limits**, because the list takes a search now. Everything else works, but an owner no longer sees refunds that were recorded by hand |
+| `163-platform-look` | Additive. The earlier app shows its own built-in name again, on every page and in mail. The name, logo and colour stay stored |
+| `164-record-views` | Additive. The earlier app notes nobody who looks at a record, so those days are missing from the list. It also deletes no old lines, which end on the first day after the newer app returns |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

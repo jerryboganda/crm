@@ -12,6 +12,7 @@ import { noteErasure } from './recover.ts';
 import { origin } from './db.ts';
 import { homeOf } from './places.ts';
 import { ownersFix, queueAlerts } from './push.ts';
+import { endViews } from './views.ts';
 
 const due = new Map<string, number>();
 /** Several workers may each take a round. The queue holds one job for one subject, so nothing runs twice. */
@@ -87,6 +88,7 @@ export async function applyRetention({ workspace_id: workspace }: Job) {
     const { rows: rules } = await tx.query<{ files_months: number | null; people_months: number | null }>(
       'select files_months,people_months from retention_rules',
     );
+    await endViews(tx);
     if (!rules[0]) return { files: [], more: false };
     const { files_months: files, people_months: people } = rules[0];
     // Somebody whose access still runs is a customer, however quiet.

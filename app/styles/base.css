@@ -380,3 +380,12 @@ code {
   height: 32px;
   object-fit: contain;
 }
+
+.print-only {
+  display: none;
+}
+@media print {
+  .print-only {
+    display: block;
+  }
+}

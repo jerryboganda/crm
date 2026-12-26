@@ -19,6 +19,7 @@ import { reconcileNow } from './reconcile.ts';
 import { repairAction, resolveIssue } from './repair.ts';
 import { journeys } from './reports/filters.ts';
 import { type NextStep, nextStep } from './tasks.ts';
+import { seen } from './views.ts';
 
 const day = z.iso.date().refine((value) => value >= '2000-01-01' && value <= '9999-12-30');
 const salesFilters = z
@@ -133,6 +134,7 @@ export function readSales(actor: string, workspace: string, filters: z.infer<typ
     workspace,
     async (tx): Promise<SalesOverview> => {
       const member = await membership(tx, workspace, actor);
+      await seen(tx, workspace, actor, 'list', 'sales');
       const values = [
         filters.owner ?? null,
         filters.stage ?? null,

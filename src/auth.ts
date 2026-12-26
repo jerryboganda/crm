@@ -15,6 +15,8 @@ import { clientAddress, limit, take } from './limits.ts';
 import { linkFits } from './links.ts';
 import { sendMail } from './mail.ts';
 import { placeOf } from './places.ts';
+import { platformLook } from './platform-look.ts';
+import { neutralNames } from './platform-names.ts';
 
 const addressHeader = 'x-crm-client-address';
 
@@ -117,7 +119,7 @@ async function makeAuth() {
     baseURL: origin,
     trustedOrigins: async (request) => (request ? [(await placeOf(request.headers)).origin] : [origin]),
     secret: connection.secret,
-    appName: 'Conversation Sales',
+    appName: neutralNames.en,
     plugins: verified ? [twoFactor()] : [],
     advanced: { ipAddress: { ipAddressHeaders: [addressHeader] } },
     rateLimit: {
@@ -207,6 +209,8 @@ export async function handleAuth(request: Request) {
   const headers = new Headers(request.headers);
   headers.set(addressHeader, clientAddress(request.headers));
   const { handler, api } = await auth();
+  // The mail about an account goes out while its transaction is open, and needs the name of the service.
+  if (sendsMail()) await platformLook();
   // Read first, because nothing is left of the sign-in afterwards.
   const leaving = new URL(request.url).pathname.endsWith('/sign-out')
     ? await api.getSession({ headers: request.headers }).catch(() => null)

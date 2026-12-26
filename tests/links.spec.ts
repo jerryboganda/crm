@@ -34,14 +34,14 @@ async function signUp(request: APIRequestContext, email: string, url: string) {
   return send(request, '/api/auth/sign-up/email', data);
 }
 /** An owner with an authenticator and one business, made through the same requests as the screens. */
-async function owner(browser: Browser, name: string) {
+async function owner(browser: Browser, name: string, authenticator = true) {
   const context = await browser.newContext({ baseURL: origin, permissions: ['clipboard-write'] });
   const { request } = context;
   const email = address(name);
   const url = ownerLink(email);
   expect((await signUp(request, email, url)).ok()).toBeTruthy();
   expect((await send(request, '/api/link', { action: 'claim', token: tokenOf(url) })).ok()).toBeTruthy();
-  await enrol(request);
+  if (authenticator) await enrol(request);
   const business = { name: `${name} business`, template: 'blank', currency: 'GBP', locale: 'en' };
   const created = await send(request, '/api/workspace', { action: 'create', ...business });
   expect(created.ok()).toBeTruthy();
@@ -412,5 +412,41 @@ test('PH-W1 · support makes password links for owners only, and the owner reads
     await expect(reader.getByRole('heading', { name: en.linkMadeYours })).toHaveCount(0);
   } finally {
     await Promise.all([staff.context.close(), client.context.close(), agent.close()]);
+  }
+});
+
+test('PH-H6b · owners, managers and operators are advised to use an authenticator, and nobody has to', async ({
+  browser,
+}, info) => {
+  test.setTimeout(150_000);
+  const client = await owner(browser, 'plain', false);
+  const staff = { owner: client.context } as Record<string, typeof client.context>;
+  try {
+    for (const role of ['manager', 'agent']) {
+      staff[role] = await browser.newContext({ baseURL: origin });
+      const email = address(role);
+      const { url } = await client.act({ action: 'invite', role, email });
+      expect((await signUp(staff[role].request, email, url)).ok()).toBeTruthy();
+      const join = { action: 'join', token: tokenOf(url) };
+      expect((await send(staff[role].request, '/api/workspace', join, client.id)).ok()).toBeTruthy();
+    }
+    for (const [role, context] of Object.entries(staff)) {
+      const page = await context.newPage();
+      await inBoth(page, async (t, locale) => {
+        await page.goto('/settings');
+        await expect(page.getByText(t.authenticatorOff)).toBeVisible();
+        await expect(page.getByText(t.authenticatorAdvice)).toHaveCount(role === 'agent' ? 0 : 1);
+        if (role === 'owner')
+          await checkScreen(page, 'advice', (file) => info.outputPath(`${locale}-${file}.png`));
+      });
+    }
+    expect(operators('add', client.email)).toMatchObject({ status: 0 });
+    const page = await client.context.newPage();
+    await inBoth(page, async (t) => {
+      await page.goto('/operator');
+      await expect(page.getByText(t.authenticatorAdviceOperator)).toBeVisible();
+    });
+  } finally {
+    for (const context of Object.values(staff)) await context.close();
   }
 });

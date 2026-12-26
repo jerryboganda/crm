@@ -104,7 +104,7 @@ if [ "$kind" = staging ]; then
   cat >> env/app.env <<EOF
 CRM_SIGNUP=open
 CRM_SMTP_URL=smtp://mail:1025
-CRM_MAIL_FROM=Conversation Sales <service@example.test>
+CRM_MAIL_FROM=Sales workspace <service@example.test>
 EOF
   mkdir env/rehearsal
   chmod 755 env/rehearsal

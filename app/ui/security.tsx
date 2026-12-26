@@ -6,7 +6,7 @@ import { useText } from './preferences';
 import { useSession } from './session';
 
 /** Hidden in the local demo, where accounts have no authenticator at all. */
-export function AuthenticatorSettings() {
+export function AuthenticatorSettings({ operator = false }: { operator?: boolean }) {
   const t = useText();
   const { flags, snapshot, busy, submit, post, refresh, notify, setMfa } = useSession();
   if (!(flags.emailRecovery || flags.links) || !snapshot) return null;
@@ -15,6 +15,11 @@ export function AuthenticatorSettings() {
       <section className="section">
         <h2>{t.authenticator}</h2>
         <p className="muted">{t.authenticatorOff}</p>
+        {operator ? (
+          <p>{t.authenticatorAdviceOperator}</p>
+        ) : (
+          ['owner', 'manager'].includes(snapshot.active?.role ?? '') && <p>{t.authenticatorAdvice}</p>
+        )}
         <div>
           <button className="quiet" onClick={() => setMfa('mfaRequired')}>
             {t.mfaRequired}

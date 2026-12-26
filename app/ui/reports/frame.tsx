@@ -155,6 +155,7 @@ export function ReportPage({ narrow, children }: { narrow: ReportQuery; children
   const kept = narrow.kept.size ? `?${narrow.kept}` : '';
   return (
     <Page title={t.overview} note={active.name}>
+      <p className="print-only small">{t.brand}</p>
       <nav className="tabs" aria-label={t.overview}>
         {tabs.map(({ href, label }) => (
           <Link

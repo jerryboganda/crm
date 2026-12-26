@@ -86,3 +86,20 @@ export async function withMail<Result>(work: () => Promise<Result>) {
     else process.env.CRM_LOCAL_AUTH_MAIL_DIR = before;
   }
 }
+
+/**
+ * The service has one name on a shared server. A spec that changes it, or that reads it off a page, holds it until it
+ * calls what this returns. The time spent waiting for the turn does not count against the test.
+ */
+export async function holdName(info: import('@playwright/test').TestInfo) {
+  const url = process.env.CRM_TEST_OWNER_URL;
+  if (!url) return async () => {};
+  const [allowed, asked] = [info.timeout, Date.now()];
+  info.setTimeout(allowed + 180_000);
+  const { Client } = await import('pg');
+  const client = new Client({ connectionString: url });
+  await client.connect();
+  await client.query('select pg_advisory_lock(7202)');
+  info.setTimeout(allowed + Date.now() - asked);
+  return () => client.end();
+}

@@ -86,7 +86,7 @@ export async function deliverWebhook({ workspace_id: workspace, subject: id, att
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          'user-agent': 'Conversation-Sales-Webhook',
+          'user-agent': 'CRM-Webhook',
           'x-event-id': id,
           'x-event-time': time,
           'x-event-signature': secrets.map((secret) => signMerchant(secret, time, raw)).join(','),

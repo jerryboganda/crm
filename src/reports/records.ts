@@ -3,6 +3,7 @@ import { scoped } from '../db.ts';
 import { uuid } from '../http.ts';
 import { ages, facts } from './facts.ts';
 import { factValues, filterShape, periodOf, requireReader, validPeriod } from './filters.ts';
+import { seen } from '../views.ts';
 
 /** Which rows stand behind each number. A name that is not here cannot be asked for. */
 const measures = {
@@ -111,6 +112,7 @@ export function reportRecords(actor: string, workspace: string, filters: z.infer
     workspace,
     async (tx) => {
       const { time_zone: zone } = await requireReader(tx, workspace, actor);
+      await seen(tx, workspace, actor, 'list', 'records');
       const period = periodOf(asked, zone);
       const { rows } = await tx.query<
         ReportRecord & { total: number; product: string | null; campaign: string | null }

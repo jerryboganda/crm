@@ -91,6 +91,7 @@ const groups: { label: keyof typeof en; sections: Section[] }[] = [
       { slug: 'plan', label: 'plan', for: ['owner'] },
       { slug: 'support', label: 'supportAccess', for: ['owner'] },
       { slug: 'activity', label: 'activityTitle', for: ['owner'] },
+      { slug: 'views', label: 'viewsTitle', for: ['owner'] },
       { slug: 'data', label: 'dataTitle', for: ['owner'] },
     ],
   },

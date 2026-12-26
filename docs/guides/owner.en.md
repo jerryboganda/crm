@@ -204,6 +204,7 @@ Commission is off until you add a rule under **Commission** on the same settings
 - **All planned follow-ups**: what your team still has to do, and who is away. Choose as many as you like and press **Give them to somebody**. When you remove somebody from the team, their follow-ups wait under **Follow-ups without an owner**.
 - **Replies to review**: replies that may hold a wrong price or fact. You decide. Nobody is told by a machine.
 - **Activity**: who changed what, and when. For a conversation it also says who had it before.
+- **Who looked at what**: who opened a customer, a chat, a file or a list of names, and when. The same person at the same record counts once in 15 minutes. Only owners see it. A link on each customer shows the lines about that one. The list keeps 6 months unless you choose another time below it.
 
 ## What a phone may show
 

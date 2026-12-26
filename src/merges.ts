@@ -6,6 +6,7 @@ import { ClientError, uuid } from './http.ts';
 import { enqueue } from './jobs.ts';
 import { stopOutreach } from './outreach-stop.ts';
 import { type Contact, contactIn } from './records.ts';
+import { seen } from './views.ts';
 
 /** Why two profiles may be one person. A name is never among the reasons. */
 export type MatchReason = {
@@ -75,6 +76,8 @@ export function listMatches(actor: string, workspace: string) {
         `${suggested} and f.here<f.there group by o.workspace_id,o.id,p.workspace_id,p.id order by greatest(o.created_at,p.created_at) desc,p.id,o.id limit ${listed + 1}`,
         [null],
       );
+      // The list of customers asks this each time, and an empty answer names nobody.
+      if (rows.length) await seen(tx, workspace, actor, 'list', 'matches');
       return { rows: rows.slice(0, listed), more: rows.length > listed };
     },
     'contact.matches',
@@ -190,8 +193,10 @@ export function compareContacts(actor: string, workspace: string, id: string, ot
     async (tx) => {
       if (!readsInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
       const found = await compare(tx, id, other);
-      for (const side of [found.kept, found.merged])
+      for (const side of [found.kept, found.merged]) {
         await auditOnce(tx, workspace, actor, 'contact.viewed', side.id);
+        await seen(tx, workspace, actor, 'customer', side.id);
+      }
       return found;
     },
     'contact.compare',
