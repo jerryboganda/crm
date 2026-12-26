@@ -103,6 +103,14 @@ export function Topics({ value }: { value: AgentTopics }) {
       ) : (
         <p>{t.topicsEmpty}</p>
       )}
+      {mayEdit && topics.some(({ route }) => route !== 'team') && (
+        <p className="small">
+          {t.topicTestHelp}{' '}
+          <Link className="line-link" href="/settings/agent-tests">
+            {t.topicTestLink}
+          </Link>
+        </p>
+      )}
       {mayEdit && (
         <details key={topics.map(({ id }) => id).join()}>
           <summary>{t.topicAdd}</summary>

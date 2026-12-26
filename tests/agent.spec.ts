@@ -833,6 +833,14 @@ test('PH-AI12 · a picture copied for an answer that never left goes after a day
   await asOwner("update attachments set created_at=now()-interval '2 days' where id=any($1::uuid[])", [
     [old, went],
   ]);
+  // Stopped on its way out, which nobody can send again.
+  const { id: held } = (await chatPicture(at.workspace, conversation, image.id))!;
+  await asOwner(
+    `with stopped as (update messages set state='failed',failure='agentOff' where conversation_id=$2 and direction='outgoing'
+       and not exists (select 1 from attachments a where a.message_id=messages.id) returning id)
+     update attachments set message_id=(select id from stopped limit 1),created_at=now()-interval '2 days' where id=$1`,
+    [held, conversation],
+  );
   const stored = (id: string) =>
     objectStore()
       .get(`${at.workspace}/${id}`, 208)
@@ -843,8 +851,10 @@ test('PH-AI12 · a picture copied for an answer that never left goes after a day
   expect(await stored(old)).toBe(true);
   // This business has set no rule about how long files are kept.
   await applyRetention({ workspace_id: at.workspace } as never);
-  expect([await stored(old), await stored(recent), await stored(went)]).toEqual([false, true, true]);
+  expect([await stored(old), await stored(recent), await stored(went), await stored(held)]).toEqual([
+    ...[false, true, true, false],
+  ]);
   expect(
     await live.query(at.workspace, 'select ready_at,failure from attachments where id=$1', [old]),
-  ).toEqual([{ ready_at: null, failure: 'fileExpired' }]);
+  ).toEqual([{ ready_at: null, failure: 'fileUnsent' }]);
 });

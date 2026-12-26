@@ -138,6 +138,7 @@ const names = [
   ['agent.topic.approved', 'topicApproved', 'automatic'],
   ['agent.topic.withdrawn', 'topicWithdrawn', 'automatic'],
   ['agent.topic.', 'topicChanged', 'automatic'],
+  ['agent.test.', 'agentTested', 'automatic'],
   ['agent.answered', 'agentAnswered', 'customers'],
   ['agent.handed_over', 'agentHandedOver', 'customers'],
   ['agent.restarted', 'agentStartedAgain', 'customers'],

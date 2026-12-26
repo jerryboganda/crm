@@ -87,7 +87,13 @@ export function AgentSettings() {
       {profile.value && topics.value && (
         <>
           <AgentMode value={topics.value} />
-          <Who key={channel} profile={profile.value} channel={channel} onChannel={setChannel} />
+          <Who
+            key={channel}
+            tested={topics.value.topics.some((topic) => topic.tested)}
+            profile={profile.value}
+            channel={channel}
+            onChannel={setChannel}
+          />
           <Topics value={topics.value} />
         </>
       )}
@@ -96,10 +102,13 @@ export function AgentSettings() {
 }
 
 function Who({
+  tested,
   profile,
   channel,
   onChannel,
 }: {
+  /** Topics passed their test with the profile as it is, and another one ends that. */
+  tested: boolean;
   profile: AgentProfile;
   channel: string | null;
   onChannel: (channel: string | null) => void;
@@ -131,9 +140,21 @@ function Who({
     event.preventDefault();
     const { value } = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement;
     const publishes = value === 'publish';
-    void run(() =>
-      send({ action: publishes ? 'publish' : 'save', seen, words }, publishes ? 'agentPublished' : 'saved'),
-    );
+    void (async () => {
+      const agreed =
+        !publishes ||
+        !tested ||
+        (await ask({
+          ...{ title: t.agentPublishTested, detail: t.agentPublishTestedHelp, confirm: t.agentPublish },
+        }));
+      if (agreed)
+        await run(() =>
+          send(
+            { action: publishes ? 'publish' : 'save', seen, words },
+            publishes ? 'agentPublished' : 'saved',
+          ),
+        );
+    })();
   }
   async function settle(title: string, detail: string, confirm: string, action: object) {
     if (await ask({ title, detail, confirm })) await run(() => send(action, 'saved', true));

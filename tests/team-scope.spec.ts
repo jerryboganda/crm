@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { act, sales, sell, shop } from './commerce';
 import { asOwner, person, takesTurns, type User } from './people';
 import { answerAction, approvedAnswers } from '../src/ai/answers';
+import { agentTests } from '../src/ai/agent-tests';
 import { agentProfile } from '../src/ai/profile';
 import { agentTopics, readExamples, topicAction } from '../src/ai/topics';
 import { aiSettings } from '../src/ai/settings';
@@ -623,6 +624,10 @@ test('PH-W3 · answers, stock and ad spend for the whole company need the whole 
     await expect(agentTopics(north.id, id, topicAction.parse(action)), action.action).rejects.toMatchObject(
       denied,
     );
+  // So is its test, which decides what it may answer.
+  expect(await agentTests(north.id, id)).toMatchObject({ mayEdit: false, runs: [] });
+  for (const action of [{ action: 'start' }, { action: 'reset', slot: 1 }] as const)
+    await expect(agentTests(north.id, id, action)).rejects.toMatchObject(denied);
   // Examples come from everybody's chats.
   await expect(readExamples(north.id, id, topics[0].id)).rejects.toMatchObject(denied);
   expect(await agentProfile(north.id, id)).toMatchObject({ mayEdit: false });
