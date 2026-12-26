@@ -70,7 +70,7 @@ Card numbers never reach this product. Clients' keys are encrypted with a key th
 | --- | --- | --- |
 | The operator's server | Everything above | Always |
 | The operator's backup space | An encrypted copy of everything | Every night, kept 30 days unless changed |
-| The operator's mail provider | Staff names, emails and the subject of an alert | Invitations, sign-in help and alerts |
+| The operator's mail provider | Staff names, emails, and what an alert says: the name of the business, what stopped and what to do | Invitations, sign-in help and alerts |
 | The push service of the browser's maker, such as Google, Apple or Mozilla | A notification that only the device can open, and the time it was sent. It names the business and what happened. The customer's name and first words are in it only when the owner allows that | Only for a device where the person turned notifications on |
 | Meta | The access key of a connected account, to ask whose it is and whether it still works | Once a day for accounts connected with Facebook sign-in, when Meta reports a removal, and when an owner chooses a Page |
 | Meta | Answers to comments, and requests to hide or delete one | Only for a connected Page and its Instagram account |

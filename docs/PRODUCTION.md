@@ -26,7 +26,7 @@ The app starts in production only when every setting below is present and valid.
 | `CRM_DOMAIN_TARGET` | Optional. Host name that a client's own domain points to. Needs a certificate for each client domain |
 | `CRM_DNS_SERVERS` | Optional. Resolver addresses for the ownership check. The system resolver is used otherwise |
 
-`CRM_LOCAL_AUTH_MAIL_DIR`, `CRM_LOCAL_AUTH` and `STARTUP_DB` must be absent. Run migrations with `NODE_ENV=production` and `CRM_MIGRATION_DATABASE_URL`. Expose the app only through the proxy, because request limits read the forwarded address.
+`CRM_LOCAL_AUTH_MAIL_DIR`, `CRM_LOCAL_AUTH` and `STARTUP_DB` must be absent. Run migrations with `NODE_ENV=production` and `CRM_MIGRATION_DATABASE_URL`. That login has to be a superuser, or [the roles have to be prepared](POSTGRES.md#how-long-an-upgrade-takes). Expose the app only through the proxy, because request limits read the forwarded address.
 
 Keep `CRM_CREDENTIAL_KEYS` in a password manager outside the server and its backups. Without it, a restored database cannot open client connections and each client must reconnect.
 
@@ -122,9 +122,15 @@ A refused read, export or change is written to the audit log of the workspace it
 
 `/api/health` answers when the app and its database work. `/api/health/work` answers 503 and names what stopped: `worker`, `queue` for work that waits more than 15 minutes, or `backup` for a good backup older than 26 hours. It holds no other detail, so any monitor may read it. The keeper reads it every five minutes and writes to the operator.
 
+The service console shows the same trouble, who was told, and when a copy last left the server. [Who hears about trouble](OPERATIONS.md#who-hears-about-trouble) says how to choose that person.
+
+## Encryption on the way
+
+Browsers, Meta, the mail server and the backup place are reached over TLS. In `deploy/compose.yml` the app, the databases, the file store and the message server talk over a private Docker network on one server, and that traffic is not encrypted. If you move one of them to another server, use `sslmode=verify-full` for a database and `https` for the others.
+
 ## Rollback
 
-Migrations run forward only. Take a dump before upgrading.
+Migrations run forward only. Take a dump before upgrading. An upgrade is one transaction with a short pause: about two minutes for a million messages in [our measurement](POSTGRES.md#how-long-an-upgrade-takes).
 
 | Migration | Going back |
 | --- | --- |
@@ -197,5 +203,7 @@ Migrations run forward only. Take a dump before upgrading.
 | `159-business-limits` | Additive. The earlier app enforces the seats and channels of a plan, but not the limits an operator set, and it knows no limit for numbers. A first admin who has not joined yet cannot use the link, so make a new one after going forward again |
 | `160-plans-by-hand` | Additive for the database, which keeps deciding what each plan allows. The earlier app shows an agreed plan as one paid by card, with buttons that Stripe refuses, and sends no reminders. Tell the owners concerned before going back |
 | `161-agreements-to-the-letter` | Not additive. The earlier app cannot open **Businesses and limits**, because the list takes a search now. Everything else works, but an owner no longer sees refunds that were recorded by hand |
+| `168-who-hears-about-trouble` | Additive. The earlier app writes to all owners again and does not know the alerts about late follow-ups and late messages. It would send a letter for them without an explanation, so switch off **Alert when follow-ups pile up** under **Settings → Alerts** first |
+| `169-service-alerts` | Additive. The earlier app keeps to the chosen operator, but its console cannot show or change who that is. Set it to **Everyone who runs the service** first |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

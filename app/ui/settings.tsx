@@ -34,6 +34,7 @@ const groups: { label: keyof typeof en; sections: Section[] }[] = [
     label: 'groupBusiness',
     sections: [
       { slug: 'workspace', label: 'businessDetails', for: ['owner'] },
+      { slug: 'alerts', label: 'alertsTitle', for: ['owner'] },
       { slug: 'look', label: 'look', for: ['owner'] },
       { slug: 'address', label: 'webAddress', for: ['owner'] },
       { slug: 'catalogue', label: 'catalogue' },

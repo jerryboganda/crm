@@ -170,6 +170,13 @@ export const actions = z.discriminatedUnion('action', [
   ...attendanceActions,
   z.object({ action: z.literal('digest'), on: z.boolean() }),
   z.object({ action: z.literal('phone-notices'), names: z.boolean() }),
+  z.object({
+    action: z.literal('alerts'),
+    /** Null leaves it to the owners. */
+    contact: z.string().min(1).max(100).nullable(),
+    /** Null means that late follow-ups raise no alert. */
+    lateFollowups: z.number().int().min(1).max(1000).nullable(),
+  }),
   z.object({ action: z.literal('reset-authenticator'), member: z.string().min(1).max(100) }),
   z.object({ action: z.literal('password-link'), member: z.string().min(1).max(100) }),
   z.object({ action: z.literal('read-link-notice'), notice: uuid }),
@@ -268,11 +275,19 @@ async function careFor(tx: Transaction, workspace: string, role: Membership['rol
     closing: string | null;
     pauses: { target: PauseTarget; reason: string }[];
     troubles: Trouble[];
+    /** Who hears of trouble in this business, for those who lead it. */
+    alerts: {
+      people: { id: string; name: string }[];
+      contact: string | null;
+      lateFollowups: number | null;
+    } | null;
     digest: boolean;
   }>(
     `select (select erase_at from workspace_closures) closing,
        (select coalesce(json_agg(json_build_object('target',target,'reason',reason) order by target),'[]') from service_pauses) pauses,
        array(select code from health_alerts where $2 and cleared_at is null order by opened_at,code) troubles,
+       case when $2 then json_build_object('contact',alert_contact,'lateFollowups',late_followups,'people',
+         (select coalesce(json_agg(json_build_object('id',a.user_id,'name',a.name)),'[]') from alert_people($1) a)) end alerts,
        exists(select 1 from memberships where workspace_id=$1 and user_id=$3 and digest) digest
      from workspaces where id=$1`,
     [workspace, leads, actor],
@@ -711,6 +726,24 @@ export async function actWorkspace(
               before: { names: rows[0].names },
               after: { names: action.names },
             });
+          return { id: workspace };
+        }
+        case 'alerts': {
+          if (member.role !== 'owner') throw new ClientError(403, 'denied');
+          const { rows: able } = await tx.query(
+            `select 1 from memberships where workspace_id=$1 and user_id=$2 and revoked_at is null
+               and role in ('owner','manager')`,
+            [workspace, action.contact],
+          );
+          if (action.contact && !able.length) throw new ClientError(422, 'alertsNobody');
+          const after = { contact: action.contact, lateFollowups: action.lateFollowups };
+          const { rows } = await tx.query<typeof after>(
+            `update workspaces w set alert_contact=$2,late_followups=$3 from workspaces o where w.id=$1 and o.id=w.id
+             returning o.alert_contact contact,o.late_followups "lateFollowups"`,
+            [workspace, after.contact, after.lateFollowups],
+          );
+          if (rows[0].contact !== after.contact || rows[0].lateFollowups !== after.lateFollowups)
+            await audit(tx, workspace, actor, 'workspace.alerts', workspace, { before: rows[0], after });
           return { id: workspace };
         }
         case 'invite': {

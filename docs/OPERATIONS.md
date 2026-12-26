@@ -70,7 +70,7 @@ You can make a password link only for someone who owns a business, for another o
 
 If you are locked out yourself, `operator.mjs password <email>` in the keeper makes a password link. The same rule and the same notices apply.
 
-A link works only for the address typed when it was made, and nobody checks that address. Send it to the right person. What you lose without mail: the morning email, warnings to people who have no phone with notifications on, every warning about the plan and about updates that stopped, and the keeper's letters to you. Today shows the last two to owners all the same. The keeper writes its warnings to `./do.sh production logs keeper` instead, so look there every day, or let an outside monitor watch `/api/health/work`.
+A link works only for the address typed when it was made, and nobody checks that address. Send it to the right person. What you lose without mail: the morning email, warnings to people who have no phone with notifications on, every warning about the plan and about updates that stopped, and the keeper's letters to you. Today shows the last two to owners all the same. The keeper still rings your phone, shows its warnings in the service console and writes them to `./do.sh production logs keeper`. A phone cannot ring while the database is down, so let an outside monitor watch `/api/health/work`.
 
 ## Notifications on phones
 
@@ -97,7 +97,7 @@ Take a backup first, then start the new commit:
 ./up.sh production <new commit>
 ```
 
-Migrations run before the new app starts. If the new version misbehaves, read the row of each new migration in [the rollback table](PRODUCTION.md#rollback). Where the row says additive, start the earlier commit with `up.sh`. Where it says restore, follow **The whole server** below with the dump you just took, then start the earlier commit.
+Migrations run before the new app starts, all in one transaction. The app pauses for that time. If one fails, the database is as it was. [POSTGRES.md](POSTGRES.md#how-long-an-upgrade-takes) has measured times. If the new version misbehaves, read the row of each new migration in [the rollback table](PRODUCTION.md#rollback). Where the row says additive, start the earlier commit with `up.sh`. Where it says restore, follow **The whole server** below with the dump you just took, then start the earlier commit.
 
 ## Clients who stop paying, or must stop
 
@@ -105,9 +105,21 @@ Reminders and the seven days after the end run by themselves. Automatic work the
 
 ## Backups
 
-The keeper works every night at `CRM_BACKUP_HOUR`, in UTC. It writes both databases and both file stores to `CRM_BACKUP_REMOTE`, encrypted before they leave, and reads each dump back to compare it. Once a week it puts both dumps into spare databases and counts the messages that came back. Copies older than `CRM_BACKUP_DAYS` go, and the newest always stays.
+The keeper works every night at `CRM_BACKUP_HOUR`, in UTC. It writes both databases and both file stores to `CRM_BACKUP_REMOTE`, encrypted before they leave, and reads each dump back to compare it.
 
-`CRM_BACKUP_REMOTE` is an [rclone](https://rclone.org/overview/) path. Its account settings are `RCLONE_CONFIG_…` variables in `env/keeper.env`. While the path is a folder on the same server, the keeper says so by email every day and the backup does not count as good.
+Each backup carries a list of what it holds: the messages, conversations, customers, orders, payments and refunds, counted at the very moment that the dump shows, and the size of each dump. Once a week the keeper puts both dumps into spare databases and counts again. One number that differs makes the test fail, and the service console names the difference. `replace` makes the same comparison before it touches a live database. A backup from before these lists has none, so it cannot be compared. Copies older than `CRM_BACKUP_DAYS` go, and the newest always stays.
+
+`CRM_BACKUP_REMOTE` is an [rclone](https://rclone.org/overview/) path. Its account settings are `RCLONE_CONFIG_…` variables in `env/keeper.env`. Copies outside the server are off until you set it: a new installation has `/backups`, a folder on the same server. The keeper then says so every day, and the backup does not count as good. Encryption is always on.
+
+Every six hours the keeper looks for the newest copy where it was put and compares names and sizes with the list. The service console shows when a copy last arrived outside, when it was last found whole and when a test restore last succeeded.
+
+## Who hears about trouble
+
+Choose one person in the service console under **Who takes the alerts**. Until then everyone who runs the service hears. That person needs an email account on this server or a phone with [notifications on](#notifications-on-phones), and hears about every business and the server itself. `CRM_OPERATOR_EMAIL` is used only while the database does not answer.
+
+Each business has its own person, whom its owner chooses under **Settings → Alerts**. Without a choice, or once that person leaves, the owners hear. The alerts of a business are: a channel without a connection, a website or an address for updates that stopped, replies that do not send, an AI service that fails, follow-ups that pile up, messages that arrive only because the app looks for them, and background work that is late.
+
+An alert is told once when it starts and once when it ends. One that comes and goes is told once a day. One fault in more than three businesses makes one message to you that names them all. [RUNBOOK_DISCONNECTED_INBOX.md](RUNBOOK_DISCONNECTED_INBOX.md) has the steps for a lost channel, and a rehearsal.
 
 ## What the keeper tells you
 
@@ -119,12 +131,13 @@ It looks every five minutes and writes when two looks in a row find the same pro
 | The worker stopped | The log of `worker`. Nothing is lost, because waiting work stays in the database |
 | Work has waited more than 15 minutes | Service console, stopped and waiting jobs. One client's trouble can be held there |
 | The last backup failed, or is older than 26 hours | The log of `keeper`. It tries again every hour |
-| The weekly test restore failed | The log of `keeper`. Take a new backup and run the test again before trusting the old one |
+| The newest copy is not whole where it was put | The storage account: is it full, was it emptied, did its key change? Then `keeper.mjs backup` |
+| The weekly test restore failed, or other numbers came back | The log of `keeper`, or the line in the service console. Take a new backup and run the test again before trusting the old one |
 | The message server does not answer | The logs of `chat` and `chat-jobs`. Replies wait and go out later |
 | The disk is almost full | Remove old images first: `docker image ls conversation-sales` |
 | The public address does not open | The proxy, the certificate and DNS, in that order |
 
-Owners hear about their own channels and website on Today, by email and on a phone with notifications on. They see failed replies and trouble with their AI service on Today only. They do not hear about the server.
+The same list stands in the service console with who was told. Businesses do not hear about the server.
 
 ## Getting back what was lost
 

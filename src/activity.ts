@@ -173,6 +173,7 @@ const names = [
   ['developer.', 'developer', 'settings'],
   ['branding.', 'look', 'settings'],
   ['address.', 'look', 'settings'],
+  ['health.told', 'alertTold', 'automatic'],
   ['billing.owners_told', 'planTold', 'automatic'],
   ['billing.', 'billing', 'settings'],
   ['data.', 'data', 'settings'],

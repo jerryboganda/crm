@@ -1,66 +1,28 @@
-import { generateRequestDetails } from 'web-push';
+import { fill } from '../app/fill.ts';
 import { ar, en } from '../app/language.ts';
 import { membership } from './access.ts';
 import { quietUntil } from './calendar.mjs';
 import { pushKeys } from './config.ts';
-import { local } from './connector.ts';
 import { noticesFor } from './conversation-actions.ts';
 import { origin, scoped, type Transaction } from './db.ts';
 import { deviceFor, forgetDevice } from './devices.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { noticeKind } from './notice-kinds.ts';
-import { call } from './outbound.ts';
-import { digestOf } from './tokens.ts';
-
-/** Only an owner can reconnect a channel or repair their own website. Support looks after the rest. */
-export const ownersFix = ['channel', 'website'];
+import { sendToPhone, type Shown } from './phone.ts';
 
 const language = { en, ar };
 /** After this many tries the notice is old, and a push service in trouble is not trouble of ours. */
 const tries = 5;
-/** How long a phone that is switched off may still get it. */
-const keepFor = 4 * 3600;
 const longest = 140;
 
 export type Device = NonNullable<Awaited<ReturnType<typeof deviceFor>>>;
-/** What a phone is told. `public/sw.js` reads it. */
-export type Shown = { title: string; body: string; url: string; tag: string };
 
-/** The ones who sent it are named by their own address, so a push service knows whom to ask. */
-const sender = () => (origin.startsWith('https:') ? origin : 'mailto:nobody@example.test');
-
-async function deliver(job: Job, id: string, { address, locale }: Device, shown: Shown) {
-  let request;
-  try {
-    request = generateRequestDetails(
-      address,
-      JSON.stringify({ ...shown, lang: locale, dir: locale === 'ar' ? 'rtl' : 'ltr' }),
-      {
-        vapidDetails: { subject: sender(), ...pushKeys()! },
-        TTL: keepFor,
-        urgency: 'high',
-        topic: digestOf(shown.tag).slice(0, 32),
-      },
-    );
-  } catch {
-    // Its key is not a key, so nothing can ever be written for it.
-    return void (await forgetDevice(id));
-  }
-  const { endpoint, method, headers, body } = request;
-  const status = await call(
-    endpoint,
-    { method, body, headers: Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, String(v)])) },
-    { trusted: local(endpoint), maximum: 10_000, timeout: 5000 },
-  ).then(
-    (answer) => answer.status,
-    () => 0,
-  );
-  if (status >= 200 && status < 300) return;
-  // The browser's own service says that this device is gone.
-  if (status === 404 || status === 410) return void (await forgetDevice(id));
-  const passing = !status || status === 429 || status >= 500;
-  if (passing && job.attempts < tries) throw new Error(`The push service answered ${status || 'nothing'}`);
-  console.error('A phone was not told', status || 'no answer');
+async function deliver(job: Job, id: string, device: Device, shown: Shown) {
+  const { answer, status } = await sendToPhone(device, shown, origin);
+  if (answer === 'gone') return void (await forgetDevice(id));
+  if (answer === 'busy' && job.attempts < tries)
+    throw new Error(`The push service answered ${status || 'nothing'}`);
+  if (answer !== 'sent') console.error('A phone was not told', status || 'no answer');
 }
 
 const later = (tx: Transaction, { workspace_id, kind, subject }: Job, seconds: number) =>
@@ -126,7 +88,10 @@ export async function sendNotice(job: Job, clock = new Date()) {
   if (shown) await deliver(job, id, device, shown);
 }
 
-/** Asks for the phones of these people to ring about trouble in one business, and says how many will. */
+/**
+ * Asks for the phones of these people to ring about trouble in one business, and says how many will. `code` ending in
+ * `:over` says that it ended, which a phone that still waits to hear of the beginning need not be told.
+ */
 export const queueAlerts = async (
   tx: Transaction,
   workspace: string,
@@ -136,7 +101,10 @@ export const queueAlerts = async (
 ) =>
   (
     await tx.query(
-      `insert into jobs (workspace_id,kind,subject) select $1,$4,device||' '||$2 from push_targets($3)
+      `with unheard as (delete from jobs where kind='push.alert' and $2 like '%:over'
+         and split_part(subject,' ',2)=split_part($2,':',1) returning split_part(subject,' ',1) device)
+       insert into jobs (workspace_id,kind,subject) select $1,$4,t.device||' '||$2 from push_targets($3) t
+         where t.device::text not in (select device from unheard)
        on conflict (workspace_id,kind,subject) do update
          set run_at=now(),attempts=0,failed_at=null,last_error=null,id=gen_random_uuid() returning 1`,
       [workspace, code, people, kind],
@@ -168,21 +136,24 @@ export const sendAlert = (job: Job, clock?: Date) =>
     job,
     async (tx, code, { user_id: person, place, locale }) => {
       const { workspace_id: workspace } = job;
-      const { rows } = await tx.query<{ name: string; owner: boolean; operator: boolean }>(
-        `select w.name,exists(select 1 from memberships where workspace_id=$1 and user_id=$2 and role='owner'
-           and revoked_at is null) owner,$2 in (select user_id from operators_to_tell()) operator
-       from workspaces w,health_alerts a where w.id=$1 and a.code=$3 and a.cleared_at is null`,
-        [workspace, person, code],
+      const [trouble, over] = code.split(':');
+      // The one who is told may have left, and somebody told earlier may no longer be the one who is told.
+      const { rows } = await tx.query<{ name: string; contact: boolean; operator: boolean }>(
+        `select w.name,exists(select 1 from memberships where workspace_id=$1 and user_id=$2 and revoked_at is null)
+           and ($4 or $2 in (select user_id from alert_people($1))) contact,
+           $2 in (select user_id from operators_to_tell()) operator
+         from workspaces w,health_alerts a where w.id=$1 and a.code=$3 and (a.cleared_at is not null)=$4`,
+        [workspace, person, trouble, !!over],
       );
       const [found] = rows;
-      const owner = found?.owner && ownersFix.includes(code);
-      if (!owner && !(found?.operator && !place)) return;
-      const text = language[locale][`trouble_${code}` as keyof typeof en] ?? language[locale].noticeOther;
+      if (!found?.contact && !(found?.operator && !place)) return;
+      const t = language[locale];
+      const text = (t[`trouble_${trouble}` as keyof typeof en] as string | undefined) ?? t.noticeOther;
       return {
         title: found.name,
-        body: text as string,
-        url: owner ? `/today?workspace=${workspace}` : '/operator',
-        tag: `${workspace} ${code}`,
+        body: over ? fill(t.troubleEnded, { what: text }) : text,
+        url: found.contact ? `/today?workspace=${workspace}` : '/operator',
+        tag: `${workspace} ${trouble}`,
       };
     },
     clock,

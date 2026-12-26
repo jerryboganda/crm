@@ -126,9 +126,11 @@ export function OperatorConsole() {
       {seen && failed !== 'operatorDenied' && (
         <>
           <p className="muted">{t.operatorHelp}</p>
-          <Health health={seen.health} />
+          <Health health={seen.health} copies={seen.copies} />
+          <ServiceTrouble alerts={seen.service} />
           <Delays spans={seen.delays} />
-          <Attention alerts={seen.alerts} />
+          <Attention seen={seen} />
+          <AlertContact seen={seen} act={act} />
           <Stopped jobs={seen.failed} act={act} />
           <Holds seen={seen} act={act} />
           <Closures closures={seen.closures} />
@@ -254,14 +256,19 @@ export function ConsoleFrame({
   );
 }
 
+type Underscored<Code extends string> = Code extends `${infer Start}-${infer Rest}`
+  ? `${Start}_${Underscored<Rest>}`
+  : Code;
+type ServiceCode = Underscored<Console['service'][number]['code']>;
 type Act = (action: object, done?: (result: { id: string; url?: string }) => void) => void;
 
-function Health({ health }: { health: Console['health'] }) {
+function Health({ health, copies }: { health: Console['health']; copies: Console['copies'] }) {
   const t = useText();
   const { date, count } = useFormats(zone);
-  const { checked_at, worker_at, overdue_jobs, oldest_overdue, backup_at } = health;
+  const { checked_at, worker_at, overdue_jobs, oldest_overdue } = health;
+  const { outside_at, here_at, seen_at, restored_at } = copies;
   const silent = !worker_at || Date.parse(checked_at) - Date.parse(worker_at) > silence;
-  const unsaved = !backup_at || Date.parse(checked_at) - Date.parse(backup_at) > backupDue;
+  const late = !!outside_at && Date.parse(checked_at) - Date.parse(outside_at) > backupDue;
   const text = !worker_at
     ? t.healthNever
     : silent
@@ -270,10 +277,15 @@ function Health({ health }: { health: Console['health'] }) {
         ? fill(t.healthLate, { count: count(overdue_jobs), time: date(oldest_overdue!) })
         : t.healthGood;
   return (
-    <div role="status">
+    <div role="status" className="stack tight">
       <p className={silent || overdue_jobs ? 'health is-bad' : 'health'}>{text}</p>
-      <p className={unsaved ? 'health is-bad' : 'health'}>
-        {backup_at ? fill(unsaved ? t.backupLate : t.backupGood, { time: date(backup_at) }) : t.backupNever}
+      <p className={!outside_at || late ? 'health is-bad' : 'health'}>
+        {outside_at ? fill(late ? t.copyLate : t.copyOutside, { time: date(outside_at) }) : t.copyOutsideOff}
+      </p>
+      {!outside_at && here_at && <p className="health">{fill(t.copyHere, { time: date(here_at) })}</p>}
+      {seen_at && <p className="health">{fill(t.copySeen, { time: date(seen_at) })}</p>}
+      <p className={restored_at ? 'health' : 'health is-bad'}>
+        {restored_at ? fill(t.copyRestored, { time: date(restored_at) }) : t.copyRestoredNever}
       </p>
     </div>
   );
@@ -391,23 +403,103 @@ function Stopped({ jobs, act }: { jobs: Console['failed']; act: Act }) {
   );
 }
 
-function Attention({ alerts }: { alerts: Console['alerts'] }) {
+/** Trouble that reaches every business, found from outside the app. */
+function ServiceTrouble({ alerts }: { alerts: Console['service'] }) {
+  const t = useText();
+  const { date } = useFormats(zone);
+  return (
+    <section className="section">
+      <h2>{t.opsServiceTitle}</h2>
+      {!alerts.length && <p className="muted">{t.opsServiceNone}</p>}
+      <ul className="lines">
+        {alerts.map(({ code, opened_at, told_to, detail }) => {
+          const words = `svc_${code.replaceAll('-', '_') as ServiceCode}` as const;
+          return (
+            <li className="line line-wraps" key={code}>
+              <span className="stack tight">
+                <strong>{t[words]}</strong>
+                <span className="small">{fill(t.opsFirst, { what: t[`${words}_do`] })}</span>
+                {detail && (
+                  <bdi className="small muted" lang="en">
+                    {detail}
+                  </bdi>
+                )}
+                {told_to && <span className="small muted">{fill(t.opsWith, { name: told_to })}</span>}
+              </span>
+              <span className="small muted">{fill(t.opsSince, { time: date(opened_at) })}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+const namesOf = ({ people }: Console) => {
+  const chosen = people.filter(({ takes_alerts }) => takes_alerts);
+  return (chosen.length ? chosen : people).map(({ name }) => name).join(' · ');
+};
+
+function Attention({ seen }: { seen: Console }) {
   const t = useText();
   const { date } = useFormats(zone);
   return (
     <section className="section">
       <h2>{t.opsAttention}</h2>
-      {!alerts.length && <p className="muted">{t.opsAttentionNone}</p>}
+      {!seen.alerts.length && <p className="muted">{t.opsAttentionNone}</p>}
       <ul className="lines">
-        {alerts.map((alert) => (
+        {seen.alerts.map((alert) => (
           <m.li layout="position" className="line line-wraps" key={`${alert.workspace_id} ${alert.code}`}>
             <span>
               <strong>{t[`code_${alert.code}`]}</strong> · <bdi>{alert.business}</bdi>
+              <br />
+              <span className="small">{fill(t.opsFirst, { what: t[`todo_${alert.code}`] })}</span>
+              <br />
+              <span className="small muted">{fill(t.opsWith, { name: namesOf(seen) })}</span>
             </span>
             <span className="small muted">{fill(t.opsSince, { time: date(alert.opened_at) })}</span>
           </m.li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+function AlertContact({ seen: { people, mail }, act }: { seen: Console; act: Act }) {
+  const t = useText();
+  const { busy } = useSession();
+  const chosen = people.find(({ takes_alerts }) => takes_alerts)?.id ?? '';
+  return (
+    <section className="section">
+      <h2>{t.opsContactTitle}</h2>
+      <p className="muted">{t.opsContactHelp}</p>
+      {!mail && <p className="notice">{t.opsNoMail}</p>}
+      <form
+        className="stack"
+        key={chosen}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const person = new FormData(event.currentTarget).get('person');
+          act({ action: 'alert-operator', person: person || null });
+        }}
+      >
+        <label>
+          {t.opsContact}
+          <select name="person" defaultValue={chosen}>
+            <option value="">{t.opsContactAll}</option>
+            {people.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div>
+          <button className="quiet" disabled={busy}>
+            {t.opsContactSave}
+          </button>
+        </div>
+      </form>
     </section>
   );
 }

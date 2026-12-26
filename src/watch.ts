@@ -6,6 +6,7 @@ export const troubles = [
   'backup',
   'backup-failed',
   'backup-local',
+  'backup-missing',
   'restore-failed',
   'chat',
   'disk',

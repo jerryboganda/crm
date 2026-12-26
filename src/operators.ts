@@ -1,13 +1,15 @@
 import { z } from 'zod';
 import { audit } from './access.ts';
 import { requireUser } from './auth.ts';
-import { linksOnly, signupOpen, verifiesAccounts } from './config.ts';
+import { linksOnly, sendsMail, signupOpen, verifiesAccounts } from './config.ts';
 import { origin, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
+import { identity } from './identity.ts';
 import { sendMail } from './mail.ts';
 import { cancelReset, passwordLink, requestReset, waitingResets } from './recovery.ts';
 import { operatorGrants, requestSupport, supportRequest } from './support.ts';
 import { digestOf, newToken } from './tokens.ts';
+import type { Trouble as ServiceTrouble } from './watch.ts';
 
 export async function onlyOperators(tx: Transaction) {
   const { rows } = await tx.query<{ yes: boolean }>('select acting_operator() yes');
@@ -25,7 +27,7 @@ export async function requireOperator(request: Request) {
 
 export const pauseTargets = ['followups', 'ai', 'updates'] as const;
 export type PauseTarget = (typeof pauseTargets)[number];
-export type Trouble = 'work' | 'channel' | 'website' | 'updates' | 'sending' | 'ai';
+export type Trouble = 'work' | 'channel' | 'website' | 'updates' | 'sending' | 'ai' | 'late' | 'notices';
 
 type Client = {
   id: string;
@@ -58,6 +60,13 @@ type Health = {
   oldest_overdue: string | null;
   backup_at: string | null;
 };
+type Copies = {
+  /** Null while no copy ever left the server. */
+  outside_at: string | null;
+  here_at: string | null;
+  seen_at: string | null;
+  restored_at: string | null;
+};
 /** Seconds for half of the messages and for 95 in 100, over the last `hours`. Null while there is nothing to measure. */
 export type Delays = {
   hours: number;
@@ -74,9 +83,27 @@ export type Delays = {
   recovered: number;
 };
 
+/** Everyone who runs the service, and which of them takes the alerts. */
+async function alertOperators(operator: string) {
+  const { rows } = await scoped(operator, '', (tx) =>
+    tx.query<{ user_id: string; takes_alerts: boolean }>('select * from operator_people()'),
+  );
+  const { rows: names } = await identity((tx) =>
+    tx.query<{ id: string; name: string }>('select id,name from "user" where id=any($1::text[])', [
+      rows.map(({ user_id }) => user_id),
+    ]),
+  );
+  return rows.map(({ user_id: id, takes_alerts }) => ({
+    id,
+    name: names.find((one) => one.id === id)?.name ?? '',
+    takes_alerts,
+  }));
+}
+
 export async function readConsole(operator: string) {
-  const [resets, totals] = await Promise.all([
+  const [resets, people, totals] = await Promise.all([
     waitingResets(),
+    alertOperators(operator),
     scoped(operator, '', async (tx) => ({
       health: (await tx.query<Health>('select * from operator_health()')).rows[0],
       delays: (await tx.query<Delays>('select * from operator_delays()')).rows,
@@ -90,6 +117,15 @@ export async function readConsole(operator: string) {
           'select * from operator_alerts()',
         )
       ).rows,
+      service: (
+        await tx.query<{
+          code: ServiceTrouble;
+          opened_at: string;
+          told_to: string | null;
+          detail: string | null;
+        }>('select * from operator_service_alerts()')
+      ).rows,
+      copies: (await tx.query<Copies>('select * from operator_copies()')).rows[0],
       pauses: (
         await tx.query<{
           workspace_id: string;
@@ -107,7 +143,16 @@ export async function readConsole(operator: string) {
       grants: await operatorGrants(tx, operator),
     })),
   ]);
-  return { ...totals, resets, signupOpen: signupOpen(), recovery: verifiesAccounts(), links: linksOnly() };
+  return {
+    ...totals,
+    people,
+    resets,
+    /** Without it an alert reaches phones and this page only. */
+    mail: sendsMail(),
+    signupOpen: signupOpen(),
+    recovery: verifiesAccounts(),
+    links: linksOnly(),
+  };
 }
 export type Console = Awaited<ReturnType<typeof readConsole>>;
 
@@ -127,6 +172,7 @@ export const consoleAction = z.discriminatedUnion('action', [
   z.object({ action: z.literal('approve-owner'), email }),
   z.object({ action: z.literal('withdraw-owner'), approval: uuid }),
   z.object({ action: z.literal('reset-authenticator'), email, reason: z.string().trim().min(10).max(500) }),
+  z.object({ action: z.literal('alert-operator'), person: z.string().min(1).max(100).nullable() }),
   z.object({ action: z.literal('cancel-reset'), reset: uuid }),
   z.object({ action: z.literal('password-link'), email, reason: z.string().trim().min(10).max(500) }),
 ]);
@@ -143,6 +189,15 @@ export async function actConsole(
       return requestReset(operator.id, action.email, action.reason);
     case 'cancel-reset':
       return cancelReset({ id: action.reset });
+    case 'alert-operator':
+      return scoped(operator.id, '', async (tx) => {
+        await onlyOperators(tx);
+        const { rows } = await tx.query<{ done: boolean }>('select name_alert_operator($1) done', [
+          action.person,
+        ]);
+        if (!rows[0].done) throw new ClientError(404, 'missing');
+        return { id: action.person };
+      });
     case 'password-link':
       return passwordLink(operator.id, action.email, action.reason);
     case 'retry-job':
