@@ -12,7 +12,16 @@ import { z } from 'zod';
 import { scoped, type Transaction } from '../db.ts';
 import { ClientError } from '../http.ts';
 import { open } from '../vault.ts';
+import { type FeatureId, featureRow, featureUsability } from './features.ts';
 import type { Dialect } from './greeting.ts';
+import { credentialFor } from './linked/credentials.ts';
+import {
+  billing,
+  LinkedFailure,
+  sessionFor,
+  textModel as linkedTextModel,
+  transcribe as linkedTranscribe,
+} from './linked/opencode.ts';
 import { type Purpose, type Service, speechModel, textModel, textOptions } from './providers.ts';
 import { planStops } from '../platform/usage.ts';
 
@@ -85,26 +94,13 @@ export const lasting = [
   'planEnded',
 ];
 
-const allows: Record<Operation, (settings: AiSettings) => boolean> = {
-  test: () => true,
-  draft: ({ drafts }) => drafts,
-  // An owner tries the agent before customers or staff see anything of it.
-  preview: () => true,
-  transcript: ({ voice }) => voice,
-  check: ({ checks }) => checks !== 'off',
-  calibration: () => true,
-  agent: ({ drafts }) => drafts,
-  // The agent has to pass before anybody switches it on.
-  'agent-test': () => true,
-};
-
 type Need = { operation: Operation; subject?: string; tokens?: number; seconds?: number };
 
 /** Takes the estimate out of the budget first. Refuses with a reason staff can act on. */
 function reserve(workspace: string, purpose: Purpose, need: Need) {
   return scoped('', workspace, async (tx) => {
     const settings = await settingsOf(tx);
-    if (!settings?.agreed_at || !allows[need.operation](settings)) throw new ClientError(409, 'aiOff');
+    if (!settings?.agreed_at) throw new ClientError(409, 'aiOff');
     if (settings.paused_at) throw new ClientError(409, 'aiPaused');
     const { rows: held } = await tx.query("select 1 from service_pauses where target='ai'");
     if (held.length) throw new ClientError(409, 'aiHeld');
@@ -234,13 +230,21 @@ export async function answer<T>(
 }
 
 type Question<T> = { system: string; prompt: string; schema: z.ZodType<T> };
+export type AskNeed = {
+  feature: FeatureId;
+  operation: Exclude<Operation, 'transcript'>;
+  subject?: string;
+  timeout?: number;
+  alone?: boolean;
+};
+export type AskAnswer<T> = { value: T; service: string | null };
 
-/** Asks the client's text service, then their second one if the first is out of order. `alone` measures one service. */
-export async function ask<T>(
+/** Our provision pool, unchanged: text first, then backup on an outage, with its caps and plan counting. */
+export async function provisionAsk<T>(
   workspace: string,
-  need: { operation: Exclude<Operation, 'transcript'>; subject?: string; timeout?: number; alone?: boolean },
+  need: AskNeed,
   question: Question<T>,
-) {
+): Promise<AskAnswer<T>> {
   const tokens = estimate(question.system, question.prompt) + 1000;
   const turn = async (purpose: Purpose) => {
     const { service, usage } = await reserve(workspace, purpose, { ...need, tokens });
@@ -271,7 +275,246 @@ export async function ask<T>(
   }
 }
 
-export type Heard = { text: string; language: string | null; seconds: number; service: string };
+/** Quota, entitlement and outage codes a linked failure may hand to the provision pool; see docs/OPENCODE.md. */
+const fallbackCodes = [
+  'aiTimeout',
+  'aiUnavailable',
+  'aiBusy',
+  'aiCredit',
+  'aiModel',
+  'aiKey',
+  'aiNotConnected',
+];
+
+type LinkedRoute = {
+  kind: 'linked';
+  source: string;
+  accountId: string;
+  accountSecret: string;
+  model: { id: string; tier: 'go' | 'console' | 'free'; audio: boolean };
+};
+type Route = { kind: 'provision' } | LinkedRoute | { kind: 'unusable'; source: string; reason: string };
+
+async function resolveRoute(tx: Transaction, feature: FeatureId): Promise<Route> {
+  const row = await featureRow(tx, feature);
+  const state = await featureUsability(tx, row);
+  if (!state.usable) return { kind: 'unusable', source: row.source, reason: state.reason ?? 'aiOff' };
+  if (row.source === 'provision') return { kind: 'provision' };
+  const account = (
+    await tx.query<{ id: string; secret: string }>(
+      'select id,secret from linked_accounts where provider=$1 and status=$2 and secret is not null',
+      [row.source, 'active'],
+    )
+  ).rows[0];
+  const model = account
+    ? (
+        await tx.query<{ model_id: string; tier: 'go' | 'console' | 'free'; audio: boolean }>(
+          'select model_id,tier,audio from linked_account_models where account_id=$1 and model_id=$2',
+          [account.id, row.model_id],
+        )
+      ).rows[0]
+    : undefined;
+  if (!account || !model) return { kind: 'unusable', source: row.source, reason: 'aiModel' };
+  return {
+    kind: 'linked',
+    source: row.source,
+    accountId: account.id,
+    accountSecret: account.secret,
+    model: { id: model.model_id, tier: model.tier, audio: model.audio },
+  };
+}
+
+/** Whether a linked failure may retry once through our provision pool: the workspace switch is off by default. */
+async function fallbackAllowed(workspace: string, code: string) {
+  if (!fallbackCodes.includes(code)) return false;
+  return scoped('', workspace, async (tx) => {
+    const { rows } = await tx.query<{ fallback: boolean }>('select fallback from ai_linked_settings');
+    return rows[0]?.fallback === true;
+  });
+}
+
+function linkedFailureCode(error: unknown, tier: string): string {
+  if (error instanceof ClientError) return error.code;
+  if (RetryError.isInstance(error)) return linkedFailureCode(error.lastError, tier);
+  if (APICallError.isInstance(error)) {
+    const status = error.statusCode;
+    if (status === 401) return 'aiKey';
+    if (status === 402) return 'aiCredit';
+    if (status === 429) return 'aiBusy';
+    if (status === 404) return 'aiModel';
+    // "Model X isn't included in OpenCode Go" answers 400 on the Go base; other 400s are bad input.
+    if (status === 400) {
+      const words = `${error.responseBody ?? ''} ${error.message ?? ''}`;
+      return /included in OpenCode Go|isn't included|is not included/i.test(words) ? 'aiModel' : 'aiRefused';
+    }
+    if (status === 403) {
+      const words = `${error.responseBody ?? ''} ${error.message ?? ''}`;
+      return /permission_error|isn't included|not included|disabled|entitlement/i.test(words)
+        ? 'aiModel'
+        : 'aiKey';
+    }
+    if (status && status >= 400 && status < 500) return 'aiRefused';
+    return failureCode(error) === 'aiTimeout' ? 'aiTimeout' : 'aiUnavailable';
+  }
+  if (NoObjectGeneratedError.isInstance(error))
+    return error.finishReason === 'content-filter' ? 'aiRefused' : 'aiUnclear';
+  if (error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name)) return 'aiTimeout';
+  return 'aiUnavailable';
+}
+
+function linkedHttpCode(status: number): string {
+  if (status === 401) return 'aiKey';
+  if (status === 402) return 'aiCredit';
+  if (status === 429) return 'aiBusy';
+  if (status === 404) return 'aiModel';
+  // A disabled model, a model outside Go, or an audio request the model refuses.
+  if (status === 400 || status === 403) return 'aiModel';
+  if (status === 0 || status >= 500) return 'aiUnavailable';
+  return 'aiRefused';
+}
+
+type LinkedSettle = {
+  state: 'done' | 'failed';
+  failure?: string | null;
+  input?: number;
+  output?: number;
+  seconds?: number;
+  cost?: number | null;
+  listCost?: number | null;
+  allowance?: number | null;
+  billingSource?: string | null;
+};
+
+const settleLinked = (workspace: string, id: string, used: LinkedSettle) =>
+  scoped('', workspace, (tx) =>
+    tx.query(
+      `update linked_usage set state=$2,failure=$3,finished_at=now(),input_tokens=coalesce($4,input_tokens),
+         output_tokens=coalesce($5,output_tokens),audio_seconds=coalesce($6,audio_seconds),cost=coalesce($7,cost),
+         list_cost=coalesce($8,list_cost),allowance=coalesce($9,allowance),billing_source=coalesce($10,billing_source)
+       where id=$1 and state='open'`,
+      [
+        id,
+        used.state,
+        used.failure ?? null,
+        used.input ?? null,
+        used.output ?? null,
+        used.seconds ?? null,
+        used.cost ?? null,
+        used.listCost ?? null,
+        used.allowance ?? null,
+        used.billingSource ?? null,
+      ],
+    ),
+  );
+
+const markNeedsReconnect = (workspace: string, account: string) =>
+  scoped('', workspace, (tx) =>
+    tx.query(
+      "update linked_accounts set status='needs_reconnect',secret=null,failure='aiKey',failed_at=now(),updated_at=now() where id=$1 and status='active'",
+      [account],
+    ),
+  );
+
+async function openLinkedUsage(workspace: string, route: LinkedRoute, feature: FeatureId) {
+  return scoped('', workspace, async (tx) => {
+    const { rows: recent } = await tx.query<{ state: string; failure: string | null; fresh: boolean }>(
+      `select state,failure,finished_at>now()-interval '1 minute' fresh from linked_usage
+       where account_id=$1 and model_id=$2 and finished_at>now()-interval '10 minutes'
+       order by finished_at desc limit ${breaker}`,
+      [route.accountId, route.model.id],
+    );
+    if (
+      recent.length === breaker &&
+      recent[0].fresh &&
+      recent.every(({ state, failure }) => state === 'failed' && outages.includes(failure ?? ''))
+    )
+      throw new ClientError(503, 'aiUnavailable');
+    const { rows } = await tx.query<{ id: string }>(
+      `insert into linked_usage (workspace_id,account_id,feature,model_id,tier) values ($1,$2,$3,$4,$5) returning id`,
+      [workspace, route.accountId, feature, route.model.id, route.model.tier],
+    );
+    return rows[0].id;
+  });
+}
+
+/** One question to a linked OpenCode model. The shape is asked for in words and checked here. */
+async function linkedAnswer<T>(
+  credential: Awaited<ReturnType<typeof credentialFor>>,
+  model: { id: string; tier: 'go' | 'console' | 'free' },
+  session: string,
+  { system, prompt, schema }: Question<T>,
+  timeout: number,
+) {
+  const shape = JSON.stringify(z.toJSONSchema(schema));
+  const result = await generateText({
+    model: linkedTextModel(credential, model, session),
+    system: `${system}\n\nAnswer with one JSON object and nothing else. It must match this schema:\n${shape}`,
+    prompt,
+    abortSignal: AbortSignal.timeout(timeout),
+    maxRetries: 1,
+    maxOutputTokens: maxOutput,
+  });
+  if (result.finishReason === 'content-filter') throw new AiFailure('aiRefused');
+  const parsed = schema.safeParse(json(result.text));
+  if (!parsed.success) throw new AiFailure('aiUnclear');
+  const usage = result.usage as unknown as { inputTokens?: number; outputTokens?: number; raw?: unknown };
+  return { value: parsed.data, usage, raw: usage.raw };
+}
+
+/** One call through a linked account, recorded against its feature; no provision caps or plan counting apply. */
+async function linkedTurn<T>(
+  workspace: string,
+  route: LinkedRoute,
+  need: AskNeed,
+  question: Question<T>,
+): Promise<AskAnswer<T>> {
+  const credential = await credentialFor(workspace, { id: route.accountId, secret: route.accountSecret });
+  const session = sessionFor(workspace, need.feature, need.subject ?? null);
+  const usage = await openLinkedUsage(workspace, route, need.feature);
+  try {
+    const result = await linkedAnswer(credential, route.model, session, question, need.timeout ?? 40_000);
+    const bill = billing(result.raw);
+    const input = bill.input || Number(result.usage.inputTokens ?? 0);
+    const output = bill.output || Number(result.usage.outputTokens ?? 0);
+    await settleLinked(workspace, usage, {
+      state: 'done',
+      input,
+      output,
+      cost: bill.cost,
+      listCost: bill.listCost,
+      allowance: bill.allowance,
+      billingSource: bill.billingSource,
+    });
+    return { value: result.value, service: null };
+  } catch (error) {
+    const code = linkedFailureCode(error, route.model.tier);
+    await settleLinked(workspace, usage, { state: 'failed', failure: code });
+    if (code === 'aiKey') await markNeedsReconnect(workspace, route.accountId);
+    throw new AiFailure(code);
+  }
+}
+
+/** Asks the workspace's chosen pool for one feature. A linked failure retries once through provision when enabled. */
+export async function ask<T>(workspace: string, need: AskNeed, question: Question<T>): Promise<AskAnswer<T>> {
+  const route = await scoped('', workspace, (tx) => resolveRoute(tx, need.feature));
+  if (route.kind === 'provision') return provisionAsk(workspace, need, question);
+  if (route.kind === 'unusable') {
+    const error = new ClientError(409, route.reason);
+    if (route.source !== 'provision' && (await fallbackAllowed(workspace, route.reason)))
+      return provisionAsk(workspace, { ...need, alone: false }, question);
+    throw error;
+  }
+  try {
+    return await linkedTurn(workspace, route, need, question);
+  } catch (error) {
+    const code = error instanceof ClientError ? error.code : 'aiUnavailable';
+    if (await fallbackAllowed(workspace, code))
+      return provisionAsk(workspace, { ...need, alone: false }, question);
+    throw error;
+  }
+}
+
+export type Heard = { text: string; language: string | null; seconds: number; service: string | null };
 
 const hints = (provider: Service['provider'], names: string[]): Record<string, Record<string, JSONValue>> => {
   const keywords = names.slice(0, 40);
@@ -299,8 +542,8 @@ export async function hear(
   });
 }
 
-/** Writes down one voice note with the client's speech service. */
-export async function listen(
+/** Writes down one voice note with the provision pool's speech service. */
+async function provisionListen(
   workspace: string,
   subject: string,
   audio: Uint8Array,
@@ -322,5 +565,70 @@ export async function listen(
     const code = failureCode(error);
     await settle(workspace, usage, spent(code), code);
     throw new AiFailure(code);
+  }
+}
+
+/** Writes down one voice note with an audio-capable chat model of a linked account. */
+async function linkedListen(
+  workspace: string,
+  route: LinkedRoute,
+  subject: string,
+  audio: Uint8Array,
+): Promise<Heard> {
+  const feature: FeatureId = 'transcribe_voice';
+  const credential = await credentialFor(workspace, { id: route.accountId, secret: route.accountSecret });
+  const session = sessionFor(workspace, feature, subject);
+  const usage = await openLinkedUsage(workspace, route, feature);
+  const guess = Math.max(1, Math.ceil(audio.byteLength / bytesPerSecond));
+  try {
+    const result = await linkedTranscribe(
+      credential,
+      { id: route.model.id, tier: route.model.tier },
+      session,
+      audio,
+    );
+    await settleLinked(workspace, usage, {
+      state: 'done',
+      input: result.usage.input,
+      output: result.usage.output,
+      seconds: guess,
+      cost: result.usage.cost,
+      listCost: result.usage.listCost,
+      allowance: result.usage.allowance,
+      billingSource: result.usage.billingSource,
+    });
+    return { text: result.text.trim(), language: null, seconds: guess, service: null };
+  } catch (error) {
+    const code =
+      error instanceof LinkedFailure
+        ? linkedHttpCode(error.status)
+        : linkedFailureCode(error, route.model.tier);
+    await settleLinked(workspace, usage, { state: 'failed', failure: code });
+    if (code === 'aiKey') await markNeedsReconnect(workspace, route.accountId);
+    throw new AiFailure(code);
+  }
+}
+
+/** Writes down one voice note through the transcription feature's chosen pool, with the same fallback as text. */
+export async function listen(
+  workspace: string,
+  subject: string,
+  audio: Uint8Array,
+  names: string[],
+): Promise<Heard> {
+  const route = await scoped('', workspace, (tx) => resolveRoute(tx, 'transcribe_voice'));
+  if (route.kind === 'provision') return provisionListen(workspace, subject, audio, names);
+  if (route.kind === 'unusable') {
+    const error = new ClientError(409, route.reason);
+    if (route.source !== 'provision' && (await fallbackAllowed(workspace, route.reason)))
+      return provisionListen(workspace, subject, audio, names);
+    throw error;
+  }
+  try {
+    return await linkedListen(workspace, route, subject, audio);
+  } catch (error) {
+    const code = error instanceof ClientError ? error.code : 'aiUnavailable';
+    if (await fallbackAllowed(workspace, code)) return provisionListen(workspace, subject, audio, names);
+    throw error;
   }
 }

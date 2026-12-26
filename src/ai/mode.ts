@@ -7,8 +7,13 @@ import type { Transaction } from '../db.ts';
 export const answersByItself = async (tx: Transaction) =>
   (
     await tx.query(
-      `select 1 from ai_settings where automatic and drafts and paused_at is null
-         and not exists (select 1 from service_pauses where target='ai') for share of ai_settings`,
+      `select 1 from ai_settings s
+         join ai_feature_settings f on f.workspace_id=s.workspace_id and f.feature='agent_reply' and f.enabled
+         left join linked_accounts a on (a.workspace_id,a.provider)=(f.workspace_id,f.source)
+       where s.automatic
+         and ((f.source='provision' and s.paused_at is null)
+           or (f.source<>'provision' and a.status='active' and a.paused_at is null and a.secret is not null))
+         and not exists (select 1 from service_pauses where target='ai') for share of s`,
     )
   ).rows.length > 0;
 

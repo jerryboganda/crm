@@ -24,6 +24,8 @@ process.env.CRM_TEST_ORIGIN = origin;
 
 export const stripePort = at(3109);
 export const mailPort = at(3105);
+/** The stand-in OpenCode Console and inference gateway that the linked-account screens point at. */
+export const openCodePort = at(3111);
 
 const local = {
   STARTUP_DB: 'memory://',
@@ -160,6 +162,7 @@ export default defineConfig({
                   CRM_CLIENT_DOMAIN: 'clients.localhost',
                   CRM_DOMAIN_TARGET: 'clients.localhost',
                   CRM_DNS_SERVERS: `127.0.0.1:${port + 1000}`,
+                  CRM_OPENCODE_URL: `http://127.0.0.1:${openCodePort}`,
                 },
           },
           ...(production || mail || postgres ? [] : [liveServer]),

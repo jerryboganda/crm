@@ -197,7 +197,11 @@ export async function decide(
   const written = await compose(
     workspace,
     // Only the model that passed the test may answer by itself, so nothing stands in for it.
-    { ...need, alone: automatic },
+    {
+      ...need,
+      alone: automatic,
+      feature: need.operation === 'agent' ? 'agent_reply' : 'agent_test',
+    },
     facts,
     offers,
     task,

@@ -18,7 +18,7 @@ flowchart LR
   Shop[Client's website or payment page] -- signed event --> Verify[Verify timestamp and signature]
   Verify --> Scope
   Worker -- signed calls --> Shop
-  Worker --> AI[The client's own AI provider]
+  Worker --> AI[The client's AI provider or linked account]
   Stripe[Service billing in Stripe] -- signed event --> App
   CW <--> Meta[WhatsApp, Telegram, email and web chat]
 ```
@@ -383,6 +383,8 @@ One customer date can be the day a purchase has to last until (`custom_fields.mu
 `recommend` in `src/recommend.ts` is a pure function that does the comparing. It answers which items suit, which are not certain, which are ruled out, what to ask the customer and the reason for each. It never guesses: a missing value makes an item uncertain, not suitable. The offer form shows its answer, and staff may still choose any item that is on sale.
 
 Before text goes to an AI provider, `src/ai/text.ts` hides phone and card numbers but leaves real calendar dates, so a customer's date can still be matched.
+
+A business can also link its own OpenCode Console account under **Settings → AI** (see [OPENCODE.md](OPENCODE.md)). One row per workspace and provider lives in `linked_accounts`, with its credential sealed under `linked:<workspace>:<id>`. `linked_account_models` caches the models the account can use today, `linked_usage` records one row per call with OpenCode's cost, list cost, Go allowance and billing source, and `ai_feature_settings` gives each of the eight AI features its on/off, pool (`provision` or `opencode`), model and (for reply checks) mode. `src/ai/features.ts` decides whether a feature can run now; `src/ai/gateway.ts` asks the chosen pool, and on an outage or quota refusal may retry once through the provision pool when the workspace's `ai_linked_settings.fallback` is on. Legacy `ai_settings.drafts`, `voice` and `checks` columns remain as mirrors for older screens and are kept in step by a trigger and by `syncMirrors` in `src/ai/feature-settings.ts`. The queue functions for reply checks and voice transcripts read the feature rows directly. `ai_calibrations` can name a linked account and model instead of a provision service.
 
 ### What WhatsApp messages cost
 

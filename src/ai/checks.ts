@@ -6,6 +6,7 @@ import type { Job } from '../jobs.ts';
 import { namesIn, recentLines } from './drafts.ts';
 import { closest } from './answers.ts';
 import { type Evidence, evidenceAt } from './evidence.ts';
+import { featureRow, featureUsability } from './features.ts';
 import { ask, settingsOf } from './gateway.ts';
 import { sharesOf } from '../quality.ts';
 import { byPerson } from '../trail.ts';
@@ -31,7 +32,16 @@ type Piece = { text: string; heard: boolean };
 export async function checkReply({ workspace_id: workspace, subject: id, attempts }: Job) {
   const work = await scoped('', workspace, async (tx) => {
     const settings = await settingsOf(tx);
-    const checks = settings && !settings.paused_at ? settings.checks : 'off';
+    const feature = await featureRow(tx, 'check_reply');
+    let checks: 'off' | 'silent' | 'on' = 'off';
+    if (feature.enabled) {
+      if (feature.source === 'provision') {
+        checks = settings && !settings.paused_at ? (feature.mode ?? 'silent') : 'off';
+      } else {
+        const state = await featureUsability(tx, feature);
+        checks = state.reason === 'aiPaused' || state.reason === 'aiOff' ? 'off' : (feature.mode ?? 'silent');
+      }
+    }
     const { rows } = await tx.query<{
       conversation_id: string;
       actor: string | null;
@@ -100,7 +110,7 @@ export async function checkReply({ workspace_id: workspace, subject: id, attempt
           const claims = await checkClaims(reply, async (question) => {
             const { value, service: used } = await ask(
               workspace,
-              { operation: 'check', subject: id, timeout: 60_000 },
+              { feature: 'check_reply', operation: 'check', subject: id, timeout: 60_000 },
               question,
             );
             service = used;

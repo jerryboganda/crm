@@ -8,7 +8,8 @@ import type { OfferList } from '../offers.ts';
 import { noDetails } from '../product-attributes.ts';
 import { brief, complete, draftPrompt } from './drafts.ts';
 import { type Example, examples, exampleSet, type FactSet, factsOf } from './examples.ts';
-import { ask, lasting, settingsOf } from './gateway.ts';
+import { featureRow, featureUsability } from './features.ts';
+import { ask, lasting } from './gateway.ts';
 import { categories, checkClaims, checkFigures, merge } from './judge.ts';
 import { unclearIn } from './transcripts.ts';
 
@@ -59,7 +60,12 @@ const offersOf = (set: FactSet): OfferList => ({
 });
 
 async function run(workspace: string, example: Example): Promise<string[]> {
-  const need = { operation: 'calibration' as const, timeout: 60_000, alone: true };
+  const need = {
+    feature: 'calibration' as const,
+    operation: 'calibration' as const,
+    timeout: 60_000,
+    alone: true,
+  };
   const names = { customer: '', staff: [] };
   const facts = factsOf(example.facts);
   if (example.kind === 'check') {
@@ -138,8 +144,15 @@ const labelsOf = async (tx: Transaction): Promise<Labels> =>
 export async function calibrate({ workspace_id: workspace, subject: id }: Job) {
   const work = await scoped('', workspace, async (tx) => {
     const { rows } = await tx.query<{ results: Results; current: boolean }>(
-      `select c.results,s.removed_at is null and c.examples=$2 "current" from ai_calibrations c
-         join ai_services s on (s.workspace_id,s.id)=(c.workspace_id,c.service_id) where c.id=$1 and c.finished_at is null`,
+      `select c.results,
+         (c.examples=$2 and case when c.service_id is not null then s.removed_at is null
+           else exists (select 1 from ai_feature_settings f
+             where f.workspace_id=c.workspace_id and f.feature='calibration' and f.enabled
+               and f.source=a.provider and f.model_id=c.model_id) end) "current"
+       from ai_calibrations c
+         left join ai_services s on (s.workspace_id,s.id)=(c.workspace_id,c.service_id)
+         left join linked_accounts a on (a.workspace_id,a.id)=(c.workspace_id,c.account_id)
+       where c.id=$1 and c.finished_at is null`,
       [id, exampleSet],
     );
     return rows[0] && { ...rows[0], labels: await labelsOf(tx) };
@@ -275,8 +288,15 @@ const latest = async (tx: Transaction) =>
       current: boolean;
       examples: string;
     }>(
-      `select c.id,c.results,c.started_at,c.finished_at,c.failure,c.examples,s.provider,s.model,s.removed_at is null "current"
-       from ai_calibrations c join ai_services s on (s.workspace_id,s.id)=(c.workspace_id,c.service_id)
+      `select c.id,c.results,c.started_at,c.finished_at,c.failure,c.examples,
+         coalesce(s.provider,a.provider) provider,coalesce(s.model,c.model_id) model,
+         case when c.service_id is not null then s.removed_at is null
+           else a.status='active' and a.paused_at is null and a.secret is not null and exists (
+             select 1 from ai_feature_settings f where f.workspace_id=c.workspace_id and f.feature='calibration'
+               and f.enabled and f.source=a.provider and f.model_id=c.model_id) end "current"
+       from ai_calibrations c
+         left join ai_services s on (s.workspace_id,s.id)=(c.workspace_id,c.service_id)
+         left join linked_accounts a on (a.workspace_id,a.id)=(c.workspace_id,c.account_id)
        order by c.started_at desc,c.id limit 5`,
     )
   ).rows;
@@ -305,18 +325,46 @@ export async function calibrations(actor: string, workspace: string, start = fal
       const { role } = await membership(tx, workspace, actor);
       if (role !== 'owner' && (start || role !== 'manager')) throw new ClientError(403, 'denied');
       if (start) {
-        const settings = await settingsOf(tx);
-        if (settings?.paused_at) throw new ClientError(409, 'aiPaused');
-        const { rows } = await tx.query<{ id: string; busy: boolean }>(
-          `select s.id,exists (select 1 from ai_calibrations c where c.finished_at is null and c.service_id=s.id
-             and c.started_at>now()-interval '1 day') busy from ai_services s where purpose='text' and removed_at is null`,
-        );
-        if (!rows[0] || !settings?.agreed_at) throw new ClientError(409, 'aiNotConnected');
-        if (rows[0].busy) throw new ClientError(409, 'aiMeasuring');
+        const row = await featureRow(tx, 'calibration');
+        const state = await featureUsability(tx, row);
+        if (!state.usable) throw new ClientError(409, state.reason ?? 'aiNotConnected');
         const id = crypto.randomUUID();
+        let serviceId: string | null = null;
+        let accountId: string | null = null;
+        let modelId: string | null = null;
+        if (row.source === 'provision') {
+          const { rows } = await tx.query<{ id: string }>(
+            "select id from ai_services where purpose='text' and removed_at is null limit 1",
+          );
+          serviceId = rows[0]?.id ?? null;
+        } else {
+          const { rows } = await tx.query<{ id: string }>(
+            "select id from linked_accounts where provider=$1 and status='active' and secret is not null",
+            [row.source],
+          );
+          accountId = rows[0]?.id ?? null;
+          modelId = row.model_id;
+        }
+        const busy = serviceId
+          ? (
+              await tx.query(
+                `select 1 from ai_calibrations where finished_at is null and service_id=$1
+                   and started_at>now()-interval '1 day'`,
+                [serviceId],
+              )
+            ).rows.length > 0
+          : (
+              await tx.query(
+                `select 1 from ai_calibrations where finished_at is null and account_id=$1 and model_id=$2
+                   and started_at>now()-interval '1 day'`,
+                [accountId, modelId],
+              )
+            ).rows.length > 0;
+        if (busy) throw new ClientError(409, 'aiMeasuring');
         await tx.query(
-          'insert into ai_calibrations (workspace_id,id,service_id,examples,asked_by,total) values ($1,$2,$3,$4,$5,$6)',
-          [workspace, id, rows[0].id, exampleSet, actor, examples.length],
+          `insert into ai_calibrations (workspace_id,id,service_id,account_id,model_id,examples,asked_by,total)
+           values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [workspace, id, serviceId, accountId, modelId, exampleSet, actor, examples.length],
         );
         await enqueue(tx, workspace, 'ai.calibrate', id);
         await audit(tx, workspace, actor, 'ai.calibrated', id);

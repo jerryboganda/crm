@@ -6,7 +6,8 @@ import { enqueue, type Job } from '../jobs.ts';
 import { limit } from '../limits.ts';
 import { objectStore } from '../object-store.ts';
 import { byPerson } from '../trail.ts';
-import { AiFailure, listen, settingsOf } from './gateway.ts';
+import { featureRow, featureUsability } from './features.ts';
+import { AiFailure, listen } from './gateway.ts';
 import { figuresIn, namesMoney, plainDigits, plainWords } from './text.ts';
 
 export const transcriptAction = z.discriminatedUnion('action', [
@@ -175,9 +176,8 @@ export async function actTranscript(
       await requireConversation(tx, rows[0].conversation_id);
       if (!rows[0].sound) throw new ClientError(409, 'notSound');
       if (action.action === 'transcribe') {
-        const settings = await settingsOf(tx);
-        if (!settings?.voice) throw new ClientError(409, 'aiOff');
-        if (settings.paused_at) throw new ClientError(409, 'aiPaused');
+        const state = await featureUsability(tx, await featureRow(tx, 'transcribe_voice'));
+        if (!state.usable) throw new ClientError(409, state.reason ?? 'aiOff');
         await tx.query(
           'update transcripts set failure=null,updated_at=now() where attachment_id=$1 and text is null',
           [action.file],

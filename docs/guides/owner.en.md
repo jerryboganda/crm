@@ -166,6 +166,8 @@ When a month is over, open **Compare with the invoice** and press **Enter the in
 
 Open **AI help** and connect your own provider with its key. You pay that provider directly, and your limit here stops its use for the month. A ChatGPT or Claude subscription cannot be used, because those plans do not allow it.
 
+You can also link your own OpenCode account under **Linked AI accounts**. Sign in with OpenCode or paste an API key from OpenCode Console. While the account has an OpenCode Go subscription its Go models go through that subscription, and other models use your OpenCode Console credit. Once linked, the rows under **Which AI does each feature use** let you choose, for each of the eight AI features, whether it uses your connected provider or a model from your OpenCode account. OpenCode use is not counted in your monthly limits or your plan AI calls. The switch **Use our AI service when OpenCode fails** (off until you turn it on) retries once through your connected provider when OpenCode is down, out of quota or refuses the key, and then your limits and plan AI calls apply. An owner or deputy links the account; managers can look.
+
 AI suggests replies, writes down voice notes and checks what was sent. A person sends every reply, unless you let the agent answer by itself as described below. It only knows your catalogue and what you approve on these three pages, so keep them current:
 
 - **Approved answers** are facts and rules in your own words. Under **Other words customers use (optional)**, add the words people type, in both languages. If an answer names a price, choose its item under **About one item (optional)**.

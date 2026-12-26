@@ -15,9 +15,8 @@ import type { EscalationPolicy } from '../workspace.ts';
 import { agentChat, type AgentNotes, stopAgent } from './agent-chat.ts';
 import { agentWords } from './agent-words.ts';
 import { languageFor, recentLines } from './drafts.ts';
-import { settingsOf } from './gateway.ts';
+import { agentMode } from './features.ts';
 import type { HandoverReason } from './handover-reasons.ts';
-import { modeOf } from './mode.ts';
 import { linksSent, planFollowup } from './notes.ts';
 
 export type HandoverSummary = Pick<AgentNotes, 'intent' | 'details' | 'product' | 'followup'> & {
@@ -117,7 +116,7 @@ export async function handOver(tx: Transaction, workspace: string, conversation:
   // Sending looks at the switch again, so this needs no lock on it.
   const told =
     tells &&
-    modeOf(await settingsOf(tx)) === 'automatic' &&
+    (await agentMode(tx)) === 'automatic' &&
     chat.open &&
     !(await hasLeft(tx, workspace, conversation)) &&
     !(await planStops(tx, workspace, 'messages'));

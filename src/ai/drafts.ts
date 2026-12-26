@@ -14,6 +14,7 @@ import { changeHands, freeUp } from '../routing.ts';
 import { agentRules, helperOf, metIn, profileFor, type Topic, topicFields, topicsInUse } from './agent.ts';
 import { agentChat } from './agent-chat.ts';
 import { closest, type KnownAnswer } from './answers.ts';
+import { type FeatureId, featureRow, featureUsability } from './features.ts';
 import { ask, settingsOf } from './gateway.ts';
 import {
   asksAboutSomething,
@@ -186,8 +187,6 @@ export async function factsIn(
   );
   const { business, zone, locale, ...chat } = rows[0];
   const settings = await settingsOf(tx);
-  if (!settings?.drafts) throw new ClientError(409, 'aiOff');
-  if (settings.paused_at) throw new ClientError(409, 'aiPaused');
   const lines = await recentLines(tx, conversation);
   const asked = lines.filter(({ from }) => from === 'customer').at(-1);
   if (!asked) throw new ClientError(409, 'nothingToAnswer');
@@ -212,7 +211,7 @@ export async function factsIn(
     lines,
     ...(await lookUp(tx, language)),
     quotes: quotes.rows,
-    arabic: profile?.dialect ?? settings.arabic,
+    arabic: profile?.dialect ?? settings?.arabic ?? 'egyptian',
     language,
     voice: profile && voiceIn(profile, language),
     // Somebody who already talks with a person is not told that an assistant is writing.
@@ -238,6 +237,8 @@ async function gather(
         conversation,
       ]);
       if (!rows[0]) throw new ClientError(404, 'missing', { subject: conversation });
+      const state = await featureUsability(tx, await featureRow(tx, 'draft_reply'));
+      if (!state.usable) throw new ClientError(409, state.reason ?? 'aiOff');
       return factsIn(tx, conversation, wanted, member.locale);
     },
     'ai.draft',
@@ -583,7 +584,12 @@ function needsOf({ needs }: Link, language: Language, written = '') {
 /** Asks for the words of one reply and puts the figures in. It writes nothing down, so a trial can use it too. */
 export async function compose<T extends z.ZodRawShape = Record<never, never>>(
   workspace: string,
-  need: { operation: 'draft' | 'preview' | 'agent' | 'agent-test'; subject?: string; alone?: boolean },
+  need: {
+    operation: 'draft' | 'preview' | 'agent' | 'agent-test';
+    feature: FeatureId;
+    subject?: string;
+    alone?: boolean;
+  },
   facts: Facts,
   offers: OfferList | null,
   task?: Task<T>,
@@ -810,7 +816,7 @@ export async function draftReply(
   const offers = await ifReachable(listOffers(actor, workspace, about));
   const lookupMs = Math.round(performance.now() - began);
   const { language, voice } = facts;
-  const need = { operation: 'draft' as const, subject: about.conversation };
+  const need = { operation: 'draft' as const, feature: 'draft_reply' as const, subject: about.conversation };
   const {
     topic,
     service,

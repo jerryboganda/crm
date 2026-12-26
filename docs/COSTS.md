@@ -38,6 +38,7 @@ Enter these amounts in the service console. It then sets them beside what client
 | --- | --- | --- |
 | WhatsApp templates and messages | Meta, on the client's own account | A monthly limit under **Message costs**. At the limit paid follow-ups wait for room, up to three days, and replies go on. Meta's billing settings hold the final limit |
 | AI text and voice notes | The client's own AI provider | A monthly limit under **AI help**. Work stops when it is reached |
+| A linked AI account (OpenCode) | The client's own OpenCode Console account | None here. Its use is kept apart from our monthly limits and plan AI calls; the credits or Go limits of the client's OpenCode account apply. Spending shown is what OpenCode reports |
 | Card fees on their own sales | Their payment provider | None here. That money never passes through this product |
 
 ## Limits that hold costs down

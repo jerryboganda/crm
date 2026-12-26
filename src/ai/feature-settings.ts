@@ -1,0 +1,157 @@
+import { z } from 'zod';
+import { audit, membership } from '../access.ts';
+import { scoped, type Transaction } from '../db.ts';
+import { ClientError, uuid } from '../http.ts';
+import { measured } from './calibration.ts';
+import { type FeatureId, type FeatureRow, featureIds, featureRow, featureRows } from './features.ts';
+import { freeModels } from './linked/opencode.ts';
+import { holdBack } from './mode.ts';
+
+export const featureAction = z.discriminatedUnion('action', [
+  z
+    .object({
+      action: z.literal('save'),
+      feature: z.enum(featureIds),
+      enabled: z.boolean(),
+      source: z
+        .string()
+        .trim()
+        .regex(/^[a-z][a-z0-9-]{1,39}$/),
+      model: z
+        .string()
+        .trim()
+        .regex(/^[\w.:/@-]{1,200}$/)
+        .nullable()
+        .optional(),
+      mode: z.enum(['silent', 'on']).nullable().optional(),
+    })
+    .strict(),
+  z.object({ action: z.literal('fallback'), fallback: z.boolean() }).strict(),
+]);
+export type FeatureAction = z.infer<typeof featureAction>;
+
+/**
+ * The legacy mirror columns on ai_settings follow the feature rows: `drafts` mirrors the agent reply row (the one
+ * that `automatic` depends on), `voice` the transcription row and `checks` the reply check row and its mode.
+ * Readings that moved to the feature rows ignore these; older screens, reports and tests still read them.
+ */
+export async function syncMirrors(tx: Transaction, workspace: string) {
+  const rows = await featureRows(tx);
+  const by = Object.fromEntries(rows.map((row) => [row.feature, row])) as Record<FeatureId, FeatureRow>;
+  const drafts = by.agent_reply.enabled;
+  const voice = by.transcribe_voice.enabled;
+  const checks = !by.check_reply.enabled ? 'off' : by.check_reply.mode === 'silent' ? 'silent' : 'on';
+  await tx.query("select set_config('crm.skip_feature_sync','1',true)");
+  await tx.query(
+    `insert into ai_settings (workspace_id,drafts,voice,checks) values ($1,$2,$3,$4)
+     on conflict (workspace_id) do update set drafts=excluded.drafts,
+       automatic=ai_settings.automatic and excluded.drafts,voice=excluded.voice,checks=excluded.checks,updated_at=now()`,
+    [workspace, drafts, voice, checks],
+  );
+  await tx.query("select set_config('crm.skip_feature_sync','0',true)");
+}
+
+async function save(actor: string, workspace: string, action: Extract<FeatureAction, { action: 'save' }>) {
+  return scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      const member = await membership(tx, workspace, actor);
+      if (member.role !== 'owner') throw new ClientError(403, 'denied');
+      const current = await featureRow(tx, action.feature);
+      const source = action.source;
+      const model =
+        source === 'provision'
+          ? null
+          : (action.model ?? (current.source === source ? current.model_id : null));
+      const mode =
+        action.feature === 'check_reply'
+          ? action.enabled
+            ? (action.mode ?? current.mode ?? 'silent')
+            : null
+          : null;
+      if (source === 'provision') {
+        if (action.enabled) {
+          const purpose = action.feature === 'transcribe_voice' ? 'speech' : 'text';
+          const service = await tx.query(
+            'select 1 from ai_services where purpose=$1 and removed_at is null',
+            [purpose],
+          );
+          if (!service.rows.length)
+            throw new ClientError(409, purpose === 'speech' ? 'aiSpeechMissing' : 'aiNotConnected');
+        }
+      } else {
+        if (!model) throw new ClientError(409, 'aiModel');
+        const { rows: accounts } = await tx.query<{ id: string }>(
+          "select id from linked_accounts where provider=$1 and status='active' and secret is not null",
+          [source],
+        );
+        if (!accounts[0]) throw new ClientError(409, 'aiNotConnected');
+        const { rows: models } = await tx.query<{ audio: boolean; tier: string }>(
+          'select audio,tier from linked_account_models where account_id=$1 and model_id=$2',
+          [accounts[0].id, model],
+        );
+        const found = models[0];
+        if (!found || (found.tier === 'free' && !freeModels)) throw new ClientError(409, 'aiModel');
+        if (action.feature === 'transcribe_voice' && !found.audio) throw new ClientError(409, 'aiModel');
+      }
+      // Turning reply checks on for staff needs a model that passed the accuracy test, whichever pool serves it.
+      if (
+        action.feature === 'check_reply' &&
+        action.enabled &&
+        mode === 'on' &&
+        current.mode !== 'on' &&
+        !(await measured(tx))
+      )
+        throw new ClientError(409, 'aiNotMeasured');
+      const next: FeatureRow = {
+        feature: action.feature,
+        enabled: action.enabled,
+        source,
+        model_id: model,
+        mode,
+      };
+      await tx.query(
+        `insert into ai_feature_settings (workspace_id,feature,enabled,source,model_id,mode,updated_by)
+         values ($1,$2,$3,$4,$5,$6,$7)
+         on conflict (workspace_id,feature) do update set enabled=excluded.enabled,source=excluded.source,
+           model_id=excluded.model_id,mode=excluded.mode,updated_by=excluded.updated_by,updated_at=now()`,
+        [workspace, next.feature, next.enabled, next.source, next.model_id, next.mode, actor],
+      );
+      await syncMirrors(tx, workspace);
+      if (action.feature === 'agent_reply' && !next.enabled) await holdBack(tx);
+      await audit(tx, workspace, actor, 'ai.feature', next.feature, {
+        before: {
+          enabled: current.enabled,
+          source: current.source,
+          model: current.model_id,
+          mode: current.mode,
+        },
+        after: { enabled: next.enabled, source: next.source, model: next.model_id, mode: next.mode },
+      });
+      return next;
+    },
+    'ai.feature',
+  );
+}
+
+export async function featureSettings(actor: string, workspace: string, action: FeatureAction) {
+  uuid.parse(workspace);
+  if (action.action === 'save') return save(actor, workspace, action);
+  return scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      const member = await membership(tx, workspace, actor);
+      if (member.role !== 'owner') throw new ClientError(403, 'denied');
+      await tx.query(
+        `insert into ai_linked_settings (workspace_id,fallback,updated_by) values ($1,$2,$3)
+         on conflict (workspace_id) do update set fallback=excluded.fallback,updated_by=excluded.updated_by,updated_at=now()`,
+        [workspace, action.fallback, actor],
+      );
+      await audit(tx, workspace, actor, 'ai.fallback', workspace, { after: { fallback: action.fallback } });
+      return { fallback: action.fallback };
+    },
+    'ai.fallback',
+  );
+}

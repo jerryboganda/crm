@@ -40,6 +40,7 @@ const areas = {
     'agent_test_cases agent_test_runs agent_test_results',
     'approved_answers approved_links media_assets media_asset_products ai_drafts transcripts',
     'quality_guides quality_settings message_checks reviews review_decisions ai_calibrations ai_labels',
+    'linked_accounts linked_sign_ins linked_account_models linked_usage ai_feature_settings ai_linked_settings',
   ],
   Attendance: ['shifts attendance_events activity_spans attendance_corrections'],
   'Reports and advertising': [
