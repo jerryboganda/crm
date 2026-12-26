@@ -32,7 +32,7 @@ import {
   type Service,
   type Training,
 } from './providers.ts';
-import { endPasses, versionsNow } from './versions.ts';
+import { endPasses, holdTopics, versionsNow } from './versions.ts';
 
 const purposes = ['text', 'backup', 'speech'] as const;
 const price = z.number().min(0).max(100_000).nullable().default(null);
@@ -299,6 +299,8 @@ export async function aiSettings(actor: string, workspace: string, action?: AiAc
       const { enforces, tokens } = await tryOut(service, key);
       const secret = await seal(sealFor(workspace, service.id), key);
       await own(async (tx) => {
+        // First, as everywhere else, so nobody who settles a topic meanwhile waits for this and this for them.
+        await holdTopics(tx, workspace);
         await tx.query(
           `insert into ai_settings (workspace_id,agreed_at,agreed_by) values ($1,now(),$2)
            on conflict (workspace_id) do update set agreed_at=coalesce(ai_settings.agreed_at,excluded.agreed_at),
@@ -348,6 +350,7 @@ export async function aiSettings(actor: string, workspace: string, action?: AiAc
     }
     case 'disconnect':
       await own(async (tx) => {
+        await holdTopics(tx, workspace);
         const { rows } = await tx.query<{ id: string }>(
           'update ai_services set removed_at=now(),secret=null where purpose=$1 and removed_at is null returning id',
           [action.purpose],

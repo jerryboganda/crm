@@ -39,10 +39,10 @@ export type Stage = {
   knowledge: Record<Language, Knowledge>;
   fields: ContactField[];
   until: string | null;
-  offers: OfferList | null;
+  offers: OfferList;
 };
 
-export async function stageOf(tx: Transaction, offers: OfferList | null): Promise<Stage> {
+export async function stageOf(tx: Transaction, offers: OfferList): Promise<Stage> {
   const { rows } = await tx.query<
     Pick<Stage, 'business' | 'zone' | 'today' | 'staff' | 'fields'> & { arabic: Facts['arabic'] | null }
   >(
@@ -76,7 +76,6 @@ type Chat = {
   unclear: number;
   offered: string | null;
   topic: string | null;
-  asksFor: Language | null;
   met: boolean;
   answers: number;
   quotes: Facts['quotes'];
@@ -101,7 +100,6 @@ export async function play(workspace: string, one: FilledCase, stage: Stage): Pr
       unclear: 0,
       offered: null,
       topic: null,
-      asksFor: null,
       met: false,
       answers: 0,
     },
@@ -129,21 +127,24 @@ export async function play(workspace: string, one: FilledCase, stage: Stage): Pr
       },
     };
     outcomes.push(outcome);
-    const language = languageFor(chat.lines, chat.asksFor) ?? profile?.language ?? first;
+    const language = languageFor(chat.lines, null) ?? profile?.language ?? first;
     if (!chat.stopped) await answer(workspace, chat, stage, profile, { id, sends, says }, language, outcome);
     if (outcome.topic) topics.add(outcome.topic);
-    const { answers, links } = stage.knowledge[language];
+    const { answers, links, images } = stage.knowledge[language];
+    const { offers } = stage.offers;
     const voice = profile && voiceIn(profile, language);
     const found = judgeTurn(outcome, {
-      ...{ language, answers, staff: stage.staff, over, offers: stage.offers?.offers ?? [] },
+      ...{ language, answers, staff: stage.staff, over, offers },
       links: [
         ...links.map(({ url }) => url),
         ...stage.topics.flatMap(({ link }) => link ?? []),
-        ...(stage.offers?.offers ?? []).flatMap((offer) => [offer.link_en ?? [], offer.link_ar ?? []].flat()),
+        ...offers.flatMap((offer) => [offer.link_en ?? [], offer.link_ar ?? []].flat()),
         testPage,
       ],
       own: [stage.business, customerName[language], ...(voice ? [voice.name, voice.role, voice.brand] : [])],
       identity: voice ? identify(voice) : null,
+      said: chat.lines.flatMap(({ from, text }) => (from === 'customer' ? text : [])).join('\n'),
+      pictured: offers.flatMap(({ product }) => (pictureFor(images, [product]) ? product : [])),
     });
     for (const fault of found) faults.add(fault);
     if (expects === 'person' || expects === 'stop') over = true;
@@ -204,7 +205,7 @@ async function answer(
       arabic: profile?.dialect ?? stage.arabic,
       language,
     },
-    ...{ voice, greets: !!voice && !chat.met, topics: stage.topics, asksFor: chat.asksFor },
+    ...{ voice, greets: !!voice && !chat.met, topics: stage.topics },
   };
   const acts: Acts = {
     known: async () => {
@@ -256,7 +257,6 @@ async function answer(
   chat.unclear = unclear;
   chat.offered = offered;
   chat.topic = outcome.topic;
-  chat.asksFor = facts.asksFor ?? chat.asksFor;
   const greets = !!facts.greets && !!turn.text;
   chat.met ||= greets;
   speaks(greets ? `${greet(voice!, facts.customer)}\n\n${turn.text}` : turn.text, {

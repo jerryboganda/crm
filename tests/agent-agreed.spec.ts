@@ -218,6 +218,23 @@ test('PH-AI13 · a person who takes over gets the agreed time as a task, never b
   expect(wall(task.due, 'Africa/Cairo')).toMatch(/17:00$/);
 });
 
+test('PH-AI13 · a day after the customer last wrote, WhatsApp takes no plain message, so a colleague gets the task', async () => {
+  const at = await open('Patient bikes');
+  await agrees(at);
+  const [{ id }] = await agreed(at);
+  await asOwner(
+    "update messages set created_at=created_at-interval '25 hours' where workspace_id=$1 and direction='incoming'",
+    [at.workspace],
+  );
+  await asOwner('update outreach set due_at=now() where id=$1', [id]);
+  const before = sent(at).length;
+  await sendOutreach({ workspace_id: at.workspace, subject: id } as never);
+  await settle(at);
+  expect(await states(at)).toEqual([['task', 'noTemplate']]);
+  expect(await tasks(at)).toHaveLength(1);
+  expect(sent(at)).toHaveLength(before);
+});
+
 test('PH-AI13 · nothing automatic runs beside an agreed time', async () => {
   const at = await open('Single bikes');
   await agrees(at);

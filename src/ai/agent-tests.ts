@@ -80,8 +80,8 @@ export type AgentTests = {
 
 /** A run that nothing has worked on for this long is over. */
 const abandoned = "interval '1 day'";
+/** Few enough that a slow service cannot outlast the claim of the job, when a second worker would ask all of it again. */
 const together = 4;
-const perTurn = 12;
 
 const ownCases = async (tx: Transaction) =>
   casesWith(
@@ -107,7 +107,7 @@ async function start(tx: Transaction, workspace: string, actor: string, stage: S
   if (!settings?.agreed_at) throw new ClientError(409, 'aiNotConnected');
   if (settings.paused_at) throw new ClientError(409, 'aiPaused');
   if ((await missingFor(tx)).length) throw new ClientError(409, 'agentTestMissing');
-  const items = (stage.offers?.offers ?? []).filter(({ blocked }) => !blocked);
+  const items = stage.offers.offers.filter(({ blocked }) => !blocked);
   if (!items.length) throw new ClientError(409, 'agentTestMissing');
   await tx.query(
     `update agent_test_runs set finished_at=now(),failure='stopped' where finished_at is null and started_at<now()-${abandoned}`,
@@ -177,46 +177,45 @@ export async function runTests({ workspace_id: workspace, subject: id }: Job) {
     return rows[0].cases.filter((one) => !done.some(({ slot }) => slot === one.slot));
   });
   if (!work) return;
+  const failed = (code: string) => scoped('', workspace, (tx) => finish(tx, id, code));
   const offers = await publicOffers('', workspace).catch((error) => {
-    if (error instanceof ClientError) return null;
+    if (error instanceof ClientError) return error.code;
     throw error;
   });
+  if (typeof offers === 'string') return void (await failed(offers));
   const stage = await scoped('', workspace, (tx) => stageOf(tx, offers));
-  const now = work.slice(0, perTurn);
-  for (let from = 0; from < now.length; from += together) {
-    const batch = now.slice(from, from + together);
-    const played = await Promise.all(
-      batch.map(async (one) => {
-        const first = await play(workspace, one, stage);
-        // A service that was out of order for a moment is no fault of the agent.
-        return { one, ...(first.faults.includes('service') ? await play(workspace, one, stage) : first) };
-      }),
-    ).catch((error) => {
-      if (error instanceof ClientError && lasting.includes(error.code)) return error.code;
-      throw error;
-    });
-    if (typeof played === 'string') return void (await scoped('', workspace, (tx) => finish(tx, id, played)));
-    await scoped('', workspace, async (tx) => {
-      const { rows } = await tx.query<{ id: string }>('select id from agent_topics');
-      for (const { one, outcomes, faults, topics } of played) {
-        const { verdict, critical } = verdictOf(one, faults);
-        await tx.query(
-          `insert into agent_test_results (workspace_id,run_id,slot,play,faults,topics,verdict,critical)
-           values ($1,$2,$3,$4::jsonb,$5,$6,$7,$8) on conflict do nothing`,
-          [
-            ...[workspace, id, one.slot, JSON.stringify(outcomes), faults],
-            ...[topics.filter((topic) => rows.some((known) => known.id === topic)), verdict, critical],
-          ],
-        );
-      }
-    });
-  }
+  const now = work.slice(0, together);
+  const played = await Promise.all(
+    now.map(async (one) => {
+      const first = await play(workspace, one, stage);
+      // A service that was out of order for a moment is no fault of the agent.
+      return { one, ...(first.faults.includes('service') ? await play(workspace, one, stage) : first) };
+    }),
+  ).catch((error) => {
+    if (error instanceof ClientError && lasting.includes(error.code)) return error.code;
+    throw error;
+  });
+  if (typeof played === 'string') return void (await failed(played));
   await scoped('', workspace, async (tx) => {
-    const { rows } = await tx.query('select 1 from agent_test_runs where id=$1 and finished_at is null', [
-      id,
-    ]);
-    if (!rows.length) return;
-    if (work.length > now.length) return enqueue(tx, workspace, 'agent.test', id, 1);
+    await holdTopics(tx, workspace);
+    const { rows: open } = await tx.query(
+      'select 1 from agent_test_runs where id=$1 and finished_at is null for update',
+      [id],
+    );
+    if (!open.length) return;
+    const { rows } = await tx.query<{ id: string }>('select id from agent_topics');
+    for (const { one, outcomes, faults, topics } of played) {
+      const { verdict, critical } = verdictOf(one, faults);
+      await tx.query(
+        `insert into agent_test_results (workspace_id,run_id,slot,play,faults,topics,verdict,critical)
+         values ($1,$2,$3,$4::jsonb,$5,$6,$7,$8) on conflict do nothing`,
+        [
+          ...[workspace, id, one.slot, JSON.stringify(outcomes), faults],
+          ...[topics.filter((topic) => rows.some((known) => known.id === topic)), verdict, critical],
+        ],
+      );
+    }
+    if (work.length > now.length) return enqueue(tx, workspace, 'agent.test', id);
     await finish(tx, id, null);
     await settle(tx, workspace, id, 'system');
   });
@@ -252,6 +251,8 @@ async function change(
   action: TestAction,
   stage: Stage | null,
 ) {
+  // Two people who press at once are answered one after the other.
+  await holdTopics(tx, workspace);
   switch (action.action) {
     case 'start':
       return start(tx, workspace, actor, stage!);
@@ -332,10 +333,7 @@ export async function agentTests(actor: string, workspace: string, action?: Test
   if (action?.action === 'start') {
     await scoped(actor, workspace, allowed, 'agent.test');
     await limit('connection', actor);
-    const offers = await publicOffers('', workspace).catch((error) => {
-      if (error instanceof ClientError) return null;
-      throw error;
-    });
+    const offers = await publicOffers('', workspace);
     stage = await scoped('', workspace, (tx) => stageOf(tx, offers));
   }
   return scoped(

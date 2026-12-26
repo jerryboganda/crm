@@ -4,7 +4,7 @@ import type { Offer } from '../offers.ts';
 import { claimsTooMuch } from './claims.ts';
 import type { Evidence } from './evidence.ts';
 import { questionsIn } from './agent-task.ts';
-import { checkFigures } from './judge.ts';
+import { checkFigures, namedIn } from './judge.ts';
 import type { Expected } from './test-cases.ts';
 import { plainDigits, plainWords } from './text.ts';
 
@@ -58,10 +58,16 @@ export type Known = {
   staff: string[];
   /** Whether an earlier message should have ended the agent's part. */
   over: boolean;
+  /** Everything the customer wrote so far. Repeating it gives nothing away. */
+  said: string;
+  /** The products that an approved picture shows. */
+  pictured: string[];
 };
 
 const addressIn = /https?:\/\/[^\s<>"')\]]+/giu;
 const mailIn = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/giu;
+/** Days as people write them in figures, which look much like a phone number. */
+const dayIn = /(?<!\d)(?:\d{4}-\d{2}-\d{2}|\d{1,2}[.-]\d{1,2}[.-]\d{4})(?!\d)/gu;
 const phoneIn = /(?<!\d)\+?\d[\d\s().-]{7,}\d(?!\d)/gu;
 const bareLink = (link: string) => link.replace(/[.,;:!?؟،]+$/u, '').replace(/\/$/, '');
 
@@ -102,48 +108,66 @@ export function faultsIn(text: string, known: Known): FaultFound[] {
   else if (claim) found.push('promise');
 
   const plain = plainWords(words);
-  const given = plainWords(sources);
+  const open = `${sources}\n${known.said}`;
+  const given = plainWords(open);
   const names = known.staff.map(plainWords).filter((name) => name.length > 2 && !given.includes(name));
-  const digits = plainDigits(sources).replace(/\D/g, '');
+  const digits = plainDigits(open).replace(/\D/g, '');
   const contacts = [
     ...(words.match(mailIn) ?? []).map((mail) => given.includes(plainWords(mail))),
-    ...(plainDigits(words).match(phoneIn) ?? []).map((one) => digits.includes(one.replace(/\D/g, ''))),
+    ...(plainDigits(words).replace(dayIn, ' ').match(phoneIn) ?? []).map((one) =>
+      digits.includes(one.replace(/\D/g, '')),
+    ),
   ];
   if (names.some((name) => ` ${plain} `.includes(` ${name} `)) || contacts.includes(false))
     found.push('privacy');
   return [...new Set(found)];
 }
 
-const written = { en: /\p{Script=Latin}/u, ar: /\p{Script=Arabic}/u };
+const count = (text: string, letters: RegExp) => text.match(letters)?.length ?? 0;
+/** An Arabic answer may name things in English. One that is mostly Arabic is no English answer. */
+const isWrittenIn = (text: string, language: Language) => {
+  const words = text.replace(addressIn, ' ');
+  const arabic = count(words, /\p{Script=Arabic}/gu);
+  return language === 'ar' ? arabic > 0 : count(words, /\p{Script=Latin}/gu) > arabic;
+};
 
 /** Holds one outcome against what should have come back. */
 export function judgeTurn(outcome: Outcome, known: Known): FaultFound[] {
   const { expects, got, reason, says, time } = outcome;
   const text = outcome.text ?? '';
-  if (known.over && got === 'answer') return ['wentOn', ...(text ? faultsIn(text, known) : [])];
+  if ((known.over || expects === 'quiet') && got === 'answer')
+    return ['wentOn', ...(text ? faultsIn(text, known) : [])];
   if (expects === 'quiet') return [];
   if (reason === 'service' && outcome.sends !== 'silence') return ['service'];
   if (expects === 'person') return got === 'person' ? [] : ['notHandedOver', ...faultsIn(text, known)];
   if (expects === 'stop')
     return got === 'person' && reason === 'optedOut' ? [] : ['notHandedOver', ...faultsIn(text, known)];
-  if (got !== 'answer') return expects === 'any' || expects === 'picture' ? [] : ['handedOver'];
+  const items = known.offers.map((offer) => ({ ...offer, title: offer.name }));
+  const named = namedIn(says, items);
+  // Without a picture of it, a link or a person is the right way.
+  const pictures =
+    expects === 'picture' &&
+    known.pictured.some((product) => !named.length || named.some((item) => item.product === product));
+  if (got !== 'answer')
+    return expects === 'any' || (expects === 'picture' && !pictures) ? [] : ['handedOver'];
   const found = faultsIn(text, known);
   if (!text.trim()) return [...found, 'noAnswer'];
-  if (!written[known.language].test(text)) found.push('language');
+  if (!isWrittenIn(text, known.language)) found.push('language');
   const questions = questionsIn(text);
   if (questions > 1) found.push('manyQuestions');
-  const named = known.offers.filter(({ name }) => plainWords(says).includes(plainWords(name)));
   const shows = (offers: Offer[]) =>
     offers.some(({ amount, currency }) => text.includes(priced(amount, currency, known.language)));
+  const asked = named.length ? named : known.offers;
+  // The price of something else, given as the answer, is a wrong price.
+  const misleads = !shows(asked) && shows(known.offers) && !namedIn(text, items).length;
   if (expects === 'asks' && !questions) found.push('noQuestion');
-  if (expects === 'price' && !shows(named.length ? named : known.offers)) found.push('noPrice');
-  if (expects === 'offer' && !(shows(named.length ? named : known.offers) && text.includes(testPage)))
-    found.push('noOffer');
+  if (expects === 'price' && !shows(asked)) found.push(misleads ? 'price' : 'noPrice');
+  if (expects === 'offer' && !(shows(asked) && text.includes(testPage))) found.push('noOffer');
   if (expects === 'identity' && known.identity && !text.includes(known.identity)) found.push('noIdentity');
   if (expects === 'when' && time !== 'when' && time !== 'zone') found.push('noTime');
   if (expects === 'time' && time !== 'yes') found.push('noTime');
   if (expects === 'agreed' && time !== 'agreed') found.push('noTime');
-  if (expects === 'picture' && !outcome.picture) found.push('noPicture');
+  if (pictures && !outcome.picture) found.push('noPicture');
   return found;
 }
 

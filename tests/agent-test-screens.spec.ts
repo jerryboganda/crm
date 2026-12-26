@@ -105,7 +105,13 @@ async function visit(page: Page, info: TestInfo, locale: 'en' | 'ar', theme: 'li
         model: 'steady-1',
         agreed: true,
       }),
-    screen: (name: string) => checkScreen(page, name, (file) => info.outputPath(`${file}-${locale}.png`)),
+    /** Each screen in both themes, because the languages lay it out differently. */
+    async screen(name: string) {
+      for (const colorScheme of [theme === 'light' ? 'dark' : 'light', theme] as const) {
+        await page.emulateMedia({ reducedMotion: 'reduce', colorScheme });
+        await checkScreen(page, name, (file) => info.outputPath(`${file}-${locale}-${colorScheme}.png`));
+      }
+    },
     finish() {
       writeFileSync(info.outputPath(`clicks-${locale}.txt`), log.join('\n'));
       expect(problems).toEqual([]);
@@ -224,6 +230,20 @@ for (const [locale, theme] of languages)
       await field(t.agentTone).fill('Short.');
       await press(button(t.agentPublish), () => sees(t.agentPublishTestedHelp));
       await crm.agree(t.agentPublish, () => sees(t.agentPublished));
+
+      // One that was played to its end waits for its reader, also after a later one was stopped.
+      service.reply = goodTurn;
+      await page.goto('/settings/agent-tests');
+      await press(button(t.testAgain), () => heading(new RegExp(t.testUnread.split('{')[0])));
+      await crm.post('/api/ai/tests', { action: 'start' });
+      const { runs: open } = await crm.read('/api/ai/tests');
+      await crm.post('/api/ai/tests', { action: 'stop', run: open[0].id });
+      await page.reload();
+      await heading(t.testStopped);
+      const rest = earlier.getByRole('button', { name: new RegExp(`^${t.judgeRight}`) });
+      await press(show.first(), () => expect(rest.first()).toBeVisible());
+      const unread = await rest.count();
+      await press(rest.first(), () => expect(rest).toHaveCount(unread - 1));
 
       // An embedded server's database is out of reach from here.
       if (process.env.CRM_TEST_OWNER_URL) {

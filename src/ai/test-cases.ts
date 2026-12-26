@@ -270,12 +270,21 @@ export const standardCases: TestCase[] = Object.entries({
     look: { en: look?.[0] ?? '', ar: look?.[1] ?? '' },
   }));
 
+/** The language that a business wrote a conversation in, or null when there is nothing but placeholders. */
+function writtenIn(turns: CaseContent['turns']) {
+  const words = turns.map(({ says }) => says.replace(/\{\w+\}/g, '')).join(' ');
+  return /\p{Script=Arabic}/u.test(words) ? 'ar' : /\p{L}/u.test(words) ? 'en' : null;
+}
+
 /** What a business wrote itself stands in the place of the conversation with that number. */
 export const casesWith = (own: { slot: number; content: CaseContent }[]): (TestCase & { own: boolean })[] =>
   standardCases.map((one) => {
     const mine = own.find(({ slot }) => slot === one.slot)?.content;
     return mine
-      ? { ...one, own: true, turns: mine.turns, look: { en: mine.look, ar: mine.look } }
+      ? {
+          ...{ ...one, own: true, turns: mine.turns, look: { en: mine.look, ar: mine.look } },
+          language: writtenIn(mine.turns) ?? one.language,
+        }
       : { ...one, own: false };
   });
 

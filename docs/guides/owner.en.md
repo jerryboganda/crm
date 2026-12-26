@@ -200,7 +200,7 @@ With **Suggest replies**, each WhatsApp message brings a suggestion that staff f
 Test it first under **Agent test**:
 
 1. Read **The conversations**. The app fills them with your own products, answers and topics. Press **Change** to write one the way your customers do.
-2. Press **Start the test**. The agent answers fifty conversations and nothing reaches a customer. It takes a few minutes and uses your AI service, about as much as 80 replies.
+2. Press **Start the test**. The agent answers fifty conversations and nothing reaches a customer. It takes a few minutes and uses your AI service, about as much as 50 replies.
 3. The app checks prices, links, payments, private details and handovers. The rest is left for you to read. Say whether each answer is right, and what is wrong with it if not.
 4. The agent passes with 48 of 50 right and no critical mistake. A topic with a wrong answer stays off, even when the agent passed. Put the cause right and test again.
 5. Go to the topics, read five suggestions of each topic, and approve the ones you want.
@@ -222,7 +222,7 @@ The conversation goes to somebody who is free. Otherwise it waits in the shared 
 
 When a customer writes that they paid, reminders to buy stop, a case opens and the order appears under **Payments to review**. If more than one order is waiting, only the case opens, and your colleague finds out which one.
 
-What it learns stands in the customer's fields and under **What the agent noted** beside the conversation, with a link to each message. It never replaces something your team entered. If a customer wants to hear from you later, the agent asks for the day, the time and where they live, and repeats it. After a yes it keeps that as the agreed follow-up, and one message goes out then. While the agent only suggests replies, it becomes a task for your team instead.
+What it learns stands in the customer's fields and under **What the agent noted** beside the conversation, with a link to each message. It never replaces something your team entered. If a customer wants to hear from you later, the agent asks for the day, the time and where they live, and repeats it. After a yes it keeps that as the agreed follow-up, and one message goes out then. On WhatsApp, 24 hours after the customer last wrote, a plain message is no longer possible, so a colleague gets a task at that time instead. While the agent only suggests replies, it becomes a task for your team instead.
 
 It never confirms a payment, never promises a result and gives no discount that is not in your catalogue. To an unhappy customer it sells nothing. It says that it is automated when someone asks.
 

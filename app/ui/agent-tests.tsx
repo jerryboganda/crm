@@ -38,6 +38,9 @@ export function AgentTestPage() {
   const [earlier, setEarlier] = useState<string>();
   const [newest] = value?.runs ?? [];
   const running = !!newest && !newest.finishedAt;
+  // The last test that was played to its end can still be read after a later one was stopped.
+  const ended = value?.runs.find(({ finishedAt, failure }) => finishedAt && !failure);
+  const unread = value?.mayEdit && ended?.passed === null ? ended.id : undefined;
 
   useEffect(() => {
     if (!running) return;
@@ -61,7 +64,7 @@ export function AgentTestPage() {
           <State value={value} />
           {!value.mayEdit && <p className="muted">{t.agentLeadOnly}</p>}
           {value.mayEdit && !running && <Start value={value} />}
-          {value.shown && <Results value={value} shown={value.shown} run={newest} />}
+          {value.shown && <Results value={value} shown={value.shown} judging={unread === value.shown.id} />}
           {value.runs.length > 1 && (
             <section className="section" aria-labelledby="test-earlier">
               <h2 id="test-earlier">{t.testEarlier}</h2>
@@ -70,6 +73,7 @@ export function AgentTestPage() {
                   <Earlier
                     key={run.id}
                     run={run}
+                    unread={run.id === unread}
                     open={earlier === run.id}
                     onToggle={() => setEarlier(earlier === run.id ? undefined : run.id)}
                   />
@@ -93,7 +97,7 @@ function useOutcome() {
   const { count } = useFormats(active.time_zone);
   const fault = useFault();
   return ({ finishedAt, failure, passed, played, right, wrong }: TestRun) => {
-    if (failure === 'stopped') return t.testStopped;
+    if (failure === 'stopped' || failure === 'restored') return t.testStopped;
     if (failure === 'agentChanged') return t.testOvertaken;
     if (failure) return fill(t.testBroken, { reason: fault(failure) });
     if (!finishedAt) return fill(t.testBusy, { done: count(played) });
@@ -209,14 +213,13 @@ function Start({ value }: { value: AgentTests }) {
 }
 
 type Shown = NonNullable<AgentTests['shown']>;
-function Results({ value, shown, run }: { value: AgentTests; shown: Shown; run: TestRun }) {
+function Results({ value, shown, judging }: { value: AgentTests; shown: Shown; judging: boolean }) {
   const t = useText();
   const { locale } = usePreferences();
   const { active } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   const list = useList();
-  const { mayEdit, untested } = value;
-  const judging = !!run.finishedAt && !run.failure && run.passed === null;
+  const { untested } = value;
   const caseOf = new Map(shown.cases.map((one) => [one.slot, one]));
   const waiting = shown.results.filter(({ verdict }) => !verdict);
   const wrong = shown.results.filter(({ verdict }) => verdict === 'wrong');
@@ -232,7 +235,7 @@ function Results({ value, shown, run }: { value: AgentTests; shown: Shown; run: 
               key={`${result.slot} ${result.verdict}`}
               result={result}
               one={caseOf.get(result.slot)!}
-              run={judging && mayEdit ? shown.id : undefined}
+              run={judging ? shown.id : undefined}
             />
           ))}
         </ul>
@@ -397,7 +400,17 @@ function Conversation({ result, one, run }: { result: TestResult; one: FilledCas
   );
 }
 
-function Earlier({ run, open, onToggle }: { run: TestRun; open: boolean; onToggle: () => void }) {
+function Earlier({
+  run,
+  unread,
+  open,
+  onToggle,
+}: {
+  run: TestRun;
+  unread: boolean;
+  open: boolean;
+  onToggle: () => void;
+}) {
   const t = useText();
   const { active } = useWorkspace();
   const { date } = useFormats(active.time_zone);
@@ -407,7 +420,9 @@ function Earlier({ run, open, onToggle }: { run: TestRun; open: boolean; onToggl
     <li className="stack tight rehearsal-row">
       <div className="row">
         <span className="stack tight">
-          <strong>{run.finishedAt && !run.failure && run.passed === null ? t.testLeft : outcome(run)}</strong>
+          <strong>
+            {run.finishedAt && !run.failure && run.passed === null && !unread ? t.testLeft : outcome(run)}
+          </strong>
           <span className="small">{score(run)}</span>
           <span className="small muted">
             <bdi>{modelOf(run)}</bdi> · <bdi>{date(run.startedAt)}</bdi>
@@ -424,12 +439,12 @@ function Earlier({ run, open, onToggle }: { run: TestRun; open: boolean; onToggl
           </button>
         )}
       </div>
-      {open && <Past id={run.id} />}
+      {open && <Past id={run.id} unread={unread} />}
     </li>
   );
 }
 
-function Past({ id }: { id: string }) {
+function Past({ id, unread }: { id: string; unread: boolean }) {
   const t = useText();
   const { value, error, retry } = useRecord<AgentTests>(`${testsPath}?run=${id}`);
   if (error)
@@ -446,7 +461,12 @@ function Past({ id }: { id: string }) {
   return (
     <ul className="verdicts">
       {value.shown.results.map((result) => (
-        <Conversation key={result.slot} result={result} one={caseOf.get(result.slot)!} />
+        <Conversation
+          key={`${result.slot} ${result.verdict}`}
+          result={result}
+          one={caseOf.get(result.slot)!}
+          run={unread ? id : undefined}
+        />
       ))}
     </ul>
   );
