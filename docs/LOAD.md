@@ -2,18 +2,18 @@
 
 This page is written by `scripts/load-test.mjs`. Another run replaces it.
 
-**Result: passed.** Other work shared the machine, so this is a first look and not the final run.
+**Result: passed.**
 
-50 people worked at the same time for 30 minutes, each with the live line open. Each went 10 times through one round: a customer writes, the person answers and puts a label on the customer. 98.8% of the messages were on the screen of the person who answers within 2 seconds after the server got them.
+50 people worked at the same time for 30 minutes, each with the live line open. Each went 10 times through one round: a customer writes, the person answers and puts a label on the customer. 100.0% of the messages were on the screen of the person who answers within 2 seconds after the server got them.
 
 | | |
 | --- | --- |
-| Date | 2026-12-26 07:03 UTC |
-| Commit | 73ddeeb |
+| Date | 2026-12-26 08:05 UTC |
+| Commit | 9ec9f82 |
 | Machine | Intel(R) Xeon(R) CPU E5-2695 v4 @ 2.10GHz, 36 threads, win32 10.0.28000 |
 | Software | Node 26.12.1, PostgreSQL 18.7 |
-| Free memory before the run | 17.1 of 31.9 GB |
-| Other work on the machine before the run | 10% of the processor |
+| Free memory before the run | 24.1 of 31.9 GB |
+| Other work on the machine before the run | 2% of the processor |
 
 ## From the server to the screen
 
@@ -21,11 +21,11 @@ In milliseconds. The clock starts when the server receives the message and stops
 
 | Wait | Measured | p50 | p95 | p99 | Longest |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| To the person who answers | 500 | 905 | 1,676 | 2,012 | 2,836 |
-| To everyone else who saw the new customer in the shared queue | 12,244 | 865 | 1,479 | 1,737 | 2,225 |
-| Drawn on the page of 2 real browsers | 510 | 909 | 1,507 | 1,725 | 2,177 |
-| From sending a reply to the message server having it | 500 | 1,184 | 2,158 | 2,407 | 2,708 |
-| From “delivered” at the message server to the screen | 500 | 789 | 1,646 | 2,287 | 2,612 |
+| To the person who answers | 500 | 921 | 1,534 | 1,735 | 1,821 |
+| To everyone else who saw the new customer in the shared queue | 12,250 | 813 | 1,365 | 1,596 | 2,268 |
+| Drawn on the page of 2 real browsers | 510 | 854 | 1,415 | 1,650 | 2,324 |
+| From sending a reply to the message server having it | 500 | 1,214 | 2,082 | 2,376 | 2,549 |
+| From “delivered” at the message server to the screen | 500 | 708 | 1,375 | 2,004 | 2,384 |
 
 ## Lost and doubled
 
@@ -37,26 +37,26 @@ Every message is looked up in the database, on the screens and at the message se
 | Replies | 500 | 0 | 0 |
 | Labels | 500 | 0 | 0 |
 
-275 of the reports from the message server were sent twice on purpose. 2 messages came through catch-up instead of a report. Jobs left over at the end: 0.
+275 of the reports from the message server were sent twice on purpose. 1 message came through catch-up instead of a report. Jobs left over at the end: 0.
 
 ## Requests
 
 | Request | Count | p50 | p95 | Longest |
 | --- | ---: | ---: | ---: | ---: |
-| `GET /api/inbox` | 36,738 | 357 | 682 | 1,471 |
-| `GET /api/live/counts` | 29,921 | 397 | 718 | 1,531 |
-| `GET /api/conversations/[id]` | 29,016 | 434 | 783 | 1,579 |
-| `GET /api/contacts/[id]/matches` | 6,920 | 67 | 415 | 1,225 |
-| `GET /api/workspace` | 6,817 | 152 | 690 | 1,641 |
-| `GET /api/labels` | 6,817 | 52 | 388 | 1,227 |
-| `POST /api/conversations/[id]/presence` | 4,994 | 21 | 473 | 1,076 |
-| `POST /api/live/seen` | 3,632 | 271 | 615 | 1,196 |
-| `POST /api/webhooks/chatwoot/[id]` | 3,025 | 94 | 497 | 1,627 |
-| `GET /api/conversations/[id]/presence` | 1,418 | 113 | 466 | 1,082 |
-| `POST /api/workspace` | 1,000 | 81 | 527 | 1,163 |
-| `POST /api/contacts/[id]` | 500 | 191 | 565 | 999 |
+| `GET /api/inbox` | 37,543 | 325 | 589 | 1,109 |
+| `GET /api/live/counts` | 30,780 | 362 | 609 | 1,263 |
+| `GET /api/conversations/[id]` | 29,899 | 388 | 661 | 1,301 |
+| `GET /api/contacts/[id]/matches` | 6,818 | 53 | 263 | 561 |
+| `GET /api/workspace` | 6,763 | 125 | 626 | 942 |
+| `GET /api/labels` | 6,763 | 38 | 245 | 539 |
+| `POST /api/conversations/[id]/presence` | 4,975 | 18 | 399 | 926 |
+| `POST /api/live/seen` | 3,570 | 194 | 482 | 762 |
+| `POST /api/webhooks/chatwoot/[id]` | 3,025 | 50 | 406 | 746 |
+| `GET /api/conversations/[id]/presence` | 1,376 | 22 | 383 | 586 |
+| `POST /api/workspace` | 1,000 | 61 | 442 | 666 |
+| `POST /api/contacts/[id]` | 500 | 138 | 523 | 664 |
 
-130,798 requests, 4,360 a minute. The busiest person made 195 in one minute, and the server allows 600.
+133,012 requests, 4,434 a minute. The busiest person made 201 in one minute, and the server allows 600.
 
 No request failed. Live lines that the server renewed after ten minutes, as it always does: 150. Broken before that: 0. Sign-ins refused because too many came from the office's one address: 0 of 50 tries.
 
@@ -64,13 +64,13 @@ No request failed. Live lines that the server renewed after ten minutes, as it a
 
 |  | At the start | At the end | Most |
 | --- | ---: | ---: | ---: |
-| App, MB | 246 | 311 | 475 |
-| Worker, MB | 151 | 159 | 161 |
-| Database connections | 22 | 37 | 39 |
-| Of these at work at one moment | 0 | 7 | 20 |
-| Of these waiting for a lock | 0 | 0 | 6 |
+| App, MB | 235 | 296 | 473 |
+| Worker, MB | 142 | 150 | 152 |
+| Database connections | 18 | 37 | 39 |
+| Of these at work at one moment | 0 | 2 | 20 |
+| Of these waiting for a lock | 0 | 0 | 10 |
 
-The app used 0.43 processor cores on average and the worker 0.01. The whole machine was 26% busy, with 7.4 GB of memory free at the least. The database accepts 100 connections. The test itself was held up for at most 68 ms, which counts in every wait above.
+The app used 0.42 processor cores on average and the worker 0.01. The whole machine was 9% busy, with 22.2 GB of memory free at the least. The database accepts 100 connections. The test itself was held up for at most 59 ms, which counts in every wait above.
 
 ## What is real here and what is not
 

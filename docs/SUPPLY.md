@@ -8,7 +8,7 @@ This page lists what one installation of the service gives a business, what is p
 | --- | --- | --- |
 | Registered seats | Everyone who can sign in to the business, the owner included. An invitation takes a seat when it is accepted | Agreed with each business. The server refuses one person more than the seats of its plan, or than the seat limit the operator set |
 | People at work at the same time | Everyone who used the app in the last 15 minutes. It never blocks anyone | Measured, and shown apart from the seats under **Service console → Businesses and limits**, with the most on one day |
-| People at work at the same time that the service is proven to carry | The number for which a full load test passed on the server that is used | 50 on 2026-12-26, as a first look on a workstation that other work shared, with programs in place of people. The same test on the server that is used, and real devices, are open. [What it measured](LOAD.md) |
+| People at work at the same time that the service is proven to carry | The number for which a full load test passed on the server that is used | 50 on 2026-12-26 on a quiet workstation, with programs in place of people. The same test on the server that is used, and real devices, are open. [What it measured](LOAD.md) |
 
 Do not promise a number of people at the same time from the number of seats. Two businesses with the same seats can differ by any amount here.
 
