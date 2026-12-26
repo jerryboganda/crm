@@ -1,4 +1,4 @@
-# Conversation Sales
+# Sales workspace
 
 One inbox where a team answers customers, makes offers and follows up, and where a sale counts only when the payment is confirmed. In English and Arabic, for many separate businesses.
 

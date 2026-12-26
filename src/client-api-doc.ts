@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { collections, item, scopes } from './client-api.ts';
+import { neutralNames } from './platform-names.ts';
 import type { Resource } from './resources.ts';
 
 const text = z.string();
@@ -215,10 +216,10 @@ const paths = Object.fromEntries(
   }),
 );
 
-export const describeApi = (base: string) => ({
+export const describeApi = (base: string, name = neutralNames.en) => ({
   openapi: '3.1.0',
   info: {
-    title: 'Conversation Sales client API',
+    title: `${name} client API`,
     version: '1',
     description:
       'Reads the records of one business, and keeps its catalogue. The key decides which business.',

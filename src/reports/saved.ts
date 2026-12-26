@@ -4,6 +4,7 @@ import { day } from '../commission.ts';
 import { scoped, type Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
 import { businessDay } from '../targets.ts';
+import { seen } from '../views.ts';
 import {
   type Aims,
   aimsOf,
@@ -347,13 +348,17 @@ export function readSaved(actor: string, workspace: string, { day, channel }: z.
         const report = await openReport(tx, workspace, one, reader);
         if (report) shifts.push(report);
       }
+      const report = whole ? await openReport(tx, workspace, whole, reader) : null;
+      // Only the sales that changed since then name customers. The rest are figures.
+      if ([report, ...shifts].some((one) => one?.changes.orders.some(({ customer }) => customer)))
+        await seen(tx, workspace, actor, 'list', 'saved');
       return {
         day: chosen,
         today,
         timeZone: zone,
         channel: channel ?? null,
         wide: sight !== 'own',
-        report: whole ? await openReport(tx, workspace, whole, reader) : null,
+        report,
         shifts,
         generatedAt: new Date().toISOString(),
       };
@@ -386,6 +391,7 @@ export function savedRecords(
       const sides = await sidesOf(tx, workspace, rows[0], { sight, people, channel });
       const work = sides[side]?.work;
       if (!work) throw new ClientError(404, 'missing');
+      await seen(tx, workspace, actor, 'list', 'saved');
       const items = workItems(work, figure).filter(
         ({ staff, sale }) =>
           (!person || staff === (person === 'none' ? null : person)) &&

@@ -127,8 +127,8 @@ def table(headers, rows, widths, band_headers=(), padding=6):
 
 class Packet(BaseDocTemplate):
     def __init__(self, path, stamp, has_draft):
-        super().__init__(str(path), pagesize=A4, title='Conversation Sales | Project completion and pending decisions',
-                         author='Conversation Sales engineering', subject='Evidence, release gates and owner questionnaire')
+        super().__init__(str(path), pagesize=A4, title='Sales workspace | Project completion and pending decisions',
+                         author='Sales workspace engineering', subject='Evidence, release gates and owner questionnaire')
         self.stamp = stamp
         self.has_draft = has_draft
         body = Frame(MARGIN, 48, COLUMN, HEIGHT - 100, leftPadding=0, rightPadding=0,
@@ -144,7 +144,7 @@ class Packet(BaseDocTemplate):
         else:
             canvas.setFont('Helvetica-Bold', 8)
             canvas.setFillColor(TEAL)
-            canvas.drawString(MARGIN, HEIGHT - 28, 'CONVERSATION SALES')
+            canvas.drawString(MARGIN, HEIGHT - 28, 'SALES WORKSPACE')
             canvas.setFont('Helvetica', 8)
             canvas.setFillColor(MUTE)
             canvas.drawRightString(WIDTH - MARGIN, HEIGHT - 28, 'PROJECT EXECUTION AND DECISIONS')
@@ -178,7 +178,7 @@ class Cover(Flowable):
         c = self.canv
         c.setFont('Helvetica-Bold', 10)
         c.setFillColor(colors.HexColor('#A5DDCC'))
-        c.drawString(0, 641, 'CONVERSATION SALES')
+        c.drawString(0, 641, 'SALES WORKSPACE')
         c.setFillColor(colors.white)
         c.setFont(STYLE['h1'].fontName, 38)
         c.drawString(0, 585, 'Project completion')
@@ -324,7 +324,7 @@ def render(data, manifest, register, output, draft):
     story.append(p(f'{link("Project repository", REPO)}  |  {link("Published checkpoint CI", data["known_ci"])}', 'small', markup=True))
     story.append(PageBreak())
 
-    section(story, 1, 'Executive summary', 'Conversation Sales is a bilingual, multi-tenant conversation-to-sales product for OET education and a distinct retail pilot, with a third blank workspace.')
+    section(story, 1, 'Executive summary', 'Sales workspace is a bilingual, multi-tenant conversation-to-sales product for OET education and a distinct retail pilot, with a third blank workspace.')
     cards = [[p(str(value), 'metric'), p(label, 'label')] for value, label in [
         (len(rows), 'ACCEPTANCE CASES'),
         (impl['implemented'], 'IMPLEMENTED CASES'),

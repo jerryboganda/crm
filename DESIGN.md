@@ -99,4 +99,4 @@ Short sentences naming the person, item and next step. Buttons say what happens:
 
 ## Assets
 
-No logo has been supplied. The product name set in type is the placeholder. People are shown by initials. Demo data is labelled as demo wherever it appears.
+The service's own name, logo and colour come from **Service console → Name and look of the service**. Until an operator sets them, a neutral name set in type is shown. Inside a workspace the client's own logo and colour win. People are shown by initials. Demo data is labelled as demo wherever it appears.

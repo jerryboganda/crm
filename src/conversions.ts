@@ -15,6 +15,7 @@ import { settleIssues } from './issues.ts';
 import { enqueue } from './jobs.ts';
 import { hashedEmail, sendToMeta } from './meta-conversions.ts';
 import { open, seal } from './vault.ts';
+import { seen } from './views.ts';
 
 const sealFor = (workspace: string) => `conversions:${workspace}`;
 export const keyOf = (workspace: string, { secret }: Settings) => open(sealFor(workspace), secret);
@@ -253,6 +254,8 @@ export const readConversions = (
          order by e.created_at desc,e.id desc limit ${pageSize + 1}`,
         [shown[show], from?.[0] ?? null, from?.[1] ?? null],
       );
+      // The settings stand on the same page, and an empty log names nobody.
+      if (rows.length) await seen(tx, workspace, actor, 'list', 'conversions');
       const page = rows.slice(0, pageSize);
       const last = page.at(-1);
       return {

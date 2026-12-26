@@ -217,12 +217,17 @@ function logoType(bytes: Buffer) {
   throw new ClientError(415, 'logoUnsupported');
 }
 
+/** A picture for a logo, checked by what it holds and never by what it calls itself. */
+export async function takePicture(request: Request) {
+  const bytes = await uploadBytes(request, logoLimit, 'logoTooLarge');
+  return { bytes, type: logoType(bytes) };
+}
+
 export async function uploadLogo(request: Request, actor: string, workspace: string) {
   uuid.parse(workspace);
   await limit('upload', actor);
   await scoped(actor, workspace, (tx) => owner(tx, workspace, actor), 'branding.logo');
-  const bytes = await uploadBytes(request, logoLimit, 'logoTooLarge');
-  const type = logoType(bytes);
+  const { bytes, type } = await takePicture(request);
   const id = crypto.randomUUID();
   await objectStore().put(`${workspace}/logo-${id}`, bytes, type);
   return scoped(actor, workspace, async (tx) => {
@@ -250,13 +255,17 @@ export async function readLogo(workspace: string, id: string) {
   );
   if (!rows[0]) throw new ClientError(404, 'missing');
   const bytes = await objectStore().get(`${workspace}/logo-${id}`, rows[0].logo_bytes);
-  return new Response(new Uint8Array(bytes), {
+  return pictureResponse(rows[0].logo_type, bytes);
+}
+
+/** The address of a picture changes with the picture, so a browser may keep it. */
+export const pictureResponse = (type: string, bytes: Uint8Array) =>
+  new Response(new Uint8Array(bytes), {
     headers: {
-      'content-type': rows[0].logo_type,
-      'content-length': String(rows[0].logo_bytes),
+      'content-type': type,
+      'content-length': String(bytes.byteLength),
       'cache-control': 'public, max-age=31536000, immutable',
       'content-security-policy': "default-src 'none'",
       'x-content-type-options': 'nosniff',
     },
   });
-}

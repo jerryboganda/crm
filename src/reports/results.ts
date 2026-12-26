@@ -18,6 +18,7 @@ import { periodOf } from '../target-periods.ts';
 import { businessDay, inForce } from '../targets.ts';
 import { tasksWith } from '../tasks.ts';
 import { byMachine } from '../trail.ts';
+import { seen } from '../views.ts';
 import {
   covers,
   everywhere,
@@ -603,6 +604,7 @@ export function resultRecords(
       const answer = await ask(tx, actor, workspace, filters);
       if (who && who !== 'none' && !answer.people.some(({ id }) => id === who))
         throw new ClientError(404, 'missing');
+      await seen(tx, workspace, actor, 'list', 'results');
       let items: Item[];
       if (!personal.includes(figure) || figure === 'firstReplies' || figure === 'laterReplies')
         items = workItems(answer.work, figure).filter(

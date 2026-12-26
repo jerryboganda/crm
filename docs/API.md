@@ -9,6 +9,7 @@ sets both up under **Settings, Developer access**. A business website that sells
 - A key belongs to one business and can do only what the owner ticked.
 - It is shown once. The database holds a SHA-256 digest of it.
 - It ends after 30, 90 or 365 days, or when the owner revokes it. Revoking works on the next request.
+- What a key reads is listed for the owner under **Settings → Who looked at what**, by the name of the key.
 - Send it as `Authorization: Bearer <key>`. Keep it on a server. Never put it in a web page or an app.
 
 | Permission | Allows |

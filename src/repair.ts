@@ -7,6 +7,7 @@ import { ClientError, uuid } from './http.ts';
 import { closeIssue, type Issue, issueInScope, requireIssue, requireReviewer } from './issues.ts';
 import { applyWaiting } from './merchant.ts';
 import { addSale, lockOrder, settleOrder } from './orders.ts';
+import { seen } from './views.ts';
 
 export const repairAction = z
   .object({
@@ -126,6 +127,9 @@ export const readRepairs = (actor: string, workspace: string) =>
          where ${inMoneyScope('c')} order by k.claimed_at,k.id limit 100`,
         [readsInbox(role), actor],
       );
+      // The page of sales asks this each time, and an empty answer names nobody.
+      if (claims.length || payments.length || issues.some(({ deal }) => deal?.customer))
+        await seen(tx, workspace, actor, 'list', 'payments');
       const { rows: sites } = await tx.query<{ synced_at: string | null; sync_failure: string | null }>(
         "select synced_at,sync_failure from integrations where kind='commerce' and status='active' and endpoint is not null",
       );

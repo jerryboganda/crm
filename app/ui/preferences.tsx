@@ -2,7 +2,8 @@
 
 import { LazyMotion, MotionConfig } from 'motion/react';
 import { useRouter } from 'next/navigation';
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import type { PlatformLook } from '../../src/platform-names';
 import { ar, en } from '../language';
 
 export type Locale = 'en' | 'ar';
@@ -17,6 +18,9 @@ const remember = (name: string, value: string) => {
 const Preferences = createContext<{
   locale: Locale;
   theme: Theme;
+  /** The service itself: its name, colour, logo and support address. */
+  look: PlatformLook;
+  text: typeof en;
   setLocale: (locale: Locale) => void;
   setTheme: (theme: Theme) => void;
 } | null>(null);
@@ -25,17 +29,24 @@ export function PreferencesProvider({
   initial,
   children,
 }: {
-  initial: { locale: Locale; theme: Theme };
+  initial: { locale: Locale; theme: Theme; look: PlatformLook };
   children: ReactNode;
 }) {
   const router = useRouter();
   const [locale, showLocale] = useState(initial.locale);
   const [theme, showTheme] = useState(initial.theme);
+  const { look } = initial;
+  const text = useMemo(
+    () => ({ ...(locale === 'ar' ? ar : en), brand: look.names[locale] }),
+    [locale, look.names],
+  );
   return (
     <Preferences
       value={{
         locale,
         theme,
+        look,
+        text,
         setLocale(next) {
           remember('crm-locale', next);
           document.documentElement.lang = next;
@@ -66,7 +77,8 @@ export function usePreferences() {
   return value;
 }
 
-export const useText = () => (usePreferences().locale === 'ar' ? ar : en);
+/** Every word of the screens, with the name the service goes by. */
+export const useText = () => usePreferences().text;
 
 /** Channel names are stored data. Only the built-in demo channel has a translation. */
 export function useChannelName() {

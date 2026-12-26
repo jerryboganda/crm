@@ -15,6 +15,7 @@ import {
   withDetails,
 } from './product-attributes.ts';
 import { pageOf, readOne, readPage, type Resource } from './resources.ts';
+import { seen, type ViewList } from './views.ts';
 
 export const scopes = [
   'contacts:read',
@@ -31,6 +32,14 @@ export const collections: Record<string, { resource: Resource; scope: Scope }> =
   opportunities: { resource: 'opportunity', scope: 'opportunities:read' },
   orders: { resource: 'order', scope: 'orders:read' },
   catalogue: { resource: 'product', scope: 'catalogue:read' },
+};
+
+/** What a program reads as a list, under the name that staff know it by. The catalogue names no customer. */
+const lists: Partial<Record<Resource, ViewList>> = {
+  contact: 'customers',
+  conversation: 'inbox',
+  opportunity: 'opportunities',
+  order: 'orders',
 };
 
 const digestOf = (key: string) => createHash('sha256').update(key).digest('hex');
@@ -71,12 +80,19 @@ async function callerOf(request: Request, scope: Scope): Promise<Caller> {
 export async function readClient(request: Request, name: string, id?: string) {
   const collection = Object.hasOwn(collections, name) ? collections[name] : undefined;
   if (!collection) throw new ClientError(404, 'missing');
-  const { workspace } = await callerOf(request, collection.scope);
+  const { workspace, key } = await callerOf(request, collection.scope);
   const page = id === undefined && pageOf.parse(Object.fromEntries(new URL(request.url).searchParams));
   return scoped('', workspace, async (tx) => {
-    if (page) return readPage(tx, collection.resource, page);
+    const viewer = `key:${key}`;
+    if (page) {
+      const list = lists[collection.resource];
+      if (list) await seen(tx, workspace, viewer, 'list', list);
+      return readPage(tx, collection.resource, page);
+    }
     const found = await readOne(tx, collection.resource, id!);
     if (!found) throw new ClientError(404, 'missing');
+    if (collection.resource === 'contact') await seen(tx, workspace, viewer, 'customer', id!);
+    if (collection.resource === 'conversation') await seen(tx, workspace, viewer, 'conversation', id!);
     return found;
   });
 }

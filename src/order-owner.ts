@@ -12,6 +12,7 @@ import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { lockOrder } from './orders.ts';
 import { notify } from './routing.ts';
+import { seen } from './views.ts';
 
 const why = z.string().trim().min(1).max(500);
 export const ownerActions = [
@@ -114,6 +115,8 @@ export const readOwnerRequests = (actor: string, workspace: string) =>
          where k.state='waiting' and ${inScope('c')} order by k.requested_at,k.id limit 100`,
         [actor],
       );
+      // The page of sales asks this each time, and an empty answer names nobody.
+      if (rows.length) await seen(tx, workspace, actor, 'list', 'owners');
       return rows;
     },
     'sales.owners',

@@ -6,9 +6,11 @@ import { ClientError, uuid } from './http.ts';
 import { enqueue, PermanentFailure, type Job } from './jobs.ts';
 import { limit } from './limits.ts';
 import { objectStore } from './object-store.ts';
+import { platformLook } from './platform-look.ts';
 import { buildReport, filtersFor, type Format, type ReportKind, reportKinds } from './reports/files.ts';
 import { csvFile, pageFile } from './sheets.ts';
 import { workbook } from './xlsx.ts';
+import { seen } from './views.ts';
 
 /** What the page of downloads offers. The other reports and lists are asked for where they are read. */
 const offered = ['sales', 'customers', 'staff'] as const;
@@ -201,6 +203,7 @@ export async function openExport(actor: string, workspace: string, id: string) {
       if ((found.full_contacts || found.kind === 'business') && role !== 'owner')
         throw new ClientError(403, 'denied', { subject: id });
       await audit(tx, workspace, actor, 'export.downloaded', id);
+      await seen(tx, workspace, actor, 'export', id);
       return found;
     },
     'export.download',
@@ -262,11 +265,12 @@ export async function buildExport({ workspace_id: workspace, subject: id }: Job)
   let next: string | undefined;
   try {
     if (kind === 'business') {
+      const look = await platformLook();
       const found = await scoped(asked.requested_by, workspace, async (tx) => {
         if ((await membership(tx, workspace, asked.requested_by)).role !== 'owner')
           throw new ClientError(403, 'denied');
         return asked.part === 1
-          ? { records: await writeRecords(tx), ...(await filesAfter(tx, null)) }
+          ? { records: await writeRecords(tx, look), ...(await filesAfter(tx, null)) }
           : { records: null, ...(await filesAfter(tx, asked.after_file)) };
       });
       made = found.records ?? (await writeFiles(workspace, found.files));

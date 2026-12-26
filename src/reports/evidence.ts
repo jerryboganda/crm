@@ -5,6 +5,7 @@ import { conversionsOf } from '../conversions.ts';
 import { scoped, type Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
 import { lockOrder } from '../orders.ts';
+import { seen } from '../views.ts';
 import { seesCampaign, type Proof } from './campaigns.ts';
 import { campaignOf, facts, isPaid, kindOf, visitsBefore } from './facts.ts';
 import { factValues, requireReader, type Journey } from './filters.ts';
@@ -154,6 +155,7 @@ export function orderEvidence(actor: string, workspace: string, ref: string) {
     async (tx) => {
       const member = await requireReader(tx, workspace, actor);
       const sale = await saleOf(tx, workspace, member.time_zone, ref);
+      await seen(tx, workspace, actor, 'customer', sale.contact_id);
       const { rows: visits } = await tx.query<EvidenceVisit>(
         `select * from (select v.id,v.occurred_at at,${kindOf('v')} journey,${isPaid('v')} paid,v.evidence,v.source,v.medium,v.campaign,
            g.name joined,k.proof joined_by,v.campaign_ref,v.ad_id,v.adset_id,v.ad_campaign_id,v.utm_term,v.utm_content,

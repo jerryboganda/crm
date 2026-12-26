@@ -98,8 +98,8 @@ export function LegalWords({
   details: PagesDetails;
   level?: 'h2' | 'h4';
 }) {
-  const { locale } = usePreferences();
-  return legalText(kind, locale, details).map(({ title, body }) => (
+  const { locale, look } = usePreferences();
+  return legalText(kind, locale, details, look.names).map(({ title, body }) => (
     <section key={title}>
       <Heading>{title}</Heading>
       {body.map((part, index) => (

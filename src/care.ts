@@ -13,6 +13,7 @@ import { origin } from './db.ts';
 import { homeOf } from './places.ts';
 import type { Trouble } from './operators.ts';
 import { queueAlerts } from './push.ts';
+import { endViews } from './views.ts';
 
 const due = new Map<string, number>();
 /** Several workers may each take a round. The queue holds one job for one subject, so nothing runs twice. */
@@ -164,6 +165,7 @@ export async function applyRetention({ workspace_id: workspace }: Job) {
     const { rows: rules } = await tx.query<{ files_months: number | null; people_months: number | null }>(
       'select files_months,people_months from retention_rules',
     );
+    await endViews(tx);
     // The agent copies a picture before its answer is certain, and nobody sends an answer of it that failed again.
     const { rows: unsent } = await tx.query<{ id: string }>(
       `select f.id from attachments f left join messages m on (m.workspace_id,m.id)=(f.workspace_id,f.message_id)

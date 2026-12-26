@@ -312,6 +312,13 @@ export function Customer({ id }: { id: string }) {
             {!value.contact.erased && (
               <HowTheyFoundUs heard={value.heard} conversation={value.contact.conversations[0]?.id} />
             )}
+            {active.role === 'owner' && (
+              <p>
+                <Link href={`/settings/views?customer=${value.contact.id}`} className="line-link">
+                  {t.viewsOfCustomer}
+                </Link>
+              </p>
+            )}
             <section aria-label={t.conversations}>
               <h3>{t.conversations}</h3>
               <ul className="lines">

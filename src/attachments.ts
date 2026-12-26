@@ -25,6 +25,7 @@ import { uploadBytes } from './uploads.ts';
 import { pictureKey } from './knowledge.ts';
 import { pictureNow } from './library.ts';
 import { assertRoom } from './platform/usage.ts';
+import { seen } from './views.ts';
 
 const lifetime = 90;
 const fields = 'id,conversation_id,name,media_type,byte_count,created_at';
@@ -273,6 +274,7 @@ export async function downloadAttachment(actor: string, workspace: string, id: s
     async (tx) => {
       const row = await visible(tx, actor, workspace, id);
       await audit(tx, workspace, actor, 'attachment.download_authorized', id);
+      await seen(tx, workspace, actor, 'file', id);
       return row;
     },
     'attachment.download',
@@ -299,7 +301,16 @@ const playable = /^(image\/(png|jpeg|gif|webp)|(audio|video)\/[a-z0-9]+)$/;
 export async function viewAttachment(actor: string, workspace: string, id: string, range: string | null) {
   uuid.parse(workspace);
   uuid.parse(id);
-  const meta = await scoped(actor, workspace, (tx) => visible(tx, actor, workspace, id), 'attachment.view');
+  const meta = await scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      const row = await visible(tx, actor, workspace, id);
+      await seen(tx, workspace, actor, 'file', id);
+      return row;
+    },
+    'attachment.view',
+  );
   if (!playable.test(meta.media_type)) throw new ClientError(415, 'unsupportedFile');
   const size = meta.byte_count;
   const asked = /^bytes=(\d*)-(\d*)$/.exec(range ?? '');

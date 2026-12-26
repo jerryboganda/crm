@@ -9,6 +9,7 @@ import { connectedTemplates, requireChannels, type Sample, templateChoice } from
 import { fieldsIn, type Language, reminderFields, reminderTriggers } from './outreach-text.ts';
 import { doneWith, dueAt, planReminders, subjects } from './reminder-rules.ts';
 import { pick, ready, suits, type Template } from './templates.ts';
+import { seen } from './views.ts';
 
 const wording = z.string().trim().min(1).max(1000);
 const step = z.object({
@@ -377,7 +378,13 @@ export function reminderSettings(actor: string, workspace: string, action?: Remi
     workspace,
     async (tx): Promise<ReminderSettings | ReminderPreview> => {
       const { member, mayEdit } = await requireLead(tx, workspace, actor);
-      if (action?.action === 'preview') return preview(tx, action, leadsAll(member));
+      if (action?.action === 'preview') {
+        const found = await preview(tx, action, leadsAll(member));
+        // Somebody who tries out a rule again and again, and finds nobody, has seen nobody.
+        if (found.next.length || found.left.some(({ names }) => names.length))
+          await seen(tx, workspace, actor, 'list', 'reminders');
+        return found;
+      }
       if (action) {
         if (!mayEdit) throw new ClientError(403, 'denied');
         await act(tx, workspace, actor, action);

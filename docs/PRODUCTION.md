@@ -16,7 +16,7 @@ The app starts in production only when every setting below is present and valid.
 | `CRM_SIGNUP` | Set to `open` to allow public registration, which needs the mail account. While it is closed, invited people and owners approved in the service console can register |
 | `CRM_CHATWOOT_URL`, `CRM_CHATWOOT_PLATFORM_TOKEN` | Optional pair. Message server address and platform app token. With them each new business gets its own message account. The token reaches every client account, so it stays on the server |
 | `CRM_CHATWOOT_PUBLIC_URL` | Public `https` address of the message server, for Meta. Needed when `CRM_CHATWOOT_URL` is a private address |
-| `CRM_CONTACT_EMAIL` | Optional. Shown on the public front page |
+| `CRM_CONTACT_EMAIL` | Optional. Shown on the public front page until **Service console → Name and look of the service** holds a support address |
 | `CRM_VAPID_PUBLIC_KEY`, `CRM_VAPID_PRIVATE_KEY` | Optional pair. Signs notifications to staff phones. Without it the app says that this server cannot send any. [OPERATIONS.md](OPERATIONS.md#notifications-on-phones) shows how to make one |
 | `CRM_META_APP_SECRET` | Optional. Secret of the platform's Meta app. Checks deliveries of past WhatsApp chats, and Meta's messages about deleted data and removed permission. Without it those messages are refused |
 | `CRM_META_APP_ID`, `CRM_META_CONFIG_ID` | Optional pair, with the secret above. Lets owners connect a WhatsApp number by signing in with Facebook. [PROVIDERS.md](PROVIDERS.md#signing-in-with-facebook) lists what Meta needs first |
@@ -205,6 +205,8 @@ Migrations run forward only. Take a dump before upgrading. An upgrade is one tra
 | `159-business-limits` | Additive. The earlier app enforces the seats and channels of a plan, but not the limits an operator set, and it knows no limit for numbers. A first admin who has not joined yet cannot use the link, so make a new one after going forward again |
 | `160-plans-by-hand` | Additive for the database, which keeps deciding what each plan allows. The earlier app shows an agreed plan as one paid by card, with buttons that Stripe refuses, and sends no reminders. Tell the owners concerned before going back |
 | `161-agreements-to-the-letter` | Not additive. The earlier app cannot open **Businesses and limits**, because the list takes a search now. Everything else works, but an owner no longer sees refunds that were recorded by hand |
+| `163-platform-look` | Additive. The earlier app shows its own built-in name again, on every page and in mail. The name, logo and colour stay stored |
+| `164-record-views` | Additive. The earlier app notes nobody who looks at a record, so those days are missing from the list. It also deletes no old lines, which end on the first day after the newer app returns |
 | `168-who-hears-about-trouble` | Additive. The earlier app writes to all owners again and does not know the alerts about late follow-ups and late messages. It would send a letter for them without an explanation, so switch off **Alert when follow-ups pile up** under **Settings → Alerts** first |
 | `169-service-alerts` | Additive. The earlier app keeps to the chosen operator, but its console cannot show or change who that is. Set it to **Everyone who runs the service** first |
 

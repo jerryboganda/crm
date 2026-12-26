@@ -11,6 +11,7 @@ import {
   requireReader,
   validPeriod,
 } from './filters.ts';
+import { seen } from '../views.ts';
 
 /** Which rows stand behind each number. A name that is not here cannot be asked for. */
 const measures = {
@@ -192,6 +193,7 @@ export function reportRecords(
     workspace,
     async (tx) => {
       const { time_zone: zone } = await requireReader(tx, workspace, actor);
+      await seen(tx, workspace, actor, 'list', 'records');
       const period = periodOf(asked, zone);
       const { rows } = await tx.query<
         ReportRecord & {

@@ -9,6 +9,7 @@ import { LinkToShare } from './copy-field';
 import { useSignOut } from './device';
 import { NumberTable } from './number-table';
 import { fill, usePreferences, useText } from './preferences';
+import { AuthenticatorSettings } from './security';
 import { useFormats, useSession } from './session';
 import { useHours } from './support';
 import { DeviceSections } from './this-device';
@@ -79,7 +80,7 @@ const backupDue = 26 * 3_600_000;
 
 export function OperatorConsole() {
   const t = useText();
-  const { notify, run, post } = useSession();
+  const { snapshot, notify, run, post } = useSession();
   const [seen, setSeen] = useState<Console>();
   const [failed, setFailed] = useState<'operatorDenied' | 'operatorFailed'>();
 
@@ -128,6 +129,7 @@ export function OperatorConsole() {
       {seen && failed !== 'operatorDenied' && (
         <>
           <p className="muted">{t.operatorHelp}</p>
+          {!snapshot?.rights.enrolled && <AuthenticatorSettings operator />}
           <Health health={seen.health} copies={seen.copies} />
           <ServiceTrouble alerts={seen.service} />
           <Delays spans={seen.delays} />
@@ -164,6 +166,15 @@ export function OperatorConsole() {
             <p>
               <Link href="/operator/pages" className="line-link">
                 {t.pagesTitle}
+              </Link>
+            </p>
+          </section>
+          <section className="section">
+            <h2>{t.platformLook}</h2>
+            <p className="muted">{t.platformLookHelp}</p>
+            <p>
+              <Link href="/operator/look" className="line-link">
+                {t.platformLook}
               </Link>
             </p>
           </section>

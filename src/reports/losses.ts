@@ -2,6 +2,7 @@ import { scoped } from '../db.ts';
 import { uuid } from '../http.ts';
 import { facts } from './facts.ts';
 import { factValues, periodOf, previousOf, requireReader, type ReportFilters } from './filters.ts';
+import { seen } from '../views.ts';
 
 export type LossRow = {
   reason: string;
@@ -43,6 +44,7 @@ export function lossReport(actor: string, workspace: string, { compare, ...filte
     workspace,
     async (tx): Promise<LossReport> => {
       const { time_zone: zone } = await requireReader(tx, workspace, actor);
+      await seen(tx, workspace, actor, 'list', 'losses');
       const period = periodOf(filters, zone);
       const { rows } = await tx.query<LossRow>(counted, factValues(workspace, zone, period));
       const earlier = previousOf(period);

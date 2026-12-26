@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { accentTokens, pageOf } from '../../src/accent';
 import type { Branding } from '../../src/branding';
+import { standardAccent as neutralAccent } from '../../src/platform-names';
 import { Page } from './frame';
-import { fill, useText } from './preferences';
+import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { Wordmark } from './wordmark';
 
-const standardAccent = '#0b6b4d';
 const logoLimit = 512 * 1024;
 
 /** Off until the owner says so, because a locked phone lies on many tables. */
@@ -112,6 +112,7 @@ export function BusinessDetails() {
 export function Look() {
   const t = useText();
   const { active, busy, run, post, refresh, notify, ask } = useWorkspace();
+  const standardAccent = usePreferences().look.accent ?? neutralAccent;
   const [accent, setAccent] = useState(active.accent ?? standardAccent);
   const { light, dark } = accentTokens(accent);
 
@@ -221,7 +222,15 @@ export function Look() {
   );
 }
 
-function Preview({ accent, scheme, label }: { accent: string; scheme: 'light' | 'dark'; label: string }) {
+export function Preview({
+  accent,
+  scheme,
+  label,
+}: {
+  accent: string;
+  scheme: 'light' | 'dark';
+  label: string;
+}) {
   const t = useText();
   return (
     <figure

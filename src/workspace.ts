@@ -69,6 +69,7 @@ import { actSetup, readSetup, setupActions, usualWait } from './setup.ts';
 import { actStaff, isStaffAction, staffActions } from './staff.ts';
 import { listStages, stageByHand, stageInUse } from './stages.ts';
 import { actTask, forAgent, isTaskAction, taskActions, tasksWith } from './tasks.ts';
+import { seen } from './views.ts';
 import { isZone } from './zones.ts';
 
 const name = z.string().trim().min(1).max(140);
@@ -469,6 +470,10 @@ async function snapshotOf(
           )
         ).rows
       : [];
+    const notices = await noticesFor(directory, actor, checked);
+    // Every page asks this again and again, and most answers name nobody.
+    if (escalationAlerts.length || reminderAlerts.length || notices.some(({ name }) => name))
+      await seen(directory, active.id, actor, 'list', 'alerts');
     return {
       stages: await listStages(directory),
       caseCategories: canReadInbox ? await listCategories(directory) : [],
@@ -476,7 +481,7 @@ async function snapshotOf(
       cases: works ? await waitingCases(directory, actor) : { count: 0, overdue: 0 },
       colleagues,
       routing,
-      notices: await noticesFor(directory, actor, checked),
+      notices,
       invited,
       rights,
       viewer: actor,

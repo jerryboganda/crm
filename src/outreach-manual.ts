@@ -20,6 +20,7 @@ import { freeUp } from './routing.ts';
 import { asksToStop, refuses } from './stop-words.ts';
 import { fillTemplate, readyTemplates, suits } from './templates.ts';
 import { byMachine } from './trail.ts';
+import { seen } from './views.ts';
 
 const written = z.string().trim().min(1).max(1000);
 const planned = z.object({
@@ -276,6 +277,8 @@ export function previewManual(actor: string, workspace: string, asked: z.infer<t
       const member = await membership(tx, workspace, actor);
       if (!worksInbox(member.role)) throw new ClientError(403, 'denied');
       const agreement = asked.action === 'preview-agreed' ? await agreementOf(tx, actor, asked) : undefined;
+      // What the customer said comes back with the preview.
+      if (agreement) await seen(tx, workspace, actor, 'conversation', asked.conversation);
       const { due, verdict } = await prepare(tx, member, actor, asked, agreement);
       return {
         agreed: agreement && {

@@ -134,7 +134,7 @@ export default defineConfig({
                   CRM_DATABASE_URL: process.env.CRM_TEST_DATABASE_URL ?? '',
                   CRM_AUTH_DATABASE_URL: process.env.CRM_TEST_AUTH_DATABASE_URL ?? '',
                   CRM_SMTP_URL: `smtp://127.0.0.1:${mailPort}`,
-                  CRM_MAIL_FROM: 'Conversation Sales <no-reply@example.test>',
+                  CRM_MAIL_FROM: 'Sales workspace <no-reply@example.test>',
                   CRM_S3_ENDPOINT: 'http://127.0.0.1:9000',
                   CRM_S3_BUCKET: 'crm-files',
                   CRM_S3_ACCESS_KEY: 'unused',

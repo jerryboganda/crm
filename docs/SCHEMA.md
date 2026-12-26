@@ -22,6 +22,7 @@ erDiagram
   workspaces ||--o{ invitations : has
   workspaces ||--o{ memberships : has
   workspaces ||--o{ push_devices : has
+  workspaces ||--o{ record_views : has
   workspaces ||--o{ retention_rules : has
   workspaces ||--o{ support_grants : has
   workspaces ||--o{ teams : has
@@ -46,9 +47,10 @@ erDiagram
 | `password_links` | Shared by the service | `id` uuid, `user_id` text, `made_by` text, `reason` text, `created_at` timestamptz |
 | `workspace_closures` | One business. Left out of its copy | `workspace_id` uuid, `requested_by` text, `requested_at` timestamptz, `erase_at` timestamptz |
 | `workspace_suspensions` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `reason` text, `suspended_by` text, `suspended_at` timestamptz, `restored_by` text?, `restored_at` timestamptz? |
-| `retention_rules` | One business. In its copy | `workspace_id` uuid, `files_months` integer?, `people_months` integer?, `updated_by` text, `updated_at` timestamptz |
+| `retention_rules` | One business. In its copy | `workspace_id` uuid, `files_months` integer?, `people_months` integer?, `updated_by` text, `updated_at` timestamptz, `views_months` integer |
 | `erased_workspaces` | Shared by the service | `id` uuid, `closed_at` timestamptz, `erased_at` timestamptz |
 | `tenant_audit` | One business. In its copy | `workspace_id` uuid, `id` uuid, `actor` text, `action` text, `subject` text, `occurred_at` timestamptz, `detail` jsonb? |
+| `record_views` | One business. In its copy | `workspace_id` uuid, `id` uuid, `viewer` text, `kind` text, `subject` text, `viewed_at` timestamptz, `quarter` timestamptz |
 | `push_devices` | Shared by the service | `id` uuid, `user_id` text, `session_id` text, `endpoint_digest` text, `sealed` text, `label` text, `locale` text, `place` uuid?, `created_at` timestamptz, `seen_at` timestamptz |
 | `push_choices` | Shared by the service | `user_id` text, `muted` text[], `quiet_from` text?, `quiet_until` text?, `time_zone` text? |
 
@@ -450,6 +452,7 @@ erDiagram
 | `worker_beats` | Shared by the service | `name` text, `beat_at` timestamptz |
 | `request_limits` | Shared by the service | `key` text, `count` integer, `resets_at` timestamptz |
 | `service_pages` | Shared by the service | `one` boolean, `details` jsonb, `shown` boolean, `changed_at` timestamptz, `changed_by` text |
+| `platform_look` | Shared by the service | `one` boolean, `name_en` text?, `name_ar` text?, `accent` text?, `support` text?, `logo_id` uuid?, `logo_type` text?, `logo_bytes` integer?, `icon_id` uuid?, `icon_bytes` integer?, `changed_at` timestamptz, `changed_by` text |
 | `meta_requests` | Shared by the service | `code` text, `kind` text, `digest` text, `received_at` timestamptz |
 | `meta_deliveries` | Shared by the service | `digest` text, `tried_at` timestamptz, `passed_at` timestamptz? |
 | `schema_migrations` | Shared by the service | `id` text |

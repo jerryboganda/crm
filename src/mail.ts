@@ -4,6 +4,7 @@ import { createTransport, type Transporter } from 'nodemailer';
 import { isProduction, mailUrl, sendsMail } from './config.ts';
 import { PermanentFailure } from './jobs.ts';
 import type { Trouble as BusinessTrouble } from './operators.ts';
+import { neutralLook, neutralNames, type PlatformLook } from './platform-names.ts';
 import type { LeaveLinks } from './unsubscribe.ts';
 import type { Trouble } from './watch.ts';
 
@@ -151,7 +152,7 @@ const oneLine = (text: string) => text.replace(/[\p{C}\s]+/gu, ' ').trim();
 /** Only the display name changes, because the mail domain is authorised for one address. */
 function senderOf(configured: string, name: string) {
   const [, own = '', address = configured] = configured.match(/^(.*?)\s*<([^>]+)>$/) ?? [];
-  return { name: name || own.replaceAll('"', ''), address };
+  return { name: name || own.replaceAll('"', '') || neutralNames.en, address };
 }
 
 export type DigestLine = {
@@ -168,7 +169,10 @@ const digestLines: Record<DigestLine['name'], [en: string, ar: string]> = {
   sales: ['Paid yesterday', 'المدفوع أمس'],
 };
 
-export function sendDigest(
+/** Loaded on use, because the keeper sends its own mail and has no way into the database. */
+const lookNow = async () => (await import('./platform-look.ts')).platformLook();
+
+export async function sendDigest(
   to: string,
   url: string,
   business: string,
@@ -193,6 +197,7 @@ export function sendDigest(
       ar: `${list(1)}\n\nافتح عمل اليوم:`,
     },
     '',
+    await lookNow(),
     leave,
   );
 }
@@ -324,6 +329,7 @@ export function sendTrouble(
       ar: letter('ar', 'عاد إلى العمل:', 'ابدأ هنا:', 'المسؤول عن ذلك:', 'افتح لوحة الخدمة:'),
     },
     '',
+    neutralLook,
   );
 }
 
@@ -373,7 +379,7 @@ const businessTrouble: Record<BusinessTrouble, { en: [string, string]; ar: [stri
 };
 
 /** To the person in the business who takes its alerts. */
-export function sendBusinessTrouble(
+export async function sendBusinessTrouble(
   to: string,
   url: string,
   { business, code, over }: { business: string; code: BusinessTrouble; over: boolean },
@@ -411,11 +417,12 @@ export function sendBusinessTrouble(
           ar: `${ar[0]}. ${ar[1]}\n\n${yoursAr} سنكتب إليك مرة أخرى عندما تنتهي المشكلة. افتح صفحة اليوم:`,
         },
     '',
+    await lookNow(),
   );
 }
 
 /** To whoever runs the service. One fault that reached many businesses makes one letter that names them. */
-export function sendClientTrouble(
+export async function sendClientTrouble(
   to: string,
   url: string,
   { businesses, code, over }: { businesses: string[]; code: BusinessTrouble; over: boolean },
@@ -442,12 +449,18 @@ export function sendClientTrouble(
           ar: `${ar[0]} لدى ${arWho}. تجد ما عليك فعله في لوحة الخدمة.${list}\n\nسنكتب إليك مرة أخرى عندما تنتهي المشكلة. افتح اللوحة:`,
         },
     '',
+    await lookNow(),
   );
 }
 
 /** Answers whether the message left this app. Without a mail account nothing leaves. */
-export const sendMail = (purpose: MailPurpose, to: string, url: string, business = '', sender = business) =>
-  deliver(purpose, to, url, copy[purpose](oneLine(business)), sender);
+export const sendMail = async (
+  purpose: MailPurpose,
+  to: string,
+  url: string,
+  business = '',
+  sender = business,
+) => sendsMail() && deliver(purpose, to, url, copy[purpose](oneLine(business)), sender, await lookNow());
 
 async function deliver(
   purpose: string,
@@ -455,21 +468,30 @@ async function deliver(
   url: string,
   { subject, en, ar }: Copy,
   sender: string,
+  look: PlatformLook,
   leave?: LeaveLinks,
 ) {
   if (!sendsMail()) return false;
-  const last = leave ? `\n\nStop this email · إيقاف هذه الرسالة\n${leave.page}\n` : '\n';
+  const { names, named, support } = look;
+  // Whoever gets the mail of a business they know can also see which service sent it, and whom to ask.
+  const signed = [
+    named && `${names.en} · ${names.ar}`,
+    support && `Questions: ${support} · للاستفسار: ${support}`,
+  ].filter(Boolean);
+  const foot = signed.length ? `\n\n${signed.join('\n')}` : '';
+  const last = `${foot}${leave ? `\n\nStop this email · إيقاف هذه الرسالة\n${leave.page}` : ''}\n`;
   // Gmail and others show their own unsubscribe button for these two (RFC 8058).
   const headers = leave && {
     'List-Unsubscribe': `<${leave.click}>`,
     'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
   };
-  const from = senderOf(process.env.CRM_MAIL_FROM ?? '', oneLine(sender));
+  const from = senderOf(process.env.CRM_MAIL_FROM ?? '', oneLine(sender) || (named ? names.en : ''));
   if (isProduction()) {
     try {
       await smtp().sendMail({
         from,
         to,
+        replyTo: support ?? undefined,
         subject,
         headers,
         text: `${en}\n${url}\n\n${ar}\n${url}${last}`,
@@ -489,7 +511,10 @@ async function deliver(
   await mkdir(directory, { recursive: true, mode: 0o700 });
   await writeFile(
     join(directory, `${crypto.randomUUID()}.json`),
-    JSON.stringify({ purpose, to, url, subject, sender: from.name, headers, text: `${en}${last}`.trimEnd() }),
+    JSON.stringify({
+      ...{ purpose, to, url, subject, sender: from.name, replyTo: support ?? undefined, headers },
+      text: `${en}${last}`.trimEnd(),
+    }),
     { flag: 'wx', mode: 0o600 },
   );
   return true;

@@ -5,6 +5,7 @@ import { scoped } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
 import { periodOf, targetPeriods } from '../target-periods.ts';
 import { businessDay, sightOf } from '../targets.ts';
+import { seen } from '../views.ts';
 import { boundsOf, describe, peopleOf, workItems } from './results.ts';
 import { dealsIn } from './work.ts';
 
@@ -52,10 +53,12 @@ export function targetOrders(
             [workspace, team],
           )
         : { rows: [] };
-      const seen = person && person !== 'none' ? who : team ? sight !== 'own' && teams[0] : sight === 'all';
+      const inSight =
+        person && person !== 'none' ? who : team ? sight !== 'own' && teams[0] : sight === 'all';
       // What somebody earns is for them and for whoever runs the work or the books.
       const paid = figure !== 'commission' || member.role !== 'agent' || person === actor;
-      if (!seen || !paid) throw new ClientError(404, 'missing');
+      if (!inSight || !paid) throw new ClientError(404, 'missing');
+      await seen(tx, workspace, actor, 'list', 'targets');
 
       const { zone } = await businessDay(tx, workspace);
       const { from, through } = periodOf(period, chosen);

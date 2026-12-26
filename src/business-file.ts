@@ -3,6 +3,7 @@ import type { Transaction } from './db.ts';
 import { PermanentFailure } from './jobs.ts';
 import { objectStore } from './object-store.ts';
 import { pictureKey } from './knowledge.ts';
+import type { PlatformLook } from './platform-names.ts';
 import { zipWriter } from './zip.ts';
 
 /** Every table of a business is on one of these two lists. A test fails when a new one is on neither. */
@@ -122,6 +123,7 @@ export const exported = [
   'subscription_terms',
   'retention_rules',
   'tenant_audit',
+  'record_views',
 ] as const;
 /** Keys and secrets, queues, and notes this app keeps to run itself. */
 export const withheld = [
@@ -174,10 +176,13 @@ const pageSize = 2000;
 const fileLimit = 500_000_000;
 const partLimit = 100_000_000;
 
-export async function writeRecords(tx: Transaction) {
+export async function writeRecords(tx: Transaction, { names, support }: PlatformLook) {
   const zip = zipWriter();
   let rows = 0;
-  zip.add('README.txt', Buffer.from(readMe));
+  zip.add(
+    'README.txt',
+    Buffer.from(`${readMe}\nMade by ${names.en}.${support ? ` Questions: ${support}` : ''}\n`),
+  );
   for (const table of exported) {
     // Names come from the list above, never from a request.
     await tx.query(`declare records no scroll cursor for select to_jsonb(r)::text line from ${table} r`);

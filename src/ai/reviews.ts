@@ -11,6 +11,7 @@ import { byPerson } from '../trail.ts';
 import type { DraftSource } from './drafts.ts';
 import type { Evidence } from './evidence.ts';
 import { type Category, reviewCategories } from './judge.ts';
+import { seen } from '../views.ts';
 
 const reason = z.string().trim().min(1).max(500);
 const correction = z.string().trim().min(1).max(1000);
@@ -206,6 +207,7 @@ export function readReviews(actor: string, workspace: string, filters: z.infer<t
       const { role } = await membership(tx, workspace, actor);
       if (mine ? !worksInbox(role) : role !== 'owner' && role !== 'manager')
         throw new ClientError(403, 'denied');
+      await seen(tx, workspace, actor, 'list', 'reviews');
       const having = (what: string) =>
         `exists (select 1 from reviews r where r.message_id=k.message_id and ($2::text is null or r.category=$2) and ${what})`;
       const told = "r.state in ('accepted','amended') and not r.silent";

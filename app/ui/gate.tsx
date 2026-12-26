@@ -227,6 +227,7 @@ function SignIn({
   const t = useText();
   const take = useLink();
   const linkText = useLinkText();
+  const { support } = usePreferences().look;
   const { flags, busy, submit, post, refresh, notify, setMfa } = useSession();
   const [form, setForm] = useState<'signIn' | 'signUp' | 'recover'>(
     link?.about && !link.about.known ? 'signUp' : 'signIn',
@@ -362,6 +363,14 @@ function SignIn({
           )}
         </div>
         {flags.links && shown === 'signIn' && <p className="muted small">{t.forgotByHand}</p>}
+        {support && !flags.place && (
+          <p className="muted small">
+            {t.platformAsk}{' '}
+            <a href={`mailto:${support}`} dir="ltr">
+              {support}
+            </a>
+          </p>
+        )}
         <Status />
       </form>
     </Entry>

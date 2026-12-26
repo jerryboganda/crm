@@ -40,7 +40,7 @@ export async function asOwner(sql: string, args: unknown[] = []) {
  * Specs that run queued work share one queue on PostgreSQL, where they run side by side and would take each
  * other's jobs. Each waits here for its turn. A worker that dies lets go of it.
  */
-export function takesTurns(test: typeof import('@playwright/test').test) {
+export function takesTurns(test: typeof import('@playwright/test').test, turn = 7201) {
   const url = process.env.CRM_TEST_OWNER_URL;
   if (!url) return;
   let client: import('pg').Client;
@@ -49,7 +49,7 @@ export function takesTurns(test: typeof import('@playwright/test').test) {
     const { Client } = await import('pg');
     client = new Client({ connectionString: url });
     await client.connect();
-    await client.query('select pg_advisory_lock(7201)');
+    await client.query('select pg_advisory_lock($1)', [turn]);
   });
   test.afterAll(() => client.end());
 }
@@ -85,4 +85,22 @@ export async function withMail<Result>(work: () => Promise<Result>) {
     if (before === undefined) delete process.env.CRM_LOCAL_AUTH_MAIL_DIR;
     else process.env.CRM_LOCAL_AUTH_MAIL_DIR = before;
   }
+}
+
+export const nameTurn = 7202;
+/**
+ * The service has one name on a shared server. A spec that changes it, or that reads it off a page, holds it until it
+ * calls what this returns. The time spent waiting for the turn does not count against the test.
+ */
+export async function holdName(info: import('@playwright/test').TestInfo) {
+  const url = process.env.CRM_TEST_OWNER_URL;
+  if (!url) return async () => {};
+  const [allowed, asked] = [info.timeout, Date.now()];
+  info.setTimeout(allowed + 180_000);
+  const { Client } = await import('pg');
+  const client = new Client({ connectionString: url });
+  await client.connect();
+  await client.query('select pg_advisory_lock($1)', [nameTurn]);
+  info.setTimeout(allowed + Date.now() - asked);
+  return () => client.end();
 }

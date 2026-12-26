@@ -29,7 +29,7 @@ hold=; ! grep -q '^CRM_CHATWOOT_PLATFORM_TOKEN=pending$' env/app.env || hold='--
 if grep -q '^CRM_CHATWOOT_PLATFORM_TOKEN=pending$' env/app.env; then
   # Until its first-run page is closed, any visitor could make themselves its administrator.
   token=$(./do.sh "$kind" exec -T chat bundle exec rails runner \
-    'Redis::Alfred.delete(Redis::Alfred::CHATWOOT_INSTALLATION_ONBOARDING); puts "token:" + PlatformApp.find_or_create_by!(name: "Conversation Sales").access_token.token' | sed -n 's/^token://p')
+    'Redis::Alfred.delete(Redis::Alfred::CHATWOOT_INSTALLATION_ONBOARDING); puts "token:" + (PlatformApp.first || PlatformApp.create!(name: "CRM")).access_token.token' | sed -n 's/^token://p')
   [ -n "$token" ] || { echo 'The message server gave no platform token.' >&2; exit 1; }
   sed -i "s/^CRM_CHATWOOT_PLATFORM_TOKEN=pending$/CRM_CHATWOOT_PLATFORM_TOKEN=$token/" env/app.env
   ./do.sh "$kind" up -d --wait --wait-timeout 300 app worker keeper

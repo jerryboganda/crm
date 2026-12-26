@@ -18,6 +18,7 @@ import { Page } from '../frame';
 import { fill, useChannelName, usePreferences, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import { ThreadLoader } from '../thread-line';
+import { Wordmark } from '../wordmark';
 
 type Label = keyof typeof en;
 export function useFamily() {
@@ -177,7 +178,19 @@ export function ReportPage({ narrow, children }: { narrow: ReportQuery; children
   if (!dated) for (const name of ['from', 'through', 'grain']) query.delete(name);
   else if (compares && narrow.chosen.compare) query.set('compare', 'previous');
   return (
-    <Page title={t.overview} note={active.name}>
+    <Page
+      title={t.overview}
+      note={active.name}
+      actions={
+        <button className="quiet" onClick={() => window.print()}>
+          {t.printReport}
+        </button>
+      }
+    >
+      <div className="print-only">
+        <Wordmark business={active} />
+        {active.logo_id && <span className="small">{t.brand}</span>}
+      </div>
       <ReportTabs kept={kept} />
       <Narrow narrow={narrow} compares={compares} dated={dated} />
       {file && (narrow.valid || !dated) && <Export kind={file} query={query} />}

@@ -12,6 +12,8 @@ const names = [
   ['channel.notice_read', 'removalRead', 'access'],
   ['activity.viewed', 'activity', 'access'],
   ['contact.viewed', 'contactOpened', 'access'],
+  ['views.viewed', 'viewsOpened', 'access'],
+  ['views.keep', 'viewsKept', 'settings'],
   ['attachment.download_authorized', 'fileOpened', 'access'],
   ['report.', 'reportOpened', 'access'],
   ['export.requested', 'exportMade', 'access'],

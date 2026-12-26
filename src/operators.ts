@@ -6,6 +6,7 @@ import { origin, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { identity } from './identity.ts';
 import { sendMail } from './mail.ts';
+import { platformLook } from './platform-look.ts';
 import { cancelReset, passwordLink, requestReset, waitingResets } from './recovery.ts';
 import { operatorGrants, requestSupport, supportRequest } from './support.ts';
 import { digestOf, newToken } from './tokens.ts';
@@ -247,6 +248,8 @@ export async function actConsole(
         return { id: action.grant };
       });
     case 'approve-owner':
+      // Read first, because the mail below goes out in the middle of a transaction.
+      await platformLook();
       return scoped(operator.id, '', async (tx) => {
         if (linksOnly()) {
           const token = newToken();

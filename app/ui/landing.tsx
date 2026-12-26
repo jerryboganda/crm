@@ -5,7 +5,7 @@ import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { LegalLinks } from './legal';
-import { usePreferences, useText } from './preferences';
+import { fill, usePreferences, useText } from './preferences';
 import { Rolling, useCountUp } from './rolling';
 import { ThemeChoice } from './theme-choice';
 import { ThreadLine, ThreadStroke } from './thread-line';
@@ -41,7 +41,7 @@ export function Landing({ open, contact, pages }: { open: boolean; contact: stri
         <section className="landing-open">
           <div className="landing-say">
             <h1>{t.landingTitle}</h1>
-            <p className="lead">{t.landingLead}</p>
+            <p className="lead">{fill(t.landingLead, { name: t.brand })}</p>
             <div className="row">
               {open ? (
                 <Link className="button primary" href="/today?join=1">

@@ -30,6 +30,7 @@ export const deliberate = [
   'service_pauses',
   'outreach_pauses',
   'saved_views',
+  'record_views',
   'saved_replies',
   'agent_profiles',
   'agent_test_cases',

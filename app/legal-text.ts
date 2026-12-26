@@ -1,5 +1,5 @@
 import type { Both, PagesDetails } from '../src/pages-fields';
-import { ar as arabic, en as english } from './language';
+import { neutralNames } from '../src/platform-names';
 
 export type LegalKind = 'privacy' | 'terms' | 'deletion';
 /** A paragraph, a list, or a line that opens another page. */
@@ -14,14 +14,14 @@ const lines = (text: string) =>
 /** What a lawyer added comes last, one paragraph for each line it was written in. */
 const added = (title: string, text: string): LegalPart[] => (text ? [{ title, body: lines(text) }] : []);
 
-type Facts = Omit<PagesDetails, 'backupDays'> & { backupDays: string };
+type Facts = Omit<PagesDetails, 'backupDays'> & { backupDays: string; service: Both };
 
 const en = {
   privacy: (f: Facts): LegalPart[] => [
     {
       title: 'Who is responsible',
       body: [
-        `${f.company.en} runs ${english.brand}, a service that businesses use to answer their customers and sell in chats.`,
+        `${f.company.en} runs ${f.service.en}, a service that businesses use to answer their customers and sell in chats.`,
         `Address: ${f.address.en}. Privacy questions: ${f.email}`,
         ...(f.officer ? [`Data protection contact: ${f.officer}`] : []),
         'Each business decides what it does with the data of its own customers. We process that data for the business. We decide ourselves about the accounts of its staff, and about its plan and invoices.',
@@ -95,6 +95,7 @@ const en = {
       title: 'How data is protected',
       body: [
         'Connections to the service are encrypted, and so are the stored access keys. A business can read only its own data.',
+        'On our own servers, the parts of the service exchange data over a private network that is closed to the outside. That traffic is not encrypted again.',
         'Our support staff can open a business only after an owner agrees to a stated reason and an end time. Each page they open is recorded for that owner.',
       ],
     },
@@ -104,7 +105,7 @@ const en = {
     {
       title: 'The service',
       body: [
-        `${f.company.en}, ${f.address.en}, provides ${english.brand}. Businesses use it to answer customers, make offers and follow orders in their chats.`,
+        `${f.company.en}, ${f.address.en}, provides ${f.service.en}. Businesses use it to answer customers, make offers and follow orders in their chats.`,
         'These terms are between us and the business. Whoever opens a business here confirms that they may act for it.',
       ],
     },
@@ -198,7 +199,7 @@ const ar: typeof en = {
     {
       title: 'من المسؤول',
       body: [
-        `تدير ${f.company.ar} خدمة ${arabic.brand}، وهي خدمة ترد بها الأنشطة التجارية على عملائها وتبيع داخل المحادثات.`,
+        `تدير ${f.company.ar} خدمة ${f.service.ar}، وهي خدمة ترد بها الأنشطة التجارية على عملائها وتبيع داخل المحادثات.`,
         `العنوان: ${f.address.ar}. لأسئلة الخصوصية: ${f.email}`,
         ...(f.officer ? [`المسؤول عن حماية البيانات: ${f.officer}`] : []),
         'يقرر كل نشاط ما يفعله ببيانات عملائه، ونحن نعالجها لحسابه. أما حسابات موظفيه وخطته وفواتيره فالقرار فيها لنا.',
@@ -272,6 +273,7 @@ const ar: typeof en = {
       title: 'كيف نحمي البيانات',
       body: [
         'الاتصال بالخدمة مشفّر، ومفاتيح الوصول المحفوظة مشفّرة كذلك. ولا يقرأ النشاط إلا بياناته.',
+        'وتتبادل أجزاء الخدمة البيانات داخل خوادمنا عبر شبكة خاصة مغلقة أمام الخارج، ولا تُشفَّر هذه الحركة مرة أخرى.',
         'لا يفتح فريق الدعم لدينا نشاطًا إلا بعد موافقة أحد مالكيه على سبب مكتوب ووقت انتهاء. وتُسجَّل لهذا المالك كل صفحة يفتحونها.',
       ],
     },
@@ -281,7 +283,7 @@ const ar: typeof en = {
     {
       title: 'الخدمة',
       body: [
-        `تقدم ${f.company.ar}، ${f.address.ar}، خدمة ${arabic.brand}. تستخدمها الأنشطة التجارية للرد على العملاء وتقديم العروض ومتابعة الطلبات في محادثاتها.`,
+        `تقدم ${f.company.ar}، ${f.address.ar}، خدمة ${f.service.ar}. تستخدمها الأنشطة التجارية للرد على العملاء وتقديم العروض ومتابعة الطلبات في محادثاتها.`,
         'هذه الشروط بيننا وبين النشاط. ومن يفتح نشاطًا هنا يؤكد أن له حق التصرف باسمه.',
       ],
     },
@@ -372,9 +374,15 @@ const ar: typeof en = {
 const gap = '[…]';
 const told = ({ en, ar }: Both): Both => ({ en: en || gap, ar: ar || gap });
 
-export const legalText = (kind: LegalKind, language: 'en' | 'ar', details: PagesDetails) =>
+export const legalText = (
+  kind: LegalKind,
+  language: 'en' | 'ar',
+  details: PagesDetails,
+  service: Both = neutralNames,
+) =>
   ({ en, ar })[language][kind]({
     ...details,
+    service,
     company: told(details.company),
     address: told(details.address),
     email: details.email || gap,
