@@ -38,11 +38,14 @@ function Item({ item }: { item: Product }) {
           {item.managed && ` · ${t.fromWebsite}`}
         </span>
         <span className="small muted">
-          {fill(item.approved_by ? t.productVersionBy : t.productVersion, {
-            version: count(item.version),
-            by: item.approved_by ?? '',
-            time: date(item.version_at),
-          })}
+          {fill(
+            !item.approved_by ? t.productVersion : item.managed ? t.productVersionSite : t.productVersionBy,
+            {
+              version: count(item.version),
+              by: item.approved_by ?? '',
+              time: date(item.version_at),
+            },
+          )}
         </span>
         {item.price_until && (
           <span className={`small ${over ? 'is-late' : 'muted'}`}>

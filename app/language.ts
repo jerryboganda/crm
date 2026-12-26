@@ -2722,6 +2722,7 @@ export const en = {
   approvedPickLink: 'Put in reply',
   productVersion: 'Version {version}, {time}',
   productVersionBy: 'Version {version}. {by} approved it {time}.',
+  productVersionSite: 'Version {version}, {time}. {by} approved the website it comes from.',
 
   suggestReply: 'Suggest a reply',
   suggestTitle: 'Suggested reply',
@@ -8272,6 +8273,7 @@ export const ar: typeof en = {
   approvedPickLink: 'وضعه في الرد',
   productVersion: 'النسخة {version}، \u2068{time}\u2069',
   productVersionBy: 'النسخة {version}. اعتمدها \u2068{by}\u2069، \u2068{time}\u2069.',
+  productVersionSite: 'النسخة {version}، \u2068{time}\u2069. اعتمد \u2068{by}\u2069 الموقع الذي تأتي منه.',
 
   suggestReply: 'اقترح ردًا',
   suggestTitle: 'رد مقترح',

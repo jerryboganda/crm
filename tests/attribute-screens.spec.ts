@@ -335,6 +335,10 @@ for (const [locale, theme, t] of languages)
         await expect(row).toBeVisible({ timeout: 2000 });
       }).toPass({ timeout: 30_000 });
       await expect(row).toContainText('Green');
+      // Whoever chose the website stands behind what comes from it.
+      const [before, after] = t.productVersionSite.split('{by}');
+      await expect(row).toContainText(before.split('{time}')[1]);
+      await expect(row).toContainText(`Shop Owner${after}`);
       await row.locator('summary').getByText(t.change, { exact: true }).click();
       await expect(row.getByLabel(names.colour[locale])).toBeDisabled();
       await expect(row.getByLabel(t.validFor)).toBeDisabled();

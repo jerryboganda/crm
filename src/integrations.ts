@@ -270,12 +270,13 @@ export function integrations(actor: string, workspace: string, action?: z.infer<
           key = randomBytes(32).toString('hex');
           await addCredential(tx, workspace, current.id, key);
         }
-        // Another website has its own history, so reading starts from its beginning.
+        // Another website has its own history, so reading starts from its beginning. Whoever saves it stands behind it.
         await tx.query(
           `update integrations set endpoint=$2,payment_link=$3,
+             confirmed_by=case when $2::text is not null then $4 end,confirmed_at=case when $2::text is not null then now() end,
              sync_cursor=case when endpoint is not distinct from $2 then sync_cursor end,
              synced_at=case when endpoint is not distinct from $2 then synced_at end,sync_failure=null where id=$1`,
-          [current.id, endpoint, link],
+          [current.id, endpoint, link, actor],
         );
         if (endpoint) await enqueue(tx, workspace, 'sales.reconcile', workspace);
         else

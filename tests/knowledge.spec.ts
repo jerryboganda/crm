@@ -19,7 +19,8 @@ import { storedBytes } from '../src/platform/usage';
 import { scoped } from '../src/db';
 import { integrationAction, integrations } from '../src/integrations';
 import { runJobs } from '../src/jobs';
-import { actWorkspace } from '../src/workspace';
+import { reconcile } from '../src/reconcile';
+import { actWorkspace, readWorkspace } from '../src/workspace';
 import { imageLibrary, largestPicture, libraryAction, uploadImage, viewImage } from '../src/library';
 
 takesTurns(test);
@@ -203,6 +204,56 @@ test('PH-Q4 · every change to a product is a version with its source, its langu
     { version: 4, valid_for: 'P1Y', link_en: 'https://shop.example.test/road', approved_by: at.owner.id },
     { version: 3, valid_for: null, link_en: null, approved_by: null },
   ]);
+});
+
+test('PH-Q4 · an item from the website names who chose that website, or confirmed it last', async () => {
+  const at = await shop(await person('Website owner'), 'Website shop');
+  const second = await person('Second owner');
+  await at.join(second, 'agent');
+  await asOwner("update memberships set role='owner' where workspace_id=$1 and user_id=$2", [
+    at.id,
+    second.id,
+  ]);
+  const site = await fakeSite();
+  // Saving the website asks for a reading of it, and so does every day.
+  const sync = async () => {
+    await asOwner("update jobs set run_at=now() where workspace_id=$1 and kind='sales.reconcile'", [at.id]);
+    await runJobs({ 'sales.reconcile': reconcile }, 50);
+  };
+  const confirms = (user: { id: string }, endpoint: string | null = site.address) =>
+    integrations(
+      user.id,
+      at.id,
+      integrationAction.parse({ action: 'commerce-site', endpoint, paymentLink: null }),
+    );
+  const shown = async () => {
+    const { products } = await readWorkspace(at.owner.id, at.id);
+    return products!.filter(({ managed }) => managed).map(({ sku, approved_by }) => [sku, approved_by]);
+  };
+  try {
+    site.key = at.key;
+    site.offers = [{ id: 'ROAD', name: 'Road bike', amount: 40000, currency: 'GBP' }];
+    await confirms(at.owner);
+    await sync();
+    expect(await shown()).toEqual([['ROAD', at.owner.name]]);
+
+    // Somebody else looks at it and saves the same website again. The price that comes next is theirs.
+    site.offers[0].amount = 45000;
+    await confirms(second);
+    expect(await shown()).toEqual([['ROAD', second.name]]);
+    await sync();
+    expect(
+      await at.query(
+        `select v.amount,v.source,v.approved_by from product_versions v join products p on p.id=v.product_id
+         where p.sku='ROAD' order by v.version`,
+      ),
+    ).toEqual([
+      { amount: 40000, source: 'site', approved_by: at.owner.id },
+      { amount: 45000, source: 'site', approved_by: second.id },
+    ]);
+  } finally {
+    await site.stop();
+  }
 });
 
 test('PH-AI4 · a picture belongs to one product or a comparison, and only a current one can go into a chat', async () => {
