@@ -188,7 +188,7 @@ Every message has one sender kind: `person`, `automation`, `ai`, `phone` or `ext
 
 Staff see who else has a chat open and who is writing. The website chat also reports when its visitor is typing. The message server sends that as `conversation_typing_on` and `conversation_typing_off`. The app keeps only when it ends, 30 seconds later at most. No other channel reports it.
 
-Files from customers are copied into private storage by the worker, by type and size, from the message server's address only.
+Files from customers are copied into private storage by the worker, by type and size, from the message server's address only. The picture that the agent sends is a copy for that chat. A copy whose message never left is removed after a day by `applyRetention`, also when the business keeps no deletion rules.
 
 ### The agent's profile, topics and modes
 
@@ -198,11 +198,25 @@ The model never writes the introduction. `compose` in `src/ai/drafts.ts` puts th
 
 `agent_topics` says what customers ask about and who answers: the agent, a team or a link. The business names them, and none exist at the start. The mode is off, drafts or automatic (`ai_settings.drafts` and `ai_settings.automatic`). Owners and managers of the whole business change it.
 
-Automatic needs a topic that passed its test and that a manager approved after marking five examples as right. The screen offers approval and automatic mode only once `agent_topics.passed_at` is set, and the server checks the same. Nothing sets it yet. Changing a topic in any way, its name included, clears the test and the approval.
+Automatic needs a topic that passed its test and that a manager approved after marking five examples as right. The screen offers approval and automatic mode only once `agent_topics.passed_at` is set, and the server checks the same. Only `settle_agent_test` sets it, as below. Changing a topic in any way, its name included, clears the test and the approval.
 
 `answersByItself` is asked again when a queued reply is about to leave, also after an attempt that the line refused, and when somebody presses send again. `holdBack` runs in the transaction that changes the mode or a topic, and it fails what is queued with `agentOff`. Messages from people are not touched.
 
 A topic with `sells` off is about something other than buying. Handing such a chat over, or using such a suggestion, holds its automatic messages through `holdOutreach`, and staff can release them.
+
+### The test before the agent answers by itself
+
+`src/ai/test-cases.ts` holds fifty conversations in six groups, in English, Arabic and both. Placeholders such as `{product}` and `{question}` take the items, answers and topics of the business (`fillCases`). A business writes its own words over any of them, and that row in `agent_test_cases` stands in the place of the original.
+
+`agentTests` in `src/ai/agent-tests.ts` starts a run and keeps in `agent_test_runs` the filled conversations and what `versionsNow` says of the profile, the model, the knowledge and the conversations. The job `agent.test` plays four at a time. `play` in `src/ai/test-play.ts` goes through `decide` in `src/ai/decide.ts`, which is also what answers customers. It keeps the chat in memory, sends nothing, stores no order and uses a payment address that does not exist. Hours are taken as open and the customer's time zone as the one of the business. A service that does not answer gets one more try, then the run ends with the reason.
+
+`src/ai/test-judge.ts` finds what code can be sure of: a price, link or picture that is not the stored one, a confirmed payment, a private detail, an answer after a person took over, or a wrong step. Whatever it cannot judge is left to a person, who marks it right or wrong. Nobody can take back a fault that code found.
+
+`settle_agent_test` is the only way to a pass, and `crm_runtime` cannot write the columns itself. At least 48 of 50 have to be right and none critically wrong. A topic passes with the run when it was talked about and no conversation about it went wrong. Otherwise it loses its approval and what is queued stops.
+
+A pass belongs to its versions. Another profile or model ends every pass and approval (`endPasses`), and the agent goes back to drafts. Changed knowledge or conversations leave a running agent on, but `agentTestDue` refuses an approval and automatic mode until there is a new run. Prices are not part of the version, because every reply takes them from the catalogue. The backup model never answers by itself, because it was not tested.
+
+This is apart from `ai_calibrations`, which measure how suggestions about leads compare with what staff say.
 
 ### The agent answers by itself
 
@@ -227,7 +241,8 @@ In drafts mode the same turn ends in `ai_drafts` without `asked_by`. What the cu
 
 - `factsFrom` takes a value for a customer field when the customer wrote it, or said yes to a question of ours that named one choice. A choice that they deny, or two at once, counts for nothing. `keepFacts` writes it with `contact_field_values.message_id`. Only a row with a `message_id` may be written again by the agent, so whatever a person, a file or a program entered or emptied stays.
 - `agent_chats.notes` holds the purpose, the details, the recommendation with its reason, and an agreed follow-up. Links sent are read from the messages themselves (`linksSent`). A part that staff changed is marked `edited`, and `learn` leaves it alone. `notes_version` refuses a save over newer notes with `notesChanged`.
-- `followupFrom` needs a message that asks for contact, or a yes to our question about it. Asking for something now, such as a price, is no agreement. A time counts only when somebody wrote an hour and the words can mean that day. It records consent for sales follow-ups with that message, and `planFollowup` keeps one task at the agreed time, for whoever has the chat. The app itself tells the customer which time was kept. The agent sends nothing by itself then.
+- `followupFrom` needs a message that asks for contact, or a yes to our question about it. Asking for something now, such as a price, is no agreement. A time counts only when somebody wrote an hour and the words can mean that day. In drafts mode it records consent for sales follow-ups with that message, and `planFollowup` keeps one task at the agreed time, for whoever has the chat.
+- When the agent answers by itself, `settleTime` in `src/ai/agreed-time.ts` asks for the day, the hour and the place that are missing, repeats all of it on the customer's clock and waits for a plain yes. An hour that the clock change skips, one in the quiet hours or one that has passed is asked again. The yes makes the one agreed follow-up of the customer (`outreach` with workflow `agreed`), in nobody's name and with that message as its permission. A later message ends it like any other agreed follow-up, and the agent may agree a new one. If a person takes over instead, they get a task.
 
 Known limits: promises, discounts, payments, complaints, requests for a person or a language and a total that differs are found by patterns in English and Arabic, so unusual wording can slip through. A company or product that no source names is recognised in Latin letters only, and in English not as the first word of a sentence, unless a capital stands inside the word. In Arabic letters nothing marks a name.
 

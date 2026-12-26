@@ -39,6 +39,8 @@ Each client business decides what it does with its customers' data. The operator
 | Approved answers, links and pictures, and every version of an item for sale, with their source, dates and who approved them | The client and staff | While the business exists |
 | What the AI agent noted: the customer's purpose, the details they gave with the message each came from, what it recommended, an agreed follow-up time, and for the next person the last words and why it stopped | Customers | With the customer |
 | The AI agent's name, words, topics and every published version, with who published them | The client and staff | While the business exists |
+| Test conversations for the AI agent: what the business wrote, what the agent answered, the verdicts and who gave them. The customer in them is made up | The client and staff | While the business exists |
+| The picture copied for a message of the AI agent that never left | The client | One day |
 | Which WhatsApp messages were delivered, when, to which country, of which kind and whether free | Customers | The count stays after a customer is removed, without a name, a number or words |
 | WhatsApp prices, monthly limits and the provider's invoices with their reasons | The client | While the business exists |
 | Name, email, password hash, authenticator secret, sessions with their IP address and browser | Staff | Until the account is removed |
