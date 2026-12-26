@@ -23,6 +23,7 @@ const jobNames: Record<string, keyof typeof en> = {
   'voice.transcribe': 'useTranscript',
   'reply.check': 'useCheck',
   'ai.calibrate': 'useCalibration',
+  'agent.test': 'useAgentTest',
   'message.send': 'jobSend',
   'message.check': 'jobSend',
   'message.retry': 'jobSend',

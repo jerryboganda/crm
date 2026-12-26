@@ -665,6 +665,8 @@ export async function compose<T extends z.ZodRawShape = Record<never, never>>(
   // Whoever asks gets an honest answer, also when the model forgot about it.
   const owed = voice && open.some(asksWho) && !/\[\[\s*identity\s*\]\]/.test(value.reply);
   const written = task?.tidies?.(result.text ?? '') ?? result.text ?? '';
+  // The app's own words about who writes need no source.
+  const identified = !!voice && open.some(asksWho);
   const placed = new Set(idsIn(value.reply).map((id) => made.sources.get(id)?.id));
   const added = choice.links.filter(({ id }) => !placed.has(id));
   const text = [
@@ -705,7 +707,7 @@ export async function compose<T extends z.ZodRawShape = Record<never, never>>(
     products: usedOf('offer'),
     disputedPrices: made.conflicts,
   });
-  const unfounded = !sources.length && !owed && topic?.route !== 'team' && topic?.route !== 'link';
+  const unfounded = !sources.length && !identified && topic?.route !== 'team' && topic?.route !== 'link';
   const uncertain = unclear ? 'chooseAccount' : 'pricesUnavailable';
   // Sources that disagree often lead to a refused text, and then they are the reason worth reading.
   const help = fault

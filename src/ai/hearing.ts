@@ -159,9 +159,9 @@ export function complains(text: string) {
 }
 
 const contact =
-  '(?:message|text|contact|call|write(?: to)?|ping|email|whatsapp) (?:me|us)|(?:check|speak|talk)(?: back)?|كلمني|كلموني|كلميني|اتصل|راسلني|راسلوني|تواصل معي|تواصلوا معي|kall?[ei]mni';
+  '(?:message|text|contact|call|write(?: to)?|ping|email|whatsapp) (?:me|us)|(?:check|speak|talk)(?: back)?|كلمني|كلموني|كلميني|اتصل|راسلني|راسلوني|تواصل معي|تواصلوا معي|(?:اكتب|اكتبوا|اكتبي) لي|اكتبلي|اكتبولي|(?:ابعتلي|ابعتولي|ابعت لي) (?:رساله|مسج|message)|kall?[ei]mni';
 const again =
-  '(?:later|again|tomorrow|tonight|morning|afternoon|evening|(?:next|in|on|after|at) \\S*(?:week|weeks|month|months|days?|hours?|\\d+)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|بكره|بكرا|غدا|بعدين|لاحقا|بعد|يوم|الاحد|الحد|الاثنين|الاتنين|الثلاثاء|التلات|الاربعاء|الاربع|الخميس|الجمعه|السبت|الاسبوع|الشهر|الساعه|bokra|bukra|ba3d)';
+  '(?:later|again|another (?:day|time)|tomorrow|tonight|morning|afternoon|evening|(?:next|in|on|after|at) \\S*(?:week|weeks|month|months|days?|hours?|\\d+)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|بكره|بكرا|غدا|بعدين|لاحقا|بعد|يوم|الاحد|الحد|الاثنين|الاتنين|الثلاثاء|التلات|الاربعاء|الاربع|الخميس|الجمعه|السبت|الاسبوع|الشهر|الساعه|bokra|bukra|ba3d)';
 /** Asking for something now, such as a price, is no permission to write again. A reminder or a later time is. */
 const asksBack = words(
   'remind (?:me|us)|(?:get|come) back to (?:me|us)|follow up|send (?:me|us) an? (?:reminder|message)',

@@ -567,7 +567,10 @@ test('PH-AI6 · nothing counts as an agreement that the customer did not make', 
     'The contact us page is broken',
   ])
     expect(agreesToContact(text), text).toBe(false);
-  for (const text of ['Remind me on Friday', 'فكرني بكرة', 'كلمني الخميس'])
+  for (const text of [
+    ...['Remind me on Friday', 'فكرني بكرة', 'كلمني الخميس', 'Please write to me another day'],
+    ...['اكتب لي يوم الأحد', 'ابعتلي message on Friday'],
+  ])
     expect(agreesToContact(text), text).toBe(true);
 });
 

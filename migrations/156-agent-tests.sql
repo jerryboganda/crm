@@ -116,7 +116,9 @@ begin
     and r.passed is null and not exists (select 1 from public.agent_test_runs n
       where n.workspace_id=home and n.started_at>r.started_at and n.finished_at is not null and n.failure is null) for update;
   if not found then return null; end if;
-  select case when count(*)=50 and count(verdict)=50 then count(*) filter (where verdict='right')>=48 and not bool_or(critical) end
+  -- Two may be wrong. One more, or one critical mistake, settles it whatever is still to be read.
+  select case when bool_or(critical) or count(*) filter (where verdict='wrong')>2 then false
+      when count(*)=50 and count(verdict)=50 then true end
     into good from public.agent_test_results x where (x.workspace_id,x.run_id)=(home,run);
   if good is null then return null; end if;
   update public.agent_test_runs r set passed=good,settled_at=clock_timestamp() where (r.workspace_id,r.id)=(home,run);

@@ -8,7 +8,7 @@ import type { OfferList } from '../offers.ts';
 import { noDetails } from '../product-attributes.ts';
 import { brief, complete, draftPrompt } from './drafts.ts';
 import { type Example, examples, exampleSet, type FactSet, factsOf } from './examples.ts';
-import { ask, settingsOf } from './gateway.ts';
+import { ask, lasting, settingsOf } from './gateway.ts';
 import { categories, checkClaims, checkFigures, merge } from './judge.ts';
 import { unclearIn } from './transcripts.ts';
 
@@ -121,7 +121,6 @@ async function run(workspace: string, example: Example): Promise<string[]> {
   return example.says && !result.text!.includes(example.says) ? [value.help, 'incomplete'] : [value.help];
 }
 
-const lasting = ['aiBudget', 'aiKey', 'aiPaused', 'aiOff', 'aiNotConnected', 'aiModel', 'aiCredit'];
 const together = 4;
 const perTurn = 12;
 

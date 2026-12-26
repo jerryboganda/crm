@@ -26,6 +26,7 @@ import {
   standsInTheWay,
   type Turn,
   wantsPicture,
+  withoutOpen,
 } from './decide.ts';
 import { type DraftSource, factsIn, keepDraft } from './drafts.ts';
 import { settingsOf } from './gateway.ts';
@@ -250,13 +251,6 @@ async function keepLearned(
   );
   await keepFacts(tx, workspace, contact, found);
 }
-
-/** A question about a time that was never answered goes away with the chat. What stood before it still stands. */
-const withoutOpen = (notes: AgentNotes): AgentNotes => {
-  if (!notes.followup?.open) return notes;
-  const { open, day, time, zone, ...kept } = notes.followup;
-  return { ...notes, followup: kept };
-};
 
 /**
  * What this answer does to the time that the customer agreed to. A yes records it, an answer about something else lets an

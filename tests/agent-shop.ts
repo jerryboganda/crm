@@ -91,7 +91,7 @@ export function liveAgents(test: typeof Test) {
     const service = await fakeAi();
     services.push(service);
     await answersItself(at, service, options);
-    return { ...at, service };
+    return { ...at, service, words };
   }
 
   const settle = async (at: LiveShop, rounds = 4) => {

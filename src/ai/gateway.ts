@@ -71,6 +71,20 @@ export const usedThisMonth = async (tx: Transaction, workspace: string) =>
     )
   ).rows[0];
 
+/** Asking again does not help while one of these stands. */
+export const lasting = [
+  'aiBudget',
+  'aiKey',
+  'aiPaused',
+  'aiHeld',
+  'aiOff',
+  'aiNotConnected',
+  'aiModel',
+  'aiCredit',
+  'planAi',
+  'planEnded',
+];
+
 const allows: Record<Operation, (settings: AiSettings) => boolean> = {
   test: () => true,
   draft: ({ drafts }) => drafts,

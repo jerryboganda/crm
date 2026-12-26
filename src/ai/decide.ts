@@ -9,6 +9,7 @@ import { agentWords } from './agent-words.ts';
 import { confirmed, settleTime, type Timed, timeIn } from './agreed-time.ts';
 import { compose, type DraftSource, type Facts } from './drafts.ts';
 import { handoverReasons, type HandoverReason } from './handover-reasons.ts';
+import { asksWho } from './greeting.ts';
 import type { Letting } from './handover.ts';
 import { complains, onlyGreets, saysPaid, saysYes, seesAnotherTotal, wantsPerson } from './hearing.ts';
 import { asksAboutSomething } from './lookup.ts';
@@ -85,6 +86,13 @@ export function standsInTheWay(
 /** The picture that the customer has just said yes to. */
 export const wantsPicture = (offered: string | null | undefined, said: string) =>
   offered && saysYes(said) ? offered : null;
+
+/** A question about a time that was never answered goes away with the chat. What stood before it still stands. */
+export const withoutOpen = (notes: AgentNotes): AgentNotes => {
+  if (!notes.followup?.open) return notes;
+  const { open, day, time, zone, ...kept } = notes.followup;
+  return { ...notes, followup: kept };
+};
 
 export type Quote = { id: string; name: string; amount: number; currency: string; url: string };
 export type Known = {
@@ -244,11 +252,11 @@ export async function decide(
     if (!text) return lets({ reason: 'unclear' });
     return { ...base, text, sources: text === written.text ? written.sources : [], unclear: 1 };
   }
-  // Without a topic only small talk is left, and nobody has to approve a thank you.
-  const chats =
-    !topic &&
-    purpose === 'other' &&
-    (asked.said.split('\n').every(onlyGreets) || !asksAboutSomething(asked.said));
+  // Without a topic only small talk is left, and nobody has to approve a thank you or the words about who writes.
+  const smallTalk =
+    asked.said.split('\n').every(asksWho) ||
+    (purpose === 'other' && (asked.said.split('\n').every(onlyGreets) || !asksAboutSomething(asked.said)));
+  const chats = !topic && smallTalk;
   // An offer to buy is a source by itself, and the words around it come from the app.
   const wanted = offerOf(value.buy);
   if (wanted && unsuited(wanted.id, found)) return lets({ reason: 'unsuited' });

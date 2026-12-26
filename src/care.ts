@@ -78,7 +78,7 @@ export async function scheduleRetention(clock = Date.now()) {
 const filesAtOnce = 100;
 const peopleAtOnce = 50;
 const commentsAtOnce = 500;
-/** Applies the owner's rules for how long things are kept. Without rules only this app's own notes are cleared. */
+/** Applies the owner's rules for how long things are kept. Without rules only what this app itself left behind is cleared. */
 export async function applyRetention({ workspace_id: workspace }: Job) {
   const found = await scoped('', workspace, async (tx) => {
     await tx.query(
@@ -87,8 +87,12 @@ export async function applyRetention({ workspace_id: workspace }: Job) {
     const { rows: rules } = await tx.query<{ files_months: number | null; people_months: number | null }>(
       'select files_months,people_months from retention_rules',
     );
-    if (!rules[0]) return { files: [], more: false };
-    const { files_months: files, people_months: people } = rules[0];
+    // The agent copies a picture before its answer is certain. A copy that no message took by now goes with none.
+    const { rows: unsent } = await tx.query<{ id: string }>(
+      `select id from attachments where uploaded_by is null and image_id is not null and message_id is null
+         and failure is null and created_at<now()-interval '1 day' order by created_at,id limit ${filesAtOnce}`,
+    );
+    const { files_months: files = null, people_months: people = null } = rules[0] ?? {};
     // Somebody whose access still runs is a customer, however quiet.
     const { rows: gone } = await tx.query<{ id: string }>(
       `select p.id from contacts p where $1::int is not null and p.erased_at is null and p.merged_into is null
@@ -114,17 +118,20 @@ export async function applyRetention({ workspace_id: workspace }: Job) {
         after: { people: gone.length, files: old.length, ...(comments && { comments }) },
       });
     return {
-      files: old.map(({ id }) => id),
-      more: gone.length === peopleAtOnce || old.length === filesAtOnce || comments === commentsAtOnce,
+      files: [...new Set([...unsent, ...old].map(({ id }) => id))],
+      more:
+        gone.length === peopleAtOnce ||
+        old.length === filesAtOnce ||
+        unsent.length === filesAtOnce ||
+        comments === commentsAtOnce,
     };
   });
   for (const id of found.files) await objectStore().remove(`${workspace}/${id}`);
   await scoped('', workspace, async (tx) => {
     if (found.files.length)
-      await tx.query(
-        "update attachments set ready_at=null,failure='fileExpired' where id=any($1::uuid[]) and ready_at is not null",
-        [found.files],
-      );
+      await tx.query("update attachments set ready_at=null,failure='fileExpired' where id=any($1::uuid[])", [
+        found.files,
+      ]);
     if (found.more) await enqueue(tx, workspace, 'retention.run', workspace, 5);
   });
 }
