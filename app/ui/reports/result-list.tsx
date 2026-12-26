@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import type { Figure, ResultPage as Listed, ResultRecord } from '../../../src/reports/results';
+import type { ResultPage as Listed, ResultRecord } from '../../../src/reports/results';
 import type { SavedPage } from '../../../src/reports/saved';
+import type { TargetOrderPage } from '../../../src/reports/target-orders';
 import { figureLabels } from '../../../src/reports/words';
 import { useList } from '../data';
 import { fill, useChannelName, useText } from '../preferences';
@@ -13,6 +14,8 @@ import { ThreadLoader } from '../thread-line';
 import { useDays } from './frame';
 import { ResultPage } from './result-period';
 
+type Known = keyof typeof figureLabels;
+
 /** Exactly the conversations, orders or follow-ups that one figure counts. */
 export function ResultList() {
   const t = useText();
@@ -20,9 +23,10 @@ export function ResultList() {
   const figure = params.get('figure') ?? '';
   const known = Object.hasOwn(figureLabels, figure);
   const saved = params.get('snapshot');
+  const aimed = params.get('of') === 'targets';
   const person = params.get('person');
   const asked = new URLSearchParams(params);
-  for (const name of ['back', 'on']) asked.delete(name);
+  for (const name of ['back', 'on', 'of']) asked.delete(name);
   const kept = new URLSearchParams(asked);
   for (const name of ['figure', 'person']) kept.delete(name);
   const on = new URLSearchParams(
@@ -30,12 +34,15 @@ export function ResultList() {
       value ? [[name, value]] : [],
     ),
   );
-  const back = saved
-    ? `/overview/results/saved?${on}`
-    : `/overview/results${params.get('back') === 'person' && person ? `/${encodeURIComponent(person)}` : ''}?${kept}`;
+  const back = aimed
+    ? `/sales/targets?${new URLSearchParams({ period: params.get('period') ?? '', day: params.get('day') ?? '' })}`
+    : saved
+      ? `/overview/results/saved?${on}`
+      : `/overview/results${params.get('back') === 'person' && person ? `/${encodeURIComponent(person)}` : ''}?${kept}`;
   return (
     <ResultPage
-      title={known ? t[figureLabels[figure as Figure]] : t.resTitle}
+      sales={aimed}
+      title={known ? t[figureLabels[figure as Known]] : t.resTitle}
       actions={
         <Link className="line-link" href={back}>
           {t.recBack}
@@ -45,8 +52,8 @@ export function ResultList() {
       {known ? (
         <Rows
           key={asked.toString()}
-          figure={figure as Figure}
-          path={`/api/reports/${saved ? 'saved-list' : 'results-list'}?${asked}`}
+          figure={figure as Known}
+          path={`/api/reports/${aimed ? 'target-list' : saved ? 'saved-list' : 'results-list'}?${asked}`}
           params={params}
         />
       ) : (
@@ -56,17 +63,19 @@ export function ResultList() {
   );
 }
 
-const isSaved = (page: Listed | SavedPage): page is SavedPage => 'side' in page;
+type Shown = Listed | SavedPage | TargetOrderPage;
+const isSaved = (page: Shown): page is SavedPage => 'side' in page;
 
-function Rows({ figure, path, params }: { figure: Figure; path: string; params: URLSearchParams }) {
+function Rows({ figure, path, params }: { figure: Known; path: string; params: URLSearchParams }) {
   const t = useText();
   const { active } = useWorkspace();
   const { count, date } = useFormats(active.time_zone);
   const channelName = useChannelName();
   const day = useDays();
-  const { rows, page, more, busy, failed, retry, showMore } = useList<ResultRecord, Listed | SavedPage>(path);
+  const { rows, page, more, busy, failed, retry, showMore } = useList<ResultRecord, Shown>(path);
   const person = params.get('person');
   const channel = params.get('channel');
+  const currency = params.get('currency');
   const span = (from: string, through: string) =>
     from === through ? day(from) : fill(t.repSpan, { from: day(from), through: day(through) });
   const about: [string, string][] = page
@@ -85,7 +94,9 @@ function Rows({ figure, path, params }: { figure: Figure; path: string; params: 
               ],
             ] as [string, string][])),
         ...(person ? [[t.repPerson, page.person ?? t.repNobody] as [string, string]] : []),
+        ...('team' in page && page.team ? [[t.repTeam, page.team] as [string, string]] : []),
         ...(channel ? [[t.channel, channelName(channel)] as [string, string]] : []),
+        ...(currency ? [[t.repCurrency, currency] as [string, string]] : []),
       ]
     : [];
   return (

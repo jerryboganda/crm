@@ -278,7 +278,8 @@ const work = async (workspace: string, kinds = '%') => {
 const parts = ['owner', 'manager', 'lead', 'agent', 'colleague', 'finance', 'gone'] as const;
 const nothing = new URLSearchParams();
 const day = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
-const period = reportFilters(new URLSearchParams({ from: day(80), through: day(0) }));
+// One of these businesses is ahead of UTC, so at night its day is already the next one.
+const period = reportFilters(new URLSearchParams({ from: day(80), through: day(-1) }));
 
 const untouched = async () => {
   const db = await open();

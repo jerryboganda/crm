@@ -3,8 +3,9 @@ import { act, sell, shop, type Shop } from './commerce';
 import { asOwner, person, takesTurns, type User } from './people';
 import { scoped } from '../src/db';
 import { periodOf } from '../src/target-periods';
-import { actTargets, targetAction } from '../src/targets';
-import { runOnce } from '../src/worker';
+import { actTargets, readTargets, targetAction, targetFilters } from '../src/targets';
+import { runJobs } from '../src/jobs';
+import { handlers, runOnce } from '../src/worker';
 import { buildReport, type ReportKind } from '../src/reports/files';
 import {
   listFilters,
@@ -16,6 +17,7 @@ import {
   type Figure,
 } from '../src/reports/results';
 import { readSaved, saveDay, savedFilters, savedListFilters, savedRecords } from '../src/reports/saved';
+import { targetOrderFilters, targetOrders } from '../src/reports/target-orders';
 
 takesTurns(test);
 
@@ -111,7 +113,7 @@ async function waited(shop: Shop, by: User, minutes: number | null, start = '11:
 async function sold(
   shop: Shop,
   by: User | null,
-  { amount = 5000, refunded = 0, time = at('12:00:00'), channel = 'Counter' } = {},
+  { amount = 5000, refunded = 0, time = at('12:00:00'), channel = 'Counter', currency = 'GBP' } = {},
 ) {
   const { conversation } = await chat(shop, by, channel);
   const [deal, quote] = [crypto.randomUUID(), crypto.randomUUID()];
@@ -128,7 +130,7 @@ async function sold(
     opportunity_id: deal,
     name: 'City bike',
     amount,
-    currency: 'GBP',
+    currency,
     expires_at: at('23:00:00', next),
   });
   await add(shop, 'orders', {
@@ -600,13 +602,125 @@ test('PH-R1 · a total is saved for each day after it ends on the clock of the b
     ).rejects.toThrow(/permission denied/);
 
   // The worker fills in what it missed, at most a month of it, and then has nothing left to do.
+  const work = async () => {
+    await runOnce(['days']);
+    await runJobs({ 'day.save': handlers['day.save'] });
+  };
   await asOwner("delete from report_snapshots where workspace_id=$1 and kind='day'", [shop.id]);
-  const three = Temporal.Now.plainDateISO('UTC').subtract({ days: 4 }).toString();
-  await saveDay(shop.id, three);
-  expect(await due()).toHaveLength(3);
-  await runOnce(['days']);
+  const ago = (days: number) => Temporal.Now.plainDateISO('UTC').subtract({ days }).toString();
+  await saveDay(shop.id, ago(4));
+  // A day that failed while a later one was saved is still missing.
+  await saveDay(shop.id, ago(2));
+  expect(await due()).toEqual([ago(3), ago(1)]);
+  await work();
   expect(await due()).toEqual([]);
-  expect((await readSaved(owner.id, shop.id, savedFilters.parse({}))).days).toHaveLength(4);
+  const { rows: kept } = await asOwner(
+    "select 1 from report_snapshots where workspace_id=$1 and kind='day'",
+    [shop.id],
+  );
+  expect(kept).toHaveLength(4);
+  expect((await readSaved(owner.id, shop.id, savedFilters.parse({}))).day).toBe(ago(1));
+  expect(savedFilters.safeParse({ day: '0000-01-01' }).success).toBe(false);
+});
+
+test('PH-R3 · every figure of the targets and the commission opens the orders it counts, for whoever sees it', async () => {
+  const shop = await crew();
+  const { ada, ben, cleo, owner, lead, finn } = shop;
+  await sold(shop, ada, { amount: 5000, refunded: 1000 });
+  await sold(shop, ada, { amount: 7000 });
+  await sold(shop, ada, { amount: 900, refunded: 900 });
+  await sold(shop, ben, { amount: 4000, time: at('12:00:00', next) });
+  await sold(shop, cleo, { amount: 3000 });
+  await sold(shop, null, { amount: 2000 });
+  await asOwner(
+    'update conversations set team_id=$2 where workspace_id=$1 and (assignee=any($3::text[]) or assignee is null)',
+    [shop.id, shop.team, [ada.id]],
+  );
+  await actTargets(
+    owner.id,
+    shop.id,
+    targetAction.parse({ action: 'set-commission', from: past.from, rate: 1000 }),
+  );
+  const opens = (who: User, query: Record<string, string>) =>
+    targetOrders(who.id, shop.id, targetOrderFilters.parse({ day, ...query }));
+  for (const [reader, seen] of [
+    [owner, 8],
+    [finn, 8],
+    [lead, 4],
+    [ada, 1],
+  ] as const)
+    for (const period of ['day', 'week', 'month'] as const) {
+      const found = await readTargets(reader.id, shop.id, targetFilters.parse({ period, day }));
+      const about = `${reader.name}, ${period}`;
+      if (period === 'month') expect(found.rows, about).toHaveLength(seen);
+      for (const row of found.rows) {
+        const who: Record<string, string> =
+          row.kind === 'nobody'
+            ? { person: 'none' }
+            : row.kind === 'everyone'
+              ? {}
+              : { [row.kind]: row.id as string };
+        const deals = await opens(reader, { period, figure: 'deals', ...who });
+        const orders = await opens(reader, { period, figure: 'orders', ...who });
+        const refunds = await opens(reader, { period, figure: 'refunds', ...who });
+        const sum = (page: typeof orders, part: 'amount' | 'refunded') =>
+          page.rows.reduce((total, one) => total + one[part]!, 0);
+        expect(deals.total, `${about}, ${row.name ?? row.kind}`).toBe(row.deals);
+        expect(sum(orders, 'amount'), about).toBe(row.money.gross);
+        expect(sum(orders, 'refunded'), about).toBe(row.money.refunds);
+        expect(sum(refunds, 'refunded'), about).toBe(row.money.refunds);
+        expect(refunds.rows.every(({ refunded }) => refunded! > 0)).toBe(true);
+      }
+      for (const { user_id, currency, net } of found.commission?.lines ?? []) {
+        const { rows } = await opens(reader, { period, figure: 'commission', person: user_id, currency });
+        expect(
+          rows.reduce((total, one) => total + one.amount! - one.refunded!, 0),
+          about,
+        ).toBe(net);
+      }
+    }
+  // The books name the customer and open no chat.
+  const [entry] = (await opens(finn, { period: 'month', figure: 'orders', person: cleo.id })).rows;
+  expect(entry).toMatchObject({ conversation_id: null, customer: expect.stringMatching(/Customer/) });
+
+  // A closed month keeps the sales that it paid for, whatever is refunded or given away later.
+  await actTargets(owner.id, shop.id, targetAction.parse({ action: 'close-commission', month: past.from }));
+  await asOwner('update orders set refunded=7000 where workspace_id=$1 and refunded=0 and owner_id=$2', [
+    shop.id,
+    ada.id,
+  ]);
+  const closed = { period: 'month', figure: 'commission', person: ada.id, currency: 'GBP' };
+  const { rows: paid } = await opens(owner, closed);
+  expect(paid.map((one) => one.amount! - one.refunded!).sort((a, b) => a - b)).toEqual([0, 4000, 7000]);
+
+  // Nobody reaches past what the page shows them, and nobody without a place there reaches anything.
+  const month = { period: 'month', figure: 'orders' };
+  await asOwner(
+    "update memberships set permissions='{change_targets}' where workspace_id=$1 and user_id=$2",
+    [shop.id, cleo.id],
+  );
+  expect((await opens(cleo, { ...month, person: ada.id })).total).toBe(3);
+  for (const [who, query] of [
+    [ada, month],
+    [ada, { ...month, person: ben.id }],
+    [ada, { ...month, person: 'none' }],
+    [ada, { ...month, team: shop.team }],
+    [lead, month],
+    [lead, { ...month, person: cleo.id }],
+    [lead, { ...month, person: 'none' }],
+    [cleo, closed],
+    [owner, { ...month, person: 'nobody-here' }],
+    [owner, { ...month, team: crypto.randomUUID() }],
+  ] as const)
+    await expect(opens(who, query), `${who.name} ${JSON.stringify(query)}`).rejects.toMatchObject(missing);
+  await expect(opens(await person('Stranger'), month)).rejects.toMatchObject(denied);
+  for (const wrong of [
+    { ...month, person: ada.id, team: shop.team },
+    { period: 'month', figure: 'commission', person: ada.id },
+    { ...closed, period: 'day' },
+    { ...closed, person: 'none' },
+  ])
+    expect(targetOrderFilters.safeParse({ day, ...wrong }).success, JSON.stringify(wrong)).toBe(false);
 });
 
 test('PH-R11 · a saved day shows what later refunds, owners and hours changed, and what it said at first', async () => {
@@ -619,6 +733,7 @@ test('PH-R11 · a saved day shows what later refunds, owners and hours changed, 
   const back = await sold(shop, ada);
   const given = await sold(shop, ada, { amount: 7000 });
   const part = await sold(shop, ben, { amount: 4000 });
+  await sold(shop, cleo, { amount: 800, refunded: 800, currency: 'EUR' });
   for (const who of [ada, ben]) await aim(shop, who, 4);
   await saveDay(shop.id, day);
   const saved = async (who = owner) =>
@@ -676,7 +791,7 @@ test('PH-R11 · a saved day shows what later refunds, owners and hours changed, 
   expect(rowOf(report.rows, 'Cleo Rep')).toMatchObject({ original: { deals: 0 }, present: { deals: 1 } });
   expect(report.total).toMatchObject({
     original: { deals: 4, target: 8, reached: 500 },
-    present: { deals: 3, target: 8, reached: 375, money: [{ gross: 21_000, refunds: 6000 }] },
+    present: { deals: 3, target: 8, reached: 375, money: [{ gross: 800 }, { gross: 21_000, refunds: 6000 }] },
   });
   expect(report.changes.answered).toBe(1);
   expect(report.changes.hours).toMatchObject([
@@ -709,6 +824,18 @@ test('PH-R11 · a saved day shows what later refunds, owners and hours changed, 
         expect(found.total, `${row.name} ${side} ${figure}`).toBe(row[side][figure]);
         expect(found.rows).toHaveLength(found.total);
       }
+
+  // Net receipts have a line for each currency, and each opens its own orders and no others.
+  for (const side of ['original', 'present'] as const)
+    for (const { currency, gross, refunds } of report.total[side].money) {
+      const { rows } = await savedRecords(
+        owner.id,
+        shop.id,
+        savedListFilters.parse({ snapshot: report.id, side, figure: 'orders', currency }),
+      );
+      const sum = (part: 'amount' | 'refunded') => rows.reduce((total, one) => total + one[part]!, 0);
+      expect([sum('amount'), sum('refunded')], `${side} ${currency}`).toEqual([gross, refunds]);
+    }
 
   // Her supervisor hears that the sale left the team, and not who has it.
   const north = await saved(lead);

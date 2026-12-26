@@ -72,7 +72,7 @@ export async function businessDay(tx: Transaction, workspace: string) {
 }
 
 /** Whose figures somebody sees: everyone's, those of their own teams, or only their own. */
-function sightOf(member: Membership) {
+export function sightOf(member: Membership) {
   if (member.role === 'support') throw new ClientError(403, 'denied');
   if (leadsAll(member) || member.role === 'finance') return 'all';
   if (member.scope === 'teams') return 'teams';

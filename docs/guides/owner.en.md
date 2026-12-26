@@ -168,7 +168,7 @@ Take the tick from **This is about buying** when a topic is about something else
 
 1. Open **Targets** in the settings. Choose a person, a team or **The whole business**, then a day, a week or a month.
 2. Enter a **Number of deals**, a value, or both, and press **Save target**. It stands for every later period until you set another one. **End target** stops it, and finished periods keep theirs.
-3. Results are under **Targets and results**, which you open from Sales: receipts, refunds, net revenue, what is still to go and the share reached. A period without a target says **Not set**.
+3. Results are under **Targets and results**, which you open from Sales: receipts, refunds, net revenue, what is still to go and the share reached. A period without a target says **Not set**. Press a number to see the sales behind it.
 
 Staff see their own results. Managers see those of the people they look after. An agent who may set targets sees everyone's results, and no colleague's commission.
 

@@ -43,6 +43,7 @@ const jobNames: Record<string, keyof typeof en> = {
   'workspace.close': 'jobCare',
   'workspace.erase': 'jobCare',
   'digest.send': 'jobDigest',
+  'day.save': 'jobDay',
   'push.send': 'jobPhones',
   'push.alert': 'jobPhones',
   'meta.check': 'jobMeta',

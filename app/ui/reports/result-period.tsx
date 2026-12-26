@@ -59,23 +59,26 @@ export function Opens({ to, on, children }: { to: string; on: boolean; children:
   );
 }
 
-/** The frame of every page here. Finance and support have no business with how people work. */
+/** The frame of every page here. Finance and support have no business with how people work, only finance with sales. */
 export function ResultPage({
   title,
   note,
   actions,
+  sales = false,
   children,
 }: {
   title?: string;
   note?: string;
   actions?: ReactNode;
+  /** Whether it lists the sales behind a target. */
+  sales?: boolean;
   children: ReactNode;
 }) {
   const t = useText();
   const { active } = useWorkspace();
   const readOnly = useReadOnly();
   const leads = active.role === 'owner' || active.role === 'manager';
-  if (readOnly || active.role === 'finance' || active.role === 'support')
+  if (readOnly || active.role === 'support' || (active.role === 'finance' && !sales))
     return (
       <section className="panel stack">
         <h1>{t.resTitle}</h1>
@@ -94,7 +97,6 @@ export function PeriodChoice({ asked }: { asked: Chosen }) {
   const t = useText();
   const { active, snapshot } = useWorkspace();
   const { count } = useFormats(active.time_zone);
-  const channelName = useChannelName();
   const span = useDays();
   const { period, own, from, through, today, valid, chosen, choose } = asked;
   const known = Object.keys(periods).filter(
@@ -179,21 +181,28 @@ export function PeriodChoice({ asked }: { asked: Chosen }) {
           </p>
         </>
       )}
-      {snapshot.channels.length > 1 && (
-        <div className="fields">
-          <label className="short">
-            {t.channel}
-            <select value={chosen.channel} onChange={(event) => choose({ channel: event.target.value })}>
-              <option value="">{t.repAllChannels}</option>
-              {snapshot.channels.map((name) => (
-                <option key={name} value={name}>
-                  {channelName(name)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      )}
+      <ChannelChoice chosen={chosen.channel} choose={(channel) => choose({ channel })} />
     </div>
+  );
+}
+
+/** Nothing to choose in a business with a single channel. */
+export function ChannelChoice({ chosen, choose }: { chosen: string; choose: (channel: string) => void }) {
+  const t = useText();
+  const { snapshot } = useWorkspace();
+  const channelName = useChannelName();
+  if (snapshot.channels.length < 2 && !chosen) return null;
+  return (
+    <label className="short">
+      {t.channel}
+      <select value={chosen} onChange={(event) => choose(event.target.value)}>
+        <option value="">{t.repAllChannels}</option>
+        {[...new Set([...snapshot.channels, ...(chosen ? [chosen] : [])])].map((name) => (
+          <option key={name} value={name}>
+            {channelName(name)}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

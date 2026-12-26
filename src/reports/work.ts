@@ -50,6 +50,20 @@ export const covers = (windows: Window[], staff: string | null, at: string) =>
       (person === undefined || person === staff),
   );
 
+/** The orders that were paid in between, each with the owner of its sale. */
+export async function dealsIn(tx: Transaction, workspace: string, from: Date, until: Date) {
+  const { rows } = await tx.query<Omit<WorkDeal, 'at'> & { at: Date }>(
+    `select o.ref,p.conversation_id conversation,c.channel,o.owner_id staff,o.settled_at at,q.amount::float8 amount,
+         o.refunded::float8 refunded,q.currency
+       from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
+         join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
+         join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
+       where o.workspace_id=$1 and o.settled_at>=$2 and o.settled_at<$3 and o.settled_at<=now() order by o.settled_at,o.ref`,
+    [workspace, from, until],
+  );
+  return rows.map((deal): WorkDeal => ({ ...deal, at: deal.at.toISOString() }));
+}
+
 /** What the team report and the saved totals count: the waits that began and the orders that were paid in between. */
 export async function workIn(tx: Transaction, workspace: string, windows: Window[]): Promise<Work> {
   if (!windows.length) return { waits: [], deals: [] };
@@ -68,15 +82,7 @@ export async function workIn(tx: Transaction, workspace: string, windows: Window
        order by i.place`,
     [workspace, found.map(({ conversation }) => conversation), found.map((wait) => wait.until)],
   );
-  const { rows: deals } = await tx.query<Omit<WorkDeal, 'at'> & { at: Date }>(
-    `select o.ref,p.conversation_id conversation,c.channel,o.owner_id staff,o.settled_at at,q.amount::float8 amount,
-         o.refunded::float8 refunded,q.currency
-       from orders o join quotes q on (q.workspace_id,q.id)=(o.workspace_id,o.quote_id)
-         join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
-         join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
-       where o.workspace_id=$1 and o.settled_at>=$2 and o.settled_at<$3 and o.settled_at<=now() order by o.settled_at,o.ref`,
-    [workspace, from, until],
-  );
+  const deals = await dealsIn(tx, workspace, from, until);
   return {
     waits: found
       .map(({ conversation, since, reply, by, first, working, late }, place): WorkWait => ({
@@ -90,9 +96,7 @@ export async function workIn(tx: Transaction, workspace: string, windows: Window
         seconds: working,
       }))
       .filter(({ staff, since }) => covers(windows, staff, since)),
-    deals: deals
-      .map((deal) => ({ ...deal, at: deal.at.toISOString() }))
-      .filter(({ staff, at }) => covers(windows, staff, at)),
+    deals: deals.filter(({ staff, at }) => covers(windows, staff, at)),
   };
 }
 

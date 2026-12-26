@@ -191,11 +191,57 @@ for (const [locale, theme, t] of [
     await expect(deals).toHaveText([number.format(1), `\u2212${number.format(1)}`, number.format(0)]);
     await sees('Kit Rep', shift);
     await screen('saved-shift', mia);
+    // In a business with a second channel each can be looked at alone. The sale did not come through this one.
+    await mia.route('**/api/workspace', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const answer = await (await route.fetch()).json();
+      await route.fulfill({ json: { ...answer, channels: [...answer.channels, 'Phone line'] } });
+    });
+    await mia.reload();
+    const channel = mia.getByRole('combobox', { name: t.channel, exact: true });
+    await channel.selectOption('Phone line');
+    await shift.locator('summary').first().click();
+    await expect(deals).toHaveText([number.format(0), t.resSame, number.format(0)]);
+    await channel.selectOption('');
+    await expect(deals.first()).toHaveText(number.format(1));
     await deals.first().getByRole('link').click();
     await sees(t.resOriginal, mia);
     await expect(mia.locator('.lines > li')).toHaveCount(1);
     await mia.getByRole('link', { name: t.recBack }).click();
     await sees(t.resSavedShifts, mia);
+
+    // A whole day, in which an unanswered customer went from Kit to Sam after it was saved.
+    await mia.route('**/api/reports/saved?*', async (route) => {
+      const saved = await (await route.fetch()).json();
+      const [one] = saved.shifts;
+      const none = { ...one.total.original, waits: 0, inTime: 0, late: 0, unanswered: 0, share: null };
+      const had = { ...none, waits: 1, unanswered: 1, share: 0 };
+      const row = (name: string, original: object, present: object) => ({
+        ...one.rows[0],
+        id: name,
+        name,
+        original,
+        present,
+      });
+      await route.fulfill({
+        json: {
+          ...saved,
+          shifts: [],
+          report: {
+            ...one,
+            shift: false,
+            rows: [row('Kit Rep', had, none), row('Sam Rep', none, had)],
+            total: { ...one.total, kind: 'everyone', original: had, present: had },
+            changes: { orders: [], hours: [], answered: 0 },
+          },
+        },
+      });
+    });
+    await mia.reload();
+    await sees(t.resMoved, mia);
+    await expect(mia.getByText(t.resUnchanged)).toHaveCount(0);
+    await mia.locator('details').first().locator('summary').click();
+    await screen('saved-day', mia);
 
     // Whoever counts the money does not judge how people work.
     await books.goto('/overview/results');

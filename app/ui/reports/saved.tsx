@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import type { Figure } from '../../../src/reports/results';
 import type { ChangedOrder, Saved, SavedReport } from '../../../src/reports/saved';
 import { figureLabels } from '../../../src/reports/words';
 import { useChoices } from '../choices';
@@ -12,7 +11,7 @@ import { conversationLink } from '../queue';
 import { useFormats, useWorkspace } from '../session';
 import { useAttendanceFormats } from '../shift';
 import { useDays, useReport, useShare } from './frame';
-import { Opens, ResultPage } from './result-period';
+import { ChannelChoice, Opens, ResultPage } from './result-period';
 import { ThreadLoader } from '../thread-line';
 import { Without } from './results';
 
@@ -63,6 +62,7 @@ function Days() {
                 onChange={(event) => choose({ day: event.target.value })}
               />
             </label>
+            <ChannelChoice chosen={chosen.channel} choose={(channel) => choose({ channel })} />
           </div>
           {value.day && (value.report || value.shifts.length > 0) && (
             <Export
@@ -119,7 +119,8 @@ function Report({ report, channel }: Part) {
   const { active } = useWorkspace();
   const { date } = useFormats(active.time_zone);
   const { rows, total, summed, changes, savedAt } = report;
-  const nothing = !changes.orders.length && !changes.hours.length && !changes.answered && !moved(total);
+  const nothing =
+    !changes.orders.length && !changes.hours.length && !changes.answered && ![total, ...rows].some(moved);
   return (
     <div className="stack saved-report">
       <p className="muted small">{fill(t.resSavedAt, { time: date(savedAt) })}</p>
@@ -153,20 +154,17 @@ function Report({ report, channel }: Part) {
 }
 
 /** Each figure as it was saved, what was added or taken away since, and what it is now. */
-function Sides({
-  name,
-  row: { kind, id, original, present },
-  report,
-  channel,
-}: Part & { name: string; row: SavedReport['total'] }) {
+function Sides({ name, row, report, channel }: Part & { name: string; row: SavedReport['total'] }) {
   const t = useText();
+  const { kind, id, original, present } = row;
   const { active } = useWorkspace();
   const { count, money } = useFormats(active.time_zone);
   const { length } = useAttendanceFormats();
   const share = useShare();
   type Line = {
     label: string;
-    figure?: Figure;
+    figure?: 'waits' | 'inTime' | 'late' | 'unanswered' | 'deals' | 'orders';
+    currency?: string;
     was: number | null;
     now: number | null;
     show: (value: number) => ReactNode;
@@ -209,6 +207,7 @@ function Sides({
     ...currencies.map((currency): Line => ({
       label: currencies.length > 1 ? `${t.net} (${currency})` : t.net,
       figure: 'orders',
+      currency,
       was: net(original, currency),
       now: net(present, currency),
       show: (value) => <bdi>{money(value, currency)}</bdi>,
@@ -217,25 +216,29 @@ function Sides({
       ? []
       : [{ label: t.shiftNet, was: original.worked, now: present.worked, show: length } as Line]),
   ];
-  const link = (figure: Figure, side: 'original' | 'present') =>
+  /** A net of nought can still stand for orders, and a share of nought for waits. */
+  const counts = ({ figure, currency }: Line, side: 'original' | 'present') =>
+    figure === 'orders'
+      ? row[side].money.some((one) => one.currency === currency)
+      : !!figure && row[side][figure] > 0;
+  const link = ({ figure, currency }: Line, side: 'original' | 'present') =>
     `/overview/results/list?${new URLSearchParams({
       snapshot: report.id,
       side,
-      figure,
+      figure: figure!,
       on: report.day,
       ...(kind !== 'everyone' && { person: id ?? 'none' }),
       ...(channel && { channel }),
+      ...(currency && { currency }),
     })}`;
   const none = <Without>{t.repNone}</Without>;
-  const cell = ({ figure, show }: Line, value: number | null, side: 'original' | 'present') =>
+  const cell = (line: Line, value: number | null, side: 'original' | 'present') =>
     value === null ? (
       none
-    ) : figure ? (
-      <Opens on={value !== 0} to={link(figure, side)}>
-        {show(value)}
-      </Opens>
     ) : (
-      show(value)
+      <Opens on={counts(line, side)} to={link(line, side)}>
+        {line.show(value)}
+      </Opens>
     );
   return (
     <div className="scroll-x" role="group" aria-label={name} tabIndex={0}>

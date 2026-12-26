@@ -25,7 +25,7 @@ import { finishResets } from './recovery.ts';
 import { deliverInboxEscalations, deliverStaffReminders } from './reminders.ts';
 import { acknowledge, drainQueue, passOnWaiting, watchSharing } from './routing.ts';
 import { watchShifts } from './attendance.ts';
-import { saveDays } from './reports/saved.ts';
+import { saveDay, saveDays } from './reports/saved.ts';
 import { notifyOwners } from './support.ts';
 import { syncJob } from './billing.ts';
 import { applyRetention, forgetCustomer, scheduleRetention, tellHealth, watchHealth } from './care.ts';
@@ -73,6 +73,7 @@ export const handlers: Record<string, Handler> = {
   'workspace.close': finishClosing,
   'workspace.erase': eraseWorkspace,
   'digest.send': sendDigests,
+  'day.save': async ({ workspace_id, subject }) => void (await saveDay(workspace_id, subject)),
   'billing.sync': syncJob,
   'billing.measure': measureUse,
   'billing.tell': tellOwners,

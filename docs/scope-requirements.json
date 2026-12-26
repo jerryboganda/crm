@@ -489,7 +489,7 @@
     "id": "PH-R3",
     "title": "Open any figure to see its conversations or orders.",
     "status": "implemented",
-    "tests": ["results.spec.ts", "reports.spec.ts", "result-screens.spec.ts"],
+    "tests": ["results.spec.ts", "reports.spec.ts", "result-screens.spec.ts", "target-screens.spec.ts"],
     "note": "A figure made of time or of advert cost has no conversations or orders behind it, so it opens nothing. A sum in several currencies opens nothing while a rate is missing."
   },
   {

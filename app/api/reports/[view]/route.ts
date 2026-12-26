@@ -16,16 +16,18 @@ import {
 } from '../../../../src/reports/results';
 import { readSaved, savedFilters, savedListFilters, savedRecords } from '../../../../src/reports/saved';
 import { stalledReport } from '../../../../src/reports/stalled';
+import { targetOrderFilters, targetOrders } from '../../../../src/reports/target-orders';
 
 export const dynamic = 'force-dynamic';
 
-/** These are also for staff, who read their own. Each checks who asks. */
+/** These are also for others than managers. Each checks who asks and what they may see. */
 const results: Record<string, (user: string, workspace: string, asked: Record<string, string>) => unknown> = {
   results: (user, workspace, asked) => teamResults(user, workspace, resultFilters.parse(asked)),
   summary: (user, workspace, asked) => personSummary(user, workspace, summaryFilters.parse(asked)),
   'results-list': (user, workspace, asked) => resultRecords(user, workspace, listFilters.parse(asked)),
   saved: (user, workspace, asked) => readSaved(user, workspace, savedFilters.parse(asked)),
   'saved-list': (user, workspace, asked) => savedRecords(user, workspace, savedListFilters.parse(asked)),
+  'target-list': (user, workspace, asked) => targetOrders(user, workspace, targetOrderFilters.parse(asked)),
 };
 const views = { overview, campaigns: campaignReport, losses: lossReport, stalled: stalledReport };
 

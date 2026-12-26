@@ -26,6 +26,11 @@ Found by this gate and fixed:
 - On a phone the present value stood outside the saved table. The three values now fit beside their name.
 - A report of one day read "from" and "to" the same date.
 
+- Saved days had no way to choose a channel. It has the same choice as the report now.
+- A saved day said that nothing had changed while two of its people were marked as changed.
+- Net receipts in one currency opened the orders of every currency.
+- The figures of Targets and results, and each line of commission, opened nothing. They open their sales now.
+
 Decided while building:
 
 - The tab is called Waits and deals, because Team already names the table of first replies and conversion.

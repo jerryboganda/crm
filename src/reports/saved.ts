@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { type AttendancePolicy, shiftsIn, type Worked } from '../attendance.ts';
+import { day } from '../commission.ts';
 import { scoped, type Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
 import { businessDay } from '../targets.ts';
@@ -81,7 +82,7 @@ export function saveDay(workspace: string, day: string) {
 }
 
 let nextRound = 0;
-/** After midnight on the clock of each business, the day that ended is counted once and kept. */
+/** After midnight on the clock of each business, the day that ended is asked for once, and a day that failed again. */
 export async function saveDays(now = Date.now()) {
   if (now < nextRound) return;
   nextRound = now + 60_000;
@@ -91,14 +92,20 @@ export async function saveDays(now = Date.now()) {
     ),
   );
   for (const { workspace_id, day } of rows)
-    // One business that cannot be counted must not keep the others waiting.
-    await saveDay(workspace_id, day).catch((error) =>
-      console.error('A day was not saved', (error as { code?: string }).code ?? 'unknown'),
+    await scoped('', workspace_id, (tx) =>
+      // One that waits or is being tried again keeps its place. One that gave up starts anew after an hour.
+      tx.query(
+        `insert into jobs (workspace_id,kind,subject) values ($1,'day.save',$2)
+         on conflict (workspace_id,kind,subject) do update
+           set run_at=excluded.run_at,attempts=0,failed_at=null,last_error=null,id=gen_random_uuid()
+           where jobs.failed_at is not null and jobs.run_at<=now()`,
+        [workspace_id, day],
+      ),
     );
 }
 
 const channel = z.string().trim().min(1).max(128).optional();
-export const savedFilters = z.object({ day: z.iso.date().optional(), channel }).strict();
+export const savedFilters = z.object({ day: day.optional(), channel }).strict();
 export const savedListFilters = z
   .object({
     snapshot: uuid,
@@ -106,6 +113,11 @@ export const savedListFilters = z
     figure: z.enum(['waits', 'inTime', 'late', 'unanswered', 'deals', 'orders']),
     person: z.string().min(1).max(100).optional(),
     channel,
+    /** Net receipts have a line for each currency. */
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/)
+      .optional(),
     cursor: z.coerce.number().int().min(0).max(100_000).default(0),
   })
   .strict();
@@ -315,12 +327,13 @@ export function readSaved(actor: string, workspace: string, { day, channel }: z.
       const people = await peopleOf(tx, workspace, actor, sight);
       const reader = { sight, people, channel };
       const { zone, today } = await businessDay(tx, workspace);
-      const { rows: days } = await tx.query<{ day: string }>(
-        `select distinct local_day::text "day" from report_snapshots
-         where workspace_id=$1 and (kind='day' or user_id=any($2::text[])) order by 1 desc limit 31`,
+      // The newest day with something saved: its total, or a shift that this reader may see.
+      const { rows: newest } = await tx.query<{ day: string | null }>(
+        `select max(local_day)::text "day" from report_snapshots
+         where workspace_id=$1 and (kind='day' or user_id=any($2::text[]))`,
         [workspace, people.map(({ id }) => id)],
       );
-      const chosen = day ?? days[0]?.day ?? null;
+      const chosen = day ?? newest[0].day;
       const { rows: found } = await tx.query<Snapshot>(
         `select ${columns} from report_snapshots r where r.workspace_id=$1 and r.local_day=$2::date
            and (r.kind='day' or (r.user_id=any($3::text[]) and not exists (select 1 from report_snapshots e
@@ -340,8 +353,6 @@ export function readSaved(actor: string, workspace: string, { day, channel }: z.
         timeZone: zone,
         channel: channel ?? null,
         wide: sight !== 'own',
-        /** The newest days with something saved: their total, or a shift that this reader may see. */
-        days: days.map((one) => one.day),
         report: whole ? await openReport(tx, workspace, whole, reader) : null,
         shifts,
         generatedAt: new Date().toISOString(),
@@ -356,7 +367,7 @@ export type Saved = Awaited<ReturnType<typeof readSaved>>;
 export function savedRecords(
   actor: string,
   workspace: string,
-  { snapshot: id, side, figure, person, channel, cursor }: z.infer<typeof savedListFilters>,
+  { snapshot: id, side, figure, person, channel, currency, cursor }: z.infer<typeof savedListFilters>,
 ) {
   uuid.parse(workspace);
   return scoped(
@@ -376,7 +387,9 @@ export function savedRecords(
       const work = sides[side]?.work;
       if (!work) throw new ClientError(404, 'missing');
       const items = workItems(work, figure).filter(
-        ({ staff }) => !person || staff === (person === 'none' ? null : person),
+        ({ staff, sale }) =>
+          (!person || staff === (person === 'none' ? null : person)) &&
+          (!currency || sale?.currency === currency),
       );
       return {
         figure,

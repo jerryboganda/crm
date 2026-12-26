@@ -95,6 +95,24 @@ export async function commissionIn(tx: Transaction, member: Membership, actor: s
 }
 export type Commission = NonNullable<Awaited<ReturnType<typeof commissionIn>>>;
 
+/** The sales behind one line of commission, with the net revenue that it counts of each. */
+export async function commissionOrders(
+  tx: Transaction,
+  workspace: string,
+  { from, through, zone }: Omit<Span, 'today'>,
+  person: string,
+  currency: string,
+) {
+  const [closing] = (await closingOf(tx, from)).rows;
+  const { rows } = await tx.query<{ ref: string; net: number }>(
+    `with ${earned} select ref,net::float8 net from earned where $5::uuid is null and user_id=$6 and currency=$7
+     union all select ref,net::float8 from commission_lines
+       where workspace_id=$1 and closing_id=$5 and user_id=$6 and currency=$7`,
+    [workspace, zone, from, through, closing?.id ?? null, person, currency],
+  );
+  return new Map(rows.map(({ ref, net }) => [ref, net]));
+}
+
 const lastClosed = async (tx: Transaction) =>
   (
     await tx.query<{ through: string | null }>(

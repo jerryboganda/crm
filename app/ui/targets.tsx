@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRef, type ReactNode } from 'react';
 import type { Commission } from '../../src/commission';
 import { periodOf, targetPeriods, type TargetPeriod } from '../../src/target-periods';
+import type { TargetOrderFigure } from '../../src/reports/target-orders';
 import type { TargetRow, Targets } from '../../src/targets';
 import type { en } from '../language';
 import { useChoices } from './choices';
@@ -13,6 +14,7 @@ import { Export } from './export';
 import { Page } from './frame';
 import { fill, useText } from './preferences';
 import { useDays, useShare } from './reports/frame';
+import { Opens } from './reports/result-period';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
 import { ThreadLoader } from './thread-line';
@@ -24,10 +26,21 @@ export const periodNames: Record<TargetPeriod, keyof typeof en> = {
 };
 const known = ['period', 'day'] as const;
 
-/** One figure of a row: its heading and what stands under it. */
-type Figure = { label: keyof typeof en; show: (row: TargetRow) => ReactNode };
+/** One figure of a row: its heading, what stands under it, and the sales behind it. */
+type Figure = {
+  label: keyof typeof en;
+  show: (row: TargetRow) => ReactNode;
+  behind?: (row: TargetRow) => TargetOrderFigure | false;
+};
 
-function useFigures(): Figure[] {
+/** Where the sales behind a figure are listed. */
+const ordersLink = (
+  figure: TargetOrderFigure,
+  { period, from }: Pick<Targets, 'period' | 'from'>,
+  more: object,
+) => `/overview/results/list?${new URLSearchParams({ of: 'targets', period, day: from, figure, ...more })}`;
+
+function useFigures(results: Targets): Figure[] {
   const t = useText();
   const { active } = useWorkspace();
   const { count, money } = useFormats(active.time_zone);
@@ -47,13 +60,17 @@ function useFigures(): Figure[] {
         )}
       </>
     );
-  return [
+  const orders = ({ money: { gross }, apart }: TargetRow) => (gross > 0 || apart.length > 0) && 'orders';
+  const deals = ({ deals }: TargetRow) => deals > 0 && 'deals';
+  const figures: Figure[] = [
     {
       label: 'targetDeals',
+      behind: deals,
       show: ({ deals }) => count(deals),
     },
     {
       label: 'targetNet',
+      behind: orders,
       show: ({ money: { net, currency }, apart }) => (
         <>
           <bdi>{money(net, currency)}</bdi>
@@ -78,6 +95,11 @@ function useFigures(): Figure[] {
     },
     {
       label: 'targetReached',
+      // With a target for both there are two shares, and the deals and the revenue beside them open what each counts.
+      behind: (row) => {
+        if (!row.target || (row.target.deals && row.target.value)) return false;
+        return row.target.deals ? deals(row) : !row.apart.length && orders(row);
+      },
       show: (row) => {
         const { deals, value } = row.reached;
         // With both, the words say which share is which.
@@ -109,13 +131,29 @@ function useFigures(): Figure[] {
     },
     {
       label: 'targetReceipts',
+      // The list would hold the sales that stand apart, and this figure does not.
+      behind: (row) => !row.apart.length && orders(row),
       show: ({ money: { gross, currency } }) => <bdi>{money(gross, currency)}</bdi>,
     },
     {
       label: 'targetRefunds',
+      behind: ({ money: { refunds }, apart }) => !apart.length && refunds > 0 && 'refunds',
       show: ({ money: { refunds, currency } }) => <bdi>{money(refunds, currency)}</bdi>,
     },
   ];
+  return figures.map(({ behind, show, ...figure }) => ({
+    ...figure,
+    show: (row) => {
+      const kind = behind?.(row);
+      const who =
+        row.kind === 'nobody' ? { person: 'none' } : row.kind === 'everyone' ? {} : { [row.kind]: row.id! };
+      return (
+        <Opens on={!!kind} to={ordersLink(kind || 'orders', results, who)}>
+          {show(row)}
+        </Opens>
+      );
+    },
+  }));
 }
 
 export function TargetResults() {
@@ -211,7 +249,7 @@ function Shown() {
         <div className="stack report" aria-busy={!value}>
           <Results results={shown} />
           {shown.commission && (
-            <CommissionOf commission={shown.commission} wide={shown.wide} month={shown.from} />
+            <CommissionOf commission={shown.commission} wide={shown.wide} results={shown} />
           )}
           <details>
             <summary>{t.repHow}</summary>
@@ -233,9 +271,10 @@ function Shown() {
   );
 }
 
-function Results({ results: { rows, wide } }: { results: Targets }) {
+function Results({ results }: { results: Targets }) {
   const t = useText();
-  const figures = useFigures();
+  const { rows, wide } = results;
+  const figures = useFigures(results);
   const people = rows.filter(({ kind }) => kind !== 'team');
   const teams = rows.filter(({ kind }) => kind === 'team');
   if (!wide)
@@ -314,11 +353,11 @@ function Table({ name, rows, figures }: { name: string; rows: TargetRow[]; figur
 function CommissionOf({
   commission: { closed, lines, mayClose },
   wide,
-  month,
+  results,
 }: {
   commission: Commission;
   wide: boolean;
-  month: string;
+  results: Targets;
 }) {
   const t = useText();
   const { active, busy, run, post, refresh, notify, ask } = useWorkspace();
@@ -345,7 +384,10 @@ function CommissionOf({
                   </strong>
                 )}
                 <span className="small muted">
-                  {t.targetNet}: <bdi>{money(net, currency)}</bdi>
+                  {t.targetNet}:{' '}
+                  <Opens on={net > 0} to={ordersLink('commission', results, { person: user_id, currency })}>
+                    <bdi>{money(net, currency)}</bdi>
+                  </Opens>
                 </span>
                 {now !== null && now !== amount && (
                   <span className="small is-late">
@@ -355,7 +397,11 @@ function CommissionOf({
                   </span>
                 )}
               </span>
-              <bdi className="money-sum">{money(amount, currency)}</bdi>
+              <bdi className="money-sum">
+                <Opens on={amount > 0} to={ordersLink('commission', results, { person: user_id, currency })}>
+                  {money(amount, currency)}
+                </Opens>
+              </bdi>
             </li>
           ))}
         </ul>
@@ -379,7 +425,7 @@ function CommissionOf({
               }).then((agreed) => {
                 if (agreed)
                   void run(async () => {
-                    await post('/api/targets', { action: 'close-commission', month });
+                    await post('/api/targets', { action: 'close-commission', month: results.from });
                     await refresh();
                     notify('saved');
                   });

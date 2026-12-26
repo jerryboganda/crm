@@ -3,6 +3,7 @@ import type { Age } from './facts.ts';
 import type { Journey } from './filters.ts';
 import type { Measure, WaitBand } from './records.ts';
 import type { Figure } from './results.ts';
+import type { TargetOrderFigure } from './target-orders.ts';
 
 type Label = keyof typeof en;
 
@@ -61,14 +62,16 @@ export const recordReasons: Record<string, Label> = {
   duplicate: 'aDuplicate',
   support: 'aSupportMatter',
 };
-/** The figures of the team report, of a person's results and of a saved day. */
-export const figureLabels: Record<Figure, Label> = {
+/** The figures of the team report, of a person's results, of a saved day and of the targets. */
+export const figureLabels: Record<Figure | TargetOrderFigure, Label> = {
   waits: 'resWaits',
   inTime: 'resInTime',
   late: 'resLate',
   unanswered: 'resUnanswered',
   deals: 'targetDeals',
   orders: 'repPaidOrders',
+  refunds: 'targetRefunds',
+  commission: 'commissionTitle',
   customers: 'resCustomers',
   sent: 'resSent',
   received: 'resReceived',

@@ -9,6 +9,7 @@ import {
   worksInbox,
 } from '../access.ts';
 import { shiftsIn, type Worked } from '../attendance.ts';
+import { day } from '../commission.ts';
 import { scoped, type Transaction } from '../db.ts';
 import { answers } from '../handling.ts';
 import { ClientError, uuid } from '../http.ts';
@@ -31,7 +32,6 @@ import {
 
 export const resultPeriods = ['shift', 'day', 'week', 'month', 'own'] as const;
 export type ResultPeriod = (typeof resultPeriods)[number];
-const day = z.iso.date().refine((value) => value >= '2000-01-01' && value <= '2100-12-31');
 const longest = 93;
 const shape = {
   /** `shift` counts for each person only what fell inside the shifts that they began on `day`. */
