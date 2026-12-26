@@ -402,7 +402,7 @@
   {
     "id": "PH-S5",
     "title": "First human reply time: working time from first message requiring a person OR handover request to first successful human reply; also total elapsed from first customer message; exclude AI replies and internal notes.",
-    "status": "partial",
+    "status": "implemented",
     "tests": ["reply-times.spec.ts", "reply-screens.spec.ts", "agent.spec.ts"],
     "note": "The agent asks for a person by setting needs_answer on the customer’s message, which starts the wait. Answers of the agent never count as a reply by a person."
   },
