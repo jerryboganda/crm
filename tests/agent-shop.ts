@@ -32,7 +32,11 @@ const setMode = (at: Place, automatic: boolean) =>
   ]);
 
 /** Connects the model, publishes a profile with one topic, and lets the agent answer by itself. */
-export async function answersItself(at: Place, service: FakeAi, { automatic = true, voice = false } = {}) {
+export async function answersItself(
+  at: Place,
+  service: FakeAi,
+  { automatic = true, voice = false, dialect = words.dialect } = {},
+) {
   const ai = (fields: object) => aiSettings(at.owner.id, at.workspace, aiAction.parse(fields));
   const connection = {
     ...{ action: 'connect', provider: 'compatible', endpoint: service.address },
@@ -48,7 +52,12 @@ export async function answersItself(at: Place, service: FakeAi, { automatic = tr
   await agentProfile(
     at.owner.id,
     at.workspace,
-    profileAction.parse({ action: 'publish', channel: null, seen: scopes[0]?.changedAt ?? null, words }),
+    profileAction.parse({
+      action: 'publish',
+      channel: null,
+      seen: scopes[0]?.changedAt ?? null,
+      words: { ...words, dialect },
+    }),
   );
   await addTopic(at, { nameEn: 'Bikes', nameAr: 'الدراجات', route: 'agent' });
   await setMode(at, automatic);
@@ -91,7 +100,7 @@ export function liveAgents(test: typeof Test) {
     const service = await fakeAi();
     services.push(service);
     await answersItself(at, service, options);
-    return { ...at, service, words };
+    return { ...at, service, words: { ...words, ...options } };
   }
 
   const settle = async (at: LiveShop, rounds = 4) => {

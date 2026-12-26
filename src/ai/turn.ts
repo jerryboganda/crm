@@ -14,7 +14,7 @@ import { holdOutreach, keepAgreed } from '../outreach-stop.ts';
 import type { Language } from '../outreach-text.ts';
 import { planStops } from '../platform/usage.ts';
 import { agentChat, type AgentChat, type AgentNotes, answersToday } from './agent-chat.ts';
-import { agentWords } from './agent-words.ts';
+import { wordsFor } from './agent-words.ts';
 import { approvedTopics } from './agent.ts';
 import { modeIn, wasQuoted } from './arrival.ts';
 import {
@@ -28,7 +28,7 @@ import {
   wantsPicture,
   withoutOpen,
 } from './decide.ts';
-import { type DraftSource, factsIn, keepDraft } from './drafts.ts';
+import { type DraftSource, type Facts, factsIn, keepDraft } from './drafts.ts';
 import { settingsOf } from './gateway.ts';
 import type { Timed } from './agreed-time.ts';
 import { greet } from './greeting.ts';
@@ -242,7 +242,7 @@ async function keepLearned(
   );
   if (!asked && news.followup?.message) await recordAgreed(tx, workspace, news.followup.message);
   const notes = asked
-    ? await keepTime(tx, workspace, conversation, before, learned, timed, facts.language)
+    ? await keepTime(tx, workspace, conversation, before, learned, timed, facts)
     : await planFollowup(tx, workspace, conversation, 'system', before, withoutOpen(learned));
   await tx.query(
     `update agent_chats set notes=$2::jsonb,notes_version=notes_version+(notes is distinct from $2::jsonb)::int,
@@ -263,7 +263,7 @@ async function keepTime(
   before: AgentNotes,
   learned: AgentNotes,
   timed: Timed | null,
-  language: Language,
+  { language, arabic }: Pick<Facts, 'language' | 'arabic'>,
 ): Promise<AgentNotes> {
   const { outreach: earlier } = before.followup ?? {};
   const record = timed?.record;
@@ -273,13 +273,12 @@ async function keepTime(
   const { followup } = timed;
   if (!record || !followup.message) return { ...learned, followup: { ...followup, outreach: earlier } };
   await recordAgreed(tx, workspace, followup.message);
+  const ours = wordsFor(language, arabic);
   const about = learned.product?.name.replace(/[{}]/g, '');
   const outreach = await agreeForAgent(tx, workspace, {
     ...{ conversation, message: followup.message, due: record.at, zone: record.zone },
     purpose: (about ?? followup.said).slice(0, 200),
-    text: about
-      ? agentWords[language].keepsAbout.replace('{about}', () => about)
-      : agentWords[language].keeps,
+    text: about ? ours.keepsAbout.replace('{about}', () => about) : ours.keeps,
   });
   const agreed = { ...learned, followup };
   // Where no message may go, a colleague writes at that time. Never both.

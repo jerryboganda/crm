@@ -5,7 +5,7 @@ import { type Language, priced } from '../outreach-text.ts';
 import { answersADay, type AgentNotes } from './agent-chat.ts';
 import type { Topic } from './agent.ts';
 import { agentTask, questionOf, questionsIn, saysAlready, shorten } from './agent-task.ts';
-import { agentWords } from './agent-words.ts';
+import { wordsFor } from './agent-words.ts';
 import { confirmed, settleTime, type Timed, timeIn } from './agreed-time.ts';
 import { compose, type DraftSource, type Facts } from './drafts.ts';
 import { handoverReasons, type HandoverReason } from './handover-reasons.ts';
@@ -173,13 +173,14 @@ export async function decide(
 ): Promise<Turn> {
   const { facts, customer, approved } = await acts.known();
   const before = chat.notes;
-  const { lines, language, customer: name, staff } = facts;
+  const { lines, language, customer: name, staff, arabic: dialect } = facts;
+  const ours = wordsFor(language, dialect);
   const automatic = mode === 'automatic';
   const nothing = {
     ...{ facts, contact: customer.contact, offered: null, unclear: 0, image: null, timed: null, lets: null },
     ...{ found: [] as Fact[], sources: [] as DraftSource[] },
   };
-  const yes = automatic ? confirmed(before.followup, asked, customer, language) : null;
+  const yes = automatic ? confirmed(before.followup, asked, customer, language, dialect) : null;
   if (yes)
     return {
       ...{ ...nothing, lookupMs: Math.round(performance.now()), timed: yes, text: yes.says },
@@ -242,7 +243,7 @@ export async function decide(
     });
   const mayAnswer = !automatic || (!!topic && approved.has(topic.id));
   const timed = automatic
-    ? settleTime({ ...value.followup, ...value.lives }, lines, agreed, customer, language)
+    ? settleTime({ ...value.followup, ...value.lives }, lines, agreed, customer, language, dialect)
     : null;
   if (purpose === 'unclear' && !timed) {
     if (chat.unclear || !written.text) return lets({ reason: 'unclear' });
@@ -268,7 +269,7 @@ export async function decide(
     : timed && bare
       ? timed.says
       : followup?.at && value.help === 'none' && (unsourced || !topic)
-        ? agentWords[language][agreed?.outreach ? 'agreed' : 'again'].replace(
+        ? ours[agreed?.outreach ? 'agreed' : 'again'].replace(
             '{time}',
             timeIn(followup.at, customer.zone, language),
           )
@@ -283,11 +284,9 @@ export async function decide(
     if (!why) return lets({ reason: 'draftRefused' });
     try {
       const { id, name, amount, currency, url } = await acts.quote(wanted, offers);
-      const text = [
-        why,
-        `${name}: ${priced(amount, currency, language)}\n${url}`,
-        agentWords[language].checkTotal,
-      ].join('\n\n');
+      const text = [why, `${name}: ${priced(amount, currency, language)}\n${url}`, ours.checkTotal].join(
+        '\n\n',
+      );
       const at = new Date().toISOString();
       return { ...base, text, sources: [wanted, { kind: 'quote', id, title: name, at, until: null }] };
     } catch (error) {
@@ -306,7 +305,7 @@ export async function decide(
       : await acts.comparison(language, written.sources, before.compared ?? []);
   const explains = product && why && !saysAlready(said, why);
   const text = !explains ? said : questionsIn(said) ? `${why}\n\n${said}` : `${said}\n\n${why}`;
-  const asks = timed?.says ?? (offered && agentWords[language].compare);
+  const asks = timed?.says ?? (offered && ours.compare);
   return {
     ...{ ...base, timed, sources: written.sources, image: written.image?.id ?? null },
     offered: automatic ? offered : null,
