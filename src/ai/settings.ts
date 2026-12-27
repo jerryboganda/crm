@@ -74,6 +74,13 @@ export const aiAction = z.discriminatedUnion('action', [
     speechMinutes: z.number().int().min(1).max(160_000),
   }),
   z.object({ action: z.literal('pause'), paused: z.boolean() }),
+  z
+    .object({
+      action: z.literal('limits'),
+      textCap: z.number().int().min(10_000).max(1_000_000_000),
+      speechMinutes: z.number().int().min(1).max(160_000),
+    })
+    .strict(),
   z.object({ action: z.literal('sign-in') }),
   z.object({ action: z.literal('signed-in'), state: uuid, code: z.string().min(1).max(2000) }),
 ]);
@@ -399,6 +406,20 @@ export async function aiSettings(actor: string, workspace: string, action?: AiAc
         if (!rows.length) throw new ClientError(409, 'aiNotConnected');
         if (action.paused) await holdBack(tx);
         await audit(tx, workspace, actor, action.paused ? 'ai.paused' : 'ai.resumed', workspace);
+      });
+      return view(actor, workspace);
+    case 'limits':
+      await own(async (tx) => {
+        const before = await settingsOf(tx);
+        if (!before) throw new ClientError(409, 'aiNotConnected');
+        await tx.query(
+          'update ai_settings set text_cap=$1,speech_cap=$2,updated_at=now() where workspace_id=$3',
+          [action.textCap, action.speechMinutes * 60, workspace],
+        );
+        await audit(tx, workspace, actor, 'ai.limits', workspace, {
+          before: { textCap: before.text_cap, speechMinutes: Math.round(before.speech_cap / 60) },
+          after: { textCap: action.textCap, speechMinutes: action.speechMinutes },
+        });
       });
       return view(actor, workspace);
     case 'sign-in': {

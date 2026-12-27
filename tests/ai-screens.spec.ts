@@ -217,13 +217,20 @@ for (const [locale, theme] of languages) {
 
     await crm.post('/api/ai', connected(service, 'speech'));
     await page.reload();
-    await page.getByLabel(t.aiDrafts).check();
-    await page.getByLabel(t.aiVoice, { exact: false }).first().check();
-    await page.getByRole('radio', { name: t.aiChecksOn }).last().check();
-    await press(button(t.aiSaveUses), () => sees(t.aiNotMeasured));
-    await page.getByRole('radio', { name: t.aiChecksSilent }).check();
+    const draftFeature = page.getByLabel(t.aiFeatDraftReply).first();
+    await draftFeature.click();
+    await expect(draftFeature).toBeChecked();
+    const voiceFeature = page.getByLabel(t.aiFeatTranscribe).first();
+    await voiceFeature.click();
+    await expect(voiceFeature).toBeChecked();
+    const checkReply = page.getByLabel(t.aiCheckReply, { exact: false }).first();
+    await checkReply.click();
+    await expect(checkReply).toBeChecked();
+    const checkMode = page.getByLabel(`${t.aiCheckMode}: ${t.aiCheckReply}`, { exact: true });
+    await checkMode.selectOption('on');
+    await sees(t.aiNotMeasured);
     await page.getByLabel(t.aiSpeechCap).fill('90');
-    await press(button(t.aiSaveUses), () => sees(t.aiRunning));
+    await press(button(t.aiSaveLimits), () => sees(t.aiRunning));
     await crm.screen('ai-running');
     await press(button(t.pauseAll), () => sees(t.aiStopped));
     await press(button(t.resume), () => sees(t.aiRunning));

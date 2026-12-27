@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { audit, inScope, inTurn, membership, nameOf, outOfReach, readsInbox, worksInbox } from './access.ts';
-import { settingsOf } from './ai/gateway.ts';
+import { featureRow, featureUsability } from './ai/features.ts';
 import { ownAddresses, personalIn, recount } from './comment-events.ts';
 import { settle, type ActionKind } from './comment-sending.ts';
 import {
@@ -204,7 +204,7 @@ export function readComments(actor: string, workspace: string, id: string) {
          where c.thread_id=$1 and not (a.kind='reply' and a.state='sent' and a.external_id is not null) order by a.created_at,a.id`,
         [id],
       );
-      const ai = await settingsOf(tx);
+      const drafts = await featureUsability(tx, await featureRow(tx, 'draft_comment'));
       const steps = Object.fromEntries(
         commentSteps.map((step) => [step, open ? missingFor(found.platform, step, granted) : []]),
       ) as Record<CommentStep, string[]>;
@@ -221,7 +221,7 @@ export function readComments(actor: string, workspace: string, id: string) {
               : ('on' as const),
         missing: steps,
         mayDelete: member.role === 'owner' || member.role === 'manager',
-        drafts: !!ai?.drafts && !ai.paused_at,
+        drafts: drafts.usable,
         comments: comments.reverse().map(({ external_id, ...comment }) => ({
           ...comment,
           link: byHand(found.platform, { url, external_id: post_ref }, external_id),

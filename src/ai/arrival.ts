@@ -3,10 +3,10 @@ import { enqueue } from '../jobs.ts';
 import { isSuspended } from '../suspension.ts';
 import { agentChat } from './agent-chat.ts';
 import { profileFor } from './agent.ts';
-import { settingsOf } from './gateway.ts';
+import { agentMode } from './features.ts';
 import { handOver } from './handover.ts';
 import { saysPaid, seesAnotherTotal, wantsPerson } from './hearing.ts';
-import { type Mode, modeOf } from './mode.ts';
+import type { Mode } from './mode.ts';
 
 /** People often write one thought in several messages, so the agent waits this long for the next one. */
 const pauseSeconds = 6;
@@ -17,7 +17,7 @@ const lateMinutes = 10;
 
 /** What the agent may do on the number of this chat, whoever has it. */
 export async function readyIn(tx: Transaction, conversation: string): Promise<Mode> {
-  const mode = modeOf(await settingsOf(tx));
+  const mode = await agentMode(tx);
   if (mode === 'off') return 'off';
   const { rows } = await tx.query<{ channel_id: string; held: boolean }>(
     `select c.channel_id,exists (select 1 from service_pauses where target='ai') held
@@ -33,7 +33,7 @@ export type AgentState = 'answers' | 'paused';
 /** What the agent does in many chats at once. A chat that it has nothing to do with is left out. */
 export async function agentStates(tx: Transaction, conversations: string[]) {
   const states = new Map<string, AgentState>();
-  if (!conversations.length || modeOf(await settingsOf(tx)) !== 'automatic') return states;
+  if (!conversations.length || (await agentMode(tx)) !== 'automatic') return states;
   const { rows } = await tx.query<{ id: string; channel_id: string; free: boolean }>(
     `select c.id,c.channel_id,c.assignee is null and not exists (select 1 from agent_chats a
          where a.conversation_id=c.id and a.stopped_at is not null) free

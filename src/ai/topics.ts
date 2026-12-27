@@ -4,9 +4,9 @@ import { scoped, type Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
 import { type Topic, topicFields } from './agent.ts';
 import { namesIn } from './drafts.ts';
-import { settingsOf } from './gateway.ts';
+import { agentMode, featureRow } from './features.ts';
 import { faultIn } from './greeting.ts';
-import { holdBack, type Mode, modeOf } from './mode.ts';
+import { holdBack, type Mode } from './mode.ts';
 import { redact } from './text.ts';
 import { changedSince, holdTopics, stopWithoutTopics, type Versions, versionsNow } from './versions.ts';
 
@@ -121,38 +121,73 @@ async function notReady(tx: Transaction) {
   if (!rows[0].approved || !rows[0].profile) return 'agentNotReady';
   return (await currentPasses(tx, true)).size ? null : 'agentTestDue';
 }
-const isConnected = async (tx: Transaction) =>
-  (await tx.query("select 1 from ai_services where purpose='text' and removed_at is null")).rows.length > 0;
+/** Whether the pool behind the agent reply feature can reach a model now, whatever the on/off switch says. */
+const isConnected = async (tx: Transaction) => {
+  const row = await featureRow(tx, 'agent_reply');
+  if (row.source === 'provision')
+    return (
+      (await tx.query("select 1 from ai_services where purpose='text' and removed_at is null")).rows.length >
+      0
+    );
+  return (
+    (
+      await tx.query(
+        `select 1 from linked_accounts a join linked_account_models m
+         on (m.workspace_id,m.account_id)=(a.workspace_id,a.id)
+       where a.provider=$1 and a.status='active' and a.paused_at is null and a.secret is not null and m.model_id=$2`,
+        [row.source, row.model_id],
+      )
+    ).rows.length > 0
+  );
+};
+
+const poolPaused = async (tx: Transaction) => {
+  const row = await featureRow(tx, 'agent_reply');
+  if (row.source === 'provision')
+    return !!(await tx.query<{ paused_at: Date | null }>('select paused_at from ai_settings')).rows[0]
+      ?.paused_at;
+  return !!(
+    await tx.query<{ paused_at: Date | null }>('select paused_at from linked_accounts where provider=$1', [
+      row.source,
+    ])
+  ).rows[0]?.paused_at;
+};
 
 async function read(tx: Transaction): Promise<Omit<AgentTopics, 'mayEdit'>> {
-  const settings = await settingsOf(tx);
   const { rows: teams } = await tx.query<{ id: string; name: string }>(
     'select id,name from teams where archived_at is null order by lower(name),id',
   );
   return {
-    mode: modeOf(settings),
+    mode: await agentMode(tx),
     modes: ['off', 'drafts', ...((await notReady(tx)) ? [] : (['automatic'] as const))],
     connected: await isConnected(tx),
-    paused: !!settings?.paused_at,
+    paused: await poolPaused(tx),
     topics: await readTopics(tx),
     teams,
   };
 }
 
 async function switchTo(tx: Transaction, workspace: string, actor: string, mode: Mode) {
-  const settings = await settingsOf(tx);
-  const before = modeOf(settings);
+  const before = await agentMode(tx);
   if (mode !== 'off') {
-    if (!settings || !(await isConnected(tx))) throw new ClientError(409, 'aiNotConnected');
-    if (settings.paused_at) throw new ClientError(409, 'aiPaused');
+    if (!(await isConnected(tx))) throw new ClientError(409, 'aiNotConnected');
+    if (await poolPaused(tx)) throw new ClientError(409, 'aiPaused');
     const missing = mode === 'automatic' && before !== 'automatic' && (await notReady(tx));
     if (missing) throw new ClientError(409, missing);
   }
   if (mode === before) return;
+  // The mirror columns follow the agent reply row; the feature row itself is written below.
+  await tx.query("select set_config('crm.skip_feature_sync','1',true)");
   await tx.query('update ai_settings set drafts=$1,automatic=$2,updated_at=now()', [
     mode !== 'off',
     mode === 'automatic',
   ]);
+  await tx.query("select set_config('crm.skip_feature_sync','0',true)");
+  await tx.query(
+    `insert into ai_feature_settings (workspace_id,feature,enabled,source,model_id) values ($1,'agent_reply',$2,'provision',null)
+     on conflict (workspace_id,feature) do update set enabled=excluded.enabled,updated_at=now()`,
+    [workspace, mode !== 'off'],
+  );
   if (mode !== 'automatic') await holdBack(tx);
   await audit(tx, workspace, actor, 'agent.mode', workspace, { before: { mode: before }, after: { mode } });
 }

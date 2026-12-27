@@ -328,6 +328,9 @@ erDiagram
   conversations ||--o{ message_checks : has
   conversations ||--o{ reviews : has
   conversations ||--o{ transcripts : has
+  linked_accounts ||--o{ ai_calibrations : has
+  linked_accounts ||--o{ linked_account_models : has
+  linked_accounts ||--o{ linked_usage : has
   media_assets ||--o{ agent_chats : has
   media_assets ||--o{ media_asset_products : has
   messages ||--o{ ai_drafts : has
@@ -365,8 +368,14 @@ erDiagram
 | `message_checks` | One business. In its copy | `workspace_id` uuid, `message_id` uuid, `conversation_id` uuid, `staff_id` text?, `medium` text, `language` text?, `sent_at` timestamptz, `state` text, `reason` text?, `silent` boolean, `service_id` uuid?, `checked_at` timestamptz, `cleared_by` text?, `cleared_at` timestamptz?, `compared` jsonb, `drawn_at` timestamptz?, `cleared_reason` text? |
 | `reviews` | One business. In its copy | `workspace_id` uuid, `id` uuid, `message_id` uuid, `conversation_id` uuid, `category` text, `excerpt` text, `evidence` jsonb, `problem` text?, `correction` text?, `confidence` text, `needs_listening` boolean, `silent` boolean, `found_by` text, `service_id` uuid?, `state` text, `decided_by` text?, `decided_at` timestamptz?, `created_at` timestamptz |
 | `review_decisions` | One business. In its copy | `workspace_id` uuid, `id` uuid, `review_id` uuid, `decision` text, `reason` text, `correction` text?, `actor_id` text, `decided_at` timestamptz, `guide_id` uuid?, `rule_id` uuid? |
-| `ai_calibrations` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `service_id` uuid, `examples` text, `asked_by` text, `results` jsonb, `total` integer, `started_at` timestamptz, `finished_at` timestamptz?, `failure` text? |
+| `ai_calibrations` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `service_id` uuid?, `examples` text, `asked_by` text, `results` jsonb, `total` integer, `started_at` timestamptz, `finished_at` timestamptz?, `failure` text?, `account_id` uuid?, `model_id` text? |
 | `ai_labels` | Shared by the service | `examples` text, `example` text, `errors` text[], `labelled_by` text, `labelled_at` timestamptz |
+| `linked_accounts` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `provider` text, `credential_kind` text, `external_id` text?, `label` text, `status` text, `secret` text?, `key_hint` text, `expires_at` timestamptz?, `paused_at` timestamptz?, `paused_by` text?, `failure` text?, `failed_at` timestamptz?, `connected_by` text, `connected_at` timestamptz, `updated_at` timestamptz |
+| `linked_sign_ins` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `user_id` text, `provider` text, `secret` text, `expires_at` timestamptz, `created_at` timestamptz |
+| `linked_account_models` | One business. Left out of its copy | `workspace_id` uuid, `account_id` uuid, `model_id` text, `tier` text, `type` text, `audio` boolean, `name` text, `featured` boolean, `context_limit` integer?, `input_price` numeric(12,4)?, `output_price` numeric(12,4)?, `metadata` jsonb, `synced_at` timestamptz |
+| `linked_usage` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `account_id` uuid, `feature` text, `model_id` text, `tier` text, `state` text, `failure` text?, `input_tokens` integer, `output_tokens` integer, `audio_seconds` integer, `cost` numeric(14,8)?, `list_cost` numeric(14,8)?, `allowance` numeric(14,8)?, `billing_source` text?, `started_at` timestamptz, `finished_at` timestamptz? |
+| `ai_feature_settings` | One business. In its copy | `workspace_id` uuid, `feature` text, `enabled` boolean, `source` text, `model_id` text?, `mode` text?, `updated_by` text?, `updated_at` timestamptz |
+| `ai_linked_settings` | One business. In its copy | `workspace_id` uuid, `fallback` boolean, `updated_by` text?, `updated_at` timestamptz |
 
 ## Attendance
 

@@ -6,6 +6,7 @@ import { enqueue, type Job } from '../jobs.ts';
 import { limit } from '../limits.ts';
 import { publicOffers } from '../offers.ts';
 import { topicsInUse } from './agent.ts';
+import { featureRow, featureUsability } from './features.ts';
 import { lasting, settingsOf } from './gateway.ts';
 import { type CaseContent, caseContent, casesWith, type FilledCase, fillCases } from './test-cases.ts';
 import type { Outcome } from './test-judge.ts';
@@ -91,21 +92,29 @@ const ownCases = async (tx: Transaction) =>
 const answered = async (tx: Transaction) => (await topicsInUse(tx)).filter(({ route }) => route !== 'team');
 
 async function missingFor(tx: Transaction): Promise<Missing[]> {
+  const model = (await featureUsability(tx, await featureRow(tx, 'agent_test'))).usable;
   const { rows } = await tx.query<Record<Missing, boolean>>(
-    `select exists (select 1 from ai_services where purpose='text' and removed_at is null) model,
+    `select true model,
        exists (select 1 from agent_profiles where channel_id is null and version is not null and retired_at is null) profile,
        exists (select 1 from agent_topics where route<>'team' and archived_at is null) topic,
        exists (select 1 from products where active) product,
        exists (select 1 from approved_answers where retired_at is null and valid_from<=now()
          and coalesce(valid_until,'infinity')>now()) answer`,
   );
+  rows[0].model = model;
   return (Object.keys(rows[0]) as Missing[]).filter((part) => !rows[0][part]);
 }
 
 async function start(tx: Transaction, workspace: string, actor: string, stage: Stage) {
-  const settings = await settingsOf(tx);
-  if (!settings?.agreed_at) throw new ClientError(409, 'aiNotConnected');
-  if (settings.paused_at) throw new ClientError(409, 'aiPaused');
+  const row = await featureRow(tx, 'agent_test');
+  const state = await featureUsability(tx, row);
+  if (!row.enabled) throw new ClientError(409, 'aiOff');
+  if (state.reason === 'aiPaused') throw new ClientError(409, 'aiPaused');
+  if (row.source === 'provision') {
+    if (!(await settingsOf(tx))?.agreed_at) throw new ClientError(409, 'aiNotConnected');
+  } else if (state.reason === 'aiNotConnected' || state.reason === 'aiKey') {
+    throw new ClientError(409, state.reason);
+  }
   if ((await missingFor(tx)).length) throw new ClientError(409, 'agentTestMissing');
   const items = stage.offers.offers.filter(({ blocked }) => !blocked);
   if (!items.length) throw new ClientError(409, 'agentTestMissing');

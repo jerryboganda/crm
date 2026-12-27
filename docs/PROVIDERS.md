@@ -287,9 +287,29 @@ Built from Meta's own pages on the [Conversions API](https://developers.facebook
 
 This stays unproven until one real dataset has shown it. The steps are in [OPERATIONS.md](OPERATIONS.md#sales-reported-to-meta). The token needs `whatsapp_business_manage_events` for WhatsApp, `page_events` for Messenger and `instagram_manage_events` for Instagram.
 
+## Linked AI accounts (OpenCode)
+
+Under **Settings → AI**, an owner or deputy can link the business's own OpenCode Console account: one account
+per workspace, by browser sign-in (the Console device flow) or with a Console API key. The credential is
+sealed and never shown again. Go subscription models are sent to `https://opencode.ai/inference/go` and
+Console models to `https://opencode.ai/inference`; each call carries a stable `x-opencode-session` and
+its reported cost, allowance and billing source are recorded in `linked_usage`. Eight feature rows choose
+which pool serves each AI feature, and a workspace switch can fall back to our provision pool when OpenCode
+times out, runs out of quota or refuses the credential. Linked usage is not counted in plan `ai_calls` and
+is not limited by `text_cap` or `speech_cap`. Voice notes use only chat models whose catalogue entry says
+they accept audio. The full design and spike evidence are in [OPENCODE.md](OPENCODE.md).
+
 ## Training on customer chats
 
 This app trains no model. What a connected AI provider may do with what it receives depends on its own terms and on the client's account there. The page **AI help** shows the statement for each provider with a link to its source, from `training` and `terms` in `src/ai/providers.ts`. Read on 25 December 2026. Read them again before a release and correct both places.
+
+A linked OpenCode account is shown without a training note or badge and nothing is blocked, by the owner's
+decision (26 December 2026). OpenCode's own privacy pages say that requests to Console models are kept for
+abuse monitoring (30 days for OpenAI, 30 for Anthropic, 55 for Google, none for models marked zero-retention)
+and list Go and free models whose providers train on or keep what is sent, including free models such as Big
+Pickle, Tidepool Alpha, Iceman, Flint and Nemotron trial endpoints. Read those pages before sending customer
+chats through a linked account: <https://opencode.ai/docs/console/> (models and privacy) and
+<https://opencode.ai/docs/console/go/> (Go models, usage limits and privacy).
 
 | Provider | What its terms say about API use | Shown as | Source |
 | --- | --- | --- | --- |

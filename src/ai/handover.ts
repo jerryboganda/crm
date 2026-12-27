@@ -16,9 +16,9 @@ import { agentChat, type AgentNotes, stopAgent } from './agent-chat.ts';
 import { wordsFor } from './agent-words.ts';
 import { profileFor } from './agent.ts';
 import { languageFor, recentLines } from './drafts.ts';
+import { agentMode } from './features.ts';
 import { settingsOf } from './gateway.ts';
 import type { HandoverReason } from './handover-reasons.ts';
-import { modeOf } from './mode.ts';
 import { linksSent, planFollowup } from './notes.ts';
 
 export type HandoverSummary = Pick<AgentNotes, 'intent' | 'details' | 'product' | 'followup'> & {
@@ -126,7 +126,7 @@ export async function handOver(tx: Transaction, workspace: string, conversation:
   const settings = await settingsOf(tx);
   const told =
     tells &&
-    modeOf(settings) === 'automatic' &&
+    (await agentMode(tx)) === 'automatic' &&
     chat.open &&
     !(await hasLeft(tx, workspace, conversation)) &&
     !(await planStops(tx, workspace, 'messages'));

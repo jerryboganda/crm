@@ -5,6 +5,7 @@ import { ClientError, uuid } from '../http.ts';
 import { languageOf } from '../inbound.ts';
 import { limit } from '../limits.ts';
 import { publicOffers } from '../offers.ts';
+import { featureRow, featureUsability } from './features.ts';
 import { compose, ifReachable, type Draft, type Facts } from './drafts.ts';
 import { settingsOf } from './gateway.ts';
 import { lookUp } from './lookup.ts';
@@ -39,8 +40,8 @@ export async function draftComment(actor: string, workspace: string, about: Abou
       const [asked] = rows;
       if (!asked) throw new ClientError(404, 'missing', { subject: about.comment });
       const settings = await settingsOf(tx);
-      if (!settings?.drafts) throw new ClientError(409, 'aiOff');
-      if (settings.paused_at) throw new ClientError(409, 'aiPaused');
+      const state = await featureUsability(tx, await featureRow(tx, 'draft_comment'));
+      if (!state.usable) throw new ClientError(409, state.reason ?? 'aiOff');
       if (!asked.text.trim()) throw new ClientError(409, 'nothingToAnswer');
       const { rows: said } = await tx.query<{ own: boolean; text: string }>(
         `select own,text from (select own,text,written_at,id from comments where thread_id=$1 and gone_at is null and text<>''
@@ -66,7 +67,7 @@ export async function draftComment(actor: string, workspace: string, about: Abou
         // An answer to a comment carries words only.
         images: [],
         quotes: [],
-        arabic: settings.arabic,
+        arabic: settings?.arabic ?? 'egyptian',
         language,
         open: about.place === 'public',
       };
@@ -80,7 +81,12 @@ export async function draftComment(actor: string, workspace: string, about: Abou
     service,
     topic: _,
     ...made
-  } = await compose(workspace, { operation: 'draft', subject: about.comment }, facts, offers);
+  } = await compose(
+    workspace,
+    { operation: 'draft', feature: 'draft_comment', subject: about.comment },
+    facts,
+    offers,
+  );
   const draft = {
     id: crypto.randomUUID(),
     ...made,

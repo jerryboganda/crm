@@ -7,6 +7,7 @@ import { limit } from '../limits.ts';
 import { publicOffers } from '../offers.ts';
 import { topicsInUse, wordColumns, wordFields } from './agent.ts';
 import { compose, type Draft, type DraftSource, type Facts } from './drafts.ts';
+import { featureRow, featureUsability } from './features.ts';
 import { settingsOf } from './gateway.ts';
 import { type AgentWords, dialects, faultIn, finished, greet, identify, voiceIn } from './greeting.ts';
 import { lookUp } from './lookup.ts';
@@ -141,7 +142,7 @@ function scopeOf(rows: Row[], id: string | null): ProfileScope {
 }
 
 const connected = async (tx: Transaction) =>
-  (await tx.query("select 1 from ai_services where purpose='text' and removed_at is null")).rows.length > 0;
+  (await featureUsability(tx, await featureRow(tx, 'profile_trial'))).usable;
 
 async function read(
   tx: Transaction,
@@ -295,7 +296,12 @@ async function tryOut(
     if (error instanceof SiteUnavailable) return null;
     throw error;
   });
-  const { text, help, sources, image } = await compose(workspace, { operation: 'preview' }, facts, offers);
+  const { text, help, sources, image } = await compose(
+    workspace,
+    { operation: 'preview', feature: 'profile_trial' },
+    facts,
+    offers,
+  );
   return { ...said, reply: text || null, help, sources, image };
 }
 

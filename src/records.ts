@@ -42,7 +42,7 @@ import { isZone, likelyZone } from './zones.ts';
 import { homeOf } from './places.ts';
 import { readyTemplates, suits } from './templates.ts';
 import { followDates } from './reminder-rules.ts';
-import { settingsOf } from './ai/gateway.ts';
+import { featureRow, featureUsability } from './ai/features.ts';
 import { readyIn } from './ai/arrival.ts';
 import { readyDraft } from './ai/drafts.ts';
 import type { HandoverSummary } from './ai/handover.ts';
@@ -405,9 +405,9 @@ const touchesIn = async (tx: Transaction, conversations: string[]) =>
   ).rows;
 
 const helpIn = async (tx: Transaction) => {
-  const settings = await settingsOf(tx);
-  const on = !!settings && !settings.paused_at;
-  return { drafts: on && settings.drafts, voice: on && settings.voice };
+  const drafts = await featureUsability(tx, await featureRow(tx, 'draft_reply'));
+  const voice = await featureUsability(tx, await featureRow(tx, 'transcribe_voice'));
+  return { drafts: drafts.usable, voice: voice.usable };
 };
 
 /** The agent's part in one chat, or null where it never had one. */
