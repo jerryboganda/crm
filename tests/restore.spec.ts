@@ -336,6 +336,11 @@ test('S2.09 · one business gets back what it lost, keeps what came later, and n
   await expect(
     restore(saved, { workspace: one.id, replace: ['conversation_consent_events'] }),
   ).rejects.toThrow('cannot be replaced');
+  // An old backup holds a credential that has ended since, and an older choice of model than the one that was tested.
+  for (const table of ['linked_accounts', 'ai_feature_settings', 'linked_account_models'])
+    await expect(restore(saved, { workspace: one.id, replace: [table] })).rejects.toThrow(
+      'cannot be replaced',
+    );
   await expect(restore(saved, { workspace: crypto.randomUUID() })).rejects.toThrow('does not hold');
   await asOwner('insert into erased_workspaces (id,closed_at) values ($1,now())', [one.id]);
   await expect(restore(saved, { workspace: one.id })).rejects.toThrow('erased at its owner');

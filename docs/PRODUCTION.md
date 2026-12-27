@@ -220,5 +220,6 @@ Migrations run forward only. Take a dump before upgrading. An upgrade is one tra
 | `177-who-approved-the-website` | Additive. The earlier app saves a website without saying who confirmed it, so the approver of its items stays the person before |
 | `178-who-made-the-key` | No table changes. The earlier app does not say which key wrote an item, so versions written while it runs have no approver |
 | `179-a-task-for-every-miss` | No going back to an earlier app while messages are being planned: it can mark a message as left as a task without making one, which the database now refuses, so that job fails until the newer app returns |
+| `180-linked-accounts-watched` | Additive. The earlier app writes suggestions without saying which model wrote them, and those count as examples of the agent. Its pause for all AI leaves linked accounts running, so pause those by themselves first |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

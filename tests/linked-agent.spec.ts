@@ -13,6 +13,7 @@ import { ask, listen } from '../src/ai/gateway';
 import { businessData, dataAction } from '../src/closure';
 import { featureAction, featureSettings } from '../src/ai/feature-settings';
 import { linkedAccounts, linkedAction, type LinkedOverview } from '../src/ai/linked/accounts';
+import { sealCredential } from '../src/ai/linked/credentials';
 import { aiAction, aiSettings } from '../src/ai/settings';
 import { agentTopics, topicAction } from '../src/ai/topics';
 import { versionsNow } from '../src/ai/versions';
@@ -358,4 +359,28 @@ test('PH-Q3 · what another model suggested to staff is no example of the agent'
   expect(await topics(at)).toMatchObject({ topics: [{ examples: 0 }] });
   await kept(null);
   expect(await topics(at)).toMatchObject({ topics: [{ examples: 1 }] });
+});
+
+test('PH-H5 · a refresh that is still under way brings no account back that was disconnected', async () => {
+  test.skip(!process.env.CRM_TEST_OWNER_URL, 'needs two connections at once');
+  const { at, fake } = await opened('Refreshed bikes');
+  await uses(at, 'agent_reply', 'glm-5.3-flash');
+  const [{ id }] = await live.query<{ id: string }>(at.workspace, 'select id from linked_accounts');
+  fake.refreshTokens.add('rt_ending');
+  const ending = await sealCredential(at.workspace, id, {
+    ...{ kind: 'oauth', access: 'at_ended', refresh: 'rt_ending' },
+    ...{ expires: Date.now() - 1000, orgId: fake.orgId },
+  });
+  await asOwner(
+    "update linked_accounts set credential_kind='oauth',secret=$2,expires_at=now() where workspace_id=$1",
+    [at.workspace, ending],
+  );
+  fake.whileRefreshing = async () => {
+    await linked(at, { action: 'disconnect' });
+  };
+  await expect(ask(at.workspace, need, question)).rejects.toMatchObject({ code: 'aiUnavailable' });
+  expect(fake.refreshes).toBe(1);
+  expect(await live.query(at.workspace, 'select status,secret from linked_accounts')).toEqual([
+    { status: 'disconnected', secret: null },
+  ]);
 });

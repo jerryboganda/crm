@@ -88,6 +88,8 @@ export async function fakeOpenCode(port = 0) {
     deviceCode: '',
     revocations: 0,
     refreshes: 0,
+    /** Runs while a refresh is under way, before its answer. */
+    whileRefreshing: async () => {},
     keysUsed: 0,
     meStatus: 0,
     modelsStatus: 0,
@@ -176,6 +178,7 @@ export async function fakeOpenCode(port = 0) {
         if (!state.refreshTokens.has(given.refresh_token)) return send(400, { error: 'invalid_grant' });
         state.refreshTokens.delete(given.refresh_token);
         state.refreshes++;
+        await state.whileRefreshing();
         const pair = issue();
         return send(200, {
           access_token: pair.access,

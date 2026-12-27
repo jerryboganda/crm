@@ -56,7 +56,7 @@ async function visit(page: Page, info: TestInfo, locale: 'en' | 'ar', theme: 'li
     return answer.json();
   };
   const read = async (path: string) =>
-    (await page.request.get(path, { headers: { 'x-workspace': workspace } })).json();
+    (await page.request.get(path, { headers: { 'x-workspace': workspace }, timeout: 30_000 })).json();
   const { user } = await post('/api/auth/sign-up/email', {
     email: `test-${crypto.randomUUID()}@example.test`,
     name: 'Lina Owner',
