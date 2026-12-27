@@ -305,6 +305,8 @@ for (const [locale, , theme] of languages)
     for (const width of [1100, 1280, 1366, 1440]) {
       await page.setViewportSize({ width, height: 800 });
       await page.goto(`/inbox/${at.chat}`);
+      // The chat takes the place of its own loader, which cannot be measured any more after that.
+      await expect(page.locator('.composer-send')).toBeVisible();
       const [list, thread, customer] = await Promise.all(
         ['.inbox-list', '.thread', 'aside.context'].map(async (part) => {
           await expect(page.locator(part), `${part} at ${width}`).toBeVisible();
