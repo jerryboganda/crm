@@ -4,8 +4,9 @@ import { scoped, type Transaction } from '../../db.ts';
 import { ClientError, uuid } from '../../http.ts';
 import { limit } from '../../limits.ts';
 import { open, seal } from '../../vault.ts';
-import { holdBack } from '../mode.ts';
-import { type FeatureId, featureRows, featureUsability } from '../features.ts';
+import { holdBack, holdBackFrom } from '../mode.ts';
+import { type FeatureId, featureRow, featureRows, featureUsability } from '../features.ts';
+import { endPasses, holdTopics } from '../versions.ts';
 import { credentialFor, linkedSealFor, openCredential, sealCredential } from './credentials.ts';
 import {
   catalogue,
@@ -428,12 +429,19 @@ async function disconnect(actor: string, workspace: string) {
     workspace,
     async (tx) => {
       await requireOwner(tx, workspace, actor);
+      await holdTopics(tx, workspace);
       await tx.query(
         `update linked_accounts set status='disconnected',secret=null,key_hint='',expires_at=null,
            paused_at=null,paused_by=null,failure=null,failed_at=null,updated_at=now() where id=$1`,
         [account.id],
       );
       await tx.query('delete from linked_account_models where account_id=$1', [account.id]);
+      // As with our own service: whoever is connected next does not answer customers alone on its own.
+      if ((await featureRow(tx, 'agent_reply')).source === providerId) {
+        await tx.query('update ai_settings set automatic=false,updated_at=now() where automatic');
+        await holdBack(tx);
+        await endPasses(tx, workspace);
+      }
       await tx.query('delete from linked_sign_ins where provider=$1', [providerId]);
       await audit(tx, workspace, actor, 'linked.disconnected', account.id, {
         before: { provider: providerId, label: account.label },
@@ -457,7 +465,7 @@ async function pause(actor: string, workspace: string, paused: boolean) {
         [paused, actor, providerId],
       );
       if (!rows.length) throw new ClientError(409, 'aiNotConnected');
-      if (paused) await holdBack(tx);
+      if (paused) await holdBackFrom(tx, providerId);
       await audit(tx, workspace, actor, paused ? 'linked.paused' : 'linked.resumed', rows[0].id);
     },
     'ai.linked.pause',

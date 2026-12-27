@@ -3,9 +3,10 @@ import { audit, membership } from '../access.ts';
 import { scoped, type Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
 import { measured } from './calibration.ts';
-import { type FeatureId, type FeatureRow, featureIds, featureRow, featureRows } from './features.ts';
+import { type FeatureId, type FeatureRow, featureIds, featureRow, featureRows, follows } from './features.ts';
 import { freeModels } from './linked/opencode.ts';
 import { holdBack } from './mode.ts';
+import { endPasses, holdTopics, versionsNow } from './versions.ts';
 
 export const featureAction = z.discriminatedUnion('action', [
   z
@@ -58,13 +59,18 @@ async function save(actor: string, workspace: string, action: Extract<FeatureAct
     async (tx) => {
       const member = await membership(tx, workspace, actor);
       if (member.role !== 'owner') throw new ClientError(403, 'denied');
+      // First, as everywhere else, so nobody who settles a topic meanwhile waits for this and this for them.
+      await holdTopics(tx, workspace);
+      const { model: before } = await versionsNow(tx);
       const current = await featureRow(tx, action.feature);
       const source = action.source;
       const model =
         source === 'provision'
           ? null
           : (action.model ?? (current.source === source ? current.model_id : null));
-      const mode =
+      const moved = source !== current.source || model !== current.model_id;
+      if (follows[action.feature] && moved) throw new ClientError(409, 'aiTestModel');
+      let mode =
         action.feature === 'check_reply'
           ? action.enabled
             ? (action.mode ?? current.mode ?? 'silent')
@@ -95,15 +101,26 @@ async function save(actor: string, workspace: string, action: Extract<FeatureAct
         if (!found || (found.tier === 'free' && !freeModels)) throw new ClientError(409, 'aiModel');
         if (action.feature === 'transcribe_voice' && !found.audio) throw new ClientError(409, 'aiModel');
       }
-      // Turning reply checks on for staff needs a model that passed the accuracy test, whichever pool serves it.
-      if (
-        action.feature === 'check_reply' &&
-        action.enabled &&
-        mode === 'on' &&
-        current.mode !== 'on' &&
-        !(await measured(tx))
-      )
-        throw new ClientError(409, 'aiNotMeasured');
+      const write = () =>
+        tx.query(
+          `insert into ai_feature_settings (workspace_id,feature,enabled,source,model_id,mode,updated_by)
+           values ($1,$2,$3,$4,$5,$6,$7)
+           on conflict (workspace_id,feature) do update set enabled=excluded.enabled,source=excluded.source,
+             model_id=excluded.model_id,mode=excluded.mode,updated_by=excluded.updated_by,updated_at=now()`,
+          [
+            ...[workspace, action.feature, action.enabled],
+            ...(follows[action.feature] ? ['provision', null] : [source, model]),
+            ...[mode, actor],
+          ],
+        );
+      await write();
+      // Showing findings to staff needs a model that passed the accuracy test, whichever pool serves it.
+      if (mode === 'on' && (moved || current.mode !== 'on') && !(await measured(tx))) {
+        if (current.mode !== 'on') throw new ClientError(409, 'aiNotMeasured');
+        // Findings from a model nobody has measured go back to being a trial.
+        mode = 'silent';
+        await write();
+      }
       const next: FeatureRow = {
         feature: action.feature,
         enabled: action.enabled,
@@ -111,15 +128,9 @@ async function save(actor: string, workspace: string, action: Extract<FeatureAct
         model_id: model,
         mode,
       };
-      await tx.query(
-        `insert into ai_feature_settings (workspace_id,feature,enabled,source,model_id,mode,updated_by)
-         values ($1,$2,$3,$4,$5,$6,$7)
-         on conflict (workspace_id,feature) do update set enabled=excluded.enabled,source=excluded.source,
-           model_id=excluded.model_id,mode=excluded.mode,updated_by=excluded.updated_by,updated_at=now()`,
-        [workspace, next.feature, next.enabled, next.source, next.model_id, next.mode, actor],
-      );
       await syncMirrors(tx, workspace);
       if (action.feature === 'agent_reply' && !next.enabled) await holdBack(tx);
+      if ((await versionsNow(tx)).model !== before) await endPasses(tx, workspace);
       await audit(tx, workspace, actor, 'ai.feature', next.feature, {
         before: {
           enabled: current.enabled,

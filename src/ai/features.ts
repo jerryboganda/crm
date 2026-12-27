@@ -39,20 +39,29 @@ export const defaultFeature = (feature: FeatureId): FeatureRow => ({
   mode: null,
 });
 
+/**
+ * A test says something only about the model that was tested. So the test conversations are answered by whatever answers
+ * customers, and the accuracy test measures whatever checks replies. Only their on/off switch is their own.
+ */
+export const follows: Partial<Record<FeatureId, FeatureId>> = {
+  agent_test: 'agent_reply',
+  calibration: 'check_reply',
+};
+
 export async function featureRows(tx: Transaction): Promise<FeatureRow[]> {
   const { rows } = await tx.query<FeatureRow>(
     'select feature,enabled,source,model_id,mode from ai_feature_settings',
   );
   const found = new Map(rows.map((row) => [row.feature, row]));
-  return featureIds.map((feature) => found.get(feature) ?? defaultFeature(feature));
+  const own = (feature: FeatureId) => found.get(feature) ?? defaultFeature(feature);
+  return featureIds.map((feature) => {
+    const { source, model_id } = own(follows[feature] ?? feature);
+    return { ...own(feature), source, model_id };
+  });
 }
 
 export async function featureRow(tx: Transaction, feature: FeatureId): Promise<FeatureRow> {
-  const { rows } = await tx.query<FeatureRow>(
-    'select feature,enabled,source,model_id,mode from ai_feature_settings where feature=$1',
-    [feature],
-  );
-  return rows[0] ?? defaultFeature(feature);
+  return (await featureRows(tx)).find((row) => row.feature === feature)!;
 }
 
 export type Usability = { usable: boolean; reason: string | null };

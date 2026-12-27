@@ -295,8 +295,14 @@ type LinkedRoute = {
 };
 type Route = { kind: 'provision' } | LinkedRoute | { kind: 'unusable'; source: string; reason: string };
 
-async function resolveRoute(tx: Transaction, feature: FeatureId): Promise<Route> {
+async function resolveRoute(tx: Transaction, workspace: string, feature: FeatureId): Promise<Route> {
   const row = await featureRow(tx, feature);
+  // A linked account has no caps and no share of the plan, but what the operator stopped is stopped here as well.
+  if (row.source !== 'provision') {
+    const { rows: held } = await tx.query("select 1 from service_pauses where target='ai'");
+    if (held.length) throw new ClientError(409, 'aiHeld');
+    if ((await planStops(tx, workspace, 'ai')) === 'planEnded') throw new ClientError(409, 'planEnded');
+  }
   const state = await featureUsability(tx, row);
   if (!state.usable) return { kind: 'unusable', source: row.source, reason: state.reason ?? 'aiOff' };
   if (row.source === 'provision') return { kind: 'provision' };
@@ -494,22 +500,25 @@ async function linkedTurn<T>(
   }
 }
 
-/** Asks the workspace's chosen pool for one feature. A linked failure retries once through provision when enabled. */
+/**
+ * Asks the workspace's chosen pool for one feature. A linked failure retries once through provision when enabled, but never
+ * when nobody reads the answer first or when the model itself is being tested: another model would be answering.
+ */
 export async function ask<T>(workspace: string, need: AskNeed, question: Question<T>): Promise<AskAnswer<T>> {
-  const route = await scoped('', workspace, (tx) => resolveRoute(tx, need.feature));
+  const route = await scoped('', workspace, (tx) => resolveRoute(tx, workspace, need.feature));
   if (route.kind === 'provision') return provisionAsk(workspace, need, question);
   if (route.kind === 'unusable') {
     const error = new ClientError(409, route.reason);
-    if (route.source !== 'provision' && (await fallbackAllowed(workspace, route.reason)))
-      return provisionAsk(workspace, { ...need, alone: false }, question);
+    if (route.source !== 'provision' && !need.alone && (await fallbackAllowed(workspace, route.reason)))
+      return provisionAsk(workspace, need, question);
     throw error;
   }
   try {
     return await linkedTurn(workspace, route, need, question);
   } catch (error) {
     const code = error instanceof ClientError ? error.code : 'aiUnavailable';
-    if (await fallbackAllowed(workspace, code))
-      return provisionAsk(workspace, { ...need, alone: false }, question);
+    if (!need.alone && (await fallbackAllowed(workspace, code)))
+      return provisionAsk(workspace, need, question);
     throw error;
   }
 }
@@ -616,7 +625,7 @@ export async function listen(
   audio: Uint8Array,
   names: string[],
 ): Promise<Heard> {
-  const route = await scoped('', workspace, (tx) => resolveRoute(tx, 'transcribe_voice'));
+  const route = await scoped('', workspace, (tx) => resolveRoute(tx, workspace, 'transcribe_voice'));
   if (route.kind === 'provision') return provisionListen(workspace, subject, audio, names);
   if (route.kind === 'unusable') {
     const error = new ClientError(409, route.reason);

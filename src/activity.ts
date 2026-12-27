@@ -149,6 +149,7 @@ const names = [
   ['agent.judged', 'exampleJudged', 'automatic'],
   ['ai.drafted', 'aiDraft', 'automatic'],
   ['ai.', 'aiChanged', 'automatic'],
+  ['linked.', 'aiAccount', 'automatic'],
   ['answer.', 'answer', 'automatic'],
   ['link.', 'link', 'automatic'],
   ['image.', 'image', 'automatic'],

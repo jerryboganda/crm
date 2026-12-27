@@ -520,6 +520,8 @@ const featureLabels: Record<FeatureId, [name: Label, help: Label]> = {
   profile_trial: ['aiFeatProfileTrial', 'aiFeatProfileTrialHelp'],
   transcribe_voice: ['aiFeatTranscribe', 'aiFeatTranscribeHelp'],
 };
+/** They ask whatever they test, so there is nothing to choose but whether they may run. */
+const tests: FeatureId[] = ['agent_test', 'calibration'];
 const tiers: Record<string, Label> = {
   go: 'aiTierGo',
   console: 'aiTierConsole',
@@ -835,7 +837,7 @@ function FeatureRouting({
           {t.aiToProfile}
         </Link>
       </div>
-      <ul className="lines">
+      <ul className="lines features">
         {featureOrder.map((feature) => (
           <FeatureItem key={feature} feature={feature} value={value} provided={provided} />
         ))}
@@ -933,54 +935,56 @@ function FeatureItem({
           <span className="hint">{t[helpKey]}</span>
         </span>
       </label>
-      <div className="fields">
-        <label>
-          {t.aiFeatureSource}
-          <select
-            value={row.source}
-            disabled={!value.mayEdit || busy}
-            aria-label={`${t.aiFeatureSource}: ${name}`}
-            onChange={(event) => void save({ source: event.target.value })}
-          >
-            <option value="provision">{t.aiSourceProvision}</option>
-            <option value="opencode" disabled={!accountReady}>
-              {t.aiSourceOpenCode}
-            </option>
-          </select>
-        </label>
-        {row.source !== 'provision' && (
+      {!tests.includes(feature) && (
+        <div className="fields">
           <label>
-            {t.aiModelField}
+            {t.aiFeatureSource}
             <select
-              value={hasModel ? row.model! : ''}
+              value={row.source}
               disabled={!value.mayEdit || busy}
-              aria-label={`${t.aiModelField}: ${name}`}
-              onChange={(event) => void save({ model: event.target.value })}
+              aria-label={`${t.aiFeatureSource}: ${name}`}
+              onChange={(event) => void save({ source: event.target.value })}
             >
-              {!hasModel && <option value="">{t.aiModelPick}</option>}
-              {offered.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {model.name} ({t[tiers[model.tier]]}){model.audio ? ` · ${t.aiAudioTag}` : ''}
-                </option>
-              ))}
+              <option value="provision">{t.aiSourceProvision}</option>
+              <option value="opencode" disabled={!accountReady}>
+                {t.aiSourceOpenCode}
+              </option>
             </select>
           </label>
-        )}
-        {feature === 'check_reply' && row.enabled && (
-          <label>
-            {t.aiCheckMode}
-            <select
-              value={row.mode ?? 'silent'}
-              disabled={!value.mayEdit || busy}
-              aria-label={`${t.aiCheckMode}: ${name}`}
-              onChange={(event) => void save({ mode: event.target.value as 'silent' | 'on' })}
-            >
-              <option value="silent">{t.aiChecksSilent}</option>
-              <option value="on">{t.aiChecksOn}</option>
-            </select>
-          </label>
-        )}
-      </div>
+          {row.source !== 'provision' && (
+            <label>
+              {t.aiModelField}
+              <select
+                value={hasModel ? row.model! : ''}
+                disabled={!value.mayEdit || busy}
+                aria-label={`${t.aiModelField}: ${name}`}
+                onChange={(event) => void save({ model: event.target.value })}
+              >
+                {!hasModel && <option value="">{t.aiModelPick}</option>}
+                {offered.map((model) => (
+                  <option key={model.id} value={model.id}>
+                    {model.name} ({t[tiers[model.tier]]}){model.audio ? ` · ${t.aiAudioTag}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {feature === 'check_reply' && row.enabled && (
+            <label>
+              {t.aiCheckMode}
+              <select
+                value={row.mode ?? 'silent'}
+                disabled={!value.mayEdit || busy}
+                aria-label={`${t.aiCheckMode}: ${name}`}
+                onChange={(event) => void save({ mode: event.target.value as 'silent' | 'on' })}
+              >
+                <option value="silent">{t.aiChecksSilent}</option>
+                <option value="on">{t.aiChecksOn}</option>
+              </select>
+            </label>
+          )}
+        </div>
+      )}
       {row.enabled &&
         !row.usable &&
         row.reason &&

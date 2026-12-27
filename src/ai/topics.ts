@@ -183,10 +183,13 @@ async function switchTo(tx: Transaction, workspace: string, actor: string, mode:
     mode === 'automatic',
   ]);
   await tx.query("select set_config('crm.skip_feature_sync','0',true)");
+  // Off means that staff get no suggestions either, as the page says. What was chosen row by row stays between the other two.
+  const switches = (await featureRow(tx, 'agent_reply')).enabled !== (mode !== 'off');
   await tx.query(
-    `insert into ai_feature_settings (workspace_id,feature,enabled,source,model_id) values ($1,'agent_reply',$2,'provision',null)
+    `insert into ai_feature_settings (workspace_id,feature,enabled,source,model_id)
+       select $1,feature,$2,'provision',null from unnest($3::text[]) feature
      on conflict (workspace_id,feature) do update set enabled=excluded.enabled,updated_at=now()`,
-    [workspace, mode !== 'off'],
+    [workspace, mode !== 'off', switches ? ['agent_reply', 'draft_reply', 'draft_comment'] : ['agent_reply']],
   );
   if (mode !== 'automatic') await holdBack(tx);
   await audit(tx, workspace, actor, 'agent.mode', workspace, { before: { mode: before }, after: { mode } });

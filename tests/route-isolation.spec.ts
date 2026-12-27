@@ -56,6 +56,8 @@ const table: Record<string, Entry> = {
   'GET ai': ['business', { ask: ['', 'view=accuracy'] }],
   'POST ai': ['business'],
   'POST ai/drafts': ['business'],
+  'GET ai/linked': ['business'],
+  'POST ai/linked': ['business'],
   'GET ai/profile': ['business', { shows: true }],
   'POST ai/profile': ['business'],
   'GET ai/tests': ['business', { ask: ['', 'run={run}'], shows: 'each' }],

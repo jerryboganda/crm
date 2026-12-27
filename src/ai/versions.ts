@@ -17,6 +17,7 @@ export const standardSet = createHash('sha256')
 export type Versions = {
   /** Every profile that speaks, as its number and its version. */
   profile: string;
+  /** The one that answers customers, from our own service or from a linked account. */
   model: string;
   /** The approved answers, links and pictures, the products, the customer fields and the topics. Prices are left out. */
   knowledge: string;
@@ -32,8 +33,10 @@ export const versionsNow = async (tx: Transaction): Promise<Versions> => ({
     await tx.query<Omit<Versions, 'set'>>(
       `select (select coalesce(string_agg(coalesce(p.channel_id::text,'all')||' '||p.version,',' order by p.channel_id nulls first),'')
            from agent_profiles p where p.version is not null and p.retired_at is null) profile,
-         (select coalesce(max(concat_ws(' ',s.provider,s.endpoint,s.model)),'') from ai_services s
-           where s.purpose='text' and s.removed_at is null) model,
+         coalesce((select concat_ws(' ',f.source,f.model_id) from ai_feature_settings f
+             where f.feature='agent_reply' and f.source<>'provision'),
+           (select max(concat_ws(' ',s.provider,s.endpoint,s.model)) from ai_services s
+             where s.purpose='text' and s.removed_at is null),'') model,
          md5(concat_ws('|',
            (select string_agg(a.id::text,',' order by a.id) from approved_answers a where ${inForce('a')}),
            (select string_agg(l.id::text,',' order by l.id) from approved_links l where ${inForce('l')}),

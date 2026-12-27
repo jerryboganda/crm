@@ -125,6 +125,10 @@
   flex: none;
 }
 /* The box has a target of its own beside the link, and is not part of it. */
+/* Each feature is a switch with its own menus, so the next switch must not touch them. */
+.features > li {
+  padding-block: 1rem;
+}
 .lines > .pickable {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);

@@ -117,7 +117,12 @@ test('features route through OpenCode without provision usage or caps, and voice
   await linkKey(business, fake);
 
   await expect(
-    saveFeature(business, { feature: 'agent_test', enabled: true, source: 'opencode', model: 'free-chat' }),
+    saveFeature(business, {
+      feature: 'profile_trial',
+      enabled: true,
+      source: 'opencode',
+      model: 'free-chat',
+    }),
   ).rejects.toMatchObject({ code: 'aiModel' });
   await expect(
     saveFeature(business, {
@@ -128,13 +133,13 @@ test('features route through OpenCode without provision usage or caps, and voice
     }),
   ).rejects.toMatchObject({ code: 'aiModel' });
   await saveFeature(business, {
-    feature: 'agent_test',
+    feature: 'profile_trial',
     enabled: true,
     source: 'opencode',
     model: 'glm-5.3-flash',
   });
 
-  const first = await ask(business.id, { feature: 'agent_test', operation: 'agent-test' }, question());
+  const first = await ask(business.id, { feature: 'profile_trial', operation: 'preview' }, question());
   expect(first).toMatchObject({ value: { word: 'pong' }, service: null });
   expect(fake.calls).toHaveLength(1);
   expect(fake.calls[0]).toMatchObject({ tier: 'go', model: 'glm-5.3-flash', auth: 'key' });
@@ -143,7 +148,7 @@ test('features route through OpenCode without provision usage or caps, and voice
   const usage = await business.query<any>('select * from linked_usage order by started_at');
   expect(usage).toHaveLength(1);
   expect(usage[0]).toMatchObject({
-    feature: 'agent_test',
+    feature: 'profile_trial',
     model_id: 'glm-5.3-flash',
     tier: 'go',
     state: 'done',
@@ -213,7 +218,7 @@ test('features route through OpenCode without provision usage or caps, and voice
   const overview = await view(business);
   expect(overview.usage).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ feature: 'agent_test', calls: 1, tokens: 20 }),
+      expect.objectContaining({ feature: 'profile_trial', calls: 1, tokens: 20 }),
       expect.objectContaining({ feature: 'draft_reply', calls: 2 }),
       expect.objectContaining({ feature: 'transcribe_voice', calls: 1, seconds: 3 }),
     ]),
@@ -260,20 +265,20 @@ test('device sign-in: poll, refresh rotation under concurrency, broken refresh, 
   });
 
   await saveFeature(business, {
-    feature: 'agent_test',
+    feature: 'profile_trial',
     enabled: true,
     source: 'opencode',
     model: 'glm-5.3-flash',
   });
-  await ask(business.id, { feature: 'agent_test', operation: 'agent-test' }, question());
+  await ask(business.id, { feature: 'profile_trial', operation: 'preview' }, question());
   expect(fake.calls[0]).toMatchObject({ tier: 'go', auth: 'oauth' });
 
   // Two calls at once on an expiring access token rotate the single-use refresh token only once.
   await expire(business);
   const before = fake.refreshes;
   const asks = await Promise.all([
-    ask(business.id, { feature: 'agent_test', operation: 'agent-test' }, question()),
-    ask(business.id, { feature: 'agent_test', operation: 'agent-test' }, question()),
+    ask(business.id, { feature: 'profile_trial', operation: 'preview' }, question()),
+    ask(business.id, { feature: 'profile_trial', operation: 'preview' }, question()),
   ]);
   expect(asks.map((one) => one.value)).toEqual([{ word: 'pong' }, { word: 'pong' }]);
   expect(fake.refreshes).toBe(before + 1);
@@ -282,16 +287,16 @@ test('device sign-in: poll, refresh rotation under concurrency, broken refresh, 
   await expire(business);
   fake.refreshTokens.clear();
   await expect(
-    ask(business.id, { feature: 'agent_test', operation: 'agent-test' }, question()),
+    ask(business.id, { feature: 'profile_trial', operation: 'preview' }, question()),
   ).rejects.toMatchObject({ code: 'aiKey' });
   const broken = await business.query<any>(
     "select status,secret,failure from linked_accounts where provider='opencode'",
   );
   expect(broken[0]).toMatchObject({ status: 'needs_reconnect', secret: null, failure: 'aiKey' });
-  const row = await business.query<any>("select * from ai_feature_settings where feature='agent_test'");
+  const row = await business.query<any>("select * from ai_feature_settings where feature='profile_trial'");
   expect(row[0]).toMatchObject({ enabled: true, source: 'opencode', model_id: 'glm-5.3-flash' });
   const unusable = await view(business);
-  expect(unusable.features.find((one: any) => one.feature === 'agent_test')).toMatchObject({
+  expect(unusable.features.find((one: any) => one.feature === 'profile_trial')).toMatchObject({
     usable: false,
     reason: 'aiKey',
   });
@@ -300,7 +305,7 @@ test('device sign-in: poll, refresh rotation under concurrency, broken refresh, 
   await linkKey(business, fake);
   const restored = await view(business);
   expect(restored.account).toMatchObject({ status: 'active', kind: 'api_key' });
-  await ask(business.id, { feature: 'agent_test', operation: 'agent-test' }, question());
+  await ask(business.id, { feature: 'profile_trial', operation: 'preview' }, question());
 
   // Signing in again replaces the key; disconnecting that sign-in revokes it at OpenCode and clears the credential.
   const second = await act(business, { action: 'start' });
@@ -312,7 +317,7 @@ test('device sign-in: poll, refresh rotation under concurrency, broken refresh, 
   expect(fake.revocations).toBe(revokedBefore + 1);
   expect(gone.account).toMatchObject({ status: 'disconnected', paused: false });
   expect(gone.models).toEqual([]);
-  expect(gone.features.find((one: any) => one.feature === 'agent_test')).toMatchObject({
+  expect(gone.features.find((one: any) => one.feature === 'profile_trial')).toMatchObject({
     enabled: true,
     source: 'opencode',
     model: 'glm-5.3-flash',
@@ -320,7 +325,7 @@ test('device sign-in: poll, refresh rotation under concurrency, broken refresh, 
     reason: 'aiNotConnected',
   });
   await expect(
-    ask(business.id, { feature: 'agent_test', operation: 'agent-test' }, question()),
+    ask(business.id, { feature: 'profile_trial', operation: 'preview' }, question()),
   ).rejects.toMatchObject({ code: 'aiNotConnected' });
 });
 
@@ -346,7 +351,7 @@ test('fallback: off by default, fires on outages and quota only, and pause stops
   );
   await linkKey(business, fake);
   await saveFeature(business, {
-    feature: 'agent_test',
+    feature: 'profile_trial',
     enabled: true,
     source: 'opencode',
     model: 'glm-5.3-flash',
@@ -355,16 +360,16 @@ test('fallback: off by default, fires on outages and quota only, and pause stops
   const busy = () => ({ status: 429, body: { error: { type: 'rate_limit', message: 'busy' } } });
   fake.chat = busy;
   await expect(
-    ask(business.id, { feature: 'agent_test', operation: 'agent-test' }, question()),
+    ask(business.id, { feature: 'profile_trial', operation: 'preview' }, question()),
   ).rejects.toMatchObject({ code: 'aiBusy' });
   expect(provision.asked).toHaveLength(0);
 
   await save(business, { action: 'fallback', fallback: true });
-  const fell = await ask(business.id, { feature: 'agent_test', operation: 'agent-test' }, question());
+  const fell = await ask(business.id, { feature: 'profile_trial', operation: 'preview' }, question());
   expect(fell.value).toEqual({ word: 'from provision' });
   expect(provision.asked).toHaveLength(1);
   const used = await business.query<any>("select operation,state from ai_usage where operation<>'test'");
-  expect(used).toEqual([{ operation: 'agent-test', state: 'done' }]);
+  expect(used).toEqual([{ operation: 'preview', state: 'done' }]);
 
   const cases: [string, object, string][] = [
     [
@@ -382,7 +387,7 @@ test('fallback: off by default, fires on outages and quota only, and pause stops
   for (const [name, reply, code] of cases) {
     const before = provision.asked.length;
     fake.chat = () => reply as any;
-    const result = await ask(business.id, { feature: 'agent_test', operation: 'agent-test' }, question());
+    const result = await ask(business.id, { feature: 'profile_trial', operation: 'preview' }, question());
     expect(result.value, name).toEqual({ word: 'from provision' });
     expect(provision.asked.length, name).toBe(before + 1);
     const last = await business.query<any>(
@@ -400,7 +405,7 @@ test('fallback: off by default, fires on outages and quota only, and pause stops
     const before = provision.asked.length;
     fake.chat = () => reply as any;
     await expect(
-      ask(business.id, { feature: 'agent_test', operation: 'agent-test' }, question()),
+      ask(business.id, { feature: 'profile_trial', operation: 'preview' }, question()),
     ).rejects.toBeInstanceOf(Error);
     expect(provision.asked.length).toBe(before);
   }
@@ -411,23 +416,23 @@ test('fallback: off by default, fires on outages and quota only, and pause stops
   const calls = fake.calls.length;
   const asked = provision.asked.length;
   await expect(
-    ask(business.id, { feature: 'agent_test', operation: 'agent-test' }, question()),
+    ask(business.id, { feature: 'profile_trial', operation: 'preview' }, question()),
   ).rejects.toMatchObject({ code: 'aiPaused' });
   expect(fake.calls.length).toBe(calls);
   expect(provision.asked.length).toBe(asked);
   await act(business, { action: 'pause', paused: false });
-  await ask(business.id, { feature: 'agent_test', operation: 'agent-test' }, question());
+  await ask(business.id, { feature: 'profile_trial', operation: 'preview' }, question());
 
   // A selected model that disappears from the catalogue keeps the row and refuses with aiModel.
   await save(business, { action: 'fallback', fallback: false });
   fake.go = false;
   await act(business, { action: 'refresh' });
   const gone = await view(business);
-  expect(gone.features.find((one: any) => one.feature === 'agent_test')).toMatchObject({
+  expect(gone.features.find((one: any) => one.feature === 'profile_trial')).toMatchObject({
     usable: false,
     reason: 'aiModel',
   });
   await expect(
-    ask(business.id, { feature: 'agent_test', operation: 'agent-test' }, question()),
+    ask(business.id, { feature: 'profile_trial', operation: 'preview' }, question()),
   ).rejects.toMatchObject({ code: 'aiModel' });
 });

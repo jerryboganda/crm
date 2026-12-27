@@ -22,7 +22,8 @@ import {
   settingsOf,
   usedThisMonth,
 } from './gateway.ts';
-import { holdBack } from './mode.ts';
+import { featureRow } from './features.ts';
+import { holdBack, holdBackFrom } from './mode.ts';
 import {
   endpointAddress,
   endpointFor,
@@ -370,7 +371,8 @@ export async function aiSettings(actor: string, workspace: string, action?: AiAc
           [action.purpose],
         );
         if (!rows[0]) throw new ClientError(404, 'missing');
-        if (action.purpose === 'text') {
+        // An agent that answers with a linked account does not notice.
+        if (action.purpose === 'text' && (await featureRow(tx, 'agent_reply')).source === 'provision') {
           await tx.query('update ai_settings set automatic=false,updated_at=now() where automatic');
           await holdBack(tx);
           await endPasses(tx, workspace);
@@ -404,7 +406,7 @@ export async function aiSettings(actor: string, workspace: string, action?: AiAc
           [action.paused, actor],
         );
         if (!rows.length) throw new ClientError(409, 'aiNotConnected');
-        if (action.paused) await holdBack(tx);
+        if (action.paused) await holdBackFrom(tx, 'provision');
         await audit(tx, workspace, actor, action.paused ? 'ai.paused' : 'ai.resumed', workspace);
       });
       return view(actor, workspace);

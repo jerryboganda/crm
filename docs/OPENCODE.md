@@ -63,6 +63,16 @@ Every AI entry point is its own configurable row (`ai_feature_settings`). Each r
   model disappears from the catalogue (retired, disabled, Go lapsed for a Go-only model), the row keeps
   its configuration and is marked unusable with the reason. A call refuses with that reason, unless
   fallback is on, in which case it falls back.
+- **What is tested is what answers.** `agent_test` always uses the source and model of `agent_reply`, and
+  `calibration` those of `check_reply`; the two rows only have their own on/off. Another source or model for
+  `agent_reply`, or disconnecting its account, ends the pass and approval of every topic and puts the agent
+  back to suggestions. Another one for `check_reply` puts findings back to a trial until it was measured.
+- **No fallback without a reader.** Automatic answers, test conversations of the automatic agent and accuracy
+  tests never fall back, because an untested model would then answer.
+- **The operator's stop and an ended plan** also stop linked accounts (`aiHeld`, `planEnded`). Plan `ai_calls`
+  and caps still do not apply to them.
+- **Off, suggestions, automatic** under Settings → AI agent switches `agent_reply`, `draft_reply` and
+  `draft_comment` on or off together, as that page says. Afterwards each row can be changed by itself.
 - Seed on migration from today's flags: `draft_reply`, `draft_comment` and `agent_reply` from `drafts`;
   `check_reply` from `checks <> 'off'`; `transcribe_voice` from `voice`; `agent_test`, `calibration` and
   `profile_trial` enabled as today. All start on `provision`.

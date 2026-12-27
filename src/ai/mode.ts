@@ -24,6 +24,14 @@ export const holdBack = (tx: Transaction) =>
        and attempted_at is null and id::text in (select subject from jobs where kind='message.send')`,
   );
 
+/** The same, once the pool that the agent answers with was stopped. Another pool is no concern of the agent. */
+export async function holdBackFrom(tx: Transaction, source: string) {
+  const { rows } = await tx.query<{ source: string }>(
+    "select source from ai_feature_settings where feature='agent_reply'",
+  );
+  if ((rows[0]?.source ?? 'provision') === source) await holdBack(tx);
+}
+
 /** With no approved topic left there is nothing the agent may answer alone, so it goes back to suggestions. */
 export const withoutTopics = (tx: Transaction) =>
   tx.query(

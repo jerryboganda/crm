@@ -17,6 +17,12 @@ import { unclearIn } from './transcripts.ts';
 const critical = ['price', 'currency', 'discount', 'expiry', 'eligibility'];
 /** At most one right reply in twenty may be questioned. */
 const falseShare = 0.05;
+/** Whether a run (`c`, with its service `s` or account `a`) measured what checks replies now. */
+const checksWith = `case when c.service_id is not null then s.removed_at is null and not exists (
+             select 1 from ai_feature_settings f where f.feature='check_reply' and f.source<>'provision')
+           else a.status='active' and a.paused_at is null and a.secret is not null and exists (
+             select 1 from ai_feature_settings f where f.feature='check_reply'
+               and f.source=a.provider and f.model_id=c.model_id) end`;
 
 type Outcome = { found: string[]; missed: string[]; extra: string[]; ms: number; failure?: string };
 type Results = Record<string, Outcome>;
@@ -145,10 +151,7 @@ export async function calibrate({ workspace_id: workspace, subject: id }: Job) {
   const work = await scoped('', workspace, async (tx) => {
     const { rows } = await tx.query<{ results: Results; current: boolean }>(
       `select c.results,
-         (c.examples=$2 and case when c.service_id is not null then s.removed_at is null
-           else exists (select 1 from ai_feature_settings f
-             where f.workspace_id=c.workspace_id and f.feature='calibration' and f.enabled
-               and f.source=a.provider and f.model_id=c.model_id) end) "current"
+         (c.examples=$2 and ${checksWith}) "current"
        from ai_calibrations c
          left join ai_services s on (s.workspace_id,s.id)=(c.workspace_id,c.service_id)
          left join linked_accounts a on (a.workspace_id,a.id)=(c.workspace_id,c.account_id)
@@ -290,10 +293,7 @@ const latest = async (tx: Transaction) =>
     }>(
       `select c.id,c.results,c.started_at,c.finished_at,c.failure,c.examples,
          coalesce(s.provider,a.provider) provider,coalesce(s.model,c.model_id) model,
-         case when c.service_id is not null then s.removed_at is null
-           else a.status='active' and a.paused_at is null and a.secret is not null and exists (
-             select 1 from ai_feature_settings f where f.workspace_id=c.workspace_id and f.feature='calibration'
-               and f.enabled and f.source=a.provider and f.model_id=c.model_id) end "current"
+         ${checksWith} "current"
        from ai_calibrations c
          left join ai_services s on (s.workspace_id,s.id)=(c.workspace_id,c.service_id)
          left join linked_accounts a on (a.workspace_id,a.id)=(c.workspace_id,c.account_id)
