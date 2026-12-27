@@ -19,7 +19,7 @@ export const transcriptAction = z.discriminatedUnion('action', [
     text: z.string().trim().min(1).max(20_000),
   }),
 ]);
-export type Unclear = { text: string; why: 'number' | 'name' };
+export type Unclear = { text: string; why: 'number' | 'name' | 'guess' };
 export type Transcript = {
   text: string | null;
   language: 'en' | 'ar' | 'mixed' | null;
@@ -133,7 +133,7 @@ export async function transcribeVoice({ workspace_id: workspace, subject: id, at
     });
     return;
   }
-  const { text, seconds, service } = heard;
+  const { text, seconds, service, guessed } = heard;
   await scoped('', workspace, async (tx) => {
     await tx.query(
       `insert into transcripts (workspace_id,attachment_id,conversation_id,service_id,machine_text,text,language,seconds,unclear)
@@ -149,7 +149,10 @@ export async function transcribeVoice({ workspace_id: workspace, subject: id, at
         text.slice(0, 20_000),
         spoken(text),
         seconds,
-        JSON.stringify(unclearIn(text, work.names)),
+        JSON.stringify([
+          ...(guessed ? [{ text: text.slice(0, 200), why: 'guess' as const }] : []),
+          ...unclearIn(text, work.names),
+        ]),
       ],
     );
     await queueCheck(tx, workspace, id);

@@ -167,11 +167,10 @@ function State({
   const anyService = services.length > 0 || !!linked?.account;
   const switched = linked?.features.filter((row) => row.enabled && gatedFeatures.includes(row.feature)) ?? [];
   const working = settings.drafts || settings.voice || settings.checks !== 'off' || switched.length > 0;
-  const paused = settings.paused && !switched.some((row) => row.source !== 'provision');
-  const on = anyService && working && !paused;
+  const on = anyService && working && !settings.paused;
   const [title, help] = !anyService
     ? [t.aiNone, t.aiNoneHelp]
-    : paused
+    : settings.paused
       ? [t.aiStopped, t.aiStoppedHelp]
       : working
         ? [t.aiRunning, null]
@@ -182,7 +181,7 @@ function State({
         <h2>{title}</h2>
         {help && <p className="small">{help}</p>}
       </div>
-      {mayEdit && services.length > 0 && (working || settings.paused) && (
+      {mayEdit && anyService && (working || settings.paused) && (
         <button
           className={settings.paused ? 'primary' : 'quiet'}
           disabled={busy}

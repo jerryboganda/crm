@@ -28,15 +28,19 @@ export type Versions = {
 };
 export type Changed = Exclude<keyof Versions, 'set'>;
 
+/** The model behind a feature, from our own service or from a linked account. The name goes into the statement as SQL. */
+export const modelOf = (feature: string) =>
+  `coalesce((select concat_ws(' ',f.source,f.model_id) from ai_feature_settings f
+       where f.feature=${feature} and f.source<>'provision'),
+     (select max(concat_ws(' ',s.provider,s.endpoint,s.model)) from ai_services s
+       where s.purpose='text' and s.removed_at is null),'')`;
+
 export const versionsNow = async (tx: Transaction): Promise<Versions> => ({
   ...(
     await tx.query<Omit<Versions, 'set'>>(
       `select (select coalesce(string_agg(coalesce(p.channel_id::text,'all')||' '||p.version,',' order by p.channel_id nulls first),'')
            from agent_profiles p where p.version is not null and p.retired_at is null) profile,
-         coalesce((select concat_ws(' ',f.source,f.model_id) from ai_feature_settings f
-             where f.feature='agent_reply' and f.source<>'provision'),
-           (select max(concat_ws(' ',s.provider,s.endpoint,s.model)) from ai_services s
-             where s.purpose='text' and s.removed_at is null),'') model,
+         ${modelOf("'agent_reply'")} model,
          md5(concat_ws('|',
            (select string_agg(a.id::text,',' order by a.id) from approved_answers a where ${inForce('a')}),
            (select string_agg(l.id::text,',' order by l.id) from approved_links l where ${inForce('l')}),

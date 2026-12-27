@@ -216,6 +216,8 @@ export async function refresh(credential: Extract<StoredCredential, { kind: 'oau
   const answer = await request(`${origin()}/console/auth/device/token`, {
     method: 'POST',
     body: { grant_type: 'refresh_token', refresh_token: credential.refresh, client_id: clientId },
+    // Whoever waits for this is a database statement, and those end after 12 seconds.
+    timeout: 8000,
   });
   const data = record(answer.data);
   if (answer.status === 200 && data.access_token) {
@@ -404,8 +406,10 @@ export async function transcribe(
   });
   if (!answer.ok) throw new LinkedFailure(answer.status, 'http', answer.text.slice(0, 500));
   const data = record(answer.data);
-  const message = record(record(Array.isArray(data.choices) ? data.choices[0] : {}).message);
+  const choice = record(Array.isArray(data.choices) ? data.choices[0] : {});
+  const message = record(choice.message);
   const content = typeof message.content === 'string' ? message.content.trim() : '';
   const text = content || cleanReasoning(message.reasoning);
-  return { text, usage: billing(data.usage) };
+  // Thoughts, or words that were cut off, are a help to staff and nothing to answer a customer on.
+  return { text, guessed: !content || choice.finish_reason === 'length', usage: billing(data.usage) };
 }

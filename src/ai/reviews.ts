@@ -9,6 +9,7 @@ import { inCharge, notify } from '../routing.ts';
 import type { MessageFile } from '../records.ts';
 import { byPerson } from '../trail.ts';
 import type { DraftSource } from './drafts.ts';
+import { checksNow } from './features.ts';
 import type { Evidence } from './evidence.ts';
 import { type Category, reviewCategories } from './judge.ts';
 import { seen } from '../views.ts';
@@ -280,9 +281,7 @@ export function readReviews(actor: string, workspace: string, filters: z.infer<t
       );
       const page = rows.slice(0, pageSize);
       const last = page.at(-1);
-      const { rows: settings } = await tx.query<{ checks: 'off' | 'silent' | 'on'; paused: boolean }>(
-        'select checks,paused_at is not null paused from ai_settings',
-      );
+      const settings = await checksNow(tx);
       const now = new Date();
       const month = (whose: Parameters<typeof qualityBetween>[4]) =>
         qualityBetween(
@@ -299,8 +298,8 @@ export function readReviews(actor: string, workspace: string, filters: z.infer<t
           facts: (reply.facts ?? []).map((fact, index) => ({ ...fact, id: `E${index + 1}` })),
         })),
         next: rows.length > pageSize && last ? encodeCursor(last.key, last.message) : null,
-        checks: settings[0]?.checks ?? ('off' as const),
-        paused: settings[0]?.paused ?? false,
+        checks: settings.checks,
+        paused: settings.paused,
         shares: await sharesOf(tx),
         // Whoever wrote a reply hears of an error once it is confirmed, and not that one is looked at.
         quality: { ...figures, waiting: mine ? undefined : waiting },

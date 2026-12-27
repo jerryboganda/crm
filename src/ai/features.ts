@@ -89,11 +89,16 @@ export async function featureUsability(tx: Transaction, row: FeatureRow): Promis
     if (!services.length) return { usable: false, reason: 'aiNotConnected' };
     return { usable: true, reason: null };
   }
+  // The pause on the AI page stops everything. A linked account can be paused by itself as well.
   const { rows: accounts } = await tx.query<{
     id: string;
     status: string;
     paused_at: Date | null;
-  }>('select id,status,paused_at from linked_accounts where provider=$1', [row.source]);
+  }>(
+    `select id,status,coalesce((select s.paused_at from ai_settings s),paused_at) paused_at
+     from linked_accounts where provider=$1`,
+    [row.source],
+  );
   const account = accounts[0];
   if (!account) return { usable: false, reason: 'aiNotConnected' };
   if (account.paused_at) return { usable: false, reason: 'aiPaused' };
@@ -118,6 +123,15 @@ export async function agentMode(tx: Transaction): Promise<'off' | 'drafts' | 'au
   if (!state.usable) return 'off';
   const { rows } = await tx.query<{ automatic: boolean }>('select automatic from ai_settings');
   return rows[0]?.automatic ? 'automatic' : 'drafts';
+}
+
+/** How replies are checked now, whichever pool does it. */
+export async function checksNow(tx: Transaction) {
+  const row = await featureRow(tx, 'check_reply');
+  return {
+    checks: row.enabled ? (row.mode ?? 'silent') : ('off' as const),
+    paused: (await featureUsability(tx, { ...row, enabled: true })).reason === 'aiPaused',
+  };
 }
 
 /** Whether a feature may be used through our provision pool right now (the legacy `drafts`/`voice` meaning). */

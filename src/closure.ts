@@ -3,6 +3,7 @@ import { audit, membership } from './access.ts';
 import { gone } from './care.ts';
 import { Chatwoot } from './chatwoot.ts';
 import { chatwootPlatform, chatwootServer, stripeSettings } from './config.ts';
+import { closeLinked } from './ai/linked/accounts.ts';
 import { scoped } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { credentialsFor, disconnect } from './integrations.ts';
@@ -34,9 +35,10 @@ export type DataView = {
 
 const live = "status in ('trialing','active','past_due','unpaid','paused')";
 
-export function businessData(actor: string, workspace: string, action?: z.infer<typeof dataAction>) {
+export async function businessData(actor: string, workspace: string, action?: z.infer<typeof dataAction>) {
   uuid.parse(workspace);
-  return scoped(
+  let afterwards: (() => Promise<void>) | undefined;
+  const data = await scoped(
     actor,
     workspace,
     async (tx): Promise<DataView> => {
@@ -80,6 +82,7 @@ export function businessData(actor: string, workspace: string, action?: z.infer<
             'update invitations set revoked_at=now() where revoked_at is null and used_at is null',
           );
           await tx.query('update ai_services set removed_at=now(),secret=null where removed_at is null');
+          afterwards = await closeLinked(tx, workspace);
           await tx.query('update outreach_workflows set enabled_at=null');
           await tx.query('update reminder_rules set enabled_at=null');
           await tx.query(
@@ -112,6 +115,8 @@ export function businessData(actor: string, workspace: string, action?: z.infer<
     },
     action ? `data.${action.action}` : 'data.view',
   );
+  await afterwards?.();
+  return data;
 }
 
 async function read(tx: Parameters<typeof membership>[0], workspace: string): Promise<DataView> {

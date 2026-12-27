@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { audit, leadsAll, membership, worksInbox } from './access.ts';
+import { checksNow } from './ai/features.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { takeTurn, words } from './knowledge.ts';
@@ -66,14 +67,10 @@ export function quality(actor: string, workspace: string, action?: QualityAction
            join memberships m on (m.workspace_id,m.user_id)=(g.workspace_id,g.published_by)
          order by g.version desc limit 50`,
       );
-      const { rows: ai } = await tx.query<Pick<QualitySettings, 'checks' | 'paused'>>(
-        'select checks,paused_at is not null paused from ai_settings',
-      );
       return {
         versions,
         shares: await sharesOf(tx),
-        checks: ai[0]?.checks ?? 'off',
-        paused: ai[0]?.paused ?? false,
+        ...(await checksNow(tx)),
         mayEdit,
       };
     },

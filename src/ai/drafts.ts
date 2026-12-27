@@ -38,6 +38,7 @@ import {
   voiceIn,
 } from './greeting.ts';
 import { asksLanguage } from './hearing.ts';
+import { modelOf } from './versions.ts';
 import { figuresIn, namesMoney, numbersIn, plainDigits, redact, speaksOfPrice } from './text.ts';
 
 export const draftAction = z.discriminatedUnion('action', [
@@ -779,10 +780,12 @@ type Kept = Pick<Draft, 'id' | 'text' | 'language' | 'sources' | 'help' | 'quest
 export const keepDraft = (tx: Transaction, workspace: string, kept: Kept) =>
   tx.query(
     `insert into ai_drafts (workspace_id,id,conversation_id,asked_by,service_id,language,text,sources,help,question,
-       topic_id,introduces_as,lookup_ms,total_ms,answers_id,message_id,state,edited,settled_at)
+       topic_id,introduces_as,lookup_ms,total_ms,answers_id,message_id,state,edited,settled_at,made_with)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::uuid,
        case when $16::uuid is null then 'ready' else 'used' end,case when $16::uuid is not null then false end,
-       case when $16::uuid is not null then now() end)`,
+       case when $16::uuid is not null then now() end,
+       coalesce((select concat_ws(' ',s.provider,s.endpoint,s.model) from ai_services s where s.id=$5::uuid),
+         ${modelOf("case when $4::text is null then 'agent_reply' else 'draft_reply' end")}))`,
     [
       workspace,
       kept.id,

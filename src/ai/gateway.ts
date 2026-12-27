@@ -14,7 +14,7 @@ import { ClientError } from '../http.ts';
 import { open } from '../vault.ts';
 import { type FeatureId, featureRow, featureUsability } from './features.ts';
 import type { Dialect } from './greeting.ts';
-import { credentialFor } from './linked/credentials.ts';
+import { credentialFor, type Usable } from './linked/credentials.ts';
 import {
   billing,
   LinkedFailure,
@@ -357,7 +357,7 @@ function linkedFailureCode(error: unknown, tier: string): string {
       const words = `${error.responseBody ?? ''} ${error.message ?? ''}`;
       return /permission_error|isn't included|not included|disabled|entitlement/i.test(words)
         ? 'aiModel'
-        : 'aiKey';
+        : 'aiRefused';
     }
     if (status && status >= 400 && status < 500) return 'aiRefused';
     return failureCode(error) === 'aiTimeout' ? 'aiTimeout' : 'aiUnavailable';
@@ -413,11 +413,12 @@ const settleLinked = (workspace: string, id: string, used: LinkedSettle) =>
     ),
   );
 
-const markNeedsReconnect = (workspace: string, account: string) =>
+/** Only the credential that was refused ends. Another one may have taken its place meanwhile. */
+const markNeedsReconnect = (workspace: string, { accountId }: LinkedRoute, secret: string) =>
   scoped('', workspace, (tx) =>
     tx.query(
-      "update linked_accounts set status='needs_reconnect',secret=null,failure='aiKey',failed_at=now(),updated_at=now() where id=$1 and status='active'",
-      [account],
+      "update linked_accounts set status='needs_reconnect',secret=null,failure='aiKey',failed_at=now(),updated_at=now() where id=$1 and status='active' and secret=$2",
+      [accountId, secret],
     ),
   );
 
@@ -445,7 +446,7 @@ async function openLinkedUsage(workspace: string, route: LinkedRoute, feature: F
 
 /** One question to a linked OpenCode model. The shape is asked for in words and checked here. */
 async function linkedAnswer<T>(
-  credential: Awaited<ReturnType<typeof credentialFor>>,
+  credential: Usable['credential'],
   model: { id: string; tier: 'go' | 'console' | 'free' },
   session: string,
   { system, prompt, schema }: Question<T>,
@@ -474,7 +475,10 @@ async function linkedTurn<T>(
   need: AskNeed,
   question: Question<T>,
 ): Promise<AskAnswer<T>> {
-  const credential = await credentialFor(workspace, { id: route.accountId, secret: route.accountSecret });
+  const { credential, secret } = await credentialFor(workspace, {
+    id: route.accountId,
+    secret: route.accountSecret,
+  });
   const session = sessionFor(workspace, need.feature, need.subject ?? null);
   const usage = await openLinkedUsage(workspace, route, need.feature);
   try {
@@ -495,7 +499,7 @@ async function linkedTurn<T>(
   } catch (error) {
     const code = linkedFailureCode(error, route.model.tier);
     await settleLinked(workspace, usage, { state: 'failed', failure: code });
-    if (code === 'aiKey') await markNeedsReconnect(workspace, route.accountId);
+    if (code === 'aiKey') await markNeedsReconnect(workspace, route, secret);
     throw new AiFailure(code);
   }
 }
@@ -523,7 +527,14 @@ export async function ask<T>(workspace: string, need: AskNeed, question: Questio
   }
 }
 
-export type Heard = { text: string; language: string | null; seconds: number; service: string | null };
+export type Heard = {
+  text: string;
+  language: string | null;
+  seconds: number;
+  service: string | null;
+  /** The words may not be what was said, so a person has to confirm them. */
+  guessed: boolean;
+};
 
 const hints = (provider: Service['provider'], names: string[]): Record<string, Record<string, JSONValue>> => {
   const keywords = names.slice(0, 40);
@@ -569,7 +580,13 @@ async function provisionListen(
     const heard = await hear(service, key, audio, names);
     const seconds = Math.ceil(heard.durationInSeconds ?? guess);
     await settle(workspace, usage, { seconds });
-    return { text: heard.text.trim(), language: heard.language ?? null, seconds, service: service.id };
+    return {
+      text: heard.text.trim(),
+      language: heard.language ?? null,
+      seconds,
+      service: service.id,
+      guessed: false,
+    };
   } catch (error) {
     const code = failureCode(error);
     await settle(workspace, usage, spent(code), code);
@@ -585,7 +602,10 @@ async function linkedListen(
   audio: Uint8Array,
 ): Promise<Heard> {
   const feature: FeatureId = 'transcribe_voice';
-  const credential = await credentialFor(workspace, { id: route.accountId, secret: route.accountSecret });
+  const { credential, secret } = await credentialFor(workspace, {
+    id: route.accountId,
+    secret: route.accountSecret,
+  });
   const session = sessionFor(workspace, feature, subject);
   const usage = await openLinkedUsage(workspace, route, feature);
   const guess = Math.max(1, Math.ceil(audio.byteLength / bytesPerSecond));
@@ -606,14 +626,20 @@ async function linkedListen(
       allowance: result.usage.allowance,
       billingSource: result.usage.billingSource,
     });
-    return { text: result.text.trim(), language: null, seconds: guess, service: null };
+    return {
+      text: result.text.trim(),
+      language: null,
+      seconds: guess,
+      service: null,
+      guessed: result.guessed,
+    };
   } catch (error) {
     const code =
       error instanceof LinkedFailure
         ? linkedHttpCode(error.status)
         : linkedFailureCode(error, route.model.tier);
     await settleLinked(workspace, usage, { state: 'failed', failure: code });
-    if (code === 'aiKey') await markNeedsReconnect(workspace, route.accountId);
+    if (code === 'aiKey') await markNeedsReconnect(workspace, route, secret);
     throw new AiFailure(code);
   }
 }

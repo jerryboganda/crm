@@ -226,7 +226,7 @@ export async function overview(actor: string, workspace: string): Promise<Linked
   let meters: Meters | null = null;
   if (seeUse && account?.status === 'active' && account.secret) {
     try {
-      const credential = await credentialFor(workspace, { id: account.id, secret: account.secret });
+      const { credential } = await credentialFor(workspace, { id: account.id, secret: account.secret });
       meters = await usage(credential);
     } catch {
       meters = null;
@@ -270,13 +270,22 @@ async function storeAccount(
   models: LinkedModel[],
   keyHint: string,
 ) {
-  return scoped(
+  let replaced: { id: string; secret: string } | undefined;
+  const stored = await scoped(
     actor,
     workspace,
     async (tx) => {
+      // OpenCode was asked in between, and the role may have changed since.
+      await requireOwner(tx, workspace, actor);
+      await holdTopics(tx, workspace);
       const existing = (
-        await tx.query<{ id: string }>('select id from linked_accounts where provider=$1', [providerId])
+        await tx.query<Pick<AccountRow, 'id' | 'external_id' | 'credential_kind' | 'secret'>>(
+          'select id,external_id,credential_kind,secret from linked_accounts where provider=$1 for update',
+          [providerId],
+        )
       ).rows[0];
+      if (existing?.credential_kind === 'oauth' && existing.secret)
+        replaced = { id: existing.id, secret: existing.secret };
       const id = existing?.id ?? crypto.randomUUID();
       const sealed = await sealCredential(workspace, id, credential);
       const expires = credential.kind === 'oauth' ? new Date(credential.expires) : null;
@@ -287,7 +296,7 @@ async function storeAccount(
          on conflict (workspace_id,provider) do update set
            credential_kind=excluded.credential_kind,external_id=excluded.external_id,label=excluded.label,
            status='active',secret=excluded.secret,key_hint=excluded.key_hint,expires_at=excluded.expires_at,
-           paused_at=null,paused_by=null,failure=null,failed_at=null,connected_by=excluded.connected_by,
+           failure=null,failed_at=null,connected_by=excluded.connected_by,
            connected_at=now(),updated_at=now()`,
         [
           workspace,
@@ -303,6 +312,8 @@ async function storeAccount(
         ],
       );
       await replaceCatalogue(tx, workspace, id, models);
+      // Somebody else's account at OpenCode answers customers alone only after a test of its own.
+      if (existing && existing.external_id !== identity.externalId) await startOver(tx, workspace);
       await tx.query('delete from linked_sign_ins where provider=$1', [providerId]);
       await audit(tx, workspace, actor, existing ? 'linked.reconnected' : 'linked.connected', id, {
         after: { provider: providerId, kind: credential.kind, label: identity.label },
@@ -311,6 +322,51 @@ async function storeAccount(
     },
     'ai.linked.connected',
   );
+  if (replaced) await endSignIn(workspace, replaced);
+  return stored;
+}
+
+/** The agent stops answering alone, and what it passed with the account that was there says nothing any more. */
+async function startOver(tx: Transaction, workspace: string) {
+  if ((await featureRow(tx, 'agent_reply')).source !== providerId) return;
+  await tx.query('update ai_settings set automatic=false,updated_at=now() where automatic');
+  await holdBack(tx);
+  await endPasses(tx, workspace);
+}
+
+/** Ends a sign-in at OpenCode. It ends here either way, also when OpenCode cannot be reached. */
+async function endSignIn(workspace: string, { id, secret }: { id: string; secret: string }) {
+  try {
+    await revoke(await openCredential(workspace, id, secret));
+  } catch {
+    // Nothing here can use it any more.
+  }
+}
+
+/** Takes the account out of the business. Whoever gets its secret back ends the sign-in at OpenCode after the commit. */
+async function takeOut(tx: Transaction, workspace: string) {
+  await holdTopics(tx, workspace);
+  const { rows } = await tx.query<AccountRow>(
+    `select ${accountFields} from linked_accounts where provider=$1 for update`,
+    [providerId],
+  );
+  if (!rows[0]) return;
+  await tx.query(
+    `update linked_accounts set status='disconnected',secret=null,key_hint='',expires_at=null,
+       paused_at=null,paused_by=null,failure=null,failed_at=null,updated_at=now() where id=$1`,
+    [rows[0].id],
+  );
+  await tx.query('delete from linked_account_models where account_id=$1', [rows[0].id]);
+  await tx.query('delete from linked_sign_ins where provider=$1', [providerId]);
+  // As with our own service: whoever is connected next does not answer customers alone on its own.
+  await startOver(tx, workspace);
+  return rows[0];
+}
+/** For a business that closes. The result ends the sign-in at OpenCode, once the closing is committed. */
+export async function closeLinked(tx: Transaction, workspace: string) {
+  const account = await takeOut(tx, workspace);
+  const secret = account?.secret;
+  return account && secret ? () => endSignIn(workspace, { id: account.id, secret }) : undefined;
 }
 
 export type LinkedPoll =
@@ -408,47 +464,16 @@ async function disconnect(actor: string, workspace: string) {
     workspace,
     async (tx) => {
       await requireOwner(tx, workspace, actor);
-      const { rows } = await tx.query<AccountRow>(
-        `select ${accountFields} from linked_accounts where provider=$1`,
-        [providerId],
-      );
-      if (!rows[0]) throw new ClientError(404, 'missing');
-      return rows[0];
-    },
-    'ai.linked.disconnect',
-  );
-  if (account.credential_kind === 'oauth' && account.secret) {
-    try {
-      await revoke(await openCredential(workspace, account.id, account.secret));
-    } catch {
-      // The owner can still unlink when OpenCode cannot be reached to end the session.
-    }
-  }
-  await scoped(
-    actor,
-    workspace,
-    async (tx) => {
-      await requireOwner(tx, workspace, actor);
-      await holdTopics(tx, workspace);
-      await tx.query(
-        `update linked_accounts set status='disconnected',secret=null,key_hint='',expires_at=null,
-           paused_at=null,paused_by=null,failure=null,failed_at=null,updated_at=now() where id=$1`,
-        [account.id],
-      );
-      await tx.query('delete from linked_account_models where account_id=$1', [account.id]);
-      // As with our own service: whoever is connected next does not answer customers alone on its own.
-      if ((await featureRow(tx, 'agent_reply')).source === providerId) {
-        await tx.query('update ai_settings set automatic=false,updated_at=now() where automatic');
-        await holdBack(tx);
-        await endPasses(tx, workspace);
-      }
-      await tx.query('delete from linked_sign_ins where provider=$1', [providerId]);
-      await audit(tx, workspace, actor, 'linked.disconnected', account.id, {
-        before: { provider: providerId, label: account.label },
+      const known = await takeOut(tx, workspace);
+      if (!known) throw new ClientError(404, 'missing');
+      await audit(tx, workspace, actor, 'linked.disconnected', known.id, {
+        before: { provider: providerId, label: known.label },
       });
+      return known;
     },
     'ai.linked.disconnect',
   );
+  if (account.secret) await endSignIn(workspace, { id: account.id, secret: account.secret });
   return overview(actor, workspace);
 }
 
@@ -489,18 +514,19 @@ async function sync(actor: string, workspace: string) {
   );
   if (!account) throw new ClientError(409, 'aiNotConnected');
   if (account.status === 'active' && account.secret) {
-    const credential = await credentialFor(workspace, { id: account.id, secret: account.secret }).catch(
-      (error) => {
-        if (error instanceof ClientError) throw error;
-        throw new ClientError(502, 'aiUnreachable');
-      },
-    );
+    const { credential, secret } = await credentialFor(workspace, {
+      id: account.id,
+      secret: account.secret,
+    }).catch((error) => {
+      if (error instanceof ClientError) throw error;
+      throw new ClientError(502, 'aiUnreachable');
+    });
     const models = await catalogue(credential).catch(async (error) => {
-      if (error instanceof LinkedFailure && (error.status === 401 || error.status === 403)) {
+      if (error instanceof LinkedFailure && error.status === 401) {
         await scoped('', workspace, (tx) =>
           tx.query(
-            "update linked_accounts set status='needs_reconnect',secret=null,failure='aiKey',failed_at=now(),updated_at=now() where id=$1",
-            [account.id],
+            "update linked_accounts set status='needs_reconnect',secret=null,failure='aiKey',failed_at=now(),updated_at=now() where id=$1 and status='active' and secret=$2",
+            [account.id, secret],
           ),
         );
       }
@@ -511,8 +537,12 @@ async function sync(actor: string, workspace: string) {
       workspace,
       async (tx) => {
         await requireOwner(tx, workspace, actor);
-        await replaceCatalogue(tx, workspace, account.id, models);
-        await tx.query('update linked_accounts set updated_at=now() where id=$1', [account.id]);
+        // Another account may be there by now, and these are not its models.
+        const { rows } = await tx.query(
+          'update linked_accounts set updated_at=now() where id=$1 and secret=$2 returning 1',
+          [account.id, secret],
+        );
+        if (rows.length) await replaceCatalogue(tx, workspace, account.id, models);
       },
       'ai.linked.refresh',
     );

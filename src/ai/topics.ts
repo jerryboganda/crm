@@ -4,11 +4,18 @@ import { scoped, type Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
 import { type Topic, topicFields } from './agent.ts';
 import { namesIn } from './drafts.ts';
-import { agentMode, featureRow } from './features.ts';
+import { agentMode, featureRow, featureUsability } from './features.ts';
 import { faultIn } from './greeting.ts';
 import { holdBack, type Mode } from './mode.ts';
 import { redact } from './text.ts';
-import { changedSince, holdTopics, stopWithoutTopics, type Versions, versionsNow } from './versions.ts';
+import {
+  changedSince,
+  holdTopics,
+  modelOf,
+  stopWithoutTopics,
+  type Versions,
+  versionsNow,
+} from './versions.ts';
 
 const word = (most: number) => z.string().trim().min(1).max(most);
 const named = {
@@ -87,6 +94,9 @@ export type TopicExamples = {
   examples: TopicExample[];
 };
 
+/** Staff may get suggestions from another model, and those are no examples of what the agent would write. */
+const byAgentModel = `(d.made_with is null or d.made_with=${modelOf("'agent_reply'")})`;
+
 const readTopics = async (tx: Transaction) =>
   (
     await tx.query<AgentTopic>(
@@ -96,7 +106,7 @@ const readTopics = async (tx: Transaction) =>
          left join memberships m on (m.workspace_id,m.user_id)=(t.workspace_id,t.approved_by)
          cross join lateral (select count(*) filter (where d.judged='right')::int "right",
              count(*) filter (where d.judged='wrong')::int wrong,count(*)::int examples from ai_drafts d
-           where (d.workspace_id,d.topic_id)=(t.workspace_id,t.id) and d.created_at>=t.changed_at and d.text<>'') e
+           where (d.workspace_id,d.topic_id)=(t.workspace_id,t.id) and d.created_at>=t.changed_at and d.text<>'' and ${byAgentModel}) e
        where t.archived_at is null order by t.created_at,t.id`,
     )
   ).rows;
@@ -146,11 +156,7 @@ const poolPaused = async (tx: Transaction) => {
   if (row.source === 'provision')
     return !!(await tx.query<{ paused_at: Date | null }>('select paused_at from ai_settings')).rows[0]
       ?.paused_at;
-  return !!(
-    await tx.query<{ paused_at: Date | null }>('select paused_at from linked_accounts where provider=$1', [
-      row.source,
-    ])
-  ).rows[0]?.paused_at;
+  return (await featureUsability(tx, { ...row, enabled: true })).reason === 'aiPaused';
 };
 
 async function read(tx: Transaction): Promise<Omit<AgentTopics, 'mayEdit'>> {
@@ -175,7 +181,9 @@ async function switchTo(tx: Transaction, workspace: string, actor: string, mode:
     const missing = mode === 'automatic' && before !== 'automatic' && (await notReady(tx));
     if (missing) throw new ClientError(409, missing);
   }
-  if (mode === before) return;
+  const { enabled } = await featureRow(tx, 'agent_reply');
+  // While its service is out of order the agent looks off already. Off has to hold once that works again.
+  if (mode === before && enabled === (mode !== 'off')) return;
   // The mirror columns follow the agent reply row; the feature row itself is written below.
   await tx.query("select set_config('crm.skip_feature_sync','1',true)");
   await tx.query('update ai_settings set drafts=$1,automatic=$2,updated_at=now()', [
@@ -184,7 +192,7 @@ async function switchTo(tx: Transaction, workspace: string, actor: string, mode:
   ]);
   await tx.query("select set_config('crm.skip_feature_sync','0',true)");
   // Off means that staff get no suggestions either, as the page says. What was chosen row by row stays between the other two.
-  const switches = (await featureRow(tx, 'agent_reply')).enabled !== (mode !== 'off');
+  const switches = enabled !== (mode !== 'off');
   await tx.query(
     `insert into ai_feature_settings (workspace_id,feature,enabled,source,model_id)
        select $1,feature,$2,'provision',null from unnest($3::text[]) feature
@@ -347,7 +355,7 @@ export function readExamples(actor: string, workspace: string, topicId: string) 
              from messages m where m.conversation_id=d.conversation_id and m.direction='incoming'
                and m.created_at<=d.created_at order by m.created_at desc,m.arrival desc limit 1),'') asked
          from ai_drafts d join agent_topics t on (t.workspace_id,t.id)=(d.workspace_id,d.topic_id)
-         where t.id=$1 and d.created_at>=t.changed_at and d.text<>'' order by d.created_at desc,d.id limit ${shown}`,
+         where t.id=$1 and d.created_at>=t.changed_at and d.text<>'' and ${byAgentModel} order by d.created_at desc,d.id limit ${shown}`,
         [topicId],
       );
       const examples: TopicExample[] = [];

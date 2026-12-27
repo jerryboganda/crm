@@ -4171,6 +4171,7 @@ export const en = {
   freeRemoveHelp: 'The number entered for an earlier month applies again.',
   costsAi: 'AI use, apart from messages',
   costsAiHelp: 'You pay this to your AI provider, so no total above includes it.',
+  costsLinked: 'Paid to OpenCode directly for this month: {amount}',
   costsAiNone: 'No AI use in this month.',
 
   invoicesTitle: 'Compare with the invoice',
@@ -9818,6 +9819,7 @@ export const ar: typeof en = {
   freeRemoveHelp: 'يعود العمل بالعدد المسجل لشهر أسبق.',
   costsAi: 'استخدام الذكاء الاصطناعي، خارج تكلفة الرسائل',
   costsAiHelp: 'تدفع هذا لمزود الذكاء الاصطناعي، فلا يشمله أي إجمالي أعلاه.',
+  costsLinked: 'ما دُفع إلى OpenCode مباشرة هذا الشهر: \u2068{amount}\u2069',
   costsAiNone: 'لا استخدام للذكاء الاصطناعي في هذا الشهر.',
 
   invoicesTitle: 'المقارنة بالفاتورة',

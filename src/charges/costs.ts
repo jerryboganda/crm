@@ -120,6 +120,8 @@ export type Costs = {
   allowances: { month: string; freeReplies: number; by: string }[];
   /** The bill of every team together, so null for somebody who leads only some of them. */
   ai: AiSpending[] | null;
+  /** What a linked account reported in US dollars. The business pays that service itself. Null when it was not used. */
+  linkedAi: number | null;
   currency: string;
   today: string;
   mayEdit: boolean;
@@ -200,11 +202,22 @@ async function read(
     prices,
     allowances,
     ai: mayEdit ? await aiSpending(tx, workspace, first) : null,
+    linkedAi: mayEdit ? await linkedSpending(tx, workspace, first) : null,
     currency: home,
     today,
     mayEdit,
   };
 }
+
+const linkedSpending = async (tx: Transaction, workspace: string, first: string) =>
+  (
+    await tx.query<{ cost: number | null }>(
+      `select sum(u.cost)::float8 cost from linked_usage u join workspaces w on w.id=u.workspace_id
+       where u.workspace_id=$1 and u.finished_at is not null and u.started_at>=$2::date::timestamp at time zone w.time_zone
+         and u.started_at<($2::date+interval '1 month') at time zone w.time_zone`,
+      [workspace, first],
+    )
+  ).rows[0].cost;
 
 function sheetOf({ csv, mapping, currency }: Extract<CostAction, { action: 'upload' }>) {
   const table = readTable<PriceField>(csv, {

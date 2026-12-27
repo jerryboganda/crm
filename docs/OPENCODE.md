@@ -67,6 +67,15 @@ Every AI entry point is its own configurable row (`ai_feature_settings`). Each r
   `calibration` those of `check_reply`; the two rows only have their own on/off. Another source or model for
   `agent_reply`, or disconnecting its account, ends the pass and approval of every topic and puts the agent
   back to suggestions. Another one for `check_reply` puts findings back to a trial until it was measured.
+- **One stop for everything.** The pause on the AI page (`ai_settings.paused_at`) stops linked accounts too. A linked
+  account can also be paused by itself, and a new key or sign-in does not lift that pause.
+- **Another account starts over.** Linking a different OpenCode workspace ends the passes and approvals. The same
+  workspace with a new key keeps them. Closing the business disconnects the account.
+- **A refusal ends only the credential it was about.** Only a 401 does that, and never a newer key that took its place.
+- **Uncertain words stay uncertain.** A transcript that came from `reasoning`, or that was cut off, is marked unclear,
+  so the agent does not answer on it before a person has confirmed it.
+- **Trouble is told.** An account whose sign-in ended while a feature uses it, or five failed calls within an hour without
+  one success, raises the same alert as our own service.
 - **No fallback without a reader.** Automatic answers, test conversations of the automatic agent and accuracy
   tests never fall back, because an untested model would then answer.
 - **The operator's stop and an ended plan** also stop linked accounts (`aiHeld`, `planEnded`). Plan `ai_calls`

@@ -18,6 +18,9 @@ export async function sealCredential(workspace: string, account: string, credent
   return seal(linkedSealFor(workspace, account), JSON.stringify(credential));
 }
 
+/** The credential, and the sealed text it came from. A refusal of it says nothing about another one that took its place. */
+export type Usable = { credential: StoredCredential; secret: string };
+
 /**
  * The credential to call with, refreshed first when its access token is about to end. Refresh tokens are single
  * use, so a refresh runs under a transaction lock and re-reads the account before rotating; a refused refresh
@@ -26,11 +29,11 @@ export async function sealCredential(workspace: string, account: string, credent
 export async function credentialFor(
   workspace: string,
   account: { id: string; secret: string },
-): Promise<StoredCredential> {
+): Promise<Usable> {
   const current = await openCredential(workspace, account.id, account.secret);
-  if (current.kind === 'api_key') return current;
-  if (current.expires - Date.now() > 60_000) return current;
-  const outcome = await scoped<{ broken?: true; credential?: StoredCredential }>(
+  if (current.kind === 'api_key' || current.expires - Date.now() > 60_000)
+    return { credential: current, secret: account.secret };
+  const outcome = await scoped<{ broken: string } | Usable>(
     '',
     workspace,
     async (tx) => {
@@ -42,33 +45,37 @@ export async function credentialFor(
         [account.id],
       );
       const row = rows[0];
-      if (!row?.secret || row.status !== 'active') return { broken: true };
+      if (!row?.secret || row.status !== 'active') return { broken: account.secret };
       const latest = await openCredential(workspace, account.id, row.secret);
-      if (latest.kind === 'api_key' || latest.expires - Date.now() > 60_000) return { credential: latest };
+      if (latest.kind === 'api_key' || latest.expires - Date.now() > 60_000)
+        return { credential: latest, secret: row.secret };
       try {
         const next = await refresh(latest as Extract<StoredCredential, { kind: 'oauth' }>);
         const sealed = await sealCredential(workspace, account.id, next);
-        await tx.query(
-          "update linked_accounts set secret=$2,expires_at=$3,status='active',failure=null,failed_at=null,updated_at=now() where id=$1",
-          [account.id, sealed, new Date(next.expires)],
+        // An owner who disconnected or connected another account meanwhile has the last word.
+        const { rows: kept } = await tx.query(
+          `update linked_accounts set secret=$2,expires_at=$3,failure=null,failed_at=null,updated_at=now()
+           where id=$1 and status='active' and secret=$4 returning 1`,
+          [account.id, sealed, new Date(next.expires), row.secret],
         );
-        return { credential: next };
+        if (!kept.length) throw new ClientError(502, 'aiUnavailable');
+        return { credential: next, secret: sealed };
       } catch (error) {
         // The transaction commits the verdict outside, because throwing here would roll it back.
-        if (error instanceof LinkedFailure && error.code === 'reconnect') return { broken: true };
+        if (error instanceof LinkedFailure && error.code === 'reconnect') return { broken: row.secret };
         throw new ClientError(502, 'aiUnavailable');
       }
     },
     'linked.credential',
   );
-  if (outcome.broken || !outcome.credential) {
+  if ('broken' in outcome) {
     await scoped('', workspace, (tx) =>
       tx.query(
-        "update linked_accounts set status='needs_reconnect',secret=null,failure='aiKey',failed_at=now(),updated_at=now() where id=$1 and status='active'",
-        [account.id],
+        "update linked_accounts set status='needs_reconnect',secret=null,failure='aiKey',failed_at=now(),updated_at=now() where id=$1 and status='active' and secret=$2",
+        [account.id, outcome.broken],
       ),
     );
     throw new ClientError(409, 'aiKey');
   }
-  return outcome.credential;
+  return outcome;
 }

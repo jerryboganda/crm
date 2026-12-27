@@ -59,7 +59,7 @@ export function MessageCosts() {
           <Limits costs={value} save={save} />
           <Prices costs={value} save={save} onSaved={retry} />
           <FreeReplies costs={value} save={save} />
-          {value.ai && <AiUse ai={value.ai} />}
+          {value.ai && <AiUse ai={value.ai} linked={value.linkedAi} />}
         </>
       )}
     </Page>
@@ -577,7 +577,7 @@ function FreeReplies({ costs: { allowances, thisMonth, mayEdit }, save }: Part) 
   );
 }
 
-function AiUse({ ai }: { ai: NonNullable<Costs['ai']> }) {
+function AiUse({ ai, linked }: { ai: NonNullable<Costs['ai']>; linked: Costs['linkedAi'] }) {
   const t = useText();
   const { active } = useWorkspace();
   const { count, money } = useFormats(active.time_zone);
@@ -588,6 +588,7 @@ function AiUse({ ai }: { ai: NonNullable<Costs['ai']> }) {
     <section className="section">
       <h2>{t.costsAi}</h2>
       <p className="muted">{t.costsAiHelp}</p>
+      {linked !== null && <p>{fill(t.costsLinked, { amount: money(Math.round(linked * 100), 'USD') })}</p>}
       {!ai.length ? (
         <p>{t.costsAiNone}</p>
       ) : (

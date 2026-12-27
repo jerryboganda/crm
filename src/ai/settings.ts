@@ -23,7 +23,7 @@ import {
   usedThisMonth,
 } from './gateway.ts';
 import { featureRow } from './features.ts';
-import { holdBack, holdBackFrom } from './mode.ts';
+import { holdBack } from './mode.ts';
 import {
   endpointAddress,
   endpointFor,
@@ -352,7 +352,7 @@ export async function aiSettings(actor: string, workspace: string, action?: AiAc
           [workspace, service.id, tokens, action.purpose === 'speech' ? 1 : 0],
         );
         // Findings from a model nobody has measured go back to being a trial.
-        if (action.purpose === 'text')
+        if (action.purpose === 'text' && (await featureRow(tx, 'check_reply')).source === 'provision')
           await tx.query("update ai_settings set checks='silent' where checks='on'");
         // A new key for the same model changes nothing about what was tested.
         if ((await versionsNow(tx)).model !== before) await endPasses(tx, workspace);
@@ -384,6 +384,7 @@ export async function aiSettings(actor: string, workspace: string, action?: AiAc
       return view(actor, workspace);
     case 'save':
       await own(async (tx) => {
+        await holdTopics(tx, workspace);
         const before = await settingsOf(tx);
         if (!before?.agreed_at) throw new ClientError(409, 'aiNotConnected');
         const { rows } = await tx.query<{ purpose: Purpose }>(
@@ -400,13 +401,18 @@ export async function aiSettings(actor: string, workspace: string, action?: AiAc
       return view(actor, workspace);
     case 'pause':
       await own(async (tx) => {
+        // The first pause can come before anything else was ever set, when only an account is linked.
+        if ((await tx.query("select 1 from linked_accounts where status<>'disconnected'")).rows.length)
+          await tx.query('insert into ai_settings (workspace_id) values ($1) on conflict do nothing', [
+            workspace,
+          ]);
         const { rows } = await tx.query(
           `update ai_settings set paused_at=case when $1::boolean then coalesce(paused_at,now()) end,
              paused_by=case when $1::boolean then coalesce(paused_by,$2) end,updated_at=now() returning workspace_id`,
           [action.paused, actor],
         );
         if (!rows.length) throw new ClientError(409, 'aiNotConnected');
-        if (action.paused) await holdBackFrom(tx, 'provision');
+        if (action.paused) await holdBack(tx);
         await audit(tx, workspace, actor, action.paused ? 'ai.paused' : 'ai.resumed', workspace);
       });
       return view(actor, workspace);
