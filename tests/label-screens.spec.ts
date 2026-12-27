@@ -138,6 +138,37 @@ for (const [locale, theme, t] of [
     await page.reload();
     await on(repair);
     await on(wholesale);
+
+    // A slow copy of the chat, asked for before a tap, arrives after the tap was saved. It must not show the old labels.
+    const slow: (() => void)[] = [];
+    const chat = `**/api/conversations/${conversation}`;
+    await page.route(chat, async (route) => {
+      const response = await route.fetch();
+      await new Promise<void>((resolve) => slow.push(resolve));
+      await route.fulfill({ response }).catch(() => undefined);
+    });
+    await pick(wholesale).click();
+    await expect.poll(() => slow.length).toBeGreaterThan(0);
+    await expect.poll(held).toEqual([repair]);
+    const before = slow.length;
+    await pick(parts).click();
+    await expect.poll(async () => (await held()).length).toBe(2);
+    await expect.poll(() => slow.length).toBeGreaterThan(before);
+    const arrived = page.waitForResponse(chat);
+    slow.splice(0, before).forEach((release) => release());
+    await (await arrived).finished();
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    await on(parts);
+    await pick(parts).click();
+    await expect.poll(held).toEqual([repair]);
+    await page.unroute(chat);
+    slow.splice(0).forEach((release) => release());
+    await off(parts);
+    await pick(wholesale).click();
+    await expect.poll(async () => (await held()).length).toBe(2);
+    await on(wholesale);
     await off(parts);
 
     // A label that a colleague archived a moment ago is refused, and leaves the screen.

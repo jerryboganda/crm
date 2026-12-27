@@ -193,7 +193,7 @@ export function Customer({ id }: { id: string }) {
   const { active, cache } = useWorkspace();
   const { date, money } = useFormats(active.time_zone);
   const router = useRouter();
-  const { value, error, retry } = useRecord<ContactRecord>(`/api/contacts/${id}`);
+  const { value, began, error, retry } = useRecord<ContactRecord>(`/api/contacts/${id}`);
   const name = value?.contact.name ?? (cache.get(`name:${id}`) as string | undefined);
 
   useEffect(() => {
@@ -233,7 +233,7 @@ export function Customer({ id }: { id: string }) {
         </div>
       )}
       {!value && !error && <ThreadLoader label={t.loading} />}
-      {value && <ContactLabels contact={value.contact} heading="h2" />}
+      {value && <ContactLabels contact={value.contact} began={began} heading="h2" />}
       {value && (
         <div className="customer">
           <div className="stack">

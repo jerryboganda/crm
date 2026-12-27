@@ -115,7 +115,7 @@ function OpenConversation({
   const context = (close?: () => void) => (
     <>
       {!wide && !readOnly && <CloseConversation record={record} />}
-      <Context record={record} draft={draft} back={back} onUsed={close} />
+      <Context record={record} began={began} draft={draft} back={back} onUsed={close} />
     </>
   );
   return (
@@ -375,11 +375,13 @@ function Timeline({ record }: { record: ConversationRecord }) {
 
 function Context({
   record,
+  began,
   draft,
   back,
   onUsed,
 }: {
   record: ConversationRecord;
+  began?: number;
   draft: Draft;
   back: string;
   onUsed?: () => void;
@@ -393,7 +395,7 @@ function Context({
   const others = record.contact.conversations.filter(({ id }) => id !== record.conversation.id);
   return (
     <div className="context">
-      <ContactLabels contact={record.contact} />
+      <ContactLabels contact={record.contact} began={began} />
       <Deals
         record={record}
         focus={deal}

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useRef, useState } from 'react';
 import { accentTokens } from '../../src/accent';
 import type { Label, LabelRow, Labels } from '../../src/labels';
 import type { Contact } from '../../src/records';
@@ -75,9 +75,12 @@ export function LabelFilter({
 /** The labels of a customer. Whoever works here puts one on or takes it off with one tap. */
 export function ContactLabels({
   contact,
+  began,
   heading: Heading = 'h3',
 }: {
   contact: Contact;
+  /** When this copy of the customer was asked for. */
+  began?: number;
   heading?: 'h2' | 'h3';
 }) {
   const t = useText();
@@ -86,15 +89,19 @@ export function ContactLabels({
   return (
     <section className="stack tight" aria-label={t.labels}>
       <Heading>{t.labels}</Heading>
-      {readOnly ? <LabelChips labels={contact.labels} /> : <Picker key={contact.id} contact={contact} />}
+      {readOnly ? (
+        <LabelChips labels={contact.labels} />
+      ) : (
+        <Picker key={contact.id} contact={contact} began={began} />
+      )}
     </section>
   );
 }
 
-function Picker({ contact }: { contact: Contact }) {
+function Picker({ contact, began }: { contact: Contact; began?: number }) {
   const t = useText();
   const { value, error, retry } = useRecord<Labels>(labelsPath);
-  const { isOn, tap } = useTaps(contact);
+  const { isOn, tap } = useTaps(contact, began);
   const rows = value?.rows.filter(({ archived }) => !archived);
   if (rows && !rows.length)
     return value!.mayEdit ? (
@@ -136,17 +143,17 @@ function Picker({ contact }: { contact: Contact }) {
 type Taps = { isOn: (id: string) => boolean; tap: (id: string) => void };
 
 /** Shows a tap at once and saves taps one after another, so quick ones all count, in their order. */
-function useTaps(contact: Contact): Taps {
+function useTaps(contact: Contact, began = 0): Taps {
   const { run, post, refresh, fail } = useWorkspace();
   const [asked, setAsked] = useState<Record<string, boolean>>({});
-  /** What the last save answered, until the record itself has loaded again. */
-  const [saved, setSaved] = useState<Label[]>();
+  /** What the last save answered. It stands until a copy that was asked for later is here. */
+  const [saved, setSaved] = useState<{ labels: Label[]; at: number }>();
   const line = useRef(Promise.resolve());
   const waiting = useRef(0);
   /** Why one of the quick taps was refused. The next one that is saved would otherwise take the words away. */
   const refused = useRef<unknown>(undefined);
-  useEffect(() => setSaved(undefined), [contact]);
-  const isOn = (id: string) => asked[id] ?? (saved ?? contact.labels).some((label) => label.id === id);
+  const held = saved && saved.at > began ? saved.labels : contact.labels;
+  const isOn = (id: string) => asked[id] ?? held.some((label) => label.id === id);
   const save = async (id: string, on: boolean) => {
     await run(async () => {
       const now: Contact = await post(`/api/contacts/${contact.id}`, {
@@ -156,7 +163,7 @@ function useTaps(contact: Contact): Taps {
         refused.current = error;
         throw error;
       });
-      setSaved(now.labels);
+      setSaved({ labels: now.labels, at: Date.now() });
     });
     waiting.current--;
     if (waiting.current) return;
