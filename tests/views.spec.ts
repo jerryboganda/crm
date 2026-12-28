@@ -319,6 +319,10 @@ test('PH-W7 · an id written in capitals names the same record, so nobody hides 
   const file = await fileIn(home);
   for (const as of [conversation, conversation.toUpperCase()]) await readConversation(rep.id, id, as);
   await viewAttachment(rep.id, id, file.toUpperCase(), null);
+  // Not every file store sees capitals as a difference, so the name itself is looked at too.
+  const named = `views-${crypto.randomUUID()}/`;
+  await objectStore().put(`${named}A`.toUpperCase(), Buffer.from('x'), 'text/plain');
+  expect(await objectStore().list(named)).toEqual([`${named}a`]);
   expect(await linesOf(owner, id, { customer: contact })).toEqual([
     'Rana Rep · file · invoice.png',
     'Rana Rep · conversation · Bicycle buyer',
