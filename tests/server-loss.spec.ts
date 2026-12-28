@@ -28,7 +28,11 @@ const embedded = async () => {
 };
 const settleAll = async (...places: LiveShop[]) => {
   for (let turn = 0; turn < 4; turn++) {
-    for (const { workspace } of places) await live.now(workspace);
+    // Other tests leave work behind. A long queue of it must not keep the work of these places waiting.
+    for (const { workspace } of places)
+      await asOwner("update jobs set run_at='epoch' where workspace_id=$1 and failed_at is null", [
+        workspace,
+      ]);
     await live.work(1);
   }
 };
@@ -160,16 +164,8 @@ test('5.09, S2.09 · the server is lost and put back from a dump, with no messag
   const unsent = live.server.messages.findIndex(({ content }) => content === 'Written before, never sent');
   if (unsent >= 0) live.server.messages.splice(unsent, 1);
   await asOwner('update outreach set due_at=now(),first_due_at=now() where workspace_id=$1', [at.workspace]);
-  // A website that answers late on a busy computer moves the message on, as it should, so its time comes again here.
-  await expect
-    .poll(async () => {
-      await asOwner("update outreach set due_at=now() where workspace_id=$1 and state='scheduled'", [
-        at.workspace,
-      ]);
-      await settleAll(at);
-      return live.sentTimes('Shall I hold the bag?');
-    })
-    .toBe(1);
+  await settleAll(at);
+  expect(live.sentTimes('Shall I hold the bag?')).toBe(1);
   expect(live.sentTimes('Written before, sent after')).toBe(1);
   await at.deliver((await at.says('I paid just now')).event);
   site.events = [

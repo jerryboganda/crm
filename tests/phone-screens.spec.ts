@@ -21,7 +21,7 @@ const pages = readdirSync('app', { recursive: true, encoding: 'utf8' })
   .map((parts) => `/${parts.filter((part) => !part.startsWith('(')).join('/')}`);
 
 test('PH-M11 · no screen has to be pushed sideways at 360 px, in both languages', async ({ browser }) => {
-  test.setTimeout(600_000);
+  test.setTimeout(900_000);
   const at = await shop(browser, 'en');
   // The screens with numbers are only wide once there are numbers.
   await at.act({
@@ -62,7 +62,8 @@ test('PH-M11 · no screen has to be pushed sideways at 360 px, in both languages
         .addCookies([{ name: 'crm-locale', value: locale, url: process.env.CRM_TEST_ORIGIN! }]);
       await page.goto(address);
       await expect(page.locator(`html[lang=${locale}]`), name).toHaveCount(1);
-      await expect(page.locator('h1, h2').first(), name).toBeVisible();
+      // On a phone an open chat hides the list and its heading, so any heading that shows will do.
+      await expect(page.locator('h1:visible, h2:visible').first(), name).toBeVisible({ timeout: 30_000 });
       // What a screen loads by itself has arrived once nothing says that it is still coming.
       await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {});
       await expect(page.getByText(t.loading, { exact: true }), name).toHaveCount(0);

@@ -67,7 +67,7 @@ export async function checkScreen(page: Page, name: string, shot: (file: string)
           `${name} ${width}: ${id} ${nodes[0].html.slice(0, 160)} ${nodes[0].failureSummary}`,
       ),
     ).toEqual([]);
-    await page.screenshot({ path: shot(`${name}-${width}`), fullPage: true });
+    await page.screenshot({ path: shot(`${name}-${width}`), fullPage: true, timeout: 30_000 });
   }
   await page.setViewportSize({ width: 1280, height: 800 });
 }

@@ -59,6 +59,8 @@ test('1.10 · staff can rehearse a sale, preserve a draft and use the Arabic lay
   await page.getByLabel('What should happen next?').fill('Check the synthetic order');
   await page.getByRole('button', { name: 'Schedule follow-up' }).click();
   await expect(page.getByText('Check the synthetic order', { exact: true })).toBeVisible();
+  // The reminder can show a moment before its form folds away, and a press in between would only fold it.
+  await expect(page.getByLabel('When to follow up')).toHaveCount(0);
   await page.getByText('Staff reminder', { exact: true }).click();
   await page.getByLabel('When to follow up').selectOption('tomorrow');
   await page.getByLabel('What should happen next?').fill('Call back about delivery');

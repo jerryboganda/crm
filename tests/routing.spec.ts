@@ -353,8 +353,13 @@ test('PH-C12 · a waiting chat leaves somebody who is away, after the time the b
 
   // Whoever answered, or came back, keeps the chat.
   await by(at, one, { action: 'away', away: false });
-  await live.work();
-  expect(await holder(at, chat.id)).toBe(one.id);
+  // Other specs share the queue on PostgreSQL, and one of them can hold this job for a moment.
+  await expect
+    .poll(async () => {
+      await live.work();
+      return holder(at, chat.id);
+    })
+    .toBe(one.id);
   await pass(at, 600);
   expect(await holder(at, chat.id)).toBe(one.id);
 });
