@@ -54,7 +54,7 @@ for (const [locale, theme, t] of [
     await press(button(t.signUp), heading(t.setup));
     await screen('setup');
     await field(t.business).fill('Walkthrough store');
-    await page.getByLabel(t.template).selectOption('retail');
+    await page.getByRole('radio', { name: t.retail }).check();
     await press(button(t.create), heading(t.setupTitle.replace('{business}', 'Walkthrough store')));
     await press(link(t.finishLater), heading(t.today));
     await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
@@ -136,7 +136,7 @@ for (const [locale, theme, t] of [
     await press(step(t.reschedule), () => expect(deal.getByLabel(t.newTime)).toBeVisible());
     await deal.getByLabel(t.newTime).fill('2040-03-04T10:00');
     await deal.getByLabel(t.taskWhyMove).fill('Asked for another day');
-    await press(deal.locator('.task form').getByRole('button', { name: t.reschedule }), () =>
+    await press(deal.locator('.task form').getByRole('button', { name: t.moveTaskSave }), () =>
       expect(
         deal
           .locator('.task > p')
@@ -167,7 +167,7 @@ for (const [locale, theme, t] of [
     await press(summary(t.addPhone), () => expect(field(t.phone)).toBeVisible());
     await field(t.phone).fill('+44 7700 900123');
     await press(button(t.addPhone), sees('+447700900123'));
-    await press(page.getByRole('button', { name: /447700900123/ }), () =>
+    await press(button(t.removeIdentity.replace('{value}', '+447700900123')), () =>
       expect(page.getByText('+447700900123')).toHaveCount(0),
     );
     await press(summary(t.addEmail), () => expect(field(t.email)).toBeVisible());
@@ -206,15 +206,18 @@ for (const [locale, theme, t] of [
     await screen('settings');
     await page
       .locator('#main')
-      .getByRole('combobox', { name: t.theme })
-      .selectOption(theme === 'dark' ? 'light' : 'dark');
+      .getByRole('radio', {
+        name: theme === 'dark' ? t.themeLight : t.themeDark,
+      })
+      .check();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme === 'dark' ? 'light' : 'dark');
     await screen('settings-other-theme');
-    await page.locator('#main').getByRole('combobox', { name: t.theme }).selectOption('system');
+    await page.locator('#main').getByRole('radio', { name: t.themeSystem }).check();
     await press(button(t.signOutOthers), sees(t.otherSessionsRevoked));
     const section = page.getByRole('navigation', { name: t.settings });
 
     await press(section.getByRole('link', { name: t.catalogue }), heading(t.catalogue));
+    await press(button(t.addProduct), heading(t.addProduct));
     await field(t.name).fill('Large tote');
     await field(t.sku).fill('TOTE-L');
     await page.locator('input[name="price"]').fill('12.345');
@@ -242,13 +245,24 @@ for (const [locale, theme, t] of [
     await field(t.email).fill(email);
     await page.getByLabel(t.role).selectOption('manager');
     await press(button(t.invite), () => expect(page.getByLabel(t.linkToShare)).toHaveValue(/#invite=/));
-    const staff = await browser.newContext({ baseURL: info.project.use.baseURL });
+    const staff = await browser.newContext({
+      baseURL: info.project.use.baseURL,
+    });
     try {
       const visitor = await staff.newPage();
       const origin = new URL(page.url()).origin;
-      const data = { email, password: 'walkthrough-only-password', name: 'Walk Manager' };
+      const data = {
+        email,
+        password: 'walkthrough-only-password',
+        name: 'Walk Manager',
+      };
       expect(
-        (await visitor.request.post('/api/auth/sign-up/email', { headers: { origin }, data })).ok(),
+        (
+          await visitor.request.post('/api/auth/sign-up/email', {
+            headers: { origin },
+            data,
+          })
+        ).ok(),
       ).toBeTruthy();
       await visitor.goto(await page.getByLabel(t.linkToShare).inputValue());
       await visitor.getByRole('button', { name: en.accept }).click();
@@ -260,7 +274,7 @@ for (const [locale, theme, t] of [
 
     await press(section.getByRole('link', { name: t.teams, exact: true }), heading(t.teams));
     await page.reload();
-    await press(summary(t.addTeam), () => expect(page.getByLabel(t.teamName)).toBeVisible());
+    await press(button(t.addTeam), () => expect(page.getByLabel(t.teamName)).toBeVisible());
     await page.getByLabel(t.teamName).fill('Front desk');
     await page.getByLabel('Walk Owner').check();
     await press(button(t.saveTeam), () => expect(summary('Front desk')).toBeVisible());
@@ -331,9 +345,9 @@ for (const [locale, theme, t] of [
 
     // Saved reply inside a conversation, then closing the opportunity path and private files
     await page.goto(inboxAddress);
-    const replies = page
-      .locator('details')
-      .filter({ hasText: locale === 'ar' ? 'الردود المحفوظة' : 'Saved replies' });
+    const replies = page.locator('details').filter({
+      hasText: locale === 'ar' ? 'الردود المحفوظة' : 'Saved replies',
+    });
     await press(replies.locator('summary'), () =>
       expect(replies.getByText('Thanks for writing to us.')).toBeVisible(),
     );
@@ -349,7 +363,9 @@ for (const [locale, theme, t] of [
     await page.goto(inboxAddress);
     await page.setViewportSize({ width: 390, height: 844 });
     await press(button(t.customerAndOffers), () => expect(page.getByRole('dialog')).toBeVisible());
-    await page.screenshot({ path: info.outputPath(`phone-sheet-${locale}.png`) });
+    await page.screenshot({
+      path: info.outputPath(`phone-sheet-${locale}.png`),
+    });
     await press(page.getByRole('dialog').getByRole('button', { name: t.close, exact: true }), () =>
       expect(page.getByRole('dialog')).toBeHidden(),
     );

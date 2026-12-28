@@ -5,6 +5,7 @@ import type { Removal } from '../../src/meta-access';
 import type { en } from '../language';
 import { kinds } from './channels';
 import { fill, useText } from './preferences';
+import { PromptMark } from './prompt';
 import { useFormats, useWorkspace } from './session';
 
 const why: Record<Removal['how'], keyof typeof en> = {
@@ -20,6 +21,7 @@ export function Removals({ settings = false }: { settings?: boolean }) {
   const { date } = useFormats(active.time_zone);
   return snapshot.removals?.map(({ id, kind, name, address, how, at }) => (
     <section className="panel stack tight" key={id}>
+      <PromptMark icon="plug" />
       <h2>{fill(t.removalTitle, { channel: name ?? t[kinds[kind]] })}</h2>
       <p className="small muted">
         <bdi>{date(at)}</bdi>

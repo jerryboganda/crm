@@ -4,11 +4,13 @@ import { checkScreen } from './screens';
 
 const words = {
   en: {
-    edit: 'Edit \u2068Opening hours\u2069',
+    edit: 'Change \u2068Opening hours\u2069',
     title: 'Reply title',
     message: 'Reply text',
     save: 'Save changes',
     cancel: 'Cancel',
+    archive: 'Archive',
+    archived: 'Reply archived.',
     saved: 'Saved. Everyone now uses the new text.',
     taken: 'This language already has an active reply with that title.',
     changed: 'Somebody else changed or archived this reply.',
@@ -22,6 +24,8 @@ const words = {
     message: 'نص الرد',
     save: 'حفظ التعديلات',
     cancel: 'إلغاء',
+    archive: 'أرشفة',
+    archived: 'تمت أرشفة الرد.',
     saved: 'تم الحفظ. يستخدم الجميع النص الجديد الآن.',
     taken: 'يوجد رد نشط بهذا العنوان في هذه اللغة.',
     changed: 'غيّر شخص آخر هذا الرد أو أرشفه.',
@@ -113,6 +117,16 @@ for (const [locale, theme] of [
     await expect(line.getByLabel(t.message)).toHaveValue('We open at seven.');
     await line.getByRole('button', { name: t.cancel }).click();
     await expect(page.getByText('We open at eight.')).toBeVisible();
+
+    // Archiving takes a text away from the whole team, so it asks first.
+    const question = page.getByRole('dialog');
+    await parking.getByRole('button', { name: t.archive }).click();
+    await question.getByRole('button', { name: t.cancel }).click();
+    await expect(parking).toBeVisible();
+    await parking.getByRole('button', { name: t.archive }).click();
+    await question.getByRole('button', { name: t.archive }).click();
+    await expect(page.getByText(t.archived)).toBeVisible();
+    await expect(parking).toHaveCount(0);
 
     // The new words are what the reply box offers.
     await page.goto('/inbox');

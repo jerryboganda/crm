@@ -14,7 +14,7 @@ test('1.10 · staff can rehearse a sale, preserve a draft and use the Arabic lay
   await page.getByLabel('Password').fill('local-browser-test-password');
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.getByLabel('Business name').fill('Synthetic Demo Store');
-  await page.getByLabel('Starting point').selectOption('retail');
+  await page.getByRole('radio', { name: 'Retail example' }).check();
   await page.getByLabel('Business time zone').selectOption('America/New_York');
   await page.getByRole('button', { name: 'Create workspace' }).click();
   await expect(page.getByRole('heading', { name: 'Get Synthetic Demo Store ready' })).toBeVisible();
@@ -75,11 +75,11 @@ test('1.10 · staff can rehearse a sale, preserve a draft and use the Arabic lay
   await reminder.locator('summary').getByText('Reschedule', { exact: true }).click();
   await reminder.getByLabel('New follow-up time').fill('2040-03-11T02:30');
   await reminder.getByLabel('Why does it change?').fill('Asked for another day');
-  await reminder.locator('form').getByRole('button', { name: 'Reschedule' }).click();
+  await reminder.locator('form').getByRole('button', { name: 'Save the change' }).click();
   const toast = page.locator('.toast').getByRole('status');
   await expect(toast).toHaveText('That local time is skipped or repeats. Choose a different time.');
   await reminder.getByLabel('New follow-up time').fill('2040-03-11T03:30');
-  await reminder.locator('form').getByRole('button', { name: 'Reschedule' }).click();
+  await reminder.locator('form').getByRole('button', { name: 'Save the change' }).click();
   await expect(toast).toHaveText('Saved');
   await reminder.locator('summary').getByText('Complete', { exact: true }).click();
   await reminder.getByRole('button', { name: 'Spoke with them', exact: true }).click();

@@ -110,7 +110,7 @@ for (const [locale, t] of [
     await enter(page, 'Salma Owner', `second-${crypto.randomUUID()}@example.test`);
     const school = word('Lantern Languages', 'فانوس اللغات');
     await page.getByLabel(t.business).fill(school);
-    await page.getByLabel(t.template).selectOption('blank');
+    await page.getByRole('radio', { name: t.blank }).check();
     await page.getByLabel(t.currency).selectOption('EGP');
     await page.getByLabel(t.timeZone).selectOption('Africa/Cairo');
     await button(page, t.create).click();

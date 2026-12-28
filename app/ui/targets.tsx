@@ -10,15 +10,20 @@ import type { en } from '../language';
 import { useChoices } from './choices';
 import { localOf } from './clock';
 import { useRecord } from './data';
+import { Empty, Skeleton } from './empty';
 import { Export } from './export';
-import { Page } from './frame';
+import { Fold } from './fold';
+import { initials, Page } from './frame';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
 import { NumberTable } from './number-table';
+import { PeriodBar } from './period';
 import { fill, useText } from './preferences';
-import { useDays, useShare } from './reports/frame';
+import { useShare } from './reports/frame';
 import { Opens } from './reports/result-period';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
-import { ThreadLoader } from './thread-line';
+import { ShareBar, State } from './toolbar';
 
 export const periodNames: Record<TargetPeriod, keyof typeof en> = {
   day: 'targetDay',
@@ -48,7 +53,7 @@ function useFigures(results: Targets): Figure[] {
   const share = useShare();
   const notSet = <span className="muted">{t.targetNotSet}</span>;
   /** A target can be a number of deals, a value or both, and each has its own line. */
-  const both = (row: TargetRow, deals: string | null, value: string | null) =>
+  const both = (row: TargetRow, deals: ReactNode, value: ReactNode) =>
     row.kind === 'nobody' ? null : !row.target ? (
       notSet
     ) : (
@@ -61,6 +66,12 @@ function useFigures(results: Targets): Figure[] {
         )}
       </>
     );
+  const far = (words: string, reached: number) => (
+    <>
+      {words}
+      <ShareBar share={reached / 1000} good={reached >= 1000} />
+    </>
+  );
   const orders = ({ money: { gross }, apart }: TargetRow) => (gross > 0 || apart.length > 0) && 'orders';
   const deals = ({ deals }: TargetRow) => deals > 0 && 'deals';
   const figures: Figure[] = [
@@ -109,13 +120,13 @@ function useFigures(results: Targets): Figure[] {
           deals === null
             ? null
             : value === null
-              ? share(deals, 1000)
-              : `${t.targetDeals}: ${share(deals, 1000)}`,
+              ? far(share(deals, 1000), deals)
+              : far(`${t.targetDeals}: ${share(deals, 1000)}`, deals),
           value === null
             ? null
             : deals === null
-              ? share(value, 1000)
-              : `${t.targetNet}: ${share(value, 1000)}`,
+              ? far(share(value, 1000), value)
+              : far(`${t.targetNet}: ${share(value, 1000)}`, value),
         );
       },
     },
@@ -163,7 +174,9 @@ export function TargetResults() {
   if (useReadOnly())
     return (
       <Page title={t.targetsTitle}>
-        <p>{t.denied}</p>
+        <div className="panel">
+          <Empty icon="lock" title={t.denied} />
+        </div>
       </Page>
     );
   return <Shown />;
@@ -173,7 +186,6 @@ function Shown() {
   const t = useText();
   const { active } = useWorkspace();
   const { chosen, choose } = useChoices(known);
-  const span = useDays();
   const period = targetPeriods.find((name) => name === chosen.period) ?? 'month';
   const today = localOf(Date.now(), active.time_zone).slice(0, 10);
   const day =
@@ -186,74 +198,45 @@ function Shown() {
   const last = useRef<Targets>(undefined);
   if (value) last.current = value;
   const shown = value ?? (error ? undefined : last.current);
-  const go = (move: number) => choose({ day: periodOf(period, from, move).from });
-  const current = from <= today && today <= through;
   return (
     <Page
       title={t.targetsTitle}
       note={shown && !shown.wide ? t.targetsOwnHelp : t.targetsHelp}
+      back={{ href: '/sales', label: t.backToSales }}
       actions={
-        shown?.mayChange ? (
-          <Link className="line-link" href="/settings/targets">
+        shown?.mayChange && (
+          <Link className="button quiet" href="/settings/targets">
+            <Icon name="target" size={20} />
             {t.targetsSet}
-          </Link>
-        ) : (
-          <Link className="line-link" href="/sales">
-            {t.sales}
           </Link>
         )
       }
     >
-      <div className="stack tight">
-        <div className="switch is-fitted" role="group" aria-label={t.targetPeriod}>
-          {targetPeriods.map((name) => (
-            <button
-              key={name}
-              aria-pressed={period === name}
-              onClick={() => choose({ period: name === 'month' ? '' : name })}
-            >
-              {t[periodNames[name]]}
-            </button>
-          ))}
-        </div>
-        <div className="row">
-          <button className="quiet" onClick={() => go(-1)}>
-            {t.targetBack}
-          </button>
-          <button className="quiet" onClick={() => go(1)}>
-            {t.targetOn}
-          </button>
-          {!current && (
-            <button className="quiet" onClick={() => choose({ day: '' })}>
-              {t.targetNow}
-            </button>
-          )}
-        </div>
-        <p role="status">
-          <strong>
-            {from === through ? span(from) : fill(t.targetSpan, { from: span(from), through: span(through) })}
-          </strong>
-          {current && <span className="muted"> {t.targetRunning}</span>}
-        </p>
-      </div>
-      <Export kind="targets" query={new URLSearchParams({ period, day: from })} />
-      {error && (
-        <div role="alert" className="row">
-          <p>{t.targetsLoadError}</p>
-          <button className="quiet" onClick={retry}>
-            {t.retry}
-          </button>
+      <PeriodBar
+        label={t.targetPeriod}
+        periods={targetPeriods}
+        period={period}
+        from={from}
+        through={through}
+        today={today}
+        onPeriod={(name) => choose({ period: name === 'month' ? '' : name })}
+        onDay={(next) => choose({ day: next })}
+      >
+        <Export kind="targets" query={new URLSearchParams({ period, day: from })} />
+      </PeriodBar>
+      {error && <LoadFault label={t.targetsLoadError} onRetry={retry} />}
+      {!shown && !error && (
+        <div className="panel">
+          <Skeleton rows={5} label={t.loading} />
         </div>
       )}
-      {!shown && !error && <ThreadLoader label={t.loading} />}
       {shown && (
         <div className="stack report" aria-busy={!value}>
           <Results results={shown} />
           {shown.commission && (
             <CommissionOf commission={shown.commission} wide={shown.wide} results={shown} />
           )}
-          <details>
-            <summary>{t.repHow}</summary>
+          <Fold label={t.repHow} icon="chevron" look="text">
             <ul className="method">
               {[
                 t.targetHowDeals,
@@ -265,7 +248,7 @@ function Shown() {
                 <li key={line}>{line}</li>
               ))}
             </ul>
-          </details>
+          </Fold>
         </div>
       )}
     </Page>
@@ -278,37 +261,80 @@ function Results({ results }: { results: Targets }) {
   const figures = useFigures(results);
   const people = rows.filter(({ kind }) => kind !== 'team');
   const teams = rows.filter(({ kind }) => kind === 'team');
-  if (!wide)
-    return (
-      <dl className="facts is-roomy">
-        {rows.flatMap((row) =>
-          figures.map(({ label, show }) => (
-            <div key={label} className="contents">
-              <dt>{t[label]}</dt>
-              <dd>{show(row)}</dd>
-            </div>
-          )),
-        )}
-      </dl>
-    );
+  const lead = wide ? rows.find(({ kind }) => kind === 'everyone') : rows[0];
   return (
     <>
-      <section className="section" aria-label={t.targetPeople}>
-        <h2>{t.targetPeople}</h2>
-        <Table name={t.targetPeople} rows={people} figures={figures} />
-      </section>
-      <section className="section" aria-label={t.targetTeams}>
-        <h2>{t.targetTeams}</h2>
-        {teams.length ? (
-          <>
-            <p className="hint">{t.targetTeamHelp}</p>
-            <Table name={t.targetTeams} rows={teams} figures={figures} />
-          </>
-        ) : (
-          <p className="muted">{t.targetNoTeams}</p>
-        )}
-      </section>
+      {lead && <Lead row={lead} figures={figures} own={!wide} />}
+      {wide && (
+        <>
+          <section className="panel record-part" aria-label={t.targetPeople}>
+            <h2>{t.targetPeople}</h2>
+            <Table name={t.targetPeople} rows={people} figures={figures} />
+          </section>
+          <section className="panel record-part" aria-label={t.targetTeams}>
+            <h2>{t.targetTeams}</h2>
+            {teams.length ? (
+              <>
+                <p className="hint">{t.targetTeamHelp}</p>
+                <Table name={t.targetTeams} rows={teams} figures={figures} />
+              </>
+            ) : (
+              <p className="muted">{t.targetNoTeams}</p>
+            )}
+          </section>
+        </>
+      )}
     </>
+  );
+}
+
+/** The whole business, or the reader alone: what came in, how far that is, and the rest beside it. */
+function Lead({ row, figures, own }: { row: TargetRow; figures: Figure[]; own: boolean }) {
+  const t = useText();
+  const { active } = useWorkspace();
+  const { count, money } = useFormats(active.time_zone);
+  const share = useShare();
+  const { target, reached } = row;
+  const goals = [
+    {
+      of: reached.deals,
+      name: t.targetDeals,
+      aim: target?.deals ? count(target.deals) : '',
+    },
+    { of: reached.value, name: t.targetNet, aim: target?.value ? money(target.value, target.currency) : '' },
+  ].filter((goal): goal is typeof goal & { of: number } => goal.of !== null);
+  const net = figures.find(({ label }) => label === 'targetNet')!;
+  const rest = figures.filter(
+    ({ label }) =>
+      !['targetNet', 'targetReached', goals.length ? 'targetValue' : 'targetLeft'].includes(label),
+  );
+  return (
+    <section
+      className={`panel target-lead ${own ? 'is-own' : ''}`}
+      aria-label={own ? t.targetReached : t.targetBusiness}
+    >
+      <div>
+        <p className="muted">{own ? t.targetNet : `${t.targetBusiness} · ${t.targetNet}`}</p>
+        <div className="target-sum">{net.show(row)}</div>
+      </div>
+      {goals.map(({ of, name, aim }) => (
+        <div key={name} className="target-goal">
+          <p>
+            <strong>{`${name}: ${share(of, 1000)}`}</strong>{' '}
+            <span className="muted">{fill(t.targetReachedOf, { target: aim })}</span>
+          </p>
+          <ShareBar share={of / 1000} good={of >= 1000} />
+        </div>
+      ))}
+      <dl className="facts is-pairs">
+        {rest.map(({ label, show }) => (
+          <div key={label}>
+            <dt>{t[label]}</dt>
+            <dd>{show(row)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -322,7 +348,14 @@ function Table({ name, rows, figures }: { name: string; rows: TargetRow[]; figur
         ) : row.kind === 'everyone' ? (
           t.targetBusiness
         ) : (
-          <bdi>{row.left ? fill(t.targetLeftPerson, { name: row.name! }) : row.name}</bdi>
+          <span className={row.kind === 'person' ? 'person' : undefined}>
+            {row.kind === 'person' && (
+              <span className="avatar" aria-hidden="true">
+                {initials(row.name!)}
+              </span>
+            )}
+            <bdi>{row.left ? fill(t.targetLeftPerson, { name: row.name! }) : row.name}</bdi>
+          </span>
         )}
       </th>
       {figures.map(({ label, show }) => (
@@ -333,7 +366,7 @@ function Table({ name, rows, figures }: { name: string; rows: TargetRow[]; figur
   const whole = rows.filter(({ kind }) => kind === 'everyone');
   return (
     <NumberTable role="group" aria-label={name}>
-      <table className="numbers is-pinned">
+      <table className="numbers is-pinned is-dense">
         <thead>
           <tr>
             <th scope="col">{t.targetWho}</th>
@@ -365,15 +398,13 @@ function CommissionOf({
   const { money, date } = useFormats(active.time_zone);
   const moved = lines.some(({ amount, now }) => now !== null && now !== amount);
   return (
-    <section className="section" aria-label={t.commissionTitle}>
+    <section className="panel record-part" aria-label={t.commissionTitle}>
       <h2>{t.commissionTitle}</h2>
-      <p>
-        <strong>
-          {closed
-            ? fill(t.commissionClosedBy, { name: closed.by, time: date(closed.at) })
-            : t.commissionEstimate}
-        </strong>
-      </p>
+      <State tone={closed ? 'good' : 'wait'} icon={closed ? 'lock' : 'clock'}>
+        {closed
+          ? fill(t.commissionClosedBy, { name: closed.by, time: date(closed.at) })
+          : t.commissionEstimate}
+      </State>
       {lines.length ? (
         <ul className="lines">
           {lines.map(({ user_id, name, currency, net, amount, now }) => (
@@ -433,6 +464,7 @@ function CommissionOf({
               })
             }
           >
+            <Icon name="lock" size={20} />
             {t.commissionClose}
           </button>
         </div>

@@ -3,6 +3,7 @@
 import type { Heard } from '../../src/records';
 import { sourceLabels, toldSources } from '../../src/reports/words';
 import type { en } from '../language';
+import { Fold } from './fold';
 import { useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
@@ -89,10 +90,9 @@ export function HowTheyFoundUs({ heard, conversation }: { heard: Heard[]; conver
         </ul>
       )}
       {conversation && !readOnly && (
-        <details key={heard.length}>
-          <summary>{t.heardAsk}</summary>
+        <Fold key={heard.length} icon="plus" label={t.heardAsk}>
           <SourceForm conversation={conversation} />
-        </details>
+        </Fold>
       )}
     </section>
   );

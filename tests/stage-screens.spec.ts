@@ -439,7 +439,9 @@ for (const [locale, theme, t] of [
 
     // On the board, the same two marks as beside the chat.
     const fresh = page.getByRole('region', { name: t.new, exact: true });
-    await fresh.getByRole('button', { name: `${t.leaveOut}: City bicycle`, exact: true }).click();
+    await fresh
+      .getByRole('combobox', { name: fill(t.moveTo, { name: 'City bicycle' }), exact: true })
+      .selectOption({ label: t.leaveOut });
     const dialog = page.getByRole('dialog', { name: t.leaveOut });
     await dialog.getByRole('combobox', { name: t.leaveOutAs }).selectOption('duplicate');
     await dialog.getByLabel(t.leaveOutReason, { exact: true }).fill('Asked twice');
@@ -460,8 +462,9 @@ for (const [locale, theme, t] of [
 
     // Every stage it may go to is offered while a card is in the air, and each stays wide enough to read.
     await page.setViewportSize({ width: 1280, height: 800 });
-    // A card is also taken by its button, and letting go of it there is no press.
-    const grip = fresh.getByRole('button', { name: `${t.leaveOut}: City bicycle`, exact: true });
+    // A card is also taken by its name, and letting go of it there does not open the conversation.
+    const grip = fresh.getByRole('link', { name: 'City bicycle', exact: true });
+    await grip.scrollIntoViewIfNeeded();
     const box = (await grip.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
@@ -476,7 +479,7 @@ for (const [locale, theme, t] of [
     await page.mouse.move(box.x + 8, box.y + 4, { steps: 3 });
     await page.mouse.up();
     await expect(places).toHaveCount(0);
-    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(/\/sales\?view=board/);
 
     expect(problems).toEqual([]);
     await context.close();

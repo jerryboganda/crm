@@ -101,12 +101,12 @@ test('S1.03 · one business changes its details and the other stays as it was', 
 
 test('S1.03 · any brand colour becomes readable in both themes', () => {
   const white = '#ffffff';
-  for (const accent of ['#ffff00', '#000000', white, '#808080', '#ff0000', '#0000ff', '#c2185b', '#0b6b4d']) {
+  for (const accent of ['#ffff00', '#000000', white, '#808080', '#ff0000', '#0000ff', '#c2185b', '#6d28d9']) {
     const { light, dark, tokens } = accentTokens(accent);
-    const [, lightWash, darkWash] = /\((#\w+), (#\w+)\)/.exec(tokens['--leaf-wash'])!;
+    const [, lightWash, darkWash] = /\((#\w+), (#\w+)\)/.exec(tokens['--brand-wash'])!;
     for (const [color, grounds, on, quiet] of [
-      [light, ['#edf2ec', white, '#e3ebe3', lightWash], white, ['#4a615a', lightWash]],
-      [dark, ['#071a16', '#0e2822', '#0a211c', darkWash], '#06201a', ['#a3bdb2', darkWash]],
+      [light, ['#f6f3ec', '#fffdf9', '#ece7dc', lightWash], white, ['#5a5470', lightWash]],
+      [dark, ['#0d0a1c', '#181430', '#120e26', darkWash], '#170c38', ['#aaa3c4', darkWash]],
     ] as const) {
       for (const ground of grounds)
         expect(contrast(color, ground), `${accent} on ${ground}`).toBeGreaterThanOrEqual(4.5);
@@ -114,7 +114,7 @@ test('S1.03 · any brand colour becomes readable in both themes', () => {
       expect(contrast(quiet[0], quiet[1]), `${accent} tint`).toBeGreaterThanOrEqual(4.5);
     }
   }
-  expect(accentTokens('#0b6b4d').light).toBe('#0b6b4d');
+  expect(accentTokens('#6d28d9').light).toBe('#6d28d9');
 });
 
 test('S1.03 · a logo is checked by content, served to anyone, and gone once replaced', async () => {

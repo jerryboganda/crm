@@ -1,5 +1,5 @@
 import { titled } from '../../../title';
-import { Catalogue } from '../../../ui/settings';
+import { Catalogue } from '../../../ui/catalogue';
 
 export const generateMetadata = titled('catalogue');
 

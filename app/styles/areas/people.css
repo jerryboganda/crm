@@ -1,0 +1,890 @@
+/* Settings: the menu and the pages about the business, its team and the person who is signed in. */
+
+/* The search stands above the list and not over it, so that no link ever lies hidden beneath it. */
+.settings > nav {
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: visible;
+}
+.settings > nav > .search {
+  position: relative;
+  inset: auto;
+  padding: 0;
+}
+.settings-list {
+  position: relative;
+  display: grid;
+  gap: var(--s4);
+  align-content: start;
+  /* Room for the outline of a link that has the focus. */
+  padding: 4px;
+  margin: -4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.settings nav .settings-list > div {
+  display: grid;
+}
+.settings nav a {
+  position: relative;
+  isolation: isolate;
+}
+.settings nav a[aria-current],
+.settings nav a[aria-current]:hover {
+  background: none;
+}
+/* A name on two lines keeps its distance from the next one. */
+.settings nav a {
+  padding-block: 6px;
+}
+/* The panel has room of its own around a list. */
+.settings .panel h2 + p {
+  margin-block-start: var(--s1);
+}
+.settings .panel > .lines:first-child > :first-child {
+  padding-block-start: 0;
+}
+.settings .panel > .lines:last-child {
+  margin-block-end: 0;
+}
+.settings .panel > .lines:last-child > :last-child {
+  padding-block-end: 0;
+}
+.settings .notice:has(> .line-link) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s4);
+}
+.settings-name {
+  flex: 1;
+  min-width: 0;
+}
+.settings nav small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--meta);
+  font-weight: 400;
+}
+.settings nav a:has(small) {
+  padding-block: var(--s2);
+}
+/* The ground of the open page. It slides when another page opens, so it is a piece of its own. */
+.settings-here {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--r-control);
+  background: var(--brand-wash);
+}
+.settings nav .icon-alert {
+  color: var(--danger);
+}
+.settings nav .icon-chevron {
+  display: none;
+}
+
+/* What is set up */
+.setup-next {
+  border-radius: var(--r-sheet);
+}
+.next-title {
+  font-size: 1.25rem;
+  font-weight: 620;
+  line-height: 1.35;
+}
+.next-words {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+.setup-next .line {
+  min-height: 60px;
+}
+.setup-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s5);
+}
+.overview-group {
+  display: grid;
+  gap: var(--s2);
+  padding-block-end: var(--s2);
+}
+.overview-group h2 {
+  font-size: 1.0625rem;
+}
+a.overview-line {
+  min-height: 60px;
+}
+a.overview-line > .icon {
+  flex: none;
+  color: var(--muted);
+  transition:
+    color var(--quick),
+    transform var(--move) var(--out);
+}
+a.overview-line > .overview-name {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+a.overview-line > .overview-name strong {
+  font-weight: 600;
+}
+a.overview-line:hover > .icon {
+  color: var(--brand);
+}
+a.overview-line:hover > .icon-chevron {
+  transform: translateX(3px);
+}
+[dir='rtl'] a.overview-line:hover > .icon-chevron {
+  transform: scaleX(-1) translateX(3px);
+}
+
+/* My preferences */
+.display-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--s4) var(--s6);
+}
+.choice-name {
+  font-size: var(--label);
+  font-weight: 550;
+}
+/* Settings of one kind in one panel, with a line between them. */
+.rows-apart > * + *:not(h2 + *) {
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+
+/* What a switch or a choice brings with it comes up from under it. */
+.unfolds:not([hidden]) {
+  animation: rise var(--move) var(--out);
+}
+/* A number and what it is for, on one line where there is room. */
+.number-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem;
+  align-items: center;
+  gap: var(--s4);
+}
+.number-line .hint {
+  display: block;
+}
+/* The words of a head keep the line, and its button stands at the end of it. */
+.settings .panel-head > :first-child {
+  flex: 1 1 15rem;
+}
+.settings .panel-head > details[open] {
+  flex: 1 0 100%;
+}
+.settings .page input.short {
+  max-width: 8rem;
+}
+.leaves:hover:not(:disabled) {
+  background: var(--danger-wash);
+  color: var(--danger);
+}
+.grows-first {
+  flex: 1 1 14rem;
+}
+
+/* People: who they are, what they may do and what can be changed about them. */
+.member-who {
+  flex: 1 1 14rem;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.member-facts {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.lines > .member,
+.lines > .sharer {
+  padding-block: var(--s3);
+}
+.member > .fold[open] .fold-body {
+  gap: var(--s5);
+}
+.let-in {
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+.let-in h3 {
+  font-size: var(--label);
+}
+.hand-over[open] {
+  display: grid;
+}
+
+/* Teams */
+.team-list details + details {
+  border-block-start: 1px solid var(--hairline);
+}
+.team-list summary {
+  min-height: 60px;
+}
+.team-list details[open] {
+  padding-block-end: var(--s5);
+}
+.team-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.faces {
+  display: flex;
+  flex: none;
+}
+.faces > .avatar {
+  width: 2rem;
+  height: 2rem;
+  font-size: 0.7rem;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.faces > .avatar + .avatar {
+  margin-inline-start: -0.5rem;
+}
+.team-size {
+  min-width: 5.5rem;
+  text-align: end;
+}
+.manager-lines > label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 17rem);
+  align-items: center;
+  gap: var(--s3);
+  padding-block: var(--s2);
+}
+.manager-lines > label + label {
+  border-block-start: 1px solid var(--hairline);
+}
+
+/* The working week. The bar shows each day against its 24 hours, beside the times that say it. */
+.week-day {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 17rem) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  min-height: 60px;
+  padding-block: var(--s2);
+}
+.week-day + .week-day {
+  border-block-start: 1px solid var(--hairline);
+}
+.day-times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s2);
+}
+.day-times > label {
+  font-size: var(--meta);
+}
+/* Under the first open day the two columns are known. The words stay for a screen reader. */
+@media (min-width: 720px) {
+  .week-day.is-open ~ .week-day .day-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* The names of the columns stand above the times of that day, so the rest of its row goes down to the times. */
+  .week-day.is-open:not(.is-open ~ *) > :is(.toggle, .day-track) {
+    align-self: end;
+  }
+  .week-day.is-open:not(.is-open ~ *) > .day-track {
+    margin-block-end: 19px;
+  }
+}
+.day-track {
+  --on-axis: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--track);
+}
+[dir='rtl'] .day-track {
+  --on-axis: -1;
+}
+.day-track > i {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+  opacity: 0;
+  transform: translateX(calc(var(--from) * var(--on-axis) * 100%)) scaleX(calc(var(--to) - var(--from)));
+  transform-origin: 0 50%;
+  transition:
+    transform var(--move) var(--out),
+    opacity var(--quick);
+}
+[dir='rtl'] .day-track > i {
+  transform-origin: 100% 50%;
+}
+.is-open > .day-track > i {
+  opacity: 1;
+}
+.day-copy {
+  grid-column: 2 / -1;
+  justify-self: start;
+}
+.holiday-add {
+  align-items: end;
+}
+
+/* The catalogue */
+.item-new {
+  position: relative;
+}
+.item-new > .icon-button {
+  position: absolute;
+  inset-block-start: var(--s3);
+  inset-inline-end: var(--s3);
+}
+.lines > .item-line {
+  align-items: start;
+  padding-block: var(--s3);
+}
+.item-sign {
+  color: var(--muted);
+}
+.item-words {
+  flex: 1 1 13rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--s4);
+  min-width: 0;
+}
+.item-words > :first-child {
+  flex: 1 0 100%;
+}
+.item-words > :first-child > .small {
+  display: inline-block;
+}
+.item-words > :empty {
+  display: none;
+}
+.item-version {
+  font-size: var(--meta);
+}
+.item-price {
+  margin-inline-start: auto;
+  padding-block-start: 2px;
+}
+
+/* Words of the business: stages, categories, fields, attributes and labels */
+.row-tools {
+  gap: 0;
+}
+.row-tools > .quiet {
+  margin-inline-start: var(--s2);
+}
+.stage-line > .row-tools {
+  flex: none;
+}
+/* A name and its two tools share one line, and only a long name takes a second. */
+.case-line:not(:has(> details[open])) > :first-child:nth-last-child(3) {
+  flex-basis: 7rem;
+}
+.on-thread {
+  --line: 0.75rem;
+  --node: 1.25rem;
+}
+.lines.on-thread {
+  --node: 0.75rem;
+}
+/* An opportunity goes through the open stages in this order, so one thread runs through them. */
+.on-thread > li {
+  position: relative;
+  padding-inline-start: calc(var(--line) * 2 + var(--s3));
+}
+.on-thread > li::before,
+.on-thread > li::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: var(--line);
+}
+.on-thread > li::before {
+  inset-block: 0;
+  width: 2px;
+  margin-inline-start: -1px;
+  background: var(--signal);
+}
+.on-thread > li:first-child::before {
+  inset-block-start: calc(var(--node) + 0.35rem);
+}
+.on-thread > li:last-child::before {
+  inset-block-end: calc(100% - var(--node) - 0.35rem);
+}
+.on-thread > li:only-child::before {
+  content: none;
+}
+.on-thread > li::after {
+  inset-block-start: var(--node);
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-inline-start: -0.375rem;
+  border: 2px solid var(--signal);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.on-thread > li > *,
+.on-thread > li > details[open] > summary {
+  align-self: start;
+}
+.is-hidden-list {
+  padding-inline: var(--s5);
+}
+.is-hidden-list h2 {
+  color: var(--muted);
+  font-size: 1.0625rem;
+}
+.by-itself {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.suits {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  font-weight: 550;
+}
+.suits > .icon {
+  color: var(--brand);
+}
+.label-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+}
+.line:has(> .label-line):not(:has(form)) {
+  flex-wrap: nowrap;
+}
+.line:has(> .label-line) > .row-tools:last-child:not(:first-child) {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+}
+.swatches > button {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.swatches span {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 8px;
+  transition: transform var(--quick) var(--out);
+}
+.swatches > button:hover span {
+  transform: scale(1.12);
+}
+.swatches > [aria-pressed='true'] span {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--ink);
+}
+.rates-missing {
+  border-color: transparent;
+  background: var(--signal-wash);
+}
+.rate-live {
+  font-size: 1.0625rem;
+  font-weight: 620;
+  text-align: start;
+}
+[dir='rtl'] .rate-live {
+  text-align: end;
+}
+
+/* Targets, commission and what is reviewed */
+.period-group > h2 {
+  color: var(--muted);
+  font-size: var(--label);
+  font-weight: 550;
+}
+.period-group + .period-group {
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+.target-aim {
+  font-size: 1.0625rem;
+  font-weight: 620;
+}
+.earlier-guides {
+  border-block: 1px solid var(--hairline);
+}
+.earlier-guides > details + details {
+  border-block-start: 1px solid var(--hairline);
+}
+.earlier-guides > details[open] {
+  padding-block-end: var(--s4);
+}
+
+/* Who gets the next conversation */
+.next-taker > div {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.fades-in {
+  animation: appear var(--move) var(--out);
+}
+.share-result h3 {
+  font-size: 1.0625rem;
+}
+/* The second line of a person stands under the name and not under the picture. */
+.lines > .sharer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem auto;
+  gap: var(--s1) var(--s4);
+}
+.sharer > .language-choice {
+  grid-column: 1 / 3;
+  padding-inline-start: calc(2.5rem + var(--s3));
+}
+.sharer > :is(button, .fold:not([open])) {
+  justify-self: end;
+}
+.sharer > .fold[open] > summary {
+  justify-self: end;
+}
+.sharer > .fold[open]::details-content {
+  grid-column: 1 / -1;
+}
+.sharer-load {
+  display: grid;
+  gap: var(--s1);
+}
+
+@media (max-width: 719px) {
+  .faces,
+  .day-track {
+    display: none;
+  }
+  .week-day {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .day-times,
+  .day-copy {
+    grid-column: 1 / -1;
+  }
+  .lines > .item-line {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .item-line > .fold,
+  .item-line > .fold[open] > summary {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
+  .item-line > .fold[open]::details-content {
+    grid-column: 1 / -1;
+  }
+  .item-words > * {
+    flex: 1 0 100%;
+  }
+  .item-words > :first-child > .small {
+    display: block;
+    width: fit-content;
+  }
+  .member > .member-who {
+    flex-basis: 100%;
+  }
+  .member > .leaves {
+    order: 1;
+    margin-inline-start: auto;
+  }
+  .manager-lines > label {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lines > .sharer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--s2) var(--s3);
+  }
+  .sharer > .member-who {
+    grid-column: 1 / -1;
+  }
+  .sharer > :is(.sharer-load, .language-choice) {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+  .lines > .sharer > button:not(:last-child) {
+    order: 1;
+    justify-self: start;
+  }
+  .sharer > .fold,
+  .sharer > .fold[open] > summary {
+    order: 2;
+  }
+}
+/* Beside the rail and the menu a small tablet has no room left for a form, so it takes one at a time too. */
+@media (max-width: 899px) {
+  .settings {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s5);
+  }
+  .settings > nav {
+    position: static;
+    max-height: none;
+  }
+  .settings.has-open > nav {
+    display: none;
+  }
+  .settings .phone-only {
+    display: inline-flex;
+  }
+  /* The menu is a page of its own, so each group is a list to press. */
+  .settings-list > div {
+    padding-inline: var(--s3);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-panel);
+    background: var(--surface);
+  }
+  .settings-list > div > p {
+    padding: var(--s3) var(--s1) 0;
+  }
+  .settings nav a {
+    min-height: 52px;
+    padding-inline: var(--s1);
+    border-radius: 0;
+  }
+  .settings nav a + a {
+    border-block-start: 1px solid var(--hairline);
+  }
+  .settings nav a:active {
+    background: var(--sunken);
+  }
+  .settings-here {
+    display: none;
+  }
+  .settings nav .icon-chevron {
+    display: block;
+  }
+}
+
+/* Business details, look, address, alerts and this device */
+.is-roomy {
+  gap: var(--s5);
+}
+.parted {
+  padding-block-start: var(--s5);
+  border-block-start: 1px solid var(--hairline);
+}
+.looks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  gap: var(--s4);
+}
+.looks > .look {
+  gap: var(--s2);
+  padding: 0;
+  background: none;
+}
+.mini {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  min-height: 11.5rem;
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-panel);
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: var(--meta);
+}
+.mini-rail {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--s3) var(--s2);
+  background: var(--rail);
+  color: var(--rail-muted);
+}
+.mini-rail > .wordmark {
+  overflow: hidden;
+  margin-block-end: var(--s2);
+  padding-inline: var(--s2);
+  color: var(--on-rail);
+  font-size: 0.9375rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mini-rail > .wordmark.has-logo {
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+}
+.mini-rail .wordmark img {
+  max-height: 20px;
+}
+.mini-rail > span:not(.wordmark) {
+  padding: 0.35rem var(--s2);
+  border-radius: 7px;
+}
+.mini-rail > .is-here {
+  background: var(--rail-raised);
+  color: var(--on-rail);
+  font-weight: 550;
+}
+.mini-page {
+  display: grid;
+  align-content: end;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3);
+}
+.mini-said {
+  width: fit-content;
+  max-width: 92%;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  border-end-start-radius: 4px;
+  background: var(--surface);
+}
+.mini-said.is-ours {
+  justify-self: end;
+  border-color: transparent;
+  border-radius: 12px;
+  border-end-end-radius: 4px;
+  background: var(--brand-wash);
+}
+.mini-button {
+  justify-self: end;
+  padding: 0.45rem 0.9rem;
+  border-radius: 8px;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 550;
+}
+.logo-drop {
+  gap: var(--s2);
+  min-height: 9rem;
+}
+.logo-paper {
+  display: inline-block;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-control);
+  background: #ffffff;
+}
+.colour-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  width: fit-content;
+}
+.colour-pick > input {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  padding: 4px;
+  cursor: pointer;
+}
+.colour-pick code {
+  color: var(--muted);
+  text-align: start;
+}
+.way {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.way > li {
+  display: grid;
+  gap: var(--s3);
+  padding-block: var(--s3) var(--s4);
+}
+.way > li > * {
+  min-width: 0;
+}
+.way h3 {
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 550;
+}
+.way > :is(.is-done, .is-open) h3 {
+  color: var(--ink);
+}
+/* The line is drawn as far as the domain has come. The rest of the way stays quiet. */
+.way > li:not(.is-done)::before {
+  background: var(--hairline);
+}
+.way > li.is-done:has(+ .is-open)::before {
+  background: var(--signal);
+}
+.way > .is-done::after {
+  background: var(--signal);
+}
+.way > li:not(.is-done, .is-open)::after {
+  border-color: var(--edge);
+}
+.watched:not(.is-open) {
+  flex-wrap: nowrap;
+}
+.lines > .watched > .row:last-child:not(:first-child) {
+  flex: none;
+}
+.watched-name {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+.watched-name > .icon {
+  color: var(--muted);
+}
+.watched.is-open {
+  font-weight: 600;
+}
+.watched.is-open .watched-name > .icon {
+  color: var(--danger);
+}
+.device-state {
+  font-size: var(--title);
+  font-weight: 600;
+  text-wrap: balance;
+}
+.steps.is-counted {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  counter-reset: step;
+  list-style: none;
+}
+.steps.is-counted > li {
+  position: relative;
+  min-height: 1.75rem;
+  padding-inline-start: 2.5rem;
+  counter-increment: step;
+}
+.steps.is-counted > li::before {
+  content: counter(step);
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--brand-wash);
+  color: var(--brand);
+  font-size: var(--meta);
+  font-weight: 650;
+}

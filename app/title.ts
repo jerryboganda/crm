@@ -19,6 +19,7 @@ export async function preferences() {
   return {
     locale: locale === 'ar' ? ('ar' as const) : ('en' as const),
     theme: theme === 'light' || theme === 'dark' ? theme : ('system' as const),
+    slim: jar.get('crm-rail')?.value === 'slim',
     look: await lookHere(),
   };
 }

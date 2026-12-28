@@ -2,6 +2,7 @@
 
 import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -13,13 +14,17 @@ import Attachments from './attachments';
 import { SaysPaid } from './claims';
 import { load } from './data';
 import { type FileSummary, useFileAddress, useUpload } from './files';
+import { Icon, type IconName } from './icons';
 import { addressesIn, MailCopies } from './mail';
 import { TakeOver, useHolder } from './ownership';
 import { fill, useChannelName, usePreferences, useText } from './preferences';
 import { WhoIsWriting } from './presence';
 import { Recorder } from './recorder';
+import { Save } from './save';
 import SavedReplies from './saved-replies';
 import { useFormats, useWorkspace } from './session';
+import { useMedia } from './sheet';
+import { KeyNames } from './shortcuts';
 import { Suggestion, useSuggestion } from './suggestion';
 import { TimeLeft, useMinutesLeft } from './time-left';
 
@@ -261,6 +266,41 @@ export function useDraft(conversation: string, shown: string, messages: Conversa
 }
 export type Draft = ReturnType<typeof useDraft>;
 
+const tried = 2500;
+/** Opens the saved replies from the keyboard and goes to the first thing in them, which is still on its way. */
+function openSaved(tools: HTMLElement | null) {
+  const list = tools?.querySelector<HTMLDetailsElement>('[data-part="saved"] > details');
+  if (!list || list.open) return false;
+  list.open = true;
+  list.querySelector('summary')!.focus();
+  const first = () => list.querySelector<HTMLElement>(':scope > :not(summary) :is(input, button)');
+  const watch = new MutationObserver(() => {
+    const found = first();
+    if (!found) return;
+    watch.disconnect();
+    // Somebody who has already gone elsewhere is left there.
+    if (list.contains(document.activeElement)) found.focus();
+  });
+  watch.observe(list, { childList: true, subtree: true });
+  window.setTimeout(() => watch.disconnect(), tried);
+  return true;
+}
+
+/** Leads to the form for a message at a later time, which stands with the customer. */
+function openLater() {
+  const place = () => document.querySelector<HTMLElement>('[data-part="later"] > details');
+  // On a smaller screen the customer is in a sheet, which has to be open before anything in it can be seen.
+  if (!place()?.checkVisibility())
+    document.querySelector<HTMLElement>('[data-part="context"] > .sheet-open')?.click();
+  window.setTimeout(() => {
+    const form = place();
+    if (!(form instanceof HTMLDetailsElement)) return;
+    form.open = true;
+    form.scrollIntoView({ block: 'start' });
+    form.querySelector('summary')!.focus({ preventScroll: true });
+  }, 60);
+}
+
 export function Composer({
   record,
   draft,
@@ -290,6 +330,22 @@ export function Composer({
   const [recording, setRecording] = useState(false);
   const [tools, setTools] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const send = useRef<HTMLDivElement>(null);
+  const roomy = useMedia('(min-width: 720px)');
+  const wide = useMedia('(min-width: 1100px)');
+
+  // One list at a time, or two of them would push the box out of sight.
+  useEffect(() => {
+    const element = bar.current!;
+    const toggled = ({ target }: Event) => {
+      if (!(target instanceof HTMLDetailsElement) || !target.open) return;
+      for (const other of element.querySelectorAll('details'))
+        if (other !== target && !other.contains(target) && !target.contains(other)) other.open = false;
+    };
+    element.addEventListener('toggle', toggled, true);
+    return () => element.removeEventListener('toggle', toggled, true);
+  }, []);
 
   const off = kind && !live ? 'channelOff' : null;
   const closed = useMinutesLeft(until)?.ended ? 'windowClosed' : null;
@@ -404,7 +460,17 @@ export function Composer({
       }}
     >
       <WhoIsWriting {...present} />
-      <div className="composer-tools">
+      <div
+        className="composer-tools"
+        ref={bar}
+        onKeyDown={(event) => {
+          const list = event.target instanceof Element && event.target.closest('details[open]');
+          if (event.key !== 'Escape' || !(list instanceof HTMLDetailsElement)) return;
+          event.preventDefault();
+          list.open = false;
+          field.current?.focus();
+        }}
+      >
         {record.ai.drafts && !draft.note && (
           <button
             type="button"
@@ -413,6 +479,7 @@ export function Composer({
             aria-expanded={suggesting.open}
             onClick={() => void suggesting.ask()}
           >
+            <Icon name="draft" size={20} />
             {t.suggestReply}
           </button>
         )}
@@ -428,7 +495,23 @@ export function Composer({
               {t.replyTools}
             </button>
           )}
-          {!draft.note && <SavedReplies onInsert={(reply) => draft.insert(reply)} />}
+          {!draft.note && (
+            <div className="contents" data-part="saved">
+              <SavedReplies
+                onInsert={(reply) => {
+                  if (!draft.insert(reply)) return false;
+                  // The next thing is to read it through, so the list makes room and the box is ready.
+                  bar.current!.querySelector<HTMLDetailsElement>('[data-part="saved"] > details')!.open =
+                    false;
+                  requestAnimationFrame(() => {
+                    const box = field.current;
+                    box?.focus();
+                    box?.setSelectionRange(box.value.length, box.value.length);
+                  });
+                }}
+              />
+            </div>
+          )}
           {!draft.note && (
             <ApprovedMaterial
               onLink={(line) => draft.text.includes(line) || draft.insert(line) || notify('suggestTooLong')}
@@ -477,9 +560,11 @@ export function Composer({
         )}
         {/* Each has a box of its own, so undo cannot bring the words of one into the other. */}
         <label key={draft.note ? 'note' : 'reply'}>
-          {draft.note ? t.note : t.compose}
+          <span className="box-name">{draft.note ? t.note : t.compose}</span>
           <textarea
             ref={field}
+            data-key="reply"
+            placeholder={roomy ? (draft.note ? t.keyNote : wide ? t.replyHint : t.compose) : undefined}
             value={draft.note ? draft.aside.text : draft.text}
             dir="auto"
             onChange={(event) => draft.edit(event.target.value)}
@@ -491,9 +576,18 @@ export function Composer({
               attach(named(files));
             }}
             onKeyDown={(event) => {
+              if (
+                event.key === '/' &&
+                roomy &&
+                !draft.note &&
+                !event.currentTarget.value &&
+                openSaved(bar.current)
+              )
+                return event.preventDefault();
               if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
               event.preventDefault();
-              if (!busy && ready) event.currentTarget.form?.requestSubmit();
+              // Pressed like the button itself, so it shows the same work and the same tick.
+              if (!event.repeat) send.current?.querySelector<HTMLButtonElement>('button.primary')?.click();
             }}
             maxLength={longest}
             rows={3}
@@ -504,6 +598,7 @@ export function Composer({
             draft.offers.map((offer) => (
               <Chip
                 key={offer.id}
+                icon="tag"
                 kind={t.attachedOffer}
                 name={offer.name}
                 label={fill(t.removeOffer, { name: offer.name })}
@@ -514,6 +609,9 @@ export function Composer({
             draft.files.map((file) => (
               <Chip
                 key={file.id}
+                icon={
+                  file.type.startsWith('audio/') ? 'mic' : file.type.startsWith('image/') ? 'image' : 'file'
+                }
                 kind={t.attachedFile}
                 name={file.name}
                 label={fill(t.removeFile, { name: file.name })}
@@ -528,6 +626,7 @@ export function Composer({
             draft.aside.mentions.map((person) => (
               <Chip
                 key={person.id}
+                icon="user"
                 name={fill(t.mentioned, { names: person.name })}
                 label={fill(t.removeMention, { name: person.name })}
                 onRemove={() => draft.uncall(person.id)}
@@ -549,35 +648,50 @@ export function Composer({
             {draft.note ? t.noteForTeam : t.noteKept} {draft.note && draft.otherKept && t.replyKept}
           </p>
         )}
-        {draft.stale && !draft.note && (
-          <div className="row">
-            <p className="notice warning" role="status">
-              {t.changed}
-            </p>
-            <button
-              className="quiet"
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                draft.review();
-                if (notice === 'changed') notify(undefined);
-              }}
-            >
-              {t.reviewLatest}
-            </button>
-          </div>
-        )}
-        {theirs && <TakeOver record={record} holder={holder} onNoted={draft.passNote} />}
-        {blocked && (
-          <p className="notice warning" role="status">
-            {t[blocked]} {t.noteStillWorks}
-          </p>
+        {/* One reason at a time, the one that has to be settled first. */}
+        {blocked ? (
+          <Hold
+            icon={blocked === 'channelOff' ? 'plug' : 'clock'}
+            words={`${blocked === 'channelOff' && active.role === 'owner' ? t.channelOffOwner : t[blocked]} ${t.noteStillWorks}`}
+          >
+            {blocked === 'windowClosed' ? (
+              <button className="quiet" type="button" onClick={openLater}>
+                {t.writeLater}
+              </button>
+            ) : (
+              active.role === 'owner' && (
+                <Link className="button quiet" href="/settings/channels">
+                  {t.channelsTitle}
+                </Link>
+              )
+            )}
+          </Hold>
+        ) : theirs ? (
+          <TakeOver record={record} holder={holder} onNoted={draft.passNote} />
+        ) : (
+          draft.stale &&
+          !draft.note && (
+            <Hold icon="alert" words={t.changed}>
+              <button
+                className="quiet"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  draft.review();
+                  if (notice === 'changed') notify(undefined);
+                }}
+              >
+                {t.reviewLatest}
+              </button>
+            </Hold>
+          )
         )}
         <div className="composer-foot">
           <div className="row">
-            <label className="toggle">
+            <label className="toggle is-switch">
               <input
                 type="checkbox"
+                data-key="note"
                 checked={draft.note}
                 onChange={(event) => {
                   if (recording) return notify('recordingFirst');
@@ -586,6 +700,7 @@ export function Composer({
                   if (notice === 'noteTextOnly' || notice === 'recordingFirst') notify(undefined);
                 }}
               />
+              <Icon name="lock" size={18} />
               {t.note}
             </label>
             {draft.note
@@ -619,7 +734,8 @@ export function Composer({
                           event.target.value = '';
                         }}
                       />
-                      {t.attachFile}
+                      <Icon name="attach" size={20} />
+                      <span className="tool-word">{t.attachFile}</span>
                     </label>
                     <Recorder
                       kind={surface ?? kind}
@@ -630,16 +746,22 @@ export function Composer({
                 )}
           </div>
           {/* Tapping Send leaves the keyboard open, so the button does not move away under the finger. */}
-          <div className="composer-send" onMouseDown={(event) => event.preventDefault()}>
+          <div className="composer-send" ref={send} onMouseDown={(event) => event.preventDefault()}>
             {!off && !closed && !theirs && !draft.note && <TimeLeft until={until} />}
+            {wide && (
+              <span className="send-keys" aria-hidden="true">
+                <KeyNames keys={`${onMac() ? '⌘' : 'Ctrl'} Enter`} />
+              </span>
+            )}
             {draft.note ? (
-              <button disabled={busy || !ready} className="primary save-note">
+              <Save key="note" disabled={!ready} className="primary save-note">
                 {t.saveNote}
-              </button>
+              </Save>
             ) : (
-              <button disabled={busy || !ready || draft.stale || !!blocked || theirs} className="primary">
+              <Save key="reply" disabled={!ready || draft.stale || !!blocked || theirs}>
+                <Icon name="send" size={20} />
                 {kind ? fill(t.sendOn, { channel: channelName(channel) }) : t.send}
-              </button>
+              </Save>
             )}
           </div>
         </div>
@@ -648,20 +770,34 @@ export function Composer({
   );
 }
 
+const onMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
+
+/** Why no reply can leave now, and the one thing that helps. */
+function Hold({ icon, words, children }: { icon: IconName; words: string; children?: ReactNode }) {
+  return (
+    <div className="hold">
+      <Icon name={icon} size={20} />
+      <p role="status">{words}</p>
+      {children}
+    </div>
+  );
+}
+
 function Chip({
+  icon,
   kind,
   name,
   label,
   onRemove,
   children,
 }: {
+  icon: IconName;
   kind?: string;
   name: string;
   label: string;
   onRemove: () => void;
   children?: ReactNode;
 }) {
-  const t = useText();
   const { locale } = usePreferences();
   return (
     <m.div
@@ -670,15 +806,16 @@ function Chip({
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0 }}
     >
-      <span className="small">
+      <Icon name={icon} size={20} />
+      <span className="small" title={name}>
         {kind && `${kind} · `}
         <strong>
           <bdi>{name}</bdi>
         </strong>
       </span>
       {children}
-      <button className="text" type="button" aria-label={label} onClick={onRemove}>
-        {t.remove}
+      <button className="icon-button" type="button" aria-label={label} title={label} onClick={onRemove}>
+        <Icon name="close" size={20} />
       </button>
     </m.div>
   );

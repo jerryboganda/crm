@@ -4,11 +4,15 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { Guide, GuideRule, QualitySettings, Shares } from '../../src/quality';
 import { useRecord } from './data';
+import { Empty, Skeleton } from './empty';
 import { Page } from './frame';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
 import { fill, useText } from './preferences';
 import { Rules } from './quality-rules';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
-import { ThreadLoader } from './thread-line';
+import { ShareBar, State } from './toolbar';
 
 const path = '/api/quality';
 /** As many as the server takes. */
@@ -37,57 +41,61 @@ export function QualityPage() {
       title={t.guideTitle}
       note={t.guideHelp}
       actions={
-        <Link href="/review" className="line-link">
+        <Link href="/review" className="button quiet">
           {active.role === 'agent' ? t.reviewMineTitle : t.reviewTitle}
         </Link>
       }
     >
-      {error && (
-        <div role="alert" className="row">
-          <p>{t.guideLoadError}</p>
-          <button className="quiet" onClick={retry}>
-            {t.retry}
-          </button>
-        </div>
-      )}
-      {!value && !error && <ThreadLoader label={t.loading} />}
+      {error && <LoadFault label={t.guideLoadError} onRetry={retry} />}
+      {!value && !error && <Skeleton label={t.loading} />}
       {value && (
         <>
-          <section className="section" aria-labelledby="guide-now">
-            <h2 id="guide-now">{t.guideNow}</h2>
+          <section className="panel stack" aria-labelledby="guide-now">
+            <div className="panel-head">
+              <div>
+                <h2 id="guide-now">{t.guideNow}</h2>
+                {now && !writing && <p className="small muted">{published(now)}</p>}
+              </div>
+              {now && value.mayEdit && !writing && (
+                <button className="quiet" onClick={() => setWriting(true)}>
+                  <Icon name="edit" size={20} />
+                  {t.guideChange}
+                </button>
+              )}
+            </div>
             {writing ? (
               <Write key={now?.id} from={now} onDone={() => setWriting(false)} />
+            ) : now ? (
+              <Rules rules={now.rules} />
             ) : (
-              <>
-                {now ? (
-                  <>
-                    <p className="small muted">{published(now)}</p>
-                    <Rules rules={now.rules} />
-                  </>
-                ) : (
-                  <p className="muted">{value.mayEdit ? t.guideNone : t.guideNoneYet}</p>
-                )}
-                {value.mayEdit && (
-                  <div>
-                    <button className={now ? 'quiet' : 'primary'} onClick={() => setWriting(true)}>
-                      {now ? t.guideChange : t.guideWrite}
+              <Empty
+                icon="note"
+                title={value.mayEdit ? t.guideNone : t.guideNoneYet}
+                action={
+                  value.mayEdit && (
+                    <button className="primary" onClick={() => setWriting(true)}>
+                      {t.guideWrite}
                     </button>
-                  </div>
-                )}
-              </>
+                  )
+                }
+              />
             )}
           </section>
           <Drawn key={JSON.stringify(value.shares)} settings={value} />
           {older.length > 0 && (
             <section className="section" aria-labelledby="guide-older">
-              <h2 id="guide-older">{t.guideOlder}</h2>
-              <p className="muted">{t.guideOlderHelp}</p>
-              {older.map((guide) => (
-                <details key={guide.id}>
-                  <summary>{published(guide)}</summary>
-                  <Rules rules={guide.rules} />
-                </details>
-              ))}
+              <div>
+                <h2 id="guide-older">{t.guideOlder}</h2>
+                <p className="small muted">{t.guideOlderHelp}</p>
+              </div>
+              <div className="earlier-guides">
+                {older.map((guide) => (
+                  <details key={guide.id}>
+                    <summary>{published(guide)}</summary>
+                    <Rules rules={guide.rules} />
+                  </details>
+                ))}
+              </div>
             </section>
           )}
         </>
@@ -130,7 +138,10 @@ function Write({ from, onDone }: { from?: Guide; onDone: () => void }) {
         const name = fill(t.guideRuleNumber, { number: count(index + 1) });
         return (
           <fieldset key={key} className="stack tight guide-rule">
-            <legend>{name}</legend>
+            <legend className="sr-only">{name}</legend>
+            <strong className="guide-rule-name" aria-hidden="true">
+              {name}
+            </strong>
             <label>
               {t.guideRuleTitle}
               <input
@@ -157,10 +168,11 @@ function Write({ from, onDone }: { from?: Guide; onDone: () => void }) {
               <div>
                 <button
                   type="button"
-                  className="quiet"
+                  className="text"
                   aria-label={`${t.guideRemove}: ${title || name}`}
                   onClick={() => setRules((all) => all.filter((rule) => rule.key !== key))}
                 >
+                  <Icon name="trash" size={20} />
                   {t.guideRemove}
                 </button>
               </div>
@@ -179,15 +191,14 @@ function Write({ from, onDone }: { from?: Guide; onDone: () => void }) {
               setRules((all) => [...all, next]);
             }}
           >
+            <Icon name="plus" size={20} />
             {t.guideAdd}
           </button>
         </div>
       )}
       <p className="hint">{t.guidePublishHelp}</p>
       <div className="row">
-        <button className="primary" disabled={busy}>
-          {t.guidePublish}
-        </button>
+        <Save>{t.guidePublish}</Save>
         <button type="button" className="quiet" disabled={busy} onClick={onDone}>
           {t.cancel}
         </button>
@@ -204,64 +215,72 @@ const fieldsOf = [
 
 function Drawn({ settings: { shares, checks, paused, mayEdit } }: { settings: QualitySettings }) {
   const t = useText();
-  const { active, busy, submit } = useWorkspace();
+  const { active, submit } = useWorkspace();
   const change = useChange();
+  const [typed, setTyped] = useState(shares);
+  const stands = checks === 'off' ? t.checksOff : paused ? t.reviewStopped : '';
   return (
-    <section className="section" aria-labelledby="guide-shares">
-      <h2 id="guide-shares">{t.sharesTitle}</h2>
-      <p className="muted">{t.sharesHelp}</p>
-      <form
-        className="stack"
-        onSubmit={(event) =>
-          submit(event, (fields) =>
-            change({
-              action: 'shares',
-              ...Object.fromEntries(fieldsOf.map(([name]) => [name, Number(fields.get(name))])),
-            }),
-          )
-        }
-      >
-        <fieldset className="stack" disabled={!mayEdit}>
-          {fieldsOf.map(([name, label, help]) => (
-            <label key={name}>
-              {t[label]}
-              <input
-                className="short"
-                name={name}
-                type="number"
-                inputMode="numeric"
-                required
-                min={0}
-                max={100}
-                step={1}
-                aria-describedby={`${name}-help`}
-                defaultValue={shares[name satisfies keyof Shares]}
-              />
+    <form
+      className="panel stack"
+      aria-labelledby="guide-shares"
+      onSubmit={(event) =>
+        submit(event, (fields) =>
+          change({
+            action: 'shares',
+            ...Object.fromEntries(fieldsOf.map(([name]) => [name, Number(fields.get(name))])),
+          }),
+        )
+      }
+    >
+      <div>
+        <h2 id="guide-shares">{t.sharesTitle}</h2>
+        <p className="small muted">{t.sharesHelp}</p>
+      </div>
+      <fieldset className="stack rows-apart" disabled={!mayEdit}>
+        {fieldsOf.map(([name, label, help]) => (
+          <div className="number-line" key={name}>
+            <div className="stack tight">
+              <label htmlFor={name}>{t[label]}</label>
+              {/* The bar stays empty while nothing is checked, whatever share was chosen. */}
+              <ShareBar share={name === 'checkShare' && stands ? 0 : typed[name] / 100} />
+              {name === 'checkShare' && stands && (
+                <div className="row">
+                  <State tone={checks === 'off' ? 'off' : 'wait'}>{stands}</State>
+                  {active.role !== 'agent' && (
+                    <Link className="line-link" href="/settings/ai">
+                      {t.aiTitle}
+                    </Link>
+                  )}
+                </div>
+              )}
               <span className="hint" id={`${name}-help`}>
                 {t[help]}
               </span>
-            </label>
-          ))}
-          {(checks === 'off' || paused) && (
-            <p className="notice warning">{checks === 'off' ? t.reviewOff : t.reviewStopped}</p>
-          )}
-          <p className="hint">{t.qualityLeftOut}</p>
-          {mayEdit ? (
-            <div>
-              <button className="primary" disabled={busy}>
-                {t.sharesSave}
-              </button>
             </div>
-          ) : (
-            <p className="muted">{t.guideLead}</p>
-          )}
-        </fieldset>
-      </form>
-      {active.role !== 'agent' && (
-        <Link className="line-link" href="/settings/ai">
-          {t.aiTitle}
-        </Link>
+            <input
+              id={name}
+              name={name}
+              type="number"
+              inputMode="numeric"
+              required
+              min={0}
+              max={100}
+              step={1}
+              aria-describedby={`${name}-help`}
+              defaultValue={shares[name satisfies keyof Shares]}
+              onChange={(event) => setTyped({ ...typed, [name]: Number(event.target.value) || 0 })}
+            />
+          </div>
+        ))}
+      </fieldset>
+      <p className="hint">{t.qualityLeftOut}</p>
+      {mayEdit ? (
+        <div>
+          <Save className="quiet">{t.sharesSave}</Save>
+        </div>
+      ) : (
+        <p className="muted">{t.guideLead}</p>
       )}
-    </section>
+    </form>
   );
 }

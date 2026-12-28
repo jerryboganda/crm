@@ -2,7 +2,7 @@
 
 import * as m from 'motion/react-m';
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
 import type { ReminderPreview, ReminderSettings, RuleView, StepView } from '../../src/reminder-settings';
 import {
   type Language,
@@ -19,13 +19,19 @@ import { ar, en } from '../language';
 import { whenIn, zoneName } from './clock';
 import { useFieldWords } from './custom-fields';
 import { useRecord } from './data';
+import { Empty } from './empty';
+import { Fold } from './fold';
 import { OnlyChannels, TemplateChoice } from './followups';
 import { Page } from './frame';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
 import { Bubble, useReason, WordingField } from './outreach-words';
 import { fill, usePreferences, useText } from './preferences';
 import { conversationLink } from './queue';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
+import { State } from './toolbar';
 
 const path = '/api/reminders';
 const triggers: Record<ReminderTrigger, keyof typeof en> = {
@@ -57,36 +63,38 @@ function useStepWords() {
 
 export function Reminders() {
   const t = useText();
+  const { locale } = usePreferences();
+  const { name: nameOf } = useFieldWords();
   const { value, error, retry } = useRecord<ReminderSettings>(path);
+  const dates = value && [...value.fields.map(nameOf), t.triggerAccess, t.triggerUnpaid];
   return (
     <Page title={t.reminders} note={t.remindersHelp}>
-      {error && (
-        <div role="alert" className="stack tight">
-          <p>{t.remindersError}</p>
-          <div>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
-        </div>
-      )}
+      {error && <LoadFault label={t.remindersError} onRetry={retry} />}
       {!value && !error && <ThreadLoader label={t.loading} />}
       {value && (
         <>
-          {!value.mayEdit && <p className="muted">{t.leadOnly}</p>}
-          {value.rules.length === 0 && <p className="muted">{t.remindersNone}</p>}
+          {value.mayEdit ? (
+            <Fold key={value.rules.length} icon="plus" look="primary" label={t.reminderAdd}>
+              <RuleForm settings={value} />
+            </Fold>
+          ) : (
+            <p className="muted">{t.leadOnly}</p>
+          )}
+          {value.rules.length === 0 && (
+            <Empty
+              icon="bell"
+              title={t.remindersNone}
+              text={fill(t.remindersFrom, {
+                dates: dates!.map((name) => `\u2068${name}\u2069`).join(' · '),
+              })}
+            />
+          )}
           {value.rules.length > 0 && (
-            <ul className="flows">
+            <ul className="flows panel">
               {value.rules.map((rule) => (
                 <Rule key={rule.id} rule={rule} settings={value} />
               ))}
             </ul>
-          )}
-          {value.mayEdit && (
-            <details key={value.rules.length} className="section">
-              <summary>{t.reminderAdd}</summary>
-              <RuleForm settings={value} />
-            </details>
           )}
         </>
       )}
@@ -101,6 +109,14 @@ function Rule({ rule, settings }: { rule: RuleView; settings: ReminderSettings }
   const { name: nameOf } = useFieldWords();
   const words = useStepWords();
   const send = useSend();
+  const steps = [...rule.steps].sort((a, b) => a.days - b.days || a.at.localeCompare(b.at));
+  // Steps that come before the day stand before its mark, all others after it.
+  const early = steps.filter(({ days }) => days < 0).length;
+  const day = (
+    <li key="day" data-day="">
+      <strong>{t.theDayItself}</strong>
+    </li>
+  );
   const field = settings.fields.find(({ id }) => id === rule.field);
   const numbers = {
     ...{ waiting: count(rule.waiting), sent: count(rule.sent) },
@@ -110,8 +126,8 @@ function Rule({ rule, settings }: { rule: RuleView; settings: ReminderSettings }
     <li className="flow">
       <div className="flow-head">
         <h2 dir="auto">{rule.name}</h2>
-        <strong className={rule.on ? 'channel-good' : 'muted'}>
-          {rule.on ? t.reminderOn : t.reminderOff}
+        <strong>
+          <State tone={rule.on ? 'good' : 'off'}>{rule.on ? t.reminderOn : t.reminderOff}</State>
         </strong>
       </div>
       <p>
@@ -120,34 +136,41 @@ function Rule({ rule, settings }: { rule: RuleView; settings: ReminderSettings }
           {rule.trigger === 'date' ? (field ? nameOf(field) : t.reminderField) : t[triggers[rule.trigger]]}
         </bdi>
       </p>
-      <ol className="small">
-        {rule.steps.map((step) => (
-          <li key={step.id}>
-            {words(step)} · {step.acts === 'task' ? t.endTask : t.endMessage}
-          </li>
+      <ol className="day-path" data-on={rule.on || undefined} data-short={steps.length < 5 || undefined}>
+        {steps.map((step, at) => (
+          <Fragment key={step.id}>
+            {at === early && day}
+            <li>
+              {words(step)}
+              <span className="muted">{step.acts === 'task' ? t.endTask : t.endMessage}</span>
+            </li>
+          </Fragment>
         ))}
+        {early === steps.length && day}
       </ol>
       <p className="small muted">{fill(t.reminderTotals, numbers)}</p>
       {settings.mayEdit && (
-        <>
-          <div>
-            <button
-              className="quiet"
-              disabled={busy}
-              aria-label={fill(rule.on ? t.turnOffNamed : t.turnOnNamed, { name: rule.name })}
-              onClick={() => void run(() => send({ action: 'switch', id: rule.id, on: !rule.on }))}
-            >
-              {rule.on ? t.turnOff : t.turnOn}
-            </button>
-          </div>
-          <details>
-            <summary>
-              {t.changeReminder}
-              <span className="sr-only">: {rule.name}</span>
-            </summary>
+        <div className="actions">
+          <Fold
+            icon="dials"
+            label={
+              <span>
+                {t.changeReminder}
+                <span className="sr-only">: {rule.name}</span>
+              </span>
+            }
+          >
             <RuleForm key={JSON.stringify([rule.on, draftOf(rule)])} rule={rule} settings={settings} />
-          </details>
-        </>
+          </Fold>
+          <button
+            className="quiet"
+            disabled={busy}
+            aria-label={fill(rule.on ? t.turnOffNamed : t.turnOnNamed, { name: rule.name })}
+            onClick={() => void run(() => send({ action: 'switch', id: rule.id, on: !rule.on }))}
+          >
+            {rule.on ? t.turnOff : t.turnOn}
+          </button>
+        </div>
       )}
     </li>
   );
@@ -191,6 +214,7 @@ function RuleForm({ rule, settings }: { rule?: RuleView; settings: ReminderSetti
     };
   });
   const [seen, setSeen] = useState<ReminderPreview>();
+  const [added, setAdded] = useState<string>();
   const change = (part: Partial<Draft>) => {
     setDraft((now) => ({ ...now, ...part }));
     setSeen(undefined);
@@ -221,82 +245,86 @@ function RuleForm({ rule, settings }: { rule?: RuleView; settings: ReminderSetti
   );
   const [before, after] = t.reminderNoFields.split('{name}');
   return (
-    <form className="stack" onSubmit={submit}>
-      <label>
-        {t.reminderName}
-        <input
-          required
-          maxLength={60}
-          dir="auto"
-          autoComplete="off"
-          value={draft.name}
-          onChange={(event) => change({ name: event.target.value })}
-        />
-      </label>
-      {!rule && (
+    <form className="stack split-frame" onSubmit={submit}>
+      <fieldset className="stack rule-part">
+        <legend>{t.reminderPartDate}</legend>
         <label>
-          {t.reminderCounts}
-          <select
-            value={draft.trigger}
-            onChange={(event) => {
-              const trigger = event.target.value as ReminderTrigger;
-              const field = trigger === 'date' ? (fields[0]?.id ?? null) : null;
-              change({ trigger, field, steps: [newStep(trigger)] });
-            }}
-          >
-            {reminderTriggers.map((trigger) => (
-              <option key={trigger} value={trigger} disabled={trigger === 'date' && !fields.length}>
-                {t[triggers[trigger]]}
-              </option>
-            ))}
-          </select>
-          {!fields.length && (
-            <span className="hint">
-              {before}
-              {place}
-              {after}
-            </span>
-          )}
-        </label>
-      )}
-      {draft.trigger === 'date' && (
-        <label>
-          {t.reminderWhich}
-          <select
-            required
-            value={fields.some(({ id }) => id === draft.field) ? draft.field! : ''}
-            onChange={(event) => change({ field: event.target.value })}
-          >
-            <option value="" disabled>
-              {t.reminderWhich}
-            </option>
-            {fields.map((field) => (
-              <option key={field.id} value={field.id}>
-                {nameOf(field)}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {draft.trigger === 'date' && (
-        <label className="toggle">
+          {t.reminderName}
           <input
-            type="checkbox"
-            checked={draft.untilPaid}
-            onChange={(event) => change({ untilPaid: event.target.checked })}
+            required
+            maxLength={60}
+            dir="auto"
+            autoComplete="off"
+            value={draft.name}
+            onChange={(event) => change({ name: event.target.value })}
           />
-          {t.reminderUntilPaid}
         </label>
-      )}
-      <OnlyChannels
-        channels={settings.channels}
-        chosen={draft.channels}
-        onChange={(channels) => change({ channels })}
-      />
+        {!rule && (
+          <label>
+            {t.reminderCounts}
+            <select
+              value={draft.trigger}
+              onChange={(event) => {
+                const trigger = event.target.value as ReminderTrigger;
+                const field = trigger === 'date' ? (fields[0]?.id ?? null) : null;
+                change({ trigger, field, steps: [newStep(trigger)] });
+              }}
+            >
+              {reminderTriggers.map((trigger) => (
+                <option key={trigger} value={trigger} disabled={trigger === 'date' && !fields.length}>
+                  {t[triggers[trigger]]}
+                </option>
+              ))}
+            </select>
+            {!fields.length && (
+              <span className="hint">
+                {before}
+                {place}
+                {after}
+              </span>
+            )}
+          </label>
+        )}
+        {draft.trigger === 'date' && (
+          <label>
+            {t.reminderWhich}
+            <select
+              required
+              value={fields.some(({ id }) => id === draft.field) ? draft.field! : ''}
+              onChange={(event) => change({ field: event.target.value })}
+            >
+              <option value="" disabled>
+                {t.reminderWhich}
+              </option>
+              {fields.map((field) => (
+                <option key={field.id} value={field.id}>
+                  {nameOf(field)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {draft.trigger === 'date' && (
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={draft.untilPaid}
+              onChange={(event) => change({ untilPaid: event.target.checked })}
+            />
+            {t.reminderUntilPaid}
+          </label>
+        )}
+        <OnlyChannels
+          channels={settings.channels}
+          chosen={draft.channels}
+          onChange={(channels) => change({ channels })}
+        />
+      </fieldset>
       <p className="hint">{fill(t.reminderZone, { zone: zoneName(settings.timeZone, locale) })}</p>
       {draft.steps.map((step, at) => (
         <Step
           key={step.key}
+          fresh={step.key === added}
           step={step}
           number={at + 1}
           draft={draft}
@@ -314,35 +342,42 @@ function RuleForm({ rule, settings }: { rule?: RuleView; settings: ReminderSetti
           <button
             type="button"
             className="quiet"
-            onClick={() => change({ steps: [...draft.steps, newStep(draft.trigger)] })}
+            onClick={() => {
+              const step = newStep(draft.trigger);
+              setAdded(step.key);
+              change({ steps: [...draft.steps, step] });
+            }}
           >
+            <Icon name="plus" size={20} />
             {t.reminderStepAdd}
           </button>
         </div>
       )}
       {seen && <Preview seen={seen} />}
-      <div className="row">
-        {(rule?.on || seen) && (
-          <button className="primary" value="save" disabled={busy}>
-            {rule?.on ? t.saveFlow : t.turnOn}
-          </button>
-        )}
+      <div className="foot-bar">
+        {(rule?.on || seen) && <Save value="save">{rule?.on ? t.saveFlow : t.turnOn}</Save>}
         {!seen && (
           <button className={rule?.on ? 'quiet' : 'primary'} value="check" disabled={busy}>
+            <Icon name="eye" size={20} />
             {t.checkFirst}
           </button>
         )}
-        {rule && (
+      </div>
+      {/* After the bar, so it is met at the end and never stands under the thumb while the form is filled in. */}
+      {rule && (
+        <div>
           <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
+            <Icon name="trash" size={20} />
             {t.reminderRemove}
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </form>
   );
 }
 
 function Step({
+  fresh,
   step,
   number,
   draft,
@@ -350,6 +385,8 @@ function Step({
   onChange,
   onRemove,
 }: {
+  /** Just added by a press, so the cursor goes to its first box. */
+  fresh: boolean;
   step: DraftStep;
   number: number;
   draft: Draft;
@@ -383,13 +420,19 @@ function Step({
     date: spokenDate(new Date().toISOString().slice(0, 10), language),
   });
   return (
-    <fieldset className="stack section">
+    <m.fieldset
+      className="stack rule-part"
+      initial={fresh && { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2 }}
+    >
       <legend>{fill(t.reminderStep, { number: count(number) })}</legend>
-      <div className="fields">
+      <div className="fields step-when">
         <label>
           {t.reminderDays}
           <input
             type="number"
+            autoFocus={fresh}
             required
             min={0}
             max={365}
@@ -430,24 +473,30 @@ function Step({
       </div>
       {(['en', 'ar'] as const).map((language) => (
         <div className="stack" key={language}>
-          <WordingField
-            label={
-              language === 'en'
-                ? task
-                  ? t.englishTask
-                  : t.englishWording
-                : task
-                  ? t.arabicTask
-                  : t.arabicWording
-            }
-            language={language}
-            fields={fields}
-            value={step[language]}
-            onChange={(value) => onChange({ [language]: value })}
-          />
-          {!task && (
-            <Bubble label={t.looksLike} language={language} text={render(step[language], sample(language))} />
-          )}
+          <div className="split">
+            <WordingField
+              label={
+                language === 'en'
+                  ? task
+                    ? t.englishTask
+                    : t.englishWording
+                  : task
+                    ? t.arabicTask
+                    : t.arabicWording
+              }
+              language={language}
+              fields={fields}
+              value={step[language]}
+              onChange={(value) => onChange({ [language]: value })}
+            />
+            {!task && (
+              <Bubble
+                label={t.looksLike}
+                language={language}
+                text={render(step[language], sample(language))}
+              />
+            )}
+          </div>
           {!task && whatsapp && (
             <TemplateChoice
               workflow="rule"
@@ -466,11 +515,12 @@ function Step({
       {onRemove && (
         <div>
           <button type="button" className="quiet" onClick={onRemove}>
+            <Icon name="trash" size={20} />
             {fill(t.reminderStepRemove, { number: count(number) })}
           </button>
         </div>
       )}
-    </fieldset>
+    </m.fieldset>
   );
 }
 
@@ -499,12 +549,12 @@ function Preview({ seen: { next, more, left } }: { seen: ReminderPreview }) {
           {next.map((one) => (
             <li className="stack tight rehearsal-row" key={`${one.contact}:${one.days}:${one.at}`}>
               <p>
+                <strong>{fill(t.goesAt, { time: whenIn(one.zone, locale, one.at) })}</strong>
+                {' · '}
                 <Link href={conversationLink(one.conversation)}>
                   <bdi>{one.name}</bdi>
                 </Link>
-                {' · '}
                 <span className="small muted">
-                  {fill(t.goesAt, { time: whenIn(one.zone, locale, one.at) })}
                   {one.do !== 'send' &&
                     ` · ${
                       one.reason === 'byHand'

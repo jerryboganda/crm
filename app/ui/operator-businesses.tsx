@@ -6,12 +6,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BusinessesView } from '../../src/platform/businesses';
 import type { en } from '../language';
 import { AgreementFields, agreementOf } from './by-hand';
+import { ConsoleFrame } from './console-frame';
 import { LinkToShare } from './copy-field';
 import { CurrencyOptions } from './currency-options';
-import { ConsoleFrame } from './operator';
+import { Empty, Skeleton } from './empty';
+import { Fold } from './fold';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
+import { PanelHead } from './panel-head';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useSession } from './session';
-import { ThreadLoader } from './thread-line';
+import { Meter, SearchBox, State } from './toolbar';
 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 type Business = BusinessesView['businesses'][number];
@@ -24,6 +29,7 @@ const standings: Record<Business['standing'], keyof typeof en> = {
   restricted: 'opsEnded',
   open: 'bizNoPlan',
 };
+const tones = { trial: 'off', active: 'good', grace: 'bad', restricted: 'off', open: 'off' } as const;
 const caps = [
   ['seats', 'planSeats', 1],
   ['channels', 'opsLimitChannels', 1],
@@ -79,40 +85,31 @@ export function OperatorBusinesses() {
   const shown = seen?.businesses.filter(({ name }) => name.toLocaleLowerCase().includes(wanted));
 
   return (
-    <ConsoleFrame title={t.bizTitle} back>
-      {failed && (
-        <div role="alert" className="stack tight">
-          <p>{t[failed]}</p>
-          {failed === 'bizLoadError' && (
-            <button className="quiet" onClick={() => void load()}>
-              {t.retry}
-            </button>
-          )}
-        </div>
-      )}
-      {!seen && !failed && <ThreadLoader label={t.loading} />}
-      {seen && shown && failed !== 'operatorDenied' && (
+    <ConsoleFrame title={t.bizTitle} note={t.bizHelp} denied={failed === 'operatorDenied'}>
+      {failed && <LoadFault label={t[failed]} onRetry={() => void load()} />}
+      {!seen && !failed && <Skeleton label={t.loading} />}
+      {seen && shown && (
         <>
-          <p className="muted">{t.bizHelp}</p>
           <Create view={seen} act={act} first={!seen.businesses.length && !asked} />
-          <section className="section">
-            <h2>{t.clients}</h2>
-            {!seen.businesses.length && !asked && <p className="muted">{t.clientsNone}</p>}
-            {(find || seen.businesses.length > 5) && (
-              <label>
-                {t.bizFind}
-                <input
-                  type="search"
-                  value={find}
-                  onChange={(event) => setFind(event.target.value)}
-                  dir="auto"
-                />
-              </label>
+          <section className="panel stack">
+            <PanelHead icon="building" title={t.clients} />
+            {!seen.businesses.length && !asked && <Empty title={t.clientsNone} />}
+            {(find || seen.businesses.length >= 8) && (
+              <SearchBox label={t.bizFind} placeholder={t.bizFind} value={find} onChange={setFind} />
             )}
             {seen.more && (
               <p className="small muted">{fill(t.bizMore, { count: count(seen.businesses.length) })}</p>
             )}
-            {find && !shown.length && <p role="status">{t.bizNoMatch}</p>}
+            {find && !shown.length && (
+              <div className="stack tight">
+                <p role="status">{t.bizNoMatch}</p>
+                <div>
+                  <button className="quiet" onClick={() => setFind('')}>
+                    {t.clearChoices}
+                  </button>
+                </div>
+              </div>
+            )}
             <ul className="lines">
               {shown.map((business) => (
                 <One key={business.id} business={business} act={act} links={seen.links} />
@@ -158,17 +155,27 @@ function Create({ view, act, first }: { view: BusinessesView; act: Act; first: b
   const [request, setRequest] = useState(() => crypto.randomUUID());
   const [made, setMade] = useState<Made & { name: string }>();
   const [byHand, setByHand] = useState(false);
+  // The link is shown once and matters most now, so the eye and the keyboard go to it from the foot of the form.
+  const link = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (made?.url) link.current?.focus();
+  }, [made]);
   return (
-    <section className="section">
-      <h2>{t.bizCreate}</h2>
+    <section className="panel stack">
+      <PanelHead icon="plus" title={t.bizCreate} />
       <p className="muted">{t.bizCreateHelp}</p>
       {made?.url && (
-        <LinkToShare value={made.url} name={made.name} hint={view.links ? t.bizLinkByHand : t.bizLinkSent} />
+        <div ref={link} tabIndex={-1} className="made-link" key={made.id}>
+          <LinkToShare
+            value={made.url}
+            name={made.name}
+            hint={view.links ? t.bizLinkByHand : t.bizLinkSent}
+          />
+        </div>
       )}
-      <details open={first}>
-        <summary>{t.bizDetails}</summary>
+      <Fold icon="plus" label={t.bizDetails} look={first ? 'quiet' : 'primary'} open={first}>
         <form
-          className="stack"
+          className="stack numbered"
           key={request}
           onSubmit={(event) => {
             event.preventDefault();
@@ -191,68 +198,73 @@ function Create({ view, act, first }: { view: BusinessesView; act: Act; first: b
             });
           }}
         >
-          <div className="fields">
-            <label>
-              {t.business}
-              <input name="name" required maxLength={140} dir="auto" autoComplete="off" />
-            </label>
-            <label>
-              {t.bizAdmin}
-              <input name="admin" type="email" required maxLength={254} dir="ltr" autoComplete="off" />
-            </label>
-            <label>
-              {t.businessLanguage}
-              <select name="locale" defaultValue={locale}>
-                <option value="en">English</option>
-                <option value="ar">العربية</option>
-              </select>
-            </label>
-            <label>
-              {t.currency}
-              <select name="currency" defaultValue="USD">
-                <CurrencyOptions />
-              </select>
-            </label>
-            <label>
-              {t.timeZone}
-              <select name="timeZone" defaultValue={zone}>
-                {[...new Set([zone, 'UTC', ...Intl.supportedValuesOf('timeZone')])].map((one) => (
-                  <option key={one}>{one}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <fieldset className="choices stack">
-            <legend>{t.plan}</legend>
-            <label className="choice">
-              <input type="radio" name="how" checked={!byHand} onChange={() => setByHand(false)} />
-              <span>
-                <strong>{view.trials ? t.bizTrial : t.bizFree}</strong>
-                <span className="hint">{view.trials ? t.bizTrialHelp : t.bizFreeHelp}</span>
-              </span>
-            </label>
-            <label className="choice">
-              <input
-                type="radio"
-                name="how"
-                checked={byHand}
-                disabled={!view.plans.length}
-                onChange={() => setByHand(true)}
-              />
-              <span>
-                <strong>{t.bizByHand}</strong>
-                <span className="hint">{view.plans.length ? t.bizByHandHelp : t.bizByHandNone}</span>
-              </span>
-            </label>
+          <fieldset className="stack">
+            <legend>{t.bizStepBusiness}</legend>
+            <div className="fields">
+              <label>
+                {t.business}
+                <input name="name" required maxLength={140} dir="auto" autoComplete="off" />
+              </label>
+              <label>
+                {t.bizAdmin}
+                <input name="admin" type="email" required maxLength={254} dir="ltr" autoComplete="off" />
+              </label>
+              <label>
+                {t.businessLanguage}
+                <select name="locale" defaultValue={locale}>
+                  <option value="en">English</option>
+                  <option value="ar">العربية</option>
+                </select>
+              </label>
+              <label>
+                {t.currency}
+                <select name="currency" defaultValue="USD">
+                  <CurrencyOptions />
+                </select>
+              </label>
+              <label>
+                {t.timeZone}
+                <select name="timeZone" defaultValue={zone}>
+                  {[...new Set([zone, 'UTC', ...Intl.supportedValuesOf('timeZone')])].map((one) => (
+                    <option key={one}>{one}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
           </fieldset>
-          {!view.plans.length && (
-            <p>
-              <Link href="/operator/plans" className="line-link">
-                {t.handAdd}
-              </Link>
-            </p>
-          )}
-          {byHand && <AgreementFields plans={view.plans} plan={view.plans[0]} />}
+          <fieldset className="stack">
+            <legend>{t.plan}</legend>
+            <div className="choices">
+              <label className="choice">
+                <input type="radio" name="how" checked={!byHand} onChange={() => setByHand(false)} />
+                <span>
+                  <strong>{view.trials ? t.bizTrial : t.bizFree}</strong>
+                  <span className="hint">{view.trials ? t.bizTrialHelp : t.bizFreeHelp}</span>
+                </span>
+              </label>
+              <label className="choice">
+                <input
+                  type="radio"
+                  name="how"
+                  checked={byHand}
+                  disabled={!view.plans.length}
+                  onChange={() => setByHand(true)}
+                />
+                <span>
+                  <strong>{t.bizByHand}</strong>
+                  <span className="hint">{view.plans.length ? t.bizByHandHelp : t.bizByHandNone}</span>
+                </span>
+              </label>
+            </div>
+            {!view.plans.length && (
+              <p>
+                <Link href="/operator/plans" className="line-link">
+                  {t.handAdd}
+                </Link>
+              </p>
+            )}
+            {byHand && <AgreementFields plans={view.plans} plan={view.plans[0]} />}
+          </fieldset>
           <fieldset className="stack">
             <legend>{t.bizCaps}</legend>
             <Caps />
@@ -263,7 +275,7 @@ function Create({ view, act, first }: { view: BusinessesView; act: Act; first: b
             </button>
           </div>
         </form>
-      </details>
+      </Fold>
     </section>
   );
 }
@@ -283,77 +295,106 @@ function One({ business, act, links }: { business: Business; act: Act; links: bo
     new Intl.NumberFormat(locale, { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 }).format(
       bytes / 1_048_576,
     );
-  const full = (used: number, all: number | null) => all !== null && used >= all;
-  const figures: [label: string, value: string, note?: string | false][] = [
-    [
-      t.bizSeats,
-      of(business.seats_used, business.seats),
-      full(business.seats_used, business.seats) && t.bizFull,
-    ],
-    [
-      t.bizAtWork,
-      count(business.at_work),
-      business.most_at_once !== null &&
-        fill(t.bizMost, { count: count(business.most_at_once), date: day(business.most_on!, 'UTC') }),
-    ],
-    [
-      t.opsLimitChannels,
-      of(business.channels_used, business.channels),
-      full(business.channels_used, business.channels) && t.bizFull,
-    ],
-    [
-      t.bizNumbers,
-      of(business.numbers_used, business.numbers),
-      full(business.numbers_used, business.numbers) && t.bizFull,
-    ],
+  const figures: { label: string; value: string; used?: number; limit?: number | null; note?: string }[] = [
+    {
+      label: t.bizSeats,
+      value: of(business.seats_used, business.seats),
+      used: business.seats_used,
+      limit: business.seats,
+    },
+    {
+      label: t.opsLimitChannels,
+      value: of(business.channels_used, business.channels),
+      used: business.channels_used,
+      limit: business.channels,
+    },
+    {
+      label: t.bizNumbers,
+      value: of(business.numbers_used, business.numbers),
+      used: business.numbers_used,
+      limit: business.numbers,
+    },
     ...(business.messages === null
       ? []
-      : [[t.planMessagesUsed, of(business.messages, business.messages_allowed)] as [string, string]]),
+      : [
+          {
+            label: t.planMessagesUsed,
+            value: of(business.messages, business.messages_allowed),
+            used: business.messages,
+            limit: business.messages_allowed,
+          },
+        ]),
     ...(business.ai === null
       ? []
-      : [[t.planAiUsed, of(business.ai, business.ai_allowed)] as [string, string]]),
-    ...(business.stored_bytes === null
-      ? []
-      : [[t.planStorage, size(business.stored_bytes)] as [string, string]]),
+      : [
+          {
+            label: t.planAiUsed,
+            value: of(business.ai, business.ai_allowed),
+            used: business.ai,
+            limit: business.ai_allowed,
+          },
+        ]),
+    {
+      label: t.bizAtWork,
+      value: count(business.at_work),
+      note:
+        business.most_at_once === null
+          ? undefined
+          : fill(t.bizMost, { count: count(business.most_at_once), date: day(business.most_on!, 'UTC') }),
+    },
+    ...(business.stored_bytes === null ? [] : [{ label: t.planStorage, value: size(business.stored_bytes) }]),
   ];
   const named = (label: string) => `${label}: ${business.name}`;
+  const opens = (label: string) => (
+    <span>
+      {label}
+      <span className="sr-only">: {business.name}</span>
+    </span>
+  );
+  const acts = `acts-${business.id}`;
   const waiting = business.seats_used === 0;
   return (
     <m.li layout="position" className="business">
       <div className="stack tight">
-        <h3>
-          <bdi>{business.name}</bdi>
-        </h3>
-        <span className="small">
+        <div className="pair-line">
+          <h3>
+            <bdi>{business.name}</bdi>
+          </h3>
           {business.suspended_at ? (
-            <strong className="is-late">
+            <State tone="bad" icon="pause">
               {fill(t.bizSuspendedSince, { date: date(business.suspended_at) })}
-            </strong>
+            </State>
           ) : business.closing ? (
-            t.bizClosing
+            <State tone="bad" icon="clock">
+              {t.bizClosing}
+            </State>
           ) : waiting ? (
-            t.bizWaiting
+            <State tone="wait">{t.bizWaiting}</State>
           ) : (
-            t[standings[business.standing]]
+            <State tone={tones[business.standing]} icon={business.standing === 'trial' ? 'clock' : undefined}>
+              {t[standings[business.standing]] as string}
+            </State>
           )}
-        </span>
+        </div>
         {business.suspended_for && (
-          <span className="small">
+          <p className="small">
             <bdi>{business.suspended_for}</bdi>
-          </span>
+          </p>
         )}
         {business.admin_email && (
-          <span className="small muted">
+          <p className="small muted">
             {fill(t.bizLinkOpen, { email: business.admin_email, date: day(business.admin_until!) })}
-          </span>
+          </p>
         )}
       </div>
       <dl className="business-use">
-        {figures.map(([label, value, note]) => (
+        {figures.map(({ label, value, used = 0, limit, note }) => (
           <div key={label}>
             <dt className="small muted">{label}</dt>
             <dd>
               <strong>{value}</strong>
+              {!!limit && <Meter used={used} limit={limit} label={named(label)} />}
+              {typeof limit === 'number' && used >= limit && <State tone="bad">{t.bizFull}</State>}
               {note && <span className="small muted">{note}</span>}
             </dd>
           </div>
@@ -362,10 +403,9 @@ function One({ business, act, links }: { business: Business; act: Act; links: bo
       {link && (
         <LinkToShare value={link} name={business.name} hint={links ? t.bizLinkByHand : t.bizLinkSent} />
       )}
-      <div className="business-acts">
+      <div className="actions">
         {waiting && (
-          <details>
-            <summary aria-label={named(t.bizNewLink)}>{t.bizNewLink}</summary>
+          <Fold icon="link" label={opens(t.bizNewLink)} name={acts}>
             <form
               className="stack"
               onSubmit={(event) => {
@@ -393,10 +433,9 @@ function One({ business, act, links }: { business: Business; act: Act; links: bo
                 </button>
               </div>
             </form>
-          </details>
+          </Fold>
         )}
-        <details>
-          <summary aria-label={named(t.bizCaps)}>{t.bizCaps}</summary>
+        <Fold icon="dials" label={opens(t.bizCaps)} name={acts}>
           <form
             className="stack"
             key={caps.map(([name]) => business[`own_${name}`]).join()}
@@ -412,10 +451,10 @@ function One({ business, act, links }: { business: Business; act: Act; links: bo
               </button>
             </div>
           </form>
-        </details>
+        </Fold>
         {business.suspended_at ? (
           <button
-            className="primary"
+            className="primary with-icon"
             disabled={busy}
             aria-label={named(t.bizRestore)}
             onClick={() =>
@@ -426,12 +465,12 @@ function One({ business, act, links }: { business: Business; act: Act; links: bo
               )
             }
           >
+            <Icon name="play" size={20} />
             {t.bizRestore}
           </button>
         ) : (
           !business.closing && (
-            <details>
-              <summary aria-label={named(t.bizSuspend)}>{t.bizSuspend}</summary>
+            <Fold icon="pause" label={opens(t.bizSuspend)} name={acts} className="at-end">
               <form
                 className="stack"
                 onSubmit={(event) => {
@@ -451,7 +490,7 @@ function One({ business, act, links }: { business: Business; act: Act; links: bo
                   </button>
                 </div>
               </form>
-            </details>
+            </Fold>
           )
         )}
       </div>

@@ -8,6 +8,7 @@ import type { en } from '../language';
 import { reasonWords } from './agent-chat';
 import { usePictureAddress } from './approval';
 import { useFault } from './fault';
+import { Icon } from './icons';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
@@ -125,7 +126,10 @@ export function Suggestion({
           exit={{ opacity: 0, y: 24 }}
         >
           <div className="suggestion-body stack tight">
-            <h3>{t.suggestTitle}</h3>
+            <h3 className="with-icon">
+              <Icon name="draft" size={20} />
+              {t.suggestTitle}
+            </h3>
             <div role="status" className="stack tight">
               {working && <ThreadLoader label={t.suggestWorking} />}
               {suggesting.fault && <p>{fault(suggesting.fault)}</p>}
@@ -224,7 +228,13 @@ export function Sources({ sources }: { sources: DraftSource[] }) {
   const t = useText();
   const { active } = useWorkspace();
   const { date, count } = useFormats(active.time_zone);
-  if (!sources.length) return <p className="small">{t.suggestNoSources}</p>;
+  if (!sources.length)
+    return (
+      <p className="small with-icon">
+        <Icon name="alert" size={18} />
+        <span>{t.suggestNoSources}</span>
+      </p>
+    );
   const about = (source: DraftSource) =>
     fill(
       source.kind === 'offer'

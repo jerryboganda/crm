@@ -4,8 +4,12 @@ import { useState } from 'react';
 import type { AgentTests } from '../../src/ai/agent-tests';
 import { expectations, groups, kinds, placeholders } from '../../src/ai/test-names';
 import { expectedNames, groupNames, sentNames, useTestChange } from './agent-test-words';
+import { Fold } from './fold';
+import { Icon } from './icons';
 import { fill, usePreferences, useText } from './preferences';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
+import { State } from './toolbar';
 
 type Case = AgentTests['cases'][number];
 const mostTurns = 6;
@@ -16,25 +20,39 @@ export function TestCases({ cases, locked, mayEdit }: { cases: Case[]; locked: b
   const { active } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   return (
-    <section className="section" aria-labelledby="test-cases">
+    <section className="panel chat-panel" aria-labelledby="test-cases">
       <h2 id="test-cases">{t.testCases}</h2>
       <p className="muted">{t.testCasesHelp}</p>
-      {locked && <p className="muted">{t.testCasesLocked}</p>}
-      {groups.map((group) => {
-        const inside = cases.filter((one) => one.group === group);
-        return (
-          <details key={group}>
-            <summary>
-              {fill(t.testCasesGroup, { group: t[groupNames[group]], count: count(inside.length) })}
-            </summary>
-            <ul className="lines">
-              {inside.map((one) => (
-                <Line key={one.slot} one={one} mayEdit={mayEdit} />
-              ))}
-            </ul>
-          </details>
-        );
-      })}
+      {locked && (
+        <p className="cost-word">
+          <Icon name="lock" size={20} />
+          <span>{t.testCasesLocked}</span>
+        </p>
+      )}
+      <div className="test-groups">
+        {groups.map((group) => {
+          const inside = cases.filter((one) => one.group === group);
+          return (
+            <Fold
+              key={group}
+              look="text"
+              icon="chevron"
+
+              label={
+                <span>
+                  {fill(t.testCasesGroup, { group: t[groupNames[group]], count: count(inside.length) })}
+                </span>
+              }
+            >
+              <ul className="lines">
+                {inside.map((one) => (
+                  <Line key={one.slot} one={one} mayEdit={mayEdit} />
+                ))}
+              </ul>
+            </Fold>
+          );
+        })}
+      </div>
     </section>
   );
 }
@@ -48,10 +66,14 @@ function Line({ one, mayEdit }: { one: Case; mayEdit: boolean }) {
   const title = fill(t.testNumber, { number: count(one.slot) });
   return (
     <li className="stack tight rehearsal-row">
-      <p className="small muted">
-        {title}
-        {one.own && ` · ${t.testOwn}`}
-      </p>
+      <div className="channel-line">
+        <span className="small muted">{title}</span>
+        {one.own && (
+          <State tone="good" icon="edit">
+            {t.testOwn}
+          </State>
+        )}
+      </div>
       {editing ? (
         <Editor one={one} title={title} onClose={() => setEditing(false)} />
       ) : (
@@ -73,6 +95,7 @@ function Line({ one, mayEdit }: { one: Case; mayEdit: boolean }) {
                 aria-label={`${t.testEdit}. ${title}`}
                 onClick={() => setEditing(true)}
               >
+                <Icon name="edit" size={20} />
                 {t.testEdit}
               </button>
               {one.own && (
@@ -88,6 +111,7 @@ function Line({ one, mayEdit }: { one: Case; mayEdit: boolean }) {
                       });
                   }}
                 >
+                  <Icon name="undo" size={20} />
                   {t.testReset}
                 </button>
               )}
@@ -102,7 +126,7 @@ function Line({ one, mayEdit }: { one: Case; mayEdit: boolean }) {
 function Editor({ one, title, onClose }: { one: Case; title: string; onClose: () => void }) {
   const t = useText();
   const { locale } = usePreferences();
-  const { active, busy, run, notify } = useWorkspace();
+  const { active, run, notify } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   const change = useTestChange();
   const [turns, setTurns] = useState(() => one.turns.map((turn) => ({ ...turn, key: crypto.randomUUID() })));
@@ -130,7 +154,7 @@ function Editor({ one, title, onClose }: { one: Case; title: string; onClose: ()
         {t.testPlaceholders} <bdi dir="ltr">{placeholders.map((word) => `{${word}}`).join(' ')}</bdi>
       </p>
       {turns.map(({ key, says, sends, expects }, index) => (
-        <fieldset key={key} className="stack note-details">
+        <fieldset key={key} className="stack rule-part">
           <legend>{fill(t.testMessage, { number: count(index + 1) })}</legend>
           <label>
             {t.testSays}
@@ -181,6 +205,7 @@ function Editor({ one, title, onClose }: { one: Case; title: string; onClose: ()
                 className="quiet"
                 onClick={() => setTurns(turns.filter((turn) => turn.key !== key))}
               >
+                <Icon name="trash" size={20} />
                 {fill(t.testDropMessage, { number: count(index + 1) })}
               </button>
             </div>
@@ -194,6 +219,7 @@ function Editor({ one, title, onClose }: { one: Case; title: string; onClose: ()
             className="quiet"
             onClick={() => setTurns([...turns, { says: '', expects: 'reply', key: crypto.randomUUID() }])}
           >
+            <Icon name="plus" size={20} />
             {t.testAddMessage}
           </button>
         </div>
@@ -209,9 +235,7 @@ function Editor({ one, title, onClose }: { one: Case; title: string; onClose: ()
         />
       </label>
       <div className="row">
-        <button className="primary" disabled={busy}>
-          {t.testKeep}
-        </button>
+        <Save>{t.testKeep}</Save>
         <button type="button" className="quiet" onClick={onClose}>
           {t.cancel}
         </button>

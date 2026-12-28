@@ -50,7 +50,11 @@ for (const [locale, theme, t] of looks)
     await screen('landing-empty');
     await press(button(t.morningReset), () => expect(people).toHaveCount(4));
 
-    await page.getByLabel(t.theme).selectOption(theme === 'dark' ? 'light' : 'dark');
+    await page
+      .getByRole('radio', {
+        name: theme === 'dark' ? t.themeLight : t.themeDark,
+      })
+      .check();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme === 'dark' ? 'light' : 'dark');
     await press(button(t.language), () =>
       expect(page.locator('html')).toHaveAttribute('dir', locale === 'en' ? 'rtl' : 'ltr'),
@@ -59,7 +63,7 @@ for (const [locale, theme, t] of looks)
     await expect(page.getByRole('heading', { level: 1, name: other.landingTitle })).toBeVisible();
     // The sign-in screen asks who is there and is told nobody, which the browser logs as a 401.
     expect(problems).toEqual([]);
-    await press(page.getByRole('link', { name: other.landingCreate }), () =>
+    await press(page.getByRole('link', { name: other.landingCreate }).first(), () =>
       expect(page.getByRole('heading', { name: other.signUp })).toBeVisible(),
     );
     await page.goto('/');

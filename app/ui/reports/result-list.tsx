@@ -7,11 +7,14 @@ import type { SavedPage } from '../../../src/reports/saved';
 import type { TargetOrderPage } from '../../../src/reports/target-orders';
 import { figureLabels } from '../../../src/reports/words';
 import { useList } from '../data';
+import { Empty } from '../empty';
+import { LoadFault } from '../load-fault';
 import { fill, useChannelName, useText } from '../preferences';
 import { conversationLink } from '../queue';
 import { useFormats, useWorkspace } from '../session';
 import { ThreadLoader } from '../thread-line';
-import { useDays } from './frame';
+import { State } from '../toolbar';
+import { Applied, Block, Face, useDays } from './frame';
 import { ResultPage } from './result-period';
 
 type Known = keyof typeof figureLabels;
@@ -43,11 +46,7 @@ export function ResultList() {
     <ResultPage
       sales={aimed}
       title={known ? t[figureLabels[figure as Known]] : t.resTitle}
-      actions={
-        <Link className="line-link" href={back}>
-          {t.recBack}
-        </Link>
-      }
+      back={{ href: back, label: t.recBack }}
     >
       {known ? (
         <Rows
@@ -57,7 +56,7 @@ export function ResultList() {
           params={params}
         />
       ) : (
-        <p>{t.recNone}</p>
+        <Empty icon="search" title={t.recNone} />
       )}
     </ResultPage>
   );
@@ -101,50 +100,31 @@ function Rows({ figure, path, params }: { figure: Known; path: string; params: U
     : [];
   return (
     <>
-      {about.length > 0 && (
-        <dl className="facts">
-          {about.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt>{label}</dt>
-              <dd>
-                <bdi>{value}</bdi>
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {failed && (
-        <div role="alert" className="row">
-          <p>{t.repLoadError}</p>
-          <button className="quiet" onClick={retry}>
-            {t.retry}
-          </button>
-        </div>
-      )}
+      <Applied facts={about}>
+        {page && <strong>{fill(t.recTotal, { count: count(page.total) })}</strong>}
+      </Applied>
+      {failed && <LoadFault label={t.repLoadError} onRetry={retry} />}
       {!rows && !failed && <ThreadLoader label={t.loading} />}
       {page && rows && (
-        <section className="section" aria-label={t[figureLabels[figure]]}>
+        <Block label={t[figureLabels[figure]]}>
           {rows.length ? (
-            <>
-              <p className="muted">{fill(t.recTotal, { count: count(page.total) })}</p>
-              <ul className="lines">
-                {rows.map((row) => (
-                  <li key={row.id}>
-                    {row.conversation_id ? (
-                      <Link className="line" href={conversationLink(row.conversation_id)} prefetch={false}>
-                        <Row row={row} />
-                      </Link>
-                    ) : (
-                      <div className="line">
-                        <Row row={row} />
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </>
+            <ul className="lines records">
+              {rows.map((row) => (
+                <li key={row.id}>
+                  {row.conversation_id ? (
+                    <Link className="line" href={conversationLink(row.conversation_id)} prefetch={false}>
+                      <Row row={row} />
+                    </Link>
+                  ) : (
+                    <div className="line">
+                      <Row row={row} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
           ) : (
-            <p className="muted">{t.recNone}</p>
+            <Empty icon="search" title={t.recNone} />
           )}
           {more && (
             <div>
@@ -153,7 +133,7 @@ function Rows({ figure, path, params }: { figure: Known; path: string; params: U
               </button>
             </div>
           )}
-        </section>
+        </Block>
       )}
     </>
   );
@@ -163,8 +143,10 @@ function Row({ row }: { row: ResultRecord }) {
   const t = useText();
   const { active } = useWorkspace();
   const { date, money, wait } = useFormats(active.time_zone);
+  const waited = row.seconds !== null && fill(t.recWaited, { time: wait(row.seconds) });
   return (
     <>
+      <Face name={row.customer} />
       <span className="stack tight">
         <strong className={row.customer === null ? 'muted' : undefined}>
           <bdi>{row.customer ?? t.resHidden}</bdi>
@@ -195,7 +177,17 @@ function Row({ row }: { row: ResultRecord }) {
             {fill(t.afterRefunds, { amount: money(row.refunded, row.currency) })}
           </span>
         )}
-        {row.seconds !== null && <span>{fill(t.recWaited, { time: wait(row.seconds) })}</span>}
+        {row.kind === 'unanswered' ? (
+          <>
+            <State tone="bad">{t.resUnanswered}</State>
+            {/* Outside working hours no time counts, and a nought would read as an answer that came at once. */}
+            {!!row.seconds && <span className="small muted">{waited}</span>}
+          </>
+        ) : row.kind === 'late' ? (
+          <State tone="wait">{waited}</State>
+        ) : (
+          waited && <span>{waited}</span>
+        )}
       </span>
     </>
   );

@@ -82,7 +82,9 @@ for (const [locale, theme, t] of [
     await expect(page.locator('.timeline').getByText('Our canvas tote is in stock.')).toBeVisible();
 
     await page.goto('/today');
-    await expect(page.locator('.setup-prompt')).toContainText(t.finishSetup);
+    await expect(page.locator('.setup-prompt')).toContainText(
+      t.setupReady.replace('{business}', 'Guided shop'),
+    );
     await screen('today-unfinished');
     await page.locator('.setup-prompt').click();
     const finish = page.locator('.guide-finish');

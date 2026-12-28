@@ -10,6 +10,8 @@ import type { en } from '../language';
 import { settledStages } from '../stages';
 import type { Quote } from './composer';
 import { DealCorrections, DealFacts } from './deal-facts';
+import { Fold } from './fold';
+import { Icon } from './icons';
 import { LossReasons, useMove } from './moves';
 import { OfferForm } from './offer-form';
 import { OrderCard } from './order-card';
@@ -22,6 +24,8 @@ import { ThreadLine } from './thread-line';
 import { useStages } from './use-stages';
 
 type Deal = ConversationRecord['opportunities'][number];
+
+const closedStages = ['Lost', ...settledStages];
 
 const intentLabels: Record<Intent, keyof typeof en> = {
   buy: 'intentBuy',
@@ -66,6 +70,12 @@ export function Deals({
   const t = useText();
   const { busy, submit, write } = useWorkspace();
   const readOnly = useReadOnly();
+  const current = record.opportunities.filter(({ stage }) => !closedStages.includes(stage));
+  // One coloured button in the column: the deal that was asked for, or else the first one that is still open.
+  // With none open it is a sale that was paid for and still has to be handed over.
+  const leading =
+    (current.find(({ id }) => id === focus) ?? current[0])?.id ??
+    record.orders.find(({ status }) => status === 'paid')?.opportunity_id;
   return (
     <section aria-label={t.offers}>
       <h3>{t.offers}</h3>
@@ -74,41 +84,54 @@ export function Deals({
       )}
       <div className="deals">
         {record.opportunities.map((deal) => (
-          <DealCard key={deal.id} deal={deal} record={record} focused={deal.id === focus} onUse={onUse} />
+          <DealCard
+            key={deal.id}
+            deal={deal}
+            record={record}
+            focused={deal.id === focus}
+            leads={deal.id === leading}
+            onUse={onUse}
+          />
         ))}
       </div>
-      <details key={record.opportunities.length} hidden={readOnly}>
-        <summary>{t.addDeal}</summary>
-        <form
-          className="stack"
-          onSubmit={(event) =>
-            submit(event, async (fields) => {
-              await write({
-                action: 'opportunity',
-                conversation: record.conversation.id,
-                name: fields.get('name'),
-                intent: fields.get('intent') || undefined,
-                followup: followupIn(fields),
-              });
-            })
-          }
+      {!readOnly && (
+        <Fold
+          key={record.opportunities.length}
+          icon="plus"
+          label={t.addDeal}
+          look={record.opportunities.length ? 'quiet' : 'primary'}
         >
-          <label>
-            {t.dealName}
-            <input name="name" required maxLength={140} />
-          </label>
-          <label>
-            {t.intentAsk}
-            <select name="intent">
-              <IntentOptions />
-            </select>
-          </label>
-          <FollowupFields label={t.firstTask} none={t.noneForNow} />
-          <button className="primary" disabled={busy}>
-            {t.addDeal}
-          </button>
-        </form>
-      </details>
+          <form
+            className="stack"
+            onSubmit={(event) =>
+              submit(event, async (fields) => {
+                await write({
+                  action: 'opportunity',
+                  conversation: record.conversation.id,
+                  name: fields.get('name'),
+                  intent: fields.get('intent') || undefined,
+                  followup: followupIn(fields),
+                });
+              })
+            }
+          >
+            <label>
+              {t.dealName}
+              <input name="name" required maxLength={140} />
+            </label>
+            <label>
+              {t.intentAsk}
+              <select name="intent">
+                <IntentOptions />
+              </select>
+            </label>
+            <FollowupFields label={t.firstTask} none={t.noneForNow} />
+            <button className="primary" disabled={busy}>
+              {t.addDeal}
+            </button>
+          </form>
+        </Fold>
+      )}
     </section>
   );
 }
@@ -117,11 +140,14 @@ function DealCard({
   deal,
   record,
   focused,
+  leads,
   onUse,
 }: {
   deal: Deal;
   record: ConversationRecord;
   focused: boolean;
+  /** Its next step is the one main action beside this chat. */
+  leads: boolean;
   onUse: (offer: Quote, link?: string) => void;
 }) {
   const t = useText();
@@ -135,8 +161,18 @@ function DealCard({
   const tasks = record.tasks.filter((task) => task.opportunity_id === deal.id);
   const orders = record.orders.filter((order) => order.opportunity_id === deal.id);
   const readOnly = useReadOnly();
-  const closed = ['Lost', ...settledStages].includes(deal.stage);
+  const closed = closedStages.includes(deal.stage);
   const working = !closed && !readOnly;
+  // An offer that the customer can still pay asks for the payment. Before that the next step is the offer itself.
+  const payable = orders.find(
+    ({ status, sent_at, expires_at, recorded }) =>
+      status === 'awaiting' &&
+      sent_at &&
+      Date.parse(expires_at) > Date.now() &&
+      recorded?.state !== 'waiting',
+  );
+  const recorded = orders.some(({ recorded }) => recorded?.state === 'waiting');
+  const others = `deal-${deal.id}`;
   const step = all.find(({ id }) => id === deal.stage_id)?.next;
   const unopened =
     deal.stage === 'Paid' &&
@@ -161,65 +197,20 @@ function DealCard({
         <Stage stage={deal.stage} id={deal.stage_id} />
       </div>
       <ThreadLine stage={deal.stage} completion={active.completion_stage} />
-      <DealFacts deal={deal} open={!closed} listed />
       {unopened && <p>{t.checkActivation}</p>}
       {step && <p>{fill(t.nextStep, { step })}</p>}
-      {working ? (
-        <label>
-          {t.intentAsk}
-          <select
-            value={deal.intent ?? ''}
-            disabled={busy}
-            onChange={(event) =>
-              void run(() =>
-                write({ action: 'intent', opportunity: deal.id, intent: event.target.value || null }),
-              )
-            }
-          >
-            <IntentOptions />
-          </select>
-        </label>
-      ) : (
-        deal.intent && (
-          <p className="small muted">{fill(t.intentSaid, { intent: t[intentLabels[deal.intent]] })}</p>
-        )
-      )}
-      {deal.lost_reason && (
-        <p className="small muted">
-          {t.lossReason} ·{' '}
-          {lossReasons[deal.lost_reason] ? t[lossReasons[deal.lost_reason]] : deal.lost_reason}
-        </p>
-      )}
-      {!readOnly && choices ? (
-        places.length > 0 && (
-          <label>
-            {t.stage}
-            <select value="" disabled={busy} onChange={(event) => void move(deal.id, event.target.value)}>
-              <option value="">{nameOf(deal.stage_id, deal.stage)}</option>
-              {places.map(({ key, name }) => (
-                <option key={key} value={key}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )
-      ) : !readOnly &&
-        back &&
-        (deal.stage === 'Lost' || (deal.stage === 'New' && back.kind === 'Interested')) ? (
-        <button className="quiet" disabled={busy} onClick={() => void move(deal.id, back.key)}>
-          {deal.stage === 'Lost'
-            ? t.reopen
-            : back.name === t.interested
-              ? t.markInterested
-              : fill(t.moveToStage, { stage: back.name })}
-        </button>
-      ) : null}
-      <Counting deal={deal} />
       {quote && (
-        <m.div className="offer" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}>
-          <strong>{quote.offer.name}</strong>
-          <bdi>{money(quote.offer.amount, quote.offer.currency)}</bdi>
+        <m.div
+          className="offer is-ready"
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22 }}
+        >
+          <p>
+            <Icon name="tag" size={20} />
+            <strong>{quote.offer.name}</strong>
+            <bdi>{money(quote.offer.amount, quote.offer.currency)}</bdi>
+          </p>
           <div className="row">
             <button className="primary" onClick={() => onUse(quote, quote.url)}>
               {t.copyDraft}
@@ -231,8 +222,12 @@ function DealCard({
         </m.div>
       )}
       {working && (
-        <details onToggle={(event) => setOffering(event.currentTarget.open)}>
-          <summary>{t.prepareOffer}</summary>
+        <Fold
+          icon="tag"
+          label={t.prepareOffer}
+          look={leads && !quote && !payable && !recorded ? 'primary' : 'quiet'}
+          onToggle={setOffering}
+        >
           {offering && (
             <OfferForm
               opportunity={deal.id}
@@ -241,27 +236,91 @@ function DealCard({
               onQuote={setQuote}
             />
           )}
-        </details>
+        </Fold>
       )}
       {orders.map((order) => (
-        <OrderCard key={order.ref} order={order} conversation={deal.conversation_id} />
+        <OrderCard
+          key={order.ref}
+          order={order}
+          conversation={deal.conversation_id}
+          leads={leads && !quote && (order === payable || order.status === 'paid')}
+        />
       ))}
       {tasks.map((task) => (
         <TaskLine key={task.id} task={task} helpers={record.helpers} />
       ))}
-      {working && <AddTask label={t.staffTask} about={{ opportunity: deal.id }} helpers={record.helpers} />}
-      {working && (
-        <details>
-          <summary>{t.markLost}</summary>
-          <LossReasons offered={deal.offered} onChoose={(loss) => void move(deal.id, 'Lost', loss)} />
-        </details>
-      )}
-      {working && <DealCorrections deal={deal} helpers={record.helpers} />}
-      {!deal.excluded_as && !readOnly && (
-        <details>
-          <summary>{t.leaveOut}</summary>
-          <LeaveOutForm opportunity={deal.id} />
-        </details>
+      <DealFacts deal={deal} open={!closed} listed />
+      <div className="deal-picks">
+        {working ? (
+          <label>
+            {t.intentAsk}
+            <select
+              value={deal.intent ?? ''}
+              disabled={busy}
+              onChange={(event) =>
+                void run(() =>
+                  write({ action: 'intent', opportunity: deal.id, intent: event.target.value || null }),
+                )
+              }
+            >
+              <IntentOptions />
+            </select>
+          </label>
+        ) : (
+          deal.intent && (
+            <p className="small muted">{fill(t.intentSaid, { intent: t[intentLabels[deal.intent]] })}</p>
+          )
+        )}
+        {deal.lost_reason && (
+          <p className="small muted">
+            {t.lossReason} ·{' '}
+            {lossReasons[deal.lost_reason] ? t[lossReasons[deal.lost_reason]] : deal.lost_reason}
+          </p>
+        )}
+        {!readOnly && choices ? (
+          places.length > 0 && (
+            <label>
+              {t.stage}
+              <select value="" disabled={busy} onChange={(event) => void move(deal.id, event.target.value)}>
+                <option value="">{nameOf(deal.stage_id, deal.stage)}</option>
+                {places.map(({ key, name }) => (
+                  <option key={key} value={key}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )
+        ) : !readOnly &&
+          back &&
+          (deal.stage === 'Lost' || (deal.stage === 'New' && back.kind === 'Interested')) ? (
+          <button className="quiet" disabled={busy} onClick={() => void move(deal.id, back.key)}>
+            {deal.stage === 'Lost'
+              ? t.reopen
+              : back.name === t.interested
+                ? t.markInterested
+                : fill(t.moveToStage, { stage: back.name })}
+          </button>
+        ) : null}
+      </div>
+      <Counting deal={deal} />
+      {!readOnly && (working || !deal.excluded_as) && (
+        <div className="deal-more" role="group" aria-label={fill(t.dealActions, { name: deal.name })}>
+          {working && (
+            <>
+              <AddTask label={t.staffTask} about={{ opportunity: deal.id }} helpers={record.helpers} />
+              <Fold icon="close" label={t.markLost} name={others}>
+                <LossReasons offered={deal.offered} onChoose={(loss) => void move(deal.id, 'Lost', loss)} />
+              </Fold>
+              <DealCorrections deal={deal} helpers={record.helpers} name={others} />
+            </>
+          )}
+          {!deal.excluded_as && (
+            <Fold icon="minus" label={t.leaveOut} name={others}>
+              <LeaveOutForm opportunity={deal.id} />
+            </Fold>
+          )}
+        </div>
       )}
     </article>
   );

@@ -3,13 +3,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PlansView } from '../../src/platform/plans';
 import type { en } from '../language';
-import { AgreeForm, HandAccount, HandPlans } from './by-hand';
+import { AgreeForm, HandAccount, HandPlans, Named } from './by-hand';
+import { ConsoleFrame } from './console-frame';
 import { CurrencyOptions } from './currency-options';
+import { Skeleton } from './empty';
+import { Fold } from './fold';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
 import { NumberTable } from './number-table';
-import { ConsoleFrame } from './operator';
+import { PanelHead } from './panel-head';
 import { fill, usePreferences, useText } from './preferences';
+import { Save } from './save';
 import { useFormats, useSession } from './session';
-import { ThreadLoader } from './thread-line';
+import { State } from './toolbar';
 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 type Act = (action: object) => Promise<boolean>;
@@ -20,6 +26,9 @@ const standings: Record<string, keyof typeof en> = {
   restricted: 'opsEnded',
   open: 'opsEnded',
 };
+const tones: Record<string, 'good' | 'bad' | 'off'> = { active: 'good', grace: 'bad' };
+/** An agreed period does not renew itself, so its end is said a month ahead. */
+const soon = 30 * 86_400_000;
 
 export function OperatorPlans() {
   const t = useText();
@@ -45,29 +54,37 @@ export function OperatorPlans() {
     });
 
   return (
-    <ConsoleFrame title={t.opsPlans} back>
-      {failed && (
-        <div role="alert" className="stack tight">
-          <p>{t[failed]}</p>
-          {failed === 'opsLoadError' && (
-            <button className="quiet" onClick={() => void load()}>
-              {t.retry}
-            </button>
-          )}
-        </div>
-      )}
-      {!seen && !failed && <ThreadLoader label={t.loading} />}
-      {seen && failed !== 'operatorDenied' && (
+    <ConsoleFrame title={t.opsPlans} note={t.opsPlansHelp} denied={failed === 'operatorDenied'}>
+      {failed && <LoadFault label={t[failed]} onRetry={() => void load()} />}
+      {!seen && !failed && <Skeleton rows={6} label={t.loading} />}
+      {seen && (
         <>
-          <p className="muted">{t.opsPlansHelp}</p>
           {seen.payments !== 'live' && (
-            <p className="notice warning">{seen.payments === 'off' ? t.opsPaymentsOff : t.opsPaymentsTest}</p>
+            <p className="notice warning icon-notice">
+              <Icon name="alert" size={20} />
+              <span>{seen.payments === 'off' ? t.opsPaymentsOff : t.opsPaymentsTest}</span>
+            </p>
           )}
-          <Totals totals={seen.totals} />
+          <nav className="page-parts" aria-label={t.opsPlansParts}>
+            {(
+              [
+                ['money', 'opsMoney'],
+                ['accounts', 'opsAccounts'],
+                ['offers', 'opsOffers'],
+                ['costs', 'opsCostTitle'],
+              ] as const
+            ).map(([part, name]) => (
+              <a key={part} href={`#${part}`}>
+                {t[name]}
+              </a>
+            ))}
+          </nav>
           <Money view={seen} />
-          <Offers view={seen} act={act} />
-          <HandPlans plans={seen.plans.filter(isHand)} act={act} />
           <Accounts view={seen} act={act} />
+          <div className="panel stack" id="offers">
+            <Offers view={seen} act={act} />
+            <HandPlans plans={seen.plans.filter(isHand)} act={act} />
+          </div>
           <Delivered view={seen} />
           <Costs view={seen} act={act} />
           <Income view={seen} />
@@ -88,23 +105,26 @@ function Totals({ totals }: { totals: PlansView['totals'] }) {
     [t.opsCancelled, totals.cancelled],
   ];
   return (
-    <dl className="figures">
-      {figures.map(([label, value]) => (
+    <dl className="lead-figure">
+      {figures.map(([label, value], at) => (
         <div key={label}>
-          <dt className="small muted">{label}</dt>
-          <dd className="figure">{count(value)}</dd>
+          <dt>{label}</dt>
+          <dd className={`${at ? 'side-figure' : 'figure'} ${at === 2 && value ? 'is-late' : ''}`}>
+            {count(value)}
+          </dd>
         </div>
       ))}
     </dl>
   );
 }
 
-function Money({ view: { money: rows } }: { view: PlansView }) {
+function Money({ view: { money: rows, totals } }: { view: PlansView }) {
   const t = useText();
   const { money } = useFormats(zone);
   return (
-    <section className="section">
-      <h2>{t.opsMoney}</h2>
+    <section className="panel stack" id="money">
+      <PanelHead icon="coins" title={t.opsMoney} />
+      <Totals totals={totals} />
       {!rows.length ? (
         <p className="muted">{t.opsNoMoney}</p>
       ) : (
@@ -127,7 +147,9 @@ function Money({ view: { money: rows } }: { view: PlansView }) {
                   <tr key={currency}>
                     <th scope="row">{currency}</th>
                     {[monthly, income, refunds, costs, income - refunds - costs].map((amount, index) => (
-                      <td key={index}>{money(amount, currency)}</td>
+                      <td key={index}>
+                        {index === 4 ? <strong>{money(amount, currency)}</strong> : money(amount, currency)}
+                      </td>
                     ))}
                   </tr>
                 ))}
@@ -148,8 +170,8 @@ function Offers({ view: { plans: all, payments }, act }: { view: PlansView; act:
   const { count, money } = useFormats(zone);
   const plans = all.filter((plan) => !isHand(plan));
   return (
-    <section className="section">
-      <h2>{t.opsOffers}</h2>
+    <section className="stack">
+      <PanelHead icon="tag" title={t.opsOffers} />
       {!plans.length && <p>{t.opsNoOffers}</p>}
       <ul className="lines">
         {plans.map((plan) => (
@@ -162,9 +184,10 @@ function Offers({ view: { plans: all, payments }, act }: { view: PlansView; act:
                 {fill(plan.every === 'year' ? t.planPerYear : t.planPerMonth, {
                   price: money(plan.seat_minor, plan.currency),
                 })}
-                {' · '}
-                {plan.offered ? t.opsOffered : t.opsWithdrawn}
               </span>
+              <State tone={plan.offered ? 'good' : 'off'}>
+                {plan.offered ? t.opsOffered : t.opsWithdrawn}
+              </State>
               <span className="small muted">
                 {[
                   plan.messages
@@ -177,20 +200,20 @@ function Offers({ view: { plans: all, payments }, act }: { view: PlansView; act:
                 ].join(' · ')}
               </span>
             </div>
-            <details className="plan-edit">
-              <summary aria-label={`${t.opsEdit}: ${plan.name}`}>{t.opsEdit}</summary>
+            <Fold icon="edit" className="plan-edit" label={<Named label={t.opsEdit} name={plan.name} />}>
               <PlanForm plan={plan} act={act} />
-            </details>
+            </Fold>
           </li>
         ))}
       </ul>
       {payments !== 'off' && (
-        <details open={!plans.length}>
-          <summary>{t.opsAdd}</summary>
-          <p className="muted">{t.opsAddHelp}</p>
-          {!plans.length && <p>{t.opsFirstPlan}</p>}
-          <PlanForm key={plans.length} act={act} />
-        </details>
+        <Fold icon="plus" label={t.opsAdd} open={!plans.length}>
+          <div className="stack">
+            <p className="muted">{t.opsAddHelp}</p>
+            {!plans.length && <p>{t.opsFirstPlan}</p>}
+            <PlanForm key={plans.length} act={act} />
+          </div>
+        </Fold>
       )}
     </section>
   );
@@ -198,7 +221,6 @@ function Offers({ view: { plans: all, payments }, act }: { view: PlansView; act:
 
 function PlanForm({ plan, act }: { plan?: PlansView['plans'][number]; act: Act }) {
   const t = useText();
-  const { busy } = useSession();
   const limits = [
     ['messages', t.opsLimitMessages, plan?.messages, 1],
     ['aiCalls', t.opsLimitAi, plan?.ai_calls, 0],
@@ -282,9 +304,7 @@ function PlanForm({ plan, act }: { plan?: PlansView['plans'][number]; act: Act }
         {t.opsOfferIt}
       </label>
       <div>
-        <button className="primary" disabled={busy}>
-          {t.opsSavePlan}
-        </button>
+        <Save className="quiet">{t.opsSavePlan}</Save>
       </div>
     </form>
   );
@@ -297,8 +317,8 @@ function Accounts({ view, act }: { view: PlansView; act: Act }) {
   const { locale } = usePreferences();
   const { count } = useFormats(zone);
   return (
-    <section className="section">
-      <h2>{t.opsAccounts}</h2>
+    <section className="panel stack" id="accounts">
+      <PanelHead icon="users" title={t.opsAccounts} />
       {!clients.length && <p className="muted">{t.opsNoAccounts}</p>}
       <AgreeForm view={view} act={act} />
       <ul className="lines">
@@ -310,14 +330,44 @@ function Accounts({ view, act }: { view: PlansView; act: Act }) {
           const day = (at: string) =>
             new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone }).format(new Date(at));
           const pays = client.standing === 'active' || client.standing === 'grace';
+          const until =
+            client.standing === 'trial' && client.trial_ends_at
+              ? fill(t.opsUntil, { date: day(client.trial_ends_at) })
+              : client.late_since
+                ? fill(client.source === 'manual' ? t.handEndedOn : t.opsLateSince, {
+                    date: day(client.late_since),
+                  })
+                : client.cancel_at
+                  ? fill(t.opsEnds, { date: day(client.cancel_at) })
+                  : pays &&
+                    client.period_end &&
+                    fill(client.source === 'manual' ? t.handUntil : t.opsRenews, {
+                      date: day(client.period_end),
+                    });
+          const ends =
+            pays &&
+            client.source === 'manual' &&
+            !client.late_since &&
+            !!client.period_end &&
+            Date.parse(client.period_end) - Date.now() < soon;
           return (
             <li className="line line-wraps" key={client.workspace_id}>
               <div className="stack tight">
                 <strong>
                   <bdi>{client.name}</bdi>
                 </strong>
-                <span className="small">
-                  <span className={client.late_since ? 'is-late' : undefined}>
+                {pays && (plan || client.seats) && (
+                  <span className="small">
+                    {plan && <bdi>{plan.name}</bdi>}
+                    {plan && client.seats && ' · '}
+                    {client.seats && fill(t.opsSeats, { count: count(client.seats) })}
+                  </span>
+                )}
+                <span className="client-state">
+                  <State
+                    tone={client.late_since ? 'bad' : (tones[client.standing] ?? 'off')}
+                    icon={client.standing === 'trial' ? 'clock' : undefined}
+                  >
                     {
                       t[
                         pays && client.source === 'manual' && !client.late_since
@@ -325,50 +375,36 @@ function Accounts({ view, act }: { view: PlansView; act: Act }) {
                           : standings[client.standing]
                       ]
                     }
-                  </span>
-                  {pays && plan && (
-                    <>
-                      {' · '}
-                      <bdi>{plan.name}</bdi>
-                    </>
+                  </State>
+                  {ends ? (
+                    <State tone="wait">{until}</State>
+                  ) : (
+                    until && <span className="small muted">{until}</span>
                   )}
-                  {pays && client.seats && ` · ${fill(t.opsSeats, { count: count(client.seats) })}`}
-                </span>
-                <span className="small muted">
-                  {client.standing === 'trial' && client.trial_ends_at
-                    ? fill(t.opsUntil, { date: day(client.trial_ends_at) })
-                    : client.late_since
-                      ? fill(client.source === 'manual' ? t.handEndedOn : t.opsLateSince, {
-                          date: day(client.late_since),
-                        })
-                      : client.cancel_at
-                        ? fill(t.opsEnds, { date: day(client.cancel_at) })
-                        : pays &&
-                          client.period_end &&
-                          fill(client.source === 'manual' ? t.handUntil : t.opsRenews, {
-                            date: day(client.period_end),
-                          })}
                 </span>
               </div>
-              <HandAccount key={client.period_end} view={view} client={client} act={act} />
-              {client.status && client.source === 'stripe' && (
-                <button
-                  className="quiet"
-                  disabled={busy}
-                  aria-label={`${t.opsOpenStripe}: ${client.name}`}
-                  onClick={() =>
-                    void run(async () => {
-                      const { url } = await post('/api/operator/plans', {
-                        action: 'open-billing',
-                        workspace: client.workspace_id,
-                      });
-                      location.assign(url);
-                    })
-                  }
-                >
-                  {t.opsOpenStripe}
-                </button>
-              )}
+              <div className="actions">
+                <HandAccount key={client.period_end} view={view} client={client} act={act} />
+                {client.status && client.source === 'stripe' && (
+                  <button
+                    className="quiet with-icon"
+                    disabled={busy}
+                    aria-label={`${t.opsOpenStripe}: ${client.name}`}
+                    onClick={() =>
+                      void run(async () => {
+                        const { url } = await post('/api/operator/plans', {
+                          action: 'open-billing',
+                          workspace: client.workspace_id,
+                        });
+                        location.assign(url);
+                      })
+                    }
+                  >
+                    <Icon name="open" size={18} />
+                    {t.opsOpenStripe}
+                  </button>
+                )}
+              </div>
             </li>
           );
         })}
@@ -379,12 +415,11 @@ function Accounts({ view, act }: { view: PlansView; act: Act }) {
 
 function Costs({ view: { costs, month }, act }: { view: PlansView; act: Act }) {
   const t = useText();
-  const { busy } = useSession();
   const { money } = useFormats(zone);
   const monthName = useMonth();
   return (
-    <section className="section">
-      <h2>{t.opsCostTitle}</h2>
+    <section className="panel stack" id="costs">
+      <PanelHead icon="card" title={t.opsCostTitle} />
       <p className="muted">{t.opsCostHelp}</p>
       <form
         className="stack"
@@ -437,9 +472,7 @@ function Costs({ view: { costs, month }, act }: { view: PlansView; act: Act }) {
           </label>
         </div>
         <div>
-          <button className="quiet" disabled={busy}>
-            {t.opsSaveCost}
-          </button>
+          <Save className="quiet">{t.opsSaveCost}</Save>
         </div>
       </form>
       <ul className="lines">
@@ -474,8 +507,8 @@ function Delivered({ view: { messages } }: { view: PlansView }) {
   const { count } = useFormats(zone);
   const monthName = useMonth();
   return (
-    <section className="section">
-      <h2>{t.opsMessages}</h2>
+    <section className="panel stack">
+      <PanelHead icon="chat" title={t.opsMessages} />
       <p className="muted">{t.opsMessagesHelp}</p>
       {!messages.length ? (
         <p className="muted">{t.opsMessagesNone}</p>
@@ -516,8 +549,8 @@ function Income({ view: { income, clients } }: { view: PlansView }) {
   const { money } = useFormats(zone);
   const monthName = useMonth();
   return (
-    <section className="section">
-      <h2>{t.opsHistory}</h2>
+    <section className="panel stack">
+      <PanelHead icon="history" title={t.opsHistory} />
       {!income.length ? (
         <p className="muted">{t.opsHistoryNone}</p>
       ) : (

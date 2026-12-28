@@ -5,10 +5,17 @@ import { useState, type ReactNode } from 'react';
 import type { Overview, StaffRow } from '../../../src/reports/overview';
 import type { Measure } from '../../../src/reports/records';
 import type { en } from '../../language';
+import * as m from 'motion/react-m';
+import { Empty } from '../empty';
+import { Fold } from '../fold';
+import { Icon } from '../icons';
 import { NumberTable } from '../number-table';
 import { fill, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
+import { ShareBar } from '../toolbar';
 import {
+  Block,
+  Face,
   ReportPage,
   ReportStatus,
   useRecordsLink,
@@ -27,6 +34,15 @@ type Column = {
   rank: (row: Totals) => number | null;
   show: (row: Totals) => ReactNode;
 };
+
+/** What belongs together under one heading: how many of the columns each group holds. */
+const groups = [
+  { label: 'repGroupReplies', columns: 3 },
+  { label: 'repGroupSales', columns: 6 },
+  { label: 'repGroupQuality', columns: 2 },
+] as const;
+/** More rows than this would all have to be measured before they could move. */
+const moving = 30;
 
 const shareOf = (part: number, whole: number) => (whole ? part / whole : null);
 
@@ -49,15 +65,23 @@ function Team({ narrow }: { narrow: ReportQuery }) {
       <ReportStatus report={value} failed={failed} retry={look} />
       {value && (
         <div className="stack report" aria-busy={!current}>
-          <div className="stack tight">
-            <p>{t.repHowCredit}</p>
-            <p className="hint">{t.repAsideHelp}</p>
-          </div>
-          {value.staff.length ? (
-            <Results report={value} narrow={narrow} />
-          ) : (
-            <p className="muted">{t.repNoTeamWork}</p>
-          )}
+          <Block label={t.repTeam}>
+            {value.staff.length ? (
+              <>
+                <Results report={value} narrow={narrow} />
+                <p className="hint">{t.repAsideHelp}</p>
+              </>
+            ) : (
+              <Empty icon="users" title={t.repNoTeamWork} />
+            )}
+          </Block>
+          <Fold label={t.repHow} icon="chevron" look="text">
+            <ul className="method">
+              <li>{t.repHowCredit}</li>
+              <li>{t.repHowReply}</li>
+              <li>{t.repHowConversion}</li>
+            </ul>
+          </Fold>
         </div>
       )}
     </>
@@ -191,6 +215,7 @@ function Results({ report, narrow }: { report: Overview; narrow: ReportQuery }) 
     if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
     return up ? a - b : b - a;
   });
+  const most = Math.max(0, ...report.staff.map((row) => rank(row) ?? 0));
   const everyone: Totals = {
     ...report.firstReply,
     ...report.conversion,
@@ -204,12 +229,45 @@ function Results({ report, narrow }: { report: Overview; narrow: ReportQuery }) 
   };
   return (
     <NumberTable role="group" aria-label={t.repTeamResults}>
-      {/* Each button says this itself. On a phone their row stands apart from the figures, so it needs a title. */}
-      <p className="small muted phone-only" aria-hidden="true">
-        {t.repSort}
-      </p>
-      <table className="numbers is-pinned">
+      {/* On a phone the heads leave with their buttons, so one choice takes their place. */}
+      <div className="sort-choice phone-only">
+        <label>
+          <span>{t.repSort}</span>
+          <select value={by} onChange={(event) => setOrder({ by: Number(event.target.value), up: false })}>
+            {groups.map(({ label, columns: many }, place) => {
+              const start = groups.slice(0, place).reduce((sum, { columns: before }) => sum + before, 0);
+              return (
+                <optgroup key={label} label={t[label]}>
+                  {columns.slice(start, start + many).map((column, index) => (
+                    <option key={column.label} value={start + index}>
+                      {t[column.label]}
+                    </option>
+                  ))}
+                </optgroup>
+              );
+            })}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="quiet"
+          aria-label={t.repSortTurn}
+          title={t.repSortTurn}
+          onClick={() => setOrder({ by, up: !up })}
+        >
+          <Icon name={up ? 'up' : 'down'} size={20} />
+        </button>
+      </div>
+      <table className="numbers is-pinned is-dense">
         <thead>
+          <tr className="column-groups">
+            <td />
+            {groups.map(({ label, columns: many }) => (
+              <th scope="colgroup" colSpan={many} key={label}>
+                {t[label]}
+              </th>
+            ))}
+          </tr>
           <tr>
             <th scope="col">{t.repPerson}</th>
             {columns.map(({ label }, index) => (
@@ -231,22 +289,30 @@ function Results({ report, narrow }: { report: Overview; narrow: ReportQuery }) 
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.staffId ?? 'none'}>
+            <m.tr
+              key={row.staffId ?? 'none'}
+              layout={rows.length <= moving ? 'position' : false}
+              transition={{ duration: 0.22 }}
+            >
               <th scope="row">
-                <bdi>{row.staffName ?? t.repNobody}</bdi>
+                <span className="person">
+                  {row.staffName && <Face name={row.staffName} />}
+                  <bdi>{row.staffName ?? t.repNobody}</bdi>
+                </span>
               </th>
-              {columns.map(({ label, measure, show, rank: value }) => (
-                <td key={label}>
+              {columns.map(({ label, measure, show, rank: value }, index) => (
+                <td key={label} className={by === index ? 'is-sorted' : undefined}>
                   {value(row) ? (
                     <Link href={records(measure, { staff: row.staffId ?? 'none' })} prefetch={false}>
                       {show(row)}
                     </Link>
                   ) : (
-                    show(row)
+                    <span>{show(row)}</span>
                   )}
+                  {by === index && row.staffId && most > 0 && <ShareBar share={(value(row) ?? 0) / most} />}
                 </td>
               ))}
-            </tr>
+            </m.tr>
           ))}
         </tbody>
         <tfoot>
@@ -259,7 +325,7 @@ function Results({ report, narrow }: { report: Overview; narrow: ReportQuery }) 
                     {show(everyone)}
                   </Link>
                 ) : (
-                  show(everyone)
+                  <span>{show(everyone)}</span>
                 )}
               </td>
             ))}

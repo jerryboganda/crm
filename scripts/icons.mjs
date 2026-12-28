@@ -11,12 +11,12 @@ const thread = (line, knot, scale = 1) =>
       stroke-linecap="round"/>
     <circle cx="256" cy="256" r="58" fill="${knot}"/>
   </g>`;
-const ground = '<rect width="512" height="512" fill="#0b2a24"/>';
-const colours = ['#f2a41b', '#eaf5ef'];
+const ground = '<rect width="512" height="512" fill="#1c1438"/>';
+const colours = ['#f2a41b', '#f1edfb'];
 
 const files = {
   // Android shows this one as it is, so it brings its own corners.
-  app: [`<rect width="512" height="512" rx="112" fill="#0b2a24"/>${thread(...colours)}`, [192, 512]],
+  app: [`<rect width="512" height="512" rx="112" fill="#1c1438"/>${thread(...colours)}`, [192, 512]],
   // Cut to a circle or a square by the phone. Everything that matters stays inside the middle four fifths.
   maskable: [ground + thread(...colours, 0.92), [192, 512]],
   apple: [ground + thread(...colours, 0.96), [180]],

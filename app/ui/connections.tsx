@@ -1,18 +1,25 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import * as m from 'motion/react-m';
+import { useEffect, useRef, useState } from 'react';
 import type { Integration, Messaging } from '../../src/integrations';
 import { CopyButton } from './copy-field';
+import { Skeleton } from './empty';
+import { Page } from './frame';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
+import { PanelHead } from './panel-head';
 import { useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { SiteForm } from './site-form';
+import { State } from './toolbar';
 
 type Loaded = { key?: string; connected: Integration[]; messaging: Messaging };
 
 export default function Connections() {
   const t = useText();
   const { active, ask } = useWorkspace();
-  const { date, count } = useFormats(active.time_zone);
+  const { count } = useFormats(active.time_zone);
   const workspace = active.id;
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<Loaded>();
@@ -81,24 +88,34 @@ export default function Connections() {
     }
   }
 
+  const inbox = loaded?.connected.find(({ kind }) => kind === 'chatwoot');
+  const disconnect = (item: Integration) =>
+    void ask({ title: t[item.kind], detail: t.disconnectConfirm, confirm: t.disconnect }).then((agreed) => {
+      if (agreed) void send({ action: 'disconnect', id: item.id });
+    });
+
   return (
-    <div className="stack">
-      {failed && (
-        <div role="alert" className="stack tight">
-          <p>{t.connectionsError}</p>
-          <button className="quiet" onClick={() => setAttempt((tries) => tries + 1)}>
-            {t.retry}
-          </button>
-        </div>
-      )}
-      {!loaded && !failed && (
-        <p className="muted" role="status">
-          {t.loading}
-        </p>
-      )}
+    <Page
+      title={t.connections}
+      note={
+        loaded?.connected.length === 0 && loaded.messaging === 'unavailable'
+          ? t.noConnections
+          : t.connectionsHelp
+      }
+    >
+      {failed && <LoadFault label={t.connectionsError} onRetry={() => setAttempt((tries) => tries + 1)} />}
+      {!loaded && !failed && <Skeleton rows={2} label={t.loading} />}
       {loaded && ['absent', 'waiting', 'failed'].includes(loaded.messaging) && (
-        <section className="section" aria-label={t.messages}>
-          <h2>{t.messages}</h2>
+        <section className="panel stack" aria-label={t.messages}>
+          <PanelHead icon="chat" title={t.messages}>
+            {loaded.messaging === 'waiting' ? (
+              <State tone="wait">{t.isSettingUp}</State>
+            ) : loaded.messaging === 'failed' ? (
+              <State tone="bad">{t.needsYou}</State>
+            ) : (
+              <State>{t.isNotConnected}</State>
+            )}
+          </PanelHead>
           <p role="status">
             {loaded.messaging === 'waiting'
               ? t.messagesWaiting
@@ -106,7 +123,8 @@ export default function Connections() {
                 ? t.messagesFailed
                 : t.messagesAbsent}
           </p>
-          {loaded.messaging !== 'waiting' && (
+          {/* The notice above has a button of the same name, and both would ask the same server. */}
+          {loaded.messaging !== 'waiting' && !(failed && loaded.messaging === 'failed') && (
             <div>
               <button
                 className="primary"
@@ -119,96 +137,143 @@ export default function Connections() {
           )}
         </section>
       )}
-      {loaded?.connected.length === 0 && loaded.messaging === 'unavailable' && (
-        <p className="muted">{t.noConnections}</p>
-      )}
-      {loaded?.connected.map((item) => (
-        <section className="section" key={item.id} aria-label={t[item.kind]}>
-          <h2>{t[item.kind]}</h2>
-          {item.kind === 'chatwoot' && (
-            <p className="muted">
-              {t.connectedInboxes} {count(item.channels)}
-            </p>
-          )}
-          <label>
-            {t.webhookAddress}
-            <input value={item.webhook} readOnly dir="ltr" onFocus={(event) => event.target.select()} />
-          </label>
-          <div>
-            <CopyButton value={item.webhook} look="quiet" />
-          </div>
-          {item.key_created_at && (
-            <p className="small muted">
-              {t.keyCreated} {date(item.key_created_at)}
-            </p>
-          )}
-          {item.old_key_until && (
-            <p className="small muted">
-              {t.oldKeyUntil} {date(item.old_key_until)}
-            </p>
-          )}
-          <div>
-            <button
-              className="danger"
-              disabled={busy}
-              onClick={() =>
-                void ask({ title: t[item.kind], detail: t.disconnectConfirm, confirm: t.disconnect }).then(
-                  (agreed) => {
-                    if (agreed) void send({ action: 'disconnect', id: item.id });
-                  },
-                )
-              }
-            >
+      {inbox && (
+        <section className="panel stack" aria-label={t.chatwoot}>
+          {/* Set up is not the same as proven, so this says no more than that. */}
+          <PanelHead icon="chat" title={t.chatwoot}>
+            <State icon="plug">{t.isConnected}</State>
+          </PanelHead>
+          <p className="muted">
+            {t.connectedInboxes} {count(inbox.channels)}
+          </p>
+          <EventAddress item={inbox} />
+          <KeyDates item={inbox} />
+          <div className="panel-end">
+            <button className="danger" disabled={busy} onClick={() => disconnect(inbox)}>
               {t.disconnect}
             </button>
           </div>
         </section>
-      ))}
+      )}
       {loaded && (
-        <section className="section" aria-label={t.siteTitle}>
+        <section className="panel stack" aria-label={t.siteTitle}>
+          <PanelHead icon="globe" title={t.siteTitle}>
+            <SiteState site={commerce} />
+          </PanelHead>
+          {loaded.key && <OneTimeKey key={`shown:${loaded.key}`} value={loaded.key} />}
           <SiteForm
             key={`${commerce?.id}:${commerce?.endpoint}`}
             site={commerce}
             busy={busy}
             save={(action) => send(action, true)}
           />
+          <form
+            key={loaded.key}
+            className="panel-part stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const stopOldKey = new FormData(event.currentTarget).has('stopOldKey');
+              void send({ action: 'new-commerce-key', stopOldKey });
+            }}
+          >
+            <div className="stack tight">
+              <h3>{t.signingKey}</h3>
+              <p className="muted">{t.commerceHelp}</p>
+              {commerce && <KeyDates item={commerce} />}
+            </div>
+            {commerce && <EventAddress item={commerce} />}
+            {commerce && (
+              <label className="toggle">
+                <input type="checkbox" name="stopOldKey" />
+                {t.stopOldKey}
+              </label>
+            )}
+            <div>
+              <button className="quiet" disabled={busy}>
+                <Icon name="key" size={20} />
+                {t.newCommerceKey}
+              </button>
+            </div>
+          </form>
+          {commerce && (
+            <div className="panel-end">
+              <button className="danger" disabled={busy} onClick={() => disconnect(commerce)}>
+                {t.disconnect}
+              </button>
+            </div>
+          )}
         </section>
       )}
-      {loaded && (
-        <form
-          key={loaded.key}
-          className="section"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const stopOldKey = new FormData(event.currentTarget).has('stopOldKey');
-            void send({ action: 'new-commerce-key', stopOldKey });
-          }}
-        >
-          <p className="muted">{t.commerceHelp}</p>
-          {commerce && (
-            <label className="toggle">
-              <input type="checkbox" name="stopOldKey" />
-              {t.stopOldKey}
-            </label>
-          )}
-          <div>
-            <button className="primary" disabled={busy}>
-              {t.newCommerceKey}
-            </button>
-          </div>
-        </form>
-      )}
-      {loaded?.key && (
-        <div className="stack tight">
-          <label>
-            {t.copyKeyNow}
-            <input value={loaded.key} readOnly dir="ltr" onFocus={(event) => event.target.select()} />
-          </label>
-          <div>
-            <CopyButton value={loaded.key} />
-          </div>
-        </div>
-      )}
+    </Page>
+  );
+}
+
+/** Only a comparison that went through proves that the website answers. */
+function SiteState({ site }: { site?: Integration }) {
+  const t = useText();
+  if (!site) return <State>{t.isNotConnected}</State>;
+  if (site.sync_failure) return <State tone="bad">{t.needsYou}</State>;
+  if (site.synced_at) return <State tone="good">{t.isConnected}</State>;
+  if (site.endpoint) return <State tone="wait">{t.isSettingUp}</State>;
+  return <State icon="plug">{t.isConnected}</State>;
+}
+
+function EventAddress({ item }: { item: Integration }) {
+  const t = useText();
+  return (
+    <div className="copy-line">
+      <label>
+        {t.webhookAddress}
+        <input value={item.webhook} readOnly dir="ltr" onFocus={(event) => event.target.select()} />
+      </label>
+      <CopyButton value={item.webhook} look="quiet" />
     </div>
+  );
+}
+
+function KeyDates({ item }: { item: Integration }) {
+  const t = useText();
+  const { active } = useWorkspace();
+  const { date } = useFormats(active.time_zone);
+  return (
+    <>
+      {item.key_created_at && (
+        <p className="small muted">
+          {t.keyCreated} {date(item.key_created_at)}
+        </p>
+      )}
+      {item.old_key_until && (
+        <p className="small muted">
+          {t.oldKeyUntil} {date(item.old_key_until)}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Shown once and lost for good, so it takes the focus and the middle of the screen. */
+function OneTimeKey({ value }: { value: string }) {
+  const t = useText();
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    field.current?.focus({ preventScroll: true });
+    field.current?.scrollIntoView({ block: 'center' });
+  }, []);
+  return (
+    <m.div
+      className="one-time copy-line"
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2 }}
+    >
+      <label>
+        <span className="with-icon">
+          <Icon name="key" size={20} />
+          {t.copyKeyNow}
+        </span>
+        <input ref={field} value={value} readOnly dir="ltr" onFocus={(event) => event.target.select()} />
+      </label>
+      <CopyButton value={value} />
+    </m.div>
   );
 }

@@ -244,19 +244,36 @@ for (const [locale, theme] of languages) {
     await sees(t.answersEmpty);
     await page.getByLabel(t.answerTitle).fill('Can I get my money back?');
     await page.getByLabel(t.answerBody).fill('Yes, before the first class.');
+    // The next answer is begun while the rest of the app still catches up, and nothing typed is lost.
+    let caughtUp = () => {};
+    const slow = new Promise<void>((done) => (caughtUp = done));
+    let held = 0;
+    await page.route('**/api/workspace*', async (route) => {
+      if (route.request().method() === 'GET') {
+        held += 1;
+        await slow;
+      }
+      await route.fallback();
+    });
     await press(button(t.saveAnswer), () => sees('Yes, before the first class.'));
     const add = page.locator('details').filter({ has: summary(t.addAnswer) });
     await press(summary(t.addAnswer), () => expect(add.getByLabel(t.answerKind)).toBeVisible());
     await add.getByLabel(t.answerKind).selectOption('policy');
     await add.getByLabel(t.answerTitle).fill('Certificates');
+    await expect.poll(() => held).toBeGreaterThan(0);
+    caughtUp();
+    await sees(t.saved);
+    await page.unrouteAll({ behavior: 'wait' });
+    await expect(add.getByLabel(t.answerTitle)).toHaveValue('Certificates');
     await add.getByLabel(t.answerBody).fill('We post them after the final class.');
+    await button(t.approvalMore, add).click();
     await add.getByLabel(t.answerUntil).fill('2020-01-01T10:00');
     await press(button(t.saveAnswer, add), () => sees('We post them after the final class.'));
     const paper = page.locator('.lines > li').filter({ hasText: 'Certificates' });
-    await expect(paper.locator('.notice')).toBeVisible();
+    await expect(paper.locator('.state.is-bad')).toBeVisible();
     await press(paper.locator('summary'), () => expect(paper.getByLabel(t.answerUntil)).toBeVisible());
     await paper.getByLabel(t.answerUntil).fill('2040-01-01T10:00');
-    await press(button(t.saveAnswer, paper), () => expect(paper.locator('.notice')).toHaveCount(0));
+    await press(button(t.saveAnswer, paper), () => expect(paper.locator('.state.is-bad')).toHaveCount(0));
     await crm.screen('answers');
     await paper.locator('summary').click();
     await press(button(t.answerRetire, paper), () => sees(t.answerRetireConfirm));
@@ -266,7 +283,9 @@ for (const [locale, theme] of languages) {
       prompt.startsWith('Facts') ? noFindings : draftOf('Hello', [], 'policy');
     await page.goto('/settings/accuracy');
     await sees(t.accuracyNever);
-    await press(button(t.accuracyRun), () => expect(page.locator('.flow-state progress')).toBeVisible());
+    await press(button(t.accuracyRun), () =>
+      expect(page.locator('.flow-state').getByRole('meter')).toBeVisible(),
+    );
     await expect(page.getByRole('heading', { name: t.accuracyFailed })).toBeVisible({ timeout: 60_000 });
     await press(page.locator('summary'), () => sees(fill(t.accuracyExpected, { names: '' }).trim()));
     await crm.screen('accuracy');
@@ -384,7 +403,7 @@ for (const [locale, theme] of languages) {
     await crm.screen('review-decided');
     await written.locator('summary').getByText(t.findingReopen).click();
     await written.getByLabel(t.findingWhy).first().fill('I misread the list');
-    await press(button(t.findingReopen, written), () => expect(written).toHaveCount(0));
+    await press(button(t.reviewReopenWhy, written), () => expect(written).toHaveCount(0));
     await press(button(`${t.reviewOpen} (${new Intl.NumberFormat(locale).format(1)})`), () =>
       expect(written).toBeVisible(),
     );
@@ -435,6 +454,7 @@ for (const [locale, theme] of languages) {
     await rank.getByLabel(t.leadWhy).fill('Her brother is a student');
     await press(button(t.leadSave, rank), () => sees('Her brother is a student', rank));
     await crm.screen('lead');
+    await page.locator('.inbox-list').locator('summary').filter({ hasText: t.filters }).click();
     await page.getByRole('combobox', { name: t.queue }).selectOption('leads');
     await sees(/Her brother is a student/, page.locator('.why'));
     await crm.screen('likely-buyers');

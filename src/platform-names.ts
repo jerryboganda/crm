@@ -1,6 +1,6 @@
 /** What the service is called until the people who run it give it a name. */
 export const neutralNames = { en: 'Sales workspace', ar: 'مساحة المبيعات' };
-export const standardAccent = '#0b6b4d';
+export const standardAccent = '#6d28d9';
 
 /** What anyone may see of the service itself. The screens and the mail get it from here. */
 export type PlatformLook = {

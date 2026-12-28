@@ -254,14 +254,19 @@ for (const [locale, theme, t] of [
     // The categories are the business's own words.
     await page.goto('/settings/cases');
     await summary(t.categoryAdd, page).click();
-    await page.locator('input[name="en"]').last().fill('Lost key');
-    await page.locator('input[name="ar"]').last().fill('مفتاح مفقود');
-    await button(t.categoryAdd, page).click();
+    // The rows below keep a form of their own, which stays closed.
+    const adding = page.locator('form').filter({ has: button(t.categoryAdd, page) });
+    await adding.locator('input[name="en"]').fill('Lost key');
+    await adding.locator('input[name="ar"]').fill('مفتاح مفقود');
+    await button(t.categoryAdd, adding).click();
     const [added, other] = locale === 'en' ? ['Lost key', 'Something else'] : ['مفتاح مفقود', 'موضوع آخر'];
     await expect(button(`${t.stageHide}: ${added}`, page)).toBeVisible();
     await button(`${t.stageHide}: ${other}`, page).click();
     await expect(button(`${t.stageShow}: ${other}`, page)).toBeVisible();
-    await page.getByLabel(`${t.stageEdit}: ${added}`).click();
+    await page
+      .locator('summary')
+      .filter({ hasText: `${t.stageEdit}: ${added}` })
+      .click();
     await screen('case-categories', page);
     await button(`${t.stageShow}: ${other}`, page).click();
     await expect(button(`${t.stageHide}: ${other}`, page)).toBeVisible();

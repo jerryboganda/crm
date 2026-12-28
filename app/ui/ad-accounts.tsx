@@ -3,14 +3,20 @@
 import Link from 'next/link';
 import type { AdAccount, AdAccounts as Read } from '../../src/ad-accounts';
 import type { en } from '../language';
-import { zoneName } from './clock';
+import { dayPlus, zoneName } from './clock';
 import { useRecord } from './data';
+import { Empty, Skeleton } from './empty';
+import { Fold } from './fold';
 import { Page } from './frame';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
+import { PanelHead } from './panel-head';
 import { fill, usePreferences, useText } from './preferences';
 import { adFailures } from './reports/costs';
 import { useDays } from './reports/frame';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
-import { ThreadLoader } from './thread-line';
+import { State } from './toolbar';
 
 type Label = keyof typeof en;
 const path = '/api/ad-accounts';
@@ -37,37 +43,36 @@ export function AdAccounts() {
         </Link>
       }
     >
-      {error && (
-        <div role="alert" className="stack tight">
-          <p>{t.cvError}</p>
-          <div>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
-        </div>
-      )}
-      {!value && !error && <ThreadLoader label={t.loading} />}
+      {error && <LoadFault label={t.cvError} onRetry={retry} />}
+      {!value && !error && <Skeleton rows={3} label={t.loading} />}
       {value && (
         <>
           <section className="section" aria-label={t.adAccounts}>
             <h2>{t.adAccounts}</h2>
             {!value.accounts.length ? (
-              <p>{t.adNone}</p>
+              <Empty icon="chart" title={t.adNone} text={t.adAddHelp} />
             ) : (
-              <ul className="lines">
+              <ul className="stack">
                 {value.accounts.map((account) => (
-                  <li key={account.id} className="stack tight rehearsal-row">
+                  <li key={account.id} className="panel stack rehearsal-row">
                     <Account account={account} />
                   </li>
                 ))}
               </ul>
             )}
           </section>
-          <section className="section" aria-label={t.adAdd}>
-            <h2>{t.adAdd}</h2>
-            <p className="muted">{t.adAddHelp}</p>
-            <Connection key={value.accounts.length} today={value.today} />
+          <section aria-label={t.adAdd}>
+            {value.accounts.length ? (
+              <Fold key={value.accounts.length} icon="plus" label={t.adAdd} className="opens-panel">
+                <p className="muted">{t.adAddHelp}</p>
+                <Connection today={value.today} />
+              </Fold>
+            ) : (
+              <div className="panel stack">
+                <PanelHead icon="plug" title={t.adAdd} />
+                <Connection today={value.today} />
+              </div>
+            )}
           </section>
         </>
       )}
@@ -95,45 +100,55 @@ function Account({ account }: { account: AdAccount }) {
         })
       }
     >
+      {action === 'refresh' && <Icon name="refresh" size={20} />}
       {t[label]}
       <span className="sr-only">: {name}</span>
     </button>
   );
   return (
     <>
-      <h3>
-        <bdi>{name}</bdi>
-      </h3>
+      <PanelHead icon="chart" title={<bdi>{name}</bdi>} level="h3">
+        <p role="status">
+          <State tone={ended ? 'off' : failure ? 'bad' : account.busy || !syncedAt ? 'wait' : 'good'}>
+            {ended
+              ? t.costEnded
+              : account.busy
+                ? t.costReading
+                : syncedAt
+                  ? fill(t.costRead, { time: date(syncedAt) })
+                  : t.adNever}
+          </State>
+        </p>
+      </PanelHead>
       {failure && (
         <p className="notice warning" role="alert">
           {t[adFailures[failure]]}
         </p>
       )}
-      <p role="status">
-        {ended
-          ? t.costEnded
-          : account.busy
-            ? t.costReading
-            : syncedAt
-              ? fill(t.costRead, { time: date(syncedAt) })
-              : t.adNever}
-      </p>
       {open > 0 && <p>{fill(t.adOpenDays, { count: count(open) })}</p>}
-      <dl className="facts">
-        <dt>{t.adNumber}</dt>
-        <dd>
-          <bdi dir="ltr">{account.account}</bdi>
-        </dd>
-        <dt>{t.spendCurrency}</dt>
-        <dd>
-          <bdi>{account.currency}</bdi>
-        </dd>
-        <dt>{t.adZone}</dt>
-        <dd>
-          <bdi dir="ltr">{account.zone}</bdi>
-        </dd>
-        <dt>{t.adFrom}</dt>
-        <dd>{day(account.from)}</dd>
+      <dl className="fact-row">
+        <div>
+          <dt>{t.adNumber}</dt>
+          <dd>
+            <bdi dir="ltr">{account.account}</bdi>
+          </dd>
+        </div>
+        <div>
+          <dt>{t.spendCurrency}</dt>
+          <dd>
+            <bdi>{account.currency}</bdi>
+          </dd>
+        </div>
+        <div>
+          <dt>{t.adZone}</dt>
+          <dd>
+            <bdi dir="ltr">{account.zone}</bdi>
+          </dd>
+        </div>
+        <div>
+          <dt>{t.adFrom}</dt>
+          <dd>{day(account.from)}</dd>
+        </div>
       </dl>
       {account.shifted && (
         <p className="small">{fill(t.adShifted, { zone: zoneName(active.time_zone, locale) })}</p>
@@ -141,35 +156,38 @@ function Account({ account }: { account: AdAccount }) {
       {account.currency !== active.currency && (
         <p className="small">
           {fill(t.adCurrency, { currency: account.currency, home: active.currency })}{' '}
-          <Link className="line-link" href="/settings/rates">
-            {t.ratesTitle}
-          </Link>
+          <Link href="/settings/rates">{t.ratesTitle}</Link>
         </p>
       )}
-      <div className="row">
+      <div className="actions">
         {!ended && act('refresh', 'adRefresh', 'adAsked')}
-        {!ended && act('stop', 'adStop', 'adStopped', 'adStopAsk')}
-        {ended && act('remove', 'adRemove', 'adRemoved', 'adRemoveAsk')}
+        {!ended && (
+          // Meta refused the token, and the field for a new one is the repair, so it stands open.
+          <Fold
+            icon="key"
+            open={failure === 'token'}
+            label={
+              <span>
+                {t.adChange}
+                <span className="sr-only">: {name}</span>
+              </span>
+            }
+          >
+            <Connection key={account.from} account={account} today="" />
+          </Fold>
+        )}
+        <span className="at-end">
+          {!ended && act('stop', 'adStop', 'adStopped', 'adStopAsk')}
+          {ended && act('remove', 'adRemove', 'adRemoved', 'adRemoveAsk')}
+        </span>
       </div>
-      {!ended && (
-        <details>
-          <summary>
-            {t.adChange}
-            <span className="sr-only">: {name}</span>
-          </summary>
-          <Connection key={account.from} account={account} today="" />
-        </details>
-      )}
     </>
   );
 }
 
-const before = (today: string, days: number) =>
-  new Date(Date.parse(today) - days * 86_400_000).toISOString().slice(0, 10);
-
 function Connection({ account, today }: { account?: AdAccount; today: string }) {
   const t = useText();
-  const { busy, submit } = useWorkspace();
+  const { submit } = useWorkspace();
   const send = useSend();
   return (
     <form
@@ -223,15 +241,15 @@ function Connection({ account, today }: { account?: AdAccount; today: string }) 
         </label>
         <label>
           {t.adFrom}
-          <input name="from" type="date" required defaultValue={account?.from ?? before(today, 90)} />
+          <input name="from" type="date" required defaultValue={account?.from ?? dayPlus(today, -90)} />
           <span className="hint">{t.adFromHelp}</span>
         </label>
       </div>
       <div>
-        <button className={account ? 'quiet' : 'primary'} disabled={busy}>
+        <Save className={account ? 'quiet' : 'primary'}>
           {t[account ? 'adSave' : 'adConnect']}
           {account && <span className="sr-only">: {account.name}</span>}
-        </button>
+        </Save>
       </div>
     </form>
   );

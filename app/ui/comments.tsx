@@ -1,5 +1,6 @@
 'use client';
 
+import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -13,14 +14,21 @@ import {
 import type { CommentEntry, CommentRecord, CommentRow } from '../../src/comments';
 import type { en } from '../language';
 import { type ListPlace, useList, usePlace, useRecord, useScrollMemory } from './data';
-import { serverNow } from './now';
+import { Empty, Skeleton } from './empty';
+import { Fold } from './fold';
 import { Person } from './frame';
+import { Icon } from './icons';
 import { SalesOnly } from './inbox';
+import { LoadFault } from './load-fault';
+import { serverNow } from './now';
 import { fill, usePreferences, useText } from './preferences';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
+import { useMedia } from './sheet';
 import { Suggestion, useSuggestion } from './suggestion';
 import { useReadOnly } from './support';
-import { ThreadLoader } from './thread-line';
+import { useClock, useEachMinute } from './time-left';
+import { Segmented, State } from './toolbar';
 
 type Label = keyof typeof en;
 type Said = CommentRecord['comments'][number];
@@ -45,6 +53,7 @@ const kindNames: Record<CommentEntry['kind'], Label> = {
   delete: 'commentEntryDelete',
 };
 const stepOf = (kind: CommentEntry['kind']): CommentStep => (kind === 'unhide' ? 'hide' : kind);
+const stateTones = { queued: 'wait', sending: 'wait', sent: 'good', failed: 'bad', unsure: 'bad' } as const;
 const stateNames: Record<CommentEntry['state'], Label> = {
   queued: 'commentStateGoing',
   sending: 'commentStateGoing',
@@ -69,14 +78,14 @@ const whys: Record<string, Label> = {
 
 export function CommentsFrame({ children }: { children: ReactNode }) {
   const t = useText();
-  const { active, cache } = useWorkspace();
+  const { active, cache, snapshot } = useWorkspace();
   const { id } = useParams<{ id?: string }>();
   const [filters, setFilters] = useState<Filters>(
     (cache.get('comments:filters') as Filters | undefined) ?? first,
   );
   useEffect(() => void cache.set('comments:filters', filters), [cache, filters]);
-  if (active.role === 'finance') return <SalesOnly />;
-  const pick = (name: keyof Filters, label: string, options: [string, string][]) => (
+  if (active.role === 'finance') return <SalesOnly page="comments" />;
+  const pick = (name: 'platform' | 'placement', label: string, options: [string, string][]) => (
     <label>
       {label}
       <select
@@ -94,35 +103,48 @@ export function CommentsFrame({ children }: { children: ReactNode }) {
   return (
     <div className={`inbox ${id ? 'has-open' : ''}`}>
       <section className="inbox-list" aria-label={t.comments}>
-        <h1>{t.comments}</h1>
-        {pick(
-          'view',
-          t.commentsView,
-          Object.entries(views).map(([view, label]) => [view, t[label]]),
-        )}
-        <div className="fields">
+        <div className="inbox-now">
+          <h1>{t.comments}</h1>
+        </div>
+        <Segmented
+          label={t.commentsView}
+          value={filters.view}
+          options={(Object.keys(views) as View[]).map((view) => ({
+            value: view,
+            label: t[views[view]],
+            count: view === 'waiting' ? snapshot.comments?.waiting || undefined : undefined,
+          }))}
+          onChange={(view) => setFilters({ ...filters, view })}
+        />
+        <div className="comment-filters">
           {pick('platform', t.commentsPlatform, [
-            ['', t.commentsBoth],
+            ['', t.commentsAnyPlatform],
             ['facebook', t.commentFacebook],
             ['instagram', t.commentInstagram],
           ])}
           {pick('placement', t.commentsWhere, [
-            ['', t.commentsAnywhere],
+            ['', t.commentsAnyPlace],
             ['post', t.commentsOnPosts],
             ['ad', t.commentsOnAds],
           ])}
         </div>
-        <List filters={filters} open={id} />
+        <List
+          filters={filters}
+          open={id}
+          onClear={() => setFilters({ ...filters, platform: '', placement: '' })}
+        />
       </section>
       <div className="inbox-main">{children}</div>
     </div>
   );
 }
 
-function List({ filters, open }: { filters: Filters; open?: string }) {
+function List({ filters, open, onClear }: { filters: Filters; open?: string; onClear: () => void }) {
   const t = useText();
   const { active } = useWorkspace();
-  const { date } = useFormats(active.time_zone);
+  const { date, since } = useFormats(active.time_zone);
+  const { brief } = useClock(active.time_zone);
+  useEachMinute();
   const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value));
   const place = usePlace<ListPlace>(`comments:${params}`);
   const { rows, more, busy, failed, retry, showMore } = useList<CommentRow>(`${path}?${params}`, {
@@ -131,60 +153,72 @@ function List({ filters, open }: { filters: Filters; open?: string }) {
   const pane = useScrollMemory(place, rows?.length, open);
   return (
     <div className="inbox-scroll stack" ref={pane}>
-      {failed && (
-        <div role="alert" className="stack tight">
-          <p>{t.queueError}</p>
-          <button className="quiet" onClick={retry}>
-            {t.retry}
-          </button>
-        </div>
-      )}
-      {!rows && !failed && (
-        <p className="muted" role="status">
-          {t.queueLoading}
-        </p>
-      )}
+      {failed && <LoadFault label={t.queueError} onRetry={retry} />}
+      {!rows && !failed && <Skeleton rows={6} label={t.queueLoading} />}
       {rows && rows.length > 0 && (
         <ul className="rows" aria-label={t[views[filters.view]]}>
-          {rows.map((row) => (
-            <m.li layout="position" key={row.id}>
-              <Link
-                className="thread-row"
-                href={`/comments/${row.id}`}
-                prefetch={false}
-                aria-current={row.id === open ? 'true' : undefined}
-              >
-                <Person id={row.id} name={row.author ?? t.commentSomeone} travels={false} />
-                <span className="detail">
-                  <span className="row-subject">
-                    {t[platformNames[row.platform]]} · {t[placementNames[row.placement]]}
-                    {(row.campaign ?? row.excerpt) && (
-                      <>
-                        {' · '}
-                        <bdi>{row.campaign ?? row.excerpt}</bdi>
-                      </>
-                    )}
+          <AnimatePresence initial={false}>
+            {rows.map((row) => (
+              <m.li layout="position" key={row.id} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
+                <Link
+                  className="thread-row"
+                  href={`/comments/${row.id}`}
+                  prefetch={false}
+                  aria-current={row.id === open ? 'true' : undefined}
+                >
+                  <Person id={row.id} name={row.author ?? t.commentSomeone} travels={false} />
+                  {/* In the first list the time says since when the comment waits. In the others it says when it moved. */}
+                  <time className="row-time" dateTime={row.at} title={date(row.at)}>
+                    {filters.view === 'waiting' ? fill(t.waitingFor, { time: since(row.at) }) : brief(row.at)}
+                  </time>
+                  <span className="detail">
+                    <span className="comment-words" dir="auto">
+                      {row.text === null ? t.commentWasDeleted : row.text || t.commentNoText}
+                    </span>
                   </span>
-                  <span>
-                    <bdi>{row.text === null ? t.commentWasDeleted : row.text || t.commentNoText}</bdi>
+                  <span className="when">
+                    <span>
+                      {t[platformNames[row.platform]]} · {t[placementNames[row.placement]]}
+                      {(row.campaign ?? row.excerpt) && (
+                        <>
+                          {' · '}
+                          <bdi>{row.campaign ?? row.excerpt}</bdi>
+                        </>
+                      )}
+                    </span>
+                    {row.waiting && !row.assignee && <strong className="unowned">{t.sharedQueue}</strong>}
                   </span>
-                </span>
-                <span className="when">
-                  <time dateTime={row.at}>{date(row.at)}</time>
-                  {row.waiting && !row.assignee && <strong className="unowned">{t.sharedQueue}</strong>}
-                </span>
-              </Link>
-            </m.li>
-          ))}
+                </Link>
+              </m.li>
+            ))}
+          </AnimatePresence>
         </ul>
       )}
       {rows?.length === 0 &&
         (filters.platform || filters.placement ? (
-          <div className="stack tight">
-            <p className="muted">{t.noMatches}</p>
-          </div>
+          <Empty
+            icon="filter"
+            title={t.commentsNoMatch}
+            action={
+              <button className="quiet" onClick={onClear}>
+                {t.commentsClear}
+              </button>
+            }
+          />
+        ) : filters.view === 'all' ? (
+          <Empty
+            icon="comments"
+            title={t.commentsNoneYet}
+            action={
+              (active.role === 'owner' || active.role === 'manager') && (
+                <Link className="button quiet" href="/settings/comments">
+                  {t.commentsConnect}
+                </Link>
+              )
+            }
+          />
         ) : (
-          <p className="muted">{filters.view === 'all' ? t.commentsNoneYet : t.commentsNone}</p>
+          <Empty icon="check" title={t.commentsNone} />
         ))}
       {more && (
         <button className="quiet" disabled={busy} onClick={() => void showMore()}>
@@ -197,11 +231,63 @@ function List({ filters, open }: { filters: Filters; open?: string }) {
 
 export function CommentsEmpty() {
   const t = useText();
-  return (
-    <section className="inbox-empty">
+  // A phone shows the list alone, so nothing is asked for what stands beside it.
+  const beside = useMedia('(min-width: 720px)');
+  return <section className="inbox-empty">{beside && <LongestWait />}</section>;
+}
+
+/** Whom to answer first, or that nobody waits. */
+function LongestWait() {
+  const t = useText();
+  const { active } = useWorkspace();
+  const { date, since } = useFormats(active.time_zone);
+  useEachMinute();
+  const { rows, failed } = useList<CommentRow>(`${path}?view=waiting`);
+  if (!rows && !failed) return null;
+  const choose = (
+    <div>
       <h2>{t.commentsChoose}</h2>
       <p className="muted">{t.commentsHelp}</p>
-    </section>
+    </div>
+  );
+  if (!rows) return choose;
+  const [first] = rows;
+  if (!first)
+    return (
+      <Empty
+        icon="check"
+        title={t.commentsQuiet}
+        text={t.commentsHelp}
+        action={
+          <Link className="button quiet" href="/inbox">
+            {t.openInbox}
+          </Link>
+        }
+      />
+    );
+  return (
+    <>
+      {choose}
+      <div className="first-up">
+        <p className="small muted">{t.longestWait}</p>
+        <p className="first-name">
+          <strong>
+            <bdi>{first.author ?? t.commentSomeone}</bdi>
+          </strong>
+          <time dateTime={first.at} title={date(first.at)}>
+            <Icon name="clock" size={16} />
+            {fill(t.waitingFor, { time: since(first.at) })}
+          </time>
+        </p>
+        <p className="first-words" dir="auto">
+          {first.text || t.commentNoText}
+        </p>
+        <Link className="button primary" href={`/comments/${first.id}`} prefetch={false}>
+          {t.answerFirst}
+          <Icon name="arrow" size={20} />
+        </Link>
+      </div>
+    </>
   );
 }
 
@@ -212,30 +298,24 @@ export function CommentThread({ id }: { id: string }) {
   return (
     <section className="thread">
       <header className="thread-head">
-        <Link className="button quiet phone-only" href="/comments">
-          {t.commentsBack}
-        </Link>
+        <Link
+          className="button back phone-only"
+          href="/comments"
+          aria-label={t.commentsBack}
+          title={t.commentsBack}
+        />
       </header>
       <div className="timeline">
-        {error ? (
-          <div role="alert" className="stack tight">
-            <p>
-              {error !== 'missing'
-                ? t.recordError
-                : owner
-                  ? fill(t.commentOwned, { name: owner })
-                  : t.recordMissing}
-            </p>
-            {error === 'missing' ? (
-              <p className="muted">{t.recordMissingHelp}</p>
-            ) : (
-              <button className="quiet" onClick={retry}>
-                {t.retry}
-              </button>
-            )}
-          </div>
+        {!error ? (
+          <Skeleton rows={4} label={t.loading} />
+        ) : error === 'missing' ? (
+          <Empty
+            icon="comments"
+            title={owner ? fill(t.commentOwned, { name: owner }) : t.recordMissing}
+            text={t.recordMissingHelp}
+          />
         ) : (
-          <ThreadLoader label={t.loading} />
+          <LoadFault label={t.recordError} onRetry={retry} />
         )}
       </div>
     </section>
@@ -271,6 +351,9 @@ function Thread({ record }: { record: CommentRecord }) {
     document.title = `${name} · ${t.brand}`;
   }, [name, t.brand]);
   const pane = useRef<HTMLOListElement>(null);
+  // Only what comes in while the thread is open moves into its place.
+  const known = useRef<Set<string>>(null);
+  known.current ??= new Set(comments.map(({ id }) => id));
   useEffect(() => {
     if (pane.current) pane.current.scrollTop = pane.current.scrollHeight;
   }, [comments.length]);
@@ -295,6 +378,7 @@ function Thread({ record }: { record: CommentRecord }) {
               disabled={busy}
               onClick={() => void act({ action: 'take', thread: thread.id }, 'commentTaken')}
             >
+              <Icon name="user" size={20} />
               {t.commentTake}
             </button>
           )}
@@ -309,6 +393,7 @@ function Thread({ record }: { record: CommentRecord }) {
                 )
               }
             >
+              <Icon name={thread.waiting ? 'check' : 'undo'} size={20} />
               {thread.waiting ? t.commentDone : t.commentReopen}
             </button>
           )}
@@ -325,18 +410,25 @@ function Thread({ record }: { record: CommentRecord }) {
             {thread.campaign && ` · ${fill(t.commentCampaign, { name: `\u2068${thread.campaign}\u2069` })}`}
           </p>
           {thread.excerpt && (
-            <p className="muted">
-              <bdi>{thread.excerpt}</bdi>
+            <p className="muted comment-excerpt" dir="auto">
+              {thread.excerpt}
             </p>
           )}
           <a className="line-link" href={thread.url} target="_blank" rel="noreferrer">
             {thread.placement === 'ad' ? t.commentOpenAd : t.commentOpenPost}
+            <Icon name="open" size={18} />
           </a>
         </div>
       </header>
       <ol className="timeline" aria-label={t.commentsThread} tabIndex={0} ref={pane}>
         {comments.map((comment) => (
-          <li key={comment.id} className={`message ${comment.own ? 'outgoing' : 'incoming'}`}>
+          <m.li
+            key={comment.id}
+            className={`message comment ${comment.own ? 'outgoing' : 'incoming'} ${comment.hidden ? 'is-hidden' : ''} ${writable && open.length > 1 && comment.id === about?.id ? 'is-answered' : ''}`}
+            initial={known.current?.has(comment.id) ? false : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16 }}
+          >
             <Comment
               comment={comment}
               record={record}
@@ -355,7 +447,7 @@ function Thread({ record }: { record: CommentRecord }) {
                 field.current?.focus();
               }}
             />
-          </li>
+          </m.li>
         ))}
       </ol>
       {!readOnly && theirs && (
@@ -367,6 +459,7 @@ function Thread({ record }: { record: CommentRecord }) {
               disabled={busy}
               onClick={() => void act({ action: 'take', thread: thread.id }, 'commentTaken')}
             >
+              <Icon name="user" size={20} />
               {t.commentTake}
             </button>
           </div>
@@ -396,11 +489,19 @@ function useWords(thread: string) {
   };
 }
 
+const Warning = ({ children }: { children: ReactNode }) => (
+  <p className="notice warning with-icon">
+    <Icon name="alert" size={18} />
+    <span>{children}</span>
+  </p>
+);
+
 function HandLink({ platform, link }: { platform: CommentPlatform; link: string }) {
   const t = useText();
   return (
     <a className="line-link" href={link} target="_blank" rel="noreferrer">
       {platform === 'facebook' ? t.commentOnFacebook : t.commentOnInstagram}
+      <Icon name="open" size={18} />
     </a>
   );
 }
@@ -457,12 +558,13 @@ function Comment({
       <p className="meta">
         <time dateTime={comment.at}>{date(comment.at)}</time>
         {comment.topic && ` · ${fill(t.commentByTopic, { name: `\u2068${comment.topic}\u2069` })}`}
-        {comment.hidden && ` · ${t.commentHidden}`}
       </p>
-      {comment.personal && !comment.hidden && <p className="notice warning">{t.commentPersonal}</p>}
-      <div className="row">
+      {comment.hidden && <State icon="eye">{t.commentHidden}</State>}
+      {comment.personal && !comment.hidden && <Warning>{t.commentPersonal}</Warning>}
+      <div className="actions">
         {onAnswer && (
           <button className="quiet" onClick={onAnswer}>
+            <Icon name="reply" size={20} />
             {t.commentAnswerThis}
           </button>
         )}
@@ -472,52 +574,53 @@ function Comment({
             disabled={busy || settling}
             onClick={() => void change(comment.hidden ? 'unhide' : 'hide')}
           >
+            <Icon name="eye" size={20} />
             {comment.hidden ? t.commentUnhide : t.commentHide}
           </button>
         )}
         <HandLink platform={platform} link={comment.link} />
+        {writable && record.mayDelete && (
+          <Fold label={t.commentMore} icon="more">
+            <div className="actions">
+              {record.access === 'on' && (
+                <button
+                  className="danger"
+                  disabled={busy || settling}
+                  onClick={() =>
+                    void ask({
+                      title: t.commentDeleteAsk,
+                      detail: t.commentDeleteDetail,
+                      confirm: t.commentDelete,
+                    }).then((agreed) => {
+                      if (agreed) void change('delete');
+                    })
+                  }
+                >
+                  <Icon name="trash" size={20} />
+                  {t.commentDelete}
+                </button>
+              )}
+              {!comment.own && (
+                <button
+                  className="quiet"
+                  disabled={busy}
+                  onClick={() =>
+                    void ask({
+                      title: t.commentForgetAsk,
+                      detail: t.commentForgetDetail,
+                      confirm: t.commentForget,
+                    }).then((agreed) => {
+                      if (agreed) void act({ action: 'forget', comment: comment.id }, 'commentForgotten');
+                    })
+                  }
+                >
+                  {t.commentForget}
+                </button>
+              )}
+            </div>
+          </Fold>
+        )}
       </div>
-      {writable && record.mayDelete && (
-        <details>
-          <summary>{t.commentMore}</summary>
-          <div className="row">
-            {record.access === 'on' && (
-              <button
-                className="danger"
-                disabled={busy || settling}
-                onClick={() =>
-                  void ask({
-                    title: t.commentDeleteAsk,
-                    detail: t.commentDeleteDetail,
-                    confirm: t.commentDelete,
-                  }).then((agreed) => {
-                    if (agreed) void change('delete');
-                  })
-                }
-              >
-                {t.commentDelete}
-              </button>
-            )}
-            {!comment.own && (
-              <button
-                className="quiet"
-                disabled={busy}
-                onClick={() =>
-                  void ask({
-                    title: t.commentForgetAsk,
-                    detail: t.commentForgetDetail,
-                    confirm: t.commentForget,
-                  }).then((agreed) => {
-                    if (agreed) void act({ action: 'forget', comment: comment.id }, 'commentForgotten');
-                  })
-                }
-              >
-                {t.commentForget}
-              </button>
-            )}
-          </div>
-        </details>
-      )}
       {comment.entries.length > 0 && (
         <ul className="stack tight">
           {comment.entries.map((entry) => (
@@ -561,9 +664,7 @@ function Entry({
   return (
     <li className={`comment-entry stack tight ${state === 'failed' || state === 'unsure' ? 'is-stuck' : ''}`}>
       <p className="meta">
-        <strong>
-          {t[kindNames[kind]]}: {t[stateNames[state]]}
-        </strong>
+        <State tone={stateTones[state]}>{`${t[kindNames[kind]]}: ${t[stateNames[state]]}`}</State>
         {by && (
           <>
             {' · '}
@@ -643,13 +744,13 @@ function Answer({
   if (record.access !== 'on')
     return (
       <div className="composer">
-        <p className="notice warning">
+        <Warning>
           {record.access === 'off'
             ? t.commentAccessOff
             : record.access === 'token'
               ? t.commentWhyToken
               : t.commentAccessGone}
-        </p>
+        </Warning>
         <p>{t.commentByHand}</p>
         <div className="row">
           <HandLink platform={record.thread.platform} link={about.link} />
@@ -672,7 +773,7 @@ function Answer({
     draft.set({ text: '' });
   }
   const option = (value: 'public' | 'private', label: string, hint: string, disabled = false) => (
-    <label className="choice">
+    <label className={`comment-side ${place === value ? 'is-chosen' : ''}`}>
       <input
         type="radio"
         name="comment-place"
@@ -684,13 +785,16 @@ function Answer({
         }}
       />
       <span>
-        {label}
+        <strong>
+          <Icon name={value === 'public' ? 'globe' : 'lock'} size={18} />
+          {label}
+        </strong>
         <span className="hint">{hint}</span>
       </span>
     </label>
   );
   return (
-    <div className="composer">
+    <div className={`composer comment-answer ${place === 'private' ? 'is-private' : ''}`}>
       <p className="small">
         {fill(t.commentAnswering, { name: `\u2068${about.author ?? t.commentSomeone}\u2069` })}
       </p>
@@ -703,6 +807,7 @@ function Answer({
             aria-expanded={suggesting.open}
             onClick={() => void suggesting.ask()}
           >
+            <Icon name="draft" size={20} />
             {t.suggestReply}
           </button>
         </div>
@@ -741,13 +846,13 @@ function Answer({
           )}
         </fieldset>
         {lacks && (
-          <div className="notice warning stack tight" role="status">
-            <p>{needs(step)}</p>
+          <div className="stack tight" role="status">
+            <Warning>{needs(step)}</Warning>
             <p>{t.commentByHand}</p>
           </div>
         )}
         <label>
-          {t.commentWrite}
+          <span className="sr-only">{t.commentWrite}</span>
           <textarea
             ref={field}
             dir="auto"
@@ -763,9 +868,10 @@ function Answer({
           />
         </label>
         <div className="row">
-          <button className="primary" disabled={busy || stopped || !draft.text.trim()}>
+          <Save disabled={stopped || !draft.text.trim()}>
+            <Icon name={place === 'public' ? 'send' : 'lock'} size={20} />
             {place === 'public' ? t.commentSendPublic : t.commentSendPrivate}
-          </button>
+          </Save>
         </div>
       </form>
     </div>

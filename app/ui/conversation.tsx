@@ -1,5 +1,6 @@
 'use client';
 
+import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -13,21 +14,26 @@ import Consent from './consent';
 import { ContactCard, CustomerTime } from './contact';
 import { Cases } from './cases';
 import { load, usePlace, useRecord } from './data';
+import { useDayName } from './day-list';
 import { Deals } from './deals';
+import { Empty } from './empty';
 import { HowTheyFoundUs } from './heard';
 import { useQueue } from './inbox';
 import { Person } from './frame';
+import { Icon } from './icons';
 import { ContactLabels } from './labels';
 import { LeadPriority } from './lead';
+import { LoadFault } from './load-fault';
 import { type Message, MessageContent } from './message';
 import { TimeWithEach } from './handling';
+import { NextWaiting } from './next-waiting';
 import { HandOver, Handler, TakeChat } from './ownership';
 import { CloseConversation, ClosedNote, Planned } from './planned';
 import { fill, useChannelName, usePreferences, useText } from './preferences';
 import { AlsoHere, usePresence, useWriting } from './presence';
 import { SamePerson } from './same-person';
 import { useSeen } from './seen';
-import { useWorkspace } from './session';
+import { useFormats, useWorkspace } from './session';
 import { Sheet, useMedia } from './sheet';
 import { openKinds } from './stages';
 import { useReadOnly } from './support';
@@ -36,6 +42,8 @@ import { OtherTasks, TaskForm } from './tasks';
 import { EventLine } from './thread-event';
 import { ThreadLoader } from './thread-line';
 import { ReplyDue, TimeLeft } from './time-left';
+import { SetupPrompt } from './setup-guide';
+import { Segmented } from './toolbar';
 
 export function Conversation({ id }: { id: string }) {
   const t = useText();
@@ -54,9 +62,7 @@ export function Conversation({ id }: { id: string }) {
   return (
     <section className="thread">
       <header className="thread-head">
-        <Link className="button quiet phone-only" href={back}>
-          {t.back}
-        </Link>
+        <Link className="button back phone-only" href={back} aria-label={t.back} title={t.back} />
         {name && error !== 'missing' && (
           <h2>
             <Person id={id} name={name} travels />
@@ -64,23 +70,21 @@ export function Conversation({ id }: { id: string }) {
         )}
       </header>
       <div className="timeline">
-        {error ? (
-          <div role="alert" className="stack tight">
-            <p>
-              {error !== 'missing'
-                ? t.recordError
-                : owner
-                  ? fill(t.alreadyTaken, { name: owner })
-                  : t.recordMissing}
-            </p>
-            {error === 'missing' ? (
-              <p className="muted">{owner ? t.takenHelp : t.recordMissingHelp}</p>
-            ) : (
-              <button className="quiet" onClick={retry}>
-                {t.retry}
-              </button>
-            )}
+        {error === 'missing' ? (
+          <div role="alert" className="thread-away">
+            <Empty
+              icon="lock"
+              title={owner ? fill(t.alreadyTaken, { name: owner }) : t.recordMissing}
+              text={owner ? t.takenHelp : t.recordMissingHelp}
+              action={
+                <Link className="button quiet wide-screen" href={back}>
+                  {t.back}
+                </Link>
+              }
+            />
           </div>
+        ) : error ? (
+          <LoadFault label={t.recordError} onRetry={retry} />
         ) : (
           <ThreadLoader label={t.loading} />
         )}
@@ -105,7 +109,7 @@ function OpenConversation({
   const heard = record.messages.filter(({ direction }) => direction === 'incoming');
   useSeen(place, { path: conversation.id, began, ids: heard.map(({ id }) => id) });
   const readOnly = useReadOnly();
-  const wide = useMedia('(min-width: 1100px)');
+  const wide = useMedia('(min-width: 1240px)');
   const draft = useDraft(conversation.id, record.latest ?? '', record.messages);
   const present = usePresence(conversation.id, useWriting(draft.text) && !draft.note, readOnly);
   useReadNotices(conversation.id);
@@ -114,8 +118,12 @@ function OpenConversation({
   const onlyDeal = open.length === 1 ? open[0] : undefined;
   const context = (close?: () => void) => (
     <>
-      {!wide && !readOnly && <CloseConversation record={record} />}
       <Context record={record} began={began} draft={draft} back={back} onUsed={close} />
+      {!wide && !readOnly && !conversation.resolved_at && (
+        <div className="sheet-foot">
+          <CloseConversation record={record} />
+        </div>
+      )}
     </>
   );
   return (
@@ -151,25 +159,34 @@ function OpenConversation({
           </div>
           <div className="thread-acts">
             {!readOnly && <TakeChat record={record} />}
-            <Sheet label={t.summary} fresh>
+            <Sheet label={t.summary} icon="history" fresh>
               {() => <Summary record={record} />}
             </Sheet>
             {!readOnly && (
-              <Sheet label={t.followUp} fresh>
-                {(close) => (
-                  <TaskForm
-                    about={onlyDeal ? { opportunity: onlyDeal.id } : { conversation: conversation.id }}
-                    helpers={record.helpers}
-                    note={t.followupNote}
-                    onAdded={close}
-                  />
-                )}
-              </Sheet>
+              <span className="contents" data-key="follow">
+                <Sheet label={t.followUp} icon="calendar" fresh>
+                  {(close) => (
+                    <TaskForm
+                      about={onlyDeal ? { opportunity: onlyDeal.id } : { conversation: conversation.id }}
+                      helpers={record.helpers}
+                      note={t.followupNote}
+                      onAdded={close}
+                    />
+                  )}
+                </Sheet>
+              </span>
             )}
             {wide ? (
               !readOnly && <CloseConversation record={record} />
             ) : (
-              <Sheet label={t.customerAndOffers}>{(close) => context(close)}</Sheet>
+              <span className="contents" data-part="context">
+                <Sheet label={t.customerAndOffers} icon="user">
+                  {(close) => context(close)}
+                </Sheet>
+              </span>
+            )}
+            {wide && !conversation.resolved_at && (
+              <NextWaiting id={conversation.id} waits={!!record.waiting} className="next-one" />
             )}
           </div>
           {conversation.subject && (
@@ -209,9 +226,13 @@ function useReadNotices(conversation: string) {
 /** A message, and how far its top stands from the top of the pane. Without a distance it goes to the middle. */
 type Place = { message: string; offset?: number };
 
+/** How far below its place a sent message starts, in pixels. */
+const rise = 72;
+
 function Timeline({ record }: { record: ConversationRecord }) {
   const t = useText();
-  const { active, run } = useWorkspace();
+  const { active, snapshot, run } = useWorkspace();
+  const { count } = useFormats(active.time_zone);
   const { id } = record.conversation;
   const [older, setOlder] = useState<Message[]>([]);
   const [earlier, setEarlier] = useState(record.earlier);
@@ -229,6 +250,10 @@ function Timeline({ record }: { record: ConversationRecord }) {
   const params = useSearchParams();
   const asked = params.get('message');
   const [marked, setMarked] = useState(asked);
+  const dayName = useDayName(active.time_zone);
+  // The newest message at the moment somebody moved up. What stands after it came since.
+  const [leftAt, setLeftAt] = useState<string | null>(null);
+  const newest = useRef<string>(undefined);
   if (asked && asked !== marked) setMarked(asked);
 
   if (page !== record.messages) {
@@ -251,6 +276,7 @@ function Timeline({ record }: { record: ConversationRecord }) {
   const note = (element: HTMLElement) => {
     atEnd.current = isAtEnd(element);
     lastTop.current = element.scrollTop;
+    setLeftAt((held) => (atEnd.current ? null : (held ?? newest.current ?? null)));
   };
   const rows = () => [...pane.current!.querySelectorAll<HTMLElement>('[data-message]')];
   function here(): Place | null {
@@ -267,6 +293,7 @@ function Timeline({ record }: { record: ConversationRecord }) {
   }, [asked]);
   useLayoutEffect(() => {
     oldest.current = messages[0]?.id;
+    newest.current = messages.at(-1)?.id;
     const target = goal.current && rows().find((row) => row.dataset.message === goal.current!.message);
     if (!target) return;
     const element = pane.current!;
@@ -282,7 +309,8 @@ function Timeline({ record }: { record: ConversationRecord }) {
     const element = pane.current;
     if (!element || !atEnd.current) return;
     // A render can come between a scroll and its event. Whoever has moved up by then is reading there.
-    if (element.scrollTop < lastTop.current && !isAtEnd(element)) return;
+    // A message on its way up makes the thread longer for a moment, so a step back of that size is no scroll.
+    if (element.scrollTop < lastTop.current - rise && !isAtEnd(element)) return;
     element.scrollTop = element.scrollHeight;
     note(element);
   };
@@ -328,49 +356,160 @@ function Timeline({ record }: { record: ConversationRecord }) {
     place.keep(null);
   });
 
+  const since = leftAt ? messages.length - 1 - messages.findIndex(({ id }) => id === leftAt) : 0;
+  const toEnd = () => {
+    const element = pane.current!;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    element.scrollTo({ top: element.scrollHeight, behavior: still ? 'auto' : 'smooth' });
+    // The button goes away under the finger, so the keyboard goes on from the messages.
+    element.focus({ preventScroll: true });
+  };
+  let day: string | undefined;
+  /** A line with the day, before the first thing that happened on it. */
+  const dayLine = (at: string, key: string) => {
+    const name = dayName(at);
+    if (name === day) return null;
+    day = name;
+    return (
+      <li className="day" key={key}>
+        <span>{name}</span>
+      </li>
+    );
+  };
+
   return (
-    <ol
-      className="timeline"
-      aria-label={t.timeline}
-      tabIndex={0}
-      ref={pane}
-      onScroll={({ currentTarget: element }) => {
-        if (goal.current) return;
-        note(element);
-        place.keep(atEnd.current ? null : here());
-      }}
-    >
-      {earlier && (
-        <li className="earlier">
-          <button className="quiet" disabled={loading} onClick={() => void showEarlier()}>
-            {t.earlier}
-          </button>
-        </li>
-      )}
-      {messages.map((message) => {
-        const arrived = !known.current.has(message.id);
-        return (
-          <Fragment key={message.id}>
-            {message.events.map((event) => (
-              <EventLine event={event} key={event.id} />
-            ))}
-            <m.li
-              data-message={message.id}
-              className={`message ${message.direction} ${message.id === marked ? 'is-sought' : ''}`}
-              initial={arrived ? { opacity: 0, y: message.direction === 'incoming' ? 16 : 72 } : false}
-              animate={{ opacity: 1, y: 0 }}
-              onAnimationComplete={() => known.current.add(message.id)}
-            >
-              <MessageContent message={message} record={record} />
-            </m.li>
+    <>
+      <ol
+        className="timeline"
+        aria-label={t.timeline}
+        tabIndex={0}
+        ref={pane}
+        onScroll={({ currentTarget: element }) => {
+          if (goal.current) return;
+          note(element);
+          place.keep(atEnd.current ? null : here());
+        }}
+      >
+        {earlier && (
+          <li className="earlier">
+            <button className="quiet" disabled={loading} onClick={() => void showEarlier()}>
+              {t.earlier}
+            </button>
+          </li>
+        )}
+        {messages.map((message, at) => {
+          const arrived = !known.current.has(message.id);
+          const events = message.events.map((event) => (
+            <Fragment key={event.id}>
+              {dayLine(event.at, 'day')}
+              <EventLine event={event} />
+            </Fragment>
+          ));
+          const begins = dayLine(message.created_at, 'day');
+          const joins = !events.length && !begins && sameSpeaker(messages[at - 1], message);
+          return (
+            <Fragment key={message.id}>
+              {events}
+              {begins}
+              <m.li
+                data-message={message.id}
+                className={`message ${message.direction} ${joins ? 'joins' : ''} ${message.id === marked ? 'is-sought' : ''}`}
+                initial={arrived ? { opacity: 0, y: message.direction === 'incoming' ? 16 : rise } : false}
+                animate={{ opacity: 1, y: 0 }}
+                onAnimationComplete={() => known.current.add(message.id)}
+              >
+                <MessageContent message={message} record={record} />
+              </m.li>
+            </Fragment>
+          );
+        })}
+        {record.events.map((event) => (
+          <Fragment key={event.id}>
+            {dayLine(event.at, 'day')}
+            <EventLine event={event} />
           </Fragment>
-        );
-      })}
-      {record.events.map((event) => (
-        <EventLine event={event} key={event.id} />
-      ))}
-    </ol>
+        ))}
+        {/* The practice chat is a step of the setup, so the way back to it stands where the practice ends. */}
+        {snapshot.setup?.testConversation === id && !snapshot.setup.finished && (
+          <li className="practice-end">
+            <SetupPrompt />
+          </li>
+        )}
+      </ol>
+      <div className="to-newest">
+        <AnimatePresence>
+          {leftAt && (
+            <m.button
+              type="button"
+              aria-label={
+                since > 0 ? `${t.toNewest}. ${fill(t.newestCount, { count: count(since) })}` : t.toNewest
+              }
+              title={t.toNewest}
+              onClick={toEnd}
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              transition={{ duration: 0.16 }}
+            >
+              {since > 0 && <span aria-hidden="true">{fill(t.newestCount, { count: count(since) })}</span>}
+              <Icon name="down" size={20} />
+            </m.button>
+          )}
+        </AnimatePresence>
+      </div>
+    </>
   );
+}
+
+/** Several messages in a row from one side read as one turn, so they stand closer together. */
+const sameSpeaker = (before: Message | undefined, now: Message) =>
+  !!before &&
+  before.direction === now.direction &&
+  before.author === now.author &&
+  before.sender === now.sender;
+
+const parts = ['sale', 'person', 'chat'] as const;
+type Part = (typeof parts)[number];
+
+/** Which part of the column is in view, and the way to another. Nothing is hidden, so nothing has to be found twice. */
+function useParts() {
+  const box = useRef<HTMLDivElement>(null);
+  const [part, setPart] = useState<Part>('sale');
+  const chosen = useRef(0);
+  const places = () => [...box.current!.querySelectorAll<HTMLElement>('[data-group]')];
+  const paneOf = (element: HTMLElement) => element.closest<HTMLElement>('.sheet, aside.context') ?? element;
+  useEffect(() => {
+    const pane = paneOf(box.current!);
+    const follow = () => {
+      // A part that was asked for stays marked while the column is on its way, and when it is too short to reach the top.
+      if (performance.now() < chosen.current) return;
+      const line = pane.getBoundingClientRect().top + pane.clientHeight / 3;
+      const all = places();
+      const last = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 8 && pane.scrollTop > 0;
+      const here = last ? all.at(-1) : all.findLast((one) => one.getBoundingClientRect().top <= line);
+      if (here) setPart(here.dataset.group as Part);
+    };
+    pane.addEventListener('scroll', follow, { passive: true });
+    return () => pane.removeEventListener('scroll', follow);
+  }, []);
+  return {
+    box,
+    part,
+    go(next: Part) {
+      setPart(next);
+      chosen.current = performance.now() + 700;
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const pane = paneOf(box.current!);
+      const to = places().find((one) => one.dataset.group === next)!;
+      // Only the column moves. Scrolling a part into view would move the page around it as well.
+      const top =
+        pane.scrollTop +
+        to.getBoundingClientRect().top -
+        pane.getBoundingClientRect().top -
+        parseFloat(getComputedStyle(to).scrollMarginBlockStart);
+      pane.scrollTo({ top, behavior: still ? 'auto' : 'smooth' });
+    },
+  };
 }
 
 function Context({
@@ -393,72 +532,94 @@ function Context({
   const readOnly = useReadOnly();
   const deal = useSearchParams().get('deal');
   const others = record.contact.conversations.filter(({ id }) => id !== record.conversation.id);
+  const { box, part, go } = useParts();
   return (
-    <div className="context">
-      <ContactLabels contact={record.contact} began={began} />
-      <Deals
-        record={record}
-        focus={deal}
-        onUse={(offer, link) => {
-          draft.useOffer(offer, link);
-          onUsed?.();
-        }}
-      />
-      <OtherTasks
-        tasks={record.tasks}
-        about={{ conversation: record.conversation.id }}
-        helpers={record.helpers}
-      />
-      <Cases
-        cases={record.cases}
-        held={record.inCase}
-        about={{ conversation: record.conversation.id }}
-        orders={record.orders}
-      />
-      <AgentPart record={record} readOnly={readOnly} />
-      <AgentNotes record={record} readOnly={readOnly} onShow={onUsed} />
-      <LeadPriority record={record} />
-      <Planned record={record} onNoted={draft.passNote} />
-      <ContactCard contact={record.contact} />
-      <SamePerson contact={record.contact} />
-      {record.site && (
-        <LinkedAccounts contact={record.contact} accounts={record.accounts} deals={record.opportunities} />
-      )}
-      <HowTheyFoundUs heard={record.heard} conversation={record.conversation.id} />
-      {others.length > 0 && (
-        <section>
-          <h3>{t.otherConversations}</h3>
-          <ul className="lines">
-            {others.map((row) => (
-              <li key={row.id}>
-                <Link className="line" href={`/inbox/${row.id}`}>
-                  <span className="stack tight">
-                    <strong>{channelName(row.channel)}</strong>
-                    <span className="muted small">
-                      <bdi>{row.subject ?? row.preview}</bdi>
+    <div className="context" ref={box}>
+      <div className="context-parts">
+        <Segmented
+          label={t.contextParts}
+          value={part}
+          options={[
+            { value: 'sale', label: t.groupSale },
+            { value: 'person', label: t.groupPerson },
+            { value: 'chat', label: t.groupChat },
+          ]}
+          onChange={go}
+        />
+      </div>
+      {/* Not sections of their own: those are the parts inside, and a reader would hear them twice. */}
+      <div className="panel context-group" role="group" aria-label={t.groupSale} data-group="sale">
+        <Deals
+          record={record}
+          focus={deal}
+          onUse={(offer, link) => {
+            draft.useOffer(offer, link);
+            onUsed?.();
+          }}
+        />
+        <ContactLabels contact={record.contact} began={began} />
+        <OtherTasks
+          tasks={record.tasks}
+          about={{ conversation: record.conversation.id }}
+          helpers={record.helpers}
+        />
+        <Cases
+          cases={record.cases}
+          held={record.inCase}
+          about={{ conversation: record.conversation.id }}
+          orders={record.orders}
+        />
+        <Planned record={record} onNoted={draft.passNote} />
+      </div>
+      <div className="panel context-group" role="group" aria-label={t.groupPerson} data-group="person">
+        <ContactCard contact={record.contact} />
+        <SamePerson contact={record.contact} />
+        {record.site && (
+          <LinkedAccounts contact={record.contact} accounts={record.accounts} deals={record.opportunities} />
+        )}
+        <HowTheyFoundUs heard={record.heard} conversation={record.conversation.id} />
+        {others.length > 0 && (
+          <section>
+            <h3>{t.otherConversations}</h3>
+            <ul className="lines">
+              {others.map((row) => (
+                <li key={row.id}>
+                  <Link className="line" href={`/inbox/${row.id}`}>
+                    <span className="stack tight">
+                      <strong>{channelName(row.channel)}</strong>
+                      <span className="muted small">
+                        <bdi>{row.subject ?? row.preview}</bdi>
+                      </span>
                     </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <p>
-        <Link href={`/customers/${record.contact.id}`}>{t.openCustomer}</Link>
-      </p>
-      <TimeWithEach handling={record.handling} />
-      {!readOnly && (
-        <>
-          <HandOver record={record} back={back} onNoted={draft.passNote} />
-          <Consent
-            workspace={active.id}
-            conversation={record.conversation.id}
-            locale={locale}
-            timeZone={active.time_zone}
-          />
-        </>
-      )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <p>
+          <Link className="line-link" href={`/customers/${record.contact.id}`}>
+            {t.openCustomer}
+          </Link>
+        </p>
+      </div>
+      <div className="panel context-group" role="group" aria-label={t.groupChat} data-group="chat">
+        <LeadPriority record={record} />
+        <AgentPart record={record} readOnly={readOnly} />
+        <AgentNotes record={record} readOnly={readOnly} onShow={onUsed} />
+        <TimeWithEach handling={record.handling} />
+        {!readOnly && (
+          <>
+            <HandOver record={record} back={back} onNoted={draft.passNote} />
+            <Consent
+              workspace={active.id}
+              conversation={record.conversation.id}
+              locale={locale}
+              timeZone={active.time_zone}
+            />
+          </>
+        )}
+      </div>
     </div>
   );
 }

@@ -4,6 +4,8 @@ import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useEffect, useRef, useState } from 'react';
 import type { Presence } from '../../src/live';
+import { initials } from './frame';
+import { Icon } from './icons';
 import { presenceChanged } from './live';
 import { fill, usePreferences, useText } from './preferences';
 import { useWorkspace } from './session';
@@ -118,7 +120,19 @@ export function AlsoHere({ people }: Presence) {
   const names = useNames();
   if (!people.length) return null;
   return (
-    <span className="muted small">{fill(t.alsoHere, { names: names(people.map(({ name }) => name)) })}</span>
+    <m.span
+      className="muted small also-here"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.16 }}
+    >
+      <span className="faces-here" aria-hidden="true">
+        {people.slice(0, 3).map(({ name }, index) => (
+          <span key={index}>{initials(name)}</span>
+        ))}
+      </span>
+      <span>{fill(t.alsoHere, { names: names(people.map(({ name }) => name)) })}</span>
+    </m.span>
   );
 }
 
@@ -144,11 +158,13 @@ export function WhoIsWriting({ people, customer }: Presence) {
               <m.p
                 key={who}
                 className="replying"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
               >
-                {line}
+                <Icon name="edit" size={18} />
+                <span>{line}</span>
               </m.p>
             ),
         )}

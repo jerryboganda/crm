@@ -15,10 +15,16 @@ import { KindOptions, MonthChoice, SheetUpload, useChargeWords, useMarketOptions
 import { useChoices } from './choices';
 import { CurrencyOptions } from './currency-options';
 import { useRecord } from './data';
+import { Empty } from './empty';
+import { Fold } from './fold';
 import { Page } from './frame';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
 import { fill, useText } from './preferences';
+import { Save as SaveButton } from './save';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
+import { ShareBar, State } from './toolbar';
 
 type Save = (action: object) => Promise<void>;
 
@@ -48,53 +54,57 @@ export function ProviderInvoices() {
         !value!.invoices.some(({ channel }) => !channel || channel === id),
     )
     .map(({ id }) => `\u2068${nameOf(value!.numbers, id)}\u2069`);
+  const none =
+    value &&
+    fill(t.invoiceNone, {
+      month: words.month(value.month),
+      count: count(value.counted.reduce((sum, row) => sum + row.count, 0)),
+    });
   return (
-    <Page title={t.invoicesTitle} note={t.invoicesHelp}>
+    <Page
+      title={t.invoicesTitle}
+      note={t.invoicesHelp}
+      actions={
+        value && (
+          <MonthChoice
+            value={value.month}
+            months={value.months}
+            onChange={(next) => choose({ month: next })}
+          />
+        )
+      }
+    >
       {error && (
-        <div role="alert" className="row">
-          <p>{t.invoicesLoadError}</p>
-          <button
-            className="quiet"
-            onClick={error === 'missing' && month ? () => choose({ month: '' }) : retry}
-          >
-            {t.retry}
-          </button>
-        </div>
+        <LoadFault
+          label={t.invoicesLoadError}
+          onRetry={error === 'missing' && month ? () => choose({ month: '' }) : retry}
+        />
       )}
       {!value && !error && <ThreadLoader label={t.loading} />}
       {value && (
         <>
-          <section className="section" aria-label={t.costsMonth}>
-            <div className="fields">
-              <MonthChoice
-                value={value.month}
-                months={value.months}
-                onChange={(next) => choose({ month: next })}
-              />
-            </div>
-            {!value.invoices.length && (
-              <p>
-                {fill(t.invoiceNone, {
-                  month: words.month(value.month),
-                  count: count(value.counted.reduce((sum, row) => sum + row.count, 0)),
-                })}
-              </p>
-            )}
-            {value.invoices.length > 0 && left.length > 0 && (
-              <p>{fill(t.invoiceLeft, { numbers: left.join(' · ') })}</p>
-            )}
-            {!value.mayEdit && <p className="muted">{t.leadOnly}</p>}
-          </section>
+          {value.invoices.length > 0 && left.length > 0 && (
+            <p className="cost-word">
+              <Icon name="alert" size={20} />
+              <span>{fill(t.invoiceLeft, { numbers: left.join(' · ') })}</span>
+            </p>
+          )}
+          {!value.mayEdit && <p className="muted">{t.leadOnly}</p>}
+          {!value.mayEdit && !value.invoices.length && <Empty icon="file" title={none} />}
           {value.invoices.map((invoice) => (
             <Compared key={invoice.id} invoice={invoice} view={value} save={save} reload={reload} />
           ))}
           {value.mayEdit && (
-            <section className="section">
-              <details key={`${value.month} ${value.invoices.length}`} open={!value.invoices.length}>
-                <summary>{value.invoices.length ? t.invoiceMore : t.invoiceEnter}</summary>
-                <Entry view={value} save={save} reload={reload} />
-              </details>
-            </section>
+            <Fold
+              key={`${value.month} ${value.invoices.length}`}
+              look="primary"
+              icon="plus"
+              open={!value.invoices.length}
+              label={value.invoices.length ? t.invoiceMore : t.invoiceEnter}
+            >
+              {!value.invoices.length && <p>{none}</p>}
+              <Entry view={value} save={save} reload={reload} />
+            </Fold>
           )}
         </>
       )}
@@ -128,15 +138,13 @@ function Compared({
   const open = differing.filter(({ note }) => !note).length;
   const covers = invoice.channel ? nameOf(view.numbers, invoice.channel) : t.invoiceAll;
   const change = view.mayEdit && !closedAt;
-  const both = (key: 'amount' | 'expected') =>
-    total(
-      lines.reduce((sum, line) => sum + line[key], 0),
-      currency,
-    );
+  const sum = (key: 'amount' | 'expected') => lines.reduce((all, line) => all + line[key], 0);
+  const [theirs, ours] = [sum('amount'), sum('expected')];
   return (
-    <section className="section">
+    <section className="panel chat-panel">
       <div className="stack tight">
         <h2>
+          {closedAt && <Icon name="lock" size={20} />}
           <bdi>{invoice.reference ?? covers}</bdi>
         </h2>
         <p className="small muted">
@@ -151,21 +159,38 @@ function Compared({
             .join(' · ')}
         </p>
       </div>
-      <dl className="figures">
+      <dl className="cost-figures">
         <div>
           <dt className="small muted">{t.invoiceOnIt}</dt>
-          <dd className="figure">{both('amount')}</dd>
+          <dd>{total(theirs, currency)}</dd>
         </div>
         <div>
           <dt className="small muted">{t.invoiceHere}</dt>
-          <dd className="figure">{both('expected')}</dd>
+          <dd>{total(ours, currency)}</dd>
+        </div>
+        <div>
+          <dt className="small muted">
+            {theirs === ours ? t.invoiceGap : theirs > ours ? t.invoiceGapMore : t.invoiceGapLess}
+          </dt>
+          <dd className="figure">{total(Math.abs(theirs - ours), currency)}</dd>
         </div>
       </dl>
       {!differing.length ? (
-        <p>{t.invoiceAllAgree}</p>
+        <p>
+          <State tone="good">{t.invoiceAllAgree}</State>
+        </p>
       ) : (
         <>
-          <h3>{fill(t.invoiceDiffer, { count: count(differing.length) })}</h3>
+          <div className="gap-head">
+            <h3>{fill(t.invoiceDiffer, { count: count(differing.length) })}</h3>
+            <p className="small">
+              {fill(t.invoiceExplained, {
+                done: count(differing.length - open),
+                count: count(differing.length),
+              })}
+            </p>
+            <ShareBar share={(differing.length - open) / differing.length} good={!open} />
+          </div>
           <ul className="lines">
             {differing.map((line) => (
               <li key={`${line.market} ${line.category}`} className="line line-wraps">
@@ -191,8 +216,12 @@ function Compared({
         </>
       )}
       {agreeing.length > 0 && (
-        <details>
-          <summary>{fill(t.invoiceAgree, { count: count(agreeing.length) })}</summary>
+        <Fold
+          look="text"
+          icon="chevron"
+
+          label={fill(t.invoiceAgree, { count: count(agreeing.length) })}
+        >
           <ul className="lines">
             {agreeing.map((line) => (
               <li className="line line-wraps" key={`${line.market} ${line.category}`}>
@@ -205,16 +234,15 @@ function Compared({
               </li>
             ))}
           </ul>
-        </details>
+        </Fold>
       )}
       {change && (
-        <details key={`${invoice.id} ${lines.length} ${both('amount')}`}>
-          <summary>{t.invoiceEdit}</summary>
+        <Fold key={`${invoice.id} ${lines.length} ${theirs}`} icon="edit" label={t.invoiceEdit}>
           <Entry view={view} invoice={invoice} save={save} reload={reload} />
-        </details>
+        </Fold>
       )}
       {view.mayEdit && (
-        <div className="row">
+        <div className="row apart">
           {change ? (
             <>
               <button
@@ -224,10 +252,14 @@ function Compared({
                   void run(() => save({ action: 'close', id: invoice.id } satisfies InvoiceAction))
                 }
               >
+                <Icon name="lock" size={20} />
                 {t.invoiceClose}
               </button>
+              {open > 0 && (
+                <span className="small muted">{fill(t.invoiceCloseHelp, { count: count(open) })}</span>
+              )}
               <button
-                className="quiet"
+                className="danger at-end"
                 disabled={busy}
                 onClick={() =>
                   void ask({
@@ -240,11 +272,9 @@ function Compared({
                   })
                 }
               >
+                <Icon name="trash" size={20} />
                 {t.invoiceRemove}
               </button>
-              {open > 0 && (
-                <span className="small muted">{fill(t.invoiceCloseHelp, { count: count(open) })}</span>
-              )}
             </>
           ) : (
             <button
@@ -254,6 +284,7 @@ function Compared({
                 void run(() => save({ action: 'reopen', id: invoice.id } satisfies InvoiceAction))
               }
             >
+              <Icon name="undo" size={20} />
               {t.invoiceReopen}
             </button>
           )}
@@ -292,16 +323,51 @@ function Difference({
   if (gap > 0) reasons.push(t.hint_outside);
   else if (gap < 0) reasons.push(line.category === 'unknown' ? t.hint_named : t.hint_given);
   else if (!hints.unpriced) reasons.push(t.hint_tiers);
+  const form = onSave && (
+    <form
+      key={note ?? ''}
+      className="stack tight"
+      onSubmit={(event) => submit(event, (fields) => onSave(String(fields.get('note')).trim() || null))}
+    >
+      <label>
+        {t.invoiceReason}
+        <textarea
+          name="note"
+          rows={2}
+          maxLength={500}
+          defaultValue={note ?? ''}
+          dir="auto"
+          aria-label={`${t.invoiceReason}: ${name}`}
+        />
+      </label>
+      <div>
+        <SaveButton className="quiet" aria-label={`${t.invoiceReasonSave}: ${name}`}>
+          {t.invoiceReasonSave}
+        </SaveButton>
+      </div>
+    </form>
+  );
   return (
     <div className="stack tight line-field">
-      <strong>{name}</strong>
-      <p className="small">
-        <span className="muted">{t.invoiceOnIt}</span> {fill(t.invoiceMessages, { count: count(quantity) })} ·{' '}
-        {total(amount, currency)}
-        <br />
-        <span className="muted">{t.invoiceHere}</span> {fill(t.invoiceMessages, { count: count(counted) })} ·{' '}
-        {hints.unpriced && !expected ? t.costsNoPrice : total(expected, currency)}
-      </p>
+      <div className="channel-line">
+        <strong>{name}</strong>
+        {note && <State tone="good">{t.invoiceHasReason}</State>}
+      </div>
+      <dl className="bill-sides small">
+        <div>
+          <dt className="muted">{t.invoiceOnIt}</dt>
+          <dd>
+            {fill(t.invoiceMessages, { count: count(quantity) })} · {total(amount, currency)}
+          </dd>
+        </div>
+        <div>
+          <dt className="muted">{t.invoiceHere}</dt>
+          <dd>
+            {fill(t.invoiceMessages, { count: count(counted) })} ·{' '}
+            {hints.unpriced && !expected ? t.costsNoPrice : total(expected, currency)}
+          </dd>
+        </div>
+      </dl>
       {gap ? (
         <p>{fill(gap > 0 ? t.invoiceMoreThere : t.invoiceFewerThere, { count: count(Math.abs(gap)) })}</p>
       ) : hints.unpriced ? (
@@ -316,7 +382,7 @@ function Difference({
           </p>
         )
       )}
-      {onSave && (
+      {onSave && !note && (
         <>
           <p className="small muted">{t.invoiceMayBe}</p>
           <ul className="method small">
@@ -326,43 +392,25 @@ function Difference({
           </ul>
         </>
       )}
-      {onSave ? (
-        <form
-          key={note ?? ''}
-          className="stack tight"
-          onSubmit={(event) => submit(event, (fields) => onSave(String(fields.get('note')).trim() || null))}
-        >
-          <label>
-            {t.invoiceReason}
-            <textarea
-              name="note"
-              rows={2}
-              maxLength={500}
-              defaultValue={note ?? ''}
-              dir="auto"
-              aria-label={`${t.invoiceReason}: ${name}`}
-            />
-          </label>
-          <div className="row">
-            <button className="quiet" disabled={busy} aria-label={`${t.invoiceReasonSave}: ${name}`}>
-              {t.invoiceReasonSave}
-            </button>
-            {notedBy && <span className="small muted">{fill(t.invoiceReasonBy, { name: notedBy })}</span>}
-          </div>
-        </form>
-      ) : (
-        note && (
-          <p>
-            <bdi>{note}</bdi>
-            {notedBy && (
-              <>
-                <br />
-                <span className="small muted">{fill(t.invoiceReasonBy, { name: notedBy })}</span>
-              </>
-            )}
-          </p>
-        )
+      {note && (
+        <p>
+          <bdi>{note}</bdi>
+          {notedBy && (
+            <>
+              <br />
+              <span className="small muted">{fill(t.invoiceReasonBy, { name: notedBy })}</span>
+            </>
+          )}
+        </p>
       )}
+      {form &&
+        (note ? (
+          <Fold key={note} look="text" icon="edit" label={t.invoiceReasonChange}>
+            {form}
+          </Fold>
+        ) : (
+          form
+        ))}
     </div>
   );
 }
@@ -498,16 +546,18 @@ function Entry({
         }
       >
         {!invoice && <p className="muted">{t.invoiceStart}</p>}
-        <ol className="lines">
+        <ol className="lines invoice-lines">
           {lines.map((line, index) => {
             const number = count(index + 1);
             return (
               <li key={line.key} className="line line-wraps">
-                <fieldset>
-                  <legend>{fill(t.invoiceLine, { number })}</legend>
-                  <div className="fields">
+                <fieldset aria-label={fill(t.invoiceLine, { number })}>
+                  <p className="small muted" aria-hidden="true">
+                    {fill(t.invoiceLine, { number })}
+                  </p>
+                  <div className="bill-grid">
                     <label>
-                      {t.pricesMarket}
+                      <span>{t.pricesMarket}</span>
                       <select
                         value={line.market}
                         onChange={(event) => edit(line.key, { market: event.target.value })}
@@ -516,7 +566,7 @@ function Entry({
                       </select>
                     </label>
                     <label>
-                      {t.costsKind}
+                      <span>{t.costsKind}</span>
                       <select
                         value={line.category}
                         onChange={(event) => edit(line.key, { category: event.target.value })}
@@ -525,7 +575,7 @@ function Entry({
                       </select>
                     </label>
                     <label>
-                      {t.invoiceQuantity}
+                      <span>{t.invoiceQuantity}</span>
                       <input
                         value={line.quantity}
                         inputMode="numeric"
@@ -536,7 +586,7 @@ function Entry({
                       />
                     </label>
                     <label>
-                      {t.invoiceAmount}
+                      <span>{t.invoiceAmount}</span>
                       <input
                         value={line.amount}
                         inputMode="decimal"
@@ -547,16 +597,15 @@ function Entry({
                       />
                     </label>
                     {lines.length > 1 && (
-                      <div>
-                        <button
-                          type="button"
-                          className="quiet"
-                          aria-label={fill(t.invoiceRemoveLine, { number })}
-                          onClick={() => setLines((all) => all.filter(({ key }) => key !== line.key))}
-                        >
-                          {t.remove}
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        className="quiet"
+                        aria-label={fill(t.invoiceRemoveLine, { number })}
+                        title={fill(t.invoiceRemoveLine, { number })}
+                        onClick={() => setLines((all) => all.filter(({ key }) => key !== line.key))}
+                      >
+                        <Icon name="trash" size={20} />
+                      </button>
                     )}
                   </div>
                 </fieldset>
@@ -565,21 +614,19 @@ function Entry({
           })}
         </ol>
         <div className="row">
-          <button className="primary" disabled={busy}>
-            {t.invoiceSave}
-          </button>
+          <SaveButton>{t.invoiceSave}</SaveButton>
           <button
             type="button"
             className="quiet"
             disabled={lines.length >= 400}
             onClick={() => setLines((all) => [...all, blank()])}
           >
+            <Icon name="plus" size={20} />
             {t.invoiceAddLine}
           </button>
         </div>
       </form>
-      <details>
-        <summary>{t.invoiceUpload}</summary>
+      <Fold icon="upload" label={t.invoiceUpload}>
         <SheetUpload<InvoiceField, InvoiceSheet>
           key={`${channel} ${currency} ${reference}`}
           path="/api/charges/invoices"
@@ -618,7 +665,7 @@ function Entry({
             </>
           )}
         />
-      </details>
+      </Fold>
     </div>
   );
 }

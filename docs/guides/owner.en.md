@@ -30,13 +30,13 @@ Make one person an **Admin**, so work goes on when you are away. **Hand over own
 
 You make teams under **Teams**. **Archive team** puts one away with its people and conversations, and **Bring back** returns it as it was.
 
-Press **Copy** and send the link yourself, unless the screen says an email was sent. If someone on your team forgets a password, press **New password link** beside their name where you see it. If you forget your own, ask our support. Each link our support makes appears on **Today** and in **Activity**, so you always know about it.
+Press **Copy** and send the link yourself, unless the screen says an email was sent. If someone on your team forgets a password, press **Change** beside their name under **Team access**, then **New password link** if it is there. If you forget your own, ask our support. Each link our support makes appears on **Today** and in **Activity**, so you always know about it.
 
 When someone leaves, remove their access there. They are signed out on every device at once.
 
 Only the person who has a conversation writes to its customer. Owners and managers can read it and leave a private note. To answer it yourself, say why and press **Take over** first. Your team sees the reason.
 
-In **Settings**, under **Saved replies**, you keep the texts your team sends often. Your team inserts them beside the reply box. **Edit** changes one in its place. Messages that were already sent stay as they were.
+In **Settings**, under **Saved replies**, you keep the texts your team sends often. Your team inserts them beside the reply box. **Change** gives one new words in its place. Messages that were already sent stay as they were.
 
 ## Say how fast you want to answer
 

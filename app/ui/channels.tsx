@@ -1,5 +1,6 @@
 'use client';
 
+import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type {
@@ -14,12 +15,17 @@ import { ChannelSteps, TroubleContact } from './care';
 import { CheckMark, LiveCheck, Unproven } from './channel-checks';
 import { CopyButton } from './copy-field';
 import { useRecord } from './data';
+import { Fold } from './fold';
 import { Page } from './frame';
+import { Icon, type IconName } from './icons';
+import { LoadFault } from './load-fault';
 import { NumberQuestion, planIn } from './number-plan';
 import { fill, usePreferences, useText } from './preferences';
 import { Removals } from './removals';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
+import { State } from './toolbar';
 
 type Label = keyof typeof en;
 
@@ -33,6 +39,18 @@ export const kinds: Record<ChannelKind, Label> = {
   sms: 'kindSms',
   tiktok: 'kindTiktok',
   test: 'kindTest',
+};
+/** Each beside its name. They are our own drawings, because a provider's mark is not ours to redraw. */
+export const kindIcons: Record<ChannelKind, IconName> = {
+  whatsapp: 'phone',
+  instagram: 'image',
+  messenger: 'chat',
+  web: 'globe',
+  email: 'mail',
+  telegram: 'send',
+  sms: 'mobile',
+  tiktok: 'play',
+  test: 'code',
 };
 
 /** Provider names for what an app must be granted. They are identifiers, so they stay in English. */
@@ -86,47 +104,90 @@ export function Channels() {
     return () => window.clearInterval(timer);
   }, [importing, retry]);
 
+  // What a person already has stands first, and among that whatever needs a hand.
+  const all = value?.access.map((access) => {
+    const channels = value.channels.filter(({ kind }) => kind === access.kind);
+    const pages =
+      access.kind === 'instagram' ? value.channels.filter(({ kind }) => kind === 'messenger') : [];
+    const used = [...channels, ...pages.filter(({ linked }) => linked)];
+    return {
+      access,
+      channels,
+      pages,
+      ready: value.ready,
+      signIn: value.ready ? (access.kind === 'whatsapp' ? value.signIn : value.pageSignIn) : null,
+      none: !used.length,
+      late: used.some(({ state }) => state === 'attention') ? 0 : 1,
+    };
+  });
+  const own = all?.filter(({ none }) => !none).sort((a, b) => a.late - b.late) ?? [];
+  const rest = all?.filter(({ none }) => none) ?? [];
+  const others =
+    value?.channels.filter(({ kind }) => !value.access.some((access) => access.kind === kind)) ?? [];
+  const any = own.length + others.length > 0;
   return (
     <Page title={t.channelsTitle} note={t.channelsHelp}>
-      {error && (
-        <div role="alert" className="stack tight">
-          <p>{t.channelsError}</p>
-          <div>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
-        </div>
-      )}
+      {error && <LoadFault label={t.channelsError} onRetry={retry} />}
       {!value && !error && <ThreadLoader label={t.loading} />}
       <Removals settings />
       {value && !value.ready && (
-        <div className="stack tight">
+        <div className="panel fault is-wait">
+          <Icon name="plug" />
           <p>{t.channelsAbsent}</p>
-          <Link className="line-link" href="/settings/connections">
-            {t.connections}
-          </Link>
+          <div className="stack tight">
+            <Link className="button primary" href="/settings/connections">
+              {t.connections}
+            </Link>
+          </div>
         </div>
       )}
-      {value?.channels
-        .filter(({ kind }) => !value.access.some((access) => access.kind === kind))
-        .map((channel) => (
-          <section className="section" key={channel.id} aria-label={channel.name ?? t[kinds[channel.kind]]}>
-            <h2>{t[kinds[channel.kind]]}</h2>
-            <Connected channel={channel} />
-          </section>
-        ))}
-      {value?.access.map((access) => (
-        <Kind
-          key={access.kind}
-          access={access}
-          ready={value.ready}
-          signIn={value.ready ? (access.kind === 'whatsapp' ? value.signIn : value.pageSignIn) : null}
-          channels={value.channels.filter(({ kind }) => kind === access.kind)}
-          pages={access.kind === 'instagram' ? value.channels.filter(({ kind }) => kind === 'messenger') : []}
-        />
-      ))}
+      {any && (
+        <div className="stack" role="group" aria-label={t.channelsWorking}>
+          <h2 className="group-name">{t.channelsWorking}</h2>
+          {own.map((one) => (
+            <Kind key={one.access.kind} {...one} />
+          ))}
+          {others.map((channel) => (
+            <section className="panel" key={channel.id} aria-label={channel.name ?? t[kinds[channel.kind]]}>
+              <KindName kind={channel.kind} name={channel.name} />
+              <Connected channel={channel} named />
+            </section>
+          ))}
+        </div>
+      )}
+      {rest.length > 0 && (
+        <div className="stack" role="group" aria-label={any ? t.channelsMore : t.channelsFirst}>
+          <h2 className="group-name">{any ? t.channelsMore : t.channelsFirst}</h2>
+          <div className="panel channel-rows">
+            {rest.map((one) => (
+              <Kind key={one.access.kind} {...one} first={!any} />
+            ))}
+          </div>
+        </div>
+      )}
     </Page>
+  );
+}
+
+/** `name` stands first where several lines are of one kind and only their names tell them apart. */
+function KindName({ kind, name }: { kind: ChannelKind; name?: string | null }) {
+  const t = useText();
+  return (
+    <div className="kind-name">
+      <span className="sign" aria-hidden="true">
+        <Icon name={kindIcons[kind]} />
+      </span>
+      {name ? (
+        <div>
+          <h3>
+            <bdi>{name}</bdi>
+          </h3>
+          <span className="small muted">{t[kinds[kind]]}</span>
+        </div>
+      ) : (
+        <h3>{t[kinds[kind]]}</h3>
+      )}
+    </div>
   );
 }
 
@@ -144,6 +205,8 @@ function Kind({
   pages,
   ready,
   signIn,
+  none,
+  first,
 }: {
   access: ChannelAccess;
   channels: ConnectedChannel[];
@@ -151,55 +214,93 @@ function Kind({
   pages: ConnectedChannel[];
   ready: boolean;
   signIn: string | null;
+  /** Nothing of this kind is connected, so it is one line in the list of what can be added. */
+  none: boolean;
+  /** The business has no line at all yet. */
+  first?: boolean;
 }) {
   const t = useText();
   const { kind } = access;
   const label = t[kinds[kind]];
   const form = forms[kind];
   const linked = pages.filter((page) => page.linked);
-  const none = channels.length + linked.length === 0;
   const door = signIns[kind];
+  const missing =
+    kind === 'instagram' &&
+    pages
+      .filter((page) => !page.linked)
+      .map((page) => (
+        <p key={page.id}>{fill(t.instagramMissing, { page: `\u2068${page.address ?? page.name}\u2069` })}</p>
+      ));
+  const connect = form && ready && (
+    <Fold
+      key={channels.length}
+      icon="plus"
+      label={signIn && kind === 'whatsapp' ? t.waKeys : fill(t.connectChannel, { channel: label })}
+    >
+      <ConnectForm kind={kind} />
+    </Fold>
+  );
+  if (none)
+    return (
+      <section className={`channel-row ${first && kind === 'whatsapp' ? 'is-first' : ''}`} aria-label={label}>
+        <Icon name={kindIcons[kind]} />
+        <div className="stack tight">
+          <div className="channel-line">
+            <h3>{label}</h3>
+            {kind === 'tiktok' ? (
+              <State>{t.tiktokOff}</State>
+            ) : access.approval === 'submitted' ? (
+              <State tone="wait">{t.channelWaiting}</State>
+            ) : (
+              <State>{t.channelNone}</State>
+            )}
+          </div>
+          {kind === 'tiktok' && <Off access={access} />}
+          {missing}
+          {kind === 'instagram' && signIn && <p className="muted">{t.instagramHelp}</p>}
+          {!form && !signIn && kind !== 'tiktok' && <p className="muted">{t.metaHelp}</p>}
+          <div className="actions">
+            {signIn && door && <SignInLink at={signIn} kind={door} first={first && kind === 'whatsapp'} />}
+            {connect}
+            <Access access={access} />
+            {kind === 'whatsapp' && <PhoneStays />}
+          </div>
+        </div>
+      </section>
+    );
   return (
-    <section className="section" aria-label={label}>
-      <h2>{label}</h2>
-      {none && kind !== 'tiktok' && (
-        <p className="muted">{access.approval === 'submitted' ? t.channelWaiting : t.channelNone}</p>
-      )}
-      {none && kind === 'tiktok' && <Off access={access} />}
+    <m.section
+      className="panel"
+      aria-label={label}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22 }}
+    >
+      <KindName kind={kind} />
       {channels.map((channel) => (
         <Connected channel={channel} signIn={signIn} key={channel.id} />
       ))}
       {linked.map((page) => (
         <Linked page={page} key={page.id} />
       ))}
-      {kind === 'instagram' &&
-        pages
-          .filter((page) => !page.linked)
-          .map((page) => (
-            <p key={page.id}>
-              {fill(t.instagramMissing, { page: `\u2068${page.address ?? page.name}\u2069` })}
-            </p>
-          ))}
-      {kind === 'instagram' && signIn && none && <p>{t.instagramHelp}</p>}
-      {signIn && door && <SignInLink at={signIn} kind={door} />}
-      {!form
-        ? none && !signIn && kind !== 'tiktok' && <p>{t.metaHelp}</p>
-        : ready && (
-            <details key={channels.length}>
-              <summary>
-                {signIn && kind === 'whatsapp' ? t.waKeys : fill(t.connectChannel, { channel: label })}
-              </summary>
-              <ConnectForm kind={kind} />
-            </details>
-          )}
-      {kind === 'whatsapp' && (
-        <details>
-          <summary>{t.phoneStays}</summary>
-          <p>{t.phoneStaysList}</p>
-        </details>
-      )}
-      <Access access={access} />
-    </section>
+      {missing}
+      <div className="actions channel-foot">
+        {signIn && door && <SignInLink at={signIn} kind={door} />}
+        {connect}
+        <Access access={access} />
+        {kind === 'whatsapp' && <PhoneStays />}
+      </div>
+    </m.section>
+  );
+}
+
+function PhoneStays() {
+  const t = useText();
+  return (
+    <Fold look="text" icon="phone" label={t.phoneStays}>
+      <p>{t.phoneStaysList}</p>
+    </Fold>
   );
 }
 
@@ -209,16 +310,12 @@ function Off({ access: { reason, checkedOn } }: { access: ChannelAccess }) {
   const { locale } = usePreferences();
   const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' });
   return (
-    <p>
-      <strong>{t.tiktokOff}</strong>
-      <br />
+    <p className="muted">
       <bdi>{reason ?? t.tiktokWhy}</bdi>
       {checkedOn && (
         <>
           <br />
-          <span className="small muted">
-            {fill(t.tiktokChecked, { date: day.format(new Date(checkedOn)) })}
-          </span>
+          <span className="small">{fill(t.tiktokChecked, { date: day.format(new Date(checkedOn)) })}</span>
         </>
       )}
     </p>
@@ -233,26 +330,9 @@ function Linked({ page }: { page: ConnectedChannel }) {
   const list = page.checks.find(({ surface }) => surface === 'instagram');
   return (
     <div className="stack tight channel-card">
-      <p>
-        <strong className={attention ? 'channel-bad' : 'channel-good'}>
-          {attention ? t.channelAttention : t.channelConnected}
-        </strong>
-        {list && (
-          <>
-            {' · '}
-            <CheckMark list={list} />
-          </>
-        )}
-        {page.linked_name && (
-          <>
-            {' · '}
-            <bdi>@{page.linked_name}</bdi>
-          </>
-        )}
-        <br />
-        <span className="small muted">
-          {fill(t.instagramThrough, { page: `\u2068${page.address ?? page.name}\u2069` })}
-        </span>
+      <CardHead attention={attention} list={list} name={page.linked_name && `@${page.linked_name}`} />
+      <p className="small muted">
+        {fill(t.instagramThrough, { page: `\u2068${page.address ?? page.name}\u2069` })}
         {list && (
           <>
             <br />
@@ -260,13 +340,68 @@ function Linked({ page }: { page: ConnectedChannel }) {
           </>
         )}
       </p>
-      {list && <LiveCheck channel={page} list={list} send={send} />}
+      {list && (
+        <div className="folds">
+          <LiveCheck channel={page} list={list} send={send} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Whose line it is and whether it works. A line that is connected and that nobody has seen work gets no tick, so
+ * the page never promises more than somebody checked.
+ */
+function CardHead({
+  attention,
+  list,
+  name,
+}: {
+  attention: boolean;
+  list?: ConnectedChannel['checks'][number];
+  name: string | null;
+}) {
+  const t = useText();
+  return (
+    <div className="channel-line">
+      {name && (
+        <strong>
+          <bdi>{name}</bdi>
+        </strong>
+      )}
+      <m.span
+        className="channel-states"
+        key={String(attention)}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.16 }}
+      >
+        {attention ? (
+          <State tone="bad">{t.channelAttention}</State>
+        ) : (
+          <State tone={list?.proven_at ? 'good' : 'off'} icon={list?.proven_at ? 'check' : 'plug'}>
+            {t.channelConnected}
+          </State>
+        )}
+        {list && <CheckMark list={list} />}
+      </m.span>
     </div>
   );
 }
 
 /** A plain link, because the sign-in page needs its own security headers and those come with a full page load. */
-function SignInLink({ at, kind, channel }: { at: string; kind: SignInKind; channel?: string }) {
+function SignInLink({
+  at,
+  kind,
+  channel,
+  first,
+}: {
+  at: string;
+  kind: SignInKind;
+  channel?: string;
+  first?: boolean;
+}) {
   const t = useText();
   const { active } = useWorkspace();
   const number = kind === 'whatsapp';
@@ -279,14 +414,23 @@ function SignInLink({ at, kind, channel }: { at: string; kind: SignInKind; chann
   const query = new URLSearchParams({ workspace: active.id, ...(channel && { channel }) });
   return (
     <div>
-      <a className={channel ? 'button primary' : 'button quiet'} href={`/connect/${kind}?${query}`}>
+      <a className={`button ${channel || first ? 'primary' : 'quiet'}`} href={`/connect/${kind}?${query}`}>
         {channel ? t.waRenew : number ? t.waConnect : t.pageConnect}
       </a>
     </div>
   );
 }
 
-function Connected({ channel, signIn }: { channel: ConnectedChannel; signIn?: string | null }) {
+function Connected({
+  channel,
+  signIn,
+  named = false,
+}: {
+  channel: ConnectedChannel;
+  signIn?: string | null;
+  /** The heading above already says the name. */
+  named?: boolean;
+}) {
   const t = useText();
   const { active, snapshot, busy, run, submit, ask } = useWorkspace();
   const { date } = useFormats(active.time_zone);
@@ -298,30 +442,13 @@ function Connected({ channel, signIn }: { channel: ConnectedChannel; signIn?: st
   const quiet = channel.kind === 'messenger' && !channel.referrals;
   return (
     <div className="stack tight channel-card">
-      <p>
-        <strong className={attention ? 'channel-bad' : 'channel-good'}>
-          {attention ? t.channelAttention : t.channelConnected}
-        </strong>
-        {list && (
-          <>
-            {' · '}
-            <CheckMark list={list} />
-          </>
-        )}
-        {channel.address && (
-          <>
-            {' · '}
-            <bdi>{channel.address}</bdi>
-          </>
-        )}
-        <br />
-        <span className="small muted">
-          {channel.phone_off
-            ? t.numberAway
-            : attention
-              ? t.channelReconnect
-              : fill(t.channelSince, { time: date(channel.connected_at) })}{' '}
-        </span>
+      <CardHead attention={attention} list={list} name={channel.address ?? (named ? null : channel.name)} />
+      <p className={attention ? undefined : 'small muted'}>
+        {channel.phone_off
+          ? t.numberAway
+          : attention
+            ? t.channelReconnect
+            : fill(t.channelSince, { time: date(channel.connected_at) })}{' '}
         {attention && <TroubleContact />}
         {list && (
           <>
@@ -337,129 +464,132 @@ function Connected({ channel, signIn }: { channel: ConnectedChannel; signIn?: st
           <SignInLink at={signIn} kind={door} channel={channel.id} />
         </>
       )}
-      {list && <LiveCheck channel={channel} list={list} send={send} />}
-      {channel.kind === 'whatsapp' && <NumberUse channel={channel} />}
-      <details>
-        <summary>
-          {t.channelDetails}
-          <span className="sr-only">: {name}</span>
-        </summary>
-        <form
-          className="stack tight"
-          key={`${channel.name}:${channel.team_id}:${channel.signature}`}
-          onSubmit={(event) =>
-            submit(event, (fields) =>
-              send({
-                action: 'channel',
-                id: channel.id,
-                name: fields.get('name'),
-                team: fields.get('team') || null,
-                ...(channel.kind === 'email' && { signature: fields.get('signature') }),
-              }),
-            )
-          }
-        >
-          <div className="fields">
-            <label>
-              {t.channelName}
-              <input name="name" required maxLength={100} dir="auto" defaultValue={name} />
-            </label>
-            {snapshot.teams.length > 0 && (
+      <div className="folds">
+        {channel.kind === 'web' && channel.snippet && (
+          // Once somebody has written through it, the code is on the site and is only in the way here.
+          <details open={!list?.proven_at}>
+            <summary>{t.channelCodeTitle}</summary>
+            <div className="stack tight">
               <label>
-                {t.channelTeam}
-                <select name="team" defaultValue={channel.team_id ?? ''}>
-                  <option value="">{t.noTeam}</option>
-                  {snapshot.teams.map((team) => (
-                    <option key={team.id} value={team.id}>
-                      {team.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </div>
-          {channel.kind === 'email' && (
-            <>
-              <label>
-                {t.mailSignature}
+                {t.webCode}
                 <textarea
-                  name="signature"
-                  rows={3}
-                  maxLength={1000}
-                  dir="auto"
-                  defaultValue={channel.signature ?? ''}
-                  aria-describedby={`signature-${channel.id}`}
+                  readOnly
+                  dir="ltr"
+                  rows={5}
+                  className="code-field"
+                  value={channel.snippet}
+                  onFocus={(event) => event.target.select()}
                 />
               </label>
-              <p className="small muted" id={`signature-${channel.id}`}>
-                {t.mailSignatureHelp}
-              </p>
-            </>
-          )}
-          <div className="row">
-            <button className="quiet" disabled={busy}>
-              {t.saveChannel}
-            </button>
-            {channel.kind !== 'test' && (
-              <button
-                type="button"
-                className="danger"
-                disabled={busy}
-                aria-label={`${t.removeChannel}: ${name}`}
-                onClick={() =>
-                  void ask({ title: name, detail: t.removeChannelConfirm, confirm: t.removeChannel }).then(
-                    (agreed) => {
-                      if (agreed) void run(() => send({ action: 'remove-channel', id: channel.id }));
-                    },
-                  )
-                }
-              >
-                {t.removeChannel}
-              </button>
-            )}
-          </div>
-        </form>
-        {channel.kind === 'web' && (
+              <div>
+                <CopyButton value={channel.snippet} look="quiet" />
+              </div>
+            </div>
+          </details>
+        )}
+        {list && <LiveCheck channel={channel} list={list} send={send} />}
+        {channel.kind === 'whatsapp' && <NumberUse channel={channel} />}
+        <details>
+          <summary>
+            {t.channelDetails}
+            <span className="sr-only">: {name}</span>
+          </summary>
           <form
             className="stack tight"
-            key={channel.greeting}
+            key={`${channel.name}:${channel.team_id}:${channel.signature}`}
             onSubmit={(event) =>
               submit(event, (fields) =>
-                send({ action: 'channel-greeting', id: channel.id, greeting: fields.get('greeting') }),
+                send({
+                  action: 'channel',
+                  id: channel.id,
+                  name: fields.get('name'),
+                  team: fields.get('team') || null,
+                  ...(channel.kind === 'email' && { signature: fields.get('signature') }),
+                }),
               )
             }
           >
-            <label>
-              {t.siteGreeting}
-              <input name="greeting" maxLength={200} dir="auto" defaultValue={channel.greeting ?? ''} />
-            </label>
-            <div>
-              <button className="quiet" disabled={busy}>
-                {t.greetingSave}
-              </button>
+            <div className="fields">
+              <label>
+                {t.channelName}
+                <input name="name" required maxLength={100} dir="auto" defaultValue={name} />
+              </label>
+              {snapshot.teams.length > 0 && (
+                <label>
+                  {t.channelTeam}
+                  <select name="team" defaultValue={channel.team_id ?? ''}>
+                    <option value="">{t.noTeam}</option>
+                    {snapshot.teams.map((team) => (
+                      <option key={team.id} value={team.id}>
+                        {team.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            {channel.kind === 'email' && (
+              <>
+                <label>
+                  {t.mailSignature}
+                  <textarea
+                    name="signature"
+                    rows={3}
+                    maxLength={1000}
+                    dir="auto"
+                    defaultValue={channel.signature ?? ''}
+                    aria-describedby={`signature-${channel.id}`}
+                  />
+                </label>
+                <p className="small muted" id={`signature-${channel.id}`}>
+                  {t.mailSignatureHelp}
+                </p>
+              </>
+            )}
+            <div className="row row-apart">
+              <Save className="quiet">{t.saveChannel}</Save>
+              {channel.kind !== 'test' && (
+                <button
+                  type="button"
+                  className="danger"
+                  disabled={busy}
+                  aria-label={`${t.removeChannel}: ${name}`}
+                  onClick={() =>
+                    void ask({ title: name, detail: t.removeChannelConfirm, confirm: t.removeChannel }).then(
+                      (agreed) => {
+                        if (agreed) void run(() => send({ action: 'remove-channel', id: channel.id }));
+                      },
+                    )
+                  }
+                >
+                  {t.removeChannel}
+                </button>
+              )}
             </div>
           </form>
-        )}
-      </details>
-      {channel.kind === 'telegram' && <NewToken channel={channel} />}
-      {channel.kind === 'web' && channel.snippet && (
-        <div className="stack tight">
-          <label>
-            {t.webCode}
-            <textarea
-              readOnly
-              dir="ltr"
-              rows={5}
-              value={channel.snippet}
-              onFocus={(event) => event.target.select()}
-            />
-          </label>
-          <div>
-            <CopyButton value={channel.snippet} look="quiet" />
-          </div>
-        </div>
-      )}
-      {channel.kind === 'whatsapp' && <History channel={channel} />}
+          {channel.kind === 'web' && (
+            <form
+              className="stack tight"
+              key={channel.greeting}
+              onSubmit={(event) =>
+                submit(event, (fields) =>
+                  send({ action: 'channel-greeting', id: channel.id, greeting: fields.get('greeting') }),
+                )
+              }
+            >
+              <label>
+                {t.siteGreeting}
+                <input name="greeting" maxLength={200} dir="auto" defaultValue={channel.greeting ?? ''} />
+              </label>
+              <div>
+                <Save className="quiet">{t.greetingSave}</Save>
+              </div>
+            </form>
+          )}
+        </details>
+        {channel.kind === 'telegram' && <NewToken channel={channel} />}
+        {channel.kind === 'whatsapp' && <History channel={channel} />}
+      </div>
     </div>
   );
 }
@@ -469,48 +599,46 @@ const uses = { stays: 'numberIsStays', moves: 'numberIsMoves', unused: 'numberIs
 /** Whether the number goes on working on its phone, and who agreed when it does not. */
 function NumberUse({ channel }: { channel: ConnectedChannel }) {
   const t = useText();
-  const { active, busy, submit } = useWorkspace();
+  const { active, submit } = useWorkspace();
   const send = useSend();
   const { date } = useFormats(active.time_zone);
   const { id, phone_use: use, move } = channel;
   return (
-    <>
-      <p className="small">
-        {t.numberNow} {t[use ? uses[use] : 'numberIsUnknown']}
-        {move && (
-          <>
-            {'. '}
-            {fill(t.numberAgreedBy, { name: `\u2068${move.approver}\u2069`, time: date(move.at) })}
-          </>
-        )}
-      </p>
-      <details>
-        <summary>
+    <details>
+      <summary>
+        <span>
           {t.numberTitle}
           <span className="sr-only">: {channel.address}</span>
-        </summary>
-        <form
-          className="stack tight"
-          key={use}
-          onSubmit={(event) =>
-            submit(event, (fields) => send({ action: 'channel-number', id, number: planIn(fields) }))
-          }
-        >
-          <NumberQuestion now={use} />
-          <div>
-            <button className="quiet" disabled={busy}>
-              {t.numberSave}
-            </button>
-          </div>
-        </form>
-      </details>
-    </>
+          <span className="fold-now">
+            {t.numberNow} {t[use ? uses[use] : 'numberIsUnknown']}
+            {move && (
+              <>
+                {'. '}
+                {fill(t.numberAgreedBy, { name: `\u2068${move.approver}\u2069`, time: date(move.at) })}
+              </>
+            )}
+          </span>
+        </span>
+      </summary>
+      <form
+        className="stack tight"
+        key={use}
+        onSubmit={(event) =>
+          submit(event, (fields) => send({ action: 'channel-number', id, number: planIn(fields) }))
+        }
+      >
+        <NumberQuestion now={use} />
+        <div>
+          <Save className="quiet">{t.numberSave}</Save>
+        </div>
+      </form>
+    </details>
   );
 }
 
 function NewToken({ channel }: { channel: ConnectedChannel }) {
   const t = useText();
-  const { busy, submit } = useWorkspace();
+  const { submit } = useWorkspace();
   const send = useSend();
   return (
     <details>
@@ -535,9 +663,7 @@ function NewToken({ channel }: { channel: ConnectedChannel }) {
           <input name="token" type="password" required dir="ltr" autoComplete="new-password" />
         </label>
         <div>
-          <button className="quiet" disabled={busy}>
-            {t.telegramRenew}
-          </button>
+          <Save className="quiet">{t.telegramRenew}</Save>
         </div>
       </form>
     </details>
@@ -602,13 +728,12 @@ function History({ channel }: { channel: ConnectedChannel }) {
 
 function Access({ access }: { access: ChannelAccess }) {
   const t = useText();
-  const { snapshot, busy, submit } = useWorkspace();
+  const { snapshot, submit } = useWorkspace();
   const send = useSend();
   const needed = permissions[access.kind];
   return (
-    <details>
-      <summary>{t.accessTitle}</summary>
-      <div className="stack tight">
+    <Fold look="text" icon="shield" label={t.accessTitle}>
+      <div className="stack">
         {needed ? (
           <div className="stack tight">
             <p>{t.accessPermissions}</p>
@@ -683,13 +808,11 @@ function Access({ access }: { access: ChannelAccess }) {
             </label>
           )}
           <div>
-            <button className="quiet" disabled={busy}>
-              {t.saveAccess}
-            </button>
+            <Save className="quiet">{t.saveAccess}</Save>
           </div>
         </form>
       </div>
-    </details>
+    </Fold>
   );
 }
 
@@ -716,10 +839,19 @@ const forms: Partial<Record<ManagedKind, Form>> = {
     secrets: true,
     groups: [
       {
+        title: 'waTheNumber',
+        fields: [{ name: 'phone', label: 'whatsappPhone', type: 'tel' }],
+      },
+      {
+        title: 'waTheIds',
         fields: [
-          { name: 'phone', label: 'whatsappPhone', type: 'tel' },
           { name: 'phoneNumberId', label: 'whatsappNumberId', pattern: '\\s*\\d{5,30}\\s*' },
           { name: 'businessAccountId', label: 'whatsappAccountId', pattern: '\\s*\\d{5,30}\\s*' },
+        ],
+      },
+      {
+        title: 'waTheKeys',
+        fields: [
           { name: 'token', label: 'whatsappToken', type: 'password' },
           { name: 'appSecret', label: 'whatsappSecret', type: 'password' },
         ],
@@ -755,7 +887,7 @@ const forms: Partial<Record<ManagedKind, Form>> = {
 function ConnectForm({ kind }: { kind: ManagedKind }) {
   const t = useText();
   const { locale } = usePreferences();
-  const { busy, submit } = useWorkspace();
+  const { submit } = useWorkspace();
   const send = useSend();
   const form = forms[kind]!;
   const [name, setName] = useState('');
@@ -833,9 +965,7 @@ function ConnectForm({ kind }: { kind: ManagedKind }) {
       {kind === 'whatsapp' && <NumberQuestion />}
       {form.secrets && <p className="small muted">{t.secretsHelp}</p>}
       <div>
-        <button className="primary" disabled={busy}>
-          {fill(t.connectChannel, { channel: t[kinds[kind]] })}
-        </button>
+        <Save>{fill(t.connectChannel, { channel: t[kinds[kind]] })}</Save>
       </div>
     </form>
   );

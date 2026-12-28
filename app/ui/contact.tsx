@@ -1,12 +1,17 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Contact } from '../../src/records';
 import { timeIn, zoneName } from './clock';
+import { CopyButton } from './copy-field';
 import { FieldInputs, fieldValues, useFieldWords } from './custom-fields';
+import { Fold } from './fold';
+import { Icon } from './icons';
 import { fill, usePreferences, useText } from './preferences';
+import { Save } from './save';
 import { useWorkspace } from './session';
 import { useReadOnly } from './support';
+import { State } from './toolbar';
 
 const languages =
   'am ar bn de el en es fa fr he hi id it ja ko ml ms nl pa pl pt ro ru so sw ta tl tr uk ur zh';
@@ -118,32 +123,45 @@ export function ContactCard({ contact }: { contact: Contact }) {
   ].filter(({ value }) => value !== null);
   const { interests } = contact;
   const bare = !facts.length && !interests.length;
+  // The form repeats every fact. After a conflict they come back, to show what the colleague saved.
+  const told = !revision;
   if (contact.erased)
     return (
       <section aria-label={t.profile}>
         <h3>{t.profile}</h3>
-        <p className="muted">{t.forgotten}</p>
+        <p className="muted drawn-line">
+          <Icon name="lock" size={20} />
+          <span>{t.forgotten}</span>
+        </p>
       </section>
     );
   return (
     <section aria-label={t.profile}>
-      <h3>{t.profile}</h3>
-      {bare && <p className="muted">{readOnly ? t.nothingRecorded : t.noProfile}</p>}
-      {facts.length > 0 && (
-        <dl className="facts">
+      <div className="panel-head">
+        <h3>{t.profile}</h3>
+        {!readOnly && revision === undefined && (
+          <button className="text" onClick={() => setRevision(contact.updated_at)}>
+            <Icon name="edit" size={18} />
+            {t.editProfile}
+          </button>
+        )}
+      </div>
+      {told && bare && <p className="muted">{readOnly ? t.nothingRecorded : t.noProfile}</p>}
+      {told && facts.length > 0 && (
+        <dl className="facts is-pairs">
           {facts.map(({ id, name, value }) => (
-            <Fragment key={id}>
+            <div key={id}>
               <dt>
                 <bdi>{name}</bdi>
               </dt>
               <dd>
                 <bdi>{value}</bdi>
               </dd>
-            </Fragment>
+            </div>
           ))}
         </dl>
       )}
-      {interests.length > 0 && (
+      {told && interests.length > 0 && (
         <div>
           <p className="small muted">{t.interests}</p>
           <ul className="tags" aria-label={t.interests}>
@@ -158,11 +176,7 @@ export function ContactCard({ contact }: { contact: Contact }) {
       {!zone && contact.likely_zone && revision === undefined && (
         <LikelyZone contact={contact.id} zone={contact.likely_zone} />
       )}
-      {readOnly ? null : revision === undefined ? (
-        <button className="quiet" onClick={() => setRevision(contact.updated_at)}>
-          {t.editProfile}
-        </button>
-      ) : (
+      {!readOnly && revision !== undefined && (
         <ProfileForm
           contact={contact}
           names={names}
@@ -223,53 +237,53 @@ function ProfileForm({
     >
       <label>
         {t.name}
-        <input name="name" required maxLength={200} defaultValue={contact.name} dir="auto" />
+        <input name="name" required maxLength={200} defaultValue={contact.name} dir="auto" autoFocus />
       </label>
-      <FieldInputs fields={contact.fields} />
-      <label>
-        {t.country}
-        <select name="country" defaultValue={contact.country ?? ''}>
-          <option value="">{t.notStated}</option>
-          {names.countries.map(({ code, name }) => (
-            <option key={code} value={code}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {t.preferredLanguage}
-        <select name="language" defaultValue={contact.language ?? ''}>
-          <option value="">{t.notStated}</option>
-          {contact.language && !known && (
-            <option value={contact.language}>{names.language(contact.language)}</option>
-          )}
-          {names.languages.map(({ code, name }) => (
-            <option key={code} value={code}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {t.customerZone}
-        <select name="timeZone" defaultValue={zone ?? ''}>
-          <option value="">{t.zoneUnknown}</option>
-          {likely && <option value={likely}>{fill(t.zoneSuggested, { zone: likely })}</option>}
-          {[...zones].map((one) => (
-            <option key={one}>{one}</option>
-          ))}
-        </select>
-      </label>
+      <div className="fields profile-fields">
+        <FieldInputs fields={contact.fields} />
+        <label>
+          {t.country}
+          <select name="country" defaultValue={contact.country ?? ''}>
+            <option value="">{t.notStated}</option>
+            {names.countries.map(({ code, name }) => (
+              <option key={code} value={code}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t.preferredLanguage}
+          <select name="language" defaultValue={contact.language ?? ''}>
+            <option value="">{t.notStated}</option>
+            {contact.language && !known && (
+              <option value={contact.language}>{names.language(contact.language)}</option>
+            )}
+            {names.languages.map(({ code, name }) => (
+              <option key={code} value={code}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t.customerZone}
+          <select name="timeZone" defaultValue={zone ?? ''}>
+            <option value="">{t.zoneUnknown}</option>
+            {likely && <option value={likely}>{fill(t.zoneSuggested, { zone: likely })}</option>}
+            {[...zones].map((one) => (
+              <option key={one}>{one}</option>
+            ))}
+          </select>
+        </label>
+      </div>
       <label>
         {t.interests}
         <input name="interests" defaultValue={contact.interests.join(', ')} dir="auto" />
         <span className="hint">{t.separateCommas}</span>
       </label>
       <div className="row">
-        <button className="primary" disabled={busy}>
-          {t.saveProfile}
-        </button>
+        <Save>{t.saveProfile}</Save>
         <button className="quiet" type="button" onClick={onClose}>
           {t.cancel}
         </button>
@@ -290,56 +304,82 @@ function Identities({ contact }: { contact: Contact }) {
       done?.();
     });
   return (
-    <div>
-      <p className="small muted">{t.contactPoints}</p>
-      <ul className="lines">
-        {contact.identities.map(({ id, value, verified }) => (
-          <li key={id} className="line">
-            <span>
-              <bdi dir="ltr">{value}</bdi>{' '}
-              <span className="small muted">{verified ? t.verified : t.unverified}</span>
-            </span>
-            {!verified && !readOnly && (
-              <button
-                className="text"
-                disabled={busy}
-                aria-label={fill(t.removeIdentity, { value })}
-                onClick={() => send({ action: 'remove-identity', id })}
+    <div className="stack tight">
+      <h4 className="small muted">{t.contactPoints}</h4>
+      {contact.identities.length > 0 && (
+        <ul className="lines contact-points">
+          {contact.identities.map(({ id, kind, value, verified }) => (
+            <li key={id} className="line">
+              <Icon name={kind === 'email' ? 'mail' : 'phone'} size={20} />
+              <span>
+                <bdi dir="ltr">
+                  {/* An address that is too long for its line breaks before the @. */}
+                  {kind === 'email' ? value.split(/(?=@)/).map((part) => [<wbr key={part} />, part]) : value}
+                </bdi>
+                <State tone={verified ? 'good' : 'off'} icon={verified ? 'shield' : undefined}>
+                  {verified ? t.verified : t.unverified}
+                </State>
+              </span>
+              <span className="row">
+                <CopyButton value={value} name={value} look="icon" />
+                {!verified && !readOnly && (
+                  <button
+                    className="icon-button"
+                    disabled={busy}
+                    aria-label={fill(t.removeIdentity, { value })}
+                    title={fill(t.removeIdentity, { value })}
+                    onClick={() => send({ action: 'remove-identity', id })}
+                  >
+                    <Icon name="trash" size={20} />
+                  </button>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!readOnly && (
+        <div className="actions">
+          {(['phone', 'email'] as const).map((kind) => (
+            <Fold
+              key={kind}
+              name={`add-${contact.id}`}
+              icon="plus"
+              label={kind === 'phone' ? t.addPhone : t.addEmail}
+            >
+              <form
+                className="stack"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = event.currentTarget;
+                  send({ action: `add-${kind}`, value: new FormData(form).get('value') }, () => {
+                    form.reset();
+                    const box = form.closest('details')!;
+                    // The focus would be lost with the box it stands in.
+                    if (box.contains(document.activeElement)) box.querySelector('summary')?.focus();
+                    box.open = false;
+                  });
+                }}
               >
-                {t.remove}
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {(['phone', 'email'] as const).map((kind) => (
-        <details key={kind} hidden={readOnly}>
-          <summary>{kind === 'phone' ? t.addPhone : t.addEmail}</summary>
-          <form
-            className="stack"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = event.currentTarget;
-              send({ action: `add-${kind}`, value: new FormData(form).get('value') }, () => form.reset());
-            }}
-          >
-            <label>
-              {kind === 'phone' ? t.phone : t.email}
-              <input
-                name="value"
-                type={kind === 'phone' ? 'tel' : 'email'}
-                dir="ltr"
-                autoComplete="off"
-                required
-                maxLength={kind === 'phone' ? 30 : 254}
-              />
-            </label>
-            <button className="quiet" disabled={busy}>
-              {kind === 'phone' ? t.addPhone : t.addEmail}
-            </button>
-          </form>
-        </details>
-      ))}
+                <label>
+                  {kind === 'phone' ? t.phone : t.email}
+                  <input
+                    name="value"
+                    type={kind === 'phone' ? 'tel' : 'email'}
+                    dir="ltr"
+                    autoComplete="off"
+                    required
+                    maxLength={kind === 'phone' ? 30 : 254}
+                  />
+                </label>
+                <div>
+                  <Save className="quiet">{kind === 'phone' ? t.addPhone : t.addEmail}</Save>
+                </div>
+              </form>
+            </Fold>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

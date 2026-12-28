@@ -73,7 +73,7 @@ for (const [locale, theme, t] of [
     await add.getByLabel(t.handCurrency).selectOption('GBP');
     await add.getByLabel(t.opsLimitChannels, { exact: true }).fill('3');
     await staff.button(t.opsSavePlan, add).click();
-    await staff.sees(planName);
+    await expect(page.locator('strong').filter({ hasText: planName })).toBeVisible();
 
     // The keyboard reaches the page from the console.
     await page.goto('/operator');

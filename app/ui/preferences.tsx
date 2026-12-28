@@ -23,18 +23,22 @@ const Preferences = createContext<{
   text: typeof en;
   setLocale: (locale: Locale) => void;
   setTheme: (theme: Theme) => void;
+  /** The menu beside the work shows its drawings only. */
+  slim: boolean;
+  setSlim: (slim: boolean) => void;
 } | null>(null);
 
 export function PreferencesProvider({
   initial,
   children,
 }: {
-  initial: { locale: Locale; theme: Theme; look: PlatformLook };
+  initial: { locale: Locale; theme: Theme; slim: boolean; look: PlatformLook };
   children: ReactNode;
 }) {
   const router = useRouter();
   const [locale, showLocale] = useState(initial.locale);
   const [theme, showTheme] = useState(initial.theme);
+  const [slim, showSlim] = useState(initial.slim);
   const { look } = initial;
   const text = useMemo(
     () => ({ ...(locale === 'ar' ? ar : en), brand: look.names[locale] }),
@@ -59,6 +63,12 @@ export function PreferencesProvider({
           remember('crm-theme', next);
           document.documentElement.dataset.theme = next;
           showTheme(next);
+        },
+        slim,
+        setSlim(next) {
+          remember('crm-rail', next ? 'slim' : 'wide');
+          document.documentElement.dataset.rail = next ? 'slim' : 'wide';
+          showSlim(next);
         },
       }}
     >

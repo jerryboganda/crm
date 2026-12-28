@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { AnimatePresence } from 'motion/react';
+import * as m from 'motion/react-m';
+import { useRef, useState } from 'react';
 import type { Age } from '../../../src/reports/facts';
 import type { Measure, RecordPage, ReportRecord } from '../../../src/reports/records';
 import type { WaitBand } from '../../../src/reports/replies';
@@ -17,16 +19,21 @@ import {
 } from '../../../src/reports/words';
 import type { Journey } from '../../../src/reports/filters';
 import { useList } from '../data';
+import { Empty } from '../empty';
+import { Icon } from '../icons';
+import { LoadFault } from '../load-fault';
+import { Save } from '../save';
+import { State } from '../toolbar';
 import { Export } from '../export';
 import { Page } from '../frame';
-import { fill, useText } from '../preferences';
+import { fill, usePreferences, useText } from '../preferences';
 import { conversationLink } from '../queue';
 import { useFormats, useWorkspace } from '../session';
 import { useReadOnly } from '../support';
 import { usePersonName } from '../tasks';
 import { ThreadLoader } from '../thread-line';
 import { useStages } from '../use-stages';
-import { useDays, useFamily, useFilterLists } from './frame';
+import { Applied, Face, NotForYou, useDays, useFamily, useFilterLists } from './frame';
 
 const absences = { left: 'personLeft', off: 'personOffShift', away: 'personAway' } as const;
 const reports = ['team', 'campaigns', 'stalled', 'losses'];
@@ -40,21 +47,12 @@ export function RecordList() {
   const { active } = useWorkspace();
   const params = useSearchParams();
   const measure = params.get('measure') ?? '';
-  if (active.role !== 'owner' && active.role !== 'manager')
-    return (
-      <section className="panel stack">
-        <h1>{t.overview}</h1>
-        <p>{t.denied}</p>
-      </section>
-    );
+  if (active.role !== 'owner' && active.role !== 'manager') return <NotForYou title={t.overview} />;
   return Object.hasOwn(measureLabels, measure) ? (
     <Records key={params.toString()} measure={measure as Measure} params={params} />
   ) : (
-    <Page title={t.overview}>
-      <p>{t.recNone}</p>
-      <Link className="line-link" href="/overview">
-        {t.recBack}
-      </Link>
+    <Page title={t.fileRecords} back={{ href: '/overview', label: t.recBack }}>
+      <Empty icon="search" title={t.recNone} />
     </Page>
   );
 }
@@ -72,6 +70,7 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
   const { nameOf, all } = useStages();
   const readOnly = useReadOnly();
   const [chosen, setChosen] = useState<string[]>([]);
+  const box = useRef<HTMLElement>(null);
   const movable = tasks.includes(measure) && !readOnly;
   // A follow-up that somebody finished meanwhile leaves the choice as well as the list.
   const ready = rows?.filter(({ reason }) => movable && reason === 'scheduled').map(({ id }) => id) ?? [];
@@ -126,66 +125,55 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
         through &&
         fill(t.repSpan, { from: day(from), through: day(through) })
       }
+      back={{
+        href: `/overview${reports.includes(back) ? `/${back}` : ''}?${kept}`,
+        label: t.recBack,
+      }}
       actions={
-        <Link className="line-link" href={`/overview${reports.includes(back) ? `/${back}` : ''}?${kept}`}>
-          {t.recBack}
-        </Link>
+        <div className="actions">
+          <Export kind="records" query={asked} />
+        </div>
       }
     >
-      {applied.length > 0 && (
-        <dl className="facts">
-          {applied.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt>{label}</dt>
-              <dd>
-                <bdi>{value}</bdi>
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      <Export kind="records" query={asked} />
-      {list.failed && (
-        <div role="alert" className="row">
-          <p>{t.repLoadError}</p>
-          <button className="quiet" onClick={list.retry}>
-            {t.retry}
-          </button>
-        </div>
-      )}
+      <Applied facts={applied as [string, string][]}>
+        {page && <strong>{fill(t.recTotal, { count: count(page.total) })}</strong>}
+      </Applied>
+      {list.failed && <LoadFault label={t.repLoadError} onRetry={list.retry} />}
       {!rows && !list.failed && <ThreadLoader label={t.loading} />}
       {page && rows && (
-        <section className="section" aria-label={t[measureLabels[measure]]}>
+        <section className="panel stack" aria-label={t[measureLabels[measure]]} ref={box} tabIndex={-1}>
           {rows.length ? (
             <>
-              <p className="muted">{fill(t.recTotal, { count: count(page.total) })}</p>
               {ready.length > 0 && (
-                <GiveAway
-                  picked={picked}
-                  helpers={rows.filter(({ id }) => picked.includes(id)).map(({ helpers = [] }) => helpers)}
-                  all={picked.length === Math.min(ready.length, most)}
-                  onAll={(every) => setChosen(every ? ready.slice(0, most) : [])}
-                  onDone={() => setChosen([])}
-                />
-              )}
-              <ul className="lines">
-                {rows.map((row) => (
-                  <Row
-                    key={row.id}
-                    row={row}
-                    list={asked.toString()}
-                    measure={measure}
-                    chosen={ready.includes(row.id) ? picked.includes(row.id) : undefined}
-                    full={picked.length >= most}
-                    onChoose={(on) =>
-                      setChosen(on ? [...picked, row.id] : picked.filter((id) => id !== row.id))
-                    }
+                <label className="toggle">
+                  <input
+                    type="checkbox"
+                    checked={picked.length === Math.min(ready.length, most)}
+                    onChange={(event) => setChosen(event.target.checked ? ready.slice(0, most) : [])}
                   />
-                ))}
+                  {t.recChooseAll}
+                </label>
+              )}
+              <ul className="lines records">
+                <AnimatePresence initial={false}>
+                  {rows.map((row) => (
+                    <Row
+                      key={row.id}
+                      row={row}
+                      list={asked.toString()}
+                      measure={measure}
+                      chosen={ready.includes(row.id) ? picked.includes(row.id) : undefined}
+                      full={picked.length >= most}
+                      onChoose={(on) =>
+                        setChosen(on ? [...picked, row.id] : picked.filter((id) => id !== row.id))
+                      }
+                    />
+                  ))}
+                </AnimatePresence>
               </ul>
             </>
           ) : (
-            <p className="muted">{t.recNone}</p>
+            <Empty icon={movable ? 'check' : 'search'} title={t.recNone} />
           )}
           {list.more && (
             <div>
@@ -193,6 +181,17 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
                 {t.showMore}
               </button>
             </div>
+          )}
+          {picked.length > 0 && (
+            <GiveAway
+              picked={picked}
+              helpers={rows.filter(({ id }) => picked.includes(id)).map(({ helpers = [] }) => helpers)}
+              onDone={() => {
+                setChosen([]);
+                // The button that was pressed goes away with the bar, so the reader is put back at the list.
+                box.current?.focus({ preventScroll: true });
+              }}
+            />
           )}
         </section>
       )}
@@ -204,25 +203,21 @@ function Records({ measure, params }: { measure: Measure; params: URLSearchParam
 function GiveAway({
   picked,
   helpers,
-  all,
-  onAll,
   onDone,
 }: {
   picked: string[];
   /** For each of them, who can open its conversation. */
   helpers: string[][];
-  all: boolean;
-  onAll: (every: boolean) => void;
   onDone: () => void;
 }) {
   const t = useText();
-  const { active, snapshot, busy, submit, post, refresh, notify } = useWorkspace();
+  const { active, snapshot, submit, post, refresh, notify } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   const nameOf = usePersonName();
   const people = snapshot.colleagues.filter(({ user_id }) => helpers.every((one) => one.includes(user_id)));
   return (
     <form
-      className="stack tight"
+      className="foot-bar give-bar"
       onSubmit={(event) =>
         submit(event, async (fields) => {
           await post('/api/workspace', {
@@ -237,39 +232,25 @@ function GiveAway({
         })
       }
     >
-      <label className="toggle">
-        <input type="checkbox" checked={all} onChange={(event) => onAll(event.target.checked)} />
-        {t.recChooseAll}
+      <p className="give-count" aria-live="polite">
+        {fill(t.recChosen, { count: count(picked.length) })}
+      </p>
+      <label>
+        {t.dealGiveTo}
+        <select name="to" required defaultValue="">
+          <option value="">{t.chooseColleague}</option>
+          {people.map((person) => (
+            <option key={person.user_id} value={person.user_id}>
+              {nameOf(person)}
+            </option>
+          ))}
+        </select>
       </label>
-      {picked.length > 0 && (
-        <>
-          <p className="small muted" aria-live="polite">
-            {fill(t.recChosen, { count: count(picked.length) })}
-          </p>
-          <div className="fields">
-            <label>
-              {t.dealGiveTo}
-              <select name="to" required defaultValue="">
-                <option value="">{t.chooseColleague}</option>
-                {people.map((person) => (
-                  <option key={person.user_id} value={person.user_id}>
-                    {nameOf(person)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t.taskWhyMove}
-              <input name="reason" required maxLength={400} dir="auto" />
-            </label>
-          </div>
-          <div>
-            <button className="primary" disabled={busy}>
-              {t.recGive}
-            </button>
-          </div>
-        </>
-      )}
+      <label>
+        {t.taskWhyMove}
+        <input name="reason" required maxLength={400} dir="auto" />
+      </label>
+      <Save>{t.recGive}</Save>
     </form>
   );
 }
@@ -295,6 +276,7 @@ function Row({
   const { active } = useWorkspace();
   const { date, money, wait } = useFormats(active.time_zone);
   const family = useFamily();
+  const { locale } = usePreferences();
   const { nameOf } = useStages();
   const { lost } = row;
   // Without this, the list of lost deals said why each was lost and not what was lost or where it came from.
@@ -308,7 +290,11 @@ function Row({
   const why =
     row.reason && Object.hasOwn(recordReasons, row.reason) ? t[recordReasons[row.reason]] : undefined;
   return (
-    <li className={chosen === undefined ? undefined : 'pickable'}>
+    <m.li
+      className={chosen === undefined ? undefined : 'pickable'}
+      exit={{ opacity: 0, x: locale === 'ar' ? 8 : -8 }}
+      transition={{ duration: 0.18 }}
+    >
       {chosen !== undefined && (
         <label>
           <span className="sr-only">
@@ -327,6 +313,7 @@ function Row({
         href={conversationLink(row.conversation_id, 'all', row.deal_id)}
         prefetch={false}
       >
+        <Face name={row.customer} />
         <span className="stack tight">
           <strong>
             <bdi>{row.customer}</bdi>
@@ -370,11 +357,13 @@ function Row({
               {fill(t.afterRefunds, { amount: money(row.refunded, row.currency) })}
             </span>
           )}
-          {row.seconds !== null && (
-            <span className={measure === 'waiting' ? 'is-late' : undefined}>
-              {fill(row.deal_id ? t.recStood : t.recWaited, { time: wait(row.seconds) })}
-            </span>
-          )}
+          {row.seconds !== null &&
+            (measure === 'waiting' ? (
+              <State tone="wait">{fill(t.recWaited, { time: wait(row.seconds) })}</State>
+            ) : (
+              <span>{fill(row.deal_id ? t.recStood : t.recWaited, { time: wait(row.seconds) })}</span>
+            ))}
+          {row.unanswered && <State tone="wait">{t.resUnanswered}</State>}
           {row.score !== null && <span>{fill(t.recScore, { score: String(row.score) })}</span>}
           {why && <span>{why}</span>}
         </span>
@@ -386,9 +375,10 @@ function Row({
           prefetch={false}
           aria-label={fill(t.eviOpenOf, { customer: row.customer, item: row.label ?? '' })}
         >
+          <Icon name="target" size={18} />
           {t.eviOpen}
         </Link>
       )}
-    </li>
+    </m.li>
   );
 }

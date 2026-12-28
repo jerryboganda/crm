@@ -112,7 +112,7 @@ const originOf = (info: { project: { use: { baseURL?: string } } }) =>
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const section = (page: Page, name: string) =>
-  page.locator('section.section').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  page.locator('main section').filter({ has: page.getByRole('heading', { name, exact: true }) });
 
 /** Hands a notice to the page's own service worker, the way the browser does when a push arrives. */
 async function deliver({ context, page }: Visitor, notice: Shown) {

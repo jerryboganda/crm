@@ -5,11 +5,13 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { accentTokens } from '../../src/accent';
 import type { PayPage } from '../../src/pay';
 import type { en } from '../language';
-import { fill, usePreferences, useText } from './preferences';
+import { CopyButton } from './copy-field';
+import { EntryFrame, EntryNote, EntryState, Work, type EntryTone } from './entry';
+import { Icon, type IconName } from './icons';
+import { fill, useText } from './preferences';
 import { useCountUp } from './rolling';
 import { useFormats } from './session';
 import { ThreadLine } from './thread-line';
-import { Wordmark } from './wordmark';
 
 const stages: Record<PayPage['state'], string> = {
   open: 'Awaiting payment',
@@ -41,19 +43,33 @@ function useWords(page: PayPage): { title: string; detail?: string } {
   }
 }
 
+/** Remembers in this tab that the customer went off to pay. */
+const leftFor = (reference: string) => `crm:pay:${reference}`;
+
 /** What a customer sees from the link in the chat: what they are buying, what it costs, and how far it has come. */
 export function Pay({ page, reference }: { page: PayPage; reference: string }) {
   const t = useText();
   const router = useRouter();
-  const { locale } = usePreferences();
   const { money, date, count } = useFormats(page.zone);
   const { title, detail } = useWords(page);
   const [leaving, setLeaving] = useState(false);
   const [problem, setProblem] = useState<keyof typeof en>();
   const arrived = useRef(page.state);
-  const confirmed = arrived.current === 'open' && ['paid', 'done'].includes(page.state);
+  const [back, setBack] = useState(false);
+  const settled = page.state === 'paid' || page.state === 'done';
+  const confirmed = settled && (back || arrived.current === 'open');
   const shown = useCountUp(page.amount, confirmed);
   const watching = (page.state === 'open' && page.opened) || page.state === 'paid';
+
+  useEffect(() => {
+    // Most customers pay on the other page and come back to a new load, which would find the order simply paid.
+    if (!settled) return;
+    try {
+      if (!sessionStorage.getItem(leftFor(reference))) return;
+      sessionStorage.removeItem(leftFor(reference));
+      setBack(true);
+    } catch {}
+  }, [settled, reference]);
 
   useEffect(() => {
     if (!watching) return;
@@ -88,7 +104,15 @@ export function Pay({ page, reference }: { page: PayPage; reference: string }) {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ref: reference, query: window.location.search.slice(0, 4000) || undefined }),
       });
-      if (response.ok) return window.location.assign((await response.json()).address);
+      if (response.ok) {
+        const { address } = await response.json();
+        try {
+          sessionStorage.setItem(leftFor(reference), '1');
+        } catch {
+          // Without storage the return is only less festive.
+        }
+        return window.location.assign(address);
+      }
       if (response.status === 409) router.refresh();
       setProblem(response.status === 429 ? 'tooMany' : 'payFailed');
     } catch {
@@ -97,119 +121,142 @@ export function Pay({ page, reference }: { page: PayPage; reference: string }) {
     setLeaving(false);
   }
 
+  const open = page.state === 'open';
+  const sale = (
+    <section className="panel stack">
+      {page.demo && (
+        <p className="state">
+          <Icon name="info" size={18} />
+          {t.payDemo}
+        </p>
+      )}
+      <ul className="lines">
+        {page.lines.map((line, index) => (
+          <li key={index} className="line">
+            <span dir="auto">
+              {line.name}
+              {line.quantity > 1 && <span className="muted"> × {count(line.quantity)}</span>}
+            </span>
+            {line.unit_amount !== null && (page.lines.length > 1 || page.delivery > 0) && (
+              <bdi>{money(line.unit_amount * line.quantity, page.currency)}</bdi>
+            )}
+          </li>
+        ))}
+        {page.delivery > 0 && (
+          <li className="line">
+            <span>{t.payDelivery}</span>
+            <bdi>{money(page.delivery, page.currency)}</bdi>
+          </li>
+        )}
+      </ul>
+      <div className="pay-total">
+        <span>{t.payTotal}</span>
+        <strong className="figure">
+          <span className="sr-only">{money(page.amount, page.currency)}</span>
+          <bdi aria-hidden="true">{money(shown, page.currency)}</bdi>
+        </strong>
+        {open && (
+          <p className="state">
+            <Icon name="clock" size={18} />
+            {fill(t.payBefore, { time: date(page.expires_at) })}
+          </p>
+        )}
+      </div>
+      {open && page.online && page.opened && (
+        <EntryNote icon="clock" tone="wait">
+          {t.payWaiting}
+        </EntryNote>
+      )}
+      {open && problem && (
+        <div role="alert">
+          <EntryNote icon="alert" tone="danger">
+            {t[problem]}
+          </EntryNote>
+        </div>
+      )}
+      {open &&
+        (page.online ? (
+          <div className="stack tight">
+            {/* After a first visit the money may be on its way, so paying again is no longer the obvious step. */}
+            <Work
+              type="button"
+              className={`${page.opened ? 'quiet' : 'primary'} wide pay-go`}
+              working={leaving}
+              onClick={() => void pay()}
+            >
+              {t.payNow}
+            </Work>
+            <p className="state pay-safe">
+              <Icon name="shield" size={18} />
+              {t.payLeaving}
+            </p>
+          </div>
+        ) : (
+          <p>{t.payAsk}</p>
+        ))}
+      {page.dispatched_at && (page.carrier || page.tracking) && (
+        <dl className="facts">
+          {page.carrier && (
+            <>
+              <dt>{t.payCarrier}</dt>
+              <dd dir="auto">{page.carrier}</dd>
+            </>
+          )}
+          {page.tracking && (
+            <>
+              <dt>{t.payTracking}</dt>
+              <dd className="row">
+                <bdi>{page.tracking}</bdi>
+                <CopyButton value={page.tracking} name={t.payTracking} look="icon" />
+              </dd>
+            </>
+          )}
+        </dl>
+      )}
+    </section>
+  );
+  const line = <ThreadLine stage={stages[page.state]} completion={page.completion} />;
   return (
-    <main
-      className={`entry entry-single pay stack ${confirmed ? 'checkout is-confirmed' : ''}`}
-      lang={locale}
-      dir={locale === 'ar' ? 'rtl' : 'ltr'}
+    <EntryFrame
+      business={page.business}
+      className={`pay ${confirmed ? 'checkout is-confirmed' : ''}`}
       style={page.business.accent ? (accentTokens(page.business.accent).tokens as CSSProperties) : undefined}
     >
-      <header>
-        <Wordmark business={page.business} named />
-        <Language />
-      </header>
-      {page.demo && <p className="demo">{t.payDemo}</p>}
-      <div role="status" className="stack tight">
-        <h1 dir="auto">{title}</h1>
-        {detail && <p>{detail}</p>}
-      </div>
-      <ThreadLine stage={stages[page.state]} completion={page.completion} />
-      <section className="panel stack">
-        <ul className="lines">
-          {page.lines.map((line, index) => (
-            <li key={index} className="line">
-              <span dir="auto">
-                {line.name}
-                {line.quantity > 1 && <span className="muted"> × {count(line.quantity)}</span>}
-              </span>
-              {line.unit_amount !== null && (page.lines.length > 1 || page.delivery > 0) && (
-                <bdi>{money(line.unit_amount * line.quantity, page.currency)}</bdi>
-              )}
-            </li>
-          ))}
-          {page.delivery > 0 && (
-            <li className="line">
-              <span>{t.payDelivery}</span>
-              <bdi>{money(page.delivery, page.currency)}</bdi>
-            </li>
+      <div className="stack">
+        <div role="status">
+          {page.state === 'open' ? (
+            <h1 dir="auto">{title}</h1>
+          ) : (
+            <EntryState {...looks[page.state]} title={title} dir="auto">
+              {detail && <p>{detail}</p>}
+            </EntryState>
           )}
-        </ul>
-        <div className="pay-total">
-          <span>{t.payTotal}</span>
-          <strong className="figure">
-            <span className="sr-only">{money(page.amount, page.currency)}</span>
-            <bdi aria-hidden="true">{money(shown, page.currency)}</bdi>
-          </strong>
         </div>
-        {page.state === 'open' && (
-          <>
-            <p className="muted">{fill(t.payBefore, { time: date(page.expires_at) })}</p>
-            {page.online ? (
-              <>
-                <button className="primary" disabled={leaving} onClick={() => void pay()}>
-                  {t.payNow}
-                </button>
-                <p className="small muted">{t.payLeaving}</p>
-                {page.opened && <p className="small muted">{t.payWaiting}</p>}
-              </>
-            ) : (
-              <p>{t.payAsk}</p>
-            )}
-            {problem && (
-              <div role="alert">
-                <p>{t[problem]}</p>
-              </div>
-            )}
-          </>
-        )}
-        {page.dispatched_at && (page.carrier || page.tracking) && (
-          <dl className="facts">
-            {page.carrier && (
-              <>
-                <dt>{t.payCarrier}</dt>
-                <dd dir="auto">{page.carrier}</dd>
-              </>
-            )}
-            {page.tracking && (
-              <>
-                <dt>{t.payTracking}</dt>
-                <dd>
-                  <bdi>{page.tracking}</bdi>
-                </dd>
-              </>
-            )}
-          </dl>
-        )}
-      </section>
-    </main>
+        {/* Before paying, the price is the question. Afterwards it is how far the order has come. */}
+        {open ? sale : line}
+        {open ? line : sale}
+      </div>
+    </EntryFrame>
   );
 }
+
+const looks: Record<Exclude<PayPage['state'], 'open'>, { icon: IconName; tone: EntryTone }> = {
+  expired: { icon: 'clock', tone: 'wait' },
+  closed: { icon: 'lock', tone: 'wait' },
+  refunded: { icon: 'undo', tone: 'wait' },
+  paid: { icon: 'check', tone: 'good' },
+  done: { icon: 'check', tone: 'good' },
+};
 
 export function PayMissing({ problem }: { problem: 'payMissing' | 'tooMany' }) {
   const t = useText();
-  const { locale } = usePreferences();
   return (
-    <main className="entry entry-single pay stack" lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-      <header>
-        <Wordmark />
-        <Language />
-      </header>
-      <h1>{t[problem]}</h1>
-      {problem === 'payMissing' && <p>{t.payMissingHelp}</p>}
-    </main>
-  );
-}
-
-function Language() {
-  const t = useText();
-  const { locale, setLocale } = usePreferences();
-  return (
-    <button
-      className="text"
-      lang={locale === 'en' ? 'ar' : 'en'}
-      onClick={() => setLocale(locale === 'en' ? 'ar' : 'en')}
-    >
-      {t.language}
-    </button>
+    <EntryFrame className="pay">
+      <section className="panel">
+        <EntryState icon={problem === 'payMissing' ? 'link' : 'clock'} tone="wait" title={t[problem]}>
+          {problem === 'payMissing' && <p>{t.payMissingHelp}</p>}
+        </EntryState>
+      </section>
+    </EntryFrame>
   );
 }

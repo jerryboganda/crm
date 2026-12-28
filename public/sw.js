@@ -80,9 +80,9 @@ const offline = () =>
 <title>No connection · لا يوجد اتصال</title>
 <style>
 body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 24px; padding: 24px;
-  font: 1.125rem/1.6 'Segoe UI', Tahoma, sans-serif; color: #eaf5ef; background: #0b2a24 }
+  font: 1.125rem/1.6 'Segoe UI', Tahoma, sans-serif; color: #f1edfb; background: #1c1438 }
 h1 { font-size: 1.5rem; margin: 0 } p { margin: 4px 0 }
-a { color: #06201a; background: #4cc795; padding: 12px 20px; border-radius: 6px; text-align: center }
+a { color: #170c38; background: #b49bff; padding: 12px 20px; border-radius: 10px; text-align: center }
 </style>
 <div><h1>There is no connection</h1><p>Check the internet, then try again.</p></div>
 <div lang="ar" dir="rtl"><h1>لا يوجد اتصال</h1><p>تحقق من الإنترنت ثم حاول مرة أخرى.</p></div>

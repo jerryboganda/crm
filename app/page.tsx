@@ -7,7 +7,7 @@ import { fill } from './fill';
 import { ar, en } from './language';
 import './styles/landing.css';
 import { brandHere, preferences } from './title';
-import { Landing } from './ui/landing';
+import { Landing } from './ui/landing/landing';
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 

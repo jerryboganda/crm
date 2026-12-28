@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import { usePreferences } from './preferences';
 
 /** Each changed digit rolls in, which draws the eye to the number that moved. */
-export function Rolling({ value }: { value: number }) {
+export function Rolling({ value, text: written }: { value?: number; text?: string }) {
   const { locale } = usePreferences();
-  const text = new Intl.NumberFormat(locale).format(value);
+  // Money and time come as text that is already written for the reader.
+  const text = written ?? new Intl.NumberFormat(locale).format(value ?? 0);
   return (
     <span className="rolling">
       <span className="sr-only">{text}</span>
@@ -18,6 +19,18 @@ export function Rolling({ value }: { value: number }) {
         ))}
       </span>
     </span>
+  );
+}
+
+/** A sentence with a number in it, which rolls in its place. `sentence` still holds `{count}`. */
+export function RollingIn({ sentence, count }: { sentence: string; count: number }) {
+  const [before, after] = sentence.split('{count}');
+  return (
+    <>
+      {before}
+      <Rolling value={count} />
+      {after}
+    </>
   );
 }
 

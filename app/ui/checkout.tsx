@@ -8,6 +8,7 @@ import { useText } from './preferences';
 import { useCountUp } from './rolling';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLine } from './thread-line';
+import { Tick } from './toolbar';
 
 type Order = NonNullable<Snapshot['orders']>[number];
 
@@ -54,7 +55,10 @@ function CheckoutDialog({ order, onClose }: { order: Order; onClose: () => void 
       onClose={onClose}
       className={`checkout ${confirmed ? 'is-confirmed' : ''}`}
     >
-      <p>{order.name}</p>
+      <p className="checkout-item">
+        {paid && <Tick size={24} />}
+        <span dir="auto">{order.name}</span>
+      </p>
       <p className="sum">
         <span className="sr-only">{money(order.amount, order.currency)}</span>
         <bdi aria-hidden="true">{money(amount, order.currency)}</bdi>
@@ -62,7 +66,8 @@ function CheckoutDialog({ order, onClose }: { order: Order; onClose: () => void 
       <ThreadLine stage={paid ? 'Paid' : 'Awaiting payment'} completion={active.completion_stage} />
       {flags.demo && <p className="muted small">{t.sandbox}</p>}
       <div className="row row-end">
-        <button className="quiet" onClick={onClose}>
+        {/* Once it is paid, closing is all that is left to do here. */}
+        <button className={paid ? 'primary' : 'quiet'} onClick={onClose}>
           {t.close}
         </button>
         {flags.demo && !paid && ['owner', 'manager'].includes(active.role) && (

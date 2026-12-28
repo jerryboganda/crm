@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { serverNow } from './now';
-import { fill, useText } from './preferences';
+import { Icon } from './icons';
+import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 
 /** Whole minutes until a moment, counting down by itself. Null when there is no limit. */
@@ -33,6 +34,29 @@ export function useEachMinute() {
   }, []);
 }
 
+/** A moment told briefly, where its day is already known or does not matter. The full date stands in a title. */
+export function useClock(timeZone: string) {
+  const { locale } = usePreferences();
+  return useMemo(() => {
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone });
+    const time = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone });
+    return {
+      time: (at: string) => time.format(new Date(at)),
+      /** The time for today, and otherwise the day. */
+      brief(at: string) {
+        const [then, now] = [day.format(new Date(at)), day.format(serverNow())];
+        if (then === now) return time.format(new Date(at));
+        return new Intl.DateTimeFormat(locale, {
+          timeZone,
+          day: 'numeric',
+          month: 'short',
+          ...(then.slice(0, 4) !== now.slice(0, 4) && { year: 'numeric' }),
+        }).format(new Date(at));
+      },
+    };
+  }, [locale, timeZone]);
+}
+
 /** How long the customer has waited for a person, and how much of the target is left. */
 export function ReplyDue({ since, due }: { since: string; due: string }) {
   const t = useText();
@@ -41,18 +65,21 @@ export function ReplyDue({ since, due }: { since: string; due: string }) {
   const { minutes, ended } = useMinutesLeft(due)!;
   useEachMinute();
   return (
-    <span className={`small ${ended || minutes < 1 ? 'unowned' : 'muted'}`}>
-      {fill(t.waitingFor, { time: sinceThen(since) })}
-      {' · '}
-      <time dateTime={due} title={date(due)}>
-        {ended
-          ? t.replyLate
-          : minutes < 1
-            ? t.replyDueNow
-            : minutes < 1440
-              ? fill(t.replyDueIn, { time: lengthOf(minutes) })
-              : fill(t.replyDueAt, { time: date(due) })}
-      </time>
+    <span className={`small reply-due ${ended || minutes < 1 ? 'is-late' : ''}`}>
+      <Icon name="clock" size={16} />
+      <span>
+        {fill(t.waitingFor, { time: sinceThen(since) })}
+        {' · '}
+        <time dateTime={due} title={date(due)}>
+          {ended
+            ? t.replyLate
+            : minutes < 1
+              ? t.replyDueNow
+              : minutes < 1440
+                ? fill(t.replyDueIn, { time: lengthOf(minutes) })
+                : fill(t.replyDueAt, { time: date(due) })}
+        </time>
+      </span>
     </span>
   );
 }

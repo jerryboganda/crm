@@ -77,6 +77,8 @@ for (const [locale, t, theme] of languages)
       await expect(heading).toBeInViewport({ ratio: 1 });
     });
     await visit('/settings/comments', async () => {
+      // Folded cells have no edges to compare.
+      await page.locator('summary').filter({ hasText: t.supportShow }).click();
       const cell = page
         .locator('.support-table td')
         .filter({ has: page.locator('code + code') })

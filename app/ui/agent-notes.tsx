@@ -8,8 +8,10 @@ import type { ConversationRecord } from '../../src/records';
 import type { en } from '../language';
 import { instantOf, localOf, zoneName } from './clock';
 import { useFieldWords } from './custom-fields';
+import { Icon } from './icons';
 import { fill, usePreferences, useText } from './preferences';
 import { conversationLink } from './queue';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
 
 export const intents: Record<Intent, keyof typeof en> = {
@@ -43,6 +45,7 @@ function Origin({
       href={`${conversationLink(chat)}?message=${message}`}
       onClick={onShow}
     >
+      <Icon name="reply" size={18} />
       {t.notesMessage}
     </Link>
   ) : null;
@@ -204,6 +207,7 @@ export function AgentNotes({
           )}
           {!readOnly && (
             <button type="button" className="quiet" onClick={() => setOpened(notes)}>
+              <Icon name="edit" size={20} />
               {t.notesEdit}
             </button>
           )}
@@ -228,7 +232,7 @@ function NotesForm({
 }) {
   const t = useText();
   const { locale } = usePreferences();
-  const { active, busy, run, write, notify } = useWorkspace();
+  const { active, run, write, notify } = useWorkspace();
   const zone = active.time_zone;
   const [rows, setRows] = useState(() => notes.details.map((one) => ({ ...one, key: crypto.randomUUID() })));
   const { intent, product, followup } = notes;
@@ -261,8 +265,12 @@ function NotesForm({
     >
       {outdated && (
         <div className="stack tight" role="status">
-          <p className="small unowned">{t.notesChanged}</p>
+          <p className="cost-word">
+            <Icon name="alert" size={20} />
+            <span>{t.notesChanged}</span>
+          </p>
           <button type="button" className="quiet" onClick={onRenew}>
+            <Icon name="refresh" size={20} />
             {t.notesRenew}
           </button>
         </div>
@@ -281,7 +289,7 @@ function NotesForm({
       <fieldset className="stack note-details">
         <legend>{t.notesDetails}</legend>
         {rows.map(({ key, name, said }) => (
-          <div key={key} className="stack tight">
+          <div key={key} className="note-pair">
             <label>
               {t.notesDetailName}
               <input
@@ -309,6 +317,7 @@ function NotesForm({
               className="quiet"
               onClick={() => setRows(rows.filter((row) => row.key !== key))}
             >
+              <Icon name="trash" size={20} />
               {fill(t.notesDropDetail, { name: name || t.notesNewDetail })}
             </button>
           </div>
@@ -319,6 +328,7 @@ function NotesForm({
             className="quiet"
             onClick={() => setRows([...rows, { name: '', said: '', key: crypto.randomUUID() }])}
           >
+            <Icon name="plus" size={20} />
             {t.notesAddDetail}
           </button>
         )}
@@ -344,7 +354,7 @@ function NotesForm({
         />
       </label>
       <div className="row">
-        <button disabled={busy}>{t.notesKeep}</button>
+        <Save>{t.notesKeep}</Save>
         <button type="button" className="quiet" onClick={onClose}>
           {t.cancel}
         </button>

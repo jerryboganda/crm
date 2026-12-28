@@ -486,13 +486,13 @@ for (const [locale, theme, t] of [
     await screen(staff, 'replying');
     await theirs.getByRole('textbox', { name: t.compose }).fill('It is yours until Friday.');
     await button(theirs, fill(t.sendOn, { channel: 'Main number' })).click();
-    await expect(thread.getByText(t.changed)).toBeVisible();
+    await expect(thread.getByText('It is yours until Friday.')).toBeVisible();
     await expect(draft).toHaveValue('I can hold it until Friday.');
     await expect(send).toBeDisabled();
-    await press(button(thread, t.reviewLatest), () => expect(thread.getByText(t.changed)).toHaveCount(0));
-    // The chat is with a colleague now, so it has to be taken over before anyone else answers.
+    // The chat is with a colleague now, so it has to be taken over before anyone else answers. That comes first,
+    // and only one reason is given at a time.
     await expect(thread.getByText(fill(t.ownedByOther, { name: 'Salma Staff' }))).toBeVisible();
-    await expect(send).toBeDisabled();
+    await expect(thread.getByText(t.changed)).toHaveCount(0);
     await draft.fill('');
 
     // A reply from the phone, and a colleague called by name
@@ -690,6 +690,7 @@ for (const [locale, theme, t] of [
     await expect(page.getByRole('heading', { name: t.followupsNone })).toBeVisible();
     const limits = page.getByRole('region', { name: t.limitsTitle });
     const later = (hours: number) => new Date(Date.now() + hours * 3600_000).toISOString().slice(11, 16);
+    await limits.locator('summary').click();
     await limits.getByLabel(t.quietFrom).fill(later(8));
     await limits.getByLabel(t.quietTo).fill(later(9));
     await limits.getByLabel(t.perDay).fill('5');
@@ -709,6 +710,7 @@ for (const [locale, theme, t] of [
       })
       .toBe(3);
     await page.reload();
+    await page.getByRole('region', { name: t.templatesTitle }).locator('summary').click();
     await expect(page.getByText(t.templatePending)).toBeVisible();
     await screen('followups-off');
     await press(
@@ -1091,9 +1093,9 @@ for (const [locale, theme, t] of [
     await expect(again.locator('.rehearsal h3')).toBeFocused();
     // The wording is on the card, before anybody asks who would get it.
     await expect(again.locator('.bubble').first()).toContainText('our spring bags are here');
-    await press(
-      button(again, fill(t.approveSend, { count: '2' })),
-      seen(again.getByText(t.broadcastSending, { exact: true })),
+    // The worker takes it up when its turn comes.
+    await press(button(again, fill(t.approveSend, { count: '2' })), () =>
+      expect(again.getByText(t.broadcastSending, { exact: true }).first()).toBeVisible({ timeout: 30_000 }),
     );
     await expect.poll(sentSo, { timeout: 30_000 }).toBeGreaterThan(1);
     await expect(again.getByText(t.broadcastDone, { exact: true })).toBeVisible({ timeout: 30_000 });

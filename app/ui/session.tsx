@@ -17,6 +17,7 @@ import type { en } from '../language';
 import { DeviceProvider } from './device';
 import { ConfirmDialog, type Question } from './dialog';
 import { Gate } from './gate';
+import { Icon } from './icons';
 import { type Heard, type Line, useLive } from './live';
 import { heardAt, serverNow } from './now';
 import { type Locale, usePreferences, useText } from './preferences';
@@ -562,7 +563,10 @@ export function SessionProvider({
             <Wordmark business={flags.place} named />
           </h1>
           {notice ? (
-            <div className="stack" role="alert">
+            <div className="entry-wait-fault" role="alert">
+              <span className="sign is-danger" aria-hidden="true">
+                <Icon name="plug" />
+              </span>
               <p>{t[notice]}</p>
               <button className="primary" onClick={() => void load()}>
                 {t.retry}

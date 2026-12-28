@@ -1,0 +1,799 @@
+/* Everything outside the workspace, and the way into it: sign-in, a new business, the customer's own pages. */
+
+.entry:not(.entry-wait) {
+  display: flex;
+  flex-direction: column;
+}
+.entry > main {
+  width: 100%;
+}
+.entry > main.entry-single {
+  margin-block-start: clamp(24px, 6vh, 56px);
+}
+.entry-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s2);
+}
+.entry > footer {
+  width: 100%;
+  margin-block-start: auto;
+  padding-block-start: var(--s6);
+}
+.entry .wide {
+  width: 100%;
+}
+.entry .primary.wide {
+  min-height: 48px;
+}
+.entry form > .wide,
+.entry section > .wide {
+  justify-content: center;
+}
+/* The content is what the person came for, so it stands still. Only a form that takes another's place moves in. */
+.entry .panel.panel > * {
+  animation: none;
+}
+.entry .panel.is-next > * {
+  animation: rise 180ms var(--out) backwards;
+}
+@media (max-width: 719px) {
+  .entry > main.entry-single {
+    margin-block-start: var(--s6);
+  }
+}
+@media (max-width: 479px) {
+  .entry > header {
+    flex-wrap: wrap;
+  }
+  .entry-tools {
+    justify-content: space-between;
+    width: 100%;
+  }
+}
+
+.entry-state {
+  display: grid;
+  gap: var(--s3);
+  justify-items: start;
+}
+.entry-state > h1 {
+  margin-block-start: var(--s1);
+  outline-offset: 6px;
+}
+/* Arabic letters reach further below the line, and two lines of a title would touch. */
+[dir='rtl'] .entry h1 {
+  line-height: 1.4;
+}
+.entry-state > .sign,
+.entry-state > .tick {
+  width: 3rem;
+  height: 3rem;
+}
+.entry-note {
+  display: flex;
+  align-items: start;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-control);
+  background: var(--brand-wash);
+}
+.entry-note > .icon {
+  flex: none;
+  margin-block-start: 0.15em;
+  color: var(--brand);
+}
+.entry-note > :last-child {
+  min-width: 0;
+}
+.entry-note.is-wait {
+  background: var(--signal-wash);
+}
+.entry-note.is-wait > .icon {
+  color: var(--signal-text);
+}
+.entry-note.is-danger {
+  background: var(--danger-wash);
+  color: var(--danger);
+}
+.entry-note.is-danger > .icon {
+  color: inherit;
+}
+.entry-facts {
+  display: grid;
+  gap: var(--s3);
+}
+.entry-facts > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s3);
+}
+.entry-facts > li > .icon {
+  margin-block-start: 0.15em;
+  color: var(--muted);
+}
+.entry-who {
+  display: flex;
+  align-items: start;
+  gap: var(--s2);
+}
+.entry-who > .icon {
+  flex: none;
+  margin-block-start: 0.2em;
+}
+.entry-who > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.entry-ways {
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+.entry-more {
+  display: grid;
+  gap: var(--s3);
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+.entry-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+  padding-block: var(--s2);
+  padding-inline: var(--s4) var(--s2);
+  border-radius: var(--r-control);
+  background: var(--sunken);
+  overflow-wrap: anywhere;
+}
+
+/* Sign in */
+.entry-story > h1 {
+  text-wrap: balance;
+}
+@media (min-width: 720px) {
+  .entry > main.entry-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 25rem);
+    align-items: stretch;
+    gap: var(--s5);
+    margin-block-start: clamp(24px, 7vh, 72px);
+  }
+  .entry-grid > form {
+    align-content: center;
+    min-height: 32rem;
+    padding: var(--s6);
+  }
+  .entry-story {
+    align-content: end;
+    padding: var(--s6);
+    border: 1px solid var(--rail-raised);
+    border-radius: var(--r-sheet);
+    background: var(--rail);
+    color: var(--on-rail);
+  }
+  .entry-story > h1 {
+    font-size: clamp(2rem, 1rem + 2.6vw, 3.25rem);
+  }
+  .entry-story > .lead,
+  .entry-story .threadline li {
+    color: var(--rail-muted);
+  }
+  .entry-story .threadline li.is-done {
+    color: var(--on-rail);
+  }
+  .entry-story .threadline-base {
+    stroke: var(--rail-raised);
+  }
+}
+@media (max-width: 899px) and (min-width: 720px) {
+  .entry > main.entry-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 21rem);
+  }
+  .entry-grid > form,
+  .entry-story {
+    padding: var(--s5);
+  }
+}
+/* On a phone the form is what the person came for, so the story is one line above it. */
+@media (max-width: 719px) {
+  .entry > main.entry-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s5);
+    margin-block-start: var(--s5);
+  }
+  .entry-story > h1 {
+    font-size: 1.5rem;
+  }
+  .entry-story > :not(h1) {
+    display: none;
+  }
+}
+.entry-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s1);
+}
+.entry-ask.is-foot {
+  padding-block-start: var(--s3);
+  border-block-start: 1px solid var(--hairline);
+}
+.entry-ask > .text:first-child {
+  margin-inline-start: calc(-1 * var(--s2));
+}
+.locked-box {
+  position: relative;
+  display: block;
+}
+.locked-box > input {
+  padding-inline-end: 2.75rem;
+  background: var(--sunken);
+}
+.locked-box > .icon {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0.9rem;
+  margin-block: auto;
+  color: var(--muted);
+}
+.secret {
+  display: grid;
+  gap: 0.35rem;
+}
+.secret-box {
+  position: relative;
+}
+/* A password is written from left to right in both languages, so its button stays at the right end. */
+.secret-box > input {
+  padding-right: 3.25rem;
+}
+.secret-box > .icon-button {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  bottom: 0;
+  margin-block: auto;
+}
+.secret-box > .icon-button[aria-pressed='true'] {
+  color: var(--brand);
+}
+.secret > .text {
+  justify-self: start;
+  margin-inline-start: calc(-1 * var(--s2));
+}
+.secret-length {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--sunken);
+}
+.secret-length > i {
+  display: block;
+  height: 100%;
+  background: var(--edge);
+  transform-origin: left;
+  transition:
+    transform var(--move) var(--out),
+    background-color var(--move);
+}
+[dir='rtl'] .secret-length > i {
+  transform-origin: right;
+}
+.secret-length[data-long] > i {
+  background: var(--good);
+}
+.secret-rule {
+  display: flex;
+  align-items: start;
+  gap: var(--s1);
+  color: var(--muted);
+}
+.secret-rule.is-met {
+  color: var(--good);
+}
+
+/* The authenticator */
+.mfa-steps {
+  display: grid;
+  gap: var(--s5);
+  margin-block-start: var(--s3);
+  counter-reset: step;
+}
+.mfa-steps > li {
+  display: grid;
+  gap: var(--s3);
+  justify-items: start;
+  counter-increment: step;
+}
+.mfa-steps > li + li {
+  padding-block-start: var(--s5);
+  border-block-start: 1px solid var(--hairline);
+}
+.mfa-steps h2::before {
+  content: counter(step) '. ';
+  color: var(--brand);
+}
+.mfa-steps > li > .stack {
+  width: 100%;
+}
+/* A camera needs dark on light with room around it, so this stays white in both themes. */
+.mfa-qr {
+  display: block;
+  width: 11rem;
+  height: 11rem;
+  border-radius: var(--r-control);
+  background: #fff;
+  color: #1a1533;
+}
+/* A phone cannot scan its own screen, so there the button and the key come first. */
+@media (max-width: 719px) {
+  .mfa-scan {
+    order: 1;
+  }
+}
+.mfa-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+  width: 100%;
+  padding: var(--s3);
+  border-radius: var(--r-control);
+  background: var(--sunken);
+}
+.mfa-key > code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mfa-steps .codes {
+  width: 100%;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-control);
+  background: var(--sunken);
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+}
+.mfa-steps .codes > li {
+  padding-block: var(--s1);
+  break-inside: avoid;
+}
+.code-box {
+  font-size: 1.375rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+.code-form {
+  max-width: 28rem;
+}
+
+/* A new business */
+.entry-name {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: var(--s3);
+}
+.entry-name > .avatar {
+  width: 3.25rem;
+  height: 3.25rem;
+  overflow: hidden;
+  border-radius: var(--r-control);
+  font-size: 1.125rem;
+}
+.entry-name > .avatar > span {
+  animation: roll 180ms var(--out);
+}
+.entry-name input {
+  min-height: 3.25rem;
+  font-size: 1.25rem;
+}
+.entry .choices {
+  display: grid;
+  gap: var(--s2);
+}
+.entry .choice[hidden] {
+  display: none;
+}
+.entry .choice > .icon {
+  color: var(--muted);
+  transition: color var(--quick);
+}
+.entry .choice > span {
+  flex: 1;
+  min-width: 0;
+}
+.entry .choice:has(:checked) > .icon {
+  color: var(--brand);
+}
+.entry .choice:has(:disabled) {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+/* A question nobody has answered yet counts as undecided, and must not look like every answer is chosen. */
+.entry .choice [type='radio']:indeterminate {
+  border-color: var(--edge);
+  background: var(--surface);
+}
+.entry .choice .state {
+  margin-block-start: var(--s1);
+}
+.invited .line {
+  justify-content: space-between;
+}
+.invitation > div:first-child {
+  display: grid;
+  flex: 1 1 18rem;
+  gap: var(--s1);
+}
+
+/* One turn for one press, so asking again is seen even when the answer is the same. */
+.turns-once {
+  animation: turn-once var(--move) var(--out);
+}
+@keyframes turn-once {
+  from {
+    transform: rotate(-180deg);
+  }
+}
+
+/* Getting the business ready */
+.guide-split .guide,
+.guide-split .guide-finish {
+  max-width: none;
+}
+.guide > li > .guide-head {
+  font-size: var(--title);
+}
+/* The first step has nothing to open, so its row keeps the room where the others have their arrow. */
+.guide > li > .guide-head {
+  padding-inline-end: 28px;
+  font-weight: 600;
+}
+.guide-body > div > .text {
+  margin-inline-start: calc(-1 * var(--s2));
+}
+.guide > li {
+  padding-inline-start: 44px;
+}
+.guide-mark {
+  position: absolute;
+  inset-block: 14px calc(-14px - var(--s2));
+  inset-inline-start: 0;
+  width: 26px;
+}
+.guide > li:last-child > .guide-mark {
+  inset-block-end: auto;
+  height: 26px;
+}
+.guide-mark::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  box-sizing: border-box;
+  height: 26px;
+  border: 3px solid var(--edge);
+  border-radius: 50%;
+  background: var(--canvas);
+  transition:
+    background-color var(--move),
+    border-color var(--move);
+}
+/* The line to the next step lies in the hairline colour and fills from the top once this one is settled. */
+.guide-mark::after,
+.guide-mark > i {
+  content: '';
+  position: absolute;
+  inset-block: 30px 4px;
+  inset-inline-start: 11.5px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--hairline);
+}
+.guide-mark > i {
+  z-index: 1;
+  background: var(--signal);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 240ms var(--out);
+}
+.guide > :is(.is-done, .is-skipped) > .guide-mark > i {
+  transform: none;
+}
+.guide > li:last-child > .guide-mark::after,
+.guide > li:last-child > .guide-mark > i {
+  display: none;
+}
+.guide-mark > .icon {
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-start: 5px;
+  color: var(--on-signal);
+  stroke-width: 2.6;
+  opacity: 0;
+  transition: opacity var(--move);
+}
+.guide > li:has([open]) > .guide-mark::before {
+  border-color: var(--signal);
+}
+.guide > .is-done > .guide-mark::before {
+  border-color: var(--signal);
+  background: var(--signal);
+}
+.guide > .is-done > .guide-mark > .icon {
+  opacity: 1;
+}
+.guide > .is-skipped > .guide-mark::before {
+  border-style: dashed;
+}
+.guide-head > .icon {
+  flex: none;
+  color: var(--muted);
+}
+.guide-head > span:not(.small) {
+  min-width: 0;
+}
+.guide summary.guide-head::before {
+  order: 9;
+}
+.guide details[open] {
+  padding: 0 var(--s5) var(--s2);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+.guide details[open] > .guide-head > .icon {
+  color: var(--brand);
+}
+.guide-body > .section:first-child > h2:first-child {
+  font-size: 1rem;
+}
+.guide-finish {
+  background: var(--rail);
+  color: var(--on-rail);
+}
+.guide-finish .threadline-base {
+  stroke: var(--rail-raised);
+}
+.guide-finish .threadline li.is-done {
+  color: var(--on-rail);
+}
+.guide-finish .primary {
+  background: var(--on-rail);
+  color: var(--rail);
+}
+.guide-finish .primary:hover:not(:disabled) {
+  background: #fff;
+}
+.guide-finish :focus-visible {
+  outline-color: var(--signal);
+}
+/* What was made stands beside the steps. Where there is no room beside them, the steps themselves say enough. */
+.so-far {
+  display: none;
+}
+@container (min-width: 46rem) {
+  .so-far {
+    display: grid;
+  }
+}
+.so-far > h2 {
+  font-size: 1rem;
+}
+.so-far-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s3);
+  font-size: var(--label);
+}
+.so-far-row > .icon {
+  color: var(--muted);
+}
+.so-far-item {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+.so-far-item > span {
+  min-width: 0;
+}
+.so-far-item > bdi {
+  flex: none;
+}
+
+/* Every reminder on Today is a quiet row. Its drawing and its words say how much it matters. */
+.setup-prompt {
+  background: var(--surface);
+}
+.setup-prompt > .sign {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+.setup-words {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.setup-prompt > .threadline {
+  flex: 0 1 9rem;
+}
+.setup-prompt > .icon-chevron {
+  color: var(--muted);
+  transition: transform var(--quick) var(--out);
+}
+a.setup-prompt:hover > .icon-chevron {
+  transform: translateX(3px);
+}
+[dir='rtl'] a.setup-prompt > .icon-chevron {
+  transform: scaleX(-1);
+}
+[dir='rtl'] a.setup-prompt:hover > .icon-chevron {
+  transform: scaleX(-1) translateX(3px);
+}
+@media (max-width: 719px) {
+  .setup-prompt > .threadline {
+    display: none;
+  }
+}
+
+/* The page a customer pays on */
+.pay > main > .stack {
+  gap: var(--s5);
+}
+.pay .facts {
+  align-items: center;
+}
+.pay-total > .state {
+  flex: 1 0 100%;
+}
+.pay-total {
+  padding-block-start: var(--s3);
+  border-block-start: 1px solid var(--hairline);
+}
+.pay .panel > .lines > li:last-child {
+  border-block-end: 0;
+}
+.pay-go.primary.wide {
+  min-height: 52px;
+  font-size: 1.0625rem;
+}
+.pay .state {
+  align-items: start;
+  font-weight: 400;
+}
+.pay .state > .icon {
+  margin-block-start: 0.1em;
+}
+.checkout-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* Connecting an account at Meta */
+.connect > .back-link {
+  justify-self: start;
+}
+.connect > [role='alert']:empty {
+  display: none;
+}
+.step-line.has-2 ol > li:last-child,
+.step-line.has-3 ol > li:last-child {
+  text-align: end;
+}
+.step-line [aria-current] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Reading pages */
+.legal > main {
+  display: grid;
+  gap: var(--s5) var(--s7);
+  max-width: 44rem;
+  margin: clamp(24px, 6vh, 56px) auto 0;
+}
+.legal article {
+  display: grid;
+  gap: var(--s5);
+  min-width: 0;
+}
+.legal article > section {
+  scroll-margin-block-start: var(--s5);
+}
+.legal > footer {
+  margin-block-start: var(--s6);
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+.legal-parts {
+  font-size: var(--label);
+}
+.legal-parts ol {
+  margin-block-start: var(--s2);
+  border-inline-start: 1px solid var(--hairline);
+}
+.legal-parts a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: var(--s2) var(--s4);
+  color: var(--muted);
+  text-decoration: none;
+  transition: color var(--quick);
+}
+.legal-parts a:hover {
+  color: var(--brand);
+}
+.legal-parts a::before {
+  content: '';
+  position: absolute;
+  inset-block: 10px;
+  inset-inline-start: -1px;
+  width: 2px;
+  background: var(--brand);
+  opacity: 0;
+  transform: scaleY(0.4);
+  transition:
+    opacity 180ms,
+    transform 180ms var(--out);
+}
+.legal-parts a[aria-current] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.legal-parts a[aria-current]::before {
+  opacity: 1;
+  transform: none;
+}
+@media (max-width: 1099px) {
+  .legal-parts {
+    display: none;
+  }
+}
+@media (min-width: 1100px) {
+  .legal > main {
+    grid-template-columns: minmax(0, 44rem) minmax(0, 15rem);
+    justify-content: space-between;
+    max-width: none;
+  }
+  .legal-parts {
+    position: sticky;
+    inset-block-start: var(--s5);
+    align-self: start;
+    max-height: calc(100dvh - 2 * var(--s5));
+    overflow-y: auto;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.legal-parts) {
+    scroll-behavior: smooth;
+  }
+}
+@media print {
+  .legal > :is(header, footer),
+  .legal-parts {
+    display: none;
+  }
+}
+
+.entry-wait-fault {
+  display: grid;
+  justify-items: center;
+  gap: var(--s4);
+  max-width: 28rem;
+  text-align: center;
+}
+
+/* The page has one strong button, and it is not the choice of a theme. */
+.entry-tools .switch {
+  background: none;
+}
+.entry-tools .switch > [data-on] {
+  color: var(--ink);
+}
+.entry-tools .switch::before {
+  background: var(--brand-wash);
+}

@@ -89,6 +89,7 @@ for (const [locale, theme, t] of looks)
     expect(await names(sale)).toEqual([t.noTemplateChosen, 'order_update', 'spring_offer', 'branch_offer']);
     await expect(sale).toHaveValue('order_update');
     await expect(flow(t.flowInterested).getByText(t.why_wrongTemplate)).toBeVisible();
+    await page.getByRole('region', { name: t.templatesTitle }).locator('summary').click();
     await expect(page.getByText(t.templateService)).toBeVisible();
     await checkScreen(page, 'followup-templates', shot);
     await sale.selectOption('');

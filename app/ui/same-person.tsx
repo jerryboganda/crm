@@ -10,12 +10,18 @@ import { zoneName } from './clock';
 import { useNames } from './contact';
 import { useFieldWords } from './custom-fields';
 import { useRecord } from './data';
+import { Empty, Skeleton } from './empty';
+import { initials, Page } from './frame';
+import { Icon } from './icons';
 import { LabelChips } from './labels';
+import { LoadFault } from './load-fault';
 import { fill, useChannelName, usePreferences, useText } from './preferences';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
-import { ThreadLoader } from './thread-line';
+import { State } from './toolbar';
 
+const reasonIcons = { phone: 'phone', email: 'mail', account: 'link' } as const;
 const compared = (one: string, other: string) => `/customers/${one}/compare/${other}`;
 
 /** Says in words what two profiles share. `one` is the profile that the reason speaks from. */
@@ -36,16 +42,21 @@ function useReason() {
   };
 }
 
-/** Other profiles that may be this customer, those that are not, and the merges that can still be taken apart. */
+export const useMatches = (contact: string) => useRecord<Matches>(`/api/contacts/${contact}/matches`);
+
 export function SamePerson({ contact }: { contact: Contact }) {
+  return <SameProfiles contact={contact} same={useMatches(contact.id)} />;
+}
+
+/** Other profiles that may be this customer, those that are not, and the merges that can still be taken apart. */
+export function SameProfiles({ contact, same }: { contact: Contact; same: ReturnType<typeof useMatches> }) {
   const t = useText();
   const heading = useId();
   const say = useReason();
   const readOnly = useReadOnly();
   const { active, busy, run, post, refresh, notify, ask } = useWorkspace();
   const { date } = useFormats(active.time_zone);
-  const path = `/api/contacts/${contact.id}/matches`;
-  const { value, error, retry } = useRecord<Matches>(path);
+  const { value, error, retry } = same;
   if (error === 'failed' && !value)
     return (
       <section aria-labelledby={heading}>
@@ -61,13 +72,16 @@ export function SamePerson({ contact }: { contact: Contact }) {
   if (!value || !(value.matches.length + value.apart.length + value.merges.length)) return null;
   const act = (action: object, done: 'mergeUndone' | 'saved') =>
     void run(async () => {
-      await post(path, action);
+      await post(`/api/contacts/${contact.id}/matches`, action);
       await refresh();
       notify(done);
     });
   return (
     <section aria-labelledby={heading}>
-      <h3 id={heading}>{value.matches.length ? t.maybeSamePerson : t.samePerson}</h3>
+      <h3 id={heading} className={value.matches.length ? 'asks' : undefined}>
+        {value.matches.length > 0 && <Icon name="join" size={20} />}
+        {value.matches.length ? t.maybeSamePerson : t.samePerson}
+      </h3>
       {value.matches.length > 0 && (
         <ul className="lines">
           {value.matches.map((match: Match) => (
@@ -117,6 +131,7 @@ export function SamePerson({ contact }: { contact: Contact }) {
                       }).then((agreed) => agreed && act({ action: 'undo', merge: merge.id }, 'mergeUndone'))
                     }
                   >
+                    <Icon name="undo" size={20} />
                     {t.undoMerge}
                   </button>
                 )}
@@ -163,10 +178,15 @@ export function SamePeople() {
   const { value } = useRecord<{ rows: MatchPair[]; more: boolean }>('/api/contacts/matches');
   if (!value?.rows.length) return null;
   return (
-    <details>
+    <details className="same-people">
       <summary>
-        {t.maybeSamePerson} ({count(value.rows.length)}
-        {value.more && '+'})
+        <span className="sign is-signal">
+          <Icon name="join" />
+        </span>
+        <span>
+          {t.maybeSamePerson} ({count(value.rows.length)}
+          {value.more && '+'})
+        </span>
       </summary>
       <ul className="lines">
         {value.rows.map((match) => (
@@ -208,19 +228,15 @@ export function ComparePeople({ id, other }: { id: string; other: string }) {
   /** Once decided there is nothing left to compare, and asking again would only say so. */
   const [decided, setDecided] = useState(false);
   return (
-    <div className="page">
-      <Link className="line-link" href={`/customers/${id}`}>
-        {t.backToCustomer}
-      </Link>
-      <header className="page-head">
-        <h1>{t.compareTitle}</h1>
-      </header>
+    <Page title={t.compareTitle} back={{ href: `/customers/${id}`, label: t.backToCustomer }}>
       {decided ? (
-        <ThreadLoader label={t.loading} />
+        <div className="panel">
+          <Skeleton rows={4} label={t.loading} />
+        </div>
       ) : (
         <Sides id={id} other={other} onDecided={() => setDecided(true)} />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -230,21 +246,16 @@ function Sides({ id, other, onDecided }: { id: string; other: string; onDecided:
   return (
     <>
       {error === 'missing' && (
-        <div role="alert" className="stack tight">
-          <p>{t.compareGone}</p>
+        <div role="alert">
+          <Empty icon="users" title={t.compareGone} />
         </div>
       )}
-      {error === 'failed' && (
-        <div role="alert" className="stack tight">
-          <p>{t.recordError}</p>
-          <div>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
+      {error === 'failed' && <LoadFault label={t.recordError} onRetry={retry} />}
+      {!value && !error && (
+        <div className="panel">
+          <Skeleton rows={6} label={t.loading} />
         </div>
       )}
-      {!value && !error && <ThreadLoader label={t.loading} />}
       {value && error !== 'missing' && (
         // A fresh copy with other values empties the choices, because they were made about the old ones.
         <Decision
@@ -273,6 +284,7 @@ function Decision({ value, onDecided }: { value: Comparison; onDecided: () => vo
   const { date, count } = useFormats(active.time_zone);
   const { kept, merged, reasons, differences } = value;
   const path = `/api/contacts/${kept.id}/matches`;
+  const [left, setLeft] = useState(differences.length);
 
   const show = (key: string, one: string | number) =>
     key === 'country'
@@ -355,6 +367,10 @@ function Decision({ value, onDecided }: { value: Comparison; onDecided: () => vo
   return (
     <form
       className="stack two-sides"
+      onChange={(event) => {
+        const chosen = new FormData(event.currentTarget);
+        setLeft(differences.filter(({ key }) => !chosen.get(`choice:${key}`)).length);
+      }}
       onSubmit={(event) =>
         submit(event, async (fields) => {
           await post(path, {
@@ -370,83 +386,103 @@ function Decision({ value, onDecided }: { value: Comparison; onDecided: () => vo
         })
       }
     >
-      <div>
+      <div className="panel why-same">
         <h2>{t.whySuggested}</h2>
         <ul>
           {reasons.map((reason) => (
             <li key={`${reason.kind}${reason.value}${reason.other}`}>
-              {say(reason, kept.name, merged.name)}
+              <Icon name={reasonIcons[reason.kind]} size={20} />
+              <span>{say(reason, kept.name, merged.name)}</span>
             </li>
           ))}
         </ul>
-        <p className="muted">{t.namesProveNothing}</p>
+        <p className="small muted">{t.namesProveNothing}</p>
       </div>
-      <table>
-        <caption>{conflicts.length ? t.chooseDifferences : t.nothingDiffers}</caption>
-        <thead>
-          <tr>
-            {[kept, merged].map((side) => (
-              <th scope="col" key={side.id}>
-                <strong>
-                  <bdi>{side.name}</bdi>
-                </strong>
-                <br />
-                {side === kept ? t.profileStays : t.profileJoins}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        {conflicts.map(({ key, name, sides }) => (
-          <tbody key={key}>
+      <div className="panel">
+        <table>
+          <caption>{conflicts.length ? t.chooseDifferences : t.nothingDiffers}</caption>
+          <thead>
             <tr>
-              <th scope="rowgroup" colSpan={2} id={`${prefix}${key}`}>
-                <bdi>{name}</bdi>
-              </th>
-            </tr>
-            <tr>
-              {sides.map((side, index) => (
-                <td key={side.id}>
-                  {readOnly ? (
-                    <bdi>{side.text}</bdi>
-                  ) : (
-                    <label className="choice">
-                      <input
-                        type="radio"
-                        name={`choice:${key}`}
-                        value={side.id}
-                        required
-                        aria-labelledby={`${prefix}${key} ${prefix}${key}${index}`}
-                      />
-                      <bdi id={`${prefix}${key}${index}`}>{side.text}</bdi>
-                    </label>
-                  )}
-                </td>
+              {[kept, merged].map((side) => (
+                <th scope="col" key={side.id}>
+                  <span className="avatar" aria-hidden="true">
+                    {initials(side.name)}
+                  </span>
+                  <strong>
+                    <bdi>{side.name}</bdi>
+                  </strong>
+                  <br />
+                  <span className="small muted">{side === kept ? t.profileStays : t.profileJoins}</span>
+                </th>
               ))}
             </tr>
-          </tbody>
-        ))}
-        {lines.map((one) => (
-          <tbody key={one.id}>
-            <tr>
-              <th scope="rowgroup" colSpan={2}>
-                <bdi>{one.name}</bdi>
-              </th>
-            </tr>
-            <tr>
-              {[one.kept, one.merged].map((cell, index) => (
-                <td key={index}>{cell || <span className="muted">{t.notStated}</span>}</td>
-              ))}
-            </tr>
-          </tbody>
-        ))}
-      </table>
+          </thead>
+          {conflicts.map(({ key, name, sides }) => (
+            <tbody key={key}>
+              <tr>
+                <th scope="rowgroup" colSpan={2} id={`${prefix}${key}`}>
+                  <bdi>{name}</bdi>
+                </th>
+              </tr>
+              <tr>
+                {sides.map((side, index) => (
+                  <td key={side.id} className={readOnly ? undefined : 'pick'}>
+                    {readOnly ? (
+                      <bdi>{side.text}</bdi>
+                    ) : (
+                      <label className="choice">
+                        <input
+                          type="radio"
+                          name={`choice:${key}`}
+                          value={side.id}
+                          required
+                          aria-labelledby={`${prefix}${key} ${prefix}${key}${index}`}
+                        />
+                        <bdi id={`${prefix}${key}${index}`}>{side.text}</bdi>
+                      </label>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          ))}
+          {conflicts.length > 0 && lines.length > 0 && (
+            <tbody>
+              <tr>
+                <th scope="rowgroup" colSpan={2} className="keep-rest">
+                  {t.keepRest}
+                </th>
+              </tr>
+            </tbody>
+          )}
+          {lines.map((one) => (
+            <tbody key={one.id}>
+              <tr>
+                <th scope="rowgroup" colSpan={2}>
+                  <bdi>{one.name}</bdi>
+                </th>
+              </tr>
+              <tr>
+                {[one.kept, one.merged].map((cell, index) => (
+                  <td key={index}>{cell || <span className="muted">{t.notStated}</span>}</td>
+                ))}
+              </tr>
+            </tbody>
+          ))}
+        </table>
+      </div>
       {!readOnly && (
         <>
           <p>{fill(t.mergeMeans, { name: kept.name })}</p>
-          <div className="row">
-            <button className="primary" disabled={busy}>
-              {t.mergeProfiles}
-            </button>
+          <div className="foot-bar">
+            {differences.length > 0 && (
+              <p role="status" className="small">
+                <State tone={left ? 'wait' : 'good'}>
+                  {left ? fill(t.choicesLeft, { count: count(left) }) : t.choicesDone}
+                </State>
+              </p>
+            )}
+            <Save>{t.mergeProfiles}</Save>
             <button
               type="button"
               className="quiet"

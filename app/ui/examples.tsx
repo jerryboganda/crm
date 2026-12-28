@@ -1,16 +1,21 @@
 'use client';
 
+import { AnimatePresence, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
-import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LabelledExample } from '../../src/ai/calibration';
 import { factsOf } from '../../src/ai/examples';
 import { useAnswerNames } from './accuracy';
 import { categoryNames } from './categories';
-import { fill, useText } from './preferences';
-import { ConsoleFrame } from './operator';
+import { ConsoleFrame } from './console-frame';
+import { Empty, Skeleton } from './empty';
+import { Fold } from './fold';
+import { LoadFault } from './load-fault';
+import { fill, usePreferences, useText } from './preferences';
 import { overLabels } from './review';
 import { useFormats, useSession } from './session';
-import { ThreadLoader } from './thread-line';
+import { Meter, State } from './toolbar';
 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const path = '/api/operator/examples';
@@ -19,7 +24,8 @@ const helps = ['none', 'price', 'policy', 'decision'] as const;
 /** Someone who reads both languages says what is right and wrong in each example. */
 export function Examples() {
   const t = useText();
-  const { run, post } = useSession();
+  const { run, post, snapshot } = useSession();
+  const { locale } = usePreferences();
   const { count } = useFormats(zone);
   const [list, setList] = useState<LabelledExample[]>();
   const [failed, setFailed] = useState<'operatorDenied' | 'examplesLoadError'>();
@@ -39,51 +45,76 @@ export function Examples() {
 
   const done = list?.filter(({ confirmed }) => confirmed).length ?? 0;
   const shown = left ? list?.filter(({ confirmed }) => !confirmed).slice(0, 1) : list;
+  const still = useReducedMotion();
+  const towards = locale === 'ar' ? -12 : 12;
+  // After an answer the next example takes the focus, so the work goes on without a hand on the mouse.
+  const answered = useRef(false);
+  const arrives = (card: HTMLElement | null) => {
+    if (!card || !answered.current) return;
+    answered.current = false;
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ block: 'nearest' });
+  };
+  const confirm = (example: string, errors: string[]) =>
+    void run(async () => {
+      setList(await post(path, { action: 'label', example, errors }));
+      answered.current = left;
+    });
   return (
-    <ConsoleFrame title={t.examplesTitle} back>
-      <p className="muted">{t.examplesHelp}</p>
-      {failed && (
-        <div role="alert" className="stack tight">
-          <p>{t[failed]}</p>
-          {failed === 'examplesLoadError' && (
-            <div>
-              <button className="quiet" onClick={() => void load()}>
-                {t.retry}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-      {!list && !failed && <ThreadLoader label={t.loading} />}
+    <ConsoleFrame title={t.examplesTitle} note={t.examplesHelp} denied={failed === 'operatorDenied'}>
+      {failed && <LoadFault label={t[failed]} onRetry={() => void load()} />}
+      {!list && !failed && <Skeleton label={t.loading} />}
       {list && (
         <>
-          <div className="stack tight">
-            <p role="status">{fill(t.examplesProgress, { done: count(done), total: count(list.length) })}</p>
-            <progress value={done} max={list.length} aria-label={t.examplesTitle} />
+          <div className="progress-line is-progress">
+            <div className="stack tight">
+              <p role="status">
+                {fill(t.examplesProgress, { done: count(done), total: count(list.length) })}
+              </p>
+              <Meter used={done} limit={list.length} label={t.examplesTitle} />
+            </div>
+            <label className="toggle">
+              <input type="checkbox" checked={left} onChange={(event) => setLeft(event.target.checked)} />
+              {t.examplesLeft}
+            </label>
           </div>
-          <label className="toggle">
-            <input type="checkbox" checked={left} onChange={(event) => setLeft(event.target.checked)} />
-            {t.examplesLeft}
-          </label>
-          {shown?.length === 0 && <p>{t.examplesFinished}</p>}
-          {shown?.map((example) => (
-            <m.article
-              key={example.id}
-              className="panel stack"
-              aria-label={example.asked}
-              initial={left ? { opacity: 0, y: 16 } : false}
-              animate={{ opacity: 1, y: 0 }}
-            >
-              <One
-                example={example}
-                onConfirm={(errors) =>
-                  void run(async () => {
-                    setList(await post(path, { action: 'label', example: example.id, errors }));
-                  })
-                }
-              />
-            </m.article>
-          ))}
+          {shown?.length === 0 && (
+            <Empty
+              icon="check"
+              title={t.examplesFinished}
+              action={
+                snapshot?.active && (
+                  <Link className="button quiet" href="/settings/accuracy">
+                    {t.accuracyTitle}
+                  </Link>
+                )
+              }
+            />
+          )}
+          <AnimatePresence mode="wait" initial={false}>
+            {left &&
+              shown?.map((example) => (
+                <m.article
+                  key={example.id}
+                  ref={arrives}
+                  tabIndex={-1}
+                  className="panel stack example"
+                  aria-label={example.asked}
+                  initial={{ opacity: 0, x: still ? 0 : -towards }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: still ? 0 : towards }}
+                  transition={{ duration: 0.12 }}
+                >
+                  <One example={example} onConfirm={(errors) => confirm(example.id, errors)} />
+                </m.article>
+              ))}
+          </AnimatePresence>
+          {!left &&
+            shown?.map((example) => (
+              <article key={example.id} className="panel stack example" aria-label={example.asked}>
+                <One example={example} onConfirm={(errors) => confirm(example.id, errors)} />
+              </article>
+            ))}
         </>
       )}
     </ConsoleFrame>
@@ -123,8 +154,7 @@ function One({ example, onConfirm }: { example: LabelledExample; onConfirm: (err
           </div>
         )}
       </div>
-      <details>
-        <summary>{t.exampleFacts}</summary>
+      <Fold icon="box" label={t.exampleFacts}>
         <ul className="lines">
           {factsOf(example.facts).map((fact) => (
             <li className="stack tight rehearsal-row small" key={fact.id}>
@@ -142,7 +172,7 @@ function One({ example, onConfirm }: { example: LabelledExample; onConfirm: (err
             </li>
           ))}
         </ul>
-      </details>
+      </Fold>
       <form
         key={current.join()}
         className="stack"
@@ -172,7 +202,7 @@ function One({ example, onConfirm }: { example: LabelledExample; onConfirm: (err
           <button className="primary" disabled={busy}>
             {t.exampleConfirm}
           </button>
-          {example.confirmed && <span className="small muted">{t.exampleConfirmed}</span>}
+          {example.confirmed && <State tone="good">{t.exampleConfirmed}</State>}
         </div>
       </form>
     </>

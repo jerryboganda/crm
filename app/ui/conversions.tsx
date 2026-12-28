@@ -7,10 +7,16 @@ import type { Answer } from '../../src/meta-conversions';
 import type { en } from '../language';
 import { conversionNames, conversionStates, conversionWhy } from './conversion-words';
 import { useList, useRecord } from './data';
+import { Empty, Skeleton } from './empty';
+import { Fold } from './fold';
 import { Page } from './frame';
+import { Icon, type IconName } from './icons';
+import { LoadFault } from './load-fault';
+import { PanelHead } from './panel-head';
 import { fill, usePreferences, useText } from './preferences';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
-import { ThreadLoader } from './thread-line';
+import { State } from './toolbar';
 
 type Label = keyof typeof en;
 type Settings = NonNullable<Read['settings']>;
@@ -30,21 +36,12 @@ export function Conversions() {
   const { value, error, retry } = useRecord<Read>(path);
   return (
     <Page title={t.salesToMeta} note={t.salesToMetaHelp}>
-      {error && (
-        <div role="alert" className="stack tight">
-          <p>{t.cvError}</p>
-          <div>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
-        </div>
-      )}
-      {!value && !error && <ThreadLoader label={t.loading} />}
+      {error && <LoadFault label={t.cvError} onRetry={retry} />}
+      {!value && !error && <Skeleton rows={4} label={t.loading} />}
       {value && (
         <>
           <Now settings={value.settings} failure={value.failure} />
-          <Setup key={value.savedAt} settings={value.settings} />
+          <Setup key={value.savedAt} settings={value.settings} failure={value.failure} />
           {(value.settings || value.rows.length > 0) && <Log />}
         </>
       )}
@@ -57,8 +54,12 @@ function Now({ settings, failure }: { settings: Settings | null; failure: Read['
   const t = useText();
   if (!settings) return null;
   return (
-    <section className="section" aria-label={t.cvWho}>
-      <h2>{t.cvWho}</h2>
+    <section className="panel stack" aria-label={t.cvWho}>
+      <PanelHead icon="send" title={t.cvWho}>
+        <State tone={!settings.on ? 'off' : failure ? 'bad' : 'good'}>
+          {t[settings.on ? 'flowOn' : 'flowOff']}
+        </State>
+      </PanelHead>
       {failure && (
         <p className="notice warning" role="alert">
           {t[failure === 'token' ? 'cvWhyToken' : 'cvWhyPermission']}
@@ -68,13 +69,15 @@ function Now({ settings, failure }: { settings: Settings | null; failure: Read['
         <p>{t.cvIsOff}</p>
       ) : (
         <ul className="lines">
-          <li className="line">
+          <li className="icon-line">
+            <Icon name="globe" />
             <span className="stack tight">
               <strong>{t.cvFromWebsite}</strong>
               <span>{t[settings.website === 'crm' ? 'cvWebsiteUs' : 'cvWebsiteThem']}</span>
             </span>
           </li>
-          <li className="line">
+          <li className="icon-line">
+            <Icon name="chat" />
             <span className="stack tight">
               <strong>{t.cvFromChat}</strong>
               <span>{t[settings.chat ? 'cvChatUs' : 'cvChatNobody']}</span>
@@ -93,7 +96,7 @@ function Try() {
   const { busy, run, post, refresh } = useWorkspace();
   const [answer, setAnswer] = useState<Answer>();
   return (
-    <div className="stack tight">
+    <div className="stack tight panel-part">
       <div>
         <button
           className="quiet"
@@ -106,140 +109,157 @@ function Try() {
             })
           }
         >
+          <Icon name="send" size={20} />
           {t.cvTry}
         </button>
       </div>
       <p className="hint">{t.cvTryHelp}</p>
       <p role="status">
-        {answer &&
-          (answer.took
-            ? t.cvTryTaken
-            : t[answer.why === 'unknown' ? 'cvTryUnknown' : conversionWhy[answer.why]])}
+        {answer && (
+          <State tone={answer.took ? 'good' : answer.why === 'unknown' ? 'wait' : 'bad'}>
+            {answer.took
+              ? t.cvTryTaken
+              : t[answer.why === 'unknown' ? 'cvTryUnknown' : conversionWhy[answer.why]]}
+          </State>
+        )}
       </p>
     </div>
   );
 }
 
-function Setup({ settings }: { settings: Settings | null }) {
+/** Out of the way once sales are reported and nothing is wrong. A test code means that the setup still goes on. */
+function Setup({ settings, failure }: { settings: Settings | null; failure: Read['failure'] }) {
   const t = useText();
   const { busy, submit, run, ask } = useWorkspace();
   const send = useSend();
-  const toggle = (name: string, label: Label, help: Label | null, on: boolean) => (
-    <label className="choice">
+  const settled = !!settings?.on && !failure && !settings.test_code;
+  const toggle = (name: string, label: Label, help: Label, on: boolean, look = 'choice') => (
+    <label className={look}>
       <input type="checkbox" name={name} defaultChecked={on} />
       <span>
         {t[label]}
-        {help && <span className="hint">{t[help]}</span>}
+        <span className="hint">{t[help]}</span>
       </span>
     </label>
   );
-  return (
-    <section className="section" aria-label={t.cvSetup}>
-      <h2>{t.cvSetup}</h2>
-      <form
-        className="stack"
-        onSubmit={(event) =>
-          submit(event, async (fields) => {
-            const text = (name: string) => String(fields.get(name)).trim();
-            await send({
-              action: 'save',
-              on: fields.has('on'),
-              dataset: text('dataset'),
-              ...(text('token') && { token: text('token') }),
-              website: fields.get('website'),
-              chat: fields.has('chat'),
-              needsConsent: fields.has('needsConsent'),
-              contactDetails: fields.has('contactDetails'),
-              testCode: text('testCode') || null,
-            });
-          })
-        }
-      >
-        <div className="fields">
-          <label>
-            {t.cvDataset}
+  const form = (
+    <form
+      className="stack"
+      onSubmit={(event) =>
+        submit(event, async (fields) => {
+          const text = (name: string) => String(fields.get(name)).trim();
+          await send({
+            action: 'save',
+            on: fields.has('on'),
+            dataset: text('dataset'),
+            ...(text('token') && { token: text('token') }),
+            website: fields.get('website'),
+            chat: fields.has('chat'),
+            needsConsent: fields.has('needsConsent'),
+            contactDetails: fields.has('contactDetails'),
+            testCode: text('testCode') || null,
+          });
+        })
+      }
+    >
+      {toggle('on', 'cvOn', 'cvOnHelp', settings?.on ?? false, 'is-switch ends-switch')}
+      <div className="fields">
+        <label>
+          {t.cvDataset}
+          <input
+            name="dataset"
+            required
+            dir="ltr"
+            inputMode="numeric"
+            autoComplete="off"
+            pattern="\d{5,30}"
+            defaultValue={settings?.dataset}
+          />
+          <span className="hint">{t.cvDatasetHelp}</span>
+        </label>
+        <label>
+          {t.cvToken}
+          <input
+            name="token"
+            type="password"
+            required={!settings}
+            dir="ltr"
+            autoComplete="new-password"
+            minLength={20}
+            maxLength={1000}
+          />
+          <span className="hint">{t[settings ? 'cvTokenKept' : 'cvTokenHelp']}</span>
+        </label>
+      </div>
+      <fieldset className="stack tight choices">
+        <legend>{t.cvOwner}</legend>
+        {(
+          [
+            ['website', 'cvOwnerWebsite', 'cvOwnerWebsiteHelp'],
+            ['crm', 'cvOwnerUs', 'cvOwnerUsHelp'],
+          ] as const
+        ).map(([value, label, help]) => (
+          <label className="choice" key={value}>
             <input
-              name="dataset"
-              required
-              dir="ltr"
-              inputMode="numeric"
-              autoComplete="off"
-              pattern="\d{5,30}"
-              defaultValue={settings?.dataset}
+              type="radio"
+              name="website"
+              value={value}
+              defaultChecked={(settings?.website ?? 'website') === value}
             />
-            <span className="hint">{t.cvDatasetHelp}</span>
+            <span>
+              {t[label]}
+              <span className="hint">{t[help]}</span>
+            </span>
           </label>
-          <label>
-            {t.cvToken}
-            <input
-              name="token"
-              type="password"
-              required={!settings}
-              dir="ltr"
-              autoComplete="new-password"
-              minLength={20}
-              maxLength={1000}
-            />
-            <span className="hint">{t[settings ? 'cvTokenKept' : 'cvTokenHelp']}</span>
-          </label>
-        </div>
-        <fieldset className="stack tight choices">
-          <legend>{t.cvOwner}</legend>
-          {(
-            [
-              ['website', 'cvOwnerWebsite', 'cvOwnerWebsiteHelp'],
-              ['crm', 'cvOwnerUs', 'cvOwnerUsHelp'],
-            ] as const
-          ).map(([value, label, help]) => (
-            <label className="choice" key={value}>
-              <input
-                type="radio"
-                name="website"
-                value={value}
-                defaultChecked={(settings?.website ?? 'website') === value}
-              />
-              <span>
-                {t[label]}
-                <span className="hint">{t[help]}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
+        ))}
+      </fieldset>
+      <div className="choices">
         {toggle('chat', 'cvChat', 'cvChatHelp', settings?.chat ?? true)}
         {toggle('needsConsent', 'cvConsent', 'cvConsentHelp', settings?.needs_consent ?? true)}
         {toggle('contactDetails', 'cvDetails', 'cvDetailsHelp', settings?.contact_details ?? false)}
-        <label>
-          {t.cvTestCode}
-          <input
-            name="testCode"
-            dir="ltr"
-            autoComplete="off"
-            pattern="[A-Za-z0-9_\-]{3,60}"
-            defaultValue={settings?.test_code ?? ''}
-          />
-          <span className="hint">{t.cvTestCodeHelp}</span>
-        </label>
-        {toggle('on', 'cvOn', 'cvOnHelp', settings?.on ?? false)}
-        <div className="row">
-          <button className="primary" disabled={busy}>
-            {t.cvSave}
+      </div>
+      <label>
+        {t.cvTestCode}
+        <input
+          name="testCode"
+          dir="ltr"
+          autoComplete="off"
+          pattern="[A-Za-z0-9_\-]{3,60}"
+          defaultValue={settings?.test_code ?? ''}
+        />
+        <span className="hint">{t.cvTestCodeHelp}</span>
+      </label>
+      <div className="actions">
+        <Save>{t.cvSave}</Save>
+        {settings && (
+          <button
+            type="button"
+            className="danger at-end"
+            disabled={busy}
+            onClick={() =>
+              void ask({ title: t.cvRemove, detail: t.cvRemoveAsk, confirm: t.remove }).then((agreed) => {
+                if (agreed) void run(() => send({ action: 'remove' }));
+              })
+            }
+          >
+            {t.cvRemove}
           </button>
-          {settings && (
-            <button
-              type="button"
-              className="danger"
-              disabled={busy}
-              onClick={() =>
-                void ask({ title: t.cvRemove, detail: t.cvRemoveAsk, confirm: t.remove }).then((agreed) => {
-                  if (agreed) void run(() => send({ action: 'remove' }));
-                })
-              }
-            >
-              {t.cvRemove}
-            </button>
-          )}
+        )}
+      </div>
+    </form>
+  );
+  return (
+    <section aria-label={t.cvSetup}>
+      {settled ? (
+        <Fold icon="settings" label={t.cvSetup} className="opens-panel">
+          {form}
+        </Fold>
+      ) : (
+        <div className="panel stack">
+          <PanelHead icon="settings" title={t.cvSetup} />
+          {form}
         </div>
-      </form>
+      )}
     </section>
   );
 }
@@ -252,34 +272,42 @@ function Log() {
   const { rows, more, busy, failed, retry, showMore } = useList<LoggedConversion>(`${path}?show=${show}`);
   return (
     <section className="section" aria-label={t.cvLog}>
-      <h2>{t.cvLog}</h2>
-      <p className="muted">{t.cvLogHelp}</p>
-      <label>
-        {t.cvShow}
-        <select value={show} onChange={(event) => setShow(event.target.value as keyof typeof views)}>
-          {Object.entries(views).map(([value, label]) => (
-            <option key={value} value={value}>
-              {t[label]}
-            </option>
-          ))}
-        </select>
-      </label>
-      {failed && (
-        <div role="alert" className="stack tight">
-          <p>{t.cvError}</p>
-          <div>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
+      <div className="stack tight">
+        <div className="panel-head">
+          <h2>{t.cvLog}</h2>
+          <label className="inline-field">
+            {t.cvShow}
+            <select value={show} onChange={(event) => setShow(event.target.value as keyof typeof views)}>
+              {Object.entries(views).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {t[label]}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-      )}
-      {!rows && !failed && <ThreadLoader label={t.loading} />}
-      {rows?.length === 0 && <p>{t[show === 'all' ? 'cvNone' : 'noMatches']}</p>}
+        <p className="muted">{t.cvLogHelp}</p>
+      </div>
+      {failed && <LoadFault label={t.cvError} onRetry={retry} />}
+      {!rows && !failed && <Skeleton rows={4} label={t.loading} />}
+      {rows?.length === 0 &&
+        (show === 'all' ? (
+          <Empty icon="send" title={t.cvNone} />
+        ) : (
+          <Empty
+            icon="filter"
+            title={t.recNone}
+            action={
+              <button className="quiet" onClick={() => setShow('all')}>
+                {t.clearChoices}
+              </button>
+            }
+          />
+        ))}
       {rows && rows.length > 0 && (
         <ul className="lines">
           {rows.map((row) => (
-            <li key={row.id} className="stack tight rehearsal-row">
+            <li key={row.id} className="happening rehearsal-row">
               <Event row={row} />
             </li>
           ))}
@@ -312,6 +340,15 @@ const carried: Record<string, Label> = {
   instagram_business_account_id: 'cvHasAccount',
 };
 
+const looks: Record<LoggedConversion['state'], { tone: 'good' | 'wait' | 'bad' | 'off'; icon?: IconName }> = {
+  queued: { tone: 'wait' },
+  sending: { tone: 'wait' },
+  sent: { tone: 'good' },
+  unsure: { tone: 'wait', icon: 'help' },
+  skipped: { tone: 'off' },
+  failed: { tone: 'bad' },
+};
+
 function Event({ row }: { row: LoggedConversion }) {
   const t = useText();
   const { locale } = usePreferences();
@@ -331,15 +368,20 @@ function Event({ row }: { row: LoggedConversion }) {
   const known = [...new Set(row.matched.map((name) => t[carried[name]]))];
   return (
     <>
-      <h3>
-        {t[conversionNames[row.name]]} · <bdi>{money(row.amount, row.currency)}</bdi> ·{' '}
-        <bdi>{row.customer}</bdi>
-      </h3>
-      <p className={['failed', 'unsure'].includes(row.state) ? 'notice warning' : undefined}>
-        <strong>{t[conversionStates[row.state]]}</strong>
-        {row.test && ` · ${t.cvTest}`}
-        {row.reason && <> · {t[conversionWhy[row.reason]]}</>}
-      </p>
+      <div className="pair-line">
+        <h3>
+          {t[conversionNames[row.name]]} · <bdi>{money(row.amount, row.currency)}</bdi> ·{' '}
+          <bdi>{row.customer}</bdi>
+        </h3>
+        <State {...looks[row.state]}>{t[conversionStates[row.state]]}</State>
+      </div>
+      {(row.reason || row.test) && (
+        <p>
+          {row.reason && t[conversionWhy[row.reason]]}
+          {row.reason && row.test && ' '}
+          {row.test && <span className="muted">({t.cvTest})</span>}
+        </p>
+      )}
       <p className="small muted">
         {t[row.place === 'chat' ? 'cvFromChat' : 'cvFromWebsite']} ·{' '}
         <time dateTime={row.occurred_at}>{date(row.occurred_at)}</time>

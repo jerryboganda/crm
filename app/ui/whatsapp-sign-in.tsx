@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { en } from '../language';
+import { ConnectFrame } from './entry';
+import { Icon } from './icons';
 import { channelsOf, channelsPage, loadFacebook, placeAsked } from './meta-window';
 import { NumberQuestion, planIn } from './number-plan';
 import { fill, useText } from './preferences';
@@ -127,29 +129,39 @@ export function WhatsappSignIn({ app, config, version }: { app: string; config: 
     );
   }
 
+  const steps = [...(asks ? [t.linkStepNumber] : []), t.linkStepFacebook, t.linkStepDone];
+  const facebook = steps.length - 2;
+  const waiting = step === 'waiting';
+  const stopped = step === 'closed' || step === 'blocked' ? step : undefined;
   return (
-    <main className="entry entry-single stack">
-      <h1>{t.waTitle}</h1>
-      {step !== 'closed' && (
+    <ConnectFrame
+      title={t.waTitle}
+      icon="phone"
+      steps={steps}
+      at={step === 'connecting' ? facebook + 0.5 : waiting ? facebook : 0}
+      stopped={stopped}
+      problem={stopped ? (stopped === 'closed' ? t.waClosed : t.waBlocked) : problem}
+      waiting={waiting ? t.waWaiting : undefined}
+      busy={step === 'connecting'}
+    >
+      {!stopped && (
         <>
           <p>{t.waIntro}</p>
-          <ul className="stack tight muted">
-            <li>{t.waPhone}</li>
-            <li>{t.waBill}</li>
+          <ul className="entry-facts">
+            <li>
+              <Icon name="phone" size={20} />
+              {t.waPhone}
+            </li>
+            <li>
+              <Icon name="card" size={20} />
+              {t.waBill}
+            </li>
           </ul>
         </>
       )}
-      <div role="alert">
-        {problem && <p className="notice warning">{problem}</p>}
-        {step === 'closed' && <p>{t.waClosed}</p>}
-        {step === 'blocked' && <p className="notice warning">{t.waBlocked}</p>}
-      </div>
       {step === 'loading' && <ThreadLoader label={t.loading} />}
       {step === 'connecting' && <ThreadLoader label={t.waConnecting} />}
-      <p role="status" className={step === 'waiting' ? undefined : 'sr-only'}>
-        {step === 'waiting' && t.waWaiting}
-      </p>
-      {(step === 'ready' || step === 'waiting' || step === 'connecting') && (
+      {(step === 'ready' || waiting || step === 'connecting') && (
         // Stays in the page while the number is joining, so a refusal does not lose the answer.
         <form
           className="stack"
@@ -161,23 +173,12 @@ export function WhatsappSignIn({ app, config, version }: { app: string; config: 
           }}
         >
           {asks && <NumberQuestion />}
-          <div>
-            <button className="primary">{step === 'waiting' ? t.waAgain : t.waStart}</button>
-          </div>
+          {/* While Meta's window is open the next step is there, and this button only opens it again. */}
+          <button className={waiting ? 'quiet wide' : 'primary wide'}>
+            {waiting ? t.waAgain : t.waStart}
+          </button>
         </form>
       )}
-      <div className="row">
-        {step === 'blocked' && (
-          <button className="primary" onClick={() => window.location.reload()}>
-            {t.retry}
-          </button>
-        )}
-        {step !== 'connecting' && (
-          <a className="button quiet" href={channelsPage}>
-            {t.waBack}
-          </a>
-        )}
-      </div>
-    </main>
+    </ConnectFrame>
   );
 }

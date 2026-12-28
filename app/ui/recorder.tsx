@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { refusalOf } from '../../src/channel-files';
 import type { ChannelKind } from '../../src/channels';
+import { Icon } from './icons';
 import { fill, useText } from './preferences';
 import { useWorkspace } from './session';
 
@@ -114,8 +115,15 @@ export function Recorder({
 
   if (seconds === undefined)
     return (
-      <button type="button" className="quiet" disabled={busy} onClick={() => void start()}>
-        {t.recordVoice}
+      <button
+        type="button"
+        className="quiet"
+        disabled={busy}
+        title={t.recordVoice}
+        onClick={() => void start()}
+      >
+        <Icon name="mic" size={20} />
+        <span className="tool-word">{t.recordVoice}</span>
       </button>
     );
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -126,6 +134,7 @@ export function Recorder({
         <span ref={level} />
       </span>
       <button type="button" className="primary" onClick={() => session.current?.stop(true)}>
+        <Icon name="stop" size={20} />
         {t.stopRecording}
       </button>
       <button type="button" className="text" onClick={() => session.current?.stop(false)}>

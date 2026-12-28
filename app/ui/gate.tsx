@@ -2,17 +2,23 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { readLink } from '../../src/links';
 import type { Suspended } from '../../src/suspension';
 import { CurrencyOptions } from './currency-options';
+import { CopyButton } from './copy-field';
 import { useSignOut } from './device';
-import { InvitedTo } from './invitations';
+import { EntryFrame, EntryNote, EntryState, SecretField, SignedInAs, useSignedInAs } from './entry';
+import { Fold } from './fold';
+import { initials } from './frame';
+import { Icon, type IconName } from './icons';
+import { InvitedTo, roleHelp } from './invitations';
 import { LegalLinks } from './legal';
 import { fill, usePreferences, useText } from './preferences';
+import { QrCode } from './qr-code';
+import { Save } from './save';
 import { useSession, type MfaStep } from './session';
 import { ThreadLine, ThreadLoader } from './thread-line';
-import { Wordmark } from './wordmark';
 
 const zones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
 
@@ -66,7 +72,9 @@ export function Gate({
   if (link && link.about === undefined)
     return (
       <Entry>
-        <ThreadLoader label={t.loading} />
+        <section className="panel">
+          <ThreadLoader label={t.loading} />
+        </section>
       </Entry>
     );
   if (!snapshot || resetToken)
@@ -86,47 +94,39 @@ export function Gate({
 }
 
 function Entry({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
-  const t = useText();
-  const { locale, setLocale } = usePreferences();
   const { place, pages } = useSession().flags;
   return (
-    <div className="entry">
-      <header>
-        <Wordmark business={place} named />
-        <button className="quiet" onClick={() => setLocale(locale === 'en' ? 'ar' : 'en')}>
-          {t.language}
-        </button>
-      </header>
-      <main className={wide ? 'entry-grid' : 'entry-single'}>{children}</main>
-      {pages && (
-        <footer>
-          <LegalLinks />
-        </footer>
-      )}
-    </div>
+    <EntryFrame business={place} width={wide ? 'grid' : 'single'} foot={pages && <LegalLinks />}>
+      {children}
+    </EntryFrame>
   );
 }
 
+/** What came of the last press. It stands above the button that was pressed, where the eye still is. */
 function Status() {
   const t = useText();
   const { notice, bad, busy } = useSession();
   return (
-    <p className={bad ? 'notice warning' : 'notice'} role="status">
-      {notice ? t[notice] : busy ? t.loading : ''}
-    </p>
+    <div role="status" className={notice ? `entry-note is-${bad ? 'danger' : 'brand'}` : 'sr-only'}>
+      {notice && <Icon name={bad ? 'alert' : 'check'} size={20} />}
+      {notice ? <p>{t[notice]}</p> : busy ? t.loading : ''}
+    </div>
   );
 }
+
+type Enrolment = { address: string; key: string; backupCodes: string[] };
 
 function Authenticator({ step }: { step: MfaStep }) {
   const t = useText();
   const { submit, post, busy, refresh, setMfa } = useSession();
   const signOut = useSignOut();
-  const [enrolment, setEnrolment] = useState<{ key: string; backupCodes: string[] }>();
+  const [enrolment, setEnrolment] = useState<Enrolment>();
   const enrolling = step === 'mfaRequired' && !enrolment;
   return (
     <Entry>
       <form
         className="panel stack"
+        key={enrolment ? 'codes' : step}
         onSubmit={(event) =>
           submit(event, async (fields) => {
             if (step === 'mfaSignIn') {
@@ -138,7 +138,7 @@ function Authenticator({ step }: { step: MfaStep }) {
               const result = await post('/api/auth/two-factor/enable', { password: fields.get('password') });
               const key = new URL(result.totpURI).searchParams.get('secret');
               if (!key) throw new Error('unavailable');
-              setEnrolment({ key, backupCodes: result.backupCodes });
+              setEnrolment({ address: result.totpURI, key, backupCodes: result.backupCodes });
               return;
             }
             const code = String(fields.get('code')).trim();
@@ -151,46 +151,131 @@ function Authenticator({ step }: { step: MfaStep }) {
           })
         }
       >
-        <h1>{step === 'challenge' ? t.mfaVerify : t[step]}</h1>
-        {enrolling && <p>{t.mfaWhy}</p>}
-        {enrolment && (
-          <>
-            <p>{t.mfaKey}</p>
-            <code dir="ltr" aria-label={t.mfaKey}>
-              {enrolment.key}
-            </code>
-            <p>{t.mfaRecoveryCodes}</p>
-            <ul dir="ltr" className="codes">
-              {enrolment.backupCodes.map((code) => (
-                <li key={code}>{code}</li>
-              ))}
-            </ul>
-          </>
-        )}
-        {enrolling ? (
-          <label>
-            {t.password}
-            <input name="password" type="password" autoComplete="current-password" required />
-          </label>
+        <EntryState icon="shield" title={step === 'challenge' ? t.mfaVerify : t[step]}>
+          {enrolling && <p className="muted">{t.mfaWhy}</p>}
+          {step === 'mfaSignIn' && <p className="muted">{t.mfaAgain}</p>}
+        </EntryState>
+        {enrolment ? (
+          <EnrolmentSteps enrolment={enrolment} />
+        ) : enrolling ? (
+          <SecretField label={t.password} name="password" autoComplete="current-password" />
         ) : (
-          step !== 'mfaSignIn' && (
-            <label>
-              {t.mfaCode}
-              <input name="code" autoComplete="one-time-code" required />
-            </label>
-          )
-        )}
-        <button className="primary" disabled={busy}>
-          {step === 'mfaSignIn' ? t.signOut : enrolling ? t.mfaRequired : t.mfaVerify}
-        </button>
-        {step === 'mfaRequired' && (
-          <button className="quiet" type="button" disabled={busy} onClick={() => setMfa(undefined)}>
-            {t.cancel}
-          </button>
+          step === 'challenge' && <CodeField recovers />
         )}
         <Status />
+        <Save className="primary wide">
+          {step === 'mfaSignIn' ? t.signOut : enrolling ? t.mfaRequired : t.mfaVerify}
+        </Save>
+        {step !== 'mfaSignIn' && (
+          <button className="quiet" type="button" disabled={busy} onClick={() => setMfa(undefined)}>
+            {step === 'challenge' ? t.useAnother : t.cancel}
+          </button>
+        )}
       </form>
     </Entry>
+  );
+}
+
+/** All three parts stand on the screen at once: the recovery codes are shown only here, and nobody should miss them. */
+function EnrolmentSteps({ enrolment }: { enrolment: Enrolment }) {
+  const t = useText();
+  const { address, key, backupCodes } = enrolment;
+  const all = backupCodes.join('\n');
+
+  function download() {
+    const file = URL.createObjectURL(new Blob([`${all}\n`], { type: 'text/plain' }));
+    const link = document.createElement('a');
+    link.href = file;
+    link.download = 'recovery-codes.txt';
+    link.click();
+    URL.revokeObjectURL(file);
+  }
+
+  return (
+    <ol className="mfa-steps">
+      <li>
+        <h2>{t.mfaApp}</h2>
+        <div className="stack tight mfa-scan">
+          <p>{t.mfaScan}</p>
+          <QrCode value={address} label={t.mfaPicture} />
+        </div>
+        <p>{t.mfaKey}</p>
+        <div className="mfa-key">
+          <code dir="ltr" aria-label={t.mfaKey}>
+            {key}
+          </code>
+          <CopyButton value={key} text={t.mfaCopyKey} look="quiet" />
+        </div>
+        <a className="button text" href={address}>
+          <Icon name="mobile" size={20} />
+          {t.mfaOpenApp}
+        </a>
+      </li>
+      <li>
+        <h2>{t.mfaRecoveryCodes}</h2>
+        <p className="muted">{t.mfaCodesHelp}</p>
+        <ul dir="ltr" className="codes">
+          {backupCodes.map((code) => (
+            <li key={code}>{code}</li>
+          ))}
+        </ul>
+        <div className="row">
+          <CopyButton value={all} text={t.mfaCopyCodes} look="quiet" />
+          <button type="button" className="quiet" onClick={download}>
+            <Icon name="download" size={20} />
+            {t.mfaSaveCodes}
+          </button>
+        </div>
+      </li>
+      <li>
+        <h2>{t.mfaTypeCode}</h2>
+        <CodeField />
+      </li>
+    </ol>
+  );
+}
+
+/** One box for both kinds of code. The switch below it only changes the keyboard and the hint. */
+function CodeField({ recovers = false }: { recovers?: boolean }) {
+  const t = useText();
+  const [recovery, setRecovery] = useState(false);
+  const box = useRef<HTMLInputElement>(null);
+  return (
+    <div className="stack tight">
+      <label>
+        {t.mfaCode}
+        <input
+          ref={box}
+          className="code-box"
+          name="code"
+          dir="ltr"
+          autoComplete="one-time-code"
+          autoCapitalize="off"
+          spellCheck={false}
+          inputMode={recovery ? 'text' : 'numeric'}
+          aria-describedby="code-hint"
+          required
+        />
+      </label>
+      <p className="small muted" id="code-hint">
+        {recovery ? t.mfaRecoveryHint : t.mfaAppHint}
+      </p>
+      {recovers && (
+        <p className="entry-ask">
+          {!recovery && <span className="muted">{t.mfaLost}</span>}
+          <button
+            className="text"
+            type="button"
+            onClick={() => {
+              setRecovery(!recovery);
+              box.current?.focus();
+            }}
+          >
+            {recovery ? t.mfaUseApp : t.mfaUseRecovery}
+          </button>
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -204,14 +289,17 @@ function useLink() {
   };
 }
 
+/** What the link offers. `signedIn` has no use for the advice to sign in. */
 function useLinkText() {
   const t = useText();
-  return ({ workspace, about }: Handed) =>
+  return ({ workspace, about }: Handed, signedIn = false) =>
     !workspace
       ? t.ownerLinkText
       : about?.business && about.role
         ? fill(t.invitedAs, { business: about.business, role: t[about.role] })
-        : t.invitationNotice;
+        : signedIn
+          ? t.joinHelp
+          : t.invitationNotice;
 }
 
 function SignIn({
@@ -229,14 +317,33 @@ function SignIn({
   const take = useLink();
   const linkText = useLinkText();
   const { support } = usePreferences().look;
-  const { flags, busy, submit, post, refresh, notify, setMfa } = useSession();
+  const { flags, busy, notice, submit, post, refresh, notify, setMfa } = useSession();
   const [form, setForm] = useState<'signIn' | 'signUp' | 'recover'>(
     link?.about && !link.about.known ? 'signUp' : 'signIn',
   );
+  // The next step is in the mailbox, so the page says so above the form and keeps the address for the return.
+  const [sent, setSent] = useState<{ says: 'verifyEmailNotice' | 'resetLinkNotice'; email: string }>();
   const shown = resetToken ? 'reset' : form;
+  const box = useRef<HTMLFormElement>(null);
+  const before = useRef(shown);
+  // The first form is simply there. Each later one takes the place of another, and says so by moving in.
+  const [last, setLast] = useState(shown);
+  const [moved, setMoved] = useState(false);
+  if (last !== shown) {
+    setLast(shown);
+    setMoved(true);
+  }
   useEffect(() => {
     if (flags.signupOpen && new URLSearchParams(location.search).has('join')) setForm('signUp');
   }, [flags.signupOpen]);
+  useEffect(() => {
+    // Not on arrival, and not beside a message: on a phone the keyboard would cover it.
+    const from = before.current;
+    before.current = shown;
+    if (from === shown || from === 'reset') return;
+    const target = sent ? '.entry-note' : 'input:not([readonly], [value]:not([value=""]))';
+    box.current?.querySelector<HTMLElement>(target)?.focus();
+  }, [shown, sent]);
   const heading = {
     reset: t.newPassword,
     recover: t.forgotPassword,
@@ -246,6 +353,16 @@ function SignIn({
   const go = { reset: t.saveNewPassword, recover: t.sendResetLink, signUp: t.signUp, signIn: t.signIn }[
     shown
   ];
+  const mayChange = link?.about
+    ? link.about.known === (shown === 'signUp')
+    : flags.signupOpen || link || shown !== 'signIn';
+
+  function change(to: typeof form) {
+    notify(undefined);
+    setSent(undefined);
+    if (shown === 'reset') onResetDone();
+    setForm(to);
+  }
 
   async function enter(fields: FormData) {
     if (resetToken) {
@@ -261,8 +378,8 @@ function SignIn({
         email: fields.get('email'),
         redirectTo: `${location.origin}/?reset=1`,
       });
+      setSent({ says: 'resetLinkNotice', email: String(fields.get('email')) });
       setForm('signIn');
-      notify('resetLinkNotice');
       return;
     }
     const result = await post(`/api/auth/${form === 'signUp' ? 'sign-up' : 'sign-in'}/email`, {
@@ -282,8 +399,8 @@ function SignIn({
       return;
     }
     if (form === 'signUp' && flags.emailRecovery) {
+      setSent({ says: 'verifyEmailNotice', email: String(fields.get('email')) });
       setForm('signIn');
-      notify('verifyEmailNotice');
       return;
     }
     await refresh('');
@@ -296,9 +413,25 @@ function SignIn({
         <p className="lead">{t.loginText}</p>
         <ThreadLine stage="Fulfilled" completion="Fulfilled" />
       </div>
-      <form className="panel stack" key={shown} onSubmit={(event) => submit(event, enter)}>
+      <form
+        className={`panel stack ${moved ? 'is-next' : ''}`}
+        key={shown}
+        ref={box}
+        onSubmit={(event) => submit(event, enter)}
+      >
         <h2>{heading}</h2>
-        {link && !resetToken && <p>{linkText(link)}</p>}
+        {link && !resetToken && <EntryNote icon="building">{linkText(link)}</EntryNote>}
+        {sent && !notice && shown === 'signIn' && (
+          <div className="entry-note is-brand" role="status" tabIndex={-1}>
+            <Icon name="mail" size={20} />
+            <div>
+              <p>{t[sent.says]}</p>
+              <p className="small breaks">
+                <bdi>{sent.email}</bdi>
+              </p>
+            </div>
+          </div>
+        )}
         {shown === 'signUp' && (
           <label>
             {t.name}
@@ -308,61 +441,55 @@ function SignIn({
         {shown !== 'reset' && (
           <label>
             {t.email}
-            <input
-              name="email"
-              type="email"
-              autoComplete="email"
-              maxLength={254}
-              required
-              defaultValue={link?.about?.email}
-              readOnly={!!link?.about}
-            />
+            <span className={link?.about ? 'locked-box' : undefined}>
+              <input
+                name="email"
+                type="email"
+                autoComplete="email"
+                maxLength={254}
+                required
+                defaultValue={link?.about?.email ?? sent?.email}
+                readOnly={!!link?.about}
+              />
+              {link?.about && <Icon name="lock" size={18} />}
+            </span>
             {link?.about && <span className="hint">{t.linkEmailHint}</span>}
           </label>
         )}
         {shown !== 'recover' && (
-          <label>
-            {shown === 'reset' ? t.newPassword : t.password}
-            <input
-              name="password"
-              type="password"
-              autoComplete={shown === 'signIn' ? 'current-password' : 'new-password'}
-              minLength={12}
-              maxLength={128}
-              required
-            />
-          </label>
+          <SecretField
+            label={shown === 'reset' ? t.newPassword : t.password}
+            name="password"
+            autoComplete={shown === 'signIn' ? 'current-password' : 'new-password'}
+            minLength={12}
+            maxLength={128}
+            rule={shown === 'signIn' ? undefined : flags.demo ? t.synthetic : t.passwordRule}
+            aside={
+              flags.emailRecovery &&
+              shown === 'signIn' && (
+                <button className="text" disabled={busy} type="button" onClick={() => change('recover')}>
+                  {t.forgotPassword}
+                </button>
+              )
+            }
+          />
         )}
-        {flags.demo && shown === 'signUp' && <p className="muted small">{t.synthetic}</p>}
-        {!flags.demo && ['signUp', 'reset'].includes(shown) && (
-          <p className="muted small">{t.passwordRule}</p>
-        )}
-        <button className="primary" disabled={busy}>
-          {go}
-        </button>
-        <div className="row">
-          {(link?.about
-            ? link.about.known === (shown === 'signUp')
-            : flags.signupOpen || link || shown !== 'signIn') && (
+        <Status />
+        <Save className="primary wide">{go}</Save>
+        {mayChange && (
+          <p className="entry-ask is-foot">
+            {shown === 'signIn' && <span className="muted">{t.newHere}</span>}
+            {shown === 'signUp' && <span className="muted">{t.haveAccount}</span>}
             <button
               className="text"
               disabled={busy}
               type="button"
-              onClick={() => {
-                notify(undefined);
-                if (shown === 'reset') onResetDone();
-                setForm(shown === 'signIn' ? 'signUp' : 'signIn');
-              }}
+              onClick={() => change(shown === 'signIn' ? 'signUp' : 'signIn')}
             >
               {shown === 'signIn' ? t.signUp : t.signIn}
             </button>
-          )}
-          {flags.emailRecovery && shown === 'signIn' && (
-            <button className="text" disabled={busy} type="button" onClick={() => setForm('recover')}>
-              {t.forgotPassword}
-            </button>
-          )}
-        </div>
+          </p>
+        )}
         {flags.links && shown === 'signIn' && <p className="muted small">{t.forgotByHand}</p>}
         {support && !flags.place && (
           <p className="muted small">
@@ -372,7 +499,6 @@ function SignIn({
             </a>
           </p>
         )}
-        <Status />
       </form>
     </Entry>
   );
@@ -384,30 +510,32 @@ function Invitation({ link, onDone }: { link: Handed; onDone: () => void }) {
   const linkText = useLinkText();
   const router = useRouter();
   const { run, busy, refresh } = useSession();
+  const role = link.about?.role;
   return (
     <Entry>
       <section className="panel stack">
-        <h1>{link.workspace ? t.accept : t.ownerLinkTitle}</h1>
-        {(!link.workspace || link.about) && <p>{linkText(link)}</p>}
-        <div className="row">
-          <button
-            className="primary"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await refresh(await take(link));
-                if (!link.workspace) router.replace('/setup/new');
-                onDone();
-              })
-            }
-          >
-            {link.workspace ? t.accept : t.ownerLinkGo}
-          </button>
-          <button className="quiet" disabled={busy} onClick={onDone}>
-            {t.cancel}
-          </button>
-        </div>
+        <EntryState icon="building" title={link.workspace ? t.accept : t.ownerLinkTitle}>
+          <p className="entry-lead">{linkText(link, true)}</p>
+          {link.workspace && role && role !== 'owner' && <p className="muted">{t[roleHelp[role]]}</p>}
+          <SignedInAs />
+        </EntryState>
         <Status />
+        <Save
+          type="button"
+          className="primary wide"
+          onClick={() =>
+            void run(async () => {
+              await refresh(await take(link));
+              if (!link.workspace) router.replace('/setup/new');
+              onDone();
+            })
+          }
+        >
+          {link.workspace ? t.accept : t.ownerLinkGo}
+        </Save>
+        <button className="quiet" disabled={busy} onClick={onDone}>
+          {t.cancel}
+        </button>
       </section>
     </Entry>
   );
@@ -431,6 +559,7 @@ function Leave() {
   const signOut = useSignOut();
   return (
     <button className="quiet" type="button" disabled={busy} onClick={() => void run(signOut)}>
+      <Icon name="leave" size={20} />
       {t.signOut}
     </button>
   );
@@ -441,45 +570,65 @@ function OnHold({ about }: { about: Suspended }) {
   const t = useText();
   const { locale } = usePreferences();
   const { snapshot, busy, run, refresh, notify } = useSession();
+  const [looks, setLooks] = useState(0);
   const since = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(about.since));
   const others = snapshot!.workspaces.filter(({ id }) => id !== about.id);
   return (
     <Entry>
       <section className="panel stack">
-        <h1>{fill(t.holdTitle, { business: about.name })}</h1>
-        <p className="muted">{fill(t.holdSince, { date: since })}</p>
-        <div className="notice warning stack tight">
-          <strong>{t.holdReason}</strong>
-          <p>
-            <bdi>{about.reason}</bdi>
-          </p>
+        <EntryState icon="lock" tone="wait" title={fill(t.holdTitle, { business: about.name })}>
+          <p className="muted">{fill(t.holdSince, { date: since })}</p>
+        </EntryState>
+        <div className="entry-note is-wait">
+          <div>
+            <strong>{t.holdReason}</strong>
+            <p>
+              <bdi>{about.reason}</bdi>
+            </p>
+          </div>
         </div>
-        <ul>
-          <li>{t.holdKept}</li>
-          <li>{t.holdArrives}</li>
-          <li>{t.holdSends}</li>
+        <ul className="entry-facts">
+          <li>
+            <Icon name="check" size={20} />
+            {t.holdKept}
+          </li>
+          <li>
+            <Icon name="check" size={20} />
+            {t.holdArrives}
+          </li>
+          <li>
+            <Icon name="pause" size={20} />
+            {t.holdSends}
+          </li>
         </ul>
-        <p>
-          {about.contact ? (
-            <>
-              {t.holdAsk} <a href={`mailto:${about.contact}`}>{about.contact}</a>
-            </>
-          ) : (
-            t.holdAskAnyone
-          )}
-        </p>
-        <div className="row">
-          <button
-            className="primary"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                if ((await refresh(about.id))?.suspended) notify('holdStill');
-              })
-            }
-          >
-            {t.holdCheck}
-          </button>
+        {about.contact ? (
+          <div className="stack tight">
+            <p>{t.holdAsk}</p>
+            <a className="button quiet" href={`mailto:${about.contact}`}>
+              <Icon name="mail" size={20} />
+              <bdi dir="ltr">{about.contact}</bdi>
+            </a>
+          </div>
+        ) : (
+          <p>{t.holdAskAnyone}</p>
+        )}
+        <Status />
+        <button
+          className="primary wide"
+          disabled={busy}
+          onClick={() => {
+            setLooks(looks + 1);
+            void run(async () => {
+              if ((await refresh(about.id))?.suspended) notify('holdStill');
+            });
+          }}
+        >
+          <span className={looks ? 'turns-once' : undefined} key={looks}>
+            <Icon name="refresh" size={20} />
+          </span>
+          {t.holdCheck}
+        </button>
+        <div className="row entry-ways">
           {others.map(({ id, name }) => (
             <button
               key={id}
@@ -497,18 +646,78 @@ function OnHold({ about }: { about: Suspended }) {
           )}
           <Leave />
         </div>
-        <Status />
       </section>
     </Entry>
   );
 }
 
+/** Nothing to open yet. The person has to pass on the address they signed in with, so it stands here to copy. */
+function NoBusiness({ optional, ways }: { optional: boolean; ways: ReactNode }) {
+  const t = useText();
+  const { flags, run, refresh } = useSession();
+  const { place } = flags;
+  const email = useSignedInAs();
+  return (
+    <Entry>
+      <div className="stack">
+        <InvitedTo first />
+        <section className="panel stack">
+          <EntryState
+            icon="building"
+            title={
+              optional
+                ? t.newWorkspace
+                : place
+                  ? fill(t.notInBusiness, { business: place.name })
+                  : t.noWorkspace
+            }
+          >
+            <p className="muted">
+              {optional ? (place ? t.newWorkspaceElsewhere : t.signupClosed) : t.noWorkspaceHelp}
+            </p>
+          </EntryState>
+          {!optional && email && (
+            <p className="entry-address">
+              <bdi dir="ltr">{email}</bdi>
+              <CopyButton value={email} look="quiet" />
+            </p>
+          )}
+          <Status />
+          {optional ? (
+            <Link className="button primary wide" href="/today">
+              {t.goToday}
+            </Link>
+          ) : (
+            <Save
+              type="button"
+              className="primary wide"
+              onClick={() => void run(async () => void (await refresh('')))}
+            >
+              {t.holdCheck}
+            </Save>
+          )}
+          {ways}
+        </section>
+      </div>
+    </Entry>
+  );
+}
+
+const starts = [
+  { value: 'blank', title: 'blank', help: 'templateBlankHelp', icon: 'plus' },
+  { value: 'education', title: 'education', help: 'templateEducationHelp', icon: 'file' },
+  { value: 'retail', title: 'retail', help: 'templateRetailHelp', icon: 'tag' },
+] as const satisfies { value: string; title: string; help: string; icon: IconName }[];
+
 function Setup({ optional }: { optional: boolean }) {
   const t = useText();
   const { locale } = usePreferences();
   const router = useRouter();
-  const { flags, snapshot, submit, busy, post, refresh } = useSession();
+  const { flags, snapshot, submit, post, refresh } = useSession();
   const [kept] = useState(started);
+  const [name, setName] = useState(kept.name ?? '');
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const [zone, setZone] = useState(kept.timeZone ?? here);
   const { place } = flags;
   const mayCreate =
     !place &&
@@ -522,61 +731,78 @@ function Setup({ optional }: { optional: boolean }) {
   );
   if (!mayCreate)
     return (
-      <Entry>
-        <div className="stack">
-          <InvitedTo />
-          <section className="panel stack">
-            <h1>
-              {optional
-                ? t.newWorkspace
-                : place
-                  ? fill(t.notInBusiness, { business: place.name })
-                  : t.noWorkspace}
-            </h1>
-            <p>{optional ? (place ? t.newWorkspaceElsewhere : t.signupClosed) : t.noWorkspaceHelp}</p>
-            {consoleLink}
-            {optional ? (
-              <Link className="button quiet" href="/today">
-                {t.goToday}
-              </Link>
-            ) : (
-              <Leave />
-            )}
-            <Status />
-          </section>
-        </div>
-      </Entry>
-    );
-  return (
-    <Entry>
-      {!optional && <InvitedTo />}
-      <form
-        className="panel stack"
-        onSubmit={(event) =>
-          submit(event, async (fields) => {
-            const request = { ...Object.fromEntries(fields), request: kept.request };
-            sessionStorage.setItem(createPlace, JSON.stringify(request));
-            const created = await post('/api/workspace', { action: 'create', locale, ...request });
-            sessionStorage.removeItem(createPlace);
-            await refresh(created.id);
-            router.replace('/setup');
-          })
+      <NoBusiness
+        optional={optional}
+        ways={
+          (consoleLink || !optional) && (
+            <div className="row entry-ways">
+              {consoleLink}
+              {!optional && <Leave />}
+            </div>
+          )
         }
-      >
-        <h1>{t.setup}</h1>
+      />
+    );
+  const invited = !optional && !!snapshot?.invited.length;
+  const form = (
+    <form
+      className={invited ? 'stack' : 'panel stack'}
+      onChange={(event) =>
+        // Kept while it is typed, so a reload or a closed tab on a phone costs nothing.
+        sessionStorage.setItem(
+          createPlace,
+          JSON.stringify({ ...Object.fromEntries(new FormData(event.currentTarget)), request: kept.request }),
+        )
+      }
+      onSubmit={(event) =>
+        submit(event, async (fields) => {
+          const request = { ...Object.fromEntries(fields), request: kept.request };
+          sessionStorage.setItem(createPlace, JSON.stringify(request));
+          const created = await post('/api/workspace', { action: 'create', locale, ...request });
+          sessionStorage.removeItem(createPlace);
+          await refresh(created.id);
+          router.replace('/setup');
+        })
+      }
+    >
+      <h1>{t.setup}</h1>
+      <div className="entry-name">
+        <span className="avatar" aria-hidden="true">
+          {name.trim() ? <span key={initials(name)}>{initials(name)}</span> : <Icon name="building" />}
+        </span>
         <label>
           {t.business}
-          <input name="name" required maxLength={140} defaultValue={kept.name} />
+          <input
+            name="name"
+            required
+            maxLength={140}
+            defaultValue={kept.name}
+            dir="auto"
+            autoComplete="organization"
+            onChange={(event) => setName(event.target.value)}
+          />
         </label>
-        <label>
-          {t.template}
-          <select name="template" defaultValue={kept.template}>
-            <option value="blank">{t.blank}</option>
-            <option value="education">{t.education}</option>
-            <option value="retail">{t.retail}</option>
-          </select>
-          {flags.demo && <span className="hint">{t.demo}</span>}
-        </label>
+      </div>
+      <fieldset className="choices">
+        <legend>{t.template}</legend>
+        {starts.map(({ value, title, help, icon }) => (
+          <label className="choice" key={value}>
+            <input
+              type="radio"
+              name="template"
+              value={value}
+              defaultChecked={value === (kept.template ?? 'blank')}
+            />
+            <span>
+              {t[title]}
+              <span className="hint">{t[help]}</span>
+            </span>
+            <Icon name={icon} />
+          </label>
+        ))}
+        {flags.demo && <p className="hint">{t.demo}</p>}
+      </fieldset>
+      <div className="fields">
         <label>
           {t.currency}
           <select name="currency" defaultValue={kept.currency ?? 'USD'}>
@@ -585,18 +811,18 @@ function Setup({ optional }: { optional: boolean }) {
         </label>
         <label>
           {t.timeZone}
-          <select
-            name="timeZone"
-            defaultValue={kept.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
-          >
+          <select name="timeZone" value={zone} onChange={(event) => setZone(event.target.value)}>
             {zones.map((zone) => (
               <option key={zone}>{zone}</option>
             ))}
           </select>
+          <span className="hint">{zone === here ? t.zoneFromDevice : '\u00a0'}</span>
         </label>
-        <button className="primary" disabled={busy}>
-          {t.create}
-        </button>
+      </div>
+      <Status />
+      <Save className="primary wide">{t.create}</Save>
+      <SignedInAs />
+      <div className="row entry-ways">
         {!optional && consoleLink}
         {optional ? (
           <button className="quiet" type="button" onClick={() => router.push('/today')}>
@@ -605,8 +831,21 @@ function Setup({ optional }: { optional: boolean }) {
         ) : (
           <Leave />
         )}
-        <Status />
-      </form>
+      </div>
+    </form>
+  );
+  return (
+    <Entry>
+      {invited ? (
+        <div className="stack">
+          <InvitedTo first />
+          <Fold label={t.ownBusinessInstead} icon="plus">
+            <section className="panel">{form}</section>
+          </Fold>
+        </div>
+      ) : (
+        form
+      )}
     </Entry>
   );
 }

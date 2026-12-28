@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import type { ConversationRecord } from '../../src/records';
 import type { Draft } from './composer';
+import { Icon } from './icons';
 import { fill, useText } from './preferences';
 import { useWorkspace } from './session';
 
@@ -29,9 +30,11 @@ export function TakeChat({ record: { conversation } }: { record: ConversationRec
   return (
     <button
       className="primary"
+      data-key="take"
       disabled={busy}
       onClick={() => void run(() => write({ action: 'take', conversation: conversation.id }))}
     >
+      <Icon name="user" size={20} />
       {t.take}
     </button>
   );
@@ -70,10 +73,11 @@ export function TakeOver({
       });
   };
   return (
-    <div className="stack tight">
-      <p className="notice" role="status">
-        {fill(t.ownedByOther, { name: holder })}
-      </p>
+    <div className="take-over">
+      <div className="hold">
+        <Icon name="user" size={20} />
+        <p role="status">{fill(t.ownedByOther, { name: holder })}</p>
+      </div>
       <label>
         {t.takeOverReason}
         {/* This stands inside the form of the reply. Without a form of its own, Enter would send that one. */}
@@ -225,9 +229,12 @@ function HandOverForm({ record: { conversation }, back, onNoted }: HandOverPart)
           <textarea name="note" dir="auto" rows={2} maxLength={4000} required={needsReason} />
           <span className="hint">{needsReason ? t.handOverHint : t.handOverOptional}</span>
         </label>
-        <button className="quiet" disabled={busy}>
-          {t.handOver}
-        </button>
+        <div>
+          <button className="quiet" disabled={busy}>
+            <Icon name="leave" size={20} />
+            {t.handOver}
+          </button>
+        </div>
       </form>
     </section>
   );

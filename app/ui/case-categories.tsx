@@ -3,10 +3,15 @@
 import * as m from 'motion/react-m';
 import type { CaseCategory, CaseSettings } from '../../src/cases';
 import { useRecord } from './data';
+import { Skeleton } from './empty';
+import { Fold } from './fold';
 import { Page } from './frame';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
 import { usePreferences, useText } from './preferences';
+import { Save } from './save';
 import { useWorkspace } from './session';
-import { ThreadLoader } from './thread-line';
+import { Spoken } from './spoken';
 
 const path = '/api/case-categories';
 
@@ -28,31 +33,26 @@ export function CaseCategories() {
   );
   return (
     <Page title={t.categoriesTitle} note={t.categoriesHelp}>
-      {error && (
-        <div role="alert" className="row">
-          <p>{t.categoriesLoadError}</p>
-          <button className="quiet" onClick={retry}>
-            {t.retry}
-          </button>
-        </div>
-      )}
-      {!value && !error && <ThreadLoader label={t.loading} />}
+      {error && <LoadFault label={t.categoriesLoadError} onRetry={retry} />}
+      {!value && !error && <Skeleton label={t.loading} />}
       {value && (
         <>
           {!mayEdit && <p className="muted">{t.categoriesLead}</p>}
-          <section className="section" aria-labelledby="categories-used">
-            <h2 id="categories-used">{t.categoriesUsed}</h2>
+          <section className="panel stack" aria-labelledby="categories-used">
+            <div className="panel-head">
+              <h2 id="categories-used">{t.categoriesUsed}</h2>
+              {mayEdit && <Add count={value.categories.length} />}
+            </div>
             <ul className="lines">
               {used.map((one) => (
                 <Line key={one.id} one={one} mayEdit={mayEdit} canHide={used.length > 1} />
               ))}
             </ul>
-            {mayEdit && <Add count={value.categories.length} />}
           </section>
           {hidden.length > 0 && (
-            <section className="section" aria-labelledby="categories-hidden">
+            <section className="stack tight is-hidden-list" aria-labelledby="categories-hidden">
               <h2 id="categories-hidden">{t.categoriesHidden}</h2>
-              <p className="muted">{t.categoriesHiddenHelp}</p>
+              <p className="small muted">{t.categoriesHiddenHelp}</p>
               <ul className="lines">
                 {hidden.map((one) => (
                   <Line key={one.id} one={one} mayEdit={mayEdit} canHide />
@@ -74,7 +74,7 @@ function Line({ one, mayEdit, canHide }: { one: CaseCategory; mayEdit: boolean; 
   const [name, other] = locale === 'ar' ? [one.ar, one.en] : [one.en, one.ar];
   const label = one.hidden ? t.stageShow : t.stageHide;
   return (
-    <m.li layout="position" className="line line-wraps stage-line">
+    <m.li layout="position" className="line line-wraps stage-line case-line">
       <span className="stack tight">
         <span>
           <strong>
@@ -84,12 +84,17 @@ function Line({ one, mayEdit, canHide }: { one: CaseCategory; mayEdit: boolean; 
             <bdi>{other}</bdi>
           </span>
         </span>
-        {one.kind === 'activation' && <span className="small muted">{t.categoriesLate}</span>}
+        {one.kind === 'activation' && (
+          <span className="small muted by-itself">
+            <Icon name="clock" size={16} />
+            {t.categoriesLate}
+          </span>
+        )}
       </span>
       {mayEdit && canHide && (
-        <div className="row">
+        <div className="row row-tools">
           <button
-            className="quiet"
+            className="text"
             disabled={busy}
             aria-label={`${label}: ${name}`}
             onClick={() => void run(() => change({ action: one.hidden ? 'show' : 'hide', id: one.id }))}
@@ -100,8 +105,11 @@ function Line({ one, mayEdit, canHide }: { one: CaseCategory; mayEdit: boolean; 
       )}
       {mayEdit && (
         // A saved change closes the form, and a refused one leaves the words in it.
-        <details key={`${one.en} ${one.ar}`}>
-          <summary aria-label={`${t.stageEdit}: ${name}`}>{t.stageEdit}</summary>
+        <Fold
+          key={`${one.en} ${one.ar}`}
+          icon="edit"
+          label={<Spoken shown={t.stageEdit} full={`${t.stageEdit}: ${name}`} />}
+        >
           <form
             className="stack"
             onSubmit={(event) =>
@@ -112,12 +120,10 @@ function Line({ one, mayEdit, canHide }: { one: CaseCategory; mayEdit: boolean; 
           >
             <Names one={one} />
             <div>
-              <button className="primary" disabled={busy}>
-                {t.saveFlow}
-              </button>
+              <Save>{t.saveFlow}</Save>
             </div>
           </form>
-        </details>
+        </Fold>
       )}
     </m.li>
   );
@@ -141,11 +147,10 @@ function Names({ one }: { one?: CaseCategory }) {
 
 function Add({ count }: { count: number }) {
   const t = useText();
-  const { busy, submit } = useWorkspace();
+  const { submit } = useWorkspace();
   const change = useChange();
   return (
-    <details key={count}>
-      <summary>{t.categoryAdd}</summary>
+    <Fold key={count} icon="plus" label={t.categoryAdd}>
       <form
         className="stack"
         onSubmit={(event) =>
@@ -154,11 +159,9 @@ function Add({ count }: { count: number }) {
       >
         <Names />
         <div>
-          <button className="primary" disabled={busy}>
-            {t.categoryAdd}
-          </button>
+          <Save>{t.categoryAdd}</Save>
         </div>
       </form>
-    </details>
+    </Fold>
   );
 }

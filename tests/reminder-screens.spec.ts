@@ -20,7 +20,11 @@ for (const [locale, theme, t] of [
     const problems: string[] = [];
     const origin = new URL(info.project.use.baseURL!).origin;
     const prepare = async (screen: Page) => {
-      screen.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+      screen.on(
+        'console',
+        (message) =>
+          message.type() === 'error' && problems.push(`${message.text()} ${message.location().url}`),
+      );
       screen.on('pageerror', (error) => problems.push(error.message));
       await screen.context().addCookies([{ name: 'crm-locale', value: locale, url: origin }]);
       await screen.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });

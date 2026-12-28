@@ -5,13 +5,18 @@ import type { ReactNode } from 'react';
 import type { ChangedOrder, Saved, SavedReport } from '../../../src/reports/saved';
 import { figureLabels } from '../../../src/reports/words';
 import { useChoices } from '../choices';
+import { dayPlus } from '../clock';
+import { Empty } from '../empty';
 import { Export } from '../export';
+import { Icon } from '../icons';
+import { LoadFault } from '../load-fault';
 import { NumberTable } from '../number-table';
 import { fill, useText } from '../preferences';
 import { conversationLink } from '../queue';
 import { useFormats, useWorkspace } from '../session';
 import { useAttendanceFormats } from '../shift';
-import { useDays, useReport, useShare } from './frame';
+import { State } from '../toolbar';
+import { Block, useDays, useReport, useShare } from './frame';
 import { ChannelChoice, Opens, ResultPage } from './result-period';
 import { ThreadLoader } from '../thread-line';
 import { Without } from './results';
@@ -23,11 +28,7 @@ export function SavedDays() {
     <ResultPage
       title={t.resSaved}
       note={t.resSavedHelp}
-      actions={
-        <Link className="line-link" href="/overview/results">
-          {t.recBack}
-        </Link>
-      }
+      back={{ href: '/overview/results', label: t.recBack }}
     >
       <Days />
     </ResultPage>
@@ -40,55 +41,70 @@ function Days() {
   const day = useDays();
   const query = new URLSearchParams(Object.entries(chosen).filter(([, value]) => value));
   const { value, current, failed, look } = useReport<Saved>(`/api/reports/saved?${query}`);
+  const shown = chosen.day || value?.day || '';
+  const by = (days: number) => dayPlus(shown, days);
   return (
     <>
-      {failed && (
-        <div role="alert" className="row">
-          <p>{t.repLoadError}</p>
-          <button className="quiet" onClick={look}>
-            {t.retry}
-          </button>
-        </div>
-      )}
+      {failed && <LoadFault label={t.repLoadError} onRetry={look} />}
       {!value && !failed && <ThreadLoader label={t.loading} />}
       {value && (
         <>
-          <div className="fields">
-            <label className="short">
-              {t.targetDay}
-              <input
-                type="date"
-                value={chosen.day || value.day || ''}
-                max={value.today}
-                onChange={(event) => choose({ day: event.target.value })}
-              />
-            </label>
-            <ChannelChoice chosen={chosen.channel} choose={(channel) => choose({ channel })} />
-          </div>
-          {value.day && (value.report || value.shifts.length > 0) && (
-            <Export
-              kind="saved"
-              query={new URLSearchParams({ ...Object.fromEntries(query), day: value.day })}
-            />
+          {(shown || value.shifts.length > 0) && (
+            <div className="report-bar">
+              <div className="stepper">
+                <button
+                  type="button"
+                  aria-label={t.targetBack}
+                  title={t.targetBack}
+                  disabled={!shown}
+                  onClick={() => choose({ day: by(-1) })}
+                >
+                  <Icon name="back" size={20} />
+                </button>
+                <label>
+                  <span className="sr-only">{t.targetDay}</span>
+                  <input
+                    type="date"
+                    value={shown}
+                    max={value.today}
+                    onChange={(event) => choose({ day: event.target.value })}
+                  />
+                </label>
+                <button
+                  type="button"
+                  aria-label={t.targetOn}
+                  title={t.targetOn}
+                  disabled={!shown || shown >= value.today}
+                  onClick={() => choose({ day: by(1) })}
+                >
+                  <Icon name="chevron" size={20} />
+                </button>
+              </div>
+              <ChannelChoice chosen={chosen.channel} choose={(channel) => choose({ channel })} />
+              {value.day && (value.report || value.shifts.length > 0) && (
+                <Export
+                  kind="saved"
+                  query={new URLSearchParams({ ...Object.fromEntries(query), day: value.day })}
+                />
+              )}
+            </div>
           )}
           <div className="stack report" aria-busy={!current}>
             {!value.day ? (
-              <p className="muted">{t.resSavedNone}</p>
+              <Empty icon="history" title={t.resSavedNone} />
             ) : value.report ? (
-              <section className="section" aria-label={day(value.day)}>
-                <h2>{day(value.day)}</h2>
+              <Block title={day(value.day)}>
                 <Report report={value.report} channel={value.channel} />
-              </section>
+              </Block>
             ) : (
-              <p className="muted">{value.day >= value.today ? t.resSavedToday : t.resSavedMissing}</p>
+              <Empty icon="history" title={value.day >= value.today ? t.resSavedToday : t.resSavedMissing} />
             )}
             {value.shifts.length > 0 && (
-              <section className="section" aria-label={t.resSavedShifts}>
-                <h2>{t.resSavedShifts}</h2>
+              <Block title={t.resSavedShifts} className="saved-shifts">
                 {value.shifts.map((shift) => (
                   <Shift key={shift.id} report={shift} channel={value.channel} />
                 ))}
-              </section>
+              </Block>
             )}
           </div>
         </>
@@ -124,7 +140,10 @@ function Report({ report, channel }: Part) {
     !changes.orders.length && !changes.hours.length && !changes.answered && ![total, ...rows].some(moved);
   return (
     <div className="stack saved-report">
-      <p className="muted small">{fill(t.resSavedAt, { time: date(savedAt) })}</p>
+      <p className="muted small as-of">
+        <Icon name="lock" size={16} />
+        {fill(t.resSavedAt, { time: date(savedAt) })}
+      </p>
       <Sides
         name={(report.shift && rows[0]?.name) || t.repEveryone}
         row={total}
@@ -132,7 +151,7 @@ function Report({ report, channel }: Part) {
         channel={channel}
       />
       {summed && total.original.target !== null && rows.length > 1 && <p className="hint">{t.resSummed}</p>}
-      {nothing ? <p className="muted">{t.resUnchanged}</p> : <Changes report={report} />}
+      {nothing ? <State tone="good">{t.resUnchanged}</State> : <Changes report={report} />}
       {rows.length > 1 &&
         rows.map((row) => {
           const name = row.id
@@ -144,7 +163,7 @@ function Report({ report, channel }: Part) {
             <details key={row.id ?? 'none'}>
               <summary>
                 <bdi>{name}</bdi>
-                {moved(row) && <span className="muted"> · {t.resMoved}</span>}
+                {moved(row) && <span className="is-moved"> · {t.resMoved}</span>}
               </summary>
               <Sides name={name} row={row} report={report} channel={channel} />
             </details>
@@ -257,7 +276,7 @@ function Sides({ name, row, report, channel }: Part & { name: string; row: Saved
           {lines.map((line) => {
             const by = (line.now ?? 0) - (line.was ?? 0);
             return (
-              <tr key={line.label}>
+              <tr key={line.label} className={by === 0 ? 'is-same' : 'is-changed'}>
                 <th scope="row">{line.label}</th>
                 <td>{cell(line, line.was, 'original')}</td>
                 <td>
@@ -290,15 +309,17 @@ function Changes({ report: { changes } }: { report: SavedReport }) {
   return (
     <div className="stack tight">
       <h3>{t.resChanged}</h3>
-      <ul className="lines">
+      <ul className="lines what-changed">
         {orders.map((order) => (
           <li key={order.ref}>
             {order.conversation ? (
               <Link className="line line-wraps" href={conversationLink(order.conversation)} prefetch={false}>
+                <Icon name="card" />
                 <Order order={order} />
               </Link>
             ) : (
               <div className="line line-wraps">
+                <Icon name="card" />
                 <Order order={order} />
               </div>
             )}
@@ -306,6 +327,7 @@ function Changes({ report: { changes } }: { report: SavedReport }) {
         ))}
         {hours.map(({ shift, person, was, now, correction }) => (
           <li key={shift} className="line line-wraps">
+            <Icon name="clock" />
             <span className="stack tight">
               <strong>
                 <bdi>{person.name}</bdi>
@@ -323,6 +345,7 @@ function Changes({ report: { changes } }: { report: SavedReport }) {
         ))}
         {answered > 0 && (
           <li className="line">
+            <Icon name="chat" />
             <span>{t.resAnswered}</span>
             <strong>{count(answered)}</strong>
           </li>

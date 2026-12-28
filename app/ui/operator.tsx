@@ -1,20 +1,26 @@
 'use client';
 
+import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { Console } from '../../src/operators';
 import type { en } from '../language';
+import { ConsoleFrame } from './console-frame';
 import { LinkToShare } from './copy-field';
-import { useSignOut } from './device';
+import { Empty, Skeleton } from './empty';
+import { Fold } from './fold';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
 import { NumberTable } from './number-table';
+import { PanelHead } from './panel-head';
 import { fill, usePreferences, useText } from './preferences';
+import { Save } from './save';
 import { AuthenticatorSettings } from './security';
 import { useFormats, useSession } from './session';
 import { useHours } from './support';
 import { DeviceSections } from './this-device';
-import { ThreadLoader } from './thread-line';
-import { Wordmark } from './wordmark';
+import { SearchBox, State } from './toolbar';
 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const jobNames: Record<string, keyof typeof en> = {
@@ -113,89 +119,36 @@ export function OperatorConsole() {
       }
     });
 
+  // What is wrong comes before what is fine. Within the same standing the order never changes.
+  const matters = seen && [
+    <ServiceTrouble key="service" alerts={seen.service} />,
+    <Attention key="attention" seen={seen} />,
+    <Stopped key="stopped" jobs={seen.failed} act={act} />,
+  ];
+  const open = seen ? [seen.service.length, seen.alerts.length, seen.failed.length].map(Boolean) : [];
   return (
-    <ConsoleFrame title={t.operatorConsole}>
-      {failed && (
-        <div role="alert" className="stack tight">
-          <p>{t[failed]}</p>
-          {failed === 'operatorFailed' && (
-            <button className="quiet" onClick={() => void load()}>
-              {t.retry}
-            </button>
-          )}
-        </div>
-      )}
-      {!seen && !failed && <ThreadLoader label={t.loading} />}
-      {seen && failed !== 'operatorDenied' && (
+    <ConsoleFrame title={t.operatorConsole} note={t.operatorHelp} denied={failed === 'operatorDenied'}>
+      {failed && <LoadFault label={t[failed]} onRetry={() => void load()} />}
+      {!seen && !failed && <Skeleton rows={6} label={t.loading} />}
+      {seen && matters && (
         <>
-          <p className="muted">{t.operatorHelp}</p>
           {!snapshot?.rights.enrolled && <AuthenticatorSettings operator />}
           <Health health={seen.health} copies={seen.copies} />
-          <ServiceTrouble alerts={seen.service} />
-          <Delays spans={seen.delays} />
-          <Attention seen={seen} />
-          <AlertContact seen={seen} act={act} />
-          <Stopped jobs={seen.failed} act={act} />
-          <Holds seen={seen} act={act} />
-          <Closures closures={seen.closures} />
+          <div className="panel matters">
+            {[...matters.filter((_, at) => open[at]), ...matters.filter((_, at) => !open[at])]}
+          </div>
           <Clients seen={seen} act={act} />
-          <Owners seen={seen} act={act} />
-          {seen.links && <Passwords act={act} />}
-          {seen.recovery && <Resets seen={seen} act={act} />}
-          <section className="section">
-            <h2>{t.bizTitle}</h2>
-            <p className="muted">{t.bizHelp}</p>
-            <p>
-              <Link href="/operator/businesses" className="line-link">
-                {t.bizTitle}
-              </Link>
-            </p>
-          </section>
-          <section className="section">
-            <h2>{t.opsPlans}</h2>
-            <p className="muted">{t.opsPlansHelp}</p>
-            <p>
-              <Link href="/operator/plans" className="line-link">
-                {t.opsPlans}
-              </Link>
-            </p>
-          </section>
-          <section className="section">
-            <h2>{t.pagesTitle}</h2>
-            <p className="muted">{t.pagesHelp}</p>
-            <p>
-              <Link href="/operator/pages" className="line-link">
-                {t.pagesTitle}
-              </Link>
-            </p>
-          </section>
-          <section className="section">
-            <h2>{t.platformLook}</h2>
-            <p className="muted">{t.platformLookHelp}</p>
-            <p>
-              <Link href="/operator/look" className="line-link">
-                {t.platformLook}
-              </Link>
-            </p>
-          </section>
-          <section className="section">
-            <h2>{t.examplesTitle}</h2>
-            <p className="muted">{t.examplesHelp}</p>
-            <p>
-              <Link href="/operator/examples" className="line-link">
-                {t.examplesTitle}
-              </Link>
-            </p>
-          </section>
-          <section className="section">
-            <h2>{t.deviceNotices}</h2>
-            <p className="muted">{t.consoleDeviceHelp}</p>
-            <p>
-              <Link href="/operator/device" className="line-link">
-                {t.thisDevice}
-              </Link>
-            </p>
-          </section>
+          <div className={seen.closures.length ? 'console-pair' : undefined}>
+            <Holds seen={seen} act={act} />
+            <Closures closures={seen.closures} />
+          </div>
+          <div className="console-pair">
+            <Owners seen={seen} act={act} />
+            {seen.links && <Passwords act={act} />}
+            {seen.recovery && <Resets seen={seen} act={act} />}
+            <AlertContact seen={seen} act={act} />
+          </div>
+          <Delays spans={seen.delays} />
         </>
       )}
     </ConsoleFrame>
@@ -206,66 +159,9 @@ export function OperatorConsole() {
 export function ConsoleDevice() {
   const t = useText();
   return (
-    <ConsoleFrame title={t.thisDevice} back>
+    <ConsoleFrame title={t.thisDevice} note={t.consoleDeviceHelp}>
       <DeviceSections />
     </ConsoleFrame>
-  );
-}
-
-export function ConsoleFrame({
-  title,
-  back = false,
-  children,
-}: {
-  title: string;
-  back?: boolean;
-  children: ReactNode;
-}) {
-  const t = useText();
-  const { locale, setLocale } = usePreferences();
-  const { snapshot, notice, bad, notify, run, busy } = useSession();
-  const signOut = useSignOut();
-  useEffect(() => {
-    if (!notice || bad) return;
-    const timer = window.setTimeout(() => notify(undefined), 6000);
-    return () => window.clearTimeout(timer);
-  }, [notice, bad, notify]);
-  return (
-    <div className="console">
-      <header className="console-head">
-        <Wordmark business={null} named />
-        <div className="row">
-          {back && (
-            <Link className="button quiet" href="/operator">
-              {t.operatorConsole}
-            </Link>
-          )}
-          {snapshot?.active && (
-            <Link className="button quiet" href="/today">
-              {t.backToWork}
-            </Link>
-          )}
-          <button className="quiet" onClick={() => setLocale(locale === 'en' ? 'ar' : 'en')}>
-            {t.language}
-          </button>
-          <button className="text" disabled={busy} onClick={() => void run(signOut)}>
-            {t.signOut}
-          </button>
-        </div>
-      </header>
-      <main id="main" className="stack">
-        <h1>{title}</h1>
-        {children}
-      </main>
-      <div className={`toast ${notice ? 'is-shown' : ''} ${bad ? 'is-bad' : ''}`}>
-        <p role="status">{notice ? t[notice] : ''}</p>
-        {notice && (
-          <button className="text" aria-label={t.dismiss} onClick={() => notify(undefined)}>
-            {t.close}
-          </button>
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -290,19 +186,57 @@ function Health({ health, copies }: { health: Console['health']; copies: Console
         ? fill(t.healthLate, { count: count(overdue_jobs), time: date(oldest_overdue!) })
         : t.healthGood;
   return (
-    <div role="status" className="stack tight">
-      <p className={silent || overdue_jobs ? 'health is-bad' : 'health'}>{text}</p>
-      <p className={!outside_at || late ? 'health is-bad' : 'health'}>
+    <div role="status" className="panel vitals">
+      <Vital bad={silent || !!overdue_jobs}>{text}</Vital>
+      <Vital bad={!outside_at || late}>
         {outside_at ? fill(late ? t.copyLate : t.copyOutside, { time: date(outside_at) }) : t.copyOutsideOff}
-      </p>
-      {!outside_at && here_at && <p className="health">{fill(t.copyHere, { time: date(here_at) })}</p>}
-      {seen_at && <p className="health">{fill(t.copySeen, { time: date(seen_at) })}</p>}
-      <p className={restored_at ? 'health' : 'health is-bad'}>
+      </Vital>
+      {!outside_at && here_at && <Vital>{fill(t.copyHere, { time: date(here_at) })}</Vital>}
+      {seen_at && <Vital>{fill(t.copySeen, { time: date(seen_at) })}</Vital>}
+      <Vital bad={!restored_at}>
         {restored_at ? fill(t.copyRestored, { time: date(restored_at) }) : t.copyRestoredNever}
-      </p>
+      </Vital>
     </div>
   );
 }
+
+function Vital({ bad = false, children }: { bad?: boolean; children: ReactNode }) {
+  return (
+    <p className={bad ? 'health is-bad' : 'health'}>
+      <Icon name={bad ? 'alert' : 'check'} size={20} />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+/** One kind of trouble. With nothing in it, it is a single quiet line that says so. */
+function Matter({ title, none, children }: { title: string; none: string; children?: ReactNode[] }) {
+  if (!children?.length)
+    return (
+      <section className="matter is-quiet">
+        <Icon name="check" size={20} />
+        <h2>{title}</h2>
+        <p className="muted">{none}</p>
+      </section>
+    );
+  return (
+    <section className="matter">
+      <h2>{title}</h2>
+      <ul className="lines">
+        <AnimatePresence initial={false}>{children}</AnimatePresence>
+      </ul>
+    </section>
+  );
+}
+
+/** A solved row fades and its neighbours close up, so a refresh is seen without a jump. */
+const settles = {
+  layout: 'position',
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  exit: { opacity: 0 },
+  transition: { duration: 0.18 },
+} as const;
 
 /** How long messages take, with the part inside this service apart from the part before it. */
 function Delays({ spans }: { spans: Console['delays'] }) {
@@ -319,10 +253,11 @@ function Delays({ spans }: { spans: Console['delays'] }) {
   // Whole minutes would hide much of a delay between one and two of them.
   const length = (value: number) => (value < 120 ? seconds.format(value) : wait(value));
   return (
-    <section className="section" aria-label={t.delaysTitle}>
-      <h2>{t.delaysTitle}</h2>
-      <p className="muted">{t.delaysHelp}</p>
-      <p className="muted">{t.delaysOutsideHelp}</p>
+    <section className="panel stack" aria-label={t.delaysTitle}>
+      <PanelHead icon="gauge" title={t.delaysTitle} />
+      <p className="muted">
+        {t.delaysHelp} {t.delaysOutsideHelp}
+      </p>
       {spans.map((span) => {
         const title = span.hours === 24 ? t.delaysDay : t.delaysWeek;
         const share = span.quick / span.seen;
@@ -331,12 +266,16 @@ function Delays({ spans }: { spans: Console['delays'] }) {
           { name: t.delaysOutside, half: span.outside_half, most: span.outside_most, messages: span.arrived },
         ].filter(({ messages }) => messages > 0);
         return (
-          <div className="stack tight" key={span.hours}>
+          <div className="panel-part stack tight" key={span.hours}>
             <h3>{title}</h3>
             <p>
-              {span.seen
-                ? fill(share >= 0.95 ? t.delaysMet : t.delaysMissed, { share: percent.format(share) })
-                : t.delaysNone}
+              {span.seen ? (
+                <State tone={share >= 0.95 ? 'good' : 'bad'}>
+                  {fill(share >= 0.95 ? t.delaysMet : t.delaysMissed, { share: percent.format(share) })}
+                </State>
+              ) : (
+                t.delaysNone
+              )}
             </p>
             {rows.length > 0 && (
               <NumberTable role="region" aria-label={title}>
@@ -377,42 +316,39 @@ function Stopped({ jobs, act }: { jobs: Console['failed']; act: Act }) {
   const { busy } = useSession();
   const { date, count } = useFormats(zone);
   return (
-    <section className="section">
-      <h2>{t.failedWork}</h2>
-      {!jobs.length && <p className="muted">{t.failedNone}</p>}
-      <ul className="lines">
-        {jobs.map((job) => {
-          const name = t[jobNames[job.kind] ?? 'jobOther'];
-          return (
-            <m.li layout="position" className="line line-wraps" key={job.id}>
-              <span>
-                <strong>{name}</strong> · <bdi>{job.business}</bdi>
-                <br />
-                <span className="small muted">
-                  {fill(t.failedAfter, { count: count(job.attempts), time: date(job.failed_at) })}
-                </span>
-                {job.last_error && (
-                  <>
-                    <br />
-                    <span className="small" lang="en" dir="ltr">
-                      {job.last_error}
-                    </span>
-                  </>
-                )}
+    <Matter title={t.failedWork} none={t.failedNone}>
+      {jobs.map((job) => {
+        const name = t[jobNames[job.kind] ?? 'jobOther'];
+        return (
+          <m.li key={job.id} {...settles} className="line line-wraps">
+            <span>
+              <strong>{name}</strong> · <bdi>{job.business}</bdi>
+              <br />
+              <span className="small muted">
+                {fill(t.failedAfter, { count: count(job.attempts), time: date(job.failed_at) })}
               </span>
-              <button
-                className="quiet"
-                disabled={busy}
-                aria-label={`${t.retryJob}: ${name}, ${job.business}`}
-                onClick={() => act({ action: 'retry-job', workspace: job.workspace_id, job: job.id })}
-              >
-                {t.retryJob}
-              </button>
-            </m.li>
-          );
-        })}
-      </ul>
-    </section>
+              {job.last_error && (
+                <>
+                  <br />
+                  <span className="small" lang="en" dir="ltr">
+                    {job.last_error}
+                  </span>
+                </>
+              )}
+            </span>
+            <button
+              className="quiet with-icon"
+              disabled={busy}
+              aria-label={`${t.retryJob}: ${name}, ${job.business}`}
+              onClick={() => act({ action: 'retry-job', workspace: job.workspace_id, job: job.id })}
+            >
+              <Icon name="refresh" size={18} />
+              {t.retryJob}
+            </button>
+          </m.li>
+        );
+      })}
+    </Matter>
   );
 }
 
@@ -421,30 +357,26 @@ function ServiceTrouble({ alerts }: { alerts: Console['service'] }) {
   const t = useText();
   const { date } = useFormats(zone);
   return (
-    <section className="section">
-      <h2>{t.opsServiceTitle}</h2>
-      {!alerts.length && <p className="muted">{t.opsServiceNone}</p>}
-      <ul className="lines">
-        {alerts.map(({ code, opened_at, told_to, detail }) => {
-          const words = `svc_${code.replaceAll('-', '_') as ServiceCode}` as const;
-          return (
-            <li className="line line-wraps" key={code}>
-              <span className="stack tight">
-                <strong>{t[words]}</strong>
-                <span className="small">{fill(t.opsFirst, { what: t[`${words}_do`] })}</span>
-                {detail && (
-                  <span className="small muted">
-                    <bdi lang="en">{detail}</bdi>
-                  </span>
-                )}
-                {told_to && <span className="small muted">{fill(t.opsWith, { name: told_to })}</span>}
-              </span>
-              <span className="small muted">{fill(t.opsSince, { time: date(opened_at) })}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+    <Matter title={t.opsServiceTitle} none={t.opsServiceNone}>
+      {alerts.map(({ code, opened_at, told_to, detail }) => {
+        const words = `svc_${code.replaceAll('-', '_') as ServiceCode}` as const;
+        return (
+          <m.li key={code} {...settles} className="line line-wraps">
+            <span className="stack tight">
+              <strong>{t[words]}</strong>
+              <span className="small">{fill(t.opsFirst, { what: t[`${words}_do`] })}</span>
+              {detail && (
+                <span className="small muted">
+                  <bdi lang="en">{detail}</bdi>
+                </span>
+              )}
+              {told_to && <span className="small muted">{fill(t.opsWith, { name: told_to })}</span>}
+            </span>
+            <span className="small muted">{fill(t.opsSince, { time: date(opened_at) })}</span>
+          </m.li>
+        );
+      })}
+    </Matter>
   );
 }
 
@@ -457,34 +389,29 @@ function Attention({ seen }: { seen: Console }) {
   const t = useText();
   const { date } = useFormats(zone);
   return (
-    <section className="section">
-      <h2>{t.opsAttention}</h2>
-      {!seen.alerts.length && <p className="muted">{t.opsAttentionNone}</p>}
-      <ul className="lines">
-        {seen.alerts.map((alert) => (
-          <m.li layout="position" className="line line-wraps" key={`${alert.workspace_id} ${alert.code}`}>
-            <span>
-              <strong>{t[`code_${alert.code}`]}</strong> · <bdi>{alert.business}</bdi>
-              <br />
-              <span className="small">{fill(t.opsFirst, { what: t[`todo_${alert.code}`] })}</span>
-              <br />
-              <span className="small muted">{fill(t.opsWith, { name: namesOf(seen) })}</span>
-            </span>
-            <span className="small muted">{fill(t.opsSince, { time: date(alert.opened_at) })}</span>
-          </m.li>
-        ))}
-      </ul>
-    </section>
+    <Matter title={t.opsAttention} none={t.opsAttentionNone}>
+      {seen.alerts.map((alert) => (
+        <m.li key={`${alert.workspace_id} ${alert.code}`} {...settles} className="line line-wraps">
+          <span>
+            <strong>{t[`code_${alert.code}`]}</strong> · <bdi>{alert.business}</bdi>
+            <br />
+            <span className="small">{fill(t.opsFirst, { what: t[`todo_${alert.code}`] })}</span>
+            <br />
+            <span className="small muted">{fill(t.opsWith, { name: namesOf(seen) })}</span>
+          </span>
+          <span className="small muted">{fill(t.opsSince, { time: date(alert.opened_at) })}</span>
+        </m.li>
+      ))}
+    </Matter>
   );
 }
 
 function AlertContact({ seen: { people, mail }, act }: { seen: Console; act: Act }) {
   const t = useText();
-  const { busy } = useSession();
   const chosen = people.find(({ takes_alerts }) => takes_alerts)?.id ?? '';
   return (
-    <section className="section">
-      <h2>{t.opsContactTitle}</h2>
+    <section className="panel stack">
+      <PanelHead icon="bell" title={t.opsContactTitle} />
       <p className="muted">{t.opsContactHelp}</p>
       {!mail && <p className="notice">{t.opsNoMail}</p>}
       <form
@@ -496,7 +423,7 @@ function AlertContact({ seen: { people, mail }, act }: { seen: Console; act: Act
           act({ action: 'alert-operator', person: person || null });
         }}
       >
-        <label>
+        <label className="short">
           {t.opsContact}
           <select name="person" defaultValue={chosen}>
             <option value="">{t.opsContactAll}</option>
@@ -508,9 +435,7 @@ function AlertContact({ seen: { people, mail }, act }: { seen: Console; act: Act
           </select>
         </label>
         <div>
-          <button className="quiet" disabled={busy}>
-            {t.opsContactSave}
-          </button>
+          <Save className="quiet">{t.opsContactSave}</Save>
         </div>
       </form>
     </section>
@@ -524,10 +449,10 @@ function Holds({ seen: { pauses, clients }, act }: { seen: Console; act: Act }) 
   const { busy } = useSession();
   const { date } = useFormats(zone);
   return (
-    <section className="section">
-      <h2>{t.opsHolds}</h2>
+    <section className="panel stack">
+      <PanelHead icon="pause" title={t.opsHolds} />
       <p className="muted">{t.opsHoldsHelp}</p>
-      {!pauses.length && <p className="muted">{t.opsHoldsNone}</p>}
+      {!pauses.length && <State tone="good">{t.opsHoldsNone}</State>}
       <ul className="lines">
         {pauses.map((pause) => (
           <m.li layout="position" className="line line-wraps" key={`${pause.workspace_id} ${pause.target}`}>
@@ -541,21 +466,21 @@ function Holds({ seen: { pauses, clients }, act }: { seen: Console; act: Act }) 
               <span className="small muted">{fill(t.opsSince, { time: date(pause.paused_at) })}</span>
             </span>
             <button
-              className="quiet"
+              className="quiet with-icon"
               disabled={busy}
               aria-label={`${t.opsResume}: ${t[`target_${pause.target}`]}, ${pause.business}`}
               onClick={() =>
                 act({ action: 'resume-work', workspace: pause.workspace_id, target: pause.target })
               }
             >
+              <Icon name="play" size={18} />
               {t.opsResume}
             </button>
           </m.li>
         ))}
       </ul>
       {clients.length > 0 && (
-        <details>
-          <summary>{t.opsHold}</summary>
+        <Fold icon="pause" label={t.opsHold}>
           <form
             className="stack"
             onSubmit={(event) => {
@@ -596,7 +521,7 @@ function Holds({ seen: { pauses, clients }, act }: { seen: Console; act: Act }) 
               </button>
             </div>
           </form>
-        </details>
+        </Fold>
       )}
     </section>
   );
@@ -607,8 +532,8 @@ function Closures({ closures }: { closures: Console['closures'] }) {
   const { date } = useFormats(zone);
   if (!closures.length) return null;
   return (
-    <section className="section">
-      <h2>{t.opsClosing}</h2>
+    <section className="panel stack">
+      <PanelHead icon="clock" title={t.opsClosing} tone="danger" />
       <ul className="lines">
         {closures.map((closure) => (
           <li className="line line-wraps" key={closure.workspace_id}>
@@ -630,12 +555,28 @@ function Closures({ closures }: { closures: Console['closures'] }) {
 function Clients({ seen: { clients, grants }, act }: { seen: Console; act: Act }) {
   const t = useText();
   const { date, count } = useFormats(zone);
+  const [find, setFind] = useState('');
+  const wanted = find.trim().toLocaleLowerCase();
+  const shown = clients.filter(({ name }) => name.toLocaleLowerCase().includes(wanted));
   return (
-    <section className="section">
-      <h2>{t.clients}</h2>
-      {!clients.length && <p className="muted">{t.clientsNone}</p>}
+    <section className="panel stack">
+      <PanelHead icon="building" title={t.clients} />
+      {!clients.length && <Empty title={t.clientsNone} />}
+      {(clients.length >= 8 || find) && (
+        <SearchBox label={t.bizFind} placeholder={t.bizFind} value={find} onChange={setFind} />
+      )}
+      {clients.length > 0 && !shown.length && (
+        <div className="stack tight" role="status">
+          <p>{t.bizNoMatch}</p>
+          <div>
+            <button className="quiet" onClick={() => setFind('')}>
+              {t.clearChoices}
+            </button>
+          </div>
+        </div>
+      )}
       <ul className="lines">
-        {clients.map((client) => (
+        {shown.map((client) => (
           <m.li layout="position" className="line line-wraps" key={client.id}>
             <div className="stack tight">
               <strong>
@@ -648,16 +589,16 @@ function Clients({ seen: { clients, grants }, act }: { seen: Console; act: Act }
                   week: count(client.active_week),
                 })}
               </span>
-              <span className="small muted">
-                {[
-                  !client.ready && t.clientSettingUp,
-                  client.messaging ? t.clientMessaging : t.clientNoMessaging,
-                  client.last_activity
+              <span className="client-state">
+                {!client.ready && <State tone="wait">{t.clientSettingUp}</State>}
+                <State tone={client.messaging ? 'good' : 'off'}>
+                  {client.messaging ? t.clientMessaging : t.clientNoMessaging}
+                </State>
+                <span className="small muted">
+                  {client.last_activity
                     ? fill(t.clientLast, { time: date(client.last_activity) })
-                    : t.clientQuiet,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+                    : t.clientQuiet}
+                </span>
               </span>
             </div>
             <Access
@@ -688,13 +629,13 @@ function Access({
   if (grant)
     return (
       <div className="stack tight">
-        <span className="small">
+        <State tone={grant.expires_at ? 'good' : 'wait'}>
           {grant.expires_at ? fill(t.accessLive, { time: date(grant.expires_at) }) : t.accessWaiting}
-        </span>
+        </State>
         <div className="row">
           {grant.state === 'live' && (
             <Link
-              className="button"
+              className="button quiet"
               href="/today"
               aria-label={`${t.openAsSupport}: ${client.name}`}
               onClick={() => localStorage.setItem('crm:active', client.id)}
@@ -714,8 +655,15 @@ function Access({
       </div>
     );
   return (
-    <details>
-      <summary aria-label={`${t.askAccess}: ${client.name}`}>{t.askAccess}</summary>
+    <Fold
+      icon="lock"
+      label={
+        <span>
+          {t.askAccess}
+          <span className="sr-only">: {client.name}</span>
+        </span>
+      }
+    >
       <form
         className="stack"
         onSubmit={(event) => {
@@ -750,7 +698,7 @@ function Access({
           </button>
         </div>
       </form>
-    </details>
+    </Fold>
   );
 }
 
@@ -765,8 +713,8 @@ function Owners({ seen: { owners, signupOpen, links }, act }: { seen: Console; a
       done?.();
     });
   return (
-    <section className="section">
-      <h2>{t.newOwners}</h2>
+    <section className="panel stack">
+      <PanelHead icon="user" title={t.newOwners} />
       <p className="muted">{signupOpen ? t.newOwnersOpen : links ? t.newOwnersByLink : t.newOwnersHelp}</p>
       {owners.length > 0 && (
         <ul className="lines">
@@ -806,7 +754,7 @@ function Owners({ seen: { owners, signupOpen, links }, act }: { seen: Console; a
       )}
       {!signupOpen && (
         <form
-          className="fields"
+          className="stack"
           onSubmit={(event) => {
             event.preventDefault();
             const form = event.currentTarget;
@@ -817,9 +765,11 @@ function Owners({ seen: { owners, signupOpen, links }, act }: { seen: Console; a
             {t.email}
             <input name="email" type="email" autoComplete="off" maxLength={254} required />
           </label>
-          <button className="primary" disabled={busy}>
-            {links ? t.makeLink : t.approveOwner}
-          </button>
+          <div>
+            <button className="quiet" disabled={busy}>
+              {links ? t.makeLink : t.approveOwner}
+            </button>
+          </div>
         </form>
       )}
     </section>
@@ -831,8 +781,8 @@ function Passwords({ act }: { act: Act }) {
   const { busy } = useSession();
   const [link, setLink] = useState({ url: '', email: '' });
   return (
-    <section className="section">
-      <h2>{t.forgottenPasswords}</h2>
+    <section className="panel stack">
+      <PanelHead icon="key" title={t.forgottenPasswords} />
       <p className="muted">{t.forgottenHelp}</p>
       <form
         className="stack"
@@ -856,7 +806,7 @@ function Passwords({ act }: { act: Act }) {
           <span className="hint">{t.forgottenReasonHint}</span>
         </label>
         <div>
-          <button className="primary" disabled={busy}>
+          <button className="quiet" disabled={busy}>
             {t.passwordLink}
           </button>
         </div>
@@ -872,8 +822,8 @@ function Resets({ seen: { resets, links }, act }: { seen: Console; act: Act }) {
   const { date } = useFormats(zone);
   const [made, setMade] = useState<Record<string, string>>({});
   return (
-    <section className="section">
-      <h2>{t.lostAuthenticators}</h2>
+    <section className="panel stack">
+      <PanelHead icon="shield" title={t.lostAuthenticators} />
       <p className="muted">{links ? t.lostByLink : t.lostHelp}</p>
       {resets.length > 0 && (
         <ul className="lines">

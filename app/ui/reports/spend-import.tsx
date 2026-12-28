@@ -1,11 +1,13 @@
 'use client';
 
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { SpendField, SpendIssue, SpendPreview } from '../../../src/reports/spend';
 import type { en } from '../../language';
 import { zoneName } from '../clock';
+import { Icon } from '../icons';
 import { NumberTable } from '../number-table';
 import { fill, usePreferences, useText } from '../preferences';
+import { Save } from '../save';
 import { useFormats, useWorkspace } from '../session';
 import { useDays, useFamily } from './frame';
 
@@ -40,7 +42,14 @@ const issueLabels: Record<SpendIssue['code'], Label> = {
 const largest = 393_216;
 type Mapping = Partial<Record<SpendField, string>>;
 
-export function SpendImport({ onImported }: { onImported: () => void }) {
+export function SpendImport({
+  onImported,
+  opening,
+}: {
+  onImported: () => void;
+  /** How often another place on the page asked for this form. */
+  opening: number;
+}) {
   const t = useText();
   const { locale } = usePreferences();
   const { active, busy, run, post } = useWorkspace();
@@ -53,6 +62,13 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
   const [preview, setPreview] = useState<SpendPreview>();
   const [covers, setCovers] = useState<SpendPreview['covers']>();
   const [status, setStatus] = useState('');
+  const box = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!opening || !box.current) return;
+    box.current.open = true;
+    box.current.querySelector<HTMLInputElement>('input[type=file]')?.focus();
+  }, [opening]);
+  const step = preview?.status === 'ready' ? 2 : columns.length > 0 ? 1 : 0;
   const complete = fields.every(([field]) => !required.includes(field) || mapping[field]);
 
   const { conversations, purchases, purchase_value: worth } = preview?.mapping ?? {};
@@ -111,9 +127,20 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
       .join(' · ');
 
   return (
-    <details className="section">
-      <summary>{t.spendTitle}</summary>
+    <details className="spend-import panel" ref={box}>
+      <summary>
+        <Icon name="plus" size={20} />
+        {t.spendTitle}
+      </summary>
       <div className="stack">
+        <ol className="import-steps">
+          {[t.repStepFile, t.repStepColumns, t.repStepSave].map((name, index) => (
+            <li key={name} aria-current={step === index ? 'step' : undefined}>
+              {step > index ? <Icon name="check" size={18} /> : <span>{count(index + 1)}</span>}
+              {name}
+            </li>
+          ))}
+        </ol>
         <form
           className="stack"
           onSubmit={(event) => {
@@ -134,7 +161,7 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
           </label>
           {columns.length > 0 && (
             <fieldset disabled={busy} className="stack">
-              <legend>{t.spendMatch}</legend>
+              <legend className="sr-only">{t.spendMatch}</legend>
               <div className="fields">
                 {fields.map(([field, label]) => (
                   <label key={field}>
@@ -159,9 +186,9 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
             </fieldset>
           )}
           <div>
-            <button className="quiet" disabled={busy || !csv || (columns.length > 0 && !complete)}>
+            <Save className="quiet" disabled={!csv || (columns.length > 0 && !complete)}>
               {t.spendCheck}
-            </button>
+            </Save>
           </div>
         </form>
         {preview?.status === 'invalid' && (
@@ -290,14 +317,17 @@ export function SpendImport({ onImported }: { onImported: () => void }) {
                 </fieldset>
               )}
               <div>
-                <button className="primary" disabled={busy}>
-                  {t.spendCommit}
-                </button>
+                <Save>{t.spendCommit}</Save>
               </div>
             </form>
           </>
         )}
-        {status && <p role="status">{status}</p>}
+        {status && (
+          <p role="status" className="noted">
+            <Icon name={status === t.spendBadFile ? 'alert' : 'check'} size={20} />
+            {status}
+          </p>
+        )}
       </div>
     </details>
   );

@@ -4,10 +4,12 @@ import Link from 'next/link';
 import type { SalesOverview } from '../../src/sales';
 import { OrderName } from './claims';
 import { useRecord } from './data';
+import { Skeleton } from './empty';
+import { LoadFault } from './load-fault';
 import { MoneyThread } from './money-thread';
+import { PanelHead } from './panel-head';
 import { useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
-import { ThreadLoader } from './thread-line';
 
 const shown = 5;
 
@@ -19,24 +21,23 @@ export function Sales() {
   const { value, error, retry } = useRecord<SalesOverview>('/api/sales?view=list');
   const settled = snapshot.orders.filter((order) => order.settled_at).slice(0, shown);
   return (
-    <section className="section" aria-label={t.sales}>
-      <h2>{t.sales}</h2>
-      {error && (
-        <div role="alert" className="row">
-          <p>{t.loadError}</p>
-          <button className="quiet" onClick={retry}>
-            {t.retry}
-          </button>
-        </div>
-      )}
-      {!value && !error && <ThreadLoader label={t.loading} />}
+    <section className="panel today-sales" aria-label={t.sales}>
+      <PanelHead icon="sales" title={t.sales}>
+        <Link className="line-link" href="/sales">
+          {t.openSales}
+        </Link>
+      </PanelHead>
+      {error && <LoadFault label={t.loadError} onRetry={retry} />}
+      {!value && !error && <Skeleton rows={3} label={t.loading} />}
       {value && <MoneyThread overview={value} />}
       {settled.length > 0 && (
         <ul className="lines">
           {settled.map((order) => (
             <li key={order.ref} className="line">
               <span>
-                {order.name}
+                <strong>
+                  <bdi>{order.name}</bdi>
+                </strong>
                 <br />
                 <span className="small muted">
                   {date(String(order.settled_at))} · <OrderName order={order} />
@@ -47,11 +48,6 @@ export function Sales() {
           ))}
         </ul>
       )}
-      <div>
-        <Link className="line-link" href="/sales">
-          {t.openSales}
-        </Link>
-      </div>
     </section>
   );
 }

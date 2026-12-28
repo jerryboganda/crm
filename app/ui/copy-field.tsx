@@ -2,6 +2,7 @@
 
 import * as m from 'motion/react-m';
 import { useState } from 'react';
+import { Icon } from './icons';
 import { useText } from './preferences';
 
 export function CopyButton({
@@ -14,7 +15,8 @@ export function CopyButton({
   name?: string;
   /** What the button says when several stand side by side. */
   text?: string;
-  look?: 'primary' | 'quiet';
+  /** `icon` keeps its words for a screen reader only. */
+  look?: 'primary' | 'quiet' | 'icon';
 }) {
   const t = useText();
   const [copied, setCopied] = useState('');
@@ -23,7 +25,7 @@ export function CopyButton({
     <>
       <button
         type="button"
-        className={look}
+        className={`${look === 'icon' ? 'icon-button' : look} copy ${done ? 'is-done' : ''}`}
         aria-label={name && `${t.devCopy}: ${name}`}
         onClick={() =>
           void navigator.clipboard.writeText(value).then(
@@ -33,7 +35,10 @@ export function CopyButton({
           )
         }
       >
-        {done ? t.devCopied : (text ?? t.devCopy)}
+        <Icon name={done ? 'check' : 'copy'} size={20} />
+        <span className={look === 'icon' ? 'sr-only' : undefined}>
+          {done ? t.devCopied : (text ?? t.devCopy)}
+        </span>
       </button>
       <span className="sr-only" role="status">
         {done ? t.devCopied : ''}

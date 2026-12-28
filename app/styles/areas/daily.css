@@ -1,0 +1,862 @@
+/* Today, tasks, shifts, cases and comments. */
+
+/* Of the actions of a row the usual one has its drawing in the colour of actions. A filled button on each row would
+   leave a page of them. */
+.fold.leads:not([open]) > summary > .icon {
+  color: var(--brand);
+}
+/* Short fields stand in pairs once there is room for two. */
+.pairs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  align-items: start;
+  gap: var(--s4);
+}
+
+/* Today. The two columns are floats, so that neither waits for the height of the other, while the order stays the one
+   a phone reads in: the next customer, what was addressed to you, the work, and last what can wait. */
+.today {
+  display: grid;
+  gap: var(--s5);
+}
+:is(.today-rest, .today-side, .work-columns > *, .work-column > *).stack:not(.panel) {
+  gap: var(--s5);
+}
+.today > * {
+  min-width: 0;
+}
+@media (min-width: 1000px) {
+  .today {
+    display: flow-root;
+    margin-block-end: calc(-1 * var(--s5));
+  }
+  .today > * {
+    margin-block-end: var(--s5);
+  }
+  .today.has-side > .today-next,
+  .today:has(> :is(.today-side, .today-later)) > .today-rest {
+    float: inline-start;
+    clear: inline-start;
+    width: calc(63% - var(--s5));
+  }
+  .today > :is(.today-side, .today-later, .silent-device) {
+    float: inline-end;
+    clear: inline-end;
+    width: 37%;
+  }
+}
+.next-up {
+  display: grid;
+  gap: var(--s3);
+  padding: clamp(16px, 2.4vw, 32px);
+  border: 1px solid var(--rail-raised);
+  border-radius: var(--r-sheet);
+  background: var(--rail);
+  color: var(--on-rail);
+}
+.next-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1) var(--s4);
+}
+.next-up h2 {
+  color: var(--rail-muted);
+  font-size: 1rem;
+  font-weight: 550;
+}
+.next-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--signal);
+}
+.next-wait > .wait {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.next-up .avatar {
+  background: var(--rail-raised);
+  color: var(--on-rail);
+}
+.next-up .person strong {
+  font-size: clamp(1.5rem, 1.1rem + 1.8vw, 2.25rem);
+  line-height: 1.15;
+}
+.next-up .said {
+  display: -webkit-box;
+  justify-self: start;
+  max-width: 52ch;
+  font-size: 1.125rem;
+  /* The box cuts what hangs below its last line, and Arabic letters hang low. */
+  line-height: 1.75;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.next-why {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s2);
+  color: var(--rail-muted);
+}
+.next-why > * + *::before {
+  content: '\00b7';
+  margin-inline-end: var(--s2);
+}
+.next-up .button {
+  justify-self: start;
+  margin-block-start: var(--s2);
+  background: var(--signal);
+  color: var(--rail);
+}
+.next-up .button:hover {
+  background: color-mix(in srgb, var(--signal), var(--on-rail) 24%);
+}
+.next-up :focus-visible {
+  outline-color: var(--on-rail);
+}
+.next-up > .threadline {
+  --line: var(--signal);
+  max-width: 18rem;
+}
+.next-up .threadline-base {
+  stroke: var(--rail-raised);
+}
+@media (max-width: 719px) {
+  .next-up .button {
+    justify-self: stretch;
+  }
+}
+/* Words in the other script still begin where the line begins. */
+.also-waits > .clipped {
+  justify-self: start;
+}
+/* They stand at the edge of the page's side in either script. The dots of a cut line then hang over the other edge, so
+   only what is below is cut. */
+:is(.also-waits > .clipped, .next-up .said, .thread-row .detail > .comment-words, .comment-excerpt) {
+  overflow: visible clip;
+  text-align: -webkit-match-parent;
+  text-align: match-parent;
+}
+/* The last words of the customer stand between the name and the wait where there is room for them. */
+@media (min-width: 720px) {
+  .also-waits {
+    display: grid;
+    grid-template-columns: minmax(12rem, 1fr) minmax(0, 1.2fr) auto;
+  }
+}
+@media (max-width: 719px) {
+  .also-waits > .clipped {
+    display: none;
+  }
+}
+.queues {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12.5rem, 100%), 1fr));
+  gap: var(--s4) var(--s6);
+}
+@media (min-width: 720px) {
+  .queues > :first-child {
+    grid-row: span 2;
+  }
+}
+.queues h3 {
+  color: var(--muted);
+  font-size: var(--label);
+}
+.queues .line {
+  min-height: 48px;
+}
+.queues .queue-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: 1.25rem;
+}
+.queues a.is-late,
+.queues a.is-late:hover {
+  color: var(--danger);
+}
+.queues .is-none {
+  color: var(--muted);
+}
+.queues .is-none .queue-count {
+  font-weight: 420;
+}
+
+/* Reminders are rows of one panel. Only the first of those that stop the work is lit. */
+.prompts {
+  display: grid;
+  gap: var(--s2);
+}
+.prompts > h2 {
+  font-size: 1.25rem;
+}
+.prompt-rows {
+  display: grid;
+}
+.prompt-rows > * + * {
+  border-block-start: 1px solid var(--hairline);
+}
+.prompt-rows > :is(.setup-prompt, .panel.stack) {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  padding: var(--s3) 0;
+  border-inline: 0;
+  border-block-end: 0;
+  border-radius: 0;
+  background: none;
+}
+.prompt-rows > :first-child {
+  border-block-start: 0;
+}
+.prompt-rows > .panel.stack {
+  align-items: start;
+}
+.prompt-rows > .panel > :not(.prompt-mark) {
+  grid-column: 2 / -1;
+}
+.prompt-rows > .panel > h2 {
+  align-self: center;
+  min-height: 0;
+  font-size: 1rem;
+}
+.prompt-rows .setup-prompt > .sign {
+  width: 2.5rem;
+  background: none;
+  color: var(--muted);
+}
+.prompt-rows .setup-prompt > .threadline {
+  grid-area: 2 / 2;
+  max-width: 12rem;
+}
+.prompt-rows .setup-prompt > .icon-chevron {
+  grid-area: 1 / 3;
+}
+.prompt-mark {
+  display: inline-grid;
+  place-items: center;
+  align-self: start;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--r-control);
+  color: var(--muted);
+}
+.is-stopping > .prompt-rows > :first-child > .prompt-mark {
+  background: var(--signal-wash);
+  color: var(--signal-text);
+}
+.setup-words {
+  display: grid;
+}
+.setup-words > span {
+  color: var(--muted);
+}
+.setup-prompt .steps {
+  margin-block-start: var(--s2);
+}
+.panel:has(> .prompt-mark):not(.prompt-rows > *) > .prompt-mark {
+  display: none;
+}
+.silent-device {
+  padding-inline: var(--s2);
+}
+
+/* Comments. The list and the thread share the frame of the inbox. */
+.comment-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s2);
+}
+.thread-row .detail > .comment-words {
+  display: -webkit-box;
+  white-space: normal;
+  color: var(--ink);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.thread > .thread-head > .thread-subject:has(> .comment-excerpt) {
+  display: grid;
+}
+.comment-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+/* On a phone the comments need the height, so where it was written and the words of the post keep one line each, with
+   the way to the post beside them. */
+@media (max-width: 719px) {
+  .thread > .thread-head > .thread-subject:has(> .line-link) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--s3);
+  }
+  .thread-subject:has(> .line-link) > p {
+    display: block;
+    grid-column: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .thread-subject > .line-link {
+    grid-area: 1 / 2 / span 2;
+  }
+}
+.message.comment {
+  border: 1px solid transparent;
+  transition: border-color var(--quick);
+}
+.message.comment.is-answered {
+  border-color: var(--brand);
+}
+/* Nobody else sees a hidden comment, so its words stand back. What to do about it does not. */
+.message.comment.is-hidden > :is(p, strong):not(.warning) {
+  color: var(--muted);
+}
+.message.comment > .actions {
+  margin-block-start: var(--s2);
+}
+.message.comment > .actions button.quiet,
+.message.comment > .actions summary {
+  background: var(--surface);
+}
+.comment-entry > .meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s2);
+}
+.comment-entry.is-stuck {
+  padding: var(--s3);
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--danger-wash);
+}
+/* Whom the answer is for and the draft share one line, so the comments keep their room. */
+.comment-answer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: center;
+}
+.comment-answer > *,
+.comment-answer > form > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.comment-answer > p:first-child {
+  grid-column: 1;
+}
+.comment-answer > .composer-tools {
+  grid-column: 2;
+}
+:is(.comment-answer, .decision, .ask-correction) .save > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.comment-place {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.comment-side {
+  position: relative;
+  display: grid;
+  align-content: start;
+  min-height: 44px;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    background-color var(--quick),
+    border-color var(--quick);
+}
+.comment-side > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.comment-side strong {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.comment-side:hover,
+.comment-side.is-chosen {
+  border-color: var(--brand);
+}
+.comment-side.is-chosen {
+  background: var(--brand-wash);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+.comment-side.is-chosen .icon {
+  color: var(--brand);
+}
+.comment-side:has(:focus-visible) {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.comment-side:has(:disabled) {
+  border-color: var(--hairline);
+  background: none;
+  color: var(--muted);
+  cursor: default;
+}
+.composer.is-private textarea {
+  background: var(--brand-wash);
+}
+
+/* Shifts. Work is a bar, a break the thin line between two bars, and an end nobody recorded stays dashed. */
+.day-line {
+  position: relative;
+  height: 12px;
+  transform-origin: left;
+}
+[dir='rtl'] .day-line {
+  transform-origin: right;
+}
+.day-line i {
+  position: absolute;
+  inset-block: 0;
+}
+.day-line .is-work {
+  min-width: 4px;
+  border-radius: 6px;
+  background: var(--brand);
+}
+.day-line .is-break {
+  inset-block: 5px;
+  background: var(--edge);
+}
+.day-line .is-open {
+  inset-block: 5px auto;
+  border-block-start: 2px dashed var(--danger);
+}
+.day-line .is-now {
+  width: 16px;
+  inset-block: -2px;
+  margin-inline-start: -14px;
+  border: 4px solid var(--brand);
+  border-radius: 50%;
+  background: var(--surface);
+}
+/* The dark panel gives its own names to the colours, so all that stands in it can be read. */
+.shift-now {
+  --ink: var(--on-rail);
+  --muted: var(--rail-muted);
+  --surface: var(--rail);
+  --sunken: var(--rail-raised);
+  --edge: var(--rail-muted);
+  --good: #5fd6a4;
+  --brand: light-dark(#a48af0, #b69bff);
+  gap: var(--s5);
+  padding: clamp(var(--s4), 2.4vw, 32px);
+  border-color: var(--rail-raised);
+  border-radius: var(--r-sheet);
+  background: var(--rail);
+  color: var(--on-rail);
+}
+.shift-now h2 {
+  color: var(--rail-muted);
+  font-size: 1rem;
+  font-weight: 550;
+}
+.shift-now .figure {
+  font-variant-numeric: tabular-nums;
+}
+[lang='ar'] .shift-now .figure {
+  line-height: 1.4;
+}
+.shift-now .primary {
+  background: var(--signal);
+  color: var(--rail);
+}
+.shift-now .primary:hover {
+  background: color-mix(in srgb, var(--signal), var(--on-rail) 24%);
+}
+.shift-now :focus-visible {
+  outline-color: var(--on-rail);
+}
+/* Pausing and going home stand apart, because only one of them can be taken back with a tap. */
+@media (min-width: 720px) {
+  .shift-now > .shift-taps {
+    width: 100%;
+  }
+  .shift-now > .shift-taps > :nth-child(2) {
+    margin-inline-start: auto;
+  }
+}
+.shift-now > .availability {
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--rail-raised);
+}
+.section.shift-day,
+.section + .section.shift-day {
+  padding: var(--s5);
+  border: 1px solid var(--hairline);
+}
+.shift-day > .stack + .stack {
+  padding-block-start: var(--s5);
+  border-block-start: 1px solid var(--hairline);
+}
+.shift-day .tally {
+  align-items: end;
+}
+.shift-day .tally > div {
+  align-self: start;
+}
+.shift-day .tally dd {
+  font-size: 1rem;
+}
+.shift-day .tally dd.hint {
+  font-size: var(--meta);
+}
+.shift-day .tally > .is-main dd {
+  font-size: 1.75rem;
+  line-height: 1.1;
+}
+[lang='ar'] .shift-day .tally > .is-main dd {
+  line-height: 1.4;
+}
+@media (min-width: 720px) {
+  .shift-day .tally:has(> .is-main) {
+    grid-template-columns: minmax(max-content, 1.3fr) repeat(3, minmax(0, 1fr));
+  }
+}
+.shift-help {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+}
+.shift-help dt {
+  color: var(--ink);
+  font-weight: 600;
+}
+.shift-help dd {
+  margin: 0;
+}
+.ask-correction legend {
+  margin-block-end: var(--s2);
+}
+.ask-correction {
+  padding: var(--s4);
+  border-radius: var(--r-control);
+  background: var(--sunken);
+}
+.shift-day .facts,
+.decision .facts {
+  row-gap: var(--s3);
+}
+.facts dd > .day-line {
+  margin-block-start: var(--s2);
+}
+.two-lines {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  color: var(--muted);
+  font-size: var(--meta);
+}
+.decide-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+}
+.decide-head > .muted {
+  font-size: var(--label);
+  font-weight: 500;
+}
+.team-day {
+  align-items: center;
+}
+.team-day input {
+  width: auto;
+}
+@media (max-width: 719px) {
+  .team-day {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .team-day > label {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .team-day > .at-end {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .team-day > button {
+    justify-content: center;
+  }
+  .shift-day .tally > .is-main {
+    grid-column: 1 / -1;
+  }
+  .team-day input {
+    width: 100%;
+  }
+}
+[aria-busy='true'] > .who-when,
+[aria-busy='true'] > .numbers {
+  opacity: 0.6;
+}
+.who-when {
+  display: grid;
+  gap: var(--s3);
+  --names: 9rem;
+}
+.who-when > div {
+  display: grid;
+  grid-template-columns: var(--names) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s1) var(--s4);
+}
+.who-when strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who-when > .hour-marks {
+  position: relative;
+  display: block;
+  height: 1.25rem;
+  margin-inline: calc(var(--names) + var(--s4)) 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.hour-marks > span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+[dir='rtl'] .hour-marks > span {
+  transform: translateX(50%);
+}
+/* At the ends the word turns inwards, or it would stand over the edge of the panel. */
+.hour-marks > .is-first,
+[dir='rtl'] .hour-marks > .is-first {
+  transform: none;
+}
+.hour-marks > .is-last {
+  transform: translateX(-100%);
+}
+[dir='rtl'] .hour-marks > .is-last {
+  transform: translateX(100%);
+}
+.numbers td > .state {
+  vertical-align: middle;
+}
+.on-hours {
+  position: relative;
+  padding-block: var(--s2);
+}
+.on-hours > i {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--hairline);
+}
+@media (max-width: 719px) {
+  .who-when > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .who-when > .hour-marks {
+    margin-inline: 0;
+  }
+}
+.with-face {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+/* The line belongs under the name. Under the initials it looks like a fault. */
+:is(.line-link, .with-face):has(> .person) {
+  text-decoration: none;
+}
+:is(.line-link, .with-face) > .person strong {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Who else is in this chat. */
+.also-here {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.faces-here {
+  display: inline-flex;
+}
+.faces-here > span {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--brand-wash);
+  color: var(--brand-strong);
+  font-size: 0.625rem;
+  font-weight: 600;
+}
+.faces-here > span + span {
+  margin-inline-start: -0.5rem;
+}
+.replying {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.replying > .icon {
+  flex: none;
+}
+
+/* Cases */
+.case-list {
+  display: grid;
+  gap: var(--s4);
+  max-width: 54rem;
+}
+.case-list > li {
+  container-type: inline-size;
+}
+.case-head {
+  display: grid;
+  gap: var(--s1) var(--s4);
+}
+.case-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+}
+@container (min-width: 36rem) {
+  .case-list .case-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .case-list .case-states {
+    grid-area: 1 / 2 / span 2;
+    display: grid;
+    align-self: start;
+    padding-block-start: var(--s2);
+  }
+}
+.case > .reply-body {
+  max-width: 68ch;
+}
+.case > .actions {
+  margin-block-start: var(--s2);
+}
+.case form {
+  max-width: 40rem;
+}
+.held {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s2);
+  padding: var(--s3);
+  border-radius: var(--r-control);
+  background: var(--signal-wash);
+}
+.held > .icon {
+  margin-block-start: 0.1rem;
+  color: var(--signal-text);
+}
+
+/* Tasks */
+.outcomes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
+  gap: var(--s2);
+}
+.outcomes > button {
+  justify-content: start;
+  text-align: start;
+}
+.outcomes > button > span {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.outcomes .icon {
+  flex: none;
+  color: var(--muted);
+}
+.task > p > .icon {
+  vertical-align: -0.2em;
+}
+.work-column {
+  display: grid;
+  max-width: 54rem;
+}
+.work-columns {
+  display: grid;
+  align-items: start;
+  gap: var(--s5);
+}
+@media (min-width: 1100px) {
+  .work-columns {
+    grid-template-columns: minmax(0, 1.5fr) minmax(20rem, 1fr);
+  }
+}
+.task-row {
+  display: grid;
+  padding-block-end: var(--s3);
+}
+.task-row:last-child {
+  padding-block-end: 0;
+}
+.task-row .line {
+  align-items: start;
+}
+/* The note and the actions stand under the name, not under the face, so the face keeps one size. */
+.task-row .person > .avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.task-row .line > .stack > :not(.person),
+.task-row > .actions {
+  padding-inline-start: 3.25rem;
+}
+.task-row .line > time {
+  padding-block-start: 0.6rem;
+}
+@media (max-width: 719px) {
+  .task-row .line {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .task-row .line > .stack {
+    flex-basis: 100%;
+  }
+  .task-row .line > time {
+    padding-block-start: 0;
+    padding-inline-start: 3.25rem;
+  }
+  .task-row > .actions > .fold > summary {
+    padding-inline: 0.75rem;
+  }
+  /* A form needs the whole row. The buttons above it stay where they are. */
+  .task-row > .actions > .fold[open]::details-content {
+    margin-inline-start: -3.25rem;
+  }
+}
+.task-day > h3 {
+  padding-block-start: var(--s2);
+  color: var(--muted);
+  font-size: var(--label);
+}

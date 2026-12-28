@@ -11,6 +11,10 @@ export function instantOf(local: string, timeZone: string) {
   return new Date(typed - ahead(guess, timeZone)).toISOString();
 }
 
+/** The day so many days after this one, or before it. Both are days of the calendar, in no time zone. */
+export const dayPlus = (day: string, days: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
 /** The same moment in the form a date field shows. */
 export const localOf = (at: string | number, timeZone: string) =>
   wall(new Date(at).getTime(), timeZone).replace(' ', 'T').slice(0, 16);
@@ -37,6 +41,23 @@ export function whenIn(timeZone: string, locale: string, at: string | number) {
   } catch {
     return `${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
   }
+}
+
+/** As short as it stays clear: the time for today, the day and month for this year, with the year for any other. */
+export function shortDate(at: string | number, timeZone: string, locale: string) {
+  const date = new Date(at);
+  const day = (one: Date) => wall(one.getTime(), timeZone).slice(0, 10);
+  const now = day(new Date());
+  return new Intl.DateTimeFormat(locale, {
+    timeZone,
+    ...(day(date) === now
+      ? { hour: 'numeric', minute: '2-digit' }
+      : {
+          day: 'numeric',
+          month: 'short',
+          ...(day(date).slice(0, 4) !== now.slice(0, 4) && { year: 'numeric' }),
+        }),
+  }).format(date);
 }
 
 /** What people call a zone, such as Egypt Time, instead of the name of its file. */

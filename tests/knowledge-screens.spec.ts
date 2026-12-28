@@ -186,6 +186,8 @@ for (const [locale, theme] of languages) {
     const crm = await visit(page, info, [locale, theme], 'blank');
     const { t, button, summary, field, sees, press } = crm;
     const rows = page.locator('.lines > li');
+    // Language, source and dates stand behind one button, as most approvals need none of them.
+    const unfold = (within?: Locator) => button(t.approvalMore, within).click();
 
     // A picture shows something for sale, so an empty catalogue comes first.
     await page.goto('/settings');
@@ -211,6 +213,7 @@ for (const [locale, theme] of languages) {
     await field(t.imageCaption, form).fill('City bike £300, Road bike £400');
     await form.getByRole('checkbox', { name: 'City bike' }).check();
     await form.getByRole('checkbox', { name: 'Road bike' }).check();
+    await unfold(form);
     await field(t.approvalSource, form).fill('Photo day');
     await press(button(t.saveAnswer, form), () => sees(t.imageUnsupported));
     await field(t.imageFile, form).setInputFiles(photo('both.png', 200, 90, 40));
@@ -240,6 +243,7 @@ for (const [locale, theme] of languages) {
     await field(t.linkTitleField).fill('Find your size');
     await field(t.linkAddress).fill('https://bikes.example/size');
     await field(t.linkNeeds).fill('Your height');
+    await unfold();
     await field(t.approvalLanguage).selectOption('both');
     await press(button(t.saveAnswer), () => sees('https://bikes.example/size'));
     const more = page.locator('details').filter({ has: summary(t.linkAdd) });
@@ -248,6 +252,7 @@ for (const [locale, theme] of languages) {
     await field(t.linkAddress, more).fill('https://bikes.example/other');
     await press(button(t.saveAnswer, more), () => sees(t.linkTaken));
     await field(t.linkPurpose, more).selectOption('account');
+    await unfold(more);
     await field(t.approvalFrom, more).fill('2039-01-01T10:00');
     await field(t.answerUntil, more).fill('2038-01-01T10:00');
     await press(button(t.saveAnswer, more), () => sees(t.datesCrossed));
@@ -264,6 +269,7 @@ for (const [locale, theme] of languages) {
     await page.goto('/settings/answers');
     await field(t.answerTitle).fill('Can I bring a bike back?');
     await field(t.answerBody).fill('Yes, within 14 days.');
+    await unfold();
     await field(t.answerWords).fill('return, refund، استرجاع');
     await field(t.answerProduct).selectOption({ label: 'City bike' });
     await field(t.approvalSource).fill('Shop handbook');
@@ -293,6 +299,7 @@ for (const [locale, theme] of languages) {
     await expect(rows.locator('summary')).toHaveCount(1);
 
     await page.goto('/settings/catalogue');
+    await summary(t.change).first().click();
     await sees(new RegExp(t.answerVersion.split('{version}')[0] + '1.*Lina Owner'));
 
     // An agent reads all of it and changes nothing.

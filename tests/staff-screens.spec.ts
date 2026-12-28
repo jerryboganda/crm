@@ -137,8 +137,8 @@ for (const [locale, theme, t] of looks) {
     await expect(back).toBeVisible();
     await expect(omar.page.locator('summary').getByText('North', { exact: true })).toHaveCount(0);
     await checkScreen(omar.page, 'archived-team', shot);
-    await omar.page.locator('summary').getByText(t.addTeam, { exact: true }).click();
-    const added = omar.page.locator('details[open]');
+    await button(omar.page.locator('main'), t.addTeam).click();
+    const added = omar.page.getByRole('region', { name: t.addTeam, exact: true });
     await added.getByLabel(t.teamName).fill('south');
     await button(added, t.saveTeam).click();
     await expect(omar.page.getByText(t.teamNameUsed)).toBeVisible();

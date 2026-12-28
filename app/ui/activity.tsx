@@ -5,12 +5,16 @@ import { useState } from 'react';
 import type { Did, Entry, Topic } from '../../src/activity';
 import type { en } from '../language';
 import { useList } from './data';
+import { DayList } from './day-list';
+import { Empty, Skeleton } from './empty';
 import { Page } from './frame';
+import { useHeld } from './held';
+import { Icon, type IconName } from './icons';
+import { LoadFault } from './load-fault';
 import { fill, usePreferences, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useWorkspace } from './session';
 import { rights } from './team-access';
-import { ThreadLoader } from './thread-line';
 
 const topicNames: Record<Topic, keyof typeof en> = {
   access: 'topicAccess',
@@ -25,6 +29,14 @@ const makers: Record<Exclude<Entry['by'], 'person'>, keyof typeof en> = {
   website: 'byWebsite',
   program: 'byProgram',
   service: 'byService',
+};
+
+const makerIcons: Record<Entry['by'], IconName> = {
+  person: 'user',
+  support: 'shield',
+  website: 'globe',
+  program: 'code',
+  service: 'refresh',
 };
 
 /** Who had the chat and who has it now, and the same for its team when that changed. */
@@ -78,22 +90,21 @@ export function Activity() {
   const query = new URLSearchParams();
   if (topic) query.set('topic', topic);
   if (person) query.set('person', person);
-  const { page, rows, more, busy, failed, retry, showMore } = useList<
-    Entry,
-    { people: { id: string; name: string }[] }
-  >(`/api/activity?${query}`);
-  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: active.time_zone });
+  const {
+    page: fresh,
+    more,
+    busy,
+    failed,
+    retry,
+    showMore,
+  } = useList<Entry, { people: { id: string; name: string }[] }>(`/api/activity?${query}`);
+  const { value: page, old } = useHeld(fresh);
+  const rows = page?.rows;
   const time = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone: active.time_zone });
-  const days: { name: string; entries: Entry[] }[] = [];
-  for (const entry of rows ?? []) {
-    const name = day.format(new Date(entry.at));
-    if (days.at(-1)?.name === name) days.at(-1)!.entries.push(entry);
-    else days.push({ name, entries: [entry] });
-  }
   const people = page?.people ?? [];
   return (
     <Page title={t.activityTitle} note={t.activityHelp}>
-      <div className="fields">
+      <div className="fields log-filters">
         <label>
           {t.activityTopic}
           <select value={topic} onChange={(event) => setTopic(event.target.value as Topic | '')}>
@@ -117,24 +128,35 @@ export function Activity() {
           </select>
         </label>
       </div>
-      {failed && (
-        <div role="alert" className="stack tight">
-          <p>{t.activityError}</p>
-          <div>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
-        </div>
-      )}
-      {!rows && !failed && <ThreadLoader label={t.loading} />}
-      {rows?.length === 0 && <p className="muted">{t.activityNone}</p>}
-      {days.map(({ name, entries }) => (
-        <section className="section" key={name}>
-          <h2>{name}</h2>
-          <ul className="lines">
-            {entries.map((entry) => (
-              <li className="line" key={entry.id}>
+      {failed && <LoadFault label={t.activityError} onRetry={retry} />}
+      {!rows && !failed && <Skeleton rows={6} label={t.loading} />}
+      {rows?.length === 0 &&
+        !failed &&
+        (topic || person ? (
+          <Empty
+            icon="filter"
+            title={t.activityNone}
+            action={
+              <button
+                className="quiet"
+                onClick={() => {
+                  setTopic('');
+                  setPerson('');
+                }}
+              >
+                {t.clearChoices}
+              </button>
+            }
+          />
+        ) : (
+          <Empty icon="history" title={t.activityEmpty} />
+        ))}
+      {!!rows?.length && !(old && failed) && (
+        <div className={old ? 'is-old' : undefined} aria-busy={old}>
+          <DayList rows={rows} at={({ at }) => at} timeZone={active.time_zone}>
+            {(entry) => (
+              <li className="line log-line" key={entry.id}>
+                <Icon name={makerIcons[entry.by]} size={20} />
                 <span>
                   <strong>{entry.did ? t[`did_${entry.did}` as `did_${Did}`] : t.did_other}</strong>
                   <br />
@@ -180,10 +202,10 @@ export function Activity() {
                   {time.format(new Date(entry.at))}
                 </time>
               </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+            )}
+          </DayList>
+        </div>
+      )}
       {more && (
         <div>
           <button className="quiet" disabled={busy} onClick={() => void showMore()}>

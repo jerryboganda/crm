@@ -2,92 +2,111 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { EntryFrame, EntryNote, EntryState, SecretField, Work } from './entry';
+import { Fold } from './fold';
+import { Icon } from './icons';
 import { useText } from './preferences';
+import { Save } from './save';
 import { useSession } from './session';
+import { State } from './toolbar';
 
 /** Hidden in the local demo, where accounts have no authenticator at all. */
 export function AuthenticatorSettings({ operator = false }: { operator?: boolean }) {
   const t = useText();
-  const { flags, snapshot, busy, submit, post, refresh, notify, setMfa } = useSession();
+  const { flags, snapshot, notify, setMfa } = useSession();
   if (!(flags.emailRecovery || flags.links) || !snapshot) return null;
-  if (!snapshot.rights.enrolled)
-    return (
-      <section className="section">
-        <h2>{t.authenticator}</h2>
-        <p className="muted">{t.authenticatorOff}</p>
-        {operator ? (
-          <p>{t.authenticatorAdviceOperator}</p>
-        ) : (
-          ['owner', 'manager'].includes(snapshot.active?.role ?? '') && <p>{t.authenticatorAdvice}</p>
-        )}
-        <div>
-          <button className="quiet" onClick={() => setMfa('mfaRequired')}>
-            {t.mfaRequired}
-          </button>
-        </div>
-      </section>
-    );
+  const { enrolled } = snapshot.rights;
   return (
-    <section className="section">
-      <h2>{t.authenticator}</h2>
-      <p className="muted">{t.authenticatorOn}</p>
-      <details>
-        <summary>{t.authenticatorReplace}</summary>
-        <form
-          className="stack"
-          onSubmit={(event) =>
-            submit(event, async (fields) => {
-              await post('/api/account/authenticator', Object.fromEntries(fields));
-              await refresh();
-              setMfa('mfaRequired');
-            })
-          }
-        >
-          <p className="muted">{t.authenticatorReplaceHelp}</p>
-          <label>
-            {t.password}
-            <input name="password" type="password" autoComplete="current-password" maxLength={128} required />
-          </label>
-          <label>
-            {t.mfaCode}
-            <input name="code" autoComplete="one-time-code" dir="ltr" minLength={6} maxLength={40} required />
-          </label>
+    <section className="panel stack">
+      <div className="panel-head">
+        <div className="person">
+          <span className={`sign ${enrolled ? 'is-good' : ''}`} aria-hidden="true">
+            <Icon name="shield" />
+          </span>
+          <h2>{t.authenticator}</h2>
+        </div>
+      </div>
+      {enrolled ? (
+        <State tone="good" icon="check">
+          {t.authenticatorOn}
+        </State>
+      ) : (
+        <State tone="off" icon="minus">
+          {t.authenticatorOff}
+        </State>
+      )}
+      {!enrolled && (
+        <>
+          {operator ? (
+            <p>{t.authenticatorAdviceOperator}</p>
+          ) : (
+            ['owner', 'manager'].includes(snapshot.active?.role ?? '') && <p>{t.authenticatorAdvice}</p>
+          )}
           <div>
-            <button className="primary" disabled={busy}>
-              {t.authenticatorReplace}
+            <button className="quiet" onClick={() => setMfa('mfaRequired')}>
+              {t.mfaRequired}
             </button>
           </div>
-        </form>
-      </details>
-      <details>
-        <summary>{t.authenticatorTurnOff}</summary>
-        <form
-          className="stack"
-          onSubmit={(event) =>
-            submit(event, async (fields) => {
-              await post('/api/account/authenticator', Object.fromEntries(fields));
-              await refresh();
-              notify('saved');
-            })
-          }
-        >
-          <p className="muted">{t.authenticatorTurnOffHelp}</p>
-          <label>
-            {t.password}
-            <input name="password" type="password" autoComplete="current-password" maxLength={128} required />
-          </label>
-          <label>
-            {t.mfaCode}
-            <input name="code" autoComplete="one-time-code" dir="ltr" minLength={6} maxLength={40} required />
-          </label>
-          <div>
-            <button className="primary" disabled={busy}>
-              {t.authenticatorTurnOff}
-            </button>
-          </div>
-        </form>
-      </details>
+        </>
+      )}
+      {enrolled && (
+        <div className="actions">
+          <Fold label={t.authenticatorReplace} icon="mobile" name="authenticator">
+            <CodeForm
+              help={t.authenticatorReplaceHelp}
+              go={t.authenticatorReplace}
+              onDone={() => setMfa('mfaRequired')}
+            />
+          </Fold>
+          <Fold label={t.authenticatorTurnOff} icon="lock" name="authenticator">
+            <CodeForm
+              help={t.authenticatorTurnOffHelp}
+              go={t.authenticatorTurnOff}
+              danger
+              onDone={() => notify('saved')}
+            />
+          </Fold>
+        </div>
+      )}
     </section>
+  );
+}
+
+/** Both changes take the authenticator away, so both ask for the password and a code first. */
+function CodeForm({
+  help,
+  go,
+  danger = false,
+  onDone,
+}: {
+  help: string;
+  go: string;
+  danger?: boolean;
+  onDone: () => void;
+}) {
+  const t = useText();
+  const { submit, post, refresh } = useSession();
+  return (
+    <form
+      className="stack code-form"
+      onSubmit={(event) =>
+        submit(event, async (fields) => {
+          await post('/api/account/authenticator', Object.fromEntries(fields));
+          await refresh();
+          onDone();
+        })
+      }
+    >
+      <p className="muted">{help}</p>
+      <SecretField label={t.password} name="password" autoComplete="current-password" maxLength={128} />
+      <label>
+        {t.mfaCode}
+        <input name="code" autoComplete="one-time-code" dir="ltr" minLength={6} maxLength={40} required />
+      </label>
+      <div>
+        <Save className={danger ? 'danger' : 'primary'}>{go}</Save>
+      </div>
+    </form>
   );
 }
 
@@ -113,25 +132,49 @@ export function KeepAuthenticator() {
   }
 
   const settled = state === 'keepDone' || state === 'resetClosed';
+  const { icon, tone } =
+    state === 'keepDone'
+      ? ({ icon: 'check', tone: 'good' } as const)
+      : state === 'resetClosed'
+        ? ({ icon: 'clock', tone: 'wait' } as const)
+        : token === null
+          ? ({ icon: 'link', tone: 'wait' } as const)
+          : ({ icon: 'shield', tone: 'brand' } as const);
   return (
-    <main className="entry entry-single stack">
-      <h1>{t.keepTitle}</h1>
-      {token === null ? <p>{t.linkIncomplete}</p> : !settled && <p>{t.keepText}</p>}
-      <div role="status" className="stack tight">
-        {state && state !== 'busy' && <p>{t[state]}</p>}
-        {state === 'keepDone' && <p className="muted">{t.keepAdvice}</p>}
-      </div>
-      <div>
+    <EntryFrame>
+      <section className="panel stack">
+        <EntryState icon={icon} tone={tone} title={t.keepTitle}>
+          {token === null ? <p>{t.linkIncomplete}</p> : !settled && <p>{t.keepText}</p>}
+          <div role="status" className="stack tight">
+            {settled && <p>{t[state]}</p>}
+            {state === 'keepDone' && <p className="muted">{t.keepAdvice}</p>}
+          </div>
+        </EntryState>
+        <div role="alert">
+          {state === 'unavailable' && (
+            <EntryNote icon="alert" tone="danger">
+              {t.unavailable}
+            </EntryNote>
+          )}
+        </div>
         {settled || token === null ? (
-          <Link className="button primary" href="/today">
+          <Link className="button primary wide" href="/today">
             {t.signIn}
           </Link>
         ) : (
-          <button className="primary" disabled={!token || state === 'busy'} onClick={() => void keep()}>
-            {t.keepButton}
-          </button>
+          // Nothing to press until the address has been read.
+          token && (
+            <Work
+              type="button"
+              className="primary wide"
+              working={state === 'busy'}
+              onClick={() => void keep()}
+            >
+              {t.keepButton}
+            </Work>
+          )
         )}
-      </div>
-    </main>
+      </section>
+    </EntryFrame>
   );
 }

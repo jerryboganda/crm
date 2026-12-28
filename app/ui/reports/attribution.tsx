@@ -7,11 +7,14 @@ import type { Measure } from '../../../src/reports/records';
 import type { en } from '../../language';
 import { zoneName } from '../clock';
 import { useSourceName } from '../heard';
+import { Fold } from '../fold';
 import { NumberTable } from '../number-table';
 import { fill, usePreferences, useText } from '../preferences';
+import { Save } from '../save';
 import { useFormats, useWorkspace } from '../session';
+import { ShareBar } from '../toolbar';
 import { journeyLabels } from '../../../src/reports/words';
-import { useRecordsLink, type ReportQuery } from './frame';
+import { Block, useRecordsLink, type ReportQuery } from './frame';
 
 type Label = keyof typeof en;
 export const proofLabels: Record<Proof, Label> = {
@@ -43,8 +46,8 @@ export function FromAds({
   const { active } = useWorkspace();
   const { count, duration } = useFormats(active.time_zone);
   const records = useRecordsLink(narrow);
-  const line = (label: Label, measure: Measure, value: number) => (
-    <div key={measure} className="contents">
+  const line = (label: Label, measure: Measure, value: number, of?: number) => (
+    <div key={measure}>
       <dt>{t[label]}</dt>
       <dd>
         {value ? (
@@ -54,41 +57,40 @@ export function FromAds({
         ) : (
           count(0)
         )}
+        {of !== undefined && <ShareBar share={of ? value / of : 0} good={measure === 'advertised'} />}
       </dd>
     </div>
   );
+  const orders = Object.values(report.proof).reduce((total, value) => total + value, 0);
   return (
-    <section className="section">
-      <h2>{t.attTitle}</h2>
-      <dl className="facts is-roomy">
+    <Block
+      title={t.attTitle}
+      className="section"
+      note={fill(t.repWindow, { days: duration(report.windowDays * 1440) })}
+    >
+      <dl className="ad-figures">
         {line('attStarted', 'started', report.started)}
         {line('attQualified', 'qualifiedByAd', report.qualifiedByAd)}
-        {line(
-          'repPaidOrders',
-          'orders',
-          Object.values(report.proof).reduce((total, value) => total + value, 0),
-        )}
+        {line('repPaidOrders', 'orders', orders)}
       </dl>
       <h3>{t.attProof}</h3>
-      <dl className="facts is-roomy">
+      <dl className="proof-bars">
         {(Object.keys(proofLabels) as Proof[]).map((proof) =>
-          line(proofLabels[proof], proofMeasures[proof], report.proof[proof]),
+          line(proofLabels[proof], proofMeasures[proof], report.proof[proof], orders),
         )}
-        {report.reasons.matched > 0 && line('attMatched', 'matched', report.reasons.matched)}
+        {report.reasons.matched > 0 && line('attMatched', 'matched', report.reasons.matched, orders)}
       </dl>
-      <p className="small muted">{fill(t.repWindow, { days: duration(report.windowDays * 1440) })}</p>
       {active.role === 'owner' && <WindowForm days={report.windowDays} onChange={onChange} />}
-    </section>
+    </Block>
   );
 }
 
 function WindowForm({ days, onChange }: { days: number; onChange: () => void }) {
   const t = useText();
-  const { busy, submit, write } = useWorkspace();
+  const { submit, write } = useWorkspace();
   const help = useId();
   return (
-    <details>
-      <summary>{t.attWindow}</summary>
+    <Fold label={t.attWindow} icon="clock">
       <form
         className="stack"
         onSubmit={(event) =>
@@ -117,12 +119,10 @@ function WindowForm({ days, onChange }: { days: number; onChange: () => void }) 
           {t.attDaysHelp}
         </p>
         <div>
-          <button className="quiet" disabled={busy}>
-            {t.attSave}
-          </button>
+          <Save>{t.attSave}</Save>
         </div>
       </form>
-    </details>
+    </Fold>
   );
 }
 
@@ -134,9 +134,7 @@ export function Ends({ report, narrow }: { report: Report; narrow: ReportQuery }
   const records = useRecordsLink(narrow);
   if (!report.ends.length) return null;
   return (
-    <section className="section">
-      <h2>{t.attEnds}</h2>
-      <p className="muted">{t.attEndsHelp}</p>
+    <Block title={t.attEnds} className="section" note={t.attEndsHelp}>
       <NumberTable role="group" aria-label={t.attEnds}>
         <table className="numbers is-pinned">
           <thead>
@@ -168,7 +166,7 @@ export function Ends({ report, narrow }: { report: Report; narrow: ReportQuery }
           </tbody>
         </table>
       </NumberTable>
-    </section>
+    </Block>
   );
 }
 
@@ -182,10 +180,9 @@ export function Platforms({ report }: { report: Report }) {
   const { platforms, reasons, periodDays, timeZone } = report;
   if (!platforms.length)
     return (
-      <section className="section">
-        <h2>{t.attPlatforms}</h2>
+      <Block title={t.attPlatforms} className="section">
         <p className="muted">{report.spendCompares ? t.attPlatformsNone : t.repSpendFiltered}</p>
-      </section>
+      </Block>
     );
   const missing = [...new Set(platforms.flatMap(({ value }) => value?.missing ?? []))];
   const claimed = (value: string | null) => value ?? <span className="muted">{t.attNotSaid}</span>;
@@ -198,11 +195,9 @@ export function Platforms({ report }: { report: Report }) {
     ['attWhyRefunds', reasons.refunds],
   ];
   return (
-    <section className="section">
-      <h2>{t.attPlatforms}</h2>
-      <p className="muted">{t.attPlatformsHelp}</p>
+    <Block title={t.attPlatforms} className="section" note={t.attPlatformsHelp}>
       <NumberTable role="group" aria-label={t.attPlatforms}>
-        <table className="numbers is-pinned">
+        <table className="numbers is-pinned is-dense">
           <thead>
             <tr>
               {[
@@ -270,6 +265,6 @@ export function Platforms({ report }: { report: Report }) {
             <li key={label}>{fill(t[label], { count: count(value) })}</li>
           ))}
       </ul>
-    </section>
+    </Block>
   );
 }

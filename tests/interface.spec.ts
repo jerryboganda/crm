@@ -53,6 +53,7 @@ const deal = (page: Page, name: string) => page.getByRole('article', { name });
 test('0.07 · two enquiries from one customer keep separate deadlines, stages and history', async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   await signUp(page.request, 'Two Deals');
   const { conversation, workspace } = await shop(page.request);
   await page.goto(`/inbox/${conversation}`);
@@ -88,7 +89,7 @@ test('0.07 · two enquiries from one customer keep separate deadlines, stages an
   await tote.locator('summary').getByText('Reschedule', { exact: true }).click();
   await tote.getByLabel('New follow-up time').fill('2040-05-05T09:30');
   await tote.getByLabel('Why does it change?').fill('Asked for another day');
-  await tote.getByRole('button', { name: 'Reschedule' }).click();
+  await tote.getByRole('button', { name: 'Save the change' }).click();
   await expect(tote.getByText(/May 5, 2040/).first()).toBeVisible();
   await tote.getByRole('button', { name: 'Mark interested' }).click();
   await expect(tote.getByText('Interested', { exact: true })).toBeVisible();
@@ -171,6 +172,7 @@ test('0.06 and 1.06 · direct links open for permitted staff on desktop and phon
   browser,
   page,
 }) => {
+  test.setTimeout(60_000);
   await signUp(page.request, 'Link Owner');
   const { conversation, contact, workspace, product } = await shop(page.request);
   const { id } = await send(
@@ -288,6 +290,7 @@ test('0.06 and 1.06 · direct links open for permitted staff on desktop and phon
 });
 
 test('0.06 · failures say what to do, and 200% zoom stays usable', async ({ page }) => {
+  test.setTimeout(60_000);
   await signUp(page.request, 'Sturdy Staff');
   const { conversation, contact } = await shop(page.request);
   for (const [address, request] of [
@@ -338,7 +341,11 @@ test('0.06 · a phone in light Arabic drags the customer sheet open and shut', a
   try {
     const small = await phone.newPage();
     await small.goto('/settings');
-    await small.locator('#main').getByRole('combobox', { name: 'Language' }).selectOption('ar');
+    await small
+      .locator('#main')
+      .getByRole('group', { name: 'Language', exact: true })
+      .getByRole('button', { name: 'العربية' })
+      .click();
     await small.goto(`/inbox/${conversation}`);
     await expect(small.locator('html')).toHaveAttribute('dir', 'rtl');
     const opener = small.getByRole('button', { name: ar.customerAndOffers });

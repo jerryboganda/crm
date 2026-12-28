@@ -5,10 +5,17 @@ import type { PointerKind, Sharing as Rules, WouldGet } from '../../src/sharing'
 import type { en } from '../language';
 import { kinds } from './channels';
 import { useRecord } from './data';
-import { Page } from './frame';
+import { Empty, Skeleton } from './empty';
+import { Fold } from './fold';
+import { initials, Page } from './frame';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
 import { fill, useText } from './preferences';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
+import { Spoken } from './spoken';
 import { ThreadLoader } from './thread-line';
+import { ShareBar, State } from './toolbar';
 
 const path = '/api/sharing';
 
@@ -50,11 +57,11 @@ export function MyLanguages() {
   const me = snapshot.colleagues.find(({ user_id }) => user_id === snapshot.viewer);
   if (!me || snapshot.colleagues.length < 2) return null;
   return (
-    <section className="section" aria-label={t.myLanguages}>
-      <h2>{t.myLanguages}</h2>
-      <p className="muted">{t.staffLanguagesHelp}</p>
+    <div className="stack tight">
+      <h3>{t.myLanguages}</h3>
       <LanguagesOf person={me.user_id} name={t.myLanguages} languages={me.languages} />
-    </section>
+      <p className="small muted">{t.staffLanguagesHelp}</p>
+    </div>
   );
 }
 
@@ -80,8 +87,8 @@ function Explained({ on, by, awayMinutes, teams, subjects }: Live) {
     awayMinutes === null ? t.shareSayStays : fill(on ? t.shareSayPassOn : t.shareSayQueue, minutes),
   ];
   return (
-    <section className="stack tight" aria-label={t.shareResult}>
-      <h2>{t.shareResult}</h2>
+    <section className="stack tight share-result" aria-label={t.shareResult}>
+      <h3>{t.shareResult}</h3>
       <ol className="steps" aria-live="polite">
         {says.map((line) => (
           <li key={line}>{line}</li>
@@ -93,7 +100,7 @@ function Explained({ on, by, awayMinutes, teams, subjects }: Live) {
 
 function RulesForm({ value }: { value: Rules }) {
   const t = useText();
-  const { snapshot, busy, submit, write } = useWorkspace();
+  const { snapshot, submit, write } = useWorkspace();
   const awayReply = snapshot.routing?.awayReply;
   const { rules } = value;
   const [on, setOn] = useState(rules.on);
@@ -103,13 +110,18 @@ function RulesForm({ value }: { value: Rules }) {
   const [answers, setAnswers] = useState(!!awayReply?.on);
   return (
     <form
-      className="stack"
+      className="panel stack split-frame"
+      aria-labelledby="share-rules"
       onSubmit={(event) =>
         submit(event, (fields) =>
           write({
             action: 'routing',
             autoAssign: on,
-            share: { by, limit: Number(fields.get('limit')), awayMinutes: passes ? Number(minutes) : null },
+            share: {
+              by,
+              limit: Number(fields.get('limit') ?? rules.limit),
+              awayMinutes: passes ? Number(minutes) : null,
+            },
             awayReply: {
               on: answers,
               en: String(fields.get('en')).trim(),
@@ -119,111 +131,131 @@ function RulesForm({ value }: { value: Rules }) {
         )
       }
     >
-      <div>
-        <label className="toggle">
-          <input type="checkbox" checked={on} onChange={(event) => setOn(event.target.checked)} />
-          {t.autoAssign}
-        </label>
-        <p className="muted small">{t.autoAssignHelp}</p>
-      </div>
-      <fieldset className="stack tight choices" disabled={!on}>
-        <legend>{t.shareBy}</legend>
-        {(
-          [
-            ['turn', t.shareTurn, t.shareTurnHelp],
-            ['capacity', t.shareCapacity, t.shareCapacityHelp],
-          ] as const
-        ).map(([value, label, help]) => (
-          <label className="choice" key={value}>
-            <input
-              type="radio"
-              name="by"
-              value={value}
-              checked={by === value}
-              onChange={() => setBy(value)}
-            />
-            <span>
-              {label}
-              <span className="hint">{help}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      <label>
-        {t.shareLimit}
-        <input
-          className="short"
-          type="number"
-          name="limit"
-          min={1}
-          max={500}
-          required
-          defaultValue={rules.limit}
-        />
-        <span className="hint">{t.shareLimitHelp}</span>
-      </label>
-      <div>
-        <label className="toggle">
-          <input type="checkbox" checked={passes} onChange={(event) => setPasses(event.target.checked)} />
-          {t.sharePassOn}
-        </label>
-        <p className="muted small">{t.sharePassOnHelp}</p>
-      </div>
-      {passes && (
-        <label>
-          {t.shareMinutes}
-          <input
-            className="short"
-            type="number"
-            min={1}
-            max={1440}
-            required
-            value={minutes}
-            onChange={(event) => setMinutes(event.target.value)}
-          />
-        </label>
-      )}
-      <Explained
-        on={on}
-        by={by}
-        limit={rules.limit}
-        awayMinutes={passes ? Number(minutes) : null}
-        teams={snapshot.teams.length > 0}
-        subjects={value.subjects.length > 0}
-      />
-      <fieldset className="stack">
-        <legend>{t.awayReplyTitle}</legend>
-        <div>
-          <label className="toggle">
-            <input type="checkbox" checked={answers} onChange={(event) => setAnswers(event.target.checked)} />
-            {t.awayReplyOn}
-          </label>
-          <p className="muted small">{t.awayReplyHelp}</p>
+      <h2 id="share-rules">{t.shareRules}</h2>
+      <div className="split">
+        <div className="stack rows-apart">
+          <div>
+            <label className="toggle is-switch">
+              <input type="checkbox" checked={on} onChange={(event) => setOn(event.target.checked)} />
+              {t.autoAssign}
+            </label>
+            <p className="muted small">{t.autoAssignHelp}</p>
+          </div>
+          {/* Hidden and not left out, so the limit that was typed is still there when it is turned on again. */}
+          <div className="stack unfolds" hidden={!on}>
+            <fieldset className="stack tight choices">
+              <legend>{t.shareBy}</legend>
+              {(
+                [
+                  ['turn', t.shareTurn, t.shareTurnHelp],
+                  ['capacity', t.shareCapacity, t.shareCapacityHelp],
+                ] as const
+              ).map(([value, label, help]) => (
+                <label className="choice" key={value}>
+                  <input
+                    type="radio"
+                    name="by"
+                    value={value}
+                    checked={by === value}
+                    onChange={() => setBy(value)}
+                  />
+                  <span>
+                    {label}
+                    <span className="hint">{help}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <label>
+              {t.shareLimit}
+              <input
+                className="short"
+                type="number"
+                name="limit"
+                min={1}
+                max={500}
+                required
+                disabled={!on}
+                defaultValue={rules.limit}
+              />
+              <span className="hint">{t.shareLimitHelp}</span>
+            </label>
+          </div>
+          <div className="stack">
+            <div>
+              <label className="toggle is-switch">
+                <input
+                  type="checkbox"
+                  checked={passes}
+                  onChange={(event) => setPasses(event.target.checked)}
+                />
+                {t.sharePassOn}
+              </label>
+              <p className="muted small">{t.sharePassOnHelp}</p>
+            </div>
+            {passes && (
+              <label className="unfolds">
+                {t.shareMinutes}
+                <input
+                  className="short"
+                  type="number"
+                  min={1}
+                  max={1440}
+                  required
+                  value={minutes}
+                  onChange={(event) => setMinutes(event.target.value)}
+                />
+              </label>
+            )}
+          </div>
+          <fieldset className="stack">
+            <legend className="sr-only">{t.awayReplyTitle}</legend>
+            <div>
+              <label className="toggle is-switch">
+                <input
+                  type="checkbox"
+                  checked={answers}
+                  onChange={(event) => setAnswers(event.target.checked)}
+                />
+                {t.awayReplyOn}
+              </label>
+              <p className="muted small">{t.awayReplyHelp}</p>
+            </div>
+            {/* Hidden and not left out, so the words are still there when somebody turns it on again. */}
+            <div className="stack unfolds" hidden={!answers}>
+              {(
+                [
+                  ['en', 'ltr', t.awayReplyEnglish],
+                  ['ar', 'rtl', t.awayReplyArabic],
+                ] as const
+              ).map(([language, direction, label]) => (
+                <label key={language}>
+                  {label}
+                  <textarea
+                    name={language}
+                    dir={direction}
+                    lang={language}
+                    rows={3}
+                    maxLength={1000}
+                    required={answers}
+                    defaultValue={awayReply?.[language]}
+                  />
+                </label>
+              ))}
+            </div>
+          </fieldset>
         </div>
-        {(
-          [
-            ['en', 'ltr', t.awayReplyEnglish],
-            ['ar', 'rtl', t.awayReplyArabic],
-          ] as const
-        ).map(([language, direction, label]) => (
-          <label key={language}>
-            {label}
-            <textarea
-              name={language}
-              dir={direction}
-              lang={language}
-              rows={3}
-              maxLength={1000}
-              required={answers}
-              defaultValue={awayReply?.[language]}
-            />
-          </label>
-        ))}
-      </fieldset>
+        <Explained
+          on={on}
+          by={by}
+          limit={rules.limit}
+          awayMinutes={passes ? Number(minutes) : null}
+          teams={snapshot.teams.length > 0}
+          subjects={value.subjects.length > 0}
+        />
+      </div>
       <div>
-        <button className="primary" disabled={busy}>
-          {t.saveRouting}
-        </button>
+        <Save>{t.saveRouting}</Save>
       </div>
     </form>
   );
@@ -278,77 +310,88 @@ function Next({ value }: { value: Rules }) {
       </label>
     );
   const first = next?.people[0];
+  const taker = value.rules.on && first && !first.skipped ? first : undefined;
+  const answer = !value.rules.on
+    ? t.shareNextOff
+    : taker
+      ? fill(t.shareNextIs, { name: taker.name })
+      : t.shareNextNobody;
   return (
-    <section className="section" aria-label={t.shareNext}>
-      <h2>{t.shareNext}</h2>
-      <p className="muted">{t.shareNextHelp}</p>
-      <div className="fields">
-        {(['team', 'channel', 'label', 'product'] as const).map((kind) =>
-          pick(
-            kind,
-            t[kindNames[kind]],
-            value.choices
-              .filter((choice) => choice.kind === kind)
-              .map((choice) => ({ id: choice.id, name: called(choice) })),
-          ),
-        )}
-        {pick('language', t.shareLanguage, [
-          { id: 'en', name: t.english },
-          { id: 'ar', name: t.arabic },
-        ])}
+    <section className="panel stack" aria-label={t.shareNext}>
+      <div>
+        <h2>{t.shareNext}</h2>
+        <p className="small muted">{t.shareNextHelp}</p>
       </div>
-      {error && <Failed text={t.shareNextError} retry={retry} />}
+      {error && <LoadFault label={t.shareNextError} onRetry={retry} />}
       {!next && !error && <ThreadLoader label={t.loading} />}
       {next && (
-        <>
-          <div role="status" className="stack tight">
-            <p>
-              <strong>
-                {!value.rules.on
-                  ? t.shareNextOff
-                  : first && !first.skipped
-                    ? fill(t.shareNextIs, { name: first.name })
-                    : t.shareNextNobody}
-              </strong>
-            </p>
-            {next.subject && (
-              <p className="small muted">{fill(t.shareNextSubject, { name: next.subject.name })}</p>
+        <div role="status" className="next-taker">
+          {/* Another answer fades in under its own key, so that a change is seen. */}
+          <div key={answer} className="fades-in">
+            {taker ? (
+              <span className="avatar" aria-hidden="true">
+                {initials(taker.name)}
+              </span>
+            ) : (
+              <span className={`sign ${value.rules.on ? 'is-signal' : ''}`} aria-hidden="true">
+                <Icon name={value.rules.on ? 'alert' : 'inbox'} />
+              </span>
             )}
+            <div>
+              <p>
+                <strong className="next-title">{answer}</strong>
+              </p>
+              {next.subject && (
+                <p className="small muted">{fill(t.shareNextSubject, { name: next.subject.name })}</p>
+              )}
+            </div>
           </div>
-          <details>
-            <summary>{t.shareNextOrder}</summary>
-            <ol className="lines">
-              {next.people.map(({ id, name, skipped, open, limit }) => (
-                <li className="line" key={id}>
-                  <span className="stack tight">
-                    <span dir="auto">{name}</span>
-                    <span className="small muted">
-                      {skipped ? t[reasons[skipped]] : t.shareFree}
-                      {' · '}
-                      {fill(t.shareOf, { open: count(open), limit: count(limit) })}
-                    </span>
+        </div>
+      )}
+      {/* While nothing is given out, no question changes the answer. */}
+      {!value.rules.on && value.mayEdit && (
+        <div>
+          <a className="button quiet" href="#share-rules">
+            {t.autoAssign}
+          </a>
+        </div>
+      )}
+      {value.rules.on && (
+        <div className="fields">
+          {(['team', 'channel', 'label', 'product'] as const).map((kind) =>
+            pick(
+              kind,
+              t[kindNames[kind]],
+              value.choices
+                .filter((choice) => choice.kind === kind)
+                .map((choice) => ({ id: choice.id, name: called(choice) })),
+            ),
+          )}
+          {pick('language', t.shareLanguage, [
+            { id: 'en', name: t.english },
+            { id: 'ar', name: t.arabic },
+          ])}
+        </div>
+      )}
+      {next && value.rules.on && (
+        <Fold look="text" label={t.shareNextOrder}>
+          <ol className="lines">
+            {next.people.map(({ id, name, skipped, open, limit }) => (
+              <li className="line" key={id}>
+                <span className="stack tight">
+                  <span dir="auto">{name}</span>
+                  <span className="small muted">
+                    {skipped ? t[reasons[skipped]] : t.shareFree}
+                    {' · '}
+                    {fill(t.shareOf, { open: count(open), limit: count(limit) })}
                   </span>
-                </li>
-              ))}
-            </ol>
-          </details>
-        </>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </Fold>
       )}
     </section>
-  );
-}
-
-function Failed({ text, retry }: { text: string; retry: () => void }) {
-  const t = useText();
-  return (
-    <div role="alert" className="stack tight">
-      <p>{text}</p>
-      <div>
-        <button className="quiet" onClick={retry}>
-          {t.retry}
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -371,38 +414,47 @@ function Person({ person, value }: { person: Rules['people'][number]; value: Rul
   const handles = value.subjects.filter((subject) => person.subjects.includes(subject.id));
   const most = limit ?? value.rules.limit;
   return (
-    <li>
-      <div className="line line-wraps">
-        <div className="stack tight">
+    <li className="line line-wraps sharer">
+      <div className="member-who">
+        <span className="avatar" aria-hidden="true">
+          {initials(name)}
+        </span>
+        <div className="member-facts">
           <strong>
             <bdi>{name}</bdi>
           </strong>
-          <span className="small muted">
-            {[
-              fill(t.shareOf, { open: count(open), limit: count(most) }),
-              ...(skipped && skipped !== 'role' ? [t[reasons[skipped]]] : []),
-              ...(value.subjects.length
-                ? [handles.map((one) => one.name).join(', ') || t.shareAnySubject]
-                : []),
-            ].join(' · ')}
-          </span>
-        </div>
-        <div className="row">
-          <LanguagesOf person={id} name={name} languages={known?.languages ?? person.languages} />
-          <button
-            className="quiet"
-            disabled={busy}
-            aria-label={fill(away ? t.shareSetBackNamed : t.shareSetBusyNamed, { name })}
-            onClick={() => void run(() => write({ action: 'away', member: id, away: !away }))}
+          <State
+            tone={skipped === null ? 'good' : ['busy', 'break', 'full'].includes(skipped) ? 'wait' : 'off'}
           >
-            {away ? t.shareSetBack : t.shareSetBusy}
-          </button>
+            {skipped ? t[reasons[skipped]] : t.shareFree}
+          </State>
+          {value.subjects.length > 0 && (
+            <span className="small muted">
+              {handles.map((one) => one.name).join(', ') || t.shareAnySubject}
+            </span>
+          )}
         </div>
       </div>
+      <div className="sharer-load">
+        <span className="small">{fill(t.shareOf, { open: count(open), limit: count(most) })}</span>
+        <ShareBar share={most ? open / most : 0} />
+      </div>
+      <button
+        className="quiet"
+        disabled={busy}
+        aria-label={fill(away ? t.shareSetBackNamed : t.shareSetBusyNamed, { name })}
+        onClick={() => void run(() => write({ action: 'away', member: id, away: !away }))}
+      >
+        {away ? t.shareSetBack : t.shareSetBusy}
+      </button>
+      <LanguagesOf person={id} name={name} languages={known?.languages ?? person.languages} />
       {value.mayEdit && (
         // A saved change closes the form, and a refused one leaves the words in it.
-        <details key={JSON.stringify([limit, person.subjects])}>
-          <summary aria-label={fill(t.shareChangeNamed, { name })}>{t.shareChange}</summary>
+        <Fold
+          key={JSON.stringify([limit, person.subjects])}
+          icon="edit"
+          label={<Spoken shown={t.shareChange} full={fill(t.shareChangeNamed, { name })} />}
+        >
           <form
             className="stack"
             onSubmit={(event) =>
@@ -448,12 +500,10 @@ function Person({ person, value }: { person: Rules['people'][number]; value: Rul
               </fieldset>
             )}
             <div>
-              <button className="primary" disabled={busy}>
-                {t.shareSave}
-              </button>
+              <Save>{t.shareSave}</Save>
             </div>
           </form>
-        </details>
+        </Fold>
       )}
     </li>
   );
@@ -466,29 +516,39 @@ function Subjects({ value }: { value: Rules }) {
   const send = useSend();
   const { subjects, mayEdit } = value;
   return (
-    <section className="section" aria-label={t.subjects}>
-      <h2>{t.subjects}</h2>
-      <p className="muted">{t.subjectsHelp}</p>
-      {subjects.length === 0 && <p>{t.subjectsNone}</p>}
+    <section className="panel stack" aria-label={t.subjects}>
+      <div className="panel-head">
+        <div>
+          <h2>{t.subjects}</h2>
+          <p className="small muted">{t.subjectsHelp}</p>
+        </div>
+        {mayEdit && (
+          <Fold key={subjects.length} icon="plus" label={t.subjectAdd}>
+            <SubjectForm value={value} />
+          </Fold>
+        )}
+      </div>
+      {subjects.length === 0 && <Empty icon="route" title={t.subjectsNone} />}
       {subjects.length > 0 && (
         <ul className="lines">
           {subjects.map((subject) => (
-            <li key={subject.id}>
-              <div className="line line-wraps">
-                <div className="stack tight">
-                  <strong>
-                    <bdi>{subject.name}</bdi>
-                  </strong>
-                  <span className="small muted breaks">
-                    {subject.pointers
-                      .map((one) => `${t[kindNames[one.kind]]}: \u2068${called(one)}\u2069`)
-                      .join(' · ') || t.subjectPointersNone}
-                  </span>
-                </div>
-                {mayEdit && (
+            <li className="line line-wraps" key={subject.id}>
+              <div className="stack tight grows-first">
+                <strong>
+                  <bdi>{subject.name}</bdi>
+                </strong>
+                <span className="small muted breaks">
+                  {subject.pointers
+                    .map((one) => `${t[kindNames[one.kind]]}: \u2068${called(one)}\u2069`)
+                    .join(' · ') || t.subjectPointersNone}
+                </span>
+              </div>
+              {mayEdit && (
+                <>
                   <button
-                    className="danger"
+                    className="icon-button leaves"
                     disabled={busy}
+                    title={t.remove}
                     aria-label={fill(t.subjectRemoveNamed, { name: subject.name })}
                     onClick={async () => {
                       const sure = await ask({
@@ -499,25 +559,22 @@ function Subjects({ value }: { value: Rules }) {
                       if (sure) void run(() => send({ action: 'remove', id: subject.id }));
                     }}
                   >
-                    {t.remove}
+                    <Icon name="trash" size={20} />
                   </button>
-                )}
-              </div>
-              {mayEdit && (
-                <details key={JSON.stringify(subject)}>
-                  <summary aria-label={fill(t.fieldEditNamed, { name: subject.name })}>{t.fieldEdit}</summary>
-                  <SubjectForm subject={subject} value={value} />
-                </details>
+                  <Fold
+                    key={JSON.stringify(subject)}
+                    icon="edit"
+                    label={
+                      <Spoken shown={t.fieldEdit} full={fill(t.fieldEditNamed, { name: subject.name })} />
+                    }
+                  >
+                    <SubjectForm subject={subject} value={value} />
+                  </Fold>
+                </>
               )}
             </li>
           ))}
         </ul>
-      )}
-      {mayEdit && (
-        <details key={subjects.length}>
-          <summary>{t.subjectAdd}</summary>
-          <SubjectForm value={value} />
-        </details>
       )}
     </section>
   );
@@ -526,7 +583,7 @@ function Subjects({ value }: { value: Rules }) {
 /** Adds a subject, or changes the one it is given. */
 function SubjectForm({ subject, value }: { subject?: Rules['subjects'][number]; value: Rules }) {
   const t = useText();
-  const { busy, submit } = useWorkspace();
+  const { submit } = useWorkspace();
   const called = useCalled();
   const send = useSend();
   const [pointers, setPointers] = useState(subject?.pointers ?? []);
@@ -600,20 +657,19 @@ function SubjectForm({ subject, value }: { subject?: Rules['subjects'][number]; 
               </span>
               <button
                 type="button"
-                className="quiet"
+                className="icon-button"
+                title={t.remove}
                 aria-label={fill(t.subjectRemoveNamed, { name: called(pointed) })}
                 onClick={() => setPointers(pointers.filter((one) => one.target !== pointed.target))}
               >
-                {t.remove}
+                <Icon name="close" size={20} />
               </button>
             </li>
           ))}
         </ul>
       )}
       <div>
-        <button className="primary" disabled={busy}>
-          {t.subjectSave}
-        </button>
+        <Save>{t.subjectSave}</Save>
       </div>
     </form>
   );
@@ -625,30 +681,34 @@ export function Sharing() {
   const { value, error, retry } = useRecord<Rules>(path);
   return (
     <Page title={t.routingSettings} note={t.routingHelp}>
-      {error && <Failed text={t.shareNextError} retry={retry} />}
-      {!value && !error && <ThreadLoader label={t.loading} />}
+      {error && <LoadFault label={t.shareNextError} onRetry={retry} />}
+      {!value && !error && <Skeleton label={t.loading} />}
       {value && (
         <>
           {!value.mayEdit && <p className="muted">{t.leadOnly}</p>}
-          {active.role === 'owner' ? (
-            <RulesForm key={JSON.stringify(value.rules)} value={value} />
-          ) : (
-            <Explained
-              {...value.rules}
-              teams={snapshot.teams.length > 0}
-              subjects={value.subjects.length > 0}
-            />
-          )}
           {value.mayEdit && <Next value={value} />}
-          <section className="section" aria-label={t.sharePeople}>
-            <h2>{t.sharePeople}</h2>
-            <p className="muted">{t.sharePeopleHelp}</p>
+          <section className="panel stack" aria-label={t.sharePeople}>
+            <div>
+              <h2>{t.sharePeople}</h2>
+              <p className="small muted">{t.sharePeopleHelp}</p>
+            </div>
             <ul className="lines">
               {value.people.map((person) => (
                 <Person key={person.id} person={person} value={value} />
               ))}
             </ul>
           </section>
+          {active.role === 'owner' ? (
+            <RulesForm key={JSON.stringify(value.rules)} value={value} />
+          ) : (
+            <div className="panel">
+              <Explained
+                {...value.rules}
+                teams={snapshot.teams.length > 0}
+                subjects={value.subjects.length > 0}
+              />
+            </div>
+          )}
           <Subjects value={value} />
         </>
       )}

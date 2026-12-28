@@ -95,7 +95,7 @@ for (const [locale, theme] of languages) {
       await sees(t.aiLinkConnected);
       await sees(t.aiLinkedSignedIn);
       await sees('Personal');
-      await expect(page.getByRole('progressbar', { name: t.aiMeterWeekly })).toHaveAttribute('value', '40');
+      await expect(page.getByRole('meter', { name: t.aiMeterWeekly })).toHaveAttribute('aria-valuenow', '40');
 
       const feature = async (name: string) =>
         (await read('/api/ai/linked')).features.find((row: any) => row.feature === name);
@@ -161,7 +161,7 @@ for (const [locale, theme] of languages) {
       await keyField.fill(fake.goodKey);
       await press(crm.button(t.aiLinkKeyButton), () => sees(t.aiLinkConnected));
       await sees(fill(t.aiKeyEnds, { hint: '0001' }));
-      await expect(page.getByRole('progressbar', { name: t.aiMeterWeekly })).toHaveAttribute('value', '40');
+      await expect(page.getByRole('meter', { name: t.aiMeterWeekly })).toHaveAttribute('aria-valuenow', '40');
       await expect.poll(async () => (await feature('draft_reply')).usable).toBe(true);
       await crm.screen('opencode-key');
       crm.finish();

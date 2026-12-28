@@ -5,11 +5,16 @@ import type { Choices, Device } from '../../src/devices';
 import { noticeGroups, type NoticeGroup } from '../../src/notice-kinds';
 import type { en } from '../language';
 import { useDevice, useTold } from './device';
+import { Skeleton } from './empty';
 import { Page } from './frame';
+import { Icon } from './icons';
 import { here, type Here, useInstall } from './install';
+import { LoadFault } from './load-fault';
+import { PanelHead } from './panel-head';
 import { fill, useText } from './preferences';
+import { Save } from './save';
 import { type Ready, useFormats, useSession, useWorkspace } from './session';
-import { ThreadLoader } from './thread-line';
+import { State } from './toolbar';
 
 type Text = keyof typeof en;
 /** The open business. The service console has none. */
@@ -52,7 +57,7 @@ function Steps({ steps }: { steps: Text[] }) {
   const t = useText();
   if (steps.length === 1) return <p>{t[steps[0]] as string}</p>;
   return (
-    <ol className="steps">
+    <ol className="steps is-counted">
       {steps.map((step) => (
         <li key={step}>{t[step] as string}</li>
       ))}
@@ -76,7 +81,7 @@ export function DeviceSections({ business }: Business) {
   // Which browser this is can be asked only in the browser itself.
   const [place, setPlace] = useState<Here>();
   useEffect(() => setPlace(here()), []);
-  if (!place || state === 'checking') return <ThreadLoader label={t.loading} />;
+  if (!place || state === 'checking') return <Skeleton rows={2} label={t.loading} />;
   return (
     <>
       <Notifications place={place} business={business} />
@@ -101,13 +106,19 @@ function Notifications({ place, business }: { place: Here } & Business) {
     on: 'deviceOn',
   } as const;
   return (
-    <section className="section">
-      <h2>{t.deviceNotices}</h2>
+    <section className="panel stack">
+      <PanelHead
+        icon={state === 'on' ? 'check' : state === 'blocked' ? 'lock' : 'bell'}
+        tone={state === 'on' ? 'good' : state === 'off' ? '' : 'signal'}
+        title={t.deviceNotices}
+      />
       {!told && state !== 'noServer' ? (
         <p>{t.deviceNotForRole}</p>
       ) : (
         <>
-          <p role="status">{t[words[state]]}</p>
+          <p role="status" className="device-state fades-in" key={state}>
+            {t[words[state]]}
+          </p>
           {state === 'on' || state === 'off' ? (
             <p className="muted small">
               {!business ? t.deviceSaysTrouble : business.names_in_notices ? t.deviceSaysNames : t.deviceSays}
@@ -147,16 +158,20 @@ function Install({ place }: { place: Here }) {
   const offer = useInstall();
   const phone = place.apple || place.android;
   return (
-    <section className="section">
-      <h2>{phone ? t.installTitle : t.installTitleDesktop}</h2>
+    <section className="panel stack">
+      <PanelHead
+        icon={phone ? 'mobile' : 'download'}
+        title={phone ? t.installTitle : t.installTitleDesktop}
+      />
       {place.installed ? (
-        <p>{t.installDone}</p>
+        <State tone="good">{t.installDone}</State>
       ) : (
         <>
           <p className="muted">{t.installHelp}</p>
           {offer ? (
             <div>
               <button className="quiet" disabled={busy} onClick={() => void run(offer)}>
+                <Icon name="download" size={20} />
                 {t.installNow}
               </button>
             </div>
@@ -193,18 +208,8 @@ function Everywhere({ business }: Business) {
   useEffect(() => void (shown && load()), [shown, changes, load]);
 
   if (!shown) return null;
-  if (failed)
-    return (
-      <section className="section" role="alert">
-        <p>{t.deviceError}</p>
-        <div>
-          <button className="quiet" onClick={() => void load()}>
-            {t.retry}
-          </button>
-        </div>
-      </section>
-    );
-  if (!kept) return <ThreadLoader label={t.loading} />;
+  if (failed) return <LoadFault label={t.deviceError} onRetry={() => void load()} />;
+  if (!kept) return <Skeleton rows={2} label={t.loading} />;
   return (
     <>
       <Kinds choices={kept.choices} onSaved={load} />
@@ -215,7 +220,7 @@ function Everywhere({ business }: Business) {
 
 function Kinds({ choices, onSaved }: { choices: Choices; onSaved: () => Promise<void> }) {
   const t = useText();
-  const { busy, submit, post, notify } = useSession();
+  const { submit, post, notify } = useSession();
   const { chats } = useTold();
   const [quiet, setQuiet] = useState(!!choices.quiet);
   const zone = zoneHere();
@@ -223,9 +228,11 @@ function Kinds({ choices, onSaved }: { choices: Choices; onSaved: () => Promise<
   // Someone who answers no chats hears only about trouble. What is not offered to them stays as it was.
   const offered = (group: string) => chats || group === 'trouble';
   return (
-    <section className="section">
-      <h2>{t.deviceKinds}</h2>
-      <p className="muted">{t.deviceEverywhere}</p>
+    <section className="panel stack">
+      <div>
+        <h2>{t.deviceKinds}</h2>
+        <p className="small muted">{t.deviceEverywhere}</p>
+      </div>
       <form
         className="stack"
         onSubmit={(event) =>
@@ -254,12 +261,12 @@ function Kinds({ choices, onSaved }: { choices: Choices; onSaved: () => Promise<
               </label>
             ))}
         </div>
-        <label className="toggle">
+        <label className="toggle is-switch">
           <input type="checkbox" checked={quiet} onChange={(event) => setQuiet(event.target.checked)} />
           {t.quietHours}
         </label>
         {quiet && (
-          <div role="group" aria-label={t.quietHours} className="stack tight">
+          <div role="group" aria-label={t.quietHours} className="stack tight unfolds">
             <div className="fields">
               <label>
                 {t.quietStart}
@@ -289,9 +296,7 @@ function Kinds({ choices, onSaved }: { choices: Choices; onSaved: () => Promise<
           </div>
         )}
         <div>
-          <button className="primary" disabled={busy}>
-            {t.saveChoices}
-          </button>
+          <Save className="quiet">{t.saveChoices}</Save>
         </div>
       </form>
     </section>
@@ -312,24 +317,29 @@ function Devices({
   const { date } = useFormats(timeZone);
   const { turnOff } = useDevice();
   return (
-    <section className="section">
-      <h2>{t.yourDevices}</h2>
-      <p className="muted">{devices.length ? t.yourDevicesHelp : t.yourDevicesNone}</p>
+    <section className="panel stack">
+      <div>
+        <h2>{t.yourDevices}</h2>
+        <p className="small muted">{devices.length ? t.yourDevicesHelp : t.yourDevicesNone}</p>
+      </div>
       {devices.length > 0 && (
         <ul className="lines">
           {devices.map(({ id, label, current, seen_at }) => (
             <li className="line line-wraps" key={id}>
-              <span>
-                <strong>
-                  <bdi>{label}</bdi>
-                </strong>
-                <br />
-                <span className="small muted">
-                  {current ? t.thisDevice : fill(t.deviceSeen, { date: date(seen_at) })}
+              <span className="watched-name">
+                <Icon name="device" />
+                <span>
+                  <strong>
+                    <bdi>{label}</bdi>
+                  </strong>
+                  <br />
+                  <span className="small muted">
+                    {current ? t.thisDevice : fill(t.deviceSeen, { date: date(seen_at) })}
+                  </span>
                 </span>
               </span>
               <button
-                className="quiet"
+                className="text"
                 disabled={busy}
                 aria-label={fill(t.deviceRemove, { name: label })}
                 onClick={() =>

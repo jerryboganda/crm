@@ -11,7 +11,7 @@ import { fill, usePreferences, useText } from './preferences';
 import { reasonFor } from './reasons';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
-import { useMinutesLeft } from './time-left';
+import { useClock, useMinutesLeft } from './time-left';
 
 export type Message = ConversationRecord['messages'][number];
 
@@ -47,6 +47,7 @@ export function MessageContent({ message, record }: { message: Message; record: 
   const { locale } = usePreferences();
   const { active } = useWorkspace();
   const { date } = useFormats(active.time_zone);
+  const { time } = useClock(active.time_zone);
   const { direction, state, mail } = message;
   const origin = useOrigin()(message);
   const names = new Intl.ListFormat(locale, { type: 'conjunction' }).format(message.mentions);
@@ -72,7 +73,9 @@ export function MessageContent({ message, record }: { message: Message; record: 
         </>
       )}
       <span className="meta">
-        <time dateTime={message.created_at}>{date(message.created_at)}</time>
+        <time dateTime={message.created_at} title={date(message.created_at)}>
+          {time(message.created_at)}
+        </time>
         {origin && (
           <>
             {' · '}

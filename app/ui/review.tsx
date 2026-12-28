@@ -4,22 +4,28 @@ import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Evidence } from '../../src/ai/evidence';
 import type { Finding, ReviewedReply, ReviewPage } from '../../src/ai/reviews';
 import type { Category } from '../../src/ai/judge';
 import type { en } from '../language';
 import { categoryLabels, reviewNames } from './categories';
 import { useList } from './data';
+import { Empty } from './empty';
 import { SentFile, useFileAddress } from './files';
-import { Page } from './frame';
+import { Fold } from './fold';
+import { initials, Page } from './frame';
+import { Icon, type IconName } from './icons';
+import { LoadFault } from './load-fault';
 import { fill, usePreferences, useText } from './preferences';
 import { conversationLink } from './queue';
-import { useCountUp } from './rolling';
 import { Sources, SuggestTimes } from './suggestion';
 import { Rules } from './quality-rules';
+import { Block, NotForYou, useShare } from './reports/frame';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
+import { Segmented, ShareBar } from './toolbar';
 import { Marked, WordsForm } from './words';
 
 type Label = keyof typeof en;
@@ -65,6 +71,8 @@ export const overLabels: Record<NonNullable<Evidence['over']>, Label> = {
 const path = '/api/reviews';
 /** The lists that wait for a supervisor, each with how many. */
 const none = { open: 0, drawn: 0, answered: 0 };
+/** Where a supervisor starts: the first of these lists that holds something. */
+const first = ['open', 'answered', 'drawn'] as const;
 /** Below this many settled replies, one mistake moves the figure too far to mean anything. */
 const enough = 30;
 /** Findings that name an error have one. A drawn reply and one without findings do not. */
@@ -74,13 +82,7 @@ export function Review() {
   const t = useText();
   const { active } = useWorkspace();
   if (active.role === 'agent') return <Replies leads={false} />;
-  if (active.role !== 'owner' && active.role !== 'manager')
-    return (
-      <section className="panel stack">
-        <h1>{t.reviewTitle}</h1>
-        <p>{t.denied}</p>
-      </section>
-    );
+  if (active.role !== 'owner' && active.role !== 'manager') return <NotForYou title={t.reviewTitle} />;
   return <Replies leads />;
 }
 
@@ -90,7 +92,8 @@ function Replies({ leads }: { leads: boolean }) {
   const { active, snapshot } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   const message = useSearchParams().get('message');
-  const [state, setState] = useState<State>(leads ? 'open' : 'mine');
+  const [chosen, setState] = useState<State | undefined>(leads ? undefined : 'mine');
+  const state = chosen ?? 'open';
   const [staff, setStaff] = useState('');
   const [category, setCategory] = useState<Category | ''>('');
   const query = new URLSearchParams(message ? (leads ? { message } : { message, state }) : { state });
@@ -98,122 +101,184 @@ function Replies({ leads }: { leads: boolean }) {
   if (!message && staff && !mine) query.set('staff', staff);
   if (!message && category && byCategory(state)) query.set('category', category);
   const list = useList<ReviewedReply, Omit<ReviewPage, 'rows' | 'next'>>(`${path}?${query}`, { live: true });
-  const { page, rows, more, busy, failed, retry, showMore } = list;
+  const { page, more, busy, failed, retry, showMore } = list;
+  // The counts come with the first list, and a stored copy of it may be old. The reader is moved this once.
+  const undecided = !chosen && !message;
+  if (undecided && page?.waiting && list.began !== undefined)
+    setState(first.find((name) => page.waiting?.[name]) ?? 'open');
+  const rows = undecided ? undefined : list.rows;
+  const { locale } = usePreferences();
+  const queue = useRef<HTMLDivElement>(null);
+  const shown = useRef<string[]>([]);
+  const gone = useRef(-1);
+  useEffect(() => {
+    const now = rows?.map((reply) => reply.message) ?? [];
+    const lost = shown.current.findIndex((id) => !now.includes(id));
+    if (lost >= 0) gone.current = lost;
+    shown.current = now;
+  }, [rows]);
+  /** The button that was pressed left with its reply, so the reader goes on at the one that took its place. */
+  const goOn = () => {
+    if (gone.current < 0 || document.activeElement !== document.body) return;
+    const next = [...(queue.current?.querySelectorAll<HTMLElement>('article') ?? [])];
+    (next[gone.current] ?? next.at(-1) ?? queue.current)?.focus({ preventScroll: true });
+    gone.current = -1;
+  };
   const narrowed = (!!staff && !mine) || (!!category && byCategory(state));
   return (
     <Page
       title={leads ? t.reviewTitle : t.reviewMineTitle}
       note={leads ? t.reviewHelp : t.reviewMineHelp}
+      back={
+        message
+          ? { href: '/review', label: t.reviewAll }
+          : leads
+            ? { href: '/overview', label: t.overview }
+            : undefined
+      }
       actions={
-        <div className="row">
-          <Link href="/settings/quality" className="line-link">
-            {t.guideTitle}
-          </Link>
-          {(message || leads) && (
-            <Link href={message ? '/review' : '/overview'} className="line-link">
-              {message ? t.reviewAll : t.overview}
-            </Link>
-          )}
-        </div>
+        <Link href="/settings/quality" className="button quiet">
+          <Icon name="check" size={20} />
+          {t.guideTitle}
+        </Link>
       }
     >
-      {page && !message && <Standing page={page} mine={mine} />}
-      {!message && (
-        <div className="narrow">
-          {leads && (
-            <div className="switch is-fitted" role="group" aria-label={t.view}>
-              {(Object.keys(states) as State[]).map((name) => {
-                const waiting = name in none ? page?.waiting?.[name as keyof typeof none] : 0;
-                return (
-                  <button key={name} aria-pressed={state === name} onClick={() => setState(name)}>
-                    {t[states[name][0]]}
-                    {!!waiting && ` (${count(waiting)})`}
-                  </button>
-                );
-              })}
+      {page && !message && !mine && <Checks page={page} />}
+      <div className={`review-frame ${message ? 'is-single' : ''}`}>
+        <div className="stack review-queue" ref={queue} tabIndex={-1}>
+          {!message && (leads || !mine) && (
+            <div className="stack tight">
+              {leads && (
+                <div className="review-views">
+                  <Segmented
+                    label={t.view}
+                    value={chosen}
+                    options={(Object.keys(states) as State[]).map((name) => {
+                      const waiting = name in none ? page?.waiting?.[name as keyof typeof none] : 0;
+                      return {
+                        value: name,
+                        label: `${t[states[name][0]]}${waiting ? ` (${count(waiting)})` : ''}`,
+                      };
+                    })}
+                    onChange={setState}
+                  />
+                </div>
+              )}
+              {(!mine || byCategory(state)) && (
+                <div className="report-bar">
+                  {!mine && (
+                    <label className="beside-label">
+                      {t.reviewStaff}
+                      <select value={staff} onChange={(event) => setStaff(event.target.value)}>
+                        <option value="">{t.anyStaff}</option>
+                        {snapshot.colleagues.map(({ user_id, name }) => (
+                          <option key={user_id} value={user_id}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {byCategory(state) && (
+                    <label className="beside-label">
+                      {t.reviewCategory}
+                      <select
+                        value={category}
+                        onChange={(event) => setCategory(event.target.value as Category | '')}
+                      >
+                        <option value="">{t.anyCategory}</option>
+                        {reviewNames.map((name) => (
+                          <option key={name} value={name}>
+                            {t[categoryLabels[name]]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+              )}
             </div>
           )}
-          {!mine && (
-            <label>
-              {t.reviewStaff}
-              <select value={staff} onChange={(event) => setStaff(event.target.value)}>
-                <option value="">{t.anyStaff}</option>
-                {snapshot.colleagues.map(({ user_id, name }) => (
-                  <option key={user_id} value={user_id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
+          {failed && <LoadFault label={t.reviewLoadError} onRetry={retry} />}
+          {!rows && !failed && <ThreadLoader label={t.loading} />}
+          {rows?.length === 0 && (
+            <Empty
+              icon={message || narrowed ? 'search' : 'check'}
+              title={
+                message
+                  ? t[leads ? 'reviewNotHere' : 'reviewNoneMine']
+                  : narrowed
+                    ? t.reviewNoneHere
+                    : state === 'drawn' && page && page.shares.staffShare + page.shares.agentShare === 0
+                      ? t.reviewNoShare
+                      : t[states[state][1]]
+              }
+              action={
+                state === 'open' &&
+                !message &&
+                !narrowed &&
+                !!page?.waiting?.drawn && (
+                  <button type="button" className="quiet" onClick={() => setState('drawn')}>
+                    {t.reviewToSample}
+                  </button>
+                )
+              }
+            />
           )}
-          {byCategory(state) && (
-            <label>
-              {t.reviewCategory}
-              <select value={category} onChange={(event) => setCategory(event.target.value as Category | '')}>
-                <option value="">{t.anyCategory}</option>
-                {reviewNames.map((name) => (
-                  <option key={name} value={name}>
-                    {t[categoryLabels[name]]}
-                  </option>
+          {rows && (
+            <ul className="verdicts">
+              <AnimatePresence initial={false} onExitComplete={goOn}>
+                {rows.map((reply) => (
+                  <m.li
+                    key={reply.message}
+                    layout="position"
+                    className="verdict panel"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, x: locale === 'ar' ? -12 : 12 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    <Reply reply={reply} mine={mine} />
+                  </m.li>
                 ))}
-              </select>
-            </label>
+              </AnimatePresence>
+            </ul>
+          )}
+          {more && (
+            <div>
+              <button type="button" className="quiet" disabled={busy} onClick={() => void showMore()}>
+                {t.showMore}
+              </button>
+            </div>
           )}
         </div>
-      )}
-      {failed && (
-        <div role="alert" className="stack tight">
-          <p>{t.reviewLoadError}</p>
-          <div>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
-        </div>
-      )}
-      {!rows && !failed && <ThreadLoader label={t.loading} />}
-      {rows?.length === 0 && (
-        <p className="muted">
-          {message
-            ? t[leads ? 'reviewNotHere' : 'reviewNoneMine']
-            : narrowed
-              ? t.reviewNoneHere
-              : state === 'drawn' && page && page.shares.staffShare + page.shares.agentShare === 0
-                ? t.reviewNoShare
-                : t[states[state][1]]}
-        </p>
-      )}
-      {rows && rows.length > 0 && (
-        <ul className="verdicts">
-          <AnimatePresence initial={false}>
-            {rows.map((reply) => (
-              <m.li
-                key={reply.message}
-                layout="position"
-                className="verdict"
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, x: 48 }}
-              >
-                <Reply reply={reply} mine={mine} />
-              </m.li>
-            ))}
-          </AnimatePresence>
-        </ul>
-      )}
-      {more && (
-        <div>
-          <button className="quiet" disabled={busy} onClick={() => void showMore()}>
-            {t.showMore}
-          </button>
-        </div>
-      )}
+        {page && !message && <Standing page={page} mine={mine} />}
+      </div>
     </Page>
   );
 }
 
 type Totals = Omit<ReviewPage, 'rows' | 'next'>;
-/** How far the checks and the sample reach, and what people settled. An open finding says nothing about anyone. */
+/** Whether replies are checked at all. Off is a choice of the owner, a stop is a fault. */
+function Checks({ page: { checks, paused } }: { page: Totals }) {
+  const t = useText();
+  const { active } = useWorkspace();
+  if (checks === 'on' && !paused) return null;
+  const stopped = checks !== 'off' && paused;
+  return (
+    <div className={`panel checks-off ${stopped ? 'is-stopped' : ''}`} role={stopped ? 'alert' : undefined}>
+      <Icon name={stopped ? 'alert' : 'eye'} />
+      <p>{checks === 'off' ? t.reviewOff : paused ? t.reviewStopped : t.reviewTrial}</p>
+      {active.role === 'owner' && (
+        <Link className="button quiet" href="/settings/ai">
+          {t.aiTitle}
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/** What people settled, with how far the checks and the sample reach behind it. An open finding says nothing yet. */
 function Standing({ page, mine }: { page: Totals; mine: boolean }) {
   const t = useText();
   const { locale } = usePreferences();
@@ -221,61 +286,65 @@ function Standing({ page, mine }: { page: Totals; mine: boolean }) {
   const { count } = useFormats(active.time_zone);
   const { checks, paused, shares, agent } = page;
   const { sent, drawn, checked, partial, judged, wrong, waiting } = page.quality;
-  const share = useCountUp(judged ? Math.floor(((judged - wrong) / judged) * 100) : 0, judged > 0);
   const percent = new Intl.NumberFormat(locale, { style: 'percent' });
+  const share = useShare();
   const trial = checks === 'silent' && !paused;
+  const right = judged - wrong;
   return (
-    <>
-      {!mine && (checks !== 'on' || paused) && (
-        <p className={trial ? 'muted' : 'notice warning'}>
-          {checks === 'off' ? t.reviewOff : paused ? t.reviewStopped : t.reviewTrial}
-        </p>
-      )}
-      <section className="stack tight" aria-label={t.qualityTitle}>
-        <h2>{t.qualityTitle}</h2>
+    <aside className="review-standing">
+      <Block title={t.qualityTitle} icon="star">
         {judged > 0 ? (
-          <p>
-            <strong className="figure">{percent.format(share / 100)}</strong> {t.qualityGood}
-          </p>
+          <div className="stack tight">
+            <p className="figure-line">
+              <strong className="figure">{share(right, judged)}</strong>
+              <span>{t.qualityGood}</span>
+            </p>
+            <ShareBar share={right / judged} good />
+            <p className="small muted">
+              {fill(t.qualityCount, { right: count(right), judged: count(judged) })}
+              {judged < enough && ` ${t.qualityFew}`}
+            </p>
+          </div>
         ) : (
-          <p>{mine ? t.qualityNoneMine : t.qualityNone}</p>
+          <p className="muted">{mine ? t.qualityNoneMine : t.qualityNone}</p>
         )}
-        <p className="small muted">
-          {[
-            judged > 0 && fill(t.qualityCount, { right: count(judged - wrong), judged: count(judged) }),
-            judged > 0 && judged < enough && t.qualityFew,
-            // Trial checks are left out of the figures, so "0 checked" would contradict the findings below.
-            !(trial && checked + partial === 0) &&
-              fill(t.qualityCoverage, { checked: count(checked + partial), sent: count(sent) }),
-            partial > 0 && fill(t.qualityPartial, { count: count(partial) }),
-            drawn > 0 && fill(t.qualityDrawn, { count: count(drawn) }),
-            !!waiting && fill(t.qualityWaiting, { count: count(waiting) }),
-          ]
-            .filter(Boolean)
-            .join(' ')}
-        </p>
-        {agent && agent.sent > 0 && (
-          <p className="small muted">
-            {fill(t.qualityAgent, {
-              sent: count(agent.sent),
-              drawn: count(agent.drawn),
-              judged: count(agent.judged),
-              wrong: count(agent.wrong),
-            })}
-          </p>
-        )}
-        {!mine && (
-          <p className="small muted">
-            {fill(t.qualityShares, {
-              staff: percent.format(shares.staffShare / 100),
-              agent: percent.format(shares.agentShare / 100),
-            })}{' '}
-            {checks !== 'off' && fill(t.qualityRead, { share: percent.format(shares.checkShare / 100) })}{' '}
-            {t.qualityLeftOut}
-          </p>
-        )}
-      </section>
-    </>
+        {!!waiting && <p className="small">{fill(t.qualityWaiting, { count: count(waiting) })}</p>}
+        <Fold label={t.reviewHowRead} icon="chevron" look="text">
+          <div className="stack tight small muted">
+            {/* Trial checks are left out of the figures, so "0 checked" would contradict the findings beside it. */}
+            {!(trial && checked + partial === 0) && (
+              <p>{fill(t.qualityCoverage, { checked: count(checked + partial), sent: count(sent) })}</p>
+            )}
+            {partial > 0 && <p>{fill(t.qualityPartial, { count: count(partial) })}</p>}
+            {drawn > 0 && <p>{fill(t.qualityDrawn, { count: count(drawn) })}</p>}
+            {agent && agent.sent > 0 && (
+              <p>
+                {fill(t.qualityAgent, {
+                  sent: count(agent.sent),
+                  drawn: count(agent.drawn),
+                  judged: count(agent.judged),
+                  wrong: count(agent.wrong),
+                })}
+              </p>
+            )}
+            {!mine && (
+              <>
+                <p>
+                  {fill(t.qualityShares, {
+                    staff: percent.format(shares.staffShare / 100),
+                    agent: percent.format(shares.agentShare / 100),
+                  })}
+                </p>
+                {checks !== 'off' && (
+                  <p>{fill(t.qualityRead, { share: percent.format(shares.checkShare / 100) })}</p>
+                )}
+                <p>{t.qualityLeftOut}</p>
+              </>
+            )}
+          </div>
+        </Fold>
+      </Block>
+    </aside>
   );
 }
 
@@ -292,7 +361,41 @@ function Reply({ reply, mine }: { reply: ReviewedReply; mine: boolean }) {
       : t.reviewReplyUnknown;
   const settles = !mine && !reply.own;
   return (
-    <article className="stack" aria-label={writer}>
+    <article className="stack" aria-label={writer} tabIndex={-1}>
+      <header className="reply-head">
+        <span className="avatar" aria-hidden="true">
+          {reply.agent || !reply.staff ? (
+            <Icon name={reply.agent ? 'plug' : 'user'} size={20} />
+          ) : (
+            initials(reply.staff)
+          )}
+        </span>
+        <p>
+          <strong>
+            {writer}
+            {reply.medium === 'voice' && `, ${t.reviewByVoice}`}
+          </strong>
+          <span className="small muted">
+            <bdi>{date(reply.sent_at)}</bdi>
+            {[
+              reply.drawn && !mine && t.reviewIsDrawn,
+              reply.planned && t.reviewPlanned,
+              reply.draft && !reply.agent && (reply.draft.edited ? t.reviewDraftEdited : t.reviewDraft),
+            ]
+              .filter(Boolean)
+              .map((label) => ` · ${label}`)}
+          </span>
+        </p>
+        {reply.conversation && (
+          <Link
+            className="line-link"
+            href={`${conversationLink(reply.conversation)}?message=${reply.message}`}
+          >
+            <Icon name="chat" size={20} />
+            {t.reviewSeeMessage}
+          </Link>
+        )}
+      </header>
       <div className="exchange">
         {reply.question && reply.customer && (
           <div className="stack tight">
@@ -303,17 +406,6 @@ function Reply({ reply, mine }: { reply: ReviewedReply; mine: boolean }) {
           </div>
         )}
         <div className="stack tight">
-          <span className="small muted">
-            {writer}
-            {reply.medium === 'voice' && `, ${t.reviewByVoice}`} · <bdi>{date(reply.sent_at)}</bdi>
-            {[
-              reply.drawn && !mine && t.reviewIsDrawn,
-              reply.planned && t.reviewPlanned,
-              reply.draft && !reply.agent && (reply.draft.edited ? t.reviewDraftEdited : t.reviewDraft),
-            ]
-              .filter(Boolean)
-              .map((label) => ` · ${label}`)}
-          </span>
           {reply.text && (
             <p className="message outgoing" dir="auto">
               <Marked text={reply.text} phrases={disputed} />
@@ -345,10 +437,9 @@ function Reply({ reply, mine }: { reply: ReviewedReply; mine: boolean }) {
                   <p className="small muted">{t.noTranscript}</p>
                 )}
                 {!file.confirmed && settles && (
-                  <details>
-                    <summary>{file.text ? t.wordsCorrect : t.wordsType}</summary>
+                  <Fold label={file.text ? t.wordsCorrect : t.wordsType} icon="edit">
                     <WordsForm file={file.id} text={file.text ?? ''} />
-                  </details>
+                  </Fold>
                 )}
               </figure>
             ))}
@@ -380,32 +471,39 @@ function Reply({ reply, mine }: { reply: ReviewedReply; mine: boolean }) {
   );
 }
 
+/** More than this pushes the decision off the screen, so a longer list waits to be opened. */
+const glance = 6;
 /** What was true and what was asked of a reply when it left. Later changes are not in here. */
-function Beside({ reply: { agent, facts, guide, draft, findings, pending } }: { reply: ReviewedReply }) {
+function Beside({
+  reply: { agent, facts, guide, draft, findings, pending, cleared },
+}: {
+  reply: ReviewedReply;
+}) {
   const t = useText();
   const { active } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   return (
     <div className="stack tight">
       {facts.length > 0 ? (
-        <details open={!findings.length}>
-          <summary>
-            {t.reviewFacts} ({count(facts.length)})
-          </summary>
-          <ul className="history small">
+        <Fold
+          label={`${t.reviewFacts} (${count(facts.length)})`}
+          icon="chevron"
+          look="text"
+          open={!findings.length && !cleared && facts.length <= glance}
+        >
+          <ul className="true-then small">
             {facts.map((fact) => (
               <li key={fact.id}>
                 <Fact fact={fact} />
               </li>
             ))}
           </ul>
-        </details>
+        </Fold>
       ) : (
         !findings.length && <p className="small muted">{pending ? t.reviewFactsSoon : t.reviewNoFacts}</p>
       )}
       {draft && draft.sources.length > 0 && (
-        <details>
-          <summary>{agent ? t.reviewAgentSources : t.reviewDraftSources}</summary>
+        <Fold label={agent ? t.reviewAgentSources : t.reviewDraftSources} icon="chevron" look="text">
           <Sources sources={draft.sources} />
           {/* A picture that was agreed to asked no service, so nothing was timed. */}
           {!!draft.totalMs && (
@@ -415,13 +513,12 @@ function Beside({ reply: { agent, facts, guide, draft, findings, pending } }: { 
               says={agent ? t.answerTimes : t.suggestTimes}
             />
           )}
-        </details>
+        </Fold>
       )}
       {guide ? (
-        <details>
-          <summary>{fill(t.reviewGuide, { version: count(guide.version) })}</summary>
+        <Fold label={fill(t.reviewGuide, { version: count(guide.version) })} icon="chevron" look="text">
           <Rules rules={guide.rules} />
-        </details>
+        </Fold>
       ) : (
         <p className="small muted">{t.reviewNoGuide}</p>
       )}
@@ -626,9 +723,9 @@ function Decide({ finding, guide }: Guided) {
       </div>
       <RuleChoice guide={guide} />
       <div className="row">
-        <button className="primary" value="accepted" disabled={busy || finding.needs_listening}>
+        <Save value="accepted" disabled={finding.needs_listening}>
           {t.findingConfirm}
-        </button>
+        </Save>
         <button className="quiet" value="dismissed" disabled={busy}>
           {t.findingDismiss}
         </button>
@@ -654,7 +751,7 @@ function Settled({
   const last = finding.decisions.findLastIndex(({ decision }) => ['accepted', 'amended'].includes(decision));
   const answers = mine && !finding.decisions.slice(last).some(({ decision }) => decision === 'answered');
   return (
-    <div className="stack tight">
+    <div className="stack settled">
       {fix && finding.state !== 'dismissed' && (
         <p>
           <span className="small muted">{t.findingFix}</span>
@@ -682,6 +779,8 @@ function Settled({
           action={{ action: 'answer', review: finding.id }}
           title={t.findingAnswer}
           label={t.findingAnswerWords}
+          submit={t.reviewSendAnswer}
+          icon="chat"
         />
       )}
       {settles && finding.answered && (
@@ -689,6 +788,8 @@ function Settled({
           action={{ action: 'uphold', review: finding.id }}
           title={t.findingUphold}
           label={t.findingWhy}
+          submit={t.reviewKeepWhy}
+          icon="check"
           open
         />
       )}
@@ -697,6 +798,8 @@ function Settled({
           action={{ action: 'decide', review: finding.id, decision: 'reopened' }}
           title={t.findingReopen}
           label={t.findingWhy}
+          submit={t.reviewReopenWhy}
+          icon="undo"
         />
       )}
     </div>
@@ -708,18 +811,22 @@ function Because({
   action,
   title,
   label,
+  submit: words,
+  icon,
   open,
 }: {
   action: { action: string } & Record<string, string>;
   title: string;
   label: string;
+  /** What the button of the form says. The fold itself keeps the title. */
+  submit: string;
+  icon: IconName;
   open?: boolean;
 }) {
-  const { busy, submit } = useWorkspace();
+  const { submit } = useWorkspace();
   const settle = useSettle();
   return (
-    <details open={open}>
-      <summary>{title}</summary>
+    <Fold label={title} icon={icon} open={open}>
       <form
         className="stack tight"
         onSubmit={(event) => submit(event, (fields) => settle({ ...action, reason: fields.get('reason') }))}
@@ -729,19 +836,17 @@ function Because({
           <textarea name="reason" dir="auto" rows={2} required maxLength={500} />
         </label>
         <div>
-          <button className="quiet" disabled={busy}>
-            {title}
-          </button>
+          <Save>{words}</Save>
         </div>
       </form>
-    </details>
+    </Fold>
   );
 }
 
 /** What a supervisor can say about the reply as a whole. */
 function Read({ reply, settles }: { reply: ReviewedReply; settles: boolean }) {
   const t = useText();
-  const { busy, submit } = useWorkspace();
+  const { submit } = useWorkspace();
   const settle = useSettle();
   return (
     <div className="verdict-foot">
@@ -759,25 +864,12 @@ function Read({ reply, settles }: { reply: ReviewedReply; settles: boolean }) {
             <textarea name="reason" dir="auto" rows={2} required maxLength={500} />
           </label>
           <div>
-            <button className="primary" disabled={busy}>
-              {t.reviewClear}
-            </button>
+            <Save>{t.reviewClear}</Save>
           </div>
         </form>
       )}
-      {reply.conversation && (
-        <div>
-          <Link
-            className="line-link"
-            href={`${conversationLink(reply.conversation)}?message=${reply.message}`}
-          >
-            {t.reviewSeeMessage}
-          </Link>
-        </div>
-      )}
       {settles && (
-        <details>
-          <summary>{t.reviewReport}</summary>
+        <Fold label={t.reviewReport} icon="flag">
           <form
             className="stack"
             onSubmit={(event) =>
@@ -821,12 +913,10 @@ function Read({ reply, settles }: { reply: ReviewedReply; settles: boolean }) {
             </div>
             <RuleChoice guide={reply.guide} needed />
             <div>
-              <button className="quiet" disabled={busy}>
-                {t.reviewSaveReport}
-              </button>
+              <Save>{t.reviewSaveReport}</Save>
             </div>
           </form>
-        </details>
+        </Fold>
       )}
     </div>
   );

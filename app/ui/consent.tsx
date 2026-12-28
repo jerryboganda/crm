@@ -3,9 +3,12 @@
 import { Fragment, useEffect, useId, useState } from 'react';
 import type { ConsentView } from '../../src/consent';
 import type { Contact } from '../../src/records';
+import { Fold } from './fold';
+import { Icon } from './icons';
 import { useChannelName, usePreferences } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
+import { State } from './toolbar';
 
 const text = {
   en: {
@@ -118,8 +121,7 @@ export default function Consent({
   }, [endpoint, open, scope, workspace]);
 
   return (
-    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>{title ?? t.title}</summary>
+    <Fold label={title ?? t.title} icon="shield" look="text" onToggle={setOpen}>
       {open && (
         <div className="stack" aria-busy={busy}>
           <p className="small muted">{t.policy}</p>
@@ -130,7 +132,9 @@ export default function Consent({
               {purposes.map((purpose) => (
                 <p key={purpose}>
                   <strong>{t[purpose]}</strong> ·{' '}
-                  {view.current[purpose] ? t[answerKey(purpose, view.current[purpose].status)] : t.unknown}
+                  <Answer status={view.current[purpose]?.status ?? null}>
+                    {view.current[purpose] ? t[answerKey(purpose, view.current[purpose].status)] : t.unknown}
+                  </Answer>
                 </p>
               ))}
               <form
@@ -216,7 +220,19 @@ export default function Consent({
           )}
         </div>
       )}
-    </details>
+    </Fold>
+  );
+}
+
+/** A yes, a no and no answer at all look different before anybody reads them. */
+function Answer({ status, children }: { status: 'opt-in' | 'opt-out' | null; children: string }) {
+  return (
+    <State
+      tone={status === 'opt-in' ? 'good' : status === 'opt-out' ? 'bad' : 'off'}
+      icon={status === 'opt-out' ? 'close' : undefined}
+    >
+      {children}
+    </State>
   );
 }
 
@@ -237,7 +253,8 @@ export function ConsentByChat({ chats }: { chats: Contact['conversations'] }) {
       <ul className="lines">
         {chats.map(({ id, channel, number, subject, preview, at, consent }) => (
           <li key={id} className="stack tight line-field">
-            <strong>
+            <strong className="drawn-line">
+              <Icon name="chat" size={18} />
               <bdi>{channelName(channel)}</bdi>
               {number && (
                 <>
@@ -258,7 +275,11 @@ export function ConsentByChat({ chats }: { chats: Contact['conversations'] }) {
               {purposes.map((purpose) => (
                 <Fragment key={purpose}>
                   <dt>{t[purpose]}</dt>
-                  <dd>{consent[purpose] ? t[answerKey(purpose, consent[purpose])] : t.unknown}</dd>
+                  <dd>
+                    <Answer status={consent[purpose]}>
+                      {consent[purpose] ? t[answerKey(purpose, consent[purpose])] : t.unknown}
+                    </Answer>
+                  </dd>
                 </Fragment>
               ))}
             </dl>

@@ -6,14 +6,30 @@ import type { View, Views as Found } from '../../src/view-history';
 import { keepViews, viewKinds } from '../../src/views';
 import { useChoices } from './choices';
 import { useList } from './data';
+import { DayList } from './day-list';
+import { Empty, Skeleton } from './empty';
 import { Page } from './frame';
+import { useHeld } from './held';
+import { Icon, type IconName } from './icons';
+import { LoadFault } from './load-fault';
+import { PanelHead } from './panel-head';
 import { fill, usePreferences, useText } from './preferences';
 import { conversationLink } from './queue';
+import { Save } from './save';
 import { useWorkspace } from './session';
-import { ThreadLoader } from './thread-line';
 
 const choices = ['person', 'kind', 'customer', 'from', 'through'] as const;
 const lengths = [1, 3, 6, 12, 24];
+const kindIcons: Record<View['kind'], IconName> = {
+  customer: 'user',
+  conversation: 'chat',
+  file: 'file',
+  export: 'download',
+  list: 'customers',
+};
+/** A program or somebody from support is the news, more than what was opened. */
+const iconOf = ({ by, kind }: View): IconName =>
+  by === 'program' ? 'code' : by === 'support' ? 'shield' : kindIcons[kind];
 
 function What({ view }: { view: View }) {
   const t = useText();
@@ -31,21 +47,22 @@ export function Views() {
   const { locale } = usePreferences();
   const { chosen, choose } = useChoices(choices);
   const query = new URLSearchParams(Object.entries(chosen).filter(([, value]) => value));
-  const { page, rows, more, busy, failed, retry, showMore } = useList<View, Found>(`/api/views?${query}`);
-  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: active.time_zone });
+  const { page: fresh, more, busy, failed, retry, showMore } = useList<View, Found>(`/api/views?${query}`);
+  const { value: page, old } = useHeld(fresh);
+  const rows = page?.rows;
   const time = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone: active.time_zone });
-  const days = Map.groupBy(rows ?? [], ({ at }) => day.format(new Date(at)));
   return (
     <Page title={t.viewsTitle} note={t.viewsHelp}>
       {chosen.customer && page?.customer && (
-        <p>
+        <p className="row">
+          <Icon name="user" size={20} />
           {fill(t.viewsCustomer, { name: `\u2068${page.customer}\u2069` })}{' '}
           <button className="text" onClick={() => choose({ customer: '' })}>
             {t.viewsCustomerAll}
           </button>
         </p>
       )}
-      <div className="fields">
+      <div className="fields log-filters">
         <label>
           {t.viewsPerson}
           <select value={chosen.person} onChange={(event) => choose({ person: event.target.value })}>
@@ -91,27 +108,35 @@ export function Views() {
           />
         </label>
       </div>
-      {failed && (
-        <div role="alert" className="stack tight">
-          <p>{t.viewsError}</p>
-          <div>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
-        </div>
-      )}
-      {!rows && !failed && <ThreadLoader label={t.loading} />}
-      {rows?.length === 0 && <p className="muted">{t.viewsNone}</p>}
-      {[...days].map(([name, views]) => (
-        <section className="section" key={name}>
-          <h2>{name}</h2>
-          <ul className="lines">
-            {views.map((view) => {
+      {failed && <LoadFault label={t.viewsError} onRetry={retry} />}
+      {!rows && !failed && <Skeleton rows={6} label={t.loading} />}
+      {rows?.length === 0 &&
+        !failed &&
+        (Object.values(chosen).some(Boolean) ? (
+          <Empty
+            icon="filter"
+            title={t.viewsNone}
+            action={
+              <button
+                className="quiet"
+                onClick={() => choose({ person: '', kind: '', customer: '', from: '', through: '' })}
+              >
+                {t.clearChoices}
+              </button>
+            }
+          />
+        ) : (
+          <Empty icon="eye" title={t.viewsEmpty} />
+        ))}
+      {!!rows?.length && !(old && failed) && (
+        <div className={old ? 'is-old' : undefined} aria-busy={old}>
+          <DayList rows={rows} at={({ at }) => at} timeZone={active.time_zone}>
+            {(view) => {
               const { id, at, by, person, program, customer, chat } = view;
               const link = chat ? conversationLink(chat) : customer && `/customers/${customer}`;
               return (
-                <li className="line" key={id}>
+                <li className="line log-line" key={id}>
+                  <Icon name={iconOf(view)} size={20} />
                   <span>
                     <strong>
                       <bdi>
@@ -134,10 +159,10 @@ export function Views() {
                   </time>
                 </li>
               );
-            })}
-          </ul>
-        </section>
-      ))}
+            }}
+          </DayList>
+        </div>
+      )}
       {more && (
         <div>
           <button className="quiet" disabled={busy} onClick={() => void showMore()}>
@@ -154,7 +179,7 @@ export function Views() {
 function Keep({ months }: { months: number }) {
   const t = useText();
   const { locale } = usePreferences();
-  const { busy, run, post, ask, refresh, notify } = useWorkspace();
+  const { run, post, ask, refresh, notify } = useWorkspace();
   const [chosen, setChosen] = useState(months);
   const long = new Intl.NumberFormat(locale, { style: 'unit', unit: 'month', unitDisplay: 'long' });
   const offered = [...new Set([...lengths, months])]
@@ -173,15 +198,17 @@ function Keep({ months }: { months: number }) {
   };
   return (
     <form
-      className="section"
+      className="panel stack"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
       }}
     >
-      <h2>{t.viewsKeep}</h2>
-      <p className="muted">{t.viewsKeepHelp}</p>
-      <label>
+      <div className="stack tight">
+        <PanelHead icon="clock" title={t.viewsKeep} />
+        <p className="muted">{t.viewsKeepHelp}</p>
+      </div>
+      <label className="short">
         {t.viewsKeepMonths}
         <select value={chosen} onChange={(event) => setChosen(Number(event.target.value))}>
           {offered.map((length) => (
@@ -192,9 +219,7 @@ function Keep({ months }: { months: number }) {
         </select>
       </label>
       <div>
-        <button className="primary" disabled={busy}>
-          {t.saveFlow}
-        </button>
+        <Save>{t.saveFlow}</Save>
       </div>
     </form>
   );

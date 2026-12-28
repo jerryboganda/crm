@@ -50,7 +50,7 @@ for (const [locale, theme, t] of [
     const { value: number } = second.identities[0];
     await post(`/api/contacts/${first.id}`, { action: 'add-phone', value: `0${number.slice(3)}` });
     await page.reload();
-    const suggestions = page.locator('summary').getByText(t.maybeSamePerson);
+    const suggestions = page.locator('summary').filter({ hasText: t.maybeSamePerson });
     await suggestions.focus();
     await page.keyboard.press('Enter');
     const compare = (within: Page | Locator, name: string) =>
@@ -74,7 +74,7 @@ for (const [locale, theme, t] of [
     // Side by side. Nothing is chosen for anybody, and nothing merges while a choice is missing.
     await expect(page.getByRole('heading', { name: t.compareTitle })).toBeVisible();
     await expect(page.getByRole('radio')).toHaveCount(4);
-    await expect(page.locator('input:checked')).toHaveCount(0);
+    await expect(page.locator('#main input:checked')).toHaveCount(0);
     // A word in the other script starts at the same edge as everything else in its column.
     const edges = await page.locator('td', { hasText: 'Tandems' }).evaluate((cell) => {
       const [box, word] = [cell, cell.querySelector('bdi')!].map((one) => one.getBoundingClientRect());

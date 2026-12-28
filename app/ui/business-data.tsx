@@ -3,11 +3,15 @@
 import Link from 'next/link';
 import type { DataView } from '../../src/closure';
 import { useRecord } from './data';
+import { Skeleton } from './empty';
 import { Page } from './frame';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
+import { PanelHead } from './panel-head';
 import { fill, useText } from './preferences';
 import { useDays } from './reports/frame';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
-import { ThreadLoader } from './thread-line';
 
 const fileMonths = [1, 3, 6, 12, 24, 36];
 const peopleMonths = [6, 12, 24, 36, 60];
@@ -17,19 +21,12 @@ export function BusinessData() {
   const { value, error, retry } = useRecord<DataView>('/api/data');
   return (
     <Page title={t.dataTitle} note={t.dataHelp}>
-      {error && (
-        <div role="alert" className="row">
-          <p>{t.dataLoadError}</p>
-          <button className="quiet" onClick={retry}>
-            {t.retry}
-          </button>
-        </div>
-      )}
-      {!value && !error && <ThreadLoader label={t.loading} />}
+      {error && <LoadFault label={t.dataLoadError} onRetry={retry} />}
+      {!value && !error && <Skeleton rows={4} label={t.loading} />}
       {value && (
         <>
           {value.closing && <Closing closing={value.closing} />}
-          <Copy />
+          <Copy primary={!value.closing} />
           {!value.closing && (
             <>
               <Keep key={JSON.stringify(value.keep)} keep={value.keep} />
@@ -55,8 +52,8 @@ function Closing({ closing }: { closing: NonNullable<DataView['closing']> }) {
   const { busy, run, post, refresh, notify } = useWorkspace();
   const { day } = useDate();
   return (
-    <section className="section plan-standing is-urgent">
-      <h2>{t.dataClosing}</h2>
+    <section className="panel stack is-closing">
+      <PanelHead icon="alert" tone="danger" title={t.dataClosing} />
       <p>
         {fill(t.dataClosingHelp, {
           name: closing.by,
@@ -84,16 +81,18 @@ function Closing({ closing }: { closing: NonNullable<DataView['closing']> }) {
   );
 }
 
-function Copy() {
+function Copy({ primary }: { primary: boolean }) {
   const t = useText();
   const { busy, run, post, notify } = useWorkspace();
   return (
-    <section className="section">
-      <h2>{t.dataCopy}</h2>
-      <p className="muted">{t.dataCopyHelp}</p>
+    <section className="panel stack">
+      <div className="stack tight">
+        <PanelHead icon="download" title={t.dataCopy} />
+        <p className="muted">{t.dataCopyHelp}</p>
+      </div>
       <div className="row">
         <button
-          className="quiet"
+          className={primary ? 'primary' : 'quiet'}
           disabled={busy}
           onClick={() =>
             void run(async () => {
@@ -114,7 +113,7 @@ function Copy() {
 
 function Keep({ keep }: { keep: DataView['keep'] }) {
   const t = useText();
-  const { busy, run, post, refresh, notify, ask } = useWorkspace();
+  const { run, post, refresh, notify, ask } = useWorkspace();
   const choice = (name: 'files' | 'people', label: string, months: number[], hint?: string) => (
     <label>
       {label}
@@ -134,7 +133,7 @@ function Keep({ keep }: { keep: DataView['keep'] }) {
   );
   return (
     <form
-      className="section"
+      className="panel stack"
       onSubmit={(event) => {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
@@ -154,16 +153,16 @@ function Keep({ keep }: { keep: DataView['keep'] }) {
         );
       }}
     >
-      <h2>{t.dataKeep}</h2>
-      <p className="muted">{t.dataKeepHelp}</p>
+      <div className="stack tight">
+        <PanelHead icon="clock" title={t.dataKeep} />
+        <p className="muted">{t.dataKeepHelp}</p>
+      </div>
       <div className="fields">
         {choice('files', t.dataKeepFiles, fileMonths)}
         {choice('people', t.dataKeepPeople, peopleMonths, t.dataKeepPeopleHint)}
       </div>
       <div>
-        <button className="quiet" disabled={busy}>
-          {t.dataKeepSave}
-        </button>
+        <Save className="quiet">{t.dataKeepSave}</Save>
       </div>
     </form>
   );
@@ -177,14 +176,14 @@ function Close({ data: { holds, closingDays, subscribed } }: { data: DataView })
   const owner = snapshot.staff.find(({ role, deputy }) => role === 'owner' && !deputy);
   if (active.deputy)
     return (
-      <section className="section">
-        <h2>{t.dataClose}</h2>
+      <section className="panel stack">
+        <PanelHead icon="lock" title={t.dataClose} />
         <p>{fill(t.dataCloseOwner, { name: owner?.name ?? '' })}</p>
       </section>
     );
   return (
-    <section className="section">
-      <h2>{t.dataClose}</h2>
+    <section className="panel stack">
+      <PanelHead icon="lock" title={t.dataClose} />
       <p>
         {fill(t.dataHolds, {
           people: count(holds.people),
@@ -194,18 +193,24 @@ function Close({ data: { holds, closingDays, subscribed } }: { data: DataView })
           staff: count(holds.staff),
         })}
       </p>
-      <dl className="facts is-roomy">
-        <dt>{t.dataToday}</dt>
-        <dd>
-          {t.dataTodayHelp}
-          {subscribed && ` ${t.dataTodayPlan}`}
-        </dd>
-        <dt>{fill(t.dataDuring, { days: String(closingDays) })}</dt>
-        <dd>{t.dataDuringHelp}</dd>
-        <dt>{fill(t.dataAfter, { date: day(Date.now() + closingDays * 86_400_000) })}</dt>
-        <dd>
-          {t.dataAfterHelp} {t.dataAccounts}
-        </dd>
+      <dl className="stops">
+        <div>
+          <dt>{t.dataToday}</dt>
+          <dd>
+            {t.dataTodayHelp}
+            {subscribed && ` ${t.dataTodayPlan}`}
+          </dd>
+        </div>
+        <div>
+          <dt>{fill(t.dataDuring, { days: String(closingDays) })}</dt>
+          <dd>{t.dataDuringHelp}</dd>
+        </div>
+        <div>
+          <dt>{fill(t.dataAfter, { date: day(Date.now() + closingDays * 86_400_000) })}</dt>
+          <dd>
+            {t.dataAfterHelp} {t.dataAccounts}
+          </dd>
+        </div>
       </dl>
       <form
         className="narrow"

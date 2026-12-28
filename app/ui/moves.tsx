@@ -54,7 +54,7 @@ export function LossReasons({
         </label>
       )}
       <p className="hint">{t.lossHelp}</p>
-      <div className="row" role="group" aria-label={t.lossReason}>
+      <div className="reason-grid" role="group" aria-label={t.lossReason}>
         {Object.entries(lossReasons).map(([key, label]) => (
           <button
             type="button"

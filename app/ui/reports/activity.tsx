@@ -1,26 +1,32 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type PointerEvent } from 'react';
+import { useState, type CSSProperties, type MouseEvent } from 'react';
 import type { Overview } from '../../../src/reports/overview';
 import type { Measure } from '../../../src/reports/records';
 import type { en } from '../../language';
+import { dayPlus } from '../clock';
+import { Empty } from '../empty';
+import { Fold } from '../fold';
+import { Icon } from '../icons';
 import { NumberTable } from '../number-table';
-import { fill, useText } from '../preferences';
+import { fill, usePreferences, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
-import { useDays, type useRecordsLink } from './frame';
+import { Segmented } from '../toolbar';
+import { Block, useDays, type useRecordsLink } from './frame';
 
+type Label = keyof typeof en;
 type Bucket = Overview['buckets'][number];
 type Series = Exclude<keyof Bucket, 'date'>;
-const series: [Series, keyof typeof en, Measure][] = [
-  ['enquiries', 'newEnquiries', 'enquiries'],
-  ['opportunities', 'repOpportunities', 'opportunities'],
-  ['settledOrders', 'repPaidOrders', 'orders'],
-  ['followupsDue', 'repFollowups', 'followups'],
+const series: { name: Series; label: Label; ask: Label; measure: Measure }[] = [
+  { name: 'enquiries', label: 'newEnquiries', ask: 'repWhenEnquiries', measure: 'enquiries' },
+  { name: 'opportunities', label: 'repOpportunities', ask: 'repWhenOpportunities', measure: 'opportunities' },
+  { name: 'settledOrders', label: 'repPaidOrders', ask: 'repWhenOrders', measure: 'orders' },
+  { name: 'followupsDue', label: 'repFollowups', ask: 'repWhenFollowups', measure: 'followups' },
 ];
 const lastDay = (date: string, weekly: boolean, end: string) => {
   if (!weekly) return date;
-  const sunday = new Date(Date.parse(date) + 6 * 86_400_000).toISOString().slice(0, 10);
+  const sunday = dayPlus(date, 6);
   return sunday > end ? end : sunday;
 };
 
@@ -37,77 +43,119 @@ export function Activity({
   const day = useDays();
   const [shown, setShown] = useState<Series>('enquiries');
   const [near, setNear] = useState<number>();
+  /** The bar somebody pressed. It stays, so the link to its records can be reached. */
+  const [held, setHeld] = useState<number>();
+  const { locale } = usePreferences();
   const { buckets, grain } = report;
   const weekly = grain === 'week';
-  const label = t[series.find(([name]) => name === shown)![1]];
+  const chosen = series.find(({ name }) => name === shown)!;
+  const label = t[chosen.label];
   const top = buckets.reduce((best, bucket) => (bucket[shown] > best[shown] ? bucket : best), buckets[0]);
   const total = buckets.reduce((sum, bucket) => sum + bucket[shown], 0);
-  const point = near === undefined ? undefined : buckets[near];
+  const at = near ?? held;
+  const point = at === undefined ? undefined : buckets[at];
+  const short = new Intl.DateTimeFormat(locale, {
+    ...(buckets.length > 7 ? { month: 'short', day: 'numeric' } : { weekday: 'short', day: 'numeric' }),
+    timeZone: 'UTC',
+  });
+  // At most seven names, with the first and the last day always among them.
+  const apart = Math.max(1, Math.ceil((buckets.length - 1) / 6));
+  const named = (index: number) => {
+    const last = buckets.length - 1;
+    return index === last || (index % apart === 0 && last - index >= apart);
+  };
+  const span = (bucket: Bucket) => ({
+    // The first week can start before the period does.
+    from: bucket.date < report.from ? report.from : bucket.date,
+    through: lastDay(bucket.date, weekly, report.through),
+  });
   const when = (bucket: Bucket) => (weekly ? `${t.repWeek} ${day(bucket.date)}` : day(bucket.date));
 
-  function find({ currentTarget, clientX }: PointerEvent<HTMLDivElement>) {
+  function find({ currentTarget, clientX }: MouseEvent<HTMLDivElement>) {
     const { left, width } = currentTarget.getBoundingClientRect();
     const share = Math.min(0.999, Math.max(0, (clientX - left) / width));
     const forward = getComputedStyle(currentTarget).direction === 'rtl' ? 0.999 - share : share;
-    setNear(Math.floor(forward * buckets.length));
+    return Math.floor(forward * buckets.length);
   }
 
   return (
-    <section className="section">
-      <h2>{t.repActivity}</h2>
-      <div className="narrow">
-        <label className="short">
-          {t.repShow}
-          <select value={shown} onChange={(event) => setShown(event.target.value as Series)}>
-            {series.map(([name, text]) => (
-              <option key={name} value={name}>
-                {t[text]}
-              </option>
-            ))}
-          </select>
-        </label>
+    <Block title={t[chosen.ask]} className="activity">
+      <Segmented
+        label={t.repShow}
+        value={shown}
+        options={series.map(({ name, label: text }) => ({ value: name, label: t[text] }))}
+        onChange={(next) => {
+          setShown(next);
+          setHeld(undefined);
+        }}
+      />
+      <div className="reading-line">
         <p className="reading" aria-hidden="true">
           <strong>{count(point ? point[shown] : total)}</strong>{' '}
           <span className="muted">
             {point ? when(point) : fill(t.repSpan, { from: day(report.from), through: day(report.through) })}
           </span>
         </p>
+        {held !== undefined && buckets[held]?.[shown] > 0 ? (
+          <Link className="line-link" href={records(chosen.measure, span(buckets[held]))} prefetch={false}>
+            {fill(t.repSeeRecords, { count: count(buckets[held][shown]) })}
+            <Icon name="arrow" size={18} />
+          </Link>
+        ) : (
+          total > 0 && (
+            <p className="small muted not-printed" aria-hidden="true">
+              {t.repPressBar}
+            </p>
+          )
+        )}
       </div>
-      <figure className="chart">
-        <div
-          className="plot"
-          role="img"
-          aria-label={fill(weekly ? t.repPlotWeek : t.repPlot, {
-            name: label,
-            total: count(total),
-            most: count(top[shown]),
-            date: day(top.date),
-          })}
-          onPointerMove={find}
-          onPointerDown={find}
-          onPointerLeave={() => setNear(undefined)}
-        >
-          {buckets.map((bucket, index) => (
-            <span
-              key={bucket.date}
-              className={near === index ? 'is-near' : undefined}
-              style={{ '--share': top[shown] ? bucket[shown] / top[shown] : 0 } as React.CSSProperties}
-            />
-          ))}
-        </div>
-        <figcaption className="plot-days" aria-hidden="true">
-          <span>{day(buckets[0].date)}</span>
-          {buckets.length > 1 && <span>{day(buckets.at(-1)!.date)}</span>}
-        </figcaption>
-      </figure>
-      <details>
-        <summary>{t.repAsTable}</summary>
+      {total > 0 ? (
+        <figure className="chart">
+          {/* The highest bar reaches this line, so its number is the scale. */}
+          <span className="plot-top" aria-hidden="true">
+            {count(top[shown])}
+          </span>
+          <div
+            className="plot"
+            role="img"
+            aria-label={fill(weekly ? t.repPlotWeek : t.repPlot, {
+              name: label,
+              total: count(total),
+              most: count(top[shown]),
+              date: day(top.date),
+            })}
+            onPointerMove={(event) => setNear(find(event))}
+            onPointerLeave={() => setNear(undefined)}
+            onClick={(event) => setHeld(find(event))}
+          >
+            {buckets.map((bucket, index) => (
+              <span
+                key={bucket.date}
+                className={at === index ? 'is-near' : undefined}
+                style={
+                  { '--share': bucket[shown] / top[shown], '--at': index / buckets.length } as CSSProperties
+                }
+              />
+            ))}
+          </div>
+          <figcaption className="plot-days" aria-hidden="true">
+            {buckets.map((bucket, index) => (
+              <span key={bucket.date}>
+                {named(index) && <span>{short.format(new Date(`${bucket.date}T00:00:00Z`))}</span>}
+              </span>
+            ))}
+          </figcaption>
+        </figure>
+      ) : (
+        <Empty icon="chart" title={t.repNone} />
+      )}
+      <Fold label={t.repAsTable} icon="chevron" look="text">
         <NumberTable role="group" aria-label={t.repActivity}>
           <table className="numbers">
             <thead>
               <tr>
                 <th scope="col">{weekly ? t.repWeek : t.repDay}</th>
-                {series.map(([name, text]) => (
+                {series.map(({ name, label: text }) => (
                   <th scope="col" key={name}>
                     {t[text]}
                   </th>
@@ -118,17 +166,10 @@ export function Activity({
               {buckets.map((bucket) => (
                 <tr key={bucket.date}>
                   <th scope="row">{day(bucket.date)}</th>
-                  {series.map(([name, , measure]) => (
+                  {series.map(({ name, measure }) => (
                     <td key={name}>
                       {bucket[name] ? (
-                        <Link
-                          href={records(measure, {
-                            // The first week can start before the period does.
-                            from: bucket.date < report.from ? report.from : bucket.date,
-                            through: lastDay(bucket.date, weekly, report.through),
-                          })}
-                          prefetch={false}
-                        >
+                        <Link href={records(measure, span(bucket))} prefetch={false}>
                           {count(bucket[name])}
                         </Link>
                       ) : (
@@ -141,7 +182,7 @@ export function Activity({
             </tbody>
           </table>
         </NumberTable>
-      </details>
-    </section>
+      </Fold>
+    </Block>
   );
 }

@@ -3,16 +3,18 @@
 import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DealRow, SalesOverview } from '../../src/sales';
 import { settledStages } from '../stages';
 import { OrderName } from './claims';
 import { LeaveOutForm } from './deals';
 import { Dialog } from './dialog';
 import { NextOf, SourceOf } from './deal-facts';
+import { Icon } from './icons';
 import { type Loss, LossReasons, useMove } from './moves';
 import { fill, useText } from './preferences';
 import { conversationLink } from './queue';
+import { Rolling } from './rolling';
 import { useFormats, useWorkspace } from './session';
 import { useMedia } from './sheet';
 import { useReadOnly } from './support';
@@ -57,7 +59,14 @@ export function Board({ overview, stage }: { overview: SalesOverview; stage: str
   return (
     <>
       {canMove && <p className="small muted">{mouse ? t.boardHelp : t.boardHelpTouch}</p>}
-      <div className="board" role="group" aria-label={t.asBoard} tabIndex={mouse ? undefined : 0}>
+      <nav className="jumps board-jumps" aria-label={t.boardStages}>
+        {columns.map(({ id, name }) => (
+          <a key={id} href={`#stage-${id}`}>
+            <bdi>{name}</bdi> <span className="count">{count(overview.placed[id] ?? 0)}</span>
+          </a>
+        ))}
+      </nav>
+      <div className="board" role="group" aria-label={t.asBoard}>
         {columns.map((column) => {
           const { id, key, name } = column;
           const deals = overview.rows.filter((deal) => stageOf(deal) === id);
@@ -65,27 +74,35 @@ export function Board({ overview, stage }: { overview: SalesOverview; stage: str
           return (
             <section
               key={id}
+              id={`stage-${id}`}
               className={`board-column ${over === key ? 'is-over' : ''}`}
               data-drop={allowed.includes(column) ? key : undefined}
               aria-label={name}
             >
               <h2>
-                <bdi>{name}</bdi> <span className="muted">{count(overview.placed[id] ?? 0)}</span>
+                <bdi>{name}</bdi>{' '}
+                <span className="muted">
+                  <Rolling value={overview.placed[id] ?? 0} />
+                </span>
               </h2>
-              <ul>
-                {deals.map((deal) => (
-                  <Card
-                    key={deal.id}
-                    deal={deal}
-                    movable={canMove}
-                    draggable={canMove && mouse}
-                    onPlace={(to) => void place(deal, to)}
-                    onMark={() => mark(deal)}
-                    onHold={setHeld}
-                    onOver={setOver}
-                  />
-                ))}
-              </ul>
+              {deals.length > 0 ? (
+                <ul>
+                  {deals.map((deal) => (
+                    <Card
+                      key={deal.id}
+                      deal={deal}
+                      movable={canMove}
+                      draggable={canMove && mouse}
+                      onPlace={(to) => void place(deal, to)}
+                      onMark={() => mark(deal)}
+                      onHold={setHeld}
+                      onOver={setOver}
+                    />
+                  ))}
+                </ul>
+              ) : (
+                older === 0 && <p className="board-nothing small muted">{t.boardNothing}</p>
+              )}
               {older > 0 && <p className="small muted">{fill(t.olderDeals, { count: count(older) })}</p>}
             </section>
           );
@@ -156,7 +173,6 @@ function Card({
 }) {
   const t = useText();
   const { active, busy } = useWorkspace();
-  const { money } = useFormats(active.time_zone);
   const dragged = useRef(false);
   const { targets, nameOf } = useStages();
   const choices = movable ? targets(deal) : [];
@@ -168,12 +184,12 @@ function Card({
   const seesChat = active.role !== 'finance';
   return (
     <m.li
-      className={`board-card ${canDrag ? 'is-loose' : ''}`}
+      className={`board-card ${canDrag ? 'is-loose' : ''} ${deal.excluded ? 'is-out' : ''}`}
       layout
       layoutId={`deal-${deal.id}`}
       drag={canDrag}
       dragSnapToOrigin
-      whileDrag={{ scale: 1.03, zIndex: 8, boxShadow: '0 12px 32px rgb(5 20 16 / 0.22)' }}
+      whileDrag={{ scale: 1.03, zIndex: 8, boxShadow: 'var(--lift)' }}
       onDragStart={() => {
         dragged.current = true;
         onHold(deal);
@@ -204,35 +220,37 @@ function Card({
           <bdi>{deal.name}</bdi>
         </strong>
       )}
-      {deal.customer && (
-        <span className="small muted">
-          <bdi>{deal.customer}</bdi>
+      <DealWho deal={deal} />
+      <DealMoney deal={deal} />
+      {deal.late && <Late />}
+      <DealTrail deal={deal} />
+      {deal.excluded && (
+        <span className="board-left">
+          <LeftOut as={deal.excluded} />
+          {movable && (
+            <button
+              className="text"
+              disabled={busy}
+              aria-label={`${t.countAgain}: ${deal.name}`}
+              onClick={() => dragged.current || onMark()}
+            >
+              <Icon name="undo" size={18} />
+              {t.countAgain}
+            </button>
+          )}
         </span>
       )}
-      <DealMoney deal={deal} />
-      {deal.excluded && <LeftOut as={deal.excluded} />}
-      {deal.late && <Late />}
-      <span className={`small ${deal.owner ? 'muted' : 'unowned'}`}>
-        <bdi>{deal.owner ?? t.nobody}</bdi>
-      </span>
-      <DealTrail deal={deal} />
-      {movable && (
-        <button
-          className="text"
-          disabled={busy}
-          aria-label={`${deal.excluded ? t.countAgain : t.leaveOut}: ${deal.name}`}
-          onClick={() => dragged.current || onMark()}
-        >
-          {deal.excluded ? t.countAgain : t.leaveOut}
-        </button>
-      )}
-      {choices.length > 0 && (
-        <label onPointerDownCapture={(event) => event.stopPropagation()}>
+      {choices.length > 0 ? (
+        <label className="board-foot" onPointerDownCapture={(event) => event.stopPropagation()}>
           <span className="sr-only">{fill(t.moveTo, { name: deal.name })}</span>
           <select
             value=""
             disabled={busy}
-            onChange={(event) => onPlace(choices.find(({ key }) => key === event.target.value)!)}
+            onChange={(event) => {
+              const to = choices.find(({ key }) => key === event.target.value);
+              if (to) onPlace(to);
+              else onMark();
+            }}
           >
             <option value="">{nameOf(deal.stageId, deal.stage)}</option>
             {choices.map(({ key, name }) => (
@@ -240,8 +258,23 @@ function Card({
                 {name}
               </option>
             ))}
+            {!deal.excluded && <option value="leave-out">{t.leaveOut}</option>}
           </select>
         </label>
+      ) : (
+        movable &&
+        !deal.excluded && (
+          <div className="board-foot">
+            <button
+              className="text"
+              disabled={busy}
+              aria-label={`${t.leaveOut}: ${deal.name}`}
+              onClick={onMark}
+            >
+              {t.leaveOut}
+            </button>
+          </div>
+        )
       )}
     </m.li>
   );
@@ -261,6 +294,34 @@ export function DealMoney({ deal }: { deal: DealRow }) {
   ) : null;
 }
 
+/** Whose the order is, when that is also whose opportunity it is. The order then says it, and nothing repeats it. */
+const soldByOwner = ({ order, owner }: DealRow) => !!order?.owner && order.owner === owner;
+
+/** The customer, whose opportunity it is, and what else belongs on that line. */
+export function DealWho({ deal, children }: { deal: DealRow; children?: ReactNode }) {
+  const t = useText();
+  const parts = [
+    deal.customer && <bdi key="customer">{deal.customer}</bdi>,
+    !soldByOwner(deal) && (
+      <span key="owner" className={deal.owner ? undefined : 'unowned'}>
+        <bdi>{deal.owner ?? t.nobody}</bdi>
+      </span>
+    ),
+    children,
+  ].filter(Boolean);
+  if (!parts.length) return null;
+  return (
+    <span className="small muted">
+      {parts.map((part, at) => (
+        <Fragment key={at}>
+          {at > 0 && ' · '}
+          {part}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 /** What was paid for, where the customer came from and, while the opportunity is open, what happens next. */
 export function DealTrail({ deal }: { deal: DealRow }) {
   const t = useText();
@@ -275,8 +336,12 @@ export function DealTrail({ deal }: { deal: DealRow }) {
         {t.repSource}: <SourceOf source={deal.source} />
       </span>
       {!['Lost', ...settledStages].includes(deal.stage) && (
-        <span className="small muted">
-          <NextOf next={deal.followup} />
+        <span className="small muted next-step">
+          <Icon name="clock" size={16} />
+          <span>
+            {deal.followup && <span className="sr-only">{t.dealNext}: </span>}
+            <NextOf next={deal.followup} row={deal} />
+          </span>
         </span>
       )}
     </>
@@ -292,7 +357,8 @@ export function Late() {
   const t = useText();
   const { active } = useWorkspace();
   return (
-    <span className="small is-late">
+    <span className="small is-late late-mark">
+      <Icon name="alert" size={16} />
       {active.completion_stage === 'Active' ? t.accessLate : t.deliveryLate}
     </span>
   );

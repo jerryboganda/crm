@@ -9,6 +9,7 @@ import { useRecord } from './data';
 import { useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
+import { SearchBox } from './toolbar';
 
 export const labelsPath = '/api/labels';
 /** Up to this many are all in view. Of more, the first few are, with those the customer has. */
@@ -48,9 +49,12 @@ export function LabelChips({ labels }: { labels: Label[] }) {
 export function LabelFilter({
   chosen,
   onChange,
+  bare,
 }: {
   chosen: string | undefined;
   onChange: (label: string) => void;
+  /** On a line of other tools, where its first choice says what it is about. */
+  bare?: boolean;
 }) {
   const t = useText();
   const rows = useRecord<Labels>(labelsPath).value?.rows.filter(
@@ -59,7 +63,7 @@ export function LabelFilter({
   if (!rows?.length) return null;
   return (
     <label>
-      {t.labels}
+      <span className={bare ? 'sr-only' : undefined}>{t.labels}</span>
       <select value={chosen ?? ''} onChange={(event) => onChange(event.target.value)}>
         <option value="">{t.labelAny}</option>
         {rows.map(({ id, name }) => (
@@ -234,16 +238,7 @@ function Choices({ rows, isOn, tap }: Taps & { rows: LabelRow[] }) {
           {t.labelsMore} ({count(rest.length)})
         </summary>
         <div className="stack tight">
-          <label className="label-find">
-            {t.labelFind}
-            <input
-              type="search"
-              maxLength={60}
-              dir="auto"
-              value={sought}
-              onChange={(event) => setSought(event.target.value)}
-            />
-          </label>
+          <SearchBox label={t.labelFind} placeholder={t.labelFind} value={sought} onChange={setSought} />
           {found.length ? (
             <LabelButtons labels={found} isOn={isOn} tap={tap} />
           ) : (
