@@ -3,7 +3,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { ar, en } from '../app/language';
 import { whole } from './whole';
 
-test.use({ actionTimeout: 5000 });
+test.use({ actionTimeout: 20_000 });
 
 const origin = () => process.env.CRM_TEST_ORIGIN ?? 'http://127.0.0.1:3101';
 const password = 'interface-only-password';
@@ -299,14 +299,28 @@ test('0.06 · failures say what to do, and 200% zoom stays usable', async ({ pag
     [`/inbox/${conversation}`, '**/api/conversations/*'],
     [`/customers/${contact}`, `**/api/contacts/${contact}`],
   ]) {
-    await page.route(request, (route) => route.fulfill({ status: 500, json: { error: 'unavailable' } }));
+    // It fails until the button is pressed, so nothing the screen asks by itself can put it right first.
+    await page.route(request, async (route) =>
+      (await page.evaluate(() => 'pressed' in document.documentElement.dataset).catch(() => false))
+        ? route.fallback()
+        : route.fulfill({ status: 500, json: { error: 'unavailable' } }),
+    );
     await page.goto(address);
     const retry = page.locator('#main').getByRole('button', { name: 'Try again' });
     await expect(retry.first(), address).toBeVisible();
-    await page.unroute(request);
+    await page.evaluate(() =>
+      document.addEventListener(
+        'click',
+        ({ target }) => {
+          if ((target as Element).closest('#main button')) document.documentElement.dataset.pressed = '';
+        },
+        true,
+      ),
+    );
     await retry.first().click();
     await expect(page.locator('#main').getByText('Sam Example').first(), address).toBeVisible();
     await expect(retry, address).toHaveCount(0);
+    await page.unroute(request);
   }
 
   // 1280 by 800 at 200% zoom leaves 640 by 400 CSS pixels.

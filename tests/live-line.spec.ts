@@ -5,7 +5,7 @@ import type { Console } from '../src/operators';
 import { button, fill, liveApp } from './live-app';
 import { checkScreen } from './screens';
 
-test.use({ baseURL: live.origin, actionTimeout: 5000 });
+test.use({ baseURL: live.origin, actionTimeout: 20_000 });
 const app = liveApp(test);
 
 const png = Buffer.from(
@@ -175,7 +175,9 @@ for (const [locale, theme, t] of looks) {
     await compose.fill('The door code is 24');
     await send.click();
     await expect(line).toHaveText(t.lineOffline);
-    await expect(compose).toHaveValue('The door code is 24');
+    // The live line can bring the sent message before it breaks. Until then the words stay in the box.
+    if (!(await message('The door code is 24').count()))
+      await expect(compose).toHaveValue('The door code is 24');
     await page.unroute('**/api/workspace');
     await context.setOffline(false);
     await expect(line).toHaveCount(0);

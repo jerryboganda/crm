@@ -12,7 +12,7 @@ takesTurns(test);
 // The server keeps the embedded database to itself, so what a spec writes beside it needs PostgreSQL.
 const reachable = !!process.env.CRM_TEST_OWNER_URL;
 
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 test.describe.configure({ mode: 'parallel' });
 
 const languages = [

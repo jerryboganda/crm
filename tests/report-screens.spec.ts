@@ -4,7 +4,7 @@ import { fill } from '../app/fill';
 import { ar, en } from '../app/language';
 import { checkScreen } from './screens';
 
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 test.describe.configure({ mode: 'parallel' });
 
 const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);

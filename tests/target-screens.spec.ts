@@ -4,7 +4,7 @@ import { ar, en } from '../app/language';
 import { checkScreen } from './screens';
 import { periodOf } from '../src/target-periods';
 
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 test.describe.configure({ mode: 'parallel' });
 
 const password = 'target-screen-only-password';

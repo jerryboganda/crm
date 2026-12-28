@@ -5,7 +5,7 @@ import { ar, en } from '../app/language';
 import { checkScreen } from './screens';
 import { whole } from './whole';
 
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 test.describe.configure({ mode: 'parallel' });
 
 /** Someone who has just signed up, in a browser of their own. */

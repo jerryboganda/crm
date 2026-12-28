@@ -6,7 +6,7 @@ import { png } from './png';
 import { checkScreen } from './screens';
 import { openWorkbook, values } from './workbook';
 
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 test.describe.configure({ mode: 'parallel' });
 
 for (const [locale, theme, t] of [

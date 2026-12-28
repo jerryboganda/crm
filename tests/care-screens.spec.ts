@@ -7,7 +7,7 @@ import { ar, en } from '../app/language';
 import { asOwner } from './people';
 import { checkScreen } from './screens';
 
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 test.describe.configure({ mode: 'parallel' });
 
 const password = 'care-screens-only-password';

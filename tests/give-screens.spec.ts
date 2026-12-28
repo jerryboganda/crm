@@ -5,7 +5,7 @@ import { periodOf } from '../src/target-periods';
 import { checkScreen } from './screens';
 import { whole } from './whole';
 
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 
 for (const [locale, theme, t] of [
   ['en', 'dark', en],

@@ -7,7 +7,7 @@ import { checkScreen } from './screens';
 
 takesTurns(test);
 test.skip(!process.env.CRM_TEST_OWNER_URL, 'needs a database that the spec can reach as well');
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 
 for (const [locale, theme, t, says, colour] of [
   ['en', 'light', en, 'I do long rides, 40 km', 'Red'],

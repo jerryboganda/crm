@@ -5,6 +5,7 @@ import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { ConversationRecord } from '../../src/records';
 import { AgentState, AgentPart, HandedOver } from './agent-chat';
 import { AgentNotes } from './agent-notes';
@@ -337,8 +338,11 @@ function Timeline({ record }: { record: ConversationRecord }) {
       if (!pane.current || oldest.current !== before) return;
       for (const message of found.messages) known.current.add(message.id);
       goal.current ??= here();
-      setOlder((held) => [...found.messages, ...held]);
-      setEarlier(found.earlier);
+      // Drawn at once: whoever moves between the measuring and the drawing would be pulled back.
+      flushSync(() => {
+        setOlder((held) => [...found.messages, ...held]);
+        setEarlier(found.earlier);
+      });
     });
     fetching.current = false;
     setLoading(false);

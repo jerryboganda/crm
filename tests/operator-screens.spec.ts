@@ -5,7 +5,7 @@ import { ar, en } from '../app/language';
 import { asOwner } from './people';
 import { checkScreen } from './screens';
 
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 test.skip(!process.env.CRM_TEST_DATABASE_URL, 'only the database owner can appoint an operator');
 
 const origin = (info: TestInfo) => new URL(info.project.use.baseURL!).origin;

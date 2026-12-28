@@ -35,8 +35,22 @@ export function liveShops(test: typeof Test) {
     await server.close();
   });
 
+  const places: string[] = [];
+  /** Specs share one queue on PostgreSQL. Work of these shops that another spec has just taken is waited for. */
+  const takenElsewhere = async () => {
+    for (const workspace of places) {
+      const { rows } = await scoped('', workspace, (tx) =>
+        tx.query('select 1 from jobs where failed_at is null and attempts>0 and last_error is null limit 1'),
+      );
+      if (rows.length) return true;
+    }
+    return false;
+  };
   const work = async (rounds = 3) => {
     for (let round = 0; round < rounds; round++) await runJobs(handlers, 64);
+    if (!process.env.CRM_TEST_DATABASE_URL) return;
+    for (const until = Date.now() + 5000; Date.now() < until && (await takenElsewhere());)
+      await new Promise((done) => setTimeout(done, 50));
   };
   const now = (workspace: string) =>
     scoped('', workspace, (tx) => tx.query('update jobs set run_at=now() where failed_at is null'));
@@ -54,6 +68,7 @@ export function liveShops(test: typeof Test) {
       timeZone: 'Africa/Cairo',
       template: 'retail',
     })) as { id: string };
+    places.push(workspace);
     // Work that the businesses of earlier tests left behind may come first.
     let external_id: string | undefined;
     for (let round = 0; !external_id && round < 20; round++) {

@@ -7,7 +7,7 @@ import { signMerchant } from '../src/merchant';
 import { fakeSite } from './fake-site';
 import { checkScreen } from './screens';
 
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 test.describe.configure({ mode: 'parallel' });
 
 type Words = typeof en;

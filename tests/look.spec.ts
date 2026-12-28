@@ -4,7 +4,7 @@ import { fakeDns } from './fake-dns';
 import { png } from './png';
 import { checkScreen } from './screens';
 
-test.use({ actionTimeout: 5000 });
+test.use({ actionTimeout: 20_000 });
 
 const records = new Map<string, string>();
 let dns: Awaited<ReturnType<typeof fakeDns>>;

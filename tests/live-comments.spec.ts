@@ -7,7 +7,7 @@ import { button, fill, liveApp } from './live-app';
 import { commentNews, digits, signedBy } from './meta-comments';
 import { checkScreen } from './screens';
 
-test.use({ baseURL: live.origin, actionTimeout: 7000 });
+test.use({ baseURL: live.origin, actionTimeout: 20_000 });
 const app = liveApp(test);
 let meta: Awaited<ReturnType<typeof fakeMeta>>;
 let ai: Awaited<ReturnType<typeof fakeAi>>;

@@ -13,7 +13,7 @@ const postgres = !!process.env.CRM_TEST_OWNER_URL;
 // The service has one set of public pages, so nobody else may touch them meanwhile.
 takesTurns(test);
 test.describe.configure({ mode: 'serial', timeout: 90_000 });
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 
 const looks = [
   ['en', 'light', en],

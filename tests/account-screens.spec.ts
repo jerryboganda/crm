@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { ar, en } from '../app/language';
 import { checkScreen } from './screens';
 
-test.use({ actionTimeout: 5000 });
+test.use({ actionTimeout: 20_000 });
 test.describe.configure({ mode: 'parallel' });
 
 async function signUp(page: Page, locale: 'en' | 'ar', theme: 'light' | 'dark') {

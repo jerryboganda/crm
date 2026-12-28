@@ -5,7 +5,7 @@ import { fakeMeta } from './fake-meta';
 import { button, fill, liveApp } from './live-app';
 import { checkScreen } from './screens';
 
-test.use({ baseURL: live.origin, actionTimeout: 7000 });
+test.use({ baseURL: live.origin, actionTimeout: 20_000 });
 const app = liveApp(test);
 let meta: Awaited<ReturnType<typeof fakeMeta>>;
 test.beforeAll(async () => void (meta = await fakeMeta(live.metaPort)));

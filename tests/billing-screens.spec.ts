@@ -9,7 +9,7 @@ import { checkScreen } from './screens';
 
 // The console needs an operator, whom only the database owner can appoint, and plans on offer reach every business.
 test.skip(process.env.CRM_TEST_BILLING !== '1', 'runs after the other PostgreSQL specs');
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 
 let stripe: FakeStripe;
 test.beforeAll(async () => {

@@ -5,7 +5,7 @@ import { live } from '../playwright.config';
 import { button, liveApp } from './live-app';
 import { checkScreen } from './screens';
 
-test.use({ baseURL: live.origin, actionTimeout: 7000 });
+test.use({ baseURL: live.origin, actionTimeout: 20_000 });
 const app = liveApp(test);
 
 for (const [locale, theme, t] of [

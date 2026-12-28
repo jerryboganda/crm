@@ -328,6 +328,8 @@ for (const [locale, t] of languages)
   test(`PH-M13 · reply, label and follow-up take a few taps on a phone, in ${locale}`, async ({
     browser,
   }, info) => {
+    // The typing alone takes twelve seconds. How long the work itself may take is checked below.
+    test.setTimeout(90_000);
     const at = await shop(browser, locale);
     const { page } = at;
     await at.post('/api/labels', { action: 'create', name: 'Wants a test ride', colour: '#0b6b4d' });

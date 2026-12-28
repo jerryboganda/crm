@@ -10,7 +10,7 @@ import { scoped } from '../src/db';
 takesTurns(test);
 // Only an approved topic lets the agent answer, and nothing inside the app approves one yet.
 test.skip(!process.env.CRM_TEST_OWNER_URL, 'needs a database that the spec can reach as well');
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 
 for (const [locale, theme, t] of [
   ['en', 'light', en],

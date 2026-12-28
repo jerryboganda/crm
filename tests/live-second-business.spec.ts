@@ -5,7 +5,7 @@ import { live } from '../playwright.config';
 import { button, liveApp } from './live-app';
 import { png } from './png';
 
-test.use({ baseURL: live.origin, actionTimeout: 7000 });
+test.use({ baseURL: live.origin, actionTimeout: 20_000 });
 const app = liveApp(test);
 
 const password = 'second-business-only';

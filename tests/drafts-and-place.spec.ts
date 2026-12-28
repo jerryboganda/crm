@@ -3,7 +3,7 @@ import { ar, en } from '../app/language';
 import { checkScreen } from './screens';
 import { whole } from './whole';
 
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 
 const origin = () => process.env.CRM_TEST_ORIGIN ?? 'http://127.0.0.1:3101';
 
@@ -547,6 +547,37 @@ test('PH-M9 · a thread that is drawn again while somebody scrolls up stays wher
   });
   await talk(chat, 131, 133);
   await expect(timeline(page).getByText('Message 133.')).toBeInViewport({ timeout: 30_000 });
+});
+
+test('PH-M9 · somebody who moves just as earlier messages arrive is not pulled back', async ({ page }) => {
+  test.setTimeout(90_000);
+  const { chat, talk } = await shop(page);
+  await talk(chat, 1, 130);
+  await page.goto(`/inbox/${chat}`);
+  await expect(timeline(page).getByText('Message 130.')).toBeInViewport();
+  await timeline(page).evaluate(async (pane) => {
+    pane.scrollTop = 500;
+    await new Promise((done) => pane.addEventListener('scroll', done, { once: true }));
+    // The move comes after the answer has been read and before the browser does anything else.
+    const read = Response.prototype.json;
+    const moved = new Promise<void>((done) => {
+      Response.prototype.json = async function () {
+        const body = await read.call(this);
+        if (this.url.includes('before='))
+          void (async () => {
+            for (let turn = 0; turn < 200; turn++) await Promise.resolve();
+            pane.scrollTop = pane.scrollHeight;
+            done();
+          })();
+        return body;
+      };
+    });
+    pane.querySelector<HTMLElement>('.earlier button')!.click();
+    await moved;
+    Response.prototype.json = read;
+  });
+  await expect(timeline(page).getByText('Message 7.', { exact: true })).toBeAttached();
+  await expect(timeline(page).getByText('Message 130.')).toBeInViewport();
 });
 
 test('PH-M9 · a link to one message opens it once, and the place read after that is kept', async ({

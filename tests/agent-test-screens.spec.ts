@@ -11,7 +11,7 @@ import { checkScreen } from './screens';
 
 takesTurns(test);
 
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 test.describe.configure({ mode: 'parallel' });
 
 /** The PostgreSQL test server runs no worker, so this process does its work there. */

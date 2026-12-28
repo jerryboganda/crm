@@ -5,7 +5,7 @@ import { type FakeAi, fakeAi, turnOf } from './fake-ai';
 import { button, fill, liveApp } from './live-app';
 import { checkScreen } from './screens';
 
-test.use({ baseURL: live.origin, actionTimeout: 5000 });
+test.use({ baseURL: live.origin, actionTimeout: 20_000 });
 const app = liveApp(test);
 let service: FakeAi;
 test.beforeAll(async () => void (service = await fakeAi()));

@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page, type Route } from '@playwright/t
 import { en } from '../app/language';
 import { whole } from './whole';
 
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 
 const origin = () => process.env.CRM_TEST_ORIGIN ?? 'http://127.0.0.1:3101';
 const post = async (page: Page, path: string, data: object, workspace = '') => {

@@ -4,7 +4,7 @@ import { ar, en } from '../app/language';
 import { asOwner } from './people';
 import { checkScreen } from './screens';
 
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 const password = 'alert-screens-only-password';
 const looks = [
   ['en', 'light', en],

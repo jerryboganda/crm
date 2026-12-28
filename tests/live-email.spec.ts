@@ -6,7 +6,7 @@ import { fakeChatwoot, type Mail } from './fake-chatwoot';
 import { checkScreen } from './screens';
 
 // The stand-in message server has one fixed port, so only specs named `live-*` may use it, one after another.
-test.use({ baseURL: live.origin, actionTimeout: 5000 });
+test.use({ baseURL: live.origin, actionTimeout: 20_000 });
 let server: Awaited<ReturnType<typeof fakeChatwoot>>;
 test.beforeAll(async () => void (server = await fakeChatwoot(live.platformToken, live.chatwootPort)));
 test.afterAll(() => server.close());

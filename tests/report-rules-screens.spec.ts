@@ -3,7 +3,7 @@ import { fill } from '../app/fill';
 import { ar, en } from '../app/language';
 import { checkScreen } from './screens';
 
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 test.describe.configure({ mode: 'parallel' });
 
 for (const [locale, theme, t] of [

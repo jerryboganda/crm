@@ -5,7 +5,7 @@ import { checkScreen } from './screens';
 
 // Only the database owner can appoint an operator, and an embedded server's database is out of reach from here.
 test.skip(!process.env.CRM_TEST_OWNER_URL, 'needs PostgreSQL');
-test.use({ actionTimeout: 5000 });
+test.use({ actionTimeout: 20_000 });
 
 const password = 'support-screens-only-password';
 

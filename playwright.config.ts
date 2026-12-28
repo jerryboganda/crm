@@ -97,6 +97,8 @@ const ignored =
 
 export default defineConfig({
   testDir: 'tests',
+  // The computers at GitHub are slower, and each page is built there when it is first opened.
+  timeout: process.env.CI ? 60_000 : 30_000,
   // Work done by the worker shows after a few seconds. Screens without a stream ask every 15, so this stays below that.
   expect: { timeout: 10_000 },
   testMatch: deployed

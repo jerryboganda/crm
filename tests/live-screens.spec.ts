@@ -12,7 +12,7 @@ import { checkScreen } from './screens';
 test.describe.configure({ mode: 'default' });
 test.use({
   baseURL: live.origin,
-  actionTimeout: 5000,
+  actionTimeout: 20_000,
   launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
 });
 

@@ -12,7 +12,7 @@ import { runJobs } from '../src/jobs';
 // Labels belong to every client, and the queue on PostgreSQL is shared between specs.
 takesTurns(test);
 
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 test.describe.configure({ mode: 'parallel' });
 
 // The PostgreSQL server leaves background work to the specs, and these two need a server that does it.

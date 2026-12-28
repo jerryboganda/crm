@@ -156,6 +156,7 @@ for (const look of looks) {
     await free.getByRole('button', { name: t.freeSave }).click();
     await expect(free.locator('.lines > li')).toHaveCount(1);
     await expect(saved).toBeVisible();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await context.close();
   });
 
@@ -205,6 +206,7 @@ for (const look of looks) {
     // AI use has its own place and its own total.
     await expect(section(page, t.costsAi)).toContainText(/0\.42|٠٫٤٢/);
     await checkScreen(page, 'costs-month', shot);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await context.close();
   });
 
@@ -265,6 +267,7 @@ for (const look of looks) {
     await expect(table.getByRole('row')).toHaveCount(2);
     await expect(table).toContainText(new Intl.NumberFormat(locale).format(1240));
     await checkScreen(page, 'operator-messages', shot);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await context.close();
   });
 
@@ -328,6 +331,7 @@ for (const look of looks) {
     await expect(told('MA')).toHaveText([t.hint_named]);
     await expect(told('TN')).toHaveText([t.hint_tiers]);
     await checkScreen(page, 'invoice-differences', shot);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await context.close();
   });
 
@@ -355,6 +359,7 @@ for (const look of looks) {
       `${t.broadcastWaiting}: ${new Intl.NumberFormat(locale).format(40)} · ${t.why_spendCap}`,
     );
     await checkScreen(page, 'broadcast-held', shot);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await context.close();
   });
 
@@ -420,6 +425,7 @@ for (const look of looks) {
     await invoice.getByRole('button', { name: t.invoiceRemove }).click();
     await page.getByRole('dialog').getByRole('button', { name: t.invoiceRemove }).click();
     await expect(invoice).toHaveCount(0);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await context.close();
   });
 }

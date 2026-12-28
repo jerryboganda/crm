@@ -7,7 +7,7 @@ import { whole } from './whole';
 
 /** Only the database owner can appoint an operator, and an embedded server's database is out of reach from here. */
 const postgres = !!process.env.CRM_TEST_OWNER_URL;
-test.use({ actionTimeout: 7000 });
+test.use({ actionTimeout: 20_000 });
 const looks = [
   ['en', 'light', en],
   ['ar', 'dark', ar],

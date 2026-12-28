@@ -57,6 +57,17 @@ const holder = async (at: LiveShop, chat: string) =>
       chat,
     ])
   )[0].assignee;
+/** Runs the queue until the chat is with this person. Other specs share it on PostgreSQL and may hold a job for a moment. */
+const goesTo = (at: LiveShop, chat: string, person: string | null) =>
+  expect
+    .poll(
+      async () => {
+        await live.work();
+        return holder(at, chat);
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(person);
 const causes = async (at: LiveShop, chat: string) =>
   (
     await query<{ cause: string }>(
@@ -118,14 +129,12 @@ test('PH-C12 · by capacity, whoever has the most room gets it, and a limit is n
     [two.id],
   );
   await by(at, two, { action: 'resolve', conversation: mine.id });
-  await live.work();
-  expect(await holder(at, extra.id)).toBe(two.id);
+  await goesTo(at, extra.id, two.id);
   // A higher limit does too.
   const last = await arrives(at);
   expect(last.holder).toBeNull();
   await rules(at, { limit: 3 });
-  await live.work();
-  expect(await holder(at, last.id)).toBe(two.id);
+  await goesTo(at, last.id, two.id);
 });
 
 test('PH-C12 · a channel, a label or an item points to a subject, and whoever handles it comes first', async () => {
@@ -353,13 +362,7 @@ test('PH-C12 · a waiting chat leaves somebody who is away, after the time the b
 
   // Whoever answered, or came back, keeps the chat.
   await by(at, one, { action: 'away', away: false });
-  // Other specs share the queue on PostgreSQL, and one of them can hold this job for a moment.
-  await expect
-    .poll(async () => {
-      await live.work();
-      return holder(at, chat.id);
-    })
-    .toBe(one.id);
+  await goesTo(at, chat.id, one.id);
   await pass(at, 600);
   expect(await holder(at, chat.id)).toBe(one.id);
 });
@@ -464,8 +467,7 @@ test('PH-C12 · passing on starts again after it has failed, and leaves the exam
   await query(at.workspace, "update jobs set run_at=now() where kind='queue.pass-on'");
   await watchSharing(round + 31_000);
   expect(await stopped()).toEqual([{ stopped: false }]);
-  await live.work();
-  expect(await holder(at, chat.id)).toBeNull();
+  await goesTo(at, chat.id, null);
 });
 
 test('PH-C12 · the worker finds chats that time has freed or made late, and asks once', async () => {
@@ -484,8 +486,7 @@ test('PH-C12 · the worker finds chats that time has freed or made late, and ask
   await watchSharing(round);
   await watchSharing(round + 31_000);
   expect(await jobs()).toEqual([{ kind: 'queue.drain' }]);
-  await live.work();
-  expect(await holder(at, queued.id)).toBe(one.id);
+  await goesTo(at, queued.id, one.id);
 
   await here(at, two);
   const back = "now()-interval '20 minutes'";
@@ -497,8 +498,7 @@ test('PH-C12 · the worker finds chats that time has freed or made late, and ask
   );
   await watchSharing(round + 62_000);
   expect(await jobs()).toEqual([{ kind: 'queue.pass-on' }]);
-  await live.work();
-  expect(await holder(at, queued.id)).toBe(two.id);
+  await goesTo(at, queued.id, two.id);
 });
 
 test('PH-C12 · two workers at once give a chat to one person only, and nobody goes over the limit', async () => {
