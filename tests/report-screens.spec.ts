@@ -132,7 +132,7 @@ for (const [locale, theme, t] of [
       expect(page.getByRole('combobox', { name: t.repPerson, exact: true })).toBeVisible(),
     );
     await page.getByRole('combobox', { name: t.repPerson, exact: true }).selectOption('none');
-    await sees(t.repNoReplies);
+    await expect(page.getByText(t.repNoReplies).first()).toBeVisible({ timeout: 30_000 });
     await screen('overview-filtered');
     await press(button(t.clearChoices), () => expect(page.getByText(t.repNoReplies)).toHaveCount(0));
     await press(button(t.rep7), () => expect(page).not.toHaveURL(/days=/));

@@ -36,21 +36,46 @@ export function liveShops(test: typeof Test) {
   });
 
   const places: string[] = [];
-  /** Specs share one queue on PostgreSQL. Work of these shops that another spec has just taken is waited for. */
-  const takenElsewhere = async () => {
-    for (const workspace of places) {
-      const { rows } = await scoped('', workspace, (tx) =>
-        tx.query('select 1 from jobs where failed_at is null and attempts>0 and last_error is null limit 1'),
+  /** Work of these shops: what is due, and what another spec has just taken. */
+  const open = async () => {
+    const found: { id: string; taken: boolean }[] = [];
+    for (const workspace of places)
+      found.push(
+        ...(
+          await scoped('', workspace, (tx) =>
+            tx.query<{ id: string; taken: boolean }>(
+              `select id,run_at>now() taken from jobs where failed_at is null
+                 and (run_at<=now() or (attempts>0 and last_error is null))`,
+            ),
+          )
+        ).rows,
       );
-      if (rows.length) return true;
-    }
-    return false;
+    return found;
   };
+  /**
+   * Specs share one queue on PostgreSQL, and one look takes 64 jobs of all of them. So a round there lasts until the
+   * work that these shops had at its start is done, by this spec or by the one that took it.
+   */
   const work = async (rounds = 3) => {
-    for (let round = 0; round < rounds; round++) await runJobs(handlers, 64);
-    if (!process.env.CRM_TEST_DATABASE_URL) return;
-    for (const until = Date.now() + 5000; Date.now() < until && (await takenElsewhere());)
-      await new Promise((done) => setTimeout(done, 50));
+    for (let round = 0; round < rounds; round++) {
+      if (!process.env.CRM_TEST_DATABASE_URL) {
+        await runJobs(handlers, 64);
+        continue;
+      }
+      const mine = new Set((await open()).map(({ id }) => id));
+      await runJobs(handlers, 64);
+      let quiet = Date.now();
+      for (const until = Date.now() + 20_000; Date.now() < until && Date.now() - quiet < 5000;) {
+        const left = (await open()).filter(({ id, taken }) => taken || mine.has(id));
+        if (!left.length) break;
+        if (left.some(({ taken }) => !taken)) {
+          if (await runJobs(handlers, 64)) quiet = Date.now();
+          // Nothing could be taken, so what is left waits for something else, such as a pause.
+          else if (left.every(({ taken }) => !taken)) break;
+        }
+        await new Promise((done) => setTimeout(done, 50));
+      }
+    }
   };
   const now = (workspace: string) =>
     scoped('', workspace, (tx) => tx.query('update jobs set run_at=now() where failed_at is null'));

@@ -1,5 +1,5 @@
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 async function small(page: Page) {
   return page
@@ -46,6 +46,21 @@ async function staysCovered(page: Page, selector: string) {
   await page.locator(selector).evaluate((element) => element.scrollIntoView({ block: 'center' }));
   const { violations } = await new AxeBuilder({ page }).include(selector).withRules('target-size').analyze();
   return violations.length > 0;
+}
+
+/**
+ * A picture of one part. For a part taller than the window the browser makes the window one pixel wide for a moment,
+ * and the page then changes to its narrow layout and closes open forms. So the window is made tall enough first.
+ */
+export async function shotOf(part: Locator, path: string) {
+  const page = part.page();
+  const size = page.viewportSize()!;
+  const { height } = (await part.boundingBox())!;
+  // On a phone the narrow layout is there already, and a window that gets lower again looks like an open keyboard.
+  if (size.width >= 720 && height + 200 > size.height)
+    await page.setViewportSize({ width: size.width, height: Math.ceil(height) + 200 });
+  await part.screenshot({ path });
+  await page.setViewportSize(size);
 }
 
 /** Checks overflow at eight widths, then target size, contrast and markup on a phone and a wide screen. */
@@ -102,4 +117,5 @@ export async function checkScreen(page: Page, name: string, shot: (file: string)
     await page.screenshot({ path: shot(`${name}-${width}`), fullPage: true, timeout: 30_000 });
   }
   await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForFunction(() => innerWidth === 1280);
 }

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fill } from '../app/fill';
 import { ar, en } from '../app/language';
-import { checkScreen } from './screens';
+import { checkScreen, shotOf } from './screens';
 import { periodOf } from '../src/target-periods';
 
 test.use({ actionTimeout: 20_000 });
@@ -176,7 +176,7 @@ for (const [locale, theme, t] of [
     await order.getByLabel(t.ownerTo).selectOption({ label: 'Kit Rep' });
     await order.getByLabel(t.ownerWhy).fill('Kit showed the bike');
     // The whole screen is looked at once the request stands: a change of width closes the form.
-    await order.screenshot({ path: info.outputPath(`ask-owner-${locale}.png`) });
+    await shotOf(order, info.outputPath(`ask-owner-${locale}.png`));
     await order.getByLabel(t.ownerWhy).press('Enter');
     await sees(t.ownerSent, rep);
     await sees(starts(t.ownerReason), order);

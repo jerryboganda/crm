@@ -739,13 +739,37 @@ test('PH-M7 · without notifications the app says so, and its title counts what 
   await expect.poll(async () => (await whole(page.request, shop)).notices).toEqual([]);
   await expect(page).toHaveTitle(`${name} · ${en.brand}`);
 
-  // Behind another tab nothing loads, and the number still goes up, for this chat as well.
+  // Behind another tab nothing loads, and the number still goes up, for this chat as well. A load that was already on
+  // its way when the tab was left takes nothing off the number, and reads nothing for a person who is not looking.
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route(
+    (url) => url.pathname === '/api/workspace',
+    async (route) => {
+      if (route.request().method() === 'GET') await held;
+      await route.continue();
+    },
+  );
+  const asked = page.waitForRequest(
+    (request) => request.method() === 'GET' && new URL(request.url()).pathname === '/api/workspace',
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await asked;
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await mention('Could you call them today?');
   await expect(page).toHaveTitle(/^\(1\) /);
+  const late = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/workspace',
+  );
+  release();
+  await (await late).finished();
+  await page.waitForTimeout(1500);
+  await expect(page).toHaveTitle(/^\(1\) /);
+  expect((await whole(page.request, shop)).notices).toHaveLength(1);
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
     document.dispatchEvent(new Event('visibilitychange'));

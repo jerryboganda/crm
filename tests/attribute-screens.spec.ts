@@ -7,7 +7,7 @@ import { periodText } from '../src/period';
 import { reconcile } from '../src/reconcile';
 import { fakeSite } from './fake-site';
 import './people';
-import { checkScreen } from './screens';
+import { checkScreen, shotOf } from './screens';
 import { whole } from './whole';
 
 test.use({ actionTimeout: 20_000 });
@@ -103,6 +103,8 @@ for (const [locale, theme, t] of languages)
       await more?.();
       await button(t.attributeSave).click();
       await expect(list.getByText(name[locale], { exact: true })).toBeVisible();
+      // The form closes a moment after its row shows, and then gives the focus back.
+      await expect(button(t.attributeAdd)).toBeFocused();
     };
     await add(names.made, 'choice', async () => {
       await button(t.choiceAdd).click();
@@ -252,7 +254,7 @@ for (const [locale, theme, t] of languages)
     await expect(deal.locator('.is-late')).toContainText(city[locale]);
     await expect(deal.locator('.is-late')).toContainText(road[locale]);
     await clear();
-    await deal.screenshot({ path: info.outputPath(`offer-out-${locale}.png`) });
+    await shotOf(deal, info.outputPath(`offer-out-${locale}.png`));
 
     // The answer the customer gave counts at once, in the form that asked for it.
     const card = page.getByRole('region', { name: t.profile });
@@ -294,7 +296,7 @@ for (const [locale, theme, t] of languages)
     await summary(t.prepareOffer, deal).click();
     await expect(deal.getByText(t.fitNone)).toBeVisible();
     await expect(choice).toHaveValue('');
-    await deal.screenshot({ path: info.outputPath(`offer-none-${locale}.png`) });
+    await shotOf(deal, info.outputPath(`offer-none-${locale}.png`));
     expect(problems).toEqual([]);
   });
 

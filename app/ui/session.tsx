@@ -415,9 +415,12 @@ export function SessionProvider({
   }, [operator, asked, open, goThere]);
 
   const chat = /^\/inbox\/([^/]+)/.exec(path)?.[1];
-  // What the server counted while this page was hidden, until the page loads again.
+  // What the server counted while this page was hidden, until the page loads again. A load that was still on its way
+  // when the page was hidden may be older than the count.
   const [counted, setCounted] = useState<number>();
-  useEffect(() => setCounted(undefined), [snapshot]);
+  useEffect(() => {
+    if (document.visibilityState === 'visible') setCounted(undefined);
+  }, [snapshot]);
   useTitleCount(
     snapshot?.active
       ? (counted ??

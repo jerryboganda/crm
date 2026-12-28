@@ -2,7 +2,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { fill } from '../app/fill';
 import { ar, en } from '../app/language';
-import { checkScreen } from './screens';
+import { checkScreen, shotOf } from './screens';
 import { whole } from './whole';
 
 const looks = [
@@ -134,10 +134,10 @@ for (const [locale, theme, t] of looks)
     const open = async (on: Page) => {
       const { violations } = await new AxeBuilder({ page: on }).include('.context').analyze();
       expect(violations.map(({ id, nodes }) => `${id} ${nodes[0].html.slice(0, 160)}`)).toEqual([]);
-      await on
-        .locator('.context section')
-        .filter({ has: on.locator('.transfer') })
-        .screenshot({ path: shot(`section-${on.viewportSize()!.width}-${(looked += 1)}`) });
+      await shotOf(
+        on.locator('.context section').filter({ has: on.locator('.transfer') }),
+        shot(`section-${on.viewportSize()!.width}-${(looked += 1)}`),
+      );
     };
     await open(page);
     await checkScreen(page, 'transfers', shot);

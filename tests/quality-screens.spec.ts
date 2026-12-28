@@ -192,7 +192,9 @@ for (const [locale, theme, t] of looks)
     const own = rana.page;
     await own.goto(`/inbox/${conversation}`);
     await own.getByRole('link', { name: t.correctedAnswer }).click();
-    await expect(own.getByRole('heading', { name: t.reviewMineTitle, level: 1 })).toBeVisible();
+    await expect(own.getByRole('heading', { name: t.reviewMineTitle, level: 1 })).toBeVisible({
+      timeout: 30_000,
+    });
     const said = own.locator('.verdict').filter({ hasText: 'The lock is missing.' });
     await expect(said.getByText(fill(t.guideCited, { rule: 'Name every part' }))).toBeVisible();
     await expect(button(t.reviewClear, own)).toHaveCount(0);

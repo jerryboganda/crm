@@ -347,7 +347,8 @@ for (const [locale, t] of languages)
     const answer = 'Yes, we have it in blue. Shall I keep one for you?';
     await page.keyboard.type(answer, { delay: 250 });
     await page.locator('.composer-send .primary').tap();
-    await expect(page.locator('.timeline')).toContainText(answer);
+    // How long all of it may take is checked below, so one slow answer of a busy computer does not end it here.
+    await expect(page.locator('.timeline')).toContainText(answer, { timeout: 30_000 });
     await button(page, t.followUp).tap();
     const sheet = page.getByRole('dialog', { name: t.followUp });
     await expect(sheet.locator('[name=note]')).toHaveValue(t.followupNote);

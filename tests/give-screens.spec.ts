@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fill } from '../app/fill';
 import { ar, en } from '../app/language';
 import { periodOf } from '../src/target-periods';
-import { checkScreen } from './screens';
+import { checkScreen, shotOf } from './screens';
 import { whole } from './whole';
 
 test.use({ actionTimeout: 20_000 });
@@ -102,7 +102,7 @@ for (const [locale, theme, t] of [
         ['hand-over-form', hand],
       ] as const) {
         await expect(form).toBeVisible();
-        await form.screenshot({ path: info.outputPath(`${name}-${width}-${locale}.png`) });
+        await shotOf(form, info.outputPath(`${name}-${width}-${locale}.png`));
       }
     };
     await near(1280);

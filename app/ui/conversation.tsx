@@ -216,7 +216,8 @@ function useReadNotices(conversation: string) {
   const { snapshot, post, refresh } = useWorkspace();
   const waiting = snapshot.notices.some((notice) => notice.conversation === conversation);
   useEffect(() => {
-    if (!waiting) return;
+    // Behind another tab nobody reads. The page loads again when it is back, and then this runs again.
+    if (!waiting || document.visibilityState !== 'visible') return;
     void post('/api/workspace', { action: 'read-notices', conversation })
       .then(() => refresh())
       .catch(() => {});
