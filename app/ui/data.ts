@@ -219,6 +219,8 @@ export function useScrollMemory(
   const ready = rows !== undefined;
   const shown = useRef(0);
   shown.current = rows ?? 0;
+  const here = useRef(place);
+  here.current = place;
   const pane = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = pane.current;
@@ -226,8 +228,9 @@ export function useScrollMemory(
     const box = phone ? document.documentElement : element;
     box.scrollTop = place.read()?.top ?? 0;
     const remember = () => {
-      // The page also scrolls as the list leaves the screen.
-      if (element.clientHeight) place.keep({ top: box.scrollTop, rows: shown.current });
+      // The page also scrolls as the list leaves the screen, and as another list or its loader takes its room.
+      if (element.clientHeight && shown.current && here.current === place)
+        place.keep({ top: box.scrollTop, rows: shown.current });
     };
     const source = phone ? window : element;
     source.addEventListener('scroll', remember, { passive: true });

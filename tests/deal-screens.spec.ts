@@ -111,11 +111,11 @@ for (const [locale, theme, t] of [
     const task = deal.locator('.task').filter({ hasText: 'Ask about the size' });
     await summary(t.reschedule, task).click();
     await task.getByLabel(t.newTime).fill('2040-02-02T10:00');
-    await button(t.reschedule, task).click();
+    await button(t.moveTaskSave, task).click();
     await expect(summary(starts(t.taskChanges), task)).toHaveCount(0);
     await task.getByLabel(t.taskWhyMove).fill('Away until February');
     await task.getByLabel(t.reminderOwner).selectOption({ label: 'Sam Rep' });
-    await button(t.reschedule, task).click();
+    await button(t.moveTaskSave, task).click();
     await task
       .locator('summary')
       .filter({ hasText: starts(t.taskChanges) })
@@ -181,11 +181,11 @@ for (const [locale, theme, t] of [
     await sees('Tandem', list);
     await sees(t.sourceFriend, list);
     await sees(t.noFollowup, list);
-    // Everything about a deal starts at one edge, a Latin name in Arabic too.
+    // The name of a deal and what is said under it start at one edge, a Latin name in Arabic too.
     const edges = await list
       .getByRole('listitem')
       .first()
-      .locator('strong,.small')
+      .locator('.deal-who :is(strong, .small)')
       .evaluateAll((lines, rtl) => {
         const range = document.createRange();
         return lines.map((line) => {

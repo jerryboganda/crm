@@ -154,8 +154,13 @@ for (const [locale, theme, t] of looks)
     const desk = lead.page;
     await desk.goto('/today');
     await desk.getByRole('link', { name: t.reviewTitle }).click();
+    // Nothing is to settle, so the page opens on the sample, which is what waits.
+    await expect(
+      button(`${t.reviewDrawn} (${new Intl.NumberFormat(locale).format(2)})`, desk),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await button(t.reviewOpen, desk).click();
     await expect(desk.getByText(t.reviewNoneOpen)).toBeVisible();
-    await button(`${t.reviewDrawn} (${new Intl.NumberFormat(locale).format(2)})`, desk).click();
+    await button(t.reviewToSample, desk).click();
     const one = desk.locator('.verdict').filter({ hasText: reply });
     await expect(one).toBeVisible();
     // What was sent beside the words is part of what is judged.
@@ -193,7 +198,7 @@ for (const [locale, theme, t] of looks)
     await expect(button(t.reviewClear, own)).toHaveCount(0);
     await said.locator('summary').getByText(t.findingAnswer, { exact: true }).click();
     await said.getByLabel(t.findingAnswerWords).fill('Locks are sold apart.');
-    await button(t.findingAnswer, said).click();
+    await button(t.reviewSendAnswer, said).click();
     await expect(said.getByText('Locks are sold apart.')).toBeVisible();
     await own.goto('/review');
     await expect(said).toBeVisible();
@@ -201,12 +206,14 @@ for (const [locale, theme, t] of looks)
     await checkScreen(own, 'review-mine', shot);
 
     await desk.goto('/review');
-    await button(`${t.reviewAnswered} (${new Intl.NumberFormat(locale).format(1)})`, desk).click();
+    await expect(
+      button(`${t.reviewAnswered} (${new Intl.NumberFormat(locale).format(1)})`, desk),
+    ).toHaveAttribute('aria-pressed', 'true');
     const answered = desk.locator('.verdict').filter({ hasText: 'Locks are sold apart.' });
     await expect(answered).toBeVisible();
     await checkScreen(desk, 'review-answered', shot);
     await answered.getByLabel(t.findingWhy).first().fill('The list says it is included.');
-    await button(t.findingUphold, answered).click();
+    await button(t.reviewKeepWhy, answered).click();
     await expect(desk.getByText(t.reviewNoneAnswered)).toBeVisible();
 
     // A new version leaves the old one readable.

@@ -1,16 +1,20 @@
 'use client';
 
+import Link from 'next/link';
 import { ViewTransition, type ReactNode } from 'react';
+import { Icon } from './icons';
 
 export function Page({
   title,
   note,
   actions,
+  back,
   children,
 }: {
   title: string;
   note?: ReactNode;
   actions?: ReactNode;
+  back?: { href: string; label: string };
   children: ReactNode;
 }) {
   return (
@@ -18,6 +22,12 @@ export function Page({
       <div className="page">
         <header className="page-head">
           <div>
+            {back && (
+              <Link className="back-link" href={back.href}>
+                <Icon name="back" size={18} />
+                {back.label}
+              </Link>
+            )}
             <h1>{title}</h1>
             {note && <p className="muted">{note}</p>}
           </div>

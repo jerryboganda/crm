@@ -1,7 +1,10 @@
 .shell {
   display: grid;
-  grid-template-columns: 14rem minmax(0, 1fr);
+  grid-template-columns: 15rem minmax(0, 1fr);
   min-height: 100dvh;
+}
+[data-rail='slim'] .shell {
+  grid-template-columns: 4.75rem minmax(0, 1fr);
 }
 .skip {
   position: fixed;
@@ -21,27 +24,75 @@
   top: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--s5);
+  gap: var(--s4);
   height: 100dvh;
-  padding: var(--s5) var(--s3);
+  padding: var(--s4) var(--s3);
   overflow-y: auto;
   background: var(--rail);
   color: var(--on-rail);
   view-transition-name: rail;
 }
 .rail .wordmark {
+  padding-inline: var(--s3);
+}
+.rail .wordmark.has-logo {
   padding-inline: var(--s2);
 }
 .rail select {
-  border-color: #6f9a8b;
-  background: var(--rail-raised);
+  --chevron: var(--on-rail);
+  border-color: var(--rail-muted);
+  background-color: var(--rail-raised);
+}
+.rail > label {
+  gap: var(--s1);
+}
+.rail > label > span {
+  padding-inline-start: var(--s3);
+}
+.rail-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  margin-top: auto;
+}
+/* Looks like the field it opens. */
+.jump-open {
+  justify-content: flex-start;
+  gap: var(--s3);
+  border-color: var(--rail-muted);
+  color: var(--rail-muted);
+  font-weight: 420;
+}
+.jump-open kbd {
+  margin-inline-start: auto;
+}
+.jump-open:hover:not(:disabled) {
+  border-color: var(--on-rail);
+  color: var(--on-rail);
+}
+kbd {
+  padding: 0.05rem 0.35rem;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  font: 500 0.75rem/1.4 var(--font);
 }
 .rail :focus-visible {
   outline-color: var(--signal);
 }
 .rail nav {
   display: grid;
-  gap: var(--s1);
+  gap: 2px;
+}
+/* The daily work, then the money and the team, then the settings. */
+.tab[data-first] {
+  margin-block-start: var(--s4);
+}
+.tab[data-first]::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--s2) * -1 - 1px) var(--s3) auto;
+  height: 1px;
+  background: var(--rail-raised);
 }
 .tab {
   position: relative;
@@ -55,12 +106,28 @@
   font-size: 0.9375rem;
   font-weight: 550;
   text-decoration: none;
+  transition: background-color var(--quick);
+}
+.tab:not([aria-current]) {
+  color: var(--rail-muted);
+}
+.tab:is(:hover, :focus-visible) {
+  color: var(--on-rail);
+}
+.tab .icon {
+  transition: transform var(--move) var(--spring);
+}
+.tab:hover .icon {
+  transform: scale(1.12);
+}
+.tab[aria-current] .icon {
+  color: var(--signal);
 }
 .tab > :not(.tab-here) {
   position: relative;
 }
 .tab:hover {
-  background: rgb(255 255 255 / 0.07);
+  background: var(--rail-hover);
 }
 .tab-here {
   position: absolute;
@@ -72,21 +139,84 @@
   margin-inline-start: auto;
   padding: 0.05rem 0.45rem;
   border-radius: var(--r-control);
-  background: var(--signal);
-  color: #0b2a24;
+  background: var(--rail-raised);
+  color: var(--on-rail);
   font-size: var(--meta);
   font-weight: 650;
+}
+/* Customers who wait are the one count that calls. The others only inform. */
+.tab-inbox .tab-count {
+  background: var(--signal);
+  color: var(--on-signal);
+}
+.tab[aria-current]:not(.tab-inbox) .tab-count {
+  background: rgb(255 255 255 / 0.16);
+}
+.tabs .tab-count {
+  background: var(--brand-wash);
+  color: var(--brand-strong);
 }
 .tab-more {
   display: none;
 }
 .rail-account {
+  flex: 1;
   justify-content: flex-start;
-  margin-top: auto;
+  gap: var(--s3);
+  padding-inline: var(--s3);
+  color: var(--rail-muted);
+  text-align: start;
+}
+.rail-width {
+  color: var(--rail-muted);
+}
+.rail-foot > button:hover:not(:disabled) {
+  background: var(--rail-hover);
   color: var(--on-rail);
 }
-.rail-account:hover {
-  background: rgb(255 255 255 / 0.07);
+@media (min-width: 720px) {
+  [data-rail='slim'] {
+    .rail {
+      align-items: stretch;
+      padding-inline: var(--s3);
+    }
+    .rail > .wordmark,
+    .rail > label,
+    .jump-open kbd {
+      display: none;
+    }
+    :is(.tab, .jump-open, .rail-account) > span:not(.tab-count, .tab-here) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    :is(.tab, .jump-open, .rail-account) {
+      justify-content: center;
+      padding-inline: 0;
+    }
+    .rail-foot {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .rail-foot > button {
+      flex: none;
+      width: auto;
+    }
+    .tab-count {
+      position: absolute;
+      inset-block-start: 2px;
+      inset-inline-end: -4px;
+      margin: 0;
+      padding-inline: 0.35rem;
+      font-size: 0.75rem;
+    }
+    .account-switcher {
+      display: grid;
+    }
+  }
 }
 .account {
   position: fixed;
@@ -105,13 +235,53 @@
 .account:not(:popover-open) {
   display: none;
 }
-.account-extra {
+.account-extra,
+.account-switcher {
   display: none;
 }
 .line-link {
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  gap: var(--s2);
   min-height: 44px;
+}
+.account {
+  gap: var(--s2);
+}
+.account :is(.line-link, .menu-action) {
+  justify-content: flex-start;
+  width: 100%;
+  padding-inline: var(--s2);
+  border-radius: var(--r-control);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 450;
+  text-decoration: none;
+}
+.account :is(.line-link, .menu-action):hover {
+  background: var(--brand-wash);
+}
+.account :is(.line-link, .menu-action) .icon {
+  color: var(--muted);
+}
+.account > .theme-choice {
+  padding-block: var(--s2);
+  border-block: 1px solid var(--hairline);
+}
+.theme-choice > legend {
+  margin-bottom: var(--s2);
+}
+.account .theme-choice > legend {
+  float: inline-start;
+  width: 100%;
+}
+.account .theme-choice label {
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s2) var(--s1);
+  font-size: 0.75rem;
+  line-height: 1.3;
+  text-align: center;
 }
 .content {
   min-width: 0;
@@ -166,7 +336,12 @@
   justify-content: space-between;
   gap: var(--s4);
   min-height: 44px;
+  max-width: 72rem;
   margin-block-end: var(--s4);
+}
+/* The inbox fills the window, and so does what stands above it. */
+main:has(.inbox) > .shift-strip {
+  max-width: none;
 }
 .shift-strip > p {
   display: flex;
@@ -209,7 +384,7 @@
 .health {
   padding: var(--s4);
   border-radius: var(--r-panel);
-  background: var(--leaf-wash);
+  background: var(--brand-wash);
   font-weight: 550;
 }
 .health.is-bad {
@@ -235,6 +410,7 @@
 .panel {
   min-width: 0;
   padding: var(--s5);
+  border: 1px solid var(--hairline);
   border-radius: var(--r-panel);
   background: var(--surface);
   overflow-wrap: anywhere;
@@ -254,9 +430,9 @@
   place-items: center;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: var(--r-panel);
-  background: var(--leaf-wash);
-  color: var(--leaf-strong);
+  border-radius: 50%;
+  background: var(--brand-wash);
+  color: var(--brand-strong);
   font-size: var(--label);
   font-weight: 600;
 }
@@ -269,7 +445,7 @@
 }
 .dialog::backdrop,
 .sheet::backdrop {
-  background: rgb(4 18 14 / 0.55);
+  background: var(--scrim);
 }
 .dialog-body {
   padding: var(--s5);
@@ -315,8 +491,14 @@
   pointer-events: auto;
   transform: none;
 }
-.toast.is-bad {
-  border-inline-start: 6px solid var(--danger);
+/* The sign says at a glance whether it went well, and the words say what happened. */
+.toast > .icon,
+.new-notice .icon {
+  color: var(--signal);
+}
+.toast.is-shown:not(.is-bad) > .icon {
+  stroke-dasharray: 24;
+  animation: tick var(--move) var(--out) both;
 }
 .new-notice {
   position: fixed;
@@ -333,7 +515,6 @@
   gap: var(--s2);
   max-width: 100%;
   padding-inline: var(--s4) var(--s2);
-  border-inline-start: 6px solid var(--signal);
   border-radius: var(--r-panel);
   background: var(--rail);
   color: var(--on-rail);
@@ -363,6 +544,11 @@
 .rolling > [aria-hidden] {
   display: inline-flex;
   overflow: hidden;
+}
+/* The line under a link does not reach into a box of its own. */
+.inbox-now a .rolling > [aria-hidden] {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .entry {
@@ -415,7 +601,7 @@
 
 @media (max-width: 1439px) and (min-width: 720px) {
   .shell {
-    grid-template-columns: 11.5rem minmax(0, 1fr);
+    grid-template-columns: 12.5rem minmax(0, 1fr);
   }
 }
 @media (max-width: 719px) {
@@ -434,7 +620,8 @@
   }
   .rail > .wordmark,
   .rail > label,
-  .rail > .rail-account,
+  .rail > .jump-open,
+  .rail > .rail-foot,
   .rail.sells :is(.tab-today, .tab-sales),
   .rail :is(.tab-cases, .tab-comments, .tab-overview, .tab-settings),
   .shift-strip {
@@ -460,17 +647,23 @@
     justify-content: center;
     gap: 2px;
     min-height: 54px;
+    margin: 0;
     padding: var(--s1);
     font-size: 0.75rem;
+  }
+  .tab[data-first]::before {
+    display: none;
   }
   .tab-more {
     flex: 0 1 20%;
   }
   .tab > .tab-count:not(.tab-here) {
     position: absolute;
-    top: 2px;
-    inset-inline-start: calc(50% + 6px);
+    top: 0;
+    /* From the edge of the drawing on, which is 24px wide. */
+    inset-inline-start: calc(50% + 10px);
     margin: 0;
+    padding-inline: 0.35rem;
     font-size: 0.75rem;
   }
   .account,
@@ -479,7 +672,8 @@
     margin-inline: auto;
     width: calc(100vw - 24px);
   }
-  .account-extra {
+  .account-extra,
+  .account-switcher {
     display: grid;
   }
   html[data-keyboard] .rail {

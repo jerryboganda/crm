@@ -62,7 +62,7 @@ test('PH-M11 · no screen has to be pushed sideways at 360 px, in both languages
         .addCookies([{ name: 'crm-locale', value: locale, url: process.env.CRM_TEST_ORIGIN! }]);
       await page.goto(address);
       await expect(page.locator(`html[lang=${locale}]`), name).toHaveCount(1);
-      await expect(page.locator('h1, h2').first(), name).toBeVisible();
+      await expect(page.locator('h1:visible, h2:visible').first(), name).toBeVisible();
       // What a screen loads by itself has arrived once nothing says that it is still coming.
       await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {});
       await expect(page.getByText(t.loading, { exact: true }), name).toHaveCount(0);
@@ -297,12 +297,12 @@ test('PH-M3 · an iPhone, which lays the keyboard over the page, gets the same',
 });
 
 for (const [locale, , theme] of languages)
-  test(`PH-M8 · list, thread and customer stand side by side from 1100 px, in ${locale}`, async ({
+  test(`PH-M8 · list, thread and customer stand side by side from 1240 px, in ${locale}`, async ({
     browser,
   }, info) => {
     const at = await shop(browser, locale, theme);
     const { page } = at;
-    for (const width of [1100, 1280, 1366, 1440]) {
+    for (const width of [1240, 1280, 1366, 1440]) {
       await page.setViewportSize({ width, height: 800 });
       await page.goto(`/inbox/${at.chat}`);
       // The chat takes the place of its own loader, which cannot be measured any more after that.
@@ -428,9 +428,9 @@ for (const [locale, t] of languages)
 
     await page.goto('/inbox');
     const queue = page.getByRole('combobox', { name: t.queue });
+    await page.locator('summary').filter({ hasText: t.filters }).click();
     await queue.selectOption('mine');
     await expect(page).toHaveURL(/queue=mine/);
-    await page.locator('summary').filter({ hasText: t.filters }).click();
     await page.getByLabel(t.replyStatus).selectOption({ label: t.answeredOnly });
     await expect(list).toHaveCount(1);
     await page.getByLabel(t.viewName).fill('Answered by me');

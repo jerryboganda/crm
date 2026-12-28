@@ -257,7 +257,10 @@ for (const [locale, theme, t] of [
     await staff.getByLabel(t.opsAmount, { exact: true }).fill('12.34');
     await staff.getByLabel(t.repCurrency).selectOption('GBP');
     await press(button(t.opsSaveCost, staff), () => sees('Test hosting', staff));
-    const plan = staff.getByRole('listitem').filter({ hasText: 'Core (test price)' }).first();
+    const plan = staff
+      .getByRole('listitem')
+      .filter({ hasText: 'Core (test price)', has: staff.locator('.plan-edit') })
+      .first();
     await press(plan.locator('summary'), () => expect(button(t.opsSavePlan, plan)).toBeVisible());
     await press(button(t.opsSavePlan, plan), () => sees(t.saved, staff));
     await screen('operator-plans', staff);

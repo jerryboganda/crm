@@ -1,0 +1,1185 @@
+/* The bar every report shares: the button stays where it is while its lists open on a line of their own. */
+.report-bar > .toggle {
+  min-height: 50px;
+}
+.report-bar > .filters {
+  display: contents;
+}
+.report-bar > .filters > summary {
+  min-height: 50px;
+}
+.report-bar > .filters::details-content {
+  flex: 1 0 100%;
+  order: 9;
+}
+.report-bar > .filters:not([open])::details-content {
+  display: none;
+}
+.as-of {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.as-of > .icon {
+  flex: none;
+}
+/* A fold that only shows more says so with the arrow that points down once it is open. */
+.fold > summary > .icon-chevron.turns,
+.report-tabs > button > .icon-chevron.turns {
+  transform: rotate(var(--turn, 0deg));
+  transition: transform var(--move) var(--out);
+}
+[dir='rtl'] .fold > summary > .icon-chevron.turns {
+  --turn: 180deg;
+}
+.fold[open] > summary > .icon-chevron.turns:nth-child(n),
+.report-tabs > button {
+  --turn: 90deg;
+}
+.report-tabs > [aria-expanded='true'] {
+  --turn: -90deg;
+}
+/* The way out of the reports: at the far end, each with its drawing. */
+.tabs > .is-out {
+  grid-auto-flow: column;
+  align-items: center;
+  justify-content: start;
+  gap: var(--s2);
+}
+@media (min-width: 720px) {
+  .tabs > :not(.is-out) + .is-out {
+    margin-inline-start: auto;
+  }
+}
+/* On a phone: which figure sorts the people, and which end comes first. */
+.sort-choice > label {
+  flex: 1;
+  min-width: 0;
+}
+.sort-choice > button {
+  flex: none;
+  min-width: 48px;
+}
+/* Digits read from left to right in Arabic too, also when each one stands in a box of its own. */
+.report-tabs > button {
+  display: none;
+}
+.block-title {
+  display: grid;
+  gap: var(--s1);
+}
+.block-title > h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.at-foot {
+  align-self: end;
+  justify-self: start;
+}
+
+/* How far this period's customers came. The nodes stand on the thread, one over each figure. */
+.path {
+  position: relative;
+  display: grid;
+  gap: var(--s4);
+  padding: var(--s5);
+  border-radius: var(--r-sheet);
+}
+.path > .threadline {
+  --apart: calc(75% + 0.75 * var(--s4));
+  width: calc(var(--apart) * 1.0274);
+  margin-inline-start: calc(7px - var(--apart) * 0.0137);
+}
+.path-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s4);
+}
+.path-steps > li {
+  position: relative;
+}
+.path-steps > li::before {
+  content: '';
+  position: absolute;
+  inset-block-start: calc(-1 * var(--s4) - 19.5px);
+  inset-inline-start: 0;
+  width: 15px;
+  height: 15px;
+  border: 3px solid var(--edge);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.path-steps > .is-reached::before {
+  border-color: var(--signal);
+  background: var(--signal);
+}
+.path-steps a {
+  display: grid;
+  align-content: start;
+  gap: var(--s1);
+  height: 100%;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.path-sum {
+  font-size: clamp(1.5rem, 1.1rem + 1.2vw, 2rem);
+  font-weight: 620;
+  line-height: 1.2;
+  transition: color var(--quick);
+}
+.path-steps a:hover .path-sum {
+  color: var(--brand);
+}
+
+.beside,
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s5);
+}
+.beside > .panel,
+.pair > .panel {
+  align-content: start;
+}
+@media (min-width: 1100px) {
+  .beside {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+}
+.pair {
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+}
+.panel > .pair {
+  gap: var(--s5) var(--s6);
+}
+.attention {
+  align-self: start;
+}
+.attention .line {
+  gap: var(--s3);
+  margin-inline: calc(-1 * var(--s3));
+  padding-inline: var(--s3);
+  border-radius: var(--r-control);
+}
+.attention .line > .icon {
+  flex: none;
+  color: var(--muted);
+}
+.attention .line > .stack {
+  flex: 1;
+  min-width: 0;
+}
+.attention .line:hover {
+  background: var(--brand-wash);
+}
+/* The first of them is the next thing to do. */
+.attention .lines > :first-child {
+  border-bottom-color: transparent;
+}
+.attention .lines > :first-child > .line {
+  background: var(--signal-wash);
+}
+.attention .lines > :first-child > .line > :is(.icon, .queue-count) {
+  color: var(--signal-text);
+}
+.figure-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+}
+a.figure {
+  width: fit-content;
+}
+
+.reading-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--s4);
+}
+.plot-top {
+  display: block;
+  padding-bottom: 2px;
+  border-bottom: 1px dashed var(--hairline);
+  color: var(--muted);
+  font-size: var(--meta);
+  font-variant-numeric: tabular-nums;
+}
+.plot {
+  display: flex;
+  height: 200px;
+  border-bottom: 1px solid var(--edge);
+  cursor: pointer;
+  touch-action: pan-y;
+}
+/* The column fills the height, so a day with a short bar is as easy to point at as a tall one. */
+.plot > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding-inline: 1px;
+}
+/* The bar moves up and down behind the edge of its column. It is not stretched, so its corners stay round. */
+.plot > span::before {
+  content: '';
+  display: block;
+  width: 100%;
+  max-width: 28px;
+  height: 100%;
+  margin-inline: auto;
+  border-radius: 4px 4px 0 0;
+  background: var(--brand);
+  transform: translateY(calc((1 - var(--share)) * 100%));
+  transition:
+    transform var(--move) var(--out),
+    background-color var(--quick);
+  animation: plot-rise 160ms calc(var(--at) * 80ms) var(--out) backwards;
+}
+@keyframes plot-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+.plot > .is-near {
+  background: var(--brand-wash);
+}
+.plot > .is-near::before {
+  background: var(--brand-strong);
+}
+.plot-days {
+  display: flex;
+  min-height: 1.6rem;
+  padding-top: var(--s1);
+  color: var(--muted);
+  font-size: var(--meta);
+}
+.plot-days > span {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+}
+.plot-days > span > span {
+  flex: none;
+  white-space: nowrap;
+}
+.plot-days > :first-child:not(:only-child) {
+  justify-content: start;
+}
+.plot-days > :last-child:not(:only-child) {
+  justify-content: end;
+}
+
+.spread {
+  display: grid;
+  gap: var(--s4);
+  align-content: start;
+}
+.spread > div,
+.reason-bars > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s1) var(--s3);
+  padding-bottom: 16px;
+}
+.spread dd {
+  display: flex;
+  gap: var(--s3);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.spread dd > .muted {
+  min-width: 3.4rem;
+  font-weight: 420;
+  text-align: end;
+}
+:is(.spread, .reason-bars) .share {
+  position: absolute;
+  inset: auto 0 0;
+  height: 8px;
+  border-radius: 4px;
+}
+
+.sum {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s4);
+}
+.sum dt {
+  display: flex;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--label);
+}
+.sum-sign {
+  color: var(--ink);
+  font-weight: 620;
+}
+.sum dt + dd {
+  font-size: 1.5rem;
+  font-weight: 620;
+  overflow-wrap: anywhere;
+}
+.sum dd a:not(:hover) {
+  color: var(--ink);
+  text-decoration-color: var(--hairline);
+}
+
+@media (max-width: 719px) {
+  /* The thread runs down the page here, from one step to the next. */
+  .path > .threadline {
+    display: none;
+  }
+  .path-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .path-steps > li {
+    padding: 0 0 var(--s4) 28px;
+  }
+  [dir='rtl'] .path-steps > li {
+    padding: 0 28px var(--s4) 0;
+  }
+  .path-steps > :last-child {
+    padding-bottom: 0;
+  }
+  .path-steps > li::before {
+    inset-block-start: 4px;
+  }
+  .path-steps > li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    inset-block: 12px -4px;
+    inset-inline-start: 6px;
+    z-index: 0;
+    width: 3px;
+    background: var(--hairline);
+  }
+  .path-steps > .goes-on::after {
+    background: var(--signal);
+  }
+  .path-steps > li::before {
+    z-index: 1;
+  }
+  .path-steps a {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+  }
+  .path-steps a > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+  .path-sum {
+    font-size: 1.25rem;
+  }
+  .plot-days > :nth-child(even):not(:last-child) > span {
+    display: none;
+  }
+  .activity > .switch {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .activity > .switch > button {
+    white-space: normal;
+  }
+  .sum {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s3);
+  }
+  .sum > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 0 var(--s3);
+  }
+  .sum > div > .small {
+    grid-column: 1 / -1;
+  }
+  .sum > :last-child {
+    padding-top: var(--s3);
+    border-top: 1px solid var(--hairline);
+  }
+  .sum dt + dd {
+    font-size: 1.125rem;
+  }
+  /* The reports unfold under the name of the open one. */
+  .report-tabs {
+    display: grid;
+    border: 1px solid var(--edge);
+    border-radius: var(--r-control);
+    background: var(--surface);
+  }
+  .report-tabs > button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border: 0;
+    background: none;
+    text-align: start;
+  }
+  .report-tabs > a {
+    display: none;
+  }
+  .report-tabs.is-open > a {
+    display: grid;
+    border-top: 1px solid var(--hairline);
+    padding-inline: var(--s4);
+  }
+  .sort-choice {
+    display: flex;
+    align-items: end;
+    gap: var(--s2);
+  }
+  .report-tabs .tab-line {
+    display: none;
+  }
+}
+
+/* Answered in time, late, not at all: one bar. The last part is hollow, because nothing happened there. */
+.split-bar {
+  display: flex;
+  gap: 3px;
+  height: 18px;
+}
+.split-bar > i {
+  flex: 0 1 0;
+  min-width: 6px;
+}
+.split-bar > :first-child {
+  border-start-start-radius: 6px;
+  border-end-start-radius: 6px;
+}
+.split-bar > :last-child {
+  border-start-end-radius: 6px;
+  border-end-end-radius: 6px;
+}
+:is(.split-bar, .split-legend) .is-good {
+  background: var(--good);
+}
+:is(.split-bar, .split-legend) .is-late-part {
+  background: var(--signal-text);
+}
+:is(.split-bar, .split-legend) .is-hollow {
+  border: 2px solid var(--danger);
+}
+.split-legend {
+  display: grid;
+  gap: var(--s1);
+}
+.split-legend > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: 36px;
+}
+.split-legend dt {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.split-legend dt > i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
+.split-legend dd {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s3);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.split-legend dd > .muted {
+  min-width: 3.4rem;
+  font-weight: 420;
+  text-align: end;
+}
+.numbers td > .share {
+  height: 3px;
+  margin-top: var(--s1);
+}
+.panel .numbers.is-pinned :is(th, td):first-child {
+  background: var(--surface);
+}
+.panel .numbers.is-pinned tbody tr:hover > * {
+  background: var(--sunken);
+}
+.block-title .icon {
+  color: var(--muted);
+}
+.overdue {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--danger);
+}
+.overdue > a {
+  color: inherit;
+}
+
+/* What a list was narrowed to stands in one line above it. */
+.applied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s2) var(--s5);
+}
+.applied > .facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s5);
+}
+.applied > .facts > div {
+  display: flex;
+  gap: var(--s2);
+}
+.records .line {
+  padding-block: var(--s3);
+}
+.records .line > .avatar {
+  flex: none;
+}
+.records .line > .stack {
+  flex: 1;
+  min-width: 0;
+}
+.records .deal-sum {
+  text-align: end;
+}
+.foot-bar.give-bar {
+  background: var(--surface);
+}
+.give-bar > label {
+  flex: 1 1 12rem;
+}
+.give-bar > .save {
+  align-self: end;
+}
+.give-count {
+  flex: 0 0 auto;
+  align-self: end;
+  padding-block-end: 0.7rem;
+  font-weight: 600;
+}
+.records > li > .line-link {
+  margin-inline-start: calc(44px + var(--s3));
+  min-height: 44px;
+}
+.records > .pickable > .line-link {
+  grid-column: 2;
+}
+
+/* The steps from the first visit to the payment, one under another on the thread. */
+.evi-steps {
+  display: grid;
+}
+.evi-steps > li {
+  position: relative;
+  padding-block-end: var(--s5);
+  padding-inline-start: 30px;
+}
+.evi-steps > li::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-start: 0;
+  z-index: 1;
+  width: 15px;
+  height: 15px;
+  border: 3px solid var(--edge);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.evi-steps > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset-block: 10px -8px;
+  inset-inline-start: 6px;
+  width: 3px;
+  background: var(--hairline);
+}
+.evi-steps > .is-done::before {
+  border-color: var(--signal);
+}
+.evi-steps > .is-done:not(:last-child)::after {
+  background: var(--signal);
+}
+/* The visit that the sale is credited to is the one filled node. */
+.evi-steps > .is-credited::before {
+  background: var(--signal);
+}
+.evi-steps > :last-child {
+  padding-block-end: 0;
+}
+.verdict-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  border-radius: var(--r-sheet);
+}
+.verdict-hero > h2 {
+  font-size: 1.5rem;
+}
+.verdict-hero > p {
+  grid-column: 2;
+}
+
+.is-same > * {
+  color: var(--muted);
+}
+.is-same > th {
+  font-weight: 420;
+}
+.panel .numbers tbody .is-changed > :nth-child(n) {
+  background: var(--signal-wash);
+}
+.is-moved {
+  color: var(--signal-text);
+}
+.what-changed .line > .icon {
+  flex: none;
+  color: var(--muted);
+}
+.what-changed .line > .icon + * {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 719px) {
+  .split-legend > div {
+    min-height: 44px;
+  }
+  .scroll-x td > .share {
+    display: none;
+  }
+}
+
+/* Which columns of the team belong together. */
+.column-groups > :is(td, th) {
+  padding-block: 0 var(--s1);
+  border-bottom: 0;
+  color: var(--muted);
+  font-size: var(--meta);
+}
+.numbers .column-groups > th:not(:first-child) {
+  position: relative;
+  text-align: start;
+}
+.column-groups > th::after {
+  content: '';
+  position: absolute;
+  inset: auto var(--s2) 0;
+  height: 1px;
+  background: var(--edge);
+}
+.panel .numbers tbody .is-sorted {
+  background: var(--brand-wash);
+}
+.is-shaded td[style] {
+  position: relative;
+  isolation: isolate;
+}
+/* The ground is drawn behind the number at the strength of its share, so the number itself never fades. */
+.is-shaded td[style]::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--brand) 24%, transparent);
+  opacity: var(--share);
+}
+.is-shaded .is-apart {
+  border-inline-start: 1px solid var(--hairline);
+}
+.is-shaded .is-idle,
+.is-shaded .is-idle > a {
+  color: var(--signal-text);
+  font-weight: 620;
+}
+.idle-now {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--s2);
+  min-height: 44px;
+  color: var(--signal-text);
+  font-weight: 600;
+}
+.loss-reasons {
+  display: grid;
+  gap: var(--s5) var(--s6);
+}
+.loss-reasons > .stack {
+  align-content: start;
+  justify-items: start;
+}
+@media (min-width: 720px) {
+  .loss-reasons {
+    grid-template-columns: minmax(13rem, max-content) minmax(0, 1fr);
+  }
+}
+
+/* The replies that wait, with what people settled so far beside them once there is room. */
+.review-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s5);
+}
+.review-queue {
+  outline-offset: 6px;
+}
+.review-queue:focus:not(:focus-visible) {
+  outline: none;
+}
+.verdicts:has(> .panel) {
+  gap: var(--s4);
+  max-width: none;
+}
+.verdict.panel.panel {
+  padding: var(--s5);
+  border: 1px solid var(--hairline);
+}
+@media (min-width: 1100px) {
+  .review-frame:not(.is-single) {
+    grid-template-columns: minmax(0, 1fr) 19rem;
+  }
+  .review-standing {
+    grid-area: 1 / 2;
+    position: sticky;
+    inset-block-start: var(--s5);
+  }
+}
+.review-frame.is-single {
+  max-width: 56rem;
+}
+/* Three choices with work to do, then the ones that are only kept. */
+.review-views > .switch > :nth-child(4) {
+  position: relative;
+  margin-inline-start: 13px;
+}
+.review-views > .switch > :nth-child(4)::after {
+  content: '';
+  position: absolute;
+  inset-block: 10px;
+  inset-inline-start: -8px;
+  width: 1px;
+  background: var(--edge);
+}
+.beside-label {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--s2);
+}
+.beside-label > select {
+  width: auto;
+  max-width: 15rem;
+}
+.checks-off {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  padding-block: var(--s3);
+}
+.checks-off > .icon {
+  flex: none;
+  color: var(--muted);
+}
+.checks-off > p {
+  flex: 1 1 14rem;
+}
+.checks-off.is-stopped > :is(.icon, p) {
+  color: var(--signal-text);
+}
+.reply-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.reply-head > .avatar {
+  flex: none;
+}
+.reply-head > p {
+  display: grid;
+  flex: 1 1 14rem;
+}
+.verdict .finding {
+  padding: var(--s5) 0 0;
+  border-block-start: 1px solid var(--hairline);
+  border-radius: 0;
+  background: none;
+}
+.verdict-foot:not(:empty) {
+  gap: var(--s4);
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+@media (max-width: 719px) {
+  .review-views > .switch {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .review-views > .switch > :nth-child(4) {
+    margin: 0;
+  }
+  .review-views > .switch > :nth-child(4)::after {
+    content: none;
+  }
+  .review-views > .switch > button {
+    white-space: normal;
+  }
+  .beside-label {
+    display: grid;
+    flex: 1 1 9rem;
+    gap: var(--s1);
+  }
+  .beside-label > select {
+    width: 100%;
+    max-width: none;
+  }
+  .column-groups {
+    display: none !important;
+  }
+  .is-shaded td[style]::after {
+    content: none;
+  }
+}
+
+/* What came back for the money, beside who told the app what the ads cost. */
+.return-parts,
+.ends-and-platforms {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s5);
+}
+.report .section.panel {
+  margin: 0;
+  padding: var(--s5);
+  border: 1px solid var(--hairline);
+}
+.cost-sources {
+  display: grid;
+  align-content: start;
+  gap: var(--s4);
+}
+.cost-sources > h2 {
+  font-size: var(--title);
+}
+.cost-sources > ul {
+  display: grid;
+  gap: var(--s4);
+}
+.cost-sources h3 {
+  font-size: 1rem;
+}
+@media (min-width: 900px) {
+  .return-parts:has(> .cost-sources) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: var(--s6);
+  }
+  .return-parts > .cost-sources {
+    padding-inline-start: var(--s6);
+    border-inline-start: 1px solid var(--hairline);
+  }
+}
+@media (min-width: 1100px) {
+  .ends-and-platforms:has(> :nth-child(2)) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+    align-items: start;
+  }
+}
+.noted {
+  display: flex;
+  align-items: start;
+  gap: var(--s2);
+}
+.noted > .icon {
+  flex: none;
+  margin-block-start: 0.2em;
+  color: var(--muted);
+}
+.is-waiting,
+.is-waiting > .icon {
+  color: var(--signal-text);
+}
+.campaign-from {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+.ad-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s4);
+}
+.ad-figures > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--s1);
+}
+.ad-figures dt {
+  color: var(--muted);
+  font-size: var(--meta);
+}
+.ad-figures dd {
+  font-size: var(--title);
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+}
+.proof-bars {
+  display: grid;
+  gap: var(--s3);
+  max-width: 44rem;
+}
+.proof-bars > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s1) var(--s3);
+}
+.proof-bars dd {
+  display: contents;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.proof-bars .share {
+  grid-column: 1 / -1;
+}
+/* Closed it is one button, open it is a place to work in. */
+.spend-import > summary {
+  display: inline-flex;
+  gap: var(--s2);
+  width: fit-content;
+  padding-inline: var(--s4);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  background: var(--surface);
+}
+.spend-import > summary::before,
+.spend-import > summary::after {
+  content: none;
+}
+.spend-import > summary:hover {
+  background: var(--sunken);
+}
+.spend-import:not([open]) {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.spend-import[open] > summary {
+  margin-block-end: var(--s4);
+}
+/* Where the person is in bringing a file in: chosen, matched, looked over. */
+.import-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s5);
+  color: var(--muted);
+  font-size: var(--meta);
+}
+.import-steps > li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.import-steps > li > :first-child {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 4px;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+}
+.import-steps > [aria-current] {
+  color: var(--ink);
+  font-weight: 620;
+}
+.import-steps > [aria-current] > :first-child {
+  border-color: var(--brand);
+  background: var(--brand-wash);
+}
+
+/* One reason after the other, the most lost first. */
+.reason-bars {
+  display: grid;
+  align-content: start;
+  gap: var(--s4);
+}
+.reason-bars > li > :is(a, strong) {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.reason-bars > li > .small {
+  grid-column: 1 / -1;
+}
+.reason-bars > li > .small:empty {
+  display: none;
+}
+
+/* A new file beside the files that are there. Once one can be downloaded, the files come first on a phone. */
+.files {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s5);
+}
+.files > .panel {
+  padding: var(--s5);
+}
+.file-kinds {
+  display: grid;
+  gap: var(--s2);
+}
+.files .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.files .label {
+  font-size: var(--meta);
+  font-weight: 550;
+}
+.file-kinds > .choice {
+  min-height: 44px;
+  cursor: pointer;
+}
+.file-kinds > .choice > span {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+}
+.file-kinds > .choice > .icon {
+  flex: none;
+  color: var(--muted);
+}
+.file-kinds > .choice:has(:checked) > .icon {
+  color: var(--brand);
+}
+.file-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+}
+.file-row > .icon {
+  margin-block-start: 2px;
+  color: var(--muted);
+}
+.file-row > .stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 719px) {
+  .file-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .file-row > .row {
+    grid-column: 2;
+  }
+}
+/* The panel of a report is as narrow as a phone, whatever the screen. */
+.export .file-row {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.export .file-row > .row {
+  grid-column: 2;
+}
+@media (min-width: 1100px) {
+  .files {
+    grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+  }
+}
+@media (max-width: 1099px) {
+  .files.has-ready > section {
+    order: -1;
+  }
+}
+.paper-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+@media print {
+  .report-bar,
+  .report-tabs,
+  .page-head .actions,
+  .spend-import {
+    display: none !important;
+  }
+  .panel.panel {
+    padding: 0;
+    border: 0;
+  }
+  .report > .panel {
+    break-inside: avoid;
+    margin-block-end: 8mm;
+  }
+  /* What only a finger can use says nothing on paper, nor does the shift of whoever prints it. */
+  .content:has(.report) > :not(.page),
+  .report :is(.switch, details:not([open])) {
+    display: none;
+  }
+  .page:has(.report) > * + * {
+    margin-block-start: 5mm;
+  }
+}
+
+/* Many figures in a row stand closer, so that all of them are seen at once. */
+@media (min-width: 720px) {
+  .numbers.is-dense :is(th, td) {
+    padding-inline: var(--s2);
+  }
+  .numbers.is-dense .sort {
+    margin-inline: calc(-1 * var(--s2));
+    padding-inline: var(--s2);
+    gap: var(--s1);
+  }
+  .numbers.is-dense [aria-sort] > .sort {
+    gap: var(--s2);
+  }
+  .numbers.is-dense th:not([aria-sort]) > .sort::after {
+    content: none;
+  }
+  .numbers.is-dense :is(th, td):first-child {
+    min-width: 7rem;
+    padding-inline-start: 0;
+  }
+}
+@media (min-width: 1100px) {
+  .pair > .is-double {
+    grid-column: span 2;
+  }
+}
+/* What was true then, as a list to look something up in and not as steps that follow each other. */
+.true-then {
+  columns: 17rem;
+  column-gap: var(--s5);
+}
+.true-then > li {
+  break-inside: avoid;
+  padding-block: var(--s2);
+}
+.settled {
+  gap: var(--s4);
+}
+.spend-import input[type='file'] {
+  padding-block: var(--s2);
+}
+
+/* A name breaks between its words. Only an order number, which has none, may break anywhere. */
+.paper :is(th, td:not(:first-child)) {
+  overflow-wrap: break-word;
+}

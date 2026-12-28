@@ -4,23 +4,17 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Figure, ResultPeriod } from '../../../src/reports/results';
 import { periodOf } from '../../../src/target-periods';
-import type { en } from '../../language';
 import { useChoices } from '../choices';
 import { localOf } from '../clock';
 import { Page } from '../frame';
+import { PeriodBar } from '../period';
 import { fill, useChannelName, useText } from '../preferences';
 import { useReadOnly } from '../support';
 import { useFormats, useWorkspace } from '../session';
-import { ReportTabs, useDays } from './frame';
+import { NotForYou, ReportTabs } from './frame';
 
-const periods: Record<ResultPeriod, keyof typeof en> = {
-  shift: 'resShift',
-  day: 'targetDay',
-  week: 'targetWeek',
-  month: 'targetMonth',
-  own: 'repOwnDates',
-};
-const isPeriod = (name: string): name is ResultPeriod => Object.hasOwn(periods, name);
+const periods: ResultPeriod[] = ['shift', 'day', 'week', 'month', 'own'];
+const isPeriod = (name: string): name is ResultPeriod => (periods as string[]).includes(name);
 const isDay = (day: string) => /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(Date.parse(day));
 const longest = 93;
 const dayMs = 86_400_000;
@@ -64,12 +58,14 @@ export function ResultPage({
   title,
   note,
   actions,
+  back,
   sales = false,
   children,
 }: {
   title?: string;
   note?: string;
   actions?: ReactNode;
+  back?: { href: string; label: string };
   /** Whether it lists the sales behind a target. */
   sales?: boolean;
   children: ReactNode;
@@ -79,14 +75,14 @@ export function ResultPage({
   const readOnly = useReadOnly();
   const leads = active.role === 'owner' || active.role === 'manager';
   if (readOnly || active.role === 'support' || (active.role === 'finance' && !sales))
-    return (
-      <section className="panel stack">
-        <h1>{t.resTitle}</h1>
-        <p>{t.denied}</p>
-      </section>
-    );
+    return <NotForYou title={t.resTitle} />;
   return (
-    <Page title={title ?? (leads ? t.overview : t.resMine)} note={note ?? active.name} actions={actions}>
+    <Page
+      title={title ?? (leads ? t.overview : t.resMine)}
+      note={note ?? (title ? undefined : leads ? t.repAskResults : t.repAskMine)}
+      actions={actions && <div className="actions">{actions}</div>}
+      back={back}
+    >
       {leads && !title && <ReportTabs />}
       {children}
     </Page>
@@ -97,92 +93,29 @@ export function PeriodChoice({ asked }: { asked: Chosen }) {
   const t = useText();
   const { active, snapshot } = useWorkspace();
   const { count } = useFormats(active.time_zone);
-  const span = useDays();
   const { period, own, from, through, today, valid, chosen, choose } = asked;
-  const known = Object.keys(periods).filter(
-    (name) => name !== 'shift' || snapshot.attendance || period === 'shift',
-  ) as ResultPeriod[];
-  const move = (by: number) =>
-    choose({ day: periodOf(period === 'week' || period === 'month' ? period : 'day', from, by).from });
-  const current = from <= today && today <= through;
   const week = periodOf('week', today);
   return (
-    <div className="stack tight">
-      <div className="switch is-fitted" role="group" aria-label={t.repPeriod}>
-        {known.map((name) => (
-          <button
-            key={name}
-            aria-pressed={period === name}
-            onClick={() =>
-              choose({
-                period: name === 'day' ? '' : name,
-                ...(name === 'own'
-                  ? {
-                      day: '',
-                      from: isDay(from) ? from : week.from,
-                      through: isDay(through) ? through : today,
-                    }
-                  : { day: own && isDay(from) && from !== today ? from : chosen.day, from: '', through: '' }),
-              })
-            }
-          >
-            {t[periods[name]]}
-          </button>
-        ))}
-      </div>
-      {own ? (
-        <>
-          <div className="fields">
-            {(
-              [
-                ['from', t.repFrom, from, undefined, through],
-                ['through', t.repThrough, through, from, undefined],
-              ] as const
-            ).map(([name, label, value, min, max]) => (
-              <label key={name}>
-                {label}
-                <input
-                  type="date"
-                  value={value}
-                  min={min || undefined}
-                  max={max || undefined}
-                  aria-describedby={valid ? undefined : 'result-period-error'}
-                  onChange={(event) => choose({ [name]: event.target.value })}
-                />
-              </label>
-            ))}
-          </div>
-          {!valid && (
-            <p id="result-period-error" role="alert" className="is-late">
-              {fill(t.resPeriodError, { count: count(longest) })}
-            </p>
-          )}
-        </>
-      ) : (
-        <>
-          <div className="row">
-            <button className="quiet" onClick={() => move(-1)}>
-              {t.targetBack}
-            </button>
-            <button className="quiet" onClick={() => move(1)}>
-              {t.targetOn}
-            </button>
-            {!current && (
-              <button className="quiet" onClick={() => choose({ day: '' })}>
-                {t.targetNow}
-              </button>
-            )}
-          </div>
-          <p role="status">
-            <strong>
-              {from === through ? span(from) : fill(t.repSpan, { from: span(from), through: span(through) })}
-            </strong>
-            {current && <span className="muted"> {t.targetRunning}</span>}
-          </p>
-        </>
-      )}
+    <PeriodBar
+      periods={periods.filter((name) => name !== 'shift' || snapshot.attendance || period === 'shift')}
+      period={period}
+      from={from}
+      through={through}
+      today={today}
+      onPeriod={(name) =>
+        choose({
+          period: name === 'day' ? '' : name,
+          ...(name === 'own'
+            ? { day: '', from: isDay(from) ? from : week.from, through: isDay(through) ? through : today }
+            : { day: own && isDay(from) && from !== today ? from : chosen.day, from: '', through: '' }),
+        })
+      }
+      onDay={(day) => choose({ day })}
+      onDates={choose}
+      fault={valid ? undefined : fill(t.resPeriodError, { count: count(longest) })}
+    >
       <ChannelChoice chosen={chosen.channel} choose={(channel) => choose({ channel })} />
-    </div>
+    </PeriodBar>
   );
 }
 
@@ -193,7 +126,7 @@ export function ChannelChoice({ chosen, choose }: { chosen: string; choose: (cha
   const channelName = useChannelName();
   if (snapshot.channels.length < 2 && !chosen) return null;
   return (
-    <label className="short">
+    <label className="beside-label">
       {t.channel}
       <select value={chosen} onChange={(event) => choose(event.target.value)}>
         <option value="">{t.repAllChannels}</option>

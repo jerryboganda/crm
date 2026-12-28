@@ -1,0 +1,961 @@
+/* Customers, sales, payments to review and targets. */
+
+/* A drawing and its words on one line, when the words may take several. */
+.drawn-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s2);
+}
+.drawn-line > .icon {
+  color: var(--muted);
+}
+:is(p, a).drawn-line {
+  flex-wrap: nowrap;
+  align-items: start;
+}
+.one-line {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Words in the other script are cut at their own end, and still start at the edge of the page. */
+[dir='rtl'] .one-line {
+  text-align: right;
+}
+[dir='ltr'] .one-line {
+  text-align: left;
+}
+.people-tools > label {
+  flex: 0 1 12rem;
+  gap: 0;
+}
+.people-tools select {
+  min-height: 44px;
+}
+/* The rows of the last answer stay until the next one is here, and this line says that it is coming. */
+.passing {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--r-panel);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--brand);
+  transform-origin: left;
+  animation: stretch var(--move) var(--out) both;
+}
+[dir='rtl'] .passing {
+  transform-origin: right;
+}
+.show-more {
+  justify-self: center;
+  margin-block-start: var(--s3);
+}
+
+/* Customers: one row for each person. */
+.people {
+  position: relative;
+  display: grid;
+}
+.panel.people {
+  padding-block: var(--s3) var(--s4);
+}
+.person-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s1) var(--s4);
+  min-height: 64px;
+  color: inherit;
+  text-decoration: none;
+}
+.person-facts {
+  display: grid;
+}
+.person-row > time {
+  grid-column: 4;
+  text-align: end;
+}
+.person-row > .label-row {
+  grid-column: 3;
+}
+.person-row > .icon {
+  grid-column: 5;
+  color: var(--muted);
+  transition: transform var(--quick) var(--out);
+}
+.person-row:hover strong {
+  color: var(--brand);
+}
+.person-row:hover > .icon {
+  color: var(--brand);
+  transform: translateX(4px);
+}
+[dir='rtl'] .person-row:hover > .icon {
+  transform: translateX(-4px) scaleX(-1);
+}
+@media (max-width: 719px) {
+  .person-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: var(--s3);
+  }
+  .person-row > time {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .person-row > :is(.person-facts, .label-row) {
+    grid-column: 1 / -1;
+    padding-inline-start: calc(2.5rem + var(--s3));
+  }
+  .person-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--s3);
+  }
+  .person-row > .icon {
+    display: none;
+  }
+}
+
+/* Two profiles that may be one person. It waits for somebody, so it carries the colour of waiting. */
+.same-people {
+  padding: var(--s2) var(--s4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-panel);
+  background: var(--signal-wash);
+}
+.same-people > summary {
+  gap: var(--s3);
+  font-weight: 600;
+}
+.same-people > summary > .sign {
+  background: none;
+}
+.same-people > summary::before {
+  order: 9;
+  margin-inline-start: auto;
+  border-color: var(--signal-text);
+}
+.same-people > summary:hover {
+  color: inherit;
+}
+.same-people .muted {
+  color: var(--ink);
+}
+
+/* The record of one customer. */
+.record-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: var(--s4) var(--s5);
+}
+.record-who {
+  display: grid;
+  flex: 1 1 20rem;
+  gap: var(--s2);
+  min-width: 0;
+}
+.record-head h1 .person {
+  gap: var(--s4);
+}
+.record-head h1 .avatar {
+  width: 4rem;
+  height: 4rem;
+  font-size: 1.375rem;
+}
+.record-head h1 strong {
+  font-weight: inherit;
+}
+.record-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  padding-inline-start: calc(4rem + var(--s4));
+  font-size: var(--label);
+}
+.record-facts > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.record-facts .icon {
+  color: var(--muted);
+}
+.record-facts .small {
+  color: inherit;
+  font-size: inherit;
+}
+.record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.record-head > section {
+  flex-basis: 100%;
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+.record-head > section > h2 {
+  color: var(--muted);
+  font-size: var(--label);
+  font-weight: 550;
+}
+.record .customer {
+  grid-template-columns: minmax(0, 1.6fr) minmax(18rem, 1fr);
+  gap: var(--s5);
+}
+.record-part {
+  display: grid;
+  gap: var(--s4);
+}
+.record-side {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+.record-group {
+  display: grid;
+  gap: var(--s4);
+}
+.record-group:empty {
+  display: none;
+}
+.record-group > section {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+.record-group > :not(:first-child) {
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+.record-group h3 {
+  font-size: 1.0625rem;
+}
+.record-group .line .icon {
+  color: var(--muted);
+}
+.asks {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.asks > .icon {
+  color: var(--signal-text);
+}
+.record-offers > .deal {
+  padding: 0;
+  border-radius: 0;
+}
+.record-offers > .deal + .deal {
+  padding-block-start: var(--s5);
+  border-block-start: 1px solid var(--hairline);
+}
+.record-offers > .deal h3 {
+  font-size: 1.0625rem;
+}
+.record-views {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+}
+.danger-text,
+.danger-text:hover:not(:disabled) {
+  color: var(--danger);
+}
+.danger-text:hover:not(:disabled) {
+  background: var(--danger-wash);
+}
+.record-end {
+  padding-block-start: var(--s3);
+  border-block-start: 1px solid var(--hairline);
+}
+.record-foot {
+  display: none;
+}
+@media (max-width: 999px) {
+  .record .customer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 719px) {
+  .record-actions {
+    display: none;
+  }
+  .record-head h1 .avatar {
+    width: 3.25rem;
+    height: 3.25rem;
+    font-size: 1.125rem;
+  }
+  .record-head h1 .person {
+    gap: var(--s3);
+  }
+  .record-facts {
+    padding-inline-start: 0;
+  }
+  /* The way to answer stays under the thumb, above the tabs, however long the record is. */
+  .record {
+    padding-block-end: 4.5rem;
+  }
+  .record-foot {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: calc(3.85rem + env(safe-area-inset-bottom));
+    display: flex;
+    flex-wrap: nowrap;
+    padding-inline: var(--s4);
+  }
+  .record-foot > * {
+    flex: 1 1 auto;
+    padding-inline: var(--s3);
+    min-height: 48px;
+  }
+}
+
+/* What happened, on one thread. Money and access fill their knot, everything else leaves it open. */
+.record .history {
+  --knot: 30px;
+  gap: var(--s4);
+}
+.record .history::before {
+  inset-block: 2.6rem 2rem;
+  inset-inline-start: calc(var(--knot) / 2 - 1.5px);
+}
+.record .history li {
+  display: grid;
+  grid-template-columns: var(--knot) minmax(0, 1fr) auto;
+  gap: 0 var(--s3);
+  padding: 0;
+}
+.record .history li::before {
+  content: none;
+}
+.history-day {
+  grid-column: 2 / -1;
+  padding-block-end: var(--s1);
+  color: var(--muted);
+  font-size: var(--label);
+  font-weight: 600;
+}
+.record .history li:not(:first-child) > .history-day {
+  padding-block-start: var(--s3);
+}
+.record .history li > :is(a, .muted) {
+  grid-column: 2;
+}
+.knot {
+  grid-row: span 2;
+  grid-column: 1;
+  display: grid;
+  place-items: center;
+  width: var(--knot);
+  height: var(--knot);
+  margin-block-start: -3px;
+  border: 2px solid var(--signal);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--signal-text);
+}
+.history
+  li:is([data-kind='paid'], [data-kind='active'], [data-kind='renewal'], [data-kind='top_up'])
+  > .knot {
+  background: var(--signal);
+  color: var(--on-signal);
+}
+.history li:is([data-kind='lost'], [data-kind='ended'], [data-kind='refund']) > .knot {
+  border-color: var(--edge);
+  color: var(--muted);
+}
+.history-sum {
+  grid-column: 3;
+  font-weight: 600;
+}
+
+.profile-fields {
+  align-items: start;
+}
+
+.record-group .panel-head {
+  margin-block: -0.4rem;
+}
+.record-group .line-field + .line-field {
+  padding-block-start: var(--s4);
+}
+.chat-row {
+  color: inherit;
+  text-decoration: none;
+}
+/* A long message is cut in its line and does not widen the page. */
+.record-part,
+.record-part > .lines {
+  grid-template-columns: minmax(0, 1fr);
+}
+.chat-row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.chat-row > .icon {
+  color: var(--muted);
+}
+.chat-row:hover strong {
+  color: var(--brand);
+}
+@media (max-width: 719px) {
+  .chat-row {
+    flex-wrap: wrap;
+    gap: 0 var(--s3);
+  }
+  .chat-row > :first-child {
+    flex-basis: 100%;
+  }
+  .chat-row > .icon {
+    margin-inline-start: auto;
+  }
+}
+
+/* The way to each group of a long page, with how many wait in it. */
+.jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.jumps > a {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  padding-inline: var(--s4);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: inherit;
+  font-size: var(--label);
+  font-weight: 550;
+  text-decoration: none;
+}
+/* The longest name a business may write has nowhere to break by itself. */
+.jumps > a > bdi {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.jumps > a:hover {
+  border-color: var(--brand);
+}
+
+/* What waits for a decision, side by side when there is room. */
+.waits-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: var(--s3);
+}
+.waits-row:empty {
+  display: none;
+}
+.waits > .icon {
+  margin-inline-start: auto;
+  color: var(--signal-text);
+}
+.waits > .sign {
+  background: var(--surface);
+}
+
+/* Money on its way in. What arrived is the figure that counts. */
+.money-steps > :last-child .money-sum {
+  font-size: 1.75rem;
+}
+.today-sales {
+  display: grid;
+  gap: var(--s4);
+}
+
+/* Opportunities: who and what, how it goes on, where it stands. */
+.deal-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(8rem, auto) 18px;
+  align-items: center;
+  gap: var(--s1) var(--s4);
+  padding-block: var(--s3);
+  color: inherit;
+  text-decoration: none;
+}
+.deal-who,
+.deal-trail {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.deal-row > .deal-sum {
+  max-width: none;
+}
+.deal-row > .deal-sum > bdi {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.deal-row > .icon {
+  color: var(--muted);
+  transition: transform var(--quick) var(--out);
+}
+a.deal-row:hover strong,
+a.deal-row:hover > .icon {
+  color: var(--brand);
+}
+@media (max-width: 859px) {
+  .deal-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .deal-row > .deal-sum {
+    grid-row: 1;
+    grid-column: 2;
+    max-width: 11rem;
+  }
+  .deal-row > .deal-trail {
+    grid-column: 1 / -1;
+  }
+  .deal-row > .icon {
+    display: none;
+  }
+}
+.next-step {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 0.35rem;
+}
+.next-step > .icon {
+  margin-block-start: 0.15em;
+}
+.late-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.panel.filter-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: var(--s5);
+}
+.filter-groups > div {
+  display: grid;
+  align-content: start;
+  gap: var(--s3);
+}
+.filter-groups > div > p {
+  font-weight: 600;
+}
+
+/* The board. Lanes wrap instead of running out of the page. */
+.board {
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+}
+.board-column {
+  scroll-margin-block-start: var(--s4);
+}
+.board-column > h2 {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+  min-height: 28px;
+}
+.board-nothing {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border: 1px dashed var(--edge);
+  border-radius: var(--r-control);
+}
+.board-card {
+  border: 1px solid var(--hairline);
+}
+.board-card.is-out {
+  border: 1px dashed var(--edge);
+}
+.board-card > bdi {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.board-left {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0 var(--s2);
+}
+.board-foot {
+  margin-block: var(--s2) calc(-1 * var(--s2));
+  padding-block-start: var(--s1);
+  border-block-start: 1px solid var(--hairline);
+}
+.board-foot > select {
+  min-height: 44px;
+  padding-inline-start: 0;
+  border-color: transparent;
+  background-color: transparent;
+  font-size: var(--label);
+}
+/* A sale that is paid cannot be moved, so this is all its foot holds, and it stays in the background. */
+div.board-foot {
+  margin-block-start: calc(-1 * var(--s2));
+  padding-block-start: 0;
+  border: 0;
+}
+.board-foot > .text {
+  margin-inline-start: calc(-1 * var(--s2));
+  color: var(--muted);
+  font-size: var(--label);
+  font-weight: 500;
+  text-align: start;
+}
+.board-foot > .text:hover:not(:disabled) {
+  color: var(--brand);
+}
+.board-foot > select:hover {
+  color: var(--brand);
+}
+.board-card > :is(a, strong):first-child {
+  padding-block: 0.6rem;
+  margin-block: -0.6rem calc(-1 * var(--s2));
+  color: inherit;
+  text-decoration: none;
+}
+.board-card > a:hover {
+  color: var(--brand);
+}
+@media (min-width: 720px) {
+  .board-jumps {
+    display: none;
+  }
+}
+.reason-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+  gap: var(--s2);
+}
+.reason-grid > button {
+  justify-content: start;
+  text-align: start;
+}
+
+/* The kit paints a question nobody has answered like a chosen one, and here no answer may seem chosen. */
+.pick [type='radio']:indeterminate {
+  border-color: var(--edge);
+  background: var(--surface);
+}
+/* A payment to look for or to confirm: what it is beside what can be decided about it. */
+.reviews {
+  max-width: none;
+}
+.review {
+  display: grid;
+  gap: var(--s4) var(--s5);
+}
+.review:focus {
+  outline: none;
+}
+.review:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.review-facts,
+.review-decide {
+  display: grid;
+  align-content: start;
+  gap: var(--s3);
+  min-width: 0;
+}
+.review-head {
+  display: grid;
+  gap: 2px;
+}
+.review-sum {
+  font-size: 1.75rem;
+  font-weight: 620;
+  line-height: 1.2;
+}
+.review-name {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.review-name > h3 .icon {
+  color: var(--signal-text);
+}
+.review-head > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.35rem;
+}
+.with-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.with-copy > button {
+  margin-block: -11px;
+}
+/* The link above stays free of the button's reach. */
+.review-head > p > button {
+  margin-block: -8px;
+  vertical-align: middle;
+}
+.review-head > p:has(> button) {
+  padding-block-start: 8px;
+}
+.review-name > a {
+  display: inline-block;
+  min-height: 1.5rem;
+}
+.review-decide > :is(button, .fold) {
+  width: 100%;
+}
+.review-decide > .fold.is-primary form button {
+  width: 100%;
+}
+.review-decide > button,
+.review-decide > .fold > summary {
+  justify-content: center;
+}
+.review-decide > .fold:not(.is-primary[open]) > summary {
+  width: 100%;
+}
+.review-decide > .fold.is-primary[open] {
+  padding: 0;
+  border: 0;
+}
+.proof-large {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 44px;
+  font-size: var(--label);
+  overflow-wrap: anywhere;
+}
+.proof-large > img {
+  flex: none;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-control);
+  object-fit: cover;
+}
+.review-paid {
+  display: grid;
+  gap: var(--s2);
+  padding-block: var(--s4);
+}
+.review:has(> .review-paid) {
+  align-content: center;
+}
+.review-paid > :first-child {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+@media (min-width: 860px) {
+  .review {
+    grid-template-columns: minmax(0, 1fr) 19rem;
+  }
+  .review-paid {
+    grid-column: 1 / -1;
+  }
+}
+.compared {
+  display: grid;
+  justify-items: end;
+  gap: var(--s1);
+}
+@media (max-width: 719px) {
+  .compared {
+    justify-items: start;
+  }
+}
+.hand-to {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.hand-to > .icon {
+  color: var(--muted);
+}
+.hand-to > strong {
+  margin-inline-start: var(--s2);
+}
+.review blockquote {
+  margin: 0;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-control);
+  background: var(--sunken);
+}
+
+/* Two profiles side by side. A choice fills its whole cell, so the chosen side can be seen from afar. */
+.why-same {
+  display: grid;
+  gap: var(--s3);
+}
+.why-same li {
+  display: flex;
+  align-items: start;
+  gap: var(--s2);
+  padding-block: var(--s1);
+}
+.why-same li > .icon {
+  flex: none;
+  color: var(--muted);
+}
+.two-sides table {
+  width: 100%;
+}
+.two-sides thead .avatar {
+  margin-block-end: var(--s2);
+}
+.two-sides .pick {
+  padding: var(--s1) 0;
+}
+.two-sides .choice {
+  align-items: center;
+  min-height: 48px;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  cursor: pointer;
+  transition:
+    background-color var(--quick),
+    border-color var(--quick);
+}
+.two-sides .pick + .pick {
+  padding-inline-start: var(--s2);
+}
+.two-sides .choice:hover {
+  border-color: var(--brand);
+}
+.two-sides .choice:has(:checked) {
+  border-color: var(--brand);
+  background: var(--brand-wash);
+  font-weight: 600;
+}
+.two-sides tbody .keep-rest {
+  padding-block: var(--s5) var(--s2);
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.two-sides .foot-bar > p {
+  margin-inline-end: auto;
+}
+@media (max-width: 719px) {
+  .two-sides .foot-bar {
+    gap: var(--s2);
+  }
+  .two-sides .foot-bar > p {
+    flex: 1 0 100%;
+  }
+  .two-sides .foot-bar > button {
+    flex: 1 1 auto;
+  }
+}
+
+/* Targets: one figure that counts, how far it is, and the rest beside it. */
+.target-lead {
+  display: grid;
+  gap: var(--s4) var(--s5);
+}
+.target-sum {
+  font-size: 2.25rem;
+  font-weight: 620;
+  line-height: 1.2;
+}
+.target-sum > * {
+  text-decoration-thickness: 2px;
+}
+.target-sum bdi {
+  white-space: nowrap;
+}
+.target-lead .stacked {
+  display: block;
+}
+.target-sum .hint {
+  display: block;
+  font-size: var(--label);
+  font-weight: 400;
+}
+.target-goal {
+  display: grid;
+  align-content: center;
+  gap: var(--s2);
+}
+.target-goal strong {
+  font-size: 1.25rem;
+}
+.target-goal > .share {
+  height: 10px;
+  border-radius: 5px;
+}
+.target-lead > dl {
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+@media (min-width: 860px) {
+  .target-lead {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .target-lead > div:not(.target-goal) {
+    flex: 0 0 auto;
+    margin-inline-end: var(--s4);
+  }
+  .target-goal {
+    flex: 1 1 14rem;
+  }
+  .target-lead > dl {
+    flex: 0 0 100%;
+    order: 9;
+  }
+}
+.target-lead.is-own > .target-goal {
+  order: -1;
+}
+.numbers td .share {
+  height: 3px;
+  margin-block-start: 3px;
+}
+
+/* Details from a file, one step after the other. */
+.customer-steps {
+  display: grid;
+  gap: var(--s5);
+}
+.customer-steps > li {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: var(--s3);
+}
+.customer-steps > li > .stack {
+  gap: var(--s3);
+  padding-block-start: 2px;
+}
+.import-number {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.is-now > .import-number {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.import-faults > p > .icon {
+  color: var(--danger);
+}
+/* An address on two lines stands at the start of the page, as the words under it do. */
+[dir='rtl'] .contact-points bdi {
+  text-align: end;
+}

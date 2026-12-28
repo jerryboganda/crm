@@ -1,15 +1,21 @@
 'use client';
 
 import * as m from 'motion/react-m';
+import Link from 'next/link';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { StageSettings } from '../../src/stages';
 import { stageLabels } from '../stages';
 import { useRecord } from './data';
 import { Dialog } from './dialog';
+import { Skeleton } from './empty';
+import { Fold } from './fold';
 import { Page } from './frame';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
 import { fill, usePreferences, useText } from './preferences';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
-import { ThreadLoader } from './thread-line';
+import { Spoken } from './spoken';
 
 type Stage = StageSettings['stages'][number];
 const path = '/api/stages';
@@ -49,37 +55,36 @@ export function SalesStages() {
   const hidden = stages.filter((stage) => stage.hidden);
   return (
     <Page title={t.stagesTitle} note={t.stagesHelp}>
-      {error && (
-        <div role="alert" className="row">
-          <p>{t.stagesLoadError}</p>
-          <button className="quiet" onClick={retry}>
-            {t.retry}
-          </button>
-        </div>
-      )}
-      {!value && !error && <ThreadLoader label={t.loading} />}
+      {error && <LoadFault label={t.stagesLoadError} onRetry={retry} />}
+      {!value && !error && <Skeleton label={t.loading} />}
       {value && (
         <>
           {!mayEdit && <p className="muted">{t.stagesLead}</p>}
-          <section className="section" aria-labelledby="stages-open">
-            <h2 id="stages-open">{t.stagesOpen}</h2>
-            <p className="muted">{t.stagesOpenHelp}</p>
-            <ul className="lines">
+          <section className="panel stack" aria-labelledby="stages-open">
+            <div className="panel-head">
+              <div>
+                <h2 id="stages-open">{t.stagesOpen}</h2>
+                <p className="small muted">{t.stagesOpenHelp}</p>
+              </div>
+              {mayEdit && <Add count={stages.length} />}
+            </div>
+            <ul className="lines on-thread">
               {open.map((stage, index) => (
                 <Line key={stage.id} stage={stage} mayEdit={mayEdit}>
-                  <Order open={open} index={index} />
                   {(stage.kind === 'Interested' ||
                     open.some((other) => other !== stage && other.kind === stage.kind)) && (
                     <Hide stage={stage} onHide={setHiding} />
                   )}
+                  <Order open={open} index={index} />
                 </Line>
               ))}
             </ul>
-            {mayEdit && <Add count={stages.length} />}
           </section>
-          <section className="section" aria-labelledby="stages-closed">
-            <h2 id="stages-closed">{t.stagesClosed}</h2>
-            <p className="muted">{t.stagesClosedHelp}</p>
+          <section className="panel stack" aria-labelledby="stages-closed">
+            <div>
+              <h2 id="stages-closed">{t.stagesClosed}</h2>
+              <p className="small muted">{t.stagesClosedHelp}</p>
+            </div>
             <ul className="lines">
               {closed.map((stage) => (
                 <Line key={stage.id} stage={stage} mayEdit={mayEdit} />
@@ -87,9 +92,9 @@ export function SalesStages() {
             </ul>
           </section>
           {hidden.length > 0 && (
-            <section className="section" aria-labelledby="stages-hidden">
+            <section className="stack tight is-hidden-list" aria-labelledby="stages-hidden">
               <h2 id="stages-hidden">{t.stagesHidden}</h2>
-              <p className="muted">{t.stagesHiddenHelp}</p>
+              <p className="small muted">{t.stagesHiddenHelp}</p>
               <ul className="lines">
                 {hidden.map((stage) => (
                   <Line key={stage.id} stage={stage} mayEdit={mayEdit}>
@@ -116,7 +121,7 @@ function useNames() {
 
 function Line({ stage, mayEdit, children }: { stage: Stage; mayEdit: boolean; children?: ReactNode }) {
   const t = useText();
-  const { active, busy, submit } = useWorkspace();
+  const { active, submit } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   const { name, other, next } = useNames()(stage);
   const change = useChange();
@@ -135,14 +140,21 @@ function Line({ stage, mayEdit, children }: { stage: Stage; mayEdit: boolean; ch
         {next && <span className="small">{fill(t.nextStep, { step: next })}</span>}
         <span className="small muted">
           {name !== kind && <>{fill(t.stageKind, { kind })} · </>}
-          {fill(t.stageDeals, { count: count(stage.deals) })}
+          {stage.deals > 0 && !stage.hidden && isOpen(stage) ? (
+            <Link href="/sales?view=board">{fill(t.stageDeals, { count: count(stage.deals) })}</Link>
+          ) : (
+            fill(t.stageDeals, { count: count(stage.deals) })
+          )}
         </span>
       </span>
-      {mayEdit && children && <div className="row">{children}</div>}
+      {mayEdit && children && <div className="row row-tools">{children}</div>}
       {mayEdit && (
         // A saved change closes the form, and a refused one leaves the words in it.
-        <details key={`${stage.en} ${stage.ar} ${stage.nextEn} ${stage.nextAr}`}>
-          <summary aria-label={`${t.stageEdit}: ${name}`}>{t.stageEdit}</summary>
+        <Fold
+          key={`${stage.en} ${stage.ar} ${stage.nextEn} ${stage.nextAr}`}
+          icon="edit"
+          label={<Spoken shown={t.stageEdit} full={`${t.stageEdit}: ${name}`} />}
+        >
           <form
             className="stack"
             onSubmit={(event) =>
@@ -151,12 +163,10 @@ function Line({ stage, mayEdit, children }: { stage: Stage; mayEdit: boolean; ch
           >
             <Words stage={stage} />
             <div>
-              <button className="primary" disabled={busy}>
-                {t.saveFlow}
-              </button>
+              <Save>{t.saveFlow}</Save>
             </div>
           </form>
-        </details>
+        </Fold>
       )}
     </m.li>
   );
@@ -225,21 +235,23 @@ function Order({ open, index }: { open: Stage[]; index: number }) {
     <>
       <button
         ref={up}
-        className="quiet"
+        className="icon-button"
         disabled={busy || index === 0}
+        title={t.stageUp}
         aria-label={`${t.stageUp}: ${name}`}
         onClick={() => swap(-1)}
       >
-        {t.stageUp}
+        <Icon name="up" size={20} />
       </button>
       <button
         ref={down}
-        className="quiet"
+        className="icon-button"
         disabled={busy || index === open.length - 1}
+        title={t.stageDown}
         aria-label={`${t.stageDown}: ${name}`}
         onClick={() => swap(1)}
       >
-        {t.stageDown}
+        <Icon name="down" size={20} />
       </button>
     </>
   );
@@ -251,7 +263,7 @@ function Hide({ stage, onHide }: { stage: Stage; onHide: (stage: Stage) => void 
   const { name } = useNames()(stage);
   return (
     <button
-      className="quiet"
+      className="text"
       disabled={busy}
       aria-label={`${t.stageHide}: ${name}`}
       onClick={() => onHide(stage)}
@@ -330,11 +342,10 @@ function HideStage({ stage, stages, onClose }: { stage: Stage; stages: Stage[]; 
 
 function Add({ count }: { count: number }) {
   const t = useText();
-  const { busy, submit } = useWorkspace();
+  const { submit } = useWorkspace();
   const change = useChange();
   return (
-    <details key={count}>
-      <summary>{t.stageAdd}</summary>
+    <Fold key={count} icon="plus" label={t.stageAdd}>
       <form
         className="stack"
         onSubmit={(event) =>
@@ -354,11 +365,9 @@ function Add({ count }: { count: number }) {
         </label>
         <Words />
         <div>
-          <button className="primary" disabled={busy}>
-            {t.stageAdd}
-          </button>
+          <Save>{t.stageAdd}</Save>
         </div>
       </form>
-    </details>
+    </Fold>
   );
 }

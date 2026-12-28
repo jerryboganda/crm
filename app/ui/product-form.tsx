@@ -3,23 +3,59 @@
 import { useId, useState } from 'react';
 import { currencyDigits, minorUnits } from '../../src/money';
 import { instantOf, localOf } from './clock';
+import { Fold } from './fold';
 import { DetailInputs, detailsFrom, type Product } from './item-details';
 import { fill, useText } from './preferences';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
 
 /** Adds an item, or changes the one it is given. */
 export function ProductForm({ item }: { item?: Product }) {
   const t = useText();
-  const { active, snapshot, busy, run, write, post, refresh } = useWorkspace();
+  const { active, snapshot, run, write, post, refresh } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   const problem = useId();
   const [wrong, setWrong] = useState(false);
   const [counted, setCounted] = useState(false);
   const [added, setAdded] = useState(0);
   const digits = currencyDigits(active.currency);
+  const until = (
+    <label>
+      {t.priceUntil}
+      <input
+        type="datetime-local"
+        name="priceUntil"
+        defaultValue={item?.price_until ? localOf(item.price_until, active.time_zone) : undefined}
+      />
+    </label>
+  );
+  const rest = (
+    <>
+      <label>
+        {t.inclusionsField}
+        <textarea
+          name="inclusions"
+          rows={3}
+          maxLength={2000}
+          dir="auto"
+          defaultValue={item?.inclusions.join('\n')}
+        />
+      </label>
+      <DetailInputs key={added} item={item} />
+      <label className="toggle">
+        <input type="checkbox" name="needsDispatch" defaultChecked={item?.needs_dispatch} />
+        {t.needsDispatch}
+      </label>
+    </>
+  );
   return (
     <form
-      className="section"
+      className="stack"
+      // A box that is refused must be seen, also when it lies in the closed part.
+      onInvalidCapture={(event) => {
+        const part = (event.target as HTMLElement).closest('details');
+        if (part) part.open = true;
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -54,6 +90,8 @@ export function ProductForm({ item }: { item?: Product }) {
           setCounted(false);
           setAdded((count) => count + 1);
           form.reset();
+          // Items are typed in one after another.
+          form.querySelector('input')?.focus();
         });
       }}
     >
@@ -82,53 +120,38 @@ export function ProductForm({ item }: { item?: Product }) {
             aria-describedby={wrong ? problem : undefined}
           />
         </label>
-        <label>
-          {t.priceUntil}
-          <input
-            type="datetime-local"
-            name="priceUntil"
-            defaultValue={item?.price_until ? localOf(item.price_until, active.time_zone) : undefined}
-          />
-        </label>
+        {item && until}
       </div>
       {wrong && (
         <p id={problem} className="notice warning" role="alert">
           {fill(t.priceInvalid, { digits: count(digits) })}
         </p>
       )}
-      <label>
-        {t.inclusionsField}
-        <textarea
-          name="inclusions"
-          rows={3}
-          maxLength={2000}
-          dir="auto"
-          defaultValue={item?.inclusions.join('\n')}
-        />
-      </label>
-      <DetailInputs key={added} item={item} />
-      <div>
-        <label className="toggle">
-          <input type="checkbox" name="needsDispatch" defaultChecked={item?.needs_dispatch} />
-          {t.needsDispatch}
+      {!item && (
+        <label className="toggle is-switch">
+          <input type="checkbox" checked={counted} onChange={(event) => setCounted(event.target.checked)} />
+          {t.countsStock}
         </label>
-        {!item && (
-          <label className="toggle">
-            <input type="checkbox" checked={counted} onChange={(event) => setCounted(event.target.checked)} />
-            {t.countsStock}
-          </label>
-        )}
-      </div>
+      )}
       {counted && (
-        <label className="short">
+        <label className="short unfolds">
           {t.stockLeft}
           <input type="number" name="stock" min={0} max={1_000_000} step={1} required />
         </label>
       )}
+      {item ? (
+        rest
+      ) : (
+        // A business that describes its items by its own attributes fills them in every time.
+        <Fold look="text" icon="plus" label={t.moreAboutItem} open={snapshot.attributes.length > 0}>
+          <div className="stack">
+            <div className="fields">{until}</div>
+            {rest}
+          </div>
+        </Fold>
+      )}
       <div>
-        <button disabled={busy} className="primary">
-          {t.saveProduct}
-        </button>
+        <Save>{t.saveProduct}</Save>
       </div>
     </form>
   );

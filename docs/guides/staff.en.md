@@ -91,7 +91,7 @@ A note and a reply are two separate drafts. Switch between them whenever you lik
 
 An opportunity is one thing a customer may buy. On a new one, answer **What does the customer want?** Its stage shows the next step, when your business wrote one.
 
-Sometimes the customer already has an open opportunity for the same item. The app then says so, and **Mark this one as a duplicate** settles it. For a question about something already bought, open **Leave out of conversion** and give a reason. Both stay in view, and **Count it again** takes the mark back. The cards under **Sales**, **Board** have the same two buttons.
+Sometimes the customer already has an open opportunity for the same item. The app then says so, and **Mark this one as a duplicate** settles it. For a question about something already bought, open **Leave out of conversion** and give a reason. Both stay in view, and **Count it again** takes the mark back. Under **Sales**, **Board** both are on the card too: **Leave out of conversion** is in the menu at its foot.
 
 Each opportunity shows its owner, where the customer came from and what happens next. The owner is whoever had the conversation when it was added. Only an owner or a manager can use **Give to somebody else**, and only for people who can open the conversation. If the customer tells you something different about how they found you, use **Correct where they came from**. Under **Sales**, **Filters** finds opportunities **Without a follow-up**.
 

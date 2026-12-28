@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { CSSProperties } from 'react';
 import type { CostAction, Costs, PriceField, PriceSheet } from '../../src/charges/costs';
 import { categories } from '../../src/charges/markets';
 import type { Tally } from '../../src/charges/tally';
@@ -10,10 +11,15 @@ import { useChoices } from './choices';
 import { CurrencyOptions } from './currency-options';
 import { useRecord } from './data';
 import { Export } from './export';
+import { Fold } from './fold';
 import { Page } from './frame';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
 import { NumberTable } from './number-table';
 import { fill, usePreferences, useText } from './preferences';
 import { useDays } from './reports/frame';
+import { Rolling } from './rolling';
+import { Save as SaveButton } from './save';
 import { useFormats, useWorkspace } from './session';
 import { ThreadLoader } from './thread-line';
 
@@ -34,26 +40,29 @@ export function MessageCosts() {
     void refresh();
   };
   return (
-    <Page title={t.costsTitle} note={t.costsHelp}>
+    <Page
+      title={t.costsTitle}
+      note={t.costsHelp}
+      actions={
+        value && (
+          <MonthChoice
+            value={value.month}
+            months={value.months}
+            onChange={(next) => choose({ month: next === value.thisMonth ? '' : next })}
+          />
+        )
+      }
+    >
       {error && (
-        <div role="alert" className="row">
-          <p>{t.costsLoadError}</p>
-          <button
-            className="quiet"
-            onClick={error === 'missing' && month ? () => choose({ month: '' }) : retry}
-          >
-            {t.retry}
-          </button>
-        </div>
+        <LoadFault
+          label={t.costsLoadError}
+          onRetry={error === 'missing' && month ? () => choose({ month: '' }) : retry}
+        />
       )}
       {!value && !error && <ThreadLoader label={t.loading} />}
       {value && (
         <>
-          <Standing
-            costs={value}
-            onMonth={(next) => choose({ month: next === value.thisMonth ? '' : next })}
-          />
-          <Export kind="costs" query={new URLSearchParams({ month: value.month })} />
+          <Standing costs={value} />
           <Delivered costs={value} />
           {!value.mayEdit && <p className="muted">{t.leadOnly}</p>}
           <Limits costs={value} save={save} />
@@ -68,68 +77,84 @@ export function MessageCosts() {
 
 const sum = (rows: Tally[]) => rows.reduce((total, { count }) => total + count, 0);
 
-function Standing({ costs, onMonth }: { costs: Costs; onMonth: (month: string) => void }) {
+function Standing({ costs }: { costs: Costs }) {
   const t = useText();
   const { active } = useWorkspace();
   const { count, money } = useFormats(active.time_zone);
   const { total } = useChargeWords();
-  const { month, months, thisMonth, rows, amounts, unpriced, standing, rules } = costs;
+  const { month, thisMonth, rows, amounts, unpriced, standing, rules } = costs;
   const cap = rules.cap !== null && rules.currency ? money(rules.cap, rules.currency) : null;
+  const spent =
+    amounts.map(({ currency, amount }) => total(amount, currency)).join(' + ') ||
+    (unpriced ? t.costsNoPrice : total(0, rules.currency ?? costs.currency));
   const figures = [
-    [
-      month === thisMonth ? t.costsSoFar : t.costsCost,
-      amounts.map(({ currency, amount }) => total(amount, currency)).join(' + ') ||
-        (unpriced ? t.costsNoPrice : total(0, rules.currency ?? costs.currency)),
-    ],
     [t.costsDelivered, count(sum(rows))],
     [t.costsFree, count(sum(rows.filter(({ free }) => free)))],
     [t.costsFollowups, count(sum(rows.filter(({ followup }) => followup)))],
   ];
   return (
-    <section className="section" aria-label={t.costsCost}>
-      <div className="fields">
-        <MonthChoice value={month} months={months} onChange={onMonth} />
-      </div>
-      <dl className="figures">
+    <section className="panel chat-panel" aria-label={t.costsCost}>
+      <dl className="cost-figures">
+        <div>
+          <dt className="small muted">{month === thisMonth ? t.costsSoFar : t.costsCost}</dt>
+          <dd className="figure">
+            <Rolling text={spent} />
+          </dd>
+        </div>
         {figures.map(([label, value]) => (
           <div key={label}>
             <dt className="small muted">{label}</dt>
-            <dd className="figure">{value}</dd>
+            <dd>{value}</dd>
           </div>
         ))}
       </dl>
       {standing && cap && rules.currency && (
-        <div className="stack tight">
+        <div className="stack tight cost-limit" data-level={standing.level}>
           <p className="small">
             <strong>{t.costsLimitUsed}</strong>{' '}
             {fill(t.costsOfCap, { spent: total(standing.spent, rules.currency), cap })}
           </p>
-          <progress
-            value={Math.min(standing.spent, rules.cap! * 10 ** (6 - currencyDigits(rules.currency)))}
-            max={rules.cap! * 10 ** (6 - currencyDigits(rules.currency))}
-            aria-label={t.costsLimitUsed}
-          />
+          {/* The mark on the line is where the warning starts. */}
+          <div className="limit-line" style={{ '--warn': `${rules.warnShare}%` } as CSSProperties}>
+            <progress
+              value={Math.min(standing.spent, rules.cap! * 10 ** (6 - currencyDigits(rules.currency)))}
+              max={rules.cap! * 10 ** (6 - currencyDigits(rules.currency))}
+              aria-label={t.costsLimitUsed}
+            />
+            <i aria-hidden="true" />
+          </div>
           {standing.leaving > 0 && (
             <p className="small muted">
               {fill(t.costsLeaving, { amount: total(standing.leaving, rules.currency) })}
             </p>
           )}
           {standing.level > 0 && (
-            <p>
-              <strong>
-                {standing.level === 2 ? t.costsFull : fill(t.costsNear, { share: count(rules.warnShare) })}
-              </strong>{' '}
-              {standing.held > 0 && fill(t.costsHeld, { count: count(standing.held) })}
+            <p className="cost-word">
+              <Icon name="alert" size={20} />
+              <span>
+                <strong>
+                  {standing.level === 2 ? t.costsFull : fill(t.costsNear, { share: count(rules.warnShare) })}
+                </strong>{' '}
+                {standing.held > 0 && fill(t.costsHeld, { count: count(standing.held) })}
+              </span>
             </p>
           )}
         </div>
       )}
-      {unpriced > 0 && <p>{fill(t.costsUnpriced, { count: count(unpriced) })}</p>}
+      {unpriced > 0 && (
+        <p className="cost-word">
+          <Icon name="alert" size={20} />
+          <span>
+            <span>{fill(t.costsUnpriced, { count: count(unpriced) })}</span>{' '}
+            <a href="#prices">{t.pricesGo}</a>
+          </span>
+        </p>
+      )}
     </section>
   );
 }
 
-function Delivered({ costs: { rows, numbers } }: { costs: Costs }) {
+function Delivered({ costs: { rows, numbers, month } }: { costs: Costs }) {
   const t = useText();
   const { active } = useWorkspace();
   const { count } = useFormats(active.time_zone);
@@ -142,8 +167,11 @@ function Delivered({ costs: { rows, numbers } }: { costs: Costs }) {
   const reason = ({ exempt }: Tally) =>
     exempt === 'advert' ? t.freeAdvert : exempt === 'phone' ? t.freePhone : t.freeAllowance;
   return (
-    <section className="section">
-      <h2>{t.costsTable}</h2>
+    <section className="panel chat-panel">
+      <div className="panel-head">
+        <h2>{t.costsTable}</h2>
+        <Export kind="costs" query={new URLSearchParams({ month })} />
+      </div>
       {!rows.length ? (
         <p className="muted">{t.costsEmpty}</p>
       ) : (
@@ -203,7 +231,7 @@ function Limits({ costs: { rules, prices, currency, mayEdit }, save }: Part) {
   const own = rules.currency ?? prices[0]?.currency ?? currency;
   const digits = rules.currency ? currencyDigits(rules.currency) : 2;
   return (
-    <section className="section">
+    <section className="panel chat-panel">
       <h2>{t.costsSwitchTitle}</h2>
       <form
         className="stack"
@@ -225,7 +253,7 @@ function Limits({ costs: { rules, prices, currency, mayEdit }, save }: Part) {
         }
       >
         <fieldset disabled={!mayEdit} className="stack">
-          <label className="choice">
+          <label className="is-switch paid-switch">
             <input type="checkbox" name="paid" defaultChecked={rules.paidFollowups} />
             <span>
               {t.costsSwitch}
@@ -259,9 +287,7 @@ function Limits({ costs: { rules, prices, currency, mayEdit }, save }: Part) {
           </div>
           {mayEdit && (
             <div className="row">
-              <button className="primary" disabled={busy}>
-                {t.costsSave}
-              </button>
+              <SaveButton className="quiet">{t.costsSave}</SaveButton>
               {rules.by && rules.at && (
                 <span className="small muted">
                   {fill(t.costsSavedBy, { name: rules.by, date: date(rules.at) })}
@@ -306,74 +332,74 @@ function Prices({ costs, save, onSaved }: Part & { onSaved: () => void }) {
         void run(() => save({ action: 'remove-prices', market: only, startsOn } satisfies CostAction));
     });
   return (
-    <section className="section">
+    <section className="panel chat-panel" id="prices">
       <h2>{t.pricesTitle}</h2>
       <p className="muted">{t.pricesHelp}</p>
+      {!prices.length && <p>{t.pricesNone}</p>}
       {mayEdit && (
-        <>
-          <form
-            key={`${prices.length} ${currency}`}
-            className="stack"
-            onSubmit={(event) =>
-              submit(event, (form) =>
-                save({
-                  action: 'price',
-                  market: form.get('market'),
-                  category: form.get('category'),
-                  startsOn: form.get('startsOn'),
-                  currency: form.get('currency'),
-                  price: String(form.get('price')),
-                }),
-              )
-            }
-          >
-            <div className="fields">
-              <label>
-                {t.pricesMarket}
-                <select name="market" defaultValue="*">
-                  {options}
-                </select>
-                <span className="hint">{t.pricesMarketHelp}</span>
-              </label>
-              <label>
-                {t.costsKind}
-                <select name="category">
-                  <KindOptions />
-                </select>
-              </label>
-              <label>
-                {t.pricesEach}
-                <input
-                  name="price"
-                  required
-                  inputMode="decimal"
-                  dir="ltr"
-                  maxLength={20}
-                  pattern="\s*[0-9٠-٩]{1,7}([.٫][0-9٠-٩]{1,6})?\s*"
-                  placeholder="0.0123"
-                  autoComplete="off"
-                />
-                <span className="hint">{t.pricesEachHelp}</span>
-              </label>
-              <label>
-                {t.repCurrency}
-                <select name="currency" defaultValue={currency}>
-                  <CurrencyOptions />
-                </select>
-              </label>
-              <label>
-                {t.pricesFrom}
-                <input name="startsOn" type="date" required defaultValue={today} />
-              </label>
-            </div>
-            <div>
-              <button className="primary" disabled={busy}>
-                {t.pricesSave}
-              </button>
-            </div>
-          </form>
-          <details>
-            <summary>{t.pricesUpload}</summary>
+        <div className="actions">
+          <Fold key={String(!prices.length)} icon="plus" label={t.pricesAdd} open={!prices.length}>
+            <form
+              key={`${prices.length} ${currency}`}
+              className="stack"
+              onSubmit={(event) =>
+                submit(event, (form) =>
+                  save({
+                    action: 'price',
+                    market: form.get('market'),
+                    category: form.get('category'),
+                    startsOn: form.get('startsOn'),
+                    currency: form.get('currency'),
+                    price: String(form.get('price')),
+                  }),
+                )
+              }
+            >
+              <div className="fields">
+                <label>
+                  {t.pricesMarket}
+                  <select name="market" defaultValue="*">
+                    {options}
+                  </select>
+                  <span className="hint">{t.pricesMarketHelp}</span>
+                </label>
+                <label>
+                  {t.costsKind}
+                  <select name="category">
+                    <KindOptions />
+                  </select>
+                </label>
+                <label>
+                  {t.pricesEach}
+                  <input
+                    name="price"
+                    required
+                    inputMode="decimal"
+                    dir="ltr"
+                    maxLength={20}
+                    pattern="\s*[0-9٠-٩]{1,7}([.٫][0-9٠-٩]{1,6})?\s*"
+                    placeholder="0.0123"
+                    autoComplete="off"
+                  />
+                  <span className="hint">{t.pricesEachHelp}</span>
+                </label>
+                <label>
+                  {t.repCurrency}
+                  <select name="currency" defaultValue={currency}>
+                    <CurrencyOptions />
+                  </select>
+                </label>
+                <label>
+                  {t.pricesFrom}
+                  <input name="startsOn" type="date" required defaultValue={today} />
+                </label>
+              </div>
+              <div>
+                <SaveButton className="quiet">{t.pricesSave}</SaveButton>
+              </div>
+            </form>
+          </Fold>
+          <Fold icon="upload" label={t.pricesUpload}>
             <div className="stack">
               <p className="muted">{t.pricesUploadHelp}</p>
               <SheetUpload<PriceField, PriceSheet>
@@ -412,49 +438,55 @@ function Prices({ costs, save, onSaved }: Part & { onSaved: () => void }) {
                 </div>
               </SheetUpload>
             </div>
-          </details>
-        </>
+          </Fold>
+        </div>
       )}
-      {!prices.length ? (
-        <p className="muted">{t.pricesNone}</p>
-      ) : (
-        [...byDay].map(([startsOn, rows]) => (
-          <details key={startsOn} open={prices.length <= shortList}>
-            <summary>{fill(t.pricesDay, { day: day(startsOn), count: count(rows.length) })}</summary>
-            <ul className="lines">
-              {rows.map((row) => (
-                <li className="line line-wraps" key={`${row.market} ${row.currency}`}>
-                  <span className="stack tight">
-                    <strong>{market(row.market)}</strong>
-                    <span className="small">
-                      {categories
-                        .filter((category) => row.prices[category] !== undefined)
-                        .map((category) => `${kind(category)} ${each(row.prices[category]!, row.currency)}`)
-                        .join(' · ')}
-                    </span>
-                    <span className="small muted">{fill(t.pricesSetBy, { name: row.by })}</span>
+      {[...byDay].map(([startsOn, rows]) => (
+        <Fold
+          key={startsOn}
+          look="text"
+          icon="chevron"
+
+          open={prices.length <= shortList}
+          label={fill(t.pricesDay, { day: day(startsOn), count: count(rows.length) })}
+        >
+          <ul className="lines">
+            {rows.map((row) => (
+              <li className="line" key={`${row.market} ${row.currency}`}>
+                <span className="stack tight">
+                  <strong>{market(row.market)}</strong>
+                  <span className="small">
+                    {categories
+                      .filter((category) => row.prices[category] !== undefined)
+                      .map((category) => `${kind(category)} ${each(row.prices[category]!, row.currency)}`)
+                      .join(' · ')}
                   </span>
-                  {mayEdit && (
-                    <button
-                      className="quiet"
-                      disabled={busy}
-                      aria-label={`${t.remove}: ${market(row.market)}, ${day(startsOn)}`}
-                      onClick={() => remove(startsOn, row.market)}
-                    >
-                      {t.remove}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {mayEdit && rows.length > 1 && (
+                  <span className="small muted">{fill(t.pricesSetBy, { name: row.by })}</span>
+                </span>
+                {mayEdit && (
+                  <button
+                    className="quiet"
+                    disabled={busy}
+                    aria-label={`${t.remove}: ${market(row.market)}, ${day(startsOn)}`}
+                    onClick={() => remove(startsOn, row.market)}
+                  >
+                    <Icon name="trash" size={20} />
+                    {t.remove}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {mayEdit && rows.length > 1 && (
+            <div>
               <button className="quiet" disabled={busy} onClick={() => remove(startsOn, null)}>
+                <Icon name="trash" size={20} />
                 {t.pricesRemoveAll}
               </button>
-            )}
-          </details>
-        ))
-      )}
+            </div>
+          )}
+        </Fold>
+      ))}
     </section>
   );
 }
@@ -498,56 +530,55 @@ function FreeReplies({ costs: { allowances, thisMonth, mayEdit }, save }: Part) 
   const { count } = useFormats(active.time_zone);
   const { month } = useChargeWords();
   return (
-    <section className="section">
+    <section className="panel chat-panel">
       <h2>{t.freeTitle}</h2>
       <p className="muted">{t.freeHelp}</p>
+      {!allowances.length && <p>{t.freeNone}</p>}
       {mayEdit && (
-        <form
-          key={allowances.length}
-          className="stack"
-          onSubmit={(event) =>
-            submit(event, (form) =>
-              save({
-                action: 'allowance',
-                month: String(form.get('month')),
-                freeReplies: Number(form.get('count')),
-              } satisfies CostAction),
-            )
-          }
-        >
-          <div className="fields">
-            <label>
-              {t.freeFrom}
-              <input
-                name="month"
-                type="month"
-                required
-                pattern="\d{4}-\d{2}"
-                placeholder="2026-12"
-                defaultValue={thisMonth}
-              />
-            </label>
-            <label>
-              {t.freeCount}
-              <input name="count" type="number" min={0} max={100_000_000} step={1} required />
-            </label>
-          </div>
-          <div>
-            <button className="primary" disabled={busy}>
-              {t.freeSave}
-            </button>
-          </div>
-        </form>
+        <Fold key={String(!allowances.length)} icon="plus" label={t.freeAdd} open={!allowances.length}>
+          <form
+            key={allowances.length}
+            className="stack"
+            onSubmit={(event) =>
+              submit(event, (form) =>
+                save({
+                  action: 'allowance',
+                  month: String(form.get('month')),
+                  freeReplies: Number(form.get('count')),
+                } satisfies CostAction),
+              )
+            }
+          >
+            <div className="fields">
+              <label>
+                {t.freeFrom}
+                <input
+                  name="month"
+                  type="month"
+                  required
+                  pattern="\d{4}-\d{2}"
+                  placeholder="2026-12"
+                  defaultValue={thisMonth}
+                />
+              </label>
+              <label>
+                {t.freeCount}
+                <input name="count" type="number" min={0} max={100_000_000} step={1} required />
+              </label>
+            </div>
+            <div>
+              <SaveButton className="quiet">{t.freeSave}</SaveButton>
+            </div>
+          </form>
+        </Fold>
       )}
-      {!allowances.length ? (
-        <p className="muted">{t.freeNone}</p>
-      ) : (
+      {allowances.length > 0 && (
         <ul className="lines">
           {allowances.map((row) => {
             const words = fill(t.freeLine, { count: count(row.freeReplies) });
             const set = fill(t.freeSetBy, { month: month(row.month), name: row.by });
             return (
-              <li className="line line-wraps" key={row.month}>
+              <li className="line" key={row.month}>
                 <span className="stack tight">
                   <strong>{words}</strong>
                   <span className="small muted">{set}</span>
@@ -565,6 +596,7 @@ function FreeReplies({ costs: { allowances, thisMonth, mayEdit }, save }: Part) 
                       )
                     }
                   >
+                    <Icon name="trash" size={20} />
                     {t.remove}
                   </button>
                 )}
@@ -585,17 +617,17 @@ function AiUse({ ai, linked }: { ai: NonNullable<Costs['ai']>; linked: Costs['li
   const cost = known.reduce((total, row) => total + (row.cost ?? 0), 0);
   const calls = ai.reduce((total, row) => total + row.calls, 0);
   return (
-    <section className="section">
+    <section className="panel chat-panel">
       <h2>{t.costsAi}</h2>
       <p className="muted">{t.costsAiHelp}</p>
       {linked !== null && <p>{fill(t.costsLinked, { amount: money(Math.round(linked * 100), 'USD') })}</p>}
       {!ai.length ? (
         <p>{t.costsAiNone}</p>
       ) : (
-        <dl className="figures">
+        <dl className="cost-figures">
           <div>
             <dt className="small muted">{t.aiCost}</dt>
-            <dd className="figure">
+            <dd>
               {known.length < ai.length
                 ? t.aiCostUnknown
                 : cost > 0 && cost < 0.01
@@ -605,7 +637,7 @@ function AiUse({ ai, linked }: { ai: NonNullable<Costs['ai']>; linked: Costs['li
           </div>
           <div>
             <dt className="small muted">{t.aiTimes}</dt>
-            <dd className="figure">{count(calls)}</dd>
+            <dd>{count(calls)}</dd>
           </div>
         </dl>
       )}

@@ -1,0 +1,679 @@
+/* systems */
+.panel-name {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+/* A second matter inside the same panel, under a line of its own. */
+.panel-part {
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+/* What ends a thing stands last and apart from what is done every day. */
+.panel-end {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: var(--s2);
+  padding-block-start: var(--s3);
+  border-block-start: 1px solid var(--hairline);
+}
+/* A value to take along and the button that takes it, on one line. */
+.copy-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s2);
+  max-width: 40rem;
+}
+.copy-line > label {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.copy-line input {
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  font-size: var(--meta);
+}
+.copy-line:not(.one-time) input {
+  border-color: var(--hairline);
+  background: var(--canvas);
+}
+.one-time {
+  border-color: var(--hairline);
+}
+.one-time.copy-line {
+  max-width: none;
+}
+.actions > .at-end {
+  margin-inline-start: auto;
+}
+/* A form that unfolds on the page itself gets a ground of its own. */
+.opens-panel > .fold-body > .panel,
+.opens-panel.fold:not(.is-primary, .is-text)[open] > .fold-body {
+  margin-block-start: var(--s3);
+  padding: var(--s5);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+.fact-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3) var(--s5);
+}
+.fact-row dt {
+  color: var(--muted);
+  font-size: var(--meta);
+}
+.fact-row dd {
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+/* A short choice beside a heading, with its name in front. */
+.inline-field {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--label);
+  font-weight: 450;
+}
+.inline-field {
+  min-width: 0;
+}
+.inline-field > select {
+  width: auto;
+  min-width: 0;
+}
+/* One thing that happened: its drawing, its words, and what can still be done about it. */
+.happening {
+  display: grid;
+  gap: var(--s2);
+  padding-block: var(--s4);
+}
+.pair-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s1) var(--s4);
+}
+.icon-line {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--s3);
+  padding-block: var(--s3);
+}
+.icon-line > .icon {
+  margin-block-start: 0.1rem;
+  color: var(--muted);
+}
+/* The words first and the switch at the end of the line, though a reader hears the switch with its name. */
+.ends-switch {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--s4);
+  font-size: 1rem;
+  font-weight: 550;
+}
+.ends-switch > span {
+  min-width: 0;
+}
+.ends-switch .hint {
+  display: block;
+  max-width: 60ch;
+  margin-block-start: 2px;
+}
+.feature-how {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+.feature-how > label {
+  flex: 0 1 16rem;
+  color: var(--muted);
+  font-size: var(--meta);
+}
+.panel-part > .features > li:last-child {
+  padding-block-end: var(--s2);
+}
+.panel-part[role='group'] > h3 {
+  color: var(--muted);
+  font-size: var(--label);
+}
+#ai-services {
+  gap: var(--s5);
+  scroll-margin-block-start: var(--s4);
+}
+.sample-line {
+  display: flex;
+  align-items: start;
+  gap: var(--s2);
+}
+.sample-line > .sample {
+  flex: 1;
+  min-width: 0;
+}
+.code-address {
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  font-size: var(--label);
+}
+
+/* Plan */
+.plan-standing h2 {
+  font-size: var(--title);
+}
+.offers > .choice > span {
+  flex: 1;
+  min-width: 0;
+}
+.offers > .choice,
+.offers > .choice:last-child {
+  padding: var(--s3);
+  border: 0;
+  border-block-end: 1px solid var(--hairline);
+  border-radius: 0;
+  transition: background var(--quick);
+}
+.offers > .choice:has(:checked) {
+  border-radius: var(--r-control);
+}
+/* What it comes to stands beside what was chosen, and stays there while the choice is long. */
+.bill {
+  padding: var(--s4);
+  border-radius: var(--r-control);
+  background: var(--sunken);
+}
+.trial-seats {
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+.trial-seats > .fields {
+  align-items: end;
+}
+
+/* Logs: who did it, drawn in front of what was done. */
+.log-line > .icon {
+  flex: none;
+  align-self: start;
+  margin-block-start: 0.15rem;
+  color: var(--muted);
+}
+.log-line > .icon + span {
+  flex: 1;
+  min-width: 0;
+}
+.log-line a {
+  white-space: nowrap;
+}
+.log-line > time {
+  flex: none;
+  align-self: start;
+  font-variant-numeric: tabular-nums;
+}
+.is-old {
+  opacity: 0.6;
+  transition: opacity var(--quick);
+}
+@media (max-width: 719px) {
+  .log-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1200px) {
+  .log-filters:has(> :nth-child(4)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Your data */
+.is-closing {
+  border-color: transparent;
+  background: var(--danger-wash);
+}
+/* What happens first, then and last, on one line down the side. */
+.stops {
+  display: grid;
+}
+.stops > div {
+  position: relative;
+  padding-inline-start: 24px;
+  padding-block-end: var(--s4);
+}
+.stops > div::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 0.45em;
+  box-sizing: border-box;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--brand);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.stops > div:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 5px;
+  inset-block: calc(0.45em + 13px) -0.35em;
+  width: 1px;
+  background: var(--edge);
+}
+.stops > div:last-child {
+  padding-block-end: 0;
+}
+.stops > div:last-child::before {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+.stops dt {
+  font-weight: 600;
+}
+.stops dd {
+  max-width: 62ch;
+  color: var(--muted);
+}
+
+/* Accuracy */
+.lead-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s4) var(--s6);
+}
+.lead-figure dt {
+  color: var(--muted);
+  font-size: var(--label);
+}
+.lead-figure dd {
+  font-variant-numeric: tabular-nums;
+}
+.lead-figure > :first-child {
+  flex-basis: 100%;
+}
+
+/* Service console */
+.line-wraps > .actions:last-child:not(:first-child) {
+  flex: 0 1 auto;
+}
+.line-wraps > .actions:last-child:has(> details[open]) {
+  flex: 1 0 100%;
+}
+.console {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  max-width: 80rem;
+}
+.console > main {
+  min-width: 0;
+}
+.console .page {
+  max-width: none;
+}
+.console.is-denied {
+  max-width: 44rem;
+}
+.console-nav {
+  position: relative;
+  margin-block-end: var(--s5);
+}
+.console-here {
+  justify-content: start;
+  gap: var(--s3);
+  width: 100%;
+  border-color: var(--edge);
+  background: var(--surface);
+  text-align: start;
+}
+.console-here > span {
+  flex: 1;
+}
+.console-here > .icon:last-child {
+  color: var(--muted);
+  transition: transform var(--move) var(--out);
+}
+.console-here > .icon:last-child {
+  /* The drawing points along the line. Here it says that something opens below. */
+  transform: rotate(90deg);
+}
+.console-here[aria-expanded='true'] > .icon:last-child {
+  transform: rotate(-90deg);
+}
+.console-nav > ul {
+  display: none;
+  gap: 2px;
+}
+.console-nav > ul[data-open] {
+  display: grid;
+  margin-block-start: var(--s2);
+  padding: var(--s2);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  animation: console-unfold 180ms var(--out);
+}
+@keyframes console-unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.console-nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 44px;
+  padding: 0.4rem var(--s3);
+  border-radius: var(--r-control);
+  color: inherit;
+  font-size: var(--label);
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color var(--quick);
+}
+.console-nav a > .icon {
+  position: relative;
+  flex: none;
+  color: var(--muted);
+}
+.console-nav a > span:not(.console-mark) {
+  position: relative;
+}
+.console-nav a:not([aria-current]):hover {
+  background: var(--sunken);
+}
+.console-nav [aria-current] {
+  font-weight: 600;
+}
+.console-nav [aria-current] > .icon {
+  color: var(--brand);
+}
+.console-mark {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--brand-wash);
+}
+@media (min-width: 1000px) {
+  .console:not(.is-denied) {
+    grid-template-columns: 14rem minmax(0, 1fr);
+    column-gap: var(--s6);
+  }
+  .console-head {
+    grid-column: 1 / -1;
+  }
+  .console-nav {
+    position: sticky;
+    inset-block-start: var(--s5);
+    align-self: start;
+  }
+  .console-here {
+    display: none;
+  }
+  .console-nav > ul,
+  .console-nav > ul[data-open] {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    animation: none;
+  }
+}
+.console-pair {
+  display: grid;
+  gap: var(--s5);
+}
+.console-pair > .panel {
+  align-content: start;
+  min-width: 0;
+}
+@media (min-width: 1100px) {
+  .console-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+.vitals {
+  display: grid;
+  padding-block: var(--s2);
+}
+.vitals > .health {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: var(--s3);
+  padding: var(--s3) 0;
+  border-block-end: 1px solid var(--hairline);
+  border-radius: 0;
+  background: none;
+  font-weight: 450;
+}
+.vitals > .health:first-child {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.vitals > .health:last-child {
+  border: 0;
+}
+.vitals > .health > .icon {
+  margin-block-start: 0.15em;
+  color: var(--good);
+}
+.vitals > .is-bad {
+  font-weight: 600;
+}
+.vitals > .is-bad > .icon {
+  color: var(--danger);
+}
+.matters {
+  display: grid;
+}
+.matter {
+  display: grid;
+  gap: var(--s2);
+  padding-block: var(--s4);
+  border-block-end: 1px solid var(--hairline);
+}
+.matter:first-child {
+  padding-block-start: 0;
+}
+.matter:last-child {
+  padding-block-end: 0;
+  border: 0;
+}
+.matter.is-quiet {
+  grid-template-columns: 20px auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--s3);
+}
+.matter.is-quiet > .icon {
+  align-self: center;
+  color: var(--good);
+}
+.matter.is-quiet > h2 {
+  font-size: 1rem;
+}
+@media (max-width: 719px) {
+  .matter.is-quiet {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+  .matter.is-quiet > p {
+    grid-column: 2;
+  }
+}
+.client-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s4);
+}
+.panel > .fold.is-primary[open] {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+.made-link:focus {
+  outline: none;
+}
+/* The parts of a longer form in the order they are filled in. */
+.numbered {
+  counter-reset: part;
+}
+.numbered > fieldset {
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+.numbered > fieldset > legend {
+  float: inline-start;
+  width: 100%;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.numbered > fieldset > legend + * {
+  clear: both;
+}
+.numbered > fieldset > legend::before {
+  counter-increment: part;
+  content: counter(part);
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-inline-end: var(--s3);
+  border-radius: 50%;
+  background: var(--brand-wash);
+  color: var(--brand);
+  font-size: var(--label);
+}
+.business > .stack > .pair-line > h3 {
+  font-size: 1.0625rem;
+}
+@media (min-width: 720px) {
+  .business-use {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.console form > label {
+  max-width: 40rem;
+}
+.business-use dd {
+  gap: var(--s1);
+  align-content: start;
+}
+.page-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s5);
+  border-block-end: 1px solid var(--hairline);
+}
+.page-parts > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 550;
+  text-decoration: none;
+}
+.page-parts > a:hover {
+  text-decoration: underline;
+}
+@media (max-width: 719px) {
+  .page-parts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.console .page > [id] {
+  scroll-margin-block-start: var(--s4);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.page-parts) {
+    scroll-behavior: smooth;
+  }
+}
+.icon-notice {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: var(--s3);
+}
+.icon-notice > .icon {
+  margin-block-start: 0.15em;
+}
+.lead-figure .side-figure {
+  font-size: var(--title);
+  font-weight: 600;
+}
+.pages-frame,
+.look-frame {
+  display: grid;
+  gap: var(--s5);
+}
+.pages-form > h3 {
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+  font-size: 1.0625rem;
+}
+.pages-form > .pages-fact > legend {
+  font-size: var(--label);
+}
+#pages-missing button {
+  justify-content: start;
+  padding-inline: 0;
+  text-align: start;
+}
+@media (min-width: 1100px) {
+  .pages-frame {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+  .pages-preview {
+    position: sticky;
+    inset-block-start: var(--s5);
+    max-height: calc(100dvh - 2 * var(--s5));
+    overflow-y: auto;
+  }
+  .look-frame {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+  .look-frame > .look-now {
+    position: sticky;
+    inset-block-start: var(--s5);
+    order: 1;
+  }
+  .look-now > .looks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.look-now .mini,
+.look-now .mini * {
+  transition:
+    background-color 160ms,
+    color 160ms;
+}
+.progress-line {
+  max-width: 48rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3) var(--s5);
+}
+.progress-line > .stack {
+  flex: 1 1 14rem;
+  max-width: 28rem;
+}
+.example {
+  max-width: 48rem;
+}
+.example:focus {
+  outline: none;
+}
+.example .message.outgoing {
+  justify-self: end;
+}

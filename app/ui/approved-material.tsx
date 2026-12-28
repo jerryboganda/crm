@@ -1,11 +1,14 @@
 'use client';
 
+import { LoadFault } from './load-fault';
 import { useState } from 'react';
 import type { LinkList } from '../../src/approved-links';
 import type { Library } from '../../src/library';
-import { isNow, LoadFault, usePictureAddress } from './approval';
+import { isNow, usePictureAddress } from './approval';
 import { linksPath } from './approved-links';
 import { useRecord } from './data';
+import { Skeleton } from './empty';
+import { Icon } from './icons';
 import { libraryPath, useShown } from './picture-library';
 import { fill, useText } from './preferences';
 import { useWorkspace } from './session';
@@ -20,8 +23,11 @@ export function ApprovedMaterial(uses: Uses) {
   const t = useText();
   const [open, setOpen] = useState(false);
   return (
-    <details onToggle={({ currentTarget }) => setOpen(currentTarget.open)}>
-      <summary>{t.approvedPick}</summary>
+    <details className="fold is-quiet" onToggle={({ currentTarget }) => setOpen(currentTarget.open)}>
+      <summary>
+        <Icon name="image" size={20} />
+        {t.approvedPick}
+      </summary>
       {open && <Material {...uses} />}
     </details>
   );
@@ -44,12 +50,7 @@ function Material({ onLink, onPicture }: Uses) {
         }}
       />
     );
-  if (!library.value || !links.value)
-    return (
-      <p className="small muted" role="status">
-        {t.loading}
-      </p>
-    );
+  if (!library.value || !links.value) return <Skeleton rows={2} label={t.loading} />;
   const pictures = library.value.images.filter((image) => isNow(image));
   const current = links.value.links.filter((link) => isNow(link));
   if (!pictures.length && !current.length) return <p className="small muted">{t.approvedPickEmpty}</p>;
@@ -73,6 +74,7 @@ function Material({ onLink, onPicture }: Uses) {
             aria-label={`${t.useInReply}: ${image.caption}`}
             onClick={() => onPicture(image)}
           >
+            <Icon name="attach" size={20} />
             {t.useInReply}
           </button>
         </li>
@@ -98,6 +100,7 @@ function Material({ onLink, onPicture }: Uses) {
             aria-label={`${t.approvedPickLink}: ${link.title}`}
             onClick={() => onLink([`${link.title}: ${link.url}`, link.needs].filter(Boolean).join('\n'))}
           >
+            <Icon name="link" size={20} />
             {t.approvedPickLink}
           </button>
         </li>

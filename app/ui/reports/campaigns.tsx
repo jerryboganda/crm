@@ -6,12 +6,16 @@ import { currencyDigits } from '../../../src/money';
 import type { CampaignNames, CampaignReport as Report } from '../../../src/reports/campaigns';
 import { journeyLabels } from '../../../src/reports/words';
 import { useRecord } from '../data';
+import { Empty } from '../empty';
+import { Icon } from '../icons';
 import { NumberTable } from '../number-table';
 import { fill, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
+import { Segmented, State } from '../toolbar';
 import { Ends, FromAds, Platforms } from './attribution';
 import { Adverts, CostSources, FigureTable, useTimes } from './costs';
 import {
+  Block,
   ReportPage,
   ReportStatus,
   useFamily,
@@ -35,74 +39,93 @@ function Campaigns({ narrow }: { narrow: ReportQuery }) {
   const { value, current, failed, look } = useReport<Report>(
     narrow.valid ? `/api/reports/campaigns?${narrow.query}` : null,
   );
+  /** Counts the presses, so that asking a second time opens the form again after it was closed. */
+  const [opening, setOpening] = useState(0);
   return (
     <>
       <ReportStatus report={value} failed={failed} retry={look} />
       {value && (
         <div className="stack report" aria-busy={!current}>
-          {value.companySpend && <Return report={value} />}
-          {value.companySpend && <CostSources report={value} />}
-          <FromAds report={value} narrow={narrow} onChange={look} />
+          {value.companySpend && <Return report={value} onImport={() => setOpening((times) => times + 1)} />}
+          {value.companySpend && <SpendImport onImported={look} opening={opening} />}
           <Table report={value} narrow={narrow} />
-          {value.companySpend && <Joins report={value} onChange={look} />}
+          <FromAds report={value} narrow={narrow} onChange={look} />
           <Journeys report={value} narrow={narrow} />
-          <Ends report={value} narrow={narrow} />
-          {value.companySpend && <Platforms report={value} />}
-          {value.companySpend && <SpendImport onImported={look} />}
+          {value.companySpend && <Joins report={value} onChange={look} />}
+          <div className="ends-and-platforms">
+            <Ends report={value} narrow={narrow} />
+            {value.companySpend && <Platforms report={value} />}
+          </div>
         </div>
       )}
     </>
   );
 }
 
-function Return({ report }: { report: Report }) {
+function Return({ report, onImport }: { report: Report; onImport: () => void }) {
   const t = useText();
   const { active } = useWorkspace();
   const { money } = useFormats(active.time_zone);
   const times = useTimes();
   const { ratio, currency, creditedMinor, spendMinor, outsideMinor, spendCompares } = report;
   const whole = 10 ** currencyDigits(currency);
+  const incomplete = report.campaigns.some(({ costGap }) => costGap === 'incomplete');
   return (
-    <section className="section">
-      {ratio === null ? (
-        <p>
-          {!spendCompares
-            ? t.repSpendFiltered
-            : report.campaigns.some(({ costGap }) => costGap === 'incomplete')
-              ? t.costNoReturn
-              : t.repNoReturn}
-        </p>
-      ) : (
-        <>
-          <p className="figure">
-            <bdi>{times(ratio)}</bdi>
-          </p>
-          <p>
-            <strong>
-              {fill(t.repReturn, {
-                back: money(Math.round(ratio * whole), currency),
-                one: money(whole, currency),
-              })}
-            </strong>
-          </p>
-          <p className="muted">
-            {fill(t.repReturnFrom, {
-              credited: money(creditedMinor, currency),
-              spent: money(spendMinor, currency),
-              outside: money(outsideMinor, currency),
-            })}
-          </p>
-        </>
-      )}
-      {report.receipts.missing.length > 0 && (
-        <p className="small">
-          {fill(t.repNoRate, { currencies: report.receipts.missing.join(', ') })}{' '}
-          <Link className="line-link" href="/settings/rates">
-            {t.ratesTitle}
-          </Link>
-        </p>
-      )}
-    </section>
+    <Block label={t.repReturnTimes} className="return">
+      <div className="return-parts">
+        <div className="stack">
+          {ratio === null ? (
+            spendCompares && !incomplete ? (
+              <Empty
+                icon="megaphone"
+                title={t.repNoReturn}
+                action={
+                  <button type="button" className="quiet" onClick={onImport}>
+                    <Icon name="plus" size={20} />
+                    {t.repAddCosts}
+                  </button>
+                }
+              />
+            ) : (
+              <p className="noted">
+                <Icon name="alert" size={20} />
+                {spendCompares ? t.costNoReturn : t.repSpendFiltered}
+              </p>
+            )
+          ) : (
+            <>
+              <p className="figure">
+                <bdi dir="ltr">{times(ratio)}</bdi>
+              </p>
+              <p>
+                <strong>
+                  {fill(t.repReturn, {
+                    back: money(Math.round(ratio * whole), currency),
+                    one: money(whole, currency),
+                  })}
+                </strong>
+              </p>
+              <p className="muted">
+                {fill(t.repReturnFrom, {
+                  credited: money(creditedMinor, currency),
+                  spent: money(spendMinor, currency),
+                  outside: money(outsideMinor, currency),
+                })}
+              </p>
+            </>
+          )}
+          {report.receipts.missing.length > 0 && (
+            <p className="small">
+              {fill(t.repNoRate, { currencies: report.receipts.missing.join(', ') })}{' '}
+              <Link className="line-link" href="/settings/rates">
+                {t.ratesTitle}
+              </Link>
+            </p>
+          )}
+        </div>
+        <CostSources report={report} />
+      </div>
+    </Block>
   );
 }
 
@@ -114,27 +137,40 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
   const [level, setLevel] = useState<keyof typeof levels>('campaign');
   const { campaigns, companySpend, spendCompares } = report;
   return (
-    <section className="section">
-      <h2>{t.repCampaigns}</h2>
+    <Block title={t.repCampaigns} className="section" note={spendCompares ? t.costHelp : undefined}>
       {!companySpend && <p className="muted">{t.repSpendWhole}</p>}
-      <div className="switch is-fitted" role="group" aria-label={t.costLevel}>
-        {(Object.keys(levels) as (keyof typeof levels)[]).map((name) => (
-          <button key={name} aria-pressed={level === name} onClick={() => setLevel(name)}>
-            {t[levels[name]]}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label={t.costLevel}
+        value={level}
+        options={(Object.keys(levels) as (keyof typeof levels)[]).map((name) => ({
+          value: name,
+          label: t[levels[name]],
+        }))}
+        onChange={setLevel}
+      />
       {level !== 'campaign' ? (
         <Adverts narrow={narrow} level={level} />
       ) : !campaigns.length ? (
-        <p className="muted">{t.repNoCampaigns}</p>
+        <Empty icon="megaphone" title={t.repNoCampaigns} />
       ) : (
         <FigureTable
           label={t.repCampaigns}
           first={t.repCampaign}
           rows={campaigns.map((row) => ({
             ...row,
-            hint: `${family(row.family)}${row.proof ? ` · ${row.proof === 'confirmed' ? t.repSure : t.repLikely}` : ''}`,
+            hint: (
+              <span className="campaign-from">
+                {family(row.family)}
+                {row.proof && (
+                  <State
+                    tone={row.proof === 'confirmed' ? 'good' : 'wait'}
+                    icon={row.proof === 'confirmed' ? 'check' : 'help'}
+                  >
+                    {row.proof === 'confirmed' ? t.repSure : t.repLikely}
+                  </State>
+                )}
+              </span>
+            ),
             more: { [row.id ? 'campaign' : 'came']: row.key },
           }))}
           currency={report.currency}
@@ -142,8 +178,7 @@ function Table({ report, narrow }: { report: Report; narrow: ReportQuery }) {
           spendCompares={spendCompares}
         />
       )}
-      {spendCompares && <p className="small muted">{t.costHelp}</p>}
-    </section>
+    </Block>
   );
 }
 
@@ -185,9 +220,12 @@ function Joins({ report, onChange }: { report: Report; onChange: () => void }) {
     </li>
   );
   return (
-    <section className="section">
-      <h2>{t.repLinks}</h2>
-      {likely.length + strays.length > 0 && <p className="muted">{t.repLinksHelp}</p>}
+    <Block
+      title={t.repLinks}
+      icon="link"
+      className="section"
+      note={likely.length + strays.length > 0 ? t.repLinksHelp : undefined}
+    >
       <ul className="lines">
         {likely.map(({ id, row, key }) =>
           line(
@@ -250,7 +288,7 @@ function Joins({ report, onChange }: { report: Report; onChange: () => void }) {
           ),
         )}
       </ul>
-    </section>
+    </Block>
   );
 }
 
@@ -263,8 +301,7 @@ function Journeys({ report, narrow }: { report: Report; narrow: ReportQuery }) {
   const rows = [...report.journeys].sort((a, b) => order.indexOf(a.journey) - order.indexOf(b.journey));
   if (!rows.length) return null;
   return (
-    <section className="section">
-      <h2>{t.repJourneys}</h2>
+    <Block title={t.repJourneys} className="section">
       <NumberTable role="group" aria-label={t.repJourneys}>
         <table className="numbers is-pinned">
           <thead>
@@ -315,6 +352,6 @@ function Journeys({ report, narrow }: { report: Report; narrow: ReportQuery }) {
           </tbody>
         </table>
       </NumberTable>
-    </section>
+    </Block>
   );
 }

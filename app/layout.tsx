@@ -3,7 +3,16 @@ import '@fontsource-variable/readex-pro';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/shell.css';
+import './styles/kit.css';
 import './styles/work.css';
+import './styles/areas/entry.css';
+import './styles/areas/inbox.css';
+import './styles/areas/daily.css';
+import './styles/areas/sales.css';
+import './styles/areas/reports.css';
+import './styles/areas/people.css';
+import './styles/areas/chat.css';
+import './styles/areas/systems.css';
 import './styles/motion.css';
 import { Suspense } from 'react';
 import { Leaving } from './ui/leaving';
@@ -33,8 +42,8 @@ export const viewport: Viewport = {
   // On Android the page gives way to the keyboard. `useKeyboardRoom` does the same for an iPhone, which has no such rule.
   interactiveWidget: 'resizes-content',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#0b2a24' },
-    { media: '(prefers-color-scheme: dark)', color: '#051410' },
+    { media: '(prefers-color-scheme: light)', color: '#1c1438' },
+    { media: '(prefers-color-scheme: dark)', color: '#090616' },
   ],
 };
 
@@ -46,6 +55,7 @@ export default async function Layout({ children }: Readonly<{ children: React.Re
       lang={chosen.locale}
       dir={chosen.locale === 'ar' ? 'rtl' : 'ltr'}
       data-theme={chosen.theme}
+      data-rail={chosen.slim ? 'slim' : 'wide'}
       style={accent ? (accentTokens(accent).tokens as React.CSSProperties) : undefined}
     >
       <body>

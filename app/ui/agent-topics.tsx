@@ -7,12 +7,18 @@ import type { AgentTopic, AgentTopics, TopicExample, TopicExamples } from '../..
 import type { en } from '../language';
 import { useRecord } from './data';
 import { Dialog } from './dialog';
+import { Empty, Skeleton } from './empty';
+import { Fold } from './fold';
+import { Icon, type IconName } from './icons';
+import { LoadFault } from './load-fault';
 import { Bubble } from './outreach-words';
 import { fill, usePreferences, useText } from './preferences';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
-import { ThreadLoader } from './thread-line';
+import { ShareBar, State } from './toolbar';
 
 type Label = keyof typeof en;
+const routeIcons: Record<AgentTopic['route'], IconName> = { agent: 'draft', team: 'users', link: 'link' };
 type Mode = AgentTopics['mode'];
 export const topicsPath = '/api/ai/topics';
 
@@ -40,14 +46,36 @@ const switches: Record<Mode, Label> = {
   automatic: 'modeToAutomatic',
 };
 
-/** What the agent does now, with a button for everything else it could do. */
-export function AgentMode({ value }: { value: AgentTopics }) {
+/** The one step that lets the agent do more. Every other button takes a step back. */
+const upwards: Partial<Record<Mode, Mode>> = { off: 'drafts', drafts: 'automatic' };
+
+/** What the agent does now, what that rests on, and a button for everything else it could do. */
+export function AgentMode({ value, published }: { value: AgentTopics; published: boolean }) {
   const t = useText();
-  const { busy, run, ask } = useWorkspace();
+  const { active, busy, run, ask } = useWorkspace();
+  const { count } = useFormats(active.time_zone);
   const change = useChange();
   const { mode, mayEdit, connected, paused } = value;
   const usable = connected && !paused;
   const [name, help] = modes[usable ? mode : 'off'];
+  // A topic that a team answers never waits for an approval.
+  const own = value.topics.filter(({ route }) => route !== 'team');
+  const approved = own.filter(({ approvedAt }) => approvedAt).length;
+  const facts: [done: boolean, href: string, name: string, state: string][] = [
+    [
+      usable,
+      '/settings/ai',
+      t.factService,
+      connected ? (paused ? t.factPausedNow : t.factServiceOn) : t.factServiceOff,
+    ],
+    [published, '#agent-who', t.agentWho, published ? t.factWordsOn : t.factWordsOff],
+    [
+      approved > 0,
+      '#agent-topics',
+      t.topicsTitle,
+      own.length ? fill(t.factTopics, { done: count(approved), count: count(own.length) }) : t.factTopicsNone,
+    ],
+  ];
   async function turn(to: Mode) {
     const agreed =
       to !== 'automatic' ||
@@ -58,10 +86,10 @@ export function AgentMode({ value }: { value: AgentTopics }) {
     <section className="flow-state" data-on={usable && mode !== 'off' ? '' : undefined} aria-live="polite">
       <div>
         <h2>{t[name]}</h2>
-        <p className="small">{usable ? t[help] : connected ? t.modePausedHelp : t.modeNeedsService}</p>
+        <p className="muted">{usable ? t[help] : connected ? t.modePausedHelp : t.modeNeedsService}</p>
       </div>
       {!usable ? (
-        <Link className="line-link" href="/settings/ai">
+        <Link className="button primary" href="/settings/ai">
           {t.modeToService}
         </Link>
       ) : (
@@ -69,11 +97,24 @@ export function AgentMode({ value }: { value: AgentTopics }) {
         value.modes
           .filter((one) => one !== mode)
           .map((one) => (
-            <button key={one} className="quiet" disabled={busy} onClick={() => void turn(one)}>
+            <button
+              key={one}
+              className={one === upwards[mode] ? 'primary' : 'quiet'}
+              disabled={busy}
+              onClick={() => void turn(one)}
+            >
               {t[one === 'drafts' && mode === 'automatic' ? 'modeBackToDrafts' : switches[one]]}
             </button>
           ))
       )}
+      <ol className="flow-path agent-facts" aria-label={t.agentNeeds}>
+        {facts.map(([done, href, name, state]) => (
+          <li key={href} data-reached={done ? '' : undefined}>
+            <Link href={href}>{name}</Link>
+            <span className="muted">{state}</span>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }
@@ -84,8 +125,13 @@ export function Topics({ value }: { value: AgentTopics }) {
   const [reading, setReading] = useState<string>();
   const read = topics.find(({ id }) => id === reading);
   return (
-    <section className="section" aria-labelledby="agent-topics">
-      <h2 id="agent-topics">{t.topicsTitle}</h2>
+    <section className="panel chat-panel" aria-labelledby="agent-topics">
+      <div className="kind-name">
+        <span className="sign" aria-hidden="true">
+          <Icon name="tag" />
+        </span>
+        <h2 id="agent-topics">{t.topicsTitle}</h2>
+      </div>
       <p className="muted">{t.topicsHelp}</p>
       {!mayEdit && <p className="muted">{t.agentLeadOnly}</p>}
       {topics.length ? (
@@ -101,7 +147,7 @@ export function Topics({ value }: { value: AgentTopics }) {
           ))}
         </ul>
       ) : (
-        <p>{t.topicsEmpty}</p>
+        <Empty icon="tag" title={t.topicsEmpty} />
       )}
       {mayEdit && topics.some(({ route }) => route !== 'team') && (
         <p className="small">
@@ -112,10 +158,9 @@ export function Topics({ value }: { value: AgentTopics }) {
         </p>
       )}
       {mayEdit && (
-        <details key={topics.map(({ id }) => id).join()}>
-          <summary>{t.topicAdd}</summary>
+        <Fold key={topics.map(({ id }) => id).join()} icon="plus" label={t.topicAdd}>
           <TopicForm teams={teams} save={t.topicAdd} />
-        </details>
+        </Fold>
       )}
       {read && <Examples topic={read} onClose={() => setReading(undefined)} />}
     </section>
@@ -145,39 +190,70 @@ function Line({
     if (await ask({ title, detail, confirm })) await run(() => change({ action, id: topic.id }));
   };
   return (
-    <m.li layout="position" className="line line-wraps stage-line">
-      <span className="stack tight">
+    <m.li layout="position" className="topic">
+      <div className="stack tight">
         <strong>
           <bdi>{name}</bdi>
         </strong>
-        <span className="small">
+        <p>
           <bdi>{topic.about}</bdi>
-        </span>
-        <span className={topic.teamGone ? 'notice warning' : 'small muted'}>
-          {topic.teamGone
-            ? t.topicTeamGone
-            : topic.route === 'agent'
-              ? t.topicByAgent
-              : fill(topic.route === 'team' ? t.topicByTeam : t.topicByLink, {
-                  helper,
-                  team,
-                  link: topic.link ?? '',
-                })}
-        </span>
-        {!topic.sells && <span className="small muted">{t.topicNoSales}</span>}
-        {topic.approvedAt && (
-          <span className="small">
-            {fill(t.topicApproved, { by: topic.approvedBy ?? '', time: date(topic.approvedAt) })}
-          </span>
+        </p>
+        {topic.teamGone ? (
+          <State tone="bad">{t.topicTeamGone}</State>
+        ) : (
+          <p className="topic-by small">
+            <Icon name={routeIcons[topic.route]} size={18} />
+            <span>
+              {topic.route === 'agent'
+                ? t.topicByAgent
+                : fill(topic.route === 'team' ? t.topicByTeam : t.topicByLink, {
+                    helper,
+                    team,
+                    link: topic.link ?? '',
+                  })}{' '}
+              {!topic.sells && t.topicNoSales}
+            </span>
+          </p>
         )}
-      </span>
+        {topic.approvedAt ? (
+          <State tone="good">
+            {fill(t.topicApproved, { by: topic.approvedBy ?? '', time: date(topic.approvedAt) })}
+          </State>
+        ) : (
+          topic.route !== 'team' && <State>{t.topicPending}</State>
+        )}
+      </div>
       {mayEdit && (
-        <div className="row">
+        <div className="actions">
+          {/* A saved change closes the form, and a refused one leaves the words in it. */}
+          <Fold
+            key={JSON.stringify([
+              topic.nameEn,
+              topic.nameAr,
+              topic.about,
+              topic.route,
+              topic.team,
+              topic.link,
+              topic.helperEn,
+              topic.helperAr,
+              topic.sells,
+            ])}
+            icon="edit"
+            label={
+              <span>
+                {t.topicEdit}
+                <span className="sr-only">: {name}</span>
+              </span>
+            }
+          >
+            <TopicForm topic={topic} teams={teams} save={t.saveFlow} />
+          </Fold>
           <button
             className="quiet"
             aria-label={`${fill(t.topicExamples, { count: count(topic.examples) })}. ${name}`}
             onClick={onRead}
           >
+            <Icon name="chat" size={20} />
             {fill(t.topicExamples, { count: count(topic.examples) })}
           </button>
           {topic.approvedAt && (
@@ -187,11 +263,12 @@ function Line({
               aria-label={`${t.topicWithdraw}: ${name}`}
               onClick={() => void loses(name, t.topicArchiveApproved, t.topicWithdraw, 'withdraw')}
             >
+              <Icon name="undo" size={20} />
               {t.topicWithdraw}
             </button>
           )}
           <button
-            className="danger"
+            className="danger at-end"
             disabled={busy}
             aria-label={`${t.topicArchive}: ${name}`}
             onClick={() =>
@@ -206,25 +283,6 @@ function Line({
             {t.topicArchive}
           </button>
         </div>
-      )}
-      {mayEdit && (
-        // A saved change closes the form, and a refused one leaves the words in it.
-        <details
-          key={JSON.stringify([
-            topic.nameEn,
-            topic.nameAr,
-            topic.about,
-            topic.route,
-            topic.team,
-            topic.link,
-            topic.helperEn,
-            topic.helperAr,
-            topic.sells,
-          ])}
-        >
-          <summary aria-label={`${t.topicEdit}: ${name}`}>{t.topicEdit}</summary>
-          <TopicForm topic={topic} teams={teams} save={t.saveFlow} />
-        </details>
       )}
     </m.li>
   );
@@ -246,7 +304,7 @@ function TopicForm({
   save: string;
 }) {
   const t = useText();
-  const { busy, submit } = useWorkspace();
+  const { submit } = useWorkspace();
   const change = useChange();
   const [route, setRoute] = useState<AgentTopic['route']>(topic?.route ?? 'agent');
   return (
@@ -370,9 +428,7 @@ function TopicForm({
       )}
       {topic?.tested && <p className="hint">{t.topicChangeTested}</p>}
       <div>
-        <button className="primary" disabled={busy || (route === 'team' && !teams.length)}>
-          {save}
-        </button>
+        <Save disabled={route === 'team' && !teams.length}>{save}</Save>
       </div>
     </form>
   );
@@ -388,16 +444,9 @@ function Examples({ topic, onClose }: { topic: AgentTopic; onClose: () => void }
   return (
     <Dialog title={fill(t.topicReadTitle, { topic: name })} onClose={onClose}>
       <p className="muted">{t.topicReadHelp}</p>
-      {error && (
-        <div role="alert" className="row">
-          <p>{t.topicReadError}</p>
-          <button className="quiet" onClick={retry}>
-            {t.retry}
-          </button>
-        </div>
-      )}
-      {!value && !error && <ThreadLoader label={t.loading} />}
-      {value?.examples.length === 0 && <p>{t.topicReadNone}</p>}
+      {error && <LoadFault label={t.topicReadError} onRetry={retry} />}
+      {!value && !error && <Skeleton label={t.loading} />}
+      {value?.examples.length === 0 && <Empty icon="chat" title={t.topicReadNone} />}
       {value && value.examples.length > 0 && (
         <ul className="verdicts">
           {value.examples.map((example) => (
@@ -407,13 +456,16 @@ function Examples({ topic, onClose }: { topic: AgentTopic; onClose: () => void }
       )}
       {/* A mark and an approval count only once the topic passed its test, so nothing asks for them before. */}
       {value && topic.tested && !topic.approvedAt && (
-        <p role="status">
-          {fill(t.topicRight, {
-            right: count(topic.right),
-            needed: count(value.enough),
-            wrong: count(topic.wrong),
-          })}
-        </p>
+        <div className="stack tight">
+          <p role="status">
+            {fill(t.topicRight, {
+              right: count(topic.right),
+              needed: count(value.enough),
+              wrong: count(topic.wrong),
+            })}
+          </p>
+          <ShareBar share={topic.right / value.enough} good={topic.right >= value.enough} />
+        </div>
       )}
       {notice && <p role="alert">{t[notice]}</p>}
       <div className="row row-end">
@@ -454,26 +506,20 @@ function Example({ example, judging }: { example: TopicExample; judging: boolean
         <Bubble label={t.topicReply} language={example.language} text={example.reply} />
       </div>
       {example.judged && (
-        <p className="small">
+        <State tone={example.judged === 'right' ? 'good' : 'bad'}>
           {example.judged === 'right' ? t.judgedRight : fill(t.judgedWrong, { note: example.note ?? '' })}
-        </p>
+        </State>
       )}
       {judging && (
-        <div className="stack tight">
+        <div className="actions">
           {example.judged !== 'right' && (
-            <div>
-              <button
-                className="quiet"
-                disabled={busy}
-                onClick={() => void run(() => judge({ right: true }))}
-              >
-                {t.judgeRight}
-              </button>
-            </div>
+            <button className="quiet" disabled={busy} onClick={() => void run(() => judge({ right: true }))}>
+              <Icon name="check" size={20} />
+              {t.judgeRight}
+            </button>
           )}
           {example.judged !== 'wrong' && (
-            <details>
-              <summary>{t.judgeWrong}</summary>
+            <Fold icon="close" label={t.judgeWrong}>
               <form
                 className="stack"
                 onSubmit={(event) =>
@@ -485,12 +531,10 @@ function Example({ example, judging }: { example: TopicExample; judging: boolean
                   <input name="note" required maxLength={300} dir="auto" autoComplete="off" />
                 </label>
                 <div>
-                  <button className="quiet" disabled={busy}>
-                    {t.judgeSave}
-                  </button>
+                  <Save className="quiet">{t.judgeSave}</Save>
                 </div>
               </form>
-            </details>
+            </Fold>
           )}
         </div>
       )}

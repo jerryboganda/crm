@@ -18,11 +18,15 @@ import { ar, en } from '../language';
 import { AgentMode, topicsPath, Topics } from './agent-topics';
 import { useRecord } from './data';
 import { Page } from './frame';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
 import { Bubble, WordingField } from './outreach-words';
 import { fill, usePreferences, useText } from './preferences';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
 import { helps, Sources, SuggestedPicture } from './suggestion';
 import { ThreadLoader } from './thread-line';
+import { State } from './toolbar';
 
 type Label = keyof typeof en;
 const path = '/api/ai/profile';
@@ -70,23 +74,18 @@ export function AgentSettings() {
   return (
     <Page title={t.agentTitle} note={t.agentHelp}>
       {failed && (
-        <div role="alert" className="row">
-          <p>{t.agentLoadError}</p>
-          <button
-            className="quiet"
-            onClick={() => {
-              profile.retry();
-              topics.retry();
-            }}
-          >
-            {t.retry}
-          </button>
-        </div>
+        <LoadFault
+          label={t.agentLoadError}
+          onRetry={() => {
+            profile.retry();
+            topics.retry();
+          }}
+        />
       )}
       {!loaded && !failed && <ThreadLoader label={t.loading} />}
       {profile.value && topics.value && (
         <>
-          <AgentMode value={topics.value} />
+          <AgentMode value={topics.value} published={profile.value.scopes.some((scope) => !!inUse(scope))} />
           <Who
             key={channel}
             tested={topics.value.topics.some((topic) => topic.tested)}
@@ -160,14 +159,20 @@ function Who({
     if (await ask({ title, detail, confirm })) await run(() => send(action, 'saved', true));
   }
 
+  const writes = own && (mayEdit || !!current || !!scope.draft);
   return (
     <>
-      <section className="section" aria-labelledby="agent-who">
-        <h2 id="agent-who">{t.agentWho}</h2>
+      <section className="panel chat-panel split-frame" aria-labelledby="agent-who">
+        <div className="kind-name">
+          <span className="sign" aria-hidden="true">
+            <Icon name="user" />
+          </span>
+          <h2 id="agent-who">{t.agentWho}</h2>
+        </div>
         <p className="muted">{t.agentWhoHelp}</p>
         {!mayEdit && <p className="muted">{t.agentOwnerOnly}</p>}
         {numbers.length > 0 && (
-          <label>
+          <label className="agent-scope">
             {t.agentScope}
             <select value={channel ?? ''} onChange={(event) => onChannel(event.target.value || null)}>
               <option value="">{t.agentWhole}</option>
@@ -181,24 +186,24 @@ function Who({
         )}
         <div role="status" className="stack tight">
           {current ? (
-            <p>
+            <State tone="good">
               {fill(t.agentInUse, {
                 version: count(current.version),
                 by: current.publishedBy,
                 time: date(current.publishedAt),
               })}
-            </p>
+            </State>
           ) : (
-            <p>{channel ? t.agentShares : t.agentNothing}</p>
+            <State>{channel ? t.agentShares : t.agentNothing}</State>
           )}
           {scope.draft && !moved && (
-            <p className="muted">
+            <State tone="wait" icon="draft">
               {fill(t.agentDraftBy, { by: scope.draft.savedBy, time: date(scope.draft.savedAt) })}
-            </p>
+            </State>
           )}
         </div>
         {moved && (
-          <div role="alert" className="row">
+          <div role="alert" className="row notice warning">
             <p>{t.agentElsewhere}</p>
             <button
               className="quiet"
@@ -218,73 +223,81 @@ function Who({
             </button>
           </div>
         )}
-        {own && (mayEdit || current || scope.draft) && (
-          <form className="stack" onSubmit={save}>
-            <fieldset className="stack" disabled={!mayEdit}>
-              <Words words={words} onChange={change} />
-            </fieldset>
+        {writes && (
+          <div className="split">
+            <form className="stack" onSubmit={save}>
+              <fieldset className="stack agent-words" disabled={!mayEdit}>
+                <Words words={words} onChange={change} />
+              </fieldset>
+              {mayEdit && (
+                <div className="foot-bar">
+                  <Save value="publish" disabled={moved}>
+                    {t.agentPublish}
+                  </Save>
+                  <Save className="quiet" value="save" formNoValidate disabled={moved}>
+                    {t.agentSaveDraft}
+                  </Save>
+                </div>
+              )}
+              {mayEdit && (scope.draft || (channel && current)) && (
+                <div className="row">
+                  {scope.draft && (
+                    <button
+                      type="button"
+                      className="danger"
+                      disabled={busy}
+                      onClick={() =>
+                        void settle(t.agentDiscard, t.agentDiscardHelp, t.agentDiscard, { action: 'discard' })
+                      }
+                    >
+                      {t.agentDiscard}
+                    </button>
+                  )}
+                  {channel && current && (
+                    <button
+                      type="button"
+                      className="danger"
+                      disabled={busy}
+                      onClick={() =>
+                        void settle(t.agentShareAgain, t.agentShareAgainHelp, t.agentShareAgain, {
+                          action: 'remove',
+                        }).then(() => setStarted(false))
+                      }
+                    >
+                      {t.agentShareAgain}
+                    </button>
+                  )}
+                </div>
+              )}
+            </form>
             <Preview words={words} />
-            {mayEdit && (
-              <div className="row">
-                <button className="primary" value="publish" disabled={busy || moved}>
-                  {t.agentPublish}
-                </button>
-                <button className="quiet" value="save" formNoValidate disabled={busy || moved}>
-                  {t.agentSaveDraft}
-                </button>
-                {scope.draft && (
-                  <button
-                    type="button"
-                    className="danger"
-                    disabled={busy}
-                    onClick={() =>
-                      void settle(t.agentDiscard, t.agentDiscardHelp, t.agentDiscard, { action: 'discard' })
-                    }
-                  >
-                    {t.agentDiscard}
-                  </button>
-                )}
-                {channel && current && (
-                  <button
-                    type="button"
-                    className="danger"
-                    disabled={busy}
-                    onClick={() =>
-                      void settle(t.agentShareAgain, t.agentShareAgainHelp, t.agentShareAgain, {
-                        action: 'remove',
-                      }).then(() => setStarted(false))
-                    }
-                  >
-                    {t.agentShareAgain}
-                  </button>
-                )}
-              </div>
-            )}
-          </form>
+          </div>
         )}
         {scope.versions.length > 0 && (
-          <details>
-            <summary>{t.agentVersions}</summary>
-            <ul className="lines">
-              {scope.versions.map((version) => (
-                <Version
-                  key={version.version}
-                  version={version}
-                  onRestore={
-                    mayEdit && !version.current
-                      ? () =>
-                          void settle(
-                            fill(t.agentRestoreTitle, { version: count(version.version) }),
-                            t.agentRestoreHelp,
-                            t.agentRestore,
-                            { action: 'restore', version: version.version },
-                          )
-                      : undefined
-                  }
-                />
-              ))}
-            </ul>
-          </details>
+          <div className="folds">
+            <details>
+              <summary>{t.agentVersions}</summary>
+              <ul className="lines">
+                {scope.versions.map((version) => (
+                  <Version
+                    key={version.version}
+                    version={version}
+                    onRestore={
+                      mayEdit && !version.current
+                        ? () =>
+                            void settle(
+                              fill(t.agentRestoreTitle, { version: count(version.version) }),
+                              t.agentRestoreHelp,
+                              t.agentRestore,
+                              { action: 'restore', version: version.version },
+                            )
+                        : undefined
+                    }
+                  />
+                ))}
+              </ul>
+            </details>
+          </div>
         )}
       </section>
       {mayEdit && own && <TryOut words={words} connected={profile.connected} />}
@@ -322,89 +335,98 @@ function Words({ words, onChange }: { words: AgentWords; onChange: (part: Partia
     });
   return (
     <>
-      <div className="fields">{line('name', { en: 'stageNameEn', ar: 'stageNameAr' }, 60)}</div>
-      <div className="stack tight">
-        <div className="fields">{line('role', { en: 'agentRoleEn', ar: 'agentRoleAr' }, 80)}</div>
-        <p className="hint">{t.agentRoleHelp}</p>
-      </div>
-      <div className="fields">{line('brand', { en: 'agentBrandEn', ar: 'agentBrandAr' }, 80)}</div>
-      <div className="stack tight">
-        <div className="fields">
-          {languages.map((language) => (
-            <WordingField
-              key={language}
-              label={language === 'en' ? t.agentGreetingEn : t.agentGreetingAr}
-              language={language}
-              fields={Object.keys(greetingChips)}
-              names={greetingChips}
-              required={false}
-              most={400}
-              value={language === 'en' ? words.greetingEn : words.greetingAr}
-              onChange={(value) => onChange({ [language === 'en' ? 'greetingEn' : 'greetingAr']: value })}
-            />
-          ))}
+      <fieldset className="stack">
+        <legend>{t.agentPartName}</legend>
+        <div className="fields">{line('name', { en: 'stageNameEn', ar: 'stageNameAr' }, 60)}</div>
+        <div className="stack tight">
+          <div className="fields">{line('role', { en: 'agentRoleEn', ar: 'agentRoleAr' }, 80)}</div>
+          <p className="hint">{t.agentRoleHelp}</p>
         </div>
-        <p className="hint">{t.agentGreetingHelp}</p>
-      </div>
-      <div className="stack tight">
-        <div className="fields">
-          {languages.map((language) => (
-            <WordingField
-              key={language}
-              label={language === 'en' ? t.agentIdentityEn : t.agentIdentityAr}
-              language={language}
-              fields={Object.keys(identityChips)}
-              names={identityChips}
-              required={false}
-              most={300}
-              value={language === 'en' ? words.identityEn : words.identityAr}
-              onChange={(value) => onChange({ [language === 'en' ? 'identityEn' : 'identityAr']: value })}
-            />
-          ))}
-        </div>
-        <p className="hint">{t.agentIdentityHelp}</p>
-      </div>
-      <div className="fields">
-        <label>
-          {t.agentLanguage}
-          <select
-            value={words.language ?? ''}
-            onChange={(event) => onChange({ language: (event.target.value || null) as Language | null })}
-          >
-            <option value="">{t.agentLanguageBusiness}</option>
+        <div className="fields">{line('brand', { en: 'agentBrandEn', ar: 'agentBrandAr' }, 80)}</div>
+      </fieldset>
+      <fieldset className="stack">
+        <legend>{t.agentPartWords}</legend>
+        <div className="stack tight">
+          <div className="fields">
             {languages.map((language) => (
-              <option key={language} value={language}>
-                {t[languageNames[language]]}
-              </option>
+              <WordingField
+                key={language}
+                label={language === 'en' ? t.agentGreetingEn : t.agentGreetingAr}
+                language={language}
+                fields={Object.keys(greetingChips)}
+                names={greetingChips}
+                required={false}
+                most={400}
+                value={language === 'en' ? words.greetingEn : words.greetingAr}
+                onChange={(value) => onChange({ [language === 'en' ? 'greetingEn' : 'greetingAr']: value })}
+              />
             ))}
-          </select>
-          <span className="hint">{t.agentLanguageHelp}</span>
-        </label>
+          </div>
+          <p className="hint">{t.agentGreetingHelp}</p>
+        </div>
+        <div className="stack tight">
+          <div className="fields">
+            {languages.map((language) => (
+              <WordingField
+                key={language}
+                label={language === 'en' ? t.agentIdentityEn : t.agentIdentityAr}
+                language={language}
+                fields={Object.keys(identityChips)}
+                names={identityChips}
+                required={false}
+                most={300}
+                value={language === 'en' ? words.identityEn : words.identityAr}
+                onChange={(value) => onChange({ [language === 'en' ? 'identityEn' : 'identityAr']: value })}
+              />
+            ))}
+          </div>
+          <p className="hint">{t.agentIdentityHelp}</p>
+        </div>
+      </fieldset>
+      <fieldset className="stack">
+        <legend>{t.agentPartManner}</legend>
+        <div className="stack">
+          <label>
+            {t.agentLanguage}
+            <select
+              value={words.language ?? ''}
+              onChange={(event) => onChange({ language: (event.target.value || null) as Language | null })}
+            >
+              <option value="">{t.agentLanguageBusiness}</option>
+              {languages.map((language) => (
+                <option key={language} value={language}>
+                  {t[languageNames[language]]}
+                </option>
+              ))}
+            </select>
+            <span className="hint">{t.agentLanguageHelp}</span>
+          </label>
+          <label>
+            {t.agentDialect}
+            <select
+              value={words.dialect}
+              onChange={(event) => onChange({ dialect: event.target.value as Dialect })}
+            >
+              {dialects.map((dialect) => (
+                <option key={dialect} value={dialect}>
+                  {t[dialectNames[dialect]]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <label>
-          {t.agentDialect}
-          <select
-            value={words.dialect}
-            onChange={(event) => onChange({ dialect: event.target.value as Dialect })}
-          >
-            {dialects.map((dialect) => (
-              <option key={dialect} value={dialect}>
-                {t[dialectNames[dialect]]}
-              </option>
-            ))}
-          </select>
+          {t.agentTone}
+          <textarea
+            rows={3}
+            maxLength={500}
+            dir="auto"
+            value={words.tone}
+            onChange={(event) => onChange({ tone: event.target.value })}
+          />
+          <span className="hint">{t.agentToneHelp}</span>
         </label>
-      </div>
-      <label>
-        {t.agentTone}
-        <textarea
-          rows={3}
-          maxLength={500}
-          dir="auto"
-          value={words.tone}
-          onChange={(event) => onChange({ tone: event.target.value })}
-        />
-        <span className="hint">{t.agentToneHelp}</span>
-      </label>
+      </fieldset>
     </>
   );
 }
@@ -415,10 +437,10 @@ function Preview({ words }: { words: AgentWords }) {
   const t = useText();
   const fault = faultIn(words);
   return (
-    <div className="stack" aria-live="polite">
+    <aside className="stack agent-preview" aria-live="polite">
       <h3>{t.agentPreview}</h3>
       {fault && <p className="notice warning">{t[fault.code]}</p>}
-      <div className="fields">
+      <div className="stack">
         {languages.map((language) => {
           const named = { language: t[languageNames[language]] };
           const voice = voiceIn(words, language);
@@ -440,7 +462,7 @@ function Preview({ words }: { words: AgentWords }) {
           );
         })}
       </div>
-    </div>
+    </aside>
   );
 }
 
@@ -477,6 +499,7 @@ function Version({ version, onRestore }: { version: ProfileVersion; onRestore?: 
           aria-label={`${t.agentRestore}: ${name}`}
           onClick={onRestore}
         >
+          <Icon name="undo" size={20} />
           {t.agentRestore}
         </button>
       )}
@@ -495,8 +518,13 @@ function TryOut({ words, connected }: { words: AgentWords; connected: boolean })
   const [answer, setAnswer] = useState<Trial & { language: Language }>();
   const [asking, setAsking] = useState(false);
   return (
-    <section className="section" aria-labelledby="agent-try">
-      <h2 id="agent-try">{t.agentTry}</h2>
+    <section className="panel chat-panel" aria-labelledby="agent-try">
+      <div className="kind-name">
+        <span className="sign" aria-hidden="true">
+          <Icon name="chat" />
+        </span>
+        <h2 id="agent-try">{t.agentTry}</h2>
+      </div>
       <p className="muted">{t.agentTryHelp}</p>
       {!connected ? (
         <div>
@@ -518,7 +546,7 @@ function TryOut({ words, connected }: { words: AgentWords; connected: boolean })
             }).finally(() => setAsking(false));
           }}
         >
-          <label>
+          <label className="is-short">
             {t.agentTryLanguage}
             <select value={language} onChange={(event) => setLanguage(event.target.value as Language)}>
               {languages.map((one) => (
@@ -558,7 +586,8 @@ function TryOut({ words, connected }: { words: AgentWords; connected: boolean })
             </div>
           </div>
           <div>
-            <button className="primary" disabled={busy}>
+            <button className="quiet" disabled={busy}>
+              <Icon name="send" size={20} />
               {t.agentAsk}
             </button>
           </div>

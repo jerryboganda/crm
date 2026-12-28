@@ -4,6 +4,7 @@ import { animate, useMotionValue, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
+import { Icon, type IconName } from './icons';
 import { useText } from './preferences';
 
 const subscribe = (query: string) => (changed: () => void) => {
@@ -26,10 +27,12 @@ const settle = { type: 'spring', duration: 0.24, bounce: 0.1 } as const;
  */
 export function Sheet({
   label,
+  icon,
   fresh,
   children,
 }: {
   label: string;
+  icon?: IconName;
   /** What is in it starts anew each time it opens. Otherwise a form keeps what was typed. */
   fresh?: boolean;
   children: (close: () => void) => ReactNode;
@@ -89,6 +92,7 @@ export function Sheet({
         ref={trigger}
         type="button"
         className="quiet sheet-open"
+        title={icon && label}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {
@@ -112,7 +116,8 @@ export function Sheet({
           window.setTimeout(() => (dragged.current = false), 0);
         }}
       >
-        {label}
+        {icon && <Icon name={icon} size={20} />}
+        <span>{label}</span>
       </m.button>
       <m.dialog
         ref={box}

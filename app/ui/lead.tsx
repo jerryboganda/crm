@@ -3,7 +3,9 @@
 import type { ConversationRecord } from '../../src/records';
 import type { Lead, LeadReason, Priority } from '../../src/leads';
 import type { en } from '../language';
+import { Fold } from './fold';
 import { fill, usePreferences, useText } from './preferences';
+import { Save } from './save';
 import { useWorkspace } from './session';
 import { useReadOnly } from './support';
 
@@ -62,8 +64,7 @@ export function LeadPriority({ record }: { record: ConversationRecord }) {
         </span>
       </p>
       {!readOnly && (
-        <details key={`${lead.priority}:${lead.set_by}`}>
-          <summary>{t.leadChange}</summary>
+        <Fold key={`${lead.priority}:${lead.set_by}`} label={t.leadChange} icon="edit" look="text">
           <form
             className="stack"
             onSubmit={(event) =>
@@ -93,9 +94,7 @@ export function LeadPriority({ record }: { record: ConversationRecord }) {
               <input name="reason" dir="auto" maxLength={200} defaultValue={lead.set_reason ?? ''} />
             </label>
             <div className="row">
-              <button className="quiet" disabled={busy}>
-                {t.leadSave}
-              </button>
+              <Save className="quiet">{t.leadSave}</Save>
               {lead.set_by && (
                 <button
                   type="button"
@@ -110,7 +109,7 @@ export function LeadPriority({ record }: { record: ConversationRecord }) {
               )}
             </div>
           </form>
-        </details>
+        </Fold>
       )}
     </section>
   );

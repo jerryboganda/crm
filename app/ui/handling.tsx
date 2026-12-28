@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from 'react';
 import type { Cause, Handling, Time, Transfer } from '../../src/handling';
 import type { en } from '../language';
+import { Fold } from './fold';
 import { serverNow } from './now';
 import { NumberTable } from './number-table';
 import { fill, useText } from './preferences';
@@ -124,15 +125,18 @@ export function TimeWithEach({ handling: { transfers, earlier, waits, all, now }
       {transfers.length === 0 ? (
         <p className="muted">{t.transfersNone}</p>
       ) : (
-        <details>
-          <summary>{fill(t.transfers, { count: `${count(moves)}${earlier ? '+' : ''}` })}</summary>
+        <Fold
+          label={fill(t.transfers, { count: `${count(moves)}${earlier ? '+' : ''}` })}
+          icon="exchange"
+          look="text"
+        >
           <ol className="lines">
             {transfers.map((transfer) => (
               <TransferLine key={transfer.id} transfer={transfer} />
             ))}
           </ol>
           {earlier && <p className="hint">{fill(t.transfersLatest, { count: count(transfers.length) })}</p>}
-        </details>
+        </Fold>
       )}
     </section>
   );

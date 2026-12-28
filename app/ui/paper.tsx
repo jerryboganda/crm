@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { PageFile, Value } from '../../src/sheets';
 import { ar, en } from '../language';
+import { Empty } from './empty';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
 import { NumberTable } from './number-table';
 import { usePreferences, useText } from './preferences';
 import { formatsFor, joinMoney, useWorkspace } from './session';
@@ -43,26 +46,27 @@ export function Paper({ id }: { id: string }) {
 
   return (
     <div className="page">
-      <div className="row not-printed">
-        <Link className="line-link" href="/downloads">
+      <div className="paper-bar not-printed">
+        <Link className="back-link" href="/downloads">
+          <Icon name="back" size={18} />
           {t.filesTitle}
         </Link>
         {page && (
-          <button className="primary" onClick={() => window.print()}>
+          <button type="button" className="primary" onClick={() => window.print()}>
+            <Icon name="print" size={20} />
             {t.filePrint}
           </button>
         )}
       </div>
       {!page && !fault && <ThreadLoader label={t.loading} />}
-      {fault && (
-        <div role="alert" className="row">
-          <p>{t[fault]}</p>
-          {fault === 'filePageError' && (
-            <button className="quiet" onClick={() => setAttempt(attempt + 1)}>
-              {t.retry}
-            </button>
-          )}
-        </div>
+      {fault === 'filePageError' ? (
+        <LoadFault label={t[fault]} onRetry={() => setAttempt(attempt + 1)} />
+      ) : (
+        fault && (
+          <div role="alert">
+            <Empty icon={fault === 'denied' ? 'lock' : 'alert'} title={t[fault]} />
+          </div>
+        )
       )}
       {page && <Sheets page={page} />}
     </div>
@@ -112,7 +116,7 @@ function Sheets({ page: { business, title, locale, zone, about, sheets } }: { pa
   const wide = sheets.some(({ columns }) => columns.length > upright);
   return (
     <article
-      className={`paper ${wide ? 'is-wide' : ''}`}
+      className={`panel paper ${wide ? 'is-wide' : ''}`}
       lang={locale}
       dir={locale === 'ar' ? 'rtl' : 'ltr'}
       aria-labelledby="paper-title"

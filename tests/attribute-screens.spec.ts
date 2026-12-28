@@ -156,6 +156,7 @@ for (const [locale, theme, t] of languages)
 
     // The catalogue
     await page.goto('/settings/catalogue');
+    await button(t.addProduct).click();
     const form = page.locator('form').filter({ has: page.getByRole('heading', { name: t.addProduct }) });
     await box(t.name, form).fill('Road rental');
     await box(t.sku, form).fill('RENT-1');
@@ -339,11 +340,11 @@ for (const [locale, theme, t] of languages)
         await expect(row).toBeVisible({ timeout: 2000 });
       }).toPass({ timeout: 30_000 });
       await expect(row).toContainText('Green');
+      await row.locator('summary').getByText(t.change, { exact: true }).click();
       // Whoever chose the website stands behind what comes from it.
       const [before, after] = t.productVersionSite.split('{by}');
       await expect(row).toContainText(before.split('{time}')[1]);
       await expect(row).toContainText(`Shop Owner${after}`);
-      await row.locator('summary').getByText(t.change, { exact: true }).click();
       await expect(row.getByLabel(names.colour[locale])).toBeDisabled();
       await expect(row.getByLabel(t.validFor)).toBeDisabled();
       await expect(row.getByText(t.itemOnSite)).toBeVisible();

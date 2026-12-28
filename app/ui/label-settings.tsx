@@ -1,14 +1,17 @@
 'use client';
 
-import { type CSSProperties, useId, useState } from 'react';
+import { type CSSProperties, useState } from 'react';
 import { labelColours, nextColour, pageOf } from '../../src/accent';
 import type { LabelRow, Labels } from '../../src/labels';
 import { useRecord } from './data';
+import { Empty, Skeleton } from './empty';
 import { Page } from './frame';
+import { Icon } from './icons';
 import { LabelChip, labelsPath } from './labels';
+import { LoadFault } from './load-fault';
 import { fill, useText } from './preferences';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
-import { ThreadLoader } from './thread-line';
 
 function useSend() {
   const { post, refresh, notify, cache } = useWorkspace();
@@ -25,48 +28,48 @@ export function LabelSettings() {
   const [adding, setAdding] = useState<boolean>();
   const labels = value?.rows.filter(({ archived }) => !archived) ?? [];
   const archived = value?.rows.filter((label) => label.archived) ?? [];
+  const add = (
+    <button className="primary" autoFocus={adding === false} onClick={() => setAdding(true)}>
+      <Icon name="plus" size={20} />
+      {t.labelAdd}
+    </button>
+  );
   return (
-    <Page title={t.labels} note={t.labelsHelp}>
-      {error && (
-        <div role="alert" className="stack tight">
-          <p>{t.labelsError}</p>
-          <div>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
-        </div>
-      )}
-      {!value && !error && <ThreadLoader label={t.loading} />}
+    <Page
+      title={t.labels}
+      note={t.labelsHelp}
+      actions={value?.mayEdit && labels.length > 0 && !adding && add}
+    >
+      {error && <LoadFault label={t.labelsError} onRetry={retry} />}
+      {!value && !error && <Skeleton label={t.loading} />}
       {value && (
         <>
           {!value.mayEdit && <p className="muted">{t.leadOnly}</p>}
+          {adding && (
+            <section className="panel stack" aria-label={t.labelAdd}>
+              <h2>{t.labelAdd}</h2>
+              <LabelForm
+                colour={nextColour(labels.map(({ colour }) => colour))}
+                onDone={() => setAdding(false)}
+              />
+            </section>
+          )}
           {labels.length === 0 && !adding && (
-            <p className="muted">{value.mayEdit ? t.labelsNone : t.labelsNoneStaff}</p>
+            <Empty
+              icon="tag"
+              title={value.mayEdit ? t.labelsNone : t.labelsNoneStaff}
+              action={value.mayEdit && add}
+            />
           )}
           {labels.length > 0 && (
-            <ul className="lines" aria-label={t.labels}>
-              {labels.map((label) => (
-                <Row key={label.id} label={label} mayEdit={value.mayEdit} />
-              ))}
-            </ul>
+            <div className="panel">
+              <ul className="lines" aria-label={t.labels}>
+                {labels.map((label) => (
+                  <Row key={label.id} label={label} mayEdit={value.mayEdit} />
+                ))}
+              </ul>
+            </div>
           )}
-          {value.mayEdit &&
-            (adding ? (
-              <section className="section" aria-label={t.labelAdd}>
-                <h2>{t.labelAdd}</h2>
-                <LabelForm
-                  colour={nextColour(labels.map(({ colour }) => colour))}
-                  onDone={() => setAdding(false)}
-                />
-              </section>
-            ) : (
-              <div>
-                <button className="primary" autoFocus={adding === false} onClick={() => setAdding(true)}>
-                  {t.labelAdd}
-                </button>
-              </div>
-            ))}
           {archived.length > 0 && <Archived labels={archived} mayEdit={value.mayEdit} />}
         </>
       )}
@@ -83,27 +86,29 @@ function Row({ label, mayEdit }: { label: LabelRow; mayEdit: boolean }) {
   const { id, name, colour, used } = label;
   return (
     <li className="line line-wraps">
-      <div className="stack tight">
+      <div className="label-line">
         <LabelChip name={name} colour={colour} />
         {used !== null && <p className="small muted">{fill(t.labelUsed, { count: count(used) })}</p>}
       </div>
       {mayEdit && !editing && (
-        <div className="row">
+        <div className="row row-tools">
+          <button
+            className="icon-button"
+            title={t.fieldArchive}
+            aria-label={fill(t.fieldArchiveNamed, { name })}
+            disabled={busy}
+            onClick={() => void run(() => send({ action: 'archive', id }))}
+          >
+            <Icon name="archive" size={20} />
+          </button>
           <button
             className="quiet"
             aria-label={fill(t.fieldEditNamed, { name })}
             autoFocus={editing === false}
             onClick={() => setEditing(true)}
           >
+            <Icon name="edit" size={20} />
             {t.fieldEdit}
-          </button>
-          <button
-            className="quiet"
-            aria-label={fill(t.fieldArchiveNamed, { name })}
-            disabled={busy}
-            onClick={() => void run(() => send({ action: 'archive', id }))}
-          >
-            {t.fieldArchive}
           </button>
         </div>
       )}
@@ -117,7 +122,7 @@ function Archived({ labels, mayEdit }: { labels: LabelRow[]; mayEdit: boolean })
   const { busy, run } = useWorkspace();
   const send = useSend();
   return (
-    <details>
+    <details className="archived">
       <summary>{t.labelsArchived}</summary>
       <p className="hint">{t.labelsArchivedHelp}</p>
       <ul className="lines" aria-label={t.labelsArchived}>
@@ -131,6 +136,7 @@ function Archived({ labels, mayEdit }: { labels: LabelRow[]; mayEdit: boolean })
                 disabled={busy}
                 onClick={() => void run(() => send({ action: 'restore', id }))}
               >
+                <Icon name="undo" size={20} />
                 {t.fieldRestore}
               </button>
             )}
@@ -144,13 +150,13 @@ function Archived({ labels, mayEdit }: { labels: LabelRow[]; mayEdit: boolean })
 /** Adds a label, or changes the one it is given. */
 function LabelForm({ label, colour, onDone }: { label?: LabelRow; colour: string; onDone: () => void }) {
   const t = useText();
-  const { busy, submit } = useWorkspace();
+  const { active, submit } = useWorkspace();
+  const { count } = useFormats(active.time_zone);
   const send = useSend();
   // What the form was opened on, so that a colleague's change in between is noticed.
   const [revision] = useState(label?.revision);
   const [name, setName] = useState(label?.name ?? '');
   const [chosen, setChosen] = useState(colour);
-  const colours = useId();
   return (
     <form
       className="stack line-field"
@@ -179,18 +185,21 @@ function LabelForm({ label, colour, onDone }: { label?: LabelRow; colour: string
         </label>
         <label className="colour">
           {t.labelColour}
-          <input
-            type="color"
-            list={colours}
-            value={chosen}
-            onChange={(event) => setChosen(event.target.value)}
-          />
+          <input type="color" value={chosen} onChange={(event) => setChosen(event.target.value)} />
         </label>
-        <datalist id={colours}>
-          {labelColours.map((one) => (
-            <option key={one} value={one} />
+        <div className="swatches" role="group" aria-label={t.labelSuggested}>
+          {labelColours.map((one, at) => (
+            <button
+              key={one}
+              type="button"
+              aria-label={fill(t.labelSuggestedOne, { count: count(at + 1) })}
+              aria-pressed={one === chosen}
+              onClick={() => setChosen(one)}
+            >
+              <span style={{ background: one }} />
+            </button>
           ))}
-        </datalist>
+        </div>
       </div>
       <div className="fields">
         {(['light', 'dark'] as const).map((scheme) => (
@@ -207,9 +216,7 @@ function LabelForm({ label, colour, onDone }: { label?: LabelRow; colour: string
         ))}
       </div>
       <div className="row">
-        <button className="primary" disabled={busy}>
-          {t.labelSave}
-        </button>
+        <Save>{t.labelSave}</Save>
         <button type="button" className="quiet" onClick={onDone}>
           {t.cancel}
         </button>

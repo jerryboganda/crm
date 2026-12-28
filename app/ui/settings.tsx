@@ -1,156 +1,149 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
-import { can, type Permission } from '../../src/permissions';
-import type { en } from '../language';
-import { MorningEmail } from './care';
-import CatalogueImport from './catalogue-import';
+import { usePathname, useRouter } from 'next/navigation';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { MorningEmail, useMorningEmail } from './care';
 import Connections from './connections';
+import { Empty } from './empty';
 import { Page } from './frame';
+import { Icon } from './icons';
 import { usePreferences, useText, type Locale } from './preferences';
-import { ProductForm } from './product-form';
 import { ManageReplies } from './saved-replies';
 import { AuthenticatorSettings } from './security';
-import { useFormats, useWorkspace } from './session';
+import { useWorkspace } from './session';
+import { aboutPage, finds, type Section, settingsPath, troubleOf, useSettingsMenu } from './settings-menu';
 import { MyLanguages } from './sharing';
-import { DelayLimit } from './site-form';
-import { StockList } from './stock-list';
 import Teams from './teams';
 import { ThemeChoice } from './theme-choice';
-
-/** `for` names who may open a section, and `may` the right that somebody needs. Left out, everyone may. */
-type Section = { slug: string; label: keyof typeof en; for?: string[]; may?: Permission };
-const groups: { label: keyof typeof en; sections: Section[] }[] = [
-  {
-    label: 'groupYou',
-    sections: [
-      { slug: '', label: 'preferences' },
-      { slug: 'device', label: 'thisDevice' },
-    ],
-  },
-  {
-    label: 'groupBusiness',
-    sections: [
-      { slug: 'workspace', label: 'businessDetails', for: ['owner'] },
-      { slug: 'alerts', label: 'alertsTitle', for: ['owner'] },
-      { slug: 'look', label: 'look', for: ['owner'] },
-      { slug: 'address', label: 'webAddress', for: ['owner'] },
-      { slug: 'catalogue', label: 'catalogue' },
-      { slug: 'attributes', label: 'attributes', for: ['owner', 'manager'] },
-      { slug: 'stages', label: 'stagesTitle', for: ['owner', 'manager'] },
-      { slug: 'cases', label: 'categoriesTitle', for: ['owner', 'manager'] },
-      { slug: 'fields', label: 'customerFields', for: ['owner', 'manager'] },
-      { slug: 'labels', label: 'labels', for: ['owner', 'manager'] },
-      { slug: 'rates', label: 'ratesTitle', for: ['owner', 'manager'] },
-    ],
-  },
-  {
-    label: 'groupTeam',
-    sections: [
-      { slug: 'team', label: 'team', for: ['owner'] },
-      { slug: 'teams', label: 'teams', for: ['owner'] },
-      { slug: 'sharing', label: 'routingSettings', for: ['owner', 'manager'] },
-      { slug: 'targets', label: 'setTargetsTitle', may: 'change_targets' },
-      { slug: 'quality', label: 'guideTitle', for: ['owner', 'manager', 'agent'] },
-      { slug: 'hours', label: 'escalationSettings', for: ['owner'] },
-      { slug: 'shifts', label: 'shiftSettings', for: ['owner'] },
-    ],
-  },
-  {
-    label: 'conversations',
-    sections: [
-      { slug: 'channels', label: 'channelsTitle', for: ['owner'] },
-      { slug: 'replies', label: 'manageReplies', for: ['owner'] },
-      { slug: 'answers', label: 'answersTitle', for: ['owner', 'manager', 'agent'] },
-      { slug: 'links', label: 'linksTitle', for: ['owner', 'manager', 'agent'] },
-      { slug: 'library', label: 'libraryTitle', for: ['owner', 'manager', 'agent'] },
-      { slug: 'comments', label: 'commentSettingsTitle', for: ['owner', 'manager'] },
-      { slug: 'followups', label: 'autoFollowups', for: ['owner', 'manager'] },
-      { slug: 'reminders', label: 'reminders', for: ['owner', 'manager'] },
-      { slug: 'broadcasts', label: 'broadcasts', for: ['owner', 'manager'] },
-      { slug: 'history', label: 'outreachHistory', for: ['owner', 'manager'] },
-      { slug: 'costs', label: 'costsTitle', for: ['owner', 'manager'] },
-      { slug: 'invoices', label: 'invoicesTitle', for: ['owner', 'manager'] },
-    ],
-  },
-  {
-    label: 'groupWhatsapp',
-    sections: [
-      { slug: 'agent', label: 'agentTitle', for: ['owner', 'manager'] },
-      { slug: 'agent-tests', label: 'agentTestTitle', for: ['owner', 'manager'] },
-    ],
-  },
-  {
-    label: 'groupSystems',
-    sections: [
-      { slug: 'connections', label: 'connections', for: ['owner'] },
-      { slug: 'ad-accounts', label: 'adTitle', for: ['owner'] },
-      { slug: 'conversions', label: 'salesToMeta', for: ['owner'] },
-      { slug: 'ai', label: 'aiTitle', for: ['owner', 'manager'] },
-      { slug: 'accuracy', label: 'accuracyTitle', for: ['owner', 'manager'] },
-      { slug: 'developers', label: 'devTitle', for: ['owner'] },
-    ],
-  },
-  {
-    label: 'groupAccount',
-    sections: [
-      { slug: 'plan', label: 'plan', for: ['owner'] },
-      { slug: 'support', label: 'supportAccess', for: ['owner'] },
-      { slug: 'activity', label: 'activityTitle', for: ['owner'] },
-      { slug: 'views', label: 'viewsTitle', for: ['owner'] },
-      { slug: 'data', label: 'dataTitle', for: ['owner'] },
-    ],
-  },
-];
+import { Segmented } from './toolbar';
 
 export function SettingsFrame({ children }: { children: ReactNode }) {
   const t = useText();
-  const { active } = useWorkspace();
   const path = usePathname();
-  const allowed = (section: Section) =>
-    (section.for?.includes(active.role) ?? true) && (!section.may || can(active, section.may));
-  const here = groups
-    .flatMap(({ sections }) => sections)
-    .find(({ slug }) => path === `/settings${slug && `/${slug}`}`);
-  const open = groups.map((group) => ({ ...group, sections: group.sections.filter(allowed) }));
+  const router = useRouter();
+  const { snapshot } = useWorkspace();
+  const { groups, allowed, sectionAt } = useSettingsMenu();
+  const [typed, setTyped] = useState('');
+  const menu = useRef<HTMLElement>(null);
+  const wasAt = useRef<number>(undefined);
+  const attention = useId();
+  const here = sectionAt(path);
   // Someone who may open a handful of pages needs no headings to find them.
-  const named = open.reduce((count, { sections }) => count + sections.length, 0) > 6;
+  const named = groups.reduce((count, { sections }) => count + sections.length, 0) > 6;
+  const looking = typed.trim() !== '';
+  const found = groups
+    .map((group) => ({
+      ...group,
+      sections: group.sections.filter((section) => !looking || finds(section, group.label, typed.trim())),
+    }))
+    .filter(({ sections }) => sections.length > 0);
+
+  // The ground of the open page slides over from the one that was open before.
+  useEffect(() => {
+    const link = menu.current?.querySelector<HTMLElement>('a[aria-current]');
+    if (!link) return;
+    const from = wasAt.current;
+    wasAt.current = link.offsetTop;
+    if (from === undefined || from === link.offsetTop) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    link
+      .querySelector('.settings-here')
+      ?.animate(
+        { transform: [`translateY(${from - link.offsetTop}px)`, 'none'] },
+        { duration: 200, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+      );
+  }, [path]);
+
+  // On a small screen the menu stands above the preferences, so the way to them leads past the menu.
+  const wayTo = (slug: Section['slug']) => (slug ? settingsPath(slug) : '/settings#settings-page');
+  const links = () => [...(menu.current?.querySelectorAll('a') ?? [])];
   return (
     <div className={`settings ${here?.slug ? 'has-open' : ''}`}>
-      <nav aria-label={t.settings}>
+      <nav aria-label={t.settings} ref={menu}>
         {here && !here.slug && <strong className="settings-title phone-only">{t.settings}</strong>}
-        {open.map(
-          ({ label: group, sections }) =>
-            sections.length > 0 && (
-              <div key={group} role="group" aria-label={t[group]}>
-                {named && <p aria-hidden="true">{t[group]}</p>}
-                {sections.map(({ slug, label }) => (
+        {named && (
+          <label className="search">
+            <span className="sr-only">{t.settingsFind}</span>
+            <Icon name="search" size={18} />
+            <input
+              type="search"
+              value={typed}
+              placeholder={t.settingsFind}
+              enterKeyHint="go"
+              onChange={(event) => setTyped(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === 'Escape') setTyped('');
+                else if (event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  links()[0]?.focus();
+                } else if (event.key === 'Enter' && looking && found[0]) {
+                  setTyped('');
+                  router.push(wayTo(found[0].sections[0].slug));
+                }
+              }}
+            />
+          </label>
+        )}
+        <div className="settings-list">
+          {found.map(({ label: group, sections }) => (
+            <div key={group} role="group" aria-label={t[group]}>
+              {named && group !== 'settings' && <p aria-hidden="true">{t[group]}</p>}
+              {sections.map(({ slug, icon, label }) => {
+                const open = here?.slug === slug;
+                const wrong = troubleOf(slug, snapshot.care?.troubles) !== undefined;
+                return (
                   <Link
                     key={slug}
-                    // On a phone the menu stands above this page, so the way to it leads past the menu.
-                    href={slug ? `/settings/${slug}` : '/settings#settings-page'}
-                    aria-current={here?.slug === slug ? 'page' : undefined}
+                    href={wayTo(slug)}
+                    aria-current={open ? 'page' : undefined}
+                    aria-describedby={wrong ? attention : undefined}
+                    ref={open ? showOpen : undefined}
+                    onClick={() => setTyped('')}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+                      event.preventDefault();
+                      const all = links();
+                      const next = all.indexOf(event.currentTarget) + (event.key === 'ArrowDown' ? 1 : -1);
+                      if (next < 0) menu.current?.querySelector('input')?.focus();
+                      else all[next]?.focus();
+                    }}
                   >
-                    {t[label]}
+                    {open && <span className="settings-here" aria-hidden="true" />}
+                    <Icon name={icon} size={19} />
+                    <span className="settings-name">
+                      {t[label]}
+                      {looking && <small aria-hidden="true">{t[aboutPage(slug)]}</small>}
+                    </span>
+                    {wrong && <Icon name="alert" size={18} />}
+                    <Icon name="chevron" size={18} />
                   </Link>
-                ))}
-              </div>
-            ),
-        )}
+                );
+              })}
+            </div>
+          ))}
+          {found.length === 0 && (
+            <p role="status" className="muted">
+              {t.settingsNone}
+            </p>
+          )}
+        </div>
+        <span id={attention} hidden>
+          {t.settingsAttention}
+        </span>
       </nav>
       <div className="stack" id="settings-page">
         {here?.slug && (
-          <Link className="line-link phone-only" href="/settings">
+          <Link className="back-link phone-only" href="/settings">
+            <Icon name="back" size={18} />
             {t.settings}
           </Link>
         )}
         {here && !allowed(here) ? (
-          <section className="panel stack">
-            <h1>{t[here.label]}</h1>
-            <p>{t.denied}</p>
-          </section>
+          <Page title={t[here.label]}>
+            <Empty icon="lock" title={t.denied} />
+          </Page>
         ) : (
           children
         )}
@@ -159,29 +152,57 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
   );
 }
 
+/** Brings the open page into the menu's own window, without moving the page itself. */
+function showOpen(link: HTMLElement | null) {
+  const menu = link?.closest('.settings-list');
+  if (!link || !menu || menu.scrollHeight <= menu.clientHeight) return;
+  const [own, box] = [link.getBoundingClientRect(), menu.getBoundingClientRect()];
+  if (own.top < box.top || own.bottom > box.bottom)
+    menu.scrollTop += own.top + own.height / 2 - (box.top + box.height / 2);
+}
+
 export function MyPreferences() {
   const t = useText();
   const { locale, setLocale } = usePreferences();
-  const { busy, run, post, notify } = useWorkspace();
+  const { active, snapshot, busy, run, post, notify } = useWorkspace();
+  // Whoever works alone and reads no morning email has no choices of this kind.
+  const languages = snapshot.colleagues.length > 1;
+  const morning = useMorningEmail();
   return (
     <Page title={t.preferences} note={t.preferencesHelp}>
-      <div className="section fields">
-        <label>
-          {t.displayLanguage}
-          <select value={locale} onChange={(event) => setLocale(event.target.value as Locale)}>
-            <option value="en">English</option>
-            <option value="ar">العربية</option>
-          </select>
-        </label>
-        <ThemeChoice />
-      </div>
-      <MyLanguages />
-      <MorningEmail />
-      <section className="section">
-        <h2>{t.security}</h2>
+      <section className="panel stack" aria-labelledby="display">
+        <h2 id="display">{t.displayTitle}</h2>
+        <div className="display-choices">
+          <div className="stack tight">
+            <span className="choice-name" aria-hidden="true">
+              {t.displayLanguage}
+            </span>
+            <Segmented<Locale>
+              label={t.displayLanguage}
+              value={locale}
+              options={[
+                { value: 'en', label: 'English' },
+                { value: 'ar', label: 'العربية' },
+              ]}
+              onChange={setLocale}
+            />
+          </div>
+          <ThemeChoice />
+        </div>
+      </section>
+      {active.role !== 'support' && (languages || morning) && (
+        <section className="panel stack rows-apart" aria-labelledby="my-work">
+          <h2 id="my-work">{t.myWorkTitle}</h2>
+          <MyLanguages />
+          <MorningEmail />
+        </section>
+      )}
+      <section className="panel stack" aria-labelledby="sign-in">
+        <h2 id="sign-in">{t.security}</h2>
         <p className="muted">{t.securityHelp}</p>
         <div>
           <button
+            type="button"
             className="quiet"
             disabled={busy}
             onClick={() =>
@@ -191,6 +212,7 @@ export function MyPreferences() {
               })
             }
           >
+            <Icon name="device" size={20} />
             {t.signOutOthers}
           </button>
         </div>
@@ -201,157 +223,18 @@ export function MyPreferences() {
 }
 
 export function TeamGroups() {
-  const t = useText();
-  return (
-    <Page title={t.teams} note={t.teamsHelp}>
-      <Teams />
-    </Page>
-  );
-}
-
-const weekdays = [1, 2, 3, 4, 5, 6, 7];
-
-export function WorkingHours() {
-  const t = useText();
-  const { locale } = usePreferences();
-  const { snapshot, busy, submit, write } = useWorkspace();
-  const policy = snapshot.escalationPolicy;
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' });
-  if (!policy) return null;
-  return (
-    <Page title={t.escalationSettings} note={t.workHourHelp}>
-      <form
-        className="stack"
-        key={JSON.stringify(policy)}
-        onSubmit={(event) =>
-          submit(event, (fields) =>
-            write({
-              action: 'escalation-policy',
-              policy: {
-                hours: weekdays
-                  .filter((day) => fields.has(`working-${day}`))
-                  .map((day) => ({
-                    day,
-                    opens: fields.get(`opens-${day}`),
-                    closes: fields.get(`closes-${day}`),
-                  })),
-                holidays: String(fields.get('holidays')).split(/\s+/).filter(Boolean),
-                warningMinutes: Number(fields.get('warningMinutes')),
-                escalationMinutes: Number(fields.get('escalationMinutes')),
-                ...(fields.has('reassign') && { reassign: true }),
-              },
-            }),
-          )
-        }
-      >
-        <div>
-          {weekdays.map((day) => {
-            const shift = policy.hours.find((item) => item.day === day);
-            const name = weekday.format(new Date(Date.UTC(2026, 0, day + 4)));
-            return (
-              <div className="workday" role="group" aria-label={name} key={day}>
-                <label className="toggle">
-                  <input name={`working-${day}`} type="checkbox" defaultChecked={!!shift} />
-                  {name}
-                </label>
-                <label>
-                  {t.opensAt}
-                  <input name={`opens-${day}`} type="time" dir="ltr" defaultValue={shift?.opens ?? '09:00'} />
-                </label>
-                <label>
-                  {t.closesAt}
-                  <input
-                    name={`closes-${day}`}
-                    type="time"
-                    dir="ltr"
-                    defaultValue={shift?.closes ?? '17:00'}
-                  />
-                </label>
-              </div>
-            );
-          })}
-        </div>
-        <div className="fields">
-          <label>
-            {t.warningMinutes}
-            <input
-              name="warningMinutes"
-              type="number"
-              min={1}
-              max={1440}
-              required
-              defaultValue={policy.warningMinutes}
-            />
-          </label>
-          <label>
-            {t.escalationMinutes}
-            <input
-              name="escalationMinutes"
-              type="number"
-              min={2}
-              max={1440}
-              required
-              defaultValue={policy.escalationMinutes}
-            />
-          </label>
-        </div>
-        <p className="small muted">{t.replyTargetHelp}</p>
-        <label className="toggle">
-          <input name="reassign" type="checkbox" defaultChecked={!!policy.reassign} />
-          {t.replyReassign}
-        </label>
-        <label>
-          {t.holidayDates}
-          <textarea name="holidays" dir="ltr" rows={3} defaultValue={policy.holidays.join('\n')} />
-        </label>
-        <div>
-          <button className="primary" disabled={busy}>
-            {t.saveEscalationSettings}
-          </button>
-        </div>
-      </form>
-      <DelayLimit />
-    </Page>
-  );
+  return <Teams />;
 }
 
 export function Replies() {
   const t = useText();
   return (
-    <Page title={t.manageReplies}>
+    <Page title={t.manageReplies} note={t.manageRepliesHelp}>
       <ManageReplies />
     </Page>
   );
 }
 
 export function ConnectedSystems() {
-  const t = useText();
-  return (
-    <Page title={t.connections}>
-      <Connections />
-    </Page>
-  );
-}
-
-export function Catalogue() {
-  const t = useText();
-  const { locale } = usePreferences();
-  const { active, snapshot, refresh } = useWorkspace();
-  return (
-    <Page title={t.catalogue}>
-      {snapshot.products.length === 0 ? <p className="muted">{t.catalogueEmpty}</p> : <StockList />}
-      {active.role === 'owner' && (
-        <>
-          <ProductForm />
-          <CatalogueImport
-            workspace={active.id}
-            locale={locale}
-            onImported={async () => {
-              await refresh();
-            }}
-          />
-        </>
-      )}
-    </Page>
-  );
+  return <Connections />;
 }

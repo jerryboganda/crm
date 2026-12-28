@@ -26,6 +26,7 @@ import {
   type Figures,
   figuresOf,
   isDeal,
+  type WaitKind,
   type Window,
   type Work,
   type WorkDeal,
@@ -313,6 +314,7 @@ type Item = {
   at: string;
   staff: string | null;
   seconds?: number;
+  kind?: WaitKind;
   sale?: Pick<WorkDeal, 'amount' | 'refunded' | 'currency'>;
 };
 type Message = Item & { contact: string };
@@ -400,12 +402,13 @@ export type Figure = (typeof figureNames)[number];
 const personal = figureNames.slice(6) as readonly Figure[];
 
 const workItems = ({ waits, deals }: Work, figure: Figure): Item[] => {
-  const wait = ({ conversation, since, staff, seconds }: WorkWait): Item => ({
+  const wait = ({ conversation, since, staff, seconds, kind }: WorkWait): Item => ({
     id: `${conversation} ${since}`,
     conversation,
     at: since,
     staff,
     seconds,
+    kind,
   });
   if (figure === 'deals' || figure === 'orders')
     return deals
@@ -518,6 +521,8 @@ export type ResultRecord = {
   staff: string | null;
   at: string;
   label: string | null;
+  /** How a wait ended. Null for a row that is no wait. */
+  kind: WaitKind | null;
   seconds: number | null;
   amount: number | null;
   refunded: number | null;
@@ -560,7 +565,7 @@ export async function describe(
   const names = new Map(people.map(({ id, name }) => [id, name]));
   return {
     total: items.length,
-    rows: page.map(({ id, conversation, at, staff, seconds, sale }): ResultRecord => {
+    rows: page.map(({ id, conversation, at, staff, seconds, kind, sale }): ResultRecord => {
       const opens = open.has(conversation);
       return {
         id,
@@ -570,6 +575,7 @@ export async function describe(
         at,
         // What was sold is on the person's own list of deals. What a customer wrote is only for who can open the chat.
         label: opens || sold ? (words.get(id) ?? null) : null,
+        kind: kind ?? null,
         seconds: seconds ?? null,
         amount: sale?.amount ?? null,
         refunded: sale?.refunded ?? null,

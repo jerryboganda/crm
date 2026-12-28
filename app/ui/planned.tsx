@@ -9,6 +9,9 @@ import { fillTemplate } from '../../src/templates';
 import { localOf, whenIn, zoneName } from './clock';
 import { Bubble, flowNames, useReason, WordingField } from './outreach-words';
 import type { Draft } from './composer';
+import { Fold } from './fold';
+import { Icon } from './icons';
+import { NextWaiting } from './next-waiting';
 import { TakeOver, useHolder } from './ownership';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
@@ -103,23 +106,23 @@ export function Planned({ record, onNoted }: { record: ConversationRecord; onNot
       )}
       {!readOnly && (
         <>
-          <details key={`later:${waiting.map(({ id }) => id).join()}`}>
-            <summary>{t.writeLater}</summary>
-            {form()}
-          </details>
-          {said.length > 0 && (
-            <Agreeing key={`agreed:${waiting.map(({ id }) => id).join()}`}>{() => form(said)}</Agreeing>
-          )}
-          <div>
+          {/* The reply box leads here when the channel has closed for the day. */}
+          <div className="actions" data-part="later">
+            <Fold icon="clock" label={t.writeLater} key={`later:${waiting.map(({ id }) => id).join()}`}>
+              {form()}
+            </Fold>
+            {said.length > 0 && (
+              <Agreeing key={`agreed:${waiting.map(({ id }) => id).join()}`}>{() => form(said)}</Agreeing>
+            )}
             <button className="quiet" disabled={busy} onClick={() => hold(!held)}>
+              <Icon name={held ? 'play' : 'pause'} size={20} />
               {held ? t.releaseAll : t.holdAll}
             </button>
           </div>
         </>
       )}
       {past.length > 0 && (
-        <details>
-          <summary>{t.whatHappened}</summary>
+        <Fold look="text" icon="history" label={t.whatHappened}>
           <ul className="lines">
             {past.map((plan) => (
               <li className="rehearsal-row small" key={plan.id}>
@@ -139,7 +142,7 @@ export function Planned({ record, onNoted }: { record: ConversationRecord; onNot
               </li>
             ))}
           </ul>
-        </details>
+        </Fold>
       )}
     </section>
   );
@@ -150,10 +153,9 @@ function Agreeing({ children }: { children: () => ReactNode }) {
   const t = useText();
   const [open, setOpen] = useState(false);
   return (
-    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>{t.agreeFollowup}</summary>
+    <Fold icon="calendar" label={t.agreeFollowup} onToggle={setOpen}>
       {open && children()}
-    </details>
+    </Fold>
   );
 }
 
@@ -435,11 +437,13 @@ export function CloseConversation({ record: { conversation } }: { record: Conver
   if (conversation.resolved_at) return null;
   return (
     <button
-      className="quiet"
+      className="quiet shut"
+      title={t.closeConversation}
       disabled={busy}
       onClick={() => void run(() => write({ action: 'resolve', conversation: conversation.id }))}
     >
-      {t.closeConversation}
+      <Icon name="check" size={20} />
+      <span>{t.closeConversation}</span>
     </button>
   );
 }
@@ -459,13 +463,17 @@ export function ClosedNote({ record: { conversation } }: { record: ConversationR
         })}
       </p>
       {!readOnly && (
-        <button
-          className="quiet"
-          disabled={busy}
-          onClick={() => void run(() => write({ action: 'reopen', conversation: conversation.id }))}
-        >
-          {t.openAgain}
-        </button>
+        <div className="row">
+          <button
+            className="quiet"
+            disabled={busy}
+            onClick={() => void run(() => write({ action: 'reopen', conversation: conversation.id }))}
+          >
+            {t.openAgain}
+          </button>
+          {/* Closing one chat is the moment to go on to the next. */}
+          <NextWaiting id={conversation.id} waits={false} />
+        </div>
       )}
     </m.div>
   );

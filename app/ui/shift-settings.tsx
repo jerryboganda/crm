@@ -1,7 +1,10 @@
 'use client';
 
+import Link from 'next/link';
+import { useState } from 'react';
 import { Page } from './frame';
 import { useText } from './preferences';
+import { Save } from './save';
 import { useWorkspace } from './session';
 
 const limits = [
@@ -12,13 +15,24 @@ const limits = [
 
 export function ShiftSettings() {
   const t = useText();
-  const { snapshot, busy, run, write, ask } = useWorkspace();
+  const { snapshot, run, write, ask } = useWorkspace();
   const policy = snapshot.attendancePolicy;
+  const [on, setOn] = useState(!!policy?.shifts);
   if (!policy) return null;
   return (
-    <Page title={t.shiftSettings} note={t.shiftSettingsHelp}>
+    <Page
+      title={t.shiftSettings}
+      note={t.shiftSettingsHelp}
+      actions={
+        policy.shifts && (
+          <Link className="button quiet" href="/shift/team">
+            {t.shiftTeamTitle}
+          </Link>
+        )
+      }
+    >
       <form
-        className="stack"
+        className="panel stack"
         key={JSON.stringify(policy)}
         onSubmit={(event) => {
           event.preventDefault();
@@ -36,7 +50,10 @@ export function ShiftSettings() {
                 action: 'attendance-policy',
                 policy: {
                   shifts,
-                  ...Object.fromEntries(limits.map(({ name }) => [name, Number(fields.get(name))])),
+                  // While shifts are off the numbers are not on the page, and stay as they were.
+                  ...Object.fromEntries(
+                    limits.map(({ name }) => [name, Number(fields.get(name) ?? policy[name])]),
+                  ),
                 },
               }),
             );
@@ -44,32 +61,35 @@ export function ShiftSettings() {
           void save();
         }}
       >
-        <label className="toggle">
-          <input name="shifts" type="checkbox" defaultChecked={policy.shifts} />
+        <label className="toggle is-switch">
+          <input
+            name="shifts"
+            type="checkbox"
+            checked={on}
+            onChange={(event) => setOn(event.target.checked)}
+          />
           <span className="stack tight">
-            {t.shiftUse}
+            <strong>{t.shiftUse}</strong>
             <span className="hint">{t.shiftUseHelp}</span>
           </span>
         </label>
-        {limits.map(({ name, label, help, min, max }) => (
-          <label key={name}>
-            {t[label]}
-            <input
-              className="short"
-              name={name}
-              type="number"
-              min={min}
-              max={max}
-              required
-              defaultValue={policy[name]}
-            />
-            <span className="hint">{t[help]}</span>
-          </label>
-        ))}
+        {on ? (
+          <div className="stack unfolds rows-apart is-led">
+            {limits.map(({ name, label, help, min, max }) => (
+              <label className="number-line" key={name}>
+                <span>
+                  {t[label]}
+                  <span className="hint">{t[help]}</span>
+                </span>
+                <input name={name} type="number" min={min} max={max} required defaultValue={policy[name]} />
+              </label>
+            ))}
+          </div>
+        ) : (
+          <p className="muted">{t.shiftsOffNow}</p>
+        )}
         <div>
-          <button className="primary" disabled={busy}>
-            {t.shiftSave}
-          </button>
+          <Save>{t.shiftSave}</Save>
         </div>
       </form>
     </Page>

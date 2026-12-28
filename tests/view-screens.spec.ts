@@ -49,7 +49,7 @@ for (const [locale, theme, t] of looks)
     await page.goto('/settings');
     await page.getByRole('link', { name: t.viewsTitle, exact: true }).click();
     await expect(page.getByRole('heading', { name: t.viewsTitle })).toBeVisible();
-    await expect(page.getByText(t.viewsNone)).toBeVisible();
+    await expect(page.getByText(t.viewsEmpty)).toBeVisible();
 
     await page.goto('/customers');
     await page.locator('main a.line').first().click();

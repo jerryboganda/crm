@@ -1,15 +1,20 @@
 'use client';
 
+import * as m from 'motion/react-m';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { accentTokens } from '../../src/accent';
 import type { OperatorLook as View } from '../../src/platform-look-edit';
 import { standardAccent } from '../../src/platform-names';
 import { Preview } from './branding';
-import { ConsoleFrame } from './operator';
+import { ConsoleFrame } from './console-frame';
+import { Skeleton } from './empty';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
+import { PanelHead } from './panel-head';
 import { fill, useText } from './preferences';
+import { Save } from './save';
 import { useSession } from './session';
-import { ThreadLoader } from './thread-line';
 
 const logoLimit = 512 * 1024;
 const side = 512;
@@ -69,23 +74,11 @@ export function OperatorLook() {
     });
 
   return (
-    <ConsoleFrame title={t.platformLook} back>
-      {failed && (
-        <div role="alert" className="stack tight">
-          <p>{t[failed]}</p>
-          {failed === 'platformLookError' && (
-            <div>
-              <button className="quiet" onClick={() => void load()}>
-                {t.retry}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-      {!seen && !failed && <ThreadLoader label={t.loading} />}
-      {seen && failed !== 'operatorDenied' && (
+    <ConsoleFrame title={t.platformLook} note={t.platformLookHelp} denied={failed === 'operatorDenied'}>
+      {failed && <LoadFault label={t[failed]} onRetry={() => void load()} />}
+      {!seen && !failed && <Skeleton label={t.loading} />}
+      {seen && (
         <>
-          <p className="muted">{t.platformLookHelp}</p>
           <NameAndColour view={seen} save={change} />
           <Logo
             view={seen}
@@ -118,84 +111,89 @@ function NameAndColour({ view, save }: { view: View; save: (action: object) => P
   const shown = accent ?? standardAccent;
   const { light, dark } = accentTokens(shown);
   return (
-    <form
-      className="section"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
-        const [nameEn, nameAr] = [String(fields.get('nameEn')).trim(), String(fields.get('nameAr')).trim()];
-        if (!nameEn !== !nameAr) return notify('platformBothNames');
-        void save({ action: 'save', nameEn, nameAr, accent, support: fields.get('support') });
-      }}
-    >
-      <fieldset className="stack tight pages-fact">
-        <legend>{t.platformName}</legend>
-        <p className="hint" id="platform-name-hint">
-          {fill(t.platformNameHint, { en: `\u2068${neutral.en}\u2069`, ar: `\u2068${neutral.ar}\u2069` })}
-        </p>
-        <div className="fields">
-          <label>
-            {t.english}
-            <input
-              name="nameEn"
-              lang="en"
-              dir="ltr"
-              maxLength={60}
-              placeholder={neutral.en}
-              defaultValue={look.named ? look.names.en : ''}
-              aria-describedby="platform-name-hint"
-            />
-          </label>
-          <label>
-            {t.arabic}
-            <input
-              name="nameAr"
-              lang="ar"
-              dir="rtl"
-              maxLength={60}
-              placeholder={neutral.ar}
-              defaultValue={look.named ? look.names.ar : ''}
-              aria-describedby="platform-name-hint"
-            />
-          </label>
+    <div className="look-frame">
+      <div className="look-now stack">
+        <div className="looks">
+          <Preview accent={shown} scheme="light" label={t.lightPreview} />
+          <Preview accent={shown} scheme="dark" label={t.darkPreview} />
         </div>
-      </fieldset>
-      <label>
-        {t.platformSupport}
-        <input
-          name="support"
-          type="email"
-          dir="ltr"
-          maxLength={254}
-          autoComplete="off"
-          defaultValue={look.support ?? ''}
-        />
-        <span className="hint">{t.platformSupportHint}</span>
-      </label>
-      <label className="colour">
-        {t.pickColour}
-        <input type="color" value={shown} onChange={(event) => setAccent(event.target.value)} />
-      </label>
-      <div className="fields">
-        <Preview accent={shown} scheme="light" label={t.lightPreview} />
-        <Preview accent={shown} scheme="dark" label={t.darkPreview} />
-      </div>
-      {(light !== shown || dark !== shown) && (
-        <p className="hint" role="status">
-          {fill(t.colourAdjusted, { light: `\u2068${light}\u2069`, dark: `\u2068${dark}\u2069` })}
-        </p>
-      )}
-      <div className="row">
-        <button className="primary" disabled={busy}>
-          {t.platformSave}
-        </button>
-        {accent && (
-          <button className="quiet" type="button" disabled={busy} onClick={() => setAccent(null)}>
-            {t.standardColour}
-          </button>
+        {(light !== shown || dark !== shown) && (
+          <p className="hint" role="status">
+            {fill(t.colourAdjusted, { light: `\u2068${light}\u2069`, dark: `\u2068${dark}\u2069` })}
+          </p>
         )}
       </div>
-    </form>
+      <form
+        className="panel stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const fields = new FormData(event.currentTarget);
+          const [nameEn, nameAr] = [String(fields.get('nameEn')).trim(), String(fields.get('nameAr')).trim()];
+          if (!nameEn !== !nameAr) return notify('platformBothNames');
+          void save({ action: 'save', nameEn, nameAr, accent, support: fields.get('support') });
+        }}
+      >
+        <fieldset className="stack tight pages-fact">
+          <legend>{t.platformName}</legend>
+          <p className="hint" id="platform-name-hint">
+            {fill(t.platformNameHint, { en: `\u2068${neutral.en}\u2069`, ar: `\u2068${neutral.ar}\u2069` })}
+          </p>
+          <div className="fields">
+            <label>
+              {t.english}
+              <input
+                name="nameEn"
+                lang="en"
+                dir="ltr"
+                maxLength={60}
+                placeholder={neutral.en}
+                defaultValue={look.named ? look.names.en : ''}
+                aria-describedby="platform-name-hint"
+              />
+            </label>
+            <label>
+              {t.arabic}
+              <input
+                name="nameAr"
+                lang="ar"
+                dir="rtl"
+                maxLength={60}
+                placeholder={neutral.ar}
+                defaultValue={look.named ? look.names.ar : ''}
+                aria-describedby="platform-name-hint"
+              />
+            </label>
+          </div>
+        </fieldset>
+        <label>
+          {t.platformSupport}
+          <input
+            name="support"
+            type="email"
+            dir="ltr"
+            maxLength={254}
+            autoComplete="off"
+            defaultValue={look.support ?? ''}
+          />
+          <span className="hint">{t.platformSupportHint}</span>
+        </label>
+        <label className="colour-pick">
+          <input type="color" value={shown} onChange={(event) => setAccent(event.target.value)} />
+          <span className="stack tight">
+            {t.pickColour}
+            <code dir="ltr">{shown}</code>
+          </span>
+        </label>
+        <div className="row">
+          <Save>{t.platformSave}</Save>
+          {accent && (
+            <button className="quiet" type="button" disabled={busy} onClick={() => setAccent(null)}>
+              {t.standardColour}
+            </button>
+          )}
+        </div>
+      </form>
+    </div>
   );
 }
 
@@ -210,34 +208,51 @@ function Logo({
 }) {
   const t = useText();
   const { busy, ask } = useSession();
+  const [over, setOver] = useState(false);
   return (
-    <section className="section">
-      <h2>{t.logo}</h2>
-      {look.logo && (
-        <div>
-          <span className="wordmark has-logo">
-            <img src={`/api/look/${look.logo}`} alt={t.logo} height={32} />
-          </span>
-        </div>
-      )}
-      <label>
-        {look.logo ? t.replaceLogo : t.chooseLogo}
+    <section className="panel stack">
+      <PanelHead icon="image" title={t.logo} />
+      <div className={`drop logo-drop ${over ? 'is-over' : ''}`}>
+        {look.logo ? (
+          <m.span
+            key={look.logo}
+            className="logo-paper"
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.2 }}
+          >
+            <span className="wordmark has-logo">
+              <img src={`/api/look/${look.logo}`} alt={t.logo} height={32} />
+            </span>
+          </m.span>
+        ) : (
+          <Icon name="upload" />
+        )}
+        <strong aria-hidden="true">{look.logo ? t.replaceLogo : t.chooseLogo}</strong>
+        <span className="small muted" id="logo-hint">
+          {t.logoDrop} {t.logoHint}
+        </span>
+        {/* It lies over the whole place, so the browser itself takes a picture that is dropped there. */}
         <input
           type="file"
           accept="image/png,image/jpeg,image/webp"
+          aria-label={look.logo ? t.replaceLogo : t.chooseLogo}
+          aria-describedby="logo-hint"
           disabled={busy}
+          onDragEnter={() => setOver(true)}
+          onDragLeave={() => setOver(false)}
+          onDrop={() => setOver(false)}
           onChange={(event) => {
             const field = event.currentTarget;
             const file = field.files?.[0];
             if (file) void upload(file).then(() => (field.value = ''));
           }}
         />
-        <span className="hint">{t.logoHint}</span>
-      </label>
+      </div>
       {look.logo && (
         <div>
           <button
-            className="danger"
+            className="text"
             disabled={busy}
             onClick={() =>
               void ask({ title: t.removeLogo, detail: t.platformLogoConfirm, confirm: t.removeLogo }).then(

@@ -17,15 +17,20 @@ import {
 } from '../../src/outreach-text';
 import { fillTemplate, ready, speaks, suits, type Template } from '../../src/templates';
 import { ar, en } from '../language';
-import { kinds } from './channels';
+import { kindIcons, kinds } from './channels';
 import { useRecord } from './data';
+import { Fold } from './fold';
 import { Page } from './frame';
+import { Icon, type IconName } from './icons';
+import { LoadFault } from './load-fault';
 import { Bubble, fieldLabels, flowNames, useReason, WordingField } from './outreach-words';
 import { fill, useText } from './preferences';
 import { conversationLink } from './queue';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
 import { type Unit, unitOf, units } from './site-form';
 import { ThreadLoader } from './thread-line';
+import { State } from './toolbar';
 
 type Label = keyof typeof en;
 const path = '/api/outreach';
@@ -53,27 +58,18 @@ export function Followups() {
   const { value, error, retry } = useRecord<OutreachSettings>(path);
   return (
     <Page title={t.autoFollowups} note={t.followupsHelp}>
-      {error && (
-        <div role="alert" className="stack tight">
-          <p>{t.followupsError}</p>
-          <div>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
-        </div>
-      )}
+      {error && <LoadFault label={t.followupsError} onRetry={retry} />}
       {!value && !error && <ThreadLoader label={t.loading} />}
       {value && (
         <>
-          <State settings={value} />
+          <Standing settings={value} />
           {!value.mayEdit && <p className="muted">{t.leadOnly}</p>}
-          <ul className="flows">
+          {value.mayEdit && <Limits policy={value.policy} />}
+          <ul className="flows panel">
             {value.workflows.map((flow) => (
               <Flow key={flow.kind} flow={flow} settings={value} />
             ))}
           </ul>
-          {value.mayEdit && <Limits policy={value.policy} />}
           {value.mayEdit && <Sources settings={value} />}
           <Templates settings={value} />
         </>
@@ -83,7 +79,7 @@ export function Followups() {
 }
 
 /** Whether anything goes out by itself at all, and the one button that stops it. */
-function State({ settings }: { settings: OutreachSettings }) {
+function Standing({ settings }: { settings: OutreachSettings }) {
   const t = useText();
   const { active, busy, run } = useWorkspace();
   const { date, count } = useFormats(active.time_zone);
@@ -97,7 +93,7 @@ function State({ settings }: { settings: OutreachSettings }) {
           {stopped ? t.followupsPaused : on ? fill(t.followupsOn, { count: count(on) }) : t.followupsNone}
         </h2>
         {(stopped || !on) && (
-          <p className="small">
+          <p className="muted">
             {stopped
               ? fill(t.followupsPausedBy, { by: stopped.by, time: date(stopped.at) })
               : t.followupsNoneHelp}
@@ -110,6 +106,7 @@ function State({ settings }: { settings: OutreachSettings }) {
           disabled={busy}
           onClick={() => void run(() => send({ action: 'pause', target: 'all', on: !stopped }))}
         >
+          <Icon name={stopped ? 'play' : 'pause'} size={20} />
           {stopped ? t.resume : t.pauseAll}
         </button>
       )}
@@ -134,8 +131,13 @@ function Flow({ flow, settings }: { flow: WorkflowView; settings: OutreachSettin
     <li className="flow" data-on={running ? '' : undefined}>
       <div className="flow-head">
         <h2>{name}</h2>
-        <strong className={running ? 'channel-good' : 'muted'}>
-          {!flow.on ? t.flowOff : paused ? t.flowPaused : t.flowOn}
+        <strong>
+          <State
+            tone={running ? 'good' : flow.on ? 'wait' : 'off'}
+            icon={flow.on && paused ? 'pause' : undefined}
+          >
+            {!flow.on ? t.flowOff : paused ? t.flowPaused : t.flowOn}
+          </State>
         </strong>
       </div>
       <ol className="flow-path">
@@ -162,27 +164,30 @@ function Flow({ flow, settings }: { flow: WorkflowView; settings: OutreachSettin
         </p>
       )}
       {settings.mayEdit && (
-        <>
-          {flow.on && (own || !paused) && (
-            <div>
-              <button
-                className="quiet"
-                disabled={busy}
-                aria-label={fill(own ? t.resumeNamed : t.pauseNamed, { name })}
-                onClick={() => void run(() => send({ action: 'pause', target, on: !own }))}
-              >
-                {own ? t.resume : t.pause}
-              </button>
-            </div>
-          )}
-          <details>
-            <summary>
-              {t.changeFlow}
-              <span className="sr-only">: {name}</span>
-            </summary>
+        <div className="actions">
+          <Fold
+            icon="dials"
+            label={
+              <span>
+                {t.changeFlow}
+                <span className="sr-only">: {name}</span>
+              </span>
+            }
+          >
             <FlowForm key={JSON.stringify([flow.on, draftOf(flow)])} flow={flow} settings={settings} />
-          </details>
-        </>
+          </Fold>
+          {flow.on && (own || !paused) && (
+            <button
+              className="quiet"
+              disabled={busy}
+              aria-label={fill(own ? t.resumeNamed : t.pauseNamed, { name })}
+              onClick={() => void run(() => send({ action: 'pause', target, on: !own }))}
+            >
+              <Icon name={own ? 'play' : 'pause'} size={20} />
+              {own ? t.resume : t.pause}
+            </button>
+          )}
+        </div>
       )}
     </li>
   );
@@ -238,7 +243,7 @@ function FlowForm({ flow, settings }: { flow: WorkflowView; settings: OutreachSe
     ({ id, kind }) => kind === 'email' && (!draft.channels.length || draft.channels.includes(id)),
   );
   return (
-    <form className="stack" onSubmit={send_}>
+    <form className="stack split-frame" onSubmit={send_}>
       <div className="fields">
         <label>
           {t.waitLength}
@@ -282,18 +287,20 @@ function FlowForm({ flow, settings }: { flow: WorkflowView; settings: OutreachSe
       {draft.acts === 'send' &&
         (['en', 'ar'] as const).map((language) => (
           <div className="stack" key={language}>
-            <WordingField
-              label={language === 'en' ? t.englishWording : t.arabicWording}
-              language={language}
-              fields={fieldsFor[flow.kind]}
-              value={draft[language]}
-              onChange={(value) => change({ [language]: value })}
-            />
-            <Bubble
-              label={t.looksLike}
-              language={language}
-              text={render(draft[language], sample(language))}
-            />
+            <div className="split">
+              <WordingField
+                label={language === 'en' ? t.englishWording : t.arabicWording}
+                language={language}
+                fields={fieldsFor[flow.kind]}
+                value={draft[language]}
+                onChange={(value) => change({ [language]: value })}
+              />
+              <Bubble
+                label={t.looksLike}
+                language={language}
+                text={render(draft[language], sample(language))}
+              />
+            </div>
             {email && (
               <p className="hint">
                 {t.leaveAdded} <bdi lang={language}>{sampleLeaveLine(language)}</bdi>
@@ -315,18 +322,18 @@ function FlowForm({ flow, settings }: { flow: WorkflowView; settings: OutreachSe
           </div>
         ))}
       {dry && <Rehearsal dry={dry} />}
-      <div className="row">
-        {(flow.on || dry) && (
-          <button className="primary" value="save" disabled={busy}>
-            {flow.on ? t.saveFlow : t.turnOn}
-          </button>
-        )}
+      <div className="foot-bar">
+        {(flow.on || dry) && <Save value="save">{flow.on ? t.saveFlow : t.turnOn}</Save>}
         {!dry && (
           <button className={flow.on ? 'quiet' : 'primary'} value="check" disabled={busy}>
+            <Icon name="eye" size={20} />
             {t.checkFirst}
           </button>
         )}
-        {flow.on && (
+      </div>
+      {/* After the bar, so it never stands under the thumb while the form is filled in. */}
+      {flow.on && (
+        <div>
           <button
             type="button"
             className="danger"
@@ -335,8 +342,8 @@ function FlowForm({ flow, settings }: { flow: WorkflowView; settings: OutreachSe
           >
             {t.turnOff}
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </form>
   );
 }
@@ -498,7 +505,9 @@ function Rehearsal({ dry }: { dry: DryRun }) {
       <div>
         <h3>{t.dryTitle}</h3>
         <p role="status">
-          {dry.total ? fill(t.dryCount, { count: count(dry.total) }) : t.dryNone}{' '}
+          <span className="big-line">
+            {dry.total ? fill(t.dryCount, { count: count(dry.total) }) : t.dryNone}
+          </span>{' '}
           {dry.total > dry.samples.length && `${fill(t.dryLatest, { shown: count(dry.samples.length) })} `}
           {t.dryNothingSent}
         </p>
@@ -537,97 +546,109 @@ function Rehearsal({ dry }: { dry: DryRun }) {
 
 function Limits({ policy }: { policy: OutreachSettings['policy'] }) {
   const t = useText();
-  const { busy, submit } = useWorkspace();
+  const { active, submit } = useWorkspace();
+  const { count } = useFormats(active.time_zone);
   const send = useSend();
   const [day, setDay] = useState(policy.perDay);
   return (
-    <section className="section" aria-label={t.limitsTitle}>
+    <section className="panel chat-panel" aria-label={t.limitsTitle}>
       <h2>{t.limitsTitle}</h2>
-      <form
-        className="stack"
-        key={JSON.stringify(policy)}
-        onSubmit={(event) =>
-          submit(event, (fields) =>
-            send({
-              action: 'save-policy',
-              policy: {
-                quietFrom: fields.get('quietFrom'),
-                quietTo: fields.get('quietTo'),
-                perDay: Number(fields.get('perDay')),
-                perWeek: Number(fields.get('perWeek')),
-                perDeal: Number(fields.get('perDeal')),
-                consent: fields.get('consent'),
-              },
-            }),
-          )
-        }
-      >
-        <div className="fields">
-          <label>
-            {t.quietFrom}
-            <input name="quietFrom" type="time" dir="ltr" required defaultValue={policy.quietFrom} />
-          </label>
-          <label>
-            {t.quietTo}
-            <input name="quietTo" type="time" dir="ltr" required defaultValue={policy.quietTo} />
-          </label>
-        </div>
-        <p className="hint">{t.quietHelp}</p>
-        <div className="fields">
-          <label>
-            {t.perDay}
-            <input
-              name="perDay"
-              type="number"
-              min={1}
-              max={5}
-              required
-              defaultValue={policy.perDay}
-              onChange={(event) => setDay(Number(event.target.value) || 1)}
-            />
-          </label>
-          <label>
-            {t.perWeek}
-            <input name="perWeek" type="number" min={day} max={14} required defaultValue={policy.perWeek} />
-          </label>
-          <label>
-            {t.perDeal}
-            <input name="perDeal" type="number" min={1} max={3} required defaultValue={policy.perDeal} />
-          </label>
-        </div>
-        <fieldset className="stack tight choices">
-          <legend>{t.whoMayGet}</legend>
-          <label className="choice">
-            <input
-              type="radio"
-              name="consent"
-              value="recorded"
-              defaultChecked={policy.consent === 'recorded'}
-            />
-            <span>
-              {t.consentRecorded}
-              <span className="hint">{t.consentRecordedHelp}</span>
-            </span>
-          </label>
-          <label className="choice">
-            <input
-              type="radio"
-              name="consent"
-              value="wroteFirst"
-              defaultChecked={policy.consent === 'wroteFirst'}
-            />
-            <span>
-              {t.consentWroteFirst}
-              <span className="hint">{t.consentWroteFirstHelp}</span>
-            </span>
-          </label>
-        </fieldset>
-        <div>
-          <button className="primary" disabled={busy}>
-            {t.saveLimits}
-          </button>
-        </div>
-      </form>
+      {/* The fold holds the form. What the limits are today is never behind it. */}
+      <p>
+        {fill(policy.quietFrom === policy.quietTo ? t.limitsOpen : t.limitsNow, {
+          from: policy.quietFrom,
+          to: policy.quietTo,
+          day: count(policy.perDay),
+          week: count(policy.perWeek),
+          deal: count(policy.perDeal),
+          consent: policy.consent === 'recorded' ? t.consentRecorded : t.consentWroteFirst,
+        })}
+      </p>
+      <Fold icon="edit" label={t.limitsChange}>
+        <form
+          className="stack"
+          key={JSON.stringify(policy)}
+          onSubmit={(event) =>
+            submit(event, (fields) =>
+              send({
+                action: 'save-policy',
+                policy: {
+                  quietFrom: fields.get('quietFrom'),
+                  quietTo: fields.get('quietTo'),
+                  perDay: Number(fields.get('perDay')),
+                  perWeek: Number(fields.get('perWeek')),
+                  perDeal: Number(fields.get('perDeal')),
+                  consent: fields.get('consent'),
+                },
+              }),
+            )
+          }
+        >
+          <div className="fields">
+            <label>
+              {t.quietFrom}
+              <input name="quietFrom" type="time" dir="ltr" required defaultValue={policy.quietFrom} />
+            </label>
+            <label>
+              {t.quietTo}
+              <input name="quietTo" type="time" dir="ltr" required defaultValue={policy.quietTo} />
+            </label>
+          </div>
+          <p className="hint">{t.quietHelp}</p>
+          <div className="fields">
+            <label>
+              {t.perDay}
+              <input
+                name="perDay"
+                type="number"
+                min={1}
+                max={5}
+                required
+                defaultValue={policy.perDay}
+                onChange={(event) => setDay(Number(event.target.value) || 1)}
+              />
+            </label>
+            <label>
+              {t.perWeek}
+              <input name="perWeek" type="number" min={day} max={14} required defaultValue={policy.perWeek} />
+            </label>
+            <label>
+              {t.perDeal}
+              <input name="perDeal" type="number" min={1} max={3} required defaultValue={policy.perDeal} />
+            </label>
+          </div>
+          <fieldset className="stack tight choices">
+            <legend>{t.whoMayGet}</legend>
+            <label className="choice">
+              <input
+                type="radio"
+                name="consent"
+                value="recorded"
+                defaultChecked={policy.consent === 'recorded'}
+              />
+              <span>
+                {t.consentRecorded}
+                <span className="hint">{t.consentRecordedHelp}</span>
+              </span>
+            </label>
+            <label className="choice">
+              <input
+                type="radio"
+                name="consent"
+                value="wroteFirst"
+                defaultChecked={policy.consent === 'wroteFirst'}
+              />
+              <span>
+                {t.consentWroteFirst}
+                <span className="hint">{t.consentWroteFirstHelp}</span>
+              </span>
+            </label>
+          </fieldset>
+          <div>
+            <Save className="quiet">{t.saveLimits}</Save>
+          </div>
+        </form>
+      </Fold>
     </section>
   );
 }
@@ -636,37 +657,42 @@ function Sources({ settings }: { settings: OutreachSettings }) {
   const t = useText();
   const { busy, run } = useWorkspace();
   const send = useSend();
-  const sources = [
-    { target: 'workflow:manual', name: t.flowManual },
-    { target: 'workflow:rule', name: t.flowRule },
+  const sources: { target: string; icon: IconName; name: string }[] = [
+    { target: 'workflow:manual', icon: 'edit', name: t.flowManual },
+    { target: 'workflow:rule', icon: 'calendar', name: t.flowRule },
     ...settings.channels.map(({ id, kind, name }) => ({
       target: `channel:${id}`,
+      icon: kindIcons[kind],
       name: name ?? t[kinds[kind]],
     })),
   ];
   return (
-    <section className="section" aria-label={t.pauseChannels}>
-      <div>
-        <h2>{t.pauseChannels}</h2>
-        <p className="muted">{t.pauseChannelsHelp}</p>
-      </div>
+    <section className="panel chat-panel" aria-label={t.pauseChannels}>
+      <h2>{t.pauseChannels}</h2>
+      <p className="muted">{t.pauseChannelsHelp}</p>
       <ul className="lines">
-        {sources.map(({ target, name }) => {
+        {sources.map(({ target, icon, name }) => {
           const paused = settings.pauses.some((pause) => pause.target === target);
           return (
-            <li className="line line-wraps" key={target}>
-              <span>
+            <li className="line" key={target}>
+              <span className="pause-source">
+                <Icon name={icon} size={20} />
                 <strong>
                   <bdi>{name}</bdi>
                 </strong>
-                {paused && <span className="small muted"> · {t.flowPaused}</span>}
+                {paused && (
+                  <State tone="wait" icon="pause">
+                    {t.flowPaused}
+                  </State>
+                )}
               </span>
               <button
-                className={paused ? 'primary' : 'quiet'}
+                className="quiet"
                 disabled={busy}
                 aria-label={fill(paused ? t.resumeNamed : t.pauseNamed, { name })}
                 onClick={() => void run(() => send({ action: 'pause', target, on: !paused }))}
               >
+                <Icon name={paused ? 'play' : 'pause'} size={20} />
                 {paused ? t.resume : t.pause}
               </button>
             </li>
@@ -679,40 +705,50 @@ function Sources({ settings }: { settings: OutreachSettings }) {
 
 function Templates({ settings }: { settings: OutreachSettings }) {
   const t = useText();
+  const { active } = useWorkspace();
+  const { count } = useFormats(active.time_zone);
   if (!settings.templates.length) return null;
+  const refused = (one: Template) => !ready(one) && one.status !== 'APPROVED' && one.status !== 'PENDING';
   const state = (one: Template) =>
-    ready(one)
-      ? suits('manual', one)
-        ? t.templateReady
-        : t.templateService
-      : one.status === 'APPROVED'
-        ? t.templateUnusable
-        : one.status === 'PENDING'
-          ? t.templatePending
-          : t.templateRefused;
+    ready(one) ? (
+      <State tone="good">{suits('manual', one) ? t.templateReady : t.templateService}</State>
+    ) : one.status === 'APPROVED' ? (
+      <State>{t.templateUnusable}</State>
+    ) : one.status === 'PENDING' ? (
+      <State tone="wait">{t.templatePending}</State>
+    ) : (
+      <State tone="bad">{t.templateRefused}</State>
+    );
+  const list = (templates: Template[]) => (
+    <ul className="lines">
+      {templates.map((one) => (
+        <li className="stack tight rehearsal-row" key={one.id}>
+          <div className="channel-line">
+            <strong>
+              <bdi>{one.name}</bdi>
+            </strong>
+            <bdi className="small muted">{one.language}</bdi>
+            {state(one)}
+          </div>
+          <p className="small reply-body" dir="auto">
+            {one.body}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+  const bad = settings.templates.filter(refused);
+  const rest = settings.templates.filter((one) => !refused(one));
   return (
-    <section className="section" aria-label={t.templatesTitle}>
-      <div>
-        <h2>{t.templatesTitle}</h2>
-        <p className="muted">{t.templatesHelp}</p>
-      </div>
-      <ul className="lines">
-        {settings.templates.map((one) => (
-          <li className="stack tight rehearsal-row" key={one.id}>
-            <p>
-              <strong>
-                <bdi>{one.name}</bdi>
-              </strong>{' '}
-              <span className="small muted">
-                <bdi>{one.language}</bdi> · {state(one)}
-              </span>
-            </p>
-            <p className="small" dir="auto">
-              {one.body}
-            </p>
-          </li>
-        ))}
-      </ul>
+    <section className="panel chat-panel" aria-label={t.templatesTitle}>
+      <h2>{t.templatesTitle}</h2>
+      <p className="muted">{t.templatesHelp}</p>
+      {bad.length > 0 && list(bad)}
+      {rest.length > 0 && (
+        <Fold icon="file" label={fill(t.templatesShow, { count: count(rest.length) })}>
+          {list(rest)}
+        </Fold>
+      )}
     </section>
   );
 }

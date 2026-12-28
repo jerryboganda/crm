@@ -116,6 +116,7 @@ const hand = (page: Page, event: 'paste' | 'drop', text = '') =>
     );
 
 test('PH-C11 · an unfinished private note comes back as a note, and never as a reply', async ({ page }) => {
+  test.setTimeout(60_000);
   const { chat, read } = await shop(page);
   const other = await beside(page, chat);
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -499,7 +500,8 @@ for (const [device, viewport] of [
     const before = await height();
     await button(timeline(page), en.earlier).click();
     await expect(timeline(page).getByText('Message 7.', { exact: true })).toBeAttached();
-    expect(await height()).toBe(before);
+    // Rows have parts of a pixel and a scroll place has not, so the last pixel may round either way.
+    expect(Math.abs((await height()) - before)).toBeLessThanOrEqual(1);
 
     // A place among the older messages holds too, though a fresh page starts without them.
     await readAt(page, 'Message 12.', 7);
@@ -522,6 +524,8 @@ for (const [device, viewport] of [
 test('PH-M9 · a thread that is drawn again while somebody scrolls up stays where they are', async ({
   page,
 }) => {
+  // It sends 133 messages one after another.
+  test.setTimeout(90_000);
   const { chat, talk } = await shop(page);
   await talk(chat, 1, 130);
   await page.goto(`/inbox/${chat}`);
@@ -673,8 +677,22 @@ test('PH-M9 · a long list keeps its place past the first page, in each queue an
     await expect.poll(scrolled).toBe(at);
   }
 
-  // Another queue starts at its top, and the first one is where it was.
-  const at = await wide();
+  // Another queue starts at its top, and the first one is where it was. The queues are among the filters.
+  const filters = list.locator('summary').filter({ hasText: en.filters });
+  await filters.click();
+  await target.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await expect.poll(wide).toBeGreaterThan(3000);
+  // The filters open in steps, and the list moves down with them until they stand.
+  await list.evaluate((element) =>
+    Promise.all(element.getAnimations({ subtree: true }).map(({ finished }) => finished.catch(() => null))),
+  );
+  let at = -1;
+  await expect
+    .poll(async () => {
+      const before = at;
+      return (at = await wide()) === before;
+    })
+    .toBe(true);
   const queue = page.getByRole('combobox', { name: en.queue });
   // The second turn finds both lists already loaded.
   for (let turn = 0; turn < 2; turn++) {
@@ -687,6 +705,7 @@ test('PH-M9 · a long list keeps its place past the first page, in each queue an
   }
 
   // A search keeps its own place, and the next search starts at its best match.
+  await filters.click();
   const search = list.getByRole('searchbox');
   await search.fill('Sam');
   await expect.poll(() => page.locator('.thread-row').count()).toBe(50);

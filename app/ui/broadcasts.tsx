@@ -19,14 +19,22 @@ import { ar, en } from '../language';
 import { kinds } from './channels';
 import { FieldFilters } from './custom-fields';
 import { load, useList } from './data';
+import { Empty } from './empty';
+import { Fold } from './fold';
 import { TemplateChoice } from './followups';
 import { Page } from './frame';
+import { Icon, type IconName } from './icons';
+import { LoadFault } from './load-fault';
 import { Bubble, useReason, WordingField } from './outreach-words';
 import { fill, usePreferences, useText } from './preferences';
+import { PromptMark } from './prompt';
 import { conversationLink } from './queue';
+import { Rolling } from './rolling';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
 import { Several } from './several';
 import { ThreadLoader } from './thread-line';
+import { State } from './toolbar';
 import { useStages } from './use-stages';
 
 type Label = keyof typeof en;
@@ -68,6 +76,7 @@ export function BroadcastPrompt() {
   if (!snapshot.broadcasts) return null;
   return (
     <section className="panel stack tight">
+      <PromptMark icon="megaphone" />
       <h2>{fill(t.broadcastWaitingOwner, { count: count(snapshot.broadcasts) })}</h2>
       <div>
         <Link className="button quiet" href="/settings/broadcasts">
@@ -98,43 +107,68 @@ export function BroadcastsPage() {
   >(listPath);
   const [writing, setWriting] = useState<boolean>();
   const places = page && (page.channels.length > 0 || page.practice);
+  const start = useRef<HTMLButtonElement>(null);
+  // Leaving the form gives the keyboard back to the button that opened it.
+  useEffect(() => {
+    if (writing === false) start.current?.focus();
+  }, [writing]);
   return (
-    <Page title={t.broadcasts} note={t.broadcastsHelp}>
-      {failed && (
-        <div role="alert" className="stack tight">
-          <p>{t.broadcastsError}</p>
-          <div>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
-        </div>
-      )}
+    <Page
+      title={t.broadcasts}
+      note={t.broadcastsHelp}
+      actions={
+        places &&
+        page.mayEdit && (
+          <button
+            ref={start}
+            className="primary broadcast-new"
+            hidden={writing}
+            onClick={() => setWriting(true)}
+          >
+            <Icon name="megaphone" size={20} />
+            {t.broadcastNew}
+          </button>
+        )
+      }
+    >
+      {failed && <LoadFault label={t.broadcastsError} onRetry={retry} />}
       {!page && !failed && <ThreadLoader label={t.loading} />}
       {page && rows && (
         <>
           <Moving page={page} rows={rows} />
           {!page.mayEdit && <p className="muted">{t.leadOnly}</p>}
-          {!places && <p>{t.broadcastsNoChannel}</p>}
-          {places && page.mayEdit && !writing && (
-            <div>
-              <button className="primary" autoFocus={writing === false} onClick={() => setWriting(true)}>
-                {t.broadcastNew}
-              </button>
-            </div>
+          {!places && (
+            <Empty
+              icon="plug"
+              title={t.broadcastsNoChannel}
+              action={
+                page.mayApprove && (
+                  <Link className="button primary" href="/settings/channels">
+                    {t.channelsTitle}
+                  </Link>
+                )
+              }
+            />
           )}
           {writing && (
-            <section className="section" aria-label={t.broadcastNew}>
-              <h2>{t.broadcastNew}</h2>
+            <section className="panel chat-panel" aria-label={t.broadcastNew}>
               <BroadcastForm page={page} onDone={() => setWriting(false)} />
             </section>
           )}
-          {places && rows.length === 0 && !writing && <p className="muted">{t.broadcastsNone}</p>}
-          <ul className="flows">
-            {rows.map((row) => (
-              <Broadcast key={row.id} row={row} page={page} />
-            ))}
-          </ul>
+          {places && rows.length === 0 && !writing && (
+            <Empty
+              icon="megaphone"
+              title={t.broadcastsNone}
+              text={page.mayEdit ? t.broadcastEmptyHelp : undefined}
+            />
+          )}
+          {rows.length > 0 && (
+            <ul className="flows panel">
+              {rows.map((row) => (
+                <Broadcast key={row.id} row={row} page={page} />
+              ))}
+            </ul>
+          )}
           {more && (
             <div>
               <button className="quiet" disabled={busy} onClick={() => void showMore()}>
@@ -163,7 +197,7 @@ function Moving({ page, rows }: { page: Shared; rows: BroadcastView[] }) {
       <div>
         <h2>{paused ? t.broadcastsPaused : fill(t.broadcastsMoving, { count: count(moving) })}</h2>
         {paused && (
-          <p className="small">{fill(t.broadcastsPausedBy, { by: paused.by, time: date(paused.at) })}</p>
+          <p className="muted">{fill(t.broadcastsPausedBy, { by: paused.by, time: date(paused.at) })}</p>
         )}
       </div>
       {page.mayEdit &&
@@ -183,6 +217,7 @@ function Moving({ page, rows }: { page: Shared; rows: BroadcastView[] }) {
               })
             }
           >
+            <Icon name={paused ? 'play' : 'pause'} size={20} />
             {paused ? t.resume : t.pauseBroadcasts}
           </button>
         ))}
@@ -197,6 +232,14 @@ const stateNames: Record<BroadcastView['state'], Label> = {
   sending: 'broadcastSending',
   done: 'broadcastDone',
   stopped: 'broadcastStopped',
+};
+const looks: Record<BroadcastView['state'], ['good' | 'wait' | 'off', IconName]> = {
+  draft: ['off', 'edit'],
+  asked: ['wait', 'clock'],
+  scheduled: ['wait', 'calendar'],
+  sending: ['good', 'send'],
+  done: ['good', 'check'],
+  stopped: ['off', 'stop'],
 };
 const reads = ['whatsapp', 'instagram', 'messenger'];
 
@@ -242,6 +285,7 @@ function Broadcast({ row, page }: { row: BroadcastView; page: Shared }) {
   const open = state === 'draft' || state === 'asked';
   const seen = review?.revision === revision ? review.seen : undefined;
   const channel = page.channels.find((one) => one.id === row.channel);
+  const [tone, icon] = looks[state];
   const steps: [Label, boolean][] = [
     ['stepWritten', true],
     ['stepApproved', !!row.approvedAt],
@@ -255,8 +299,10 @@ function Broadcast({ row, page }: { row: BroadcastView; page: Shared }) {
     <li className="flow">
       <div className="flow-head">
         <h2 dir="auto">{name}</h2>
-        <strong className={state === 'sending' || state === 'done' ? 'channel-good' : 'muted'}>
-          {t[stateNames[state]]}
+        <strong>
+          <State tone={tone} icon={icon}>
+            {t[stateNames[state]]}
+          </State>
         </strong>
       </div>
       <ol className="flow-path">
@@ -278,11 +324,14 @@ function Broadcast({ row, page }: { row: BroadcastView; page: Shared }) {
               : fill(t.broadcastWrittenBy, { by: row.createdBy })}
         {row.due && !row.stoppedAt && state !== 'done' && ` · ${fill(t.approveAt, { time: date(row.due) })}`}
       </p>
-      {!editing &&
-        (['en', 'ar'] as const).map((language) => {
-          const text = says(row, page, language, sample(language));
-          return text && <Bubble key={language} language={language} text={text} />;
-        })}
+      {!editing && (
+        <div className="both-languages">
+          {(['en', 'ar'] as const).map((language) => {
+            const text = says(row, page, language, sample(language));
+            return text && <Bubble key={language} language={language} text={text} />;
+          })}
+        </div>
+      )}
       {!open && <Results row={row} read={reads.includes(channel?.kind ?? '')} />}
       {open && page.mayEdit && !editing && (
         <>
@@ -300,9 +349,9 @@ function Broadcast({ row, page }: { row: BroadcastView; page: Shared }) {
               )}
             </Rehearsal>
           ) : (
-            <div className="row">
+            <div className="row apart">
               <button
-                className="primary"
+                className={state === 'asked' ? 'primary' : 'quiet'}
                 disabled={busy}
                 onClick={() =>
                   void run(async () =>
@@ -310,6 +359,7 @@ function Broadcast({ row, page }: { row: BroadcastView; page: Shared }) {
                   )
                 }
               >
+                <Icon name="eye" size={20} />
                 {page.mayApprove ? t.approveReview : t.askReview}
               </button>
               <button
@@ -318,13 +368,15 @@ function Broadcast({ row, page }: { row: BroadcastView; page: Shared }) {
                 disabled={busy}
                 onClick={() => setEditing(true)}
               >
+                <Icon name="edit" size={20} />
                 {t.editDraft}
               </button>
               <button
-                className="danger"
+                className="danger at-end"
                 disabled={busy}
                 onClick={() => void settle(t.discardConfirm, t.discardDraft, 'discard')}
               >
+                <Icon name="trash" size={20} />
                 {t.discardDraft}
               </button>
             </div>
@@ -342,6 +394,7 @@ function Broadcast({ row, page }: { row: BroadcastView; page: Shared }) {
               void settle(t.stopBroadcastConfirm, t.stopBroadcast, 'stop', t.stopBroadcastDetail)
             }
           >
+            <Icon name="stop" size={20} />
             {t.stopBroadcast}
           </button>
         </div>
@@ -401,9 +454,11 @@ function Results({ row, read }: { row: BroadcastView; read: boolean }) {
       )}
       <dl className="tally">
         {figures.map(([label, value]) => (
-          <div key={label}>
+          <div key={label} data-bad={(label === 'broadcastFailed' && value > 0) || undefined}>
             <dt>{t[label]}</dt>
-            <dd>{count(value)}</dd>
+            <dd>
+              <Rolling value={value} />
+            </dd>
           </div>
         ))}
       </dl>
@@ -417,8 +472,12 @@ function Results({ row, read }: { row: BroadcastView; read: boolean }) {
         </ul>
       )}
       {missed > 0 && (
-        <details>
-          <summary>{fill(t.broadcastMissed, { count: count(missed) })}</summary>
+        <Fold
+          look="text"
+          icon="chevron"
+
+          label={fill(t.broadcastMissed, { count: count(missed) })}
+        >
           <ul className="stack tight small">
             {row.missed.map((one) => (
               <li key={one.reason}>
@@ -426,7 +485,7 @@ function Results({ row, read }: { row: BroadcastView; read: boolean }) {
               </li>
             ))}
           </ul>
-        </details>
+        </Fold>
       )}
     </>
   );
@@ -441,11 +500,16 @@ function Trial({ row }: { row: BroadcastView }) {
   const [found, setFound] = useState<ContactRow[]>();
   const [sent, setSent] = useState(false);
   return (
-    <details>
-      <summary>
-        {t.testTitle}
-        <span className="sr-only">: {row.name}</span>
-      </summary>
+    <Fold
+      look="text"
+      icon="send"
+      label={
+        <span>
+          {t.testTitle}
+          <span className="sr-only">: {row.name}</span>
+        </span>
+      }
+    >
       <div className="stack">
         <p className="hint">{t.testHelp}</p>
         <form
@@ -461,17 +525,25 @@ function Trial({ row }: { row: BroadcastView }) {
         >
           <label>
             {t.testFind}
-            <input name="q" type="search" required placeholder={t.searchCustomers} />
+            <span className="search">
+              <Icon name="search" size={20} />
+              <input name="q" type="search" required placeholder={t.searchCustomers} />
+            </span>
           </label>
           <div>
             <button className="quiet" disabled={busy}>
+              <Icon name="search" size={20} />
               {t.testSearch}
             </button>
           </div>
         </form>
         <div role="status" className="stack tight">
           {found?.length === 0 && <p>{t.testNobody}</p>}
-          {sent && <p>{t.testSent}</p>}
+          {sent && (
+            <p>
+              <State tone="good">{t.testSent}</State>
+            </p>
+          )}
         </div>
         {!!found?.length && (
           <ul className="lines">
@@ -499,7 +571,7 @@ function Trial({ row }: { row: BroadcastView }) {
           </ul>
         )}
       </div>
-    </details>
+    </Fold>
   );
 }
 
@@ -525,7 +597,7 @@ function Rehearsal({ seen, children }: { seen: BroadcastPreview; children?: Reac
       animate={{ opacity: 1, y: 0 }}
     >
       <div role="status">
-        <h3 ref={heading} tabIndex={-1}>
+        <h3 ref={heading} className="big-line" tabIndex={-1}>
           {fill(t.broadcastReach, { count: count(seen.reach) })}
         </h3>
         <ul className="small">
@@ -632,7 +704,13 @@ function BroadcastForm({ page, row, onDone }: { page: Shared; row?: BroadcastVie
     });
   };
   return (
-    <form className="stack" onSubmit={save}>
+    <form className="stack split-frame" onSubmit={save}>
+      <div className="flow-head">
+        {row ? <h3>{t.editDraft}</h3> : <h2>{t.broadcastNew}</h2>}
+        <button type="button" className="quiet" onClick={onDone}>
+          {t.cancel}
+        </button>
+      </div>
       <div className="fields">
         <label>
           {t.broadcastName}
@@ -661,10 +739,10 @@ function BroadcastForm({ page, row, onDone }: { page: Shared; row?: BroadcastVie
           </select>
         </label>
       </div>
-      <fieldset className="stack tight">
+      <fieldset className="stack rule-part">
         <legend>{t.broadcastWho}</legend>
         <p className="hint">{t.broadcastWhoHelp}</p>
-        <div className="fields">
+        <div className="fields in-pairs">
           <label>
             {t.broadcastReaders}
             <select
@@ -726,38 +804,40 @@ function BroadcastForm({ page, row, onDone }: { page: Shared; row?: BroadcastVie
             />
           </label>
         </div>
-        <Several
-          label={t.broadcastStages}
-          options={stages.options(...audience.stages)}
-          chosen={audience.stages}
-          onChange={(stages) => choose({ stages })}
-        />
-        <Several
-          label={t.labels}
-          options={options.labels
-            .filter(({ id, archived }) => !archived || audience.labels.includes(id))
-            .map(({ id, name, archived }) => ({
-              value: id,
-              name: archived ? fill(t.repTeamArchived, { name }) : name,
-            }))}
-          chosen={audience.labels}
-          onChange={(labels) => choose({ labels })}
-        />
-        <Several
-          label={t.interests}
-          options={plain(options.interests)}
-          chosen={audience.interests}
-          onChange={(interests) => choose({ interests })}
-        />
-        <FieldFilters several chosen={audience.fields} onChange={(fields) => choose({ fields })} />
-        <Several
-          label={t.country}
-          options={options.countries.map((value) => ({ value, name: regions.of(value) ?? value }))}
-          chosen={audience.countries}
-          onChange={(countries) => choose({ countries })}
-        />
+        <div className="audience-folds">
+          <Several
+            label={t.broadcastStages}
+            options={stages.options(...audience.stages)}
+            chosen={audience.stages}
+            onChange={(stages) => choose({ stages })}
+          />
+          <Several
+            label={t.labels}
+            options={options.labels
+              .filter(({ id, archived }) => !archived || audience.labels.includes(id))
+              .map(({ id, name, archived }) => ({
+                value: id,
+                name: archived ? fill(t.repTeamArchived, { name }) : name,
+              }))}
+            chosen={audience.labels}
+            onChange={(labels) => choose({ labels })}
+          />
+          <Several
+            label={t.interests}
+            options={plain(options.interests)}
+            chosen={audience.interests}
+            onChange={(interests) => choose({ interests })}
+          />
+          <FieldFilters several chosen={audience.fields} onChange={(fields) => choose({ fields })} />
+          <Several
+            label={t.country}
+            options={options.countries.map((value) => ({ value, name: regions.of(value) ?? value }))}
+            chosen={audience.countries}
+            onChange={(countries) => choose({ countries })}
+          />
+        </div>
       </fieldset>
-      <fieldset className="stack">
+      <fieldset className="stack rule-part">
         <legend>{t.broadcastSays}</legend>
         <p className="hint">{whatsapp ? t.broadcastTemplateHelp : t.broadcastStopLine}</p>
         {languages.map((language) =>
@@ -776,7 +856,7 @@ function BroadcastForm({ page, row, onDone }: { page: Shared; row?: BroadcastVie
               onChange={(choice) => change({ templates: { ...draft.templates, [language]: choice } })}
             />
           ) : (
-            <div className="stack" key={language}>
+            <div className="split" key={language}>
               <WordingField
                 label={language === 'en' ? t.englishWording : t.arabicWording}
                 language={language}
@@ -795,59 +875,61 @@ function BroadcastForm({ page, row, onDone }: { page: Shared; row?: BroadcastVie
           ),
         )}
       </fieldset>
-      <div className="fields">
-        <label>
-          {t.broadcastWhen}
-          <select
-            value={timed ? 'set' : 'now'}
-            onChange={(event) => {
-              setTimed(event.target.value === 'set');
-              setSeen(undefined);
-            }}
-          >
-            <option value="now">{t.whenApproved}</option>
-            <option value="set">{t.whenSet}</option>
-          </select>
-        </label>
-        {timed && (
+      <fieldset className="stack rule-part">
+        <legend>{t.broadcastTiming}</legend>
+        <div className="fields">
           <label>
-            {t.time}
-            <input
-              type="datetime-local"
-              required
-              value={draft.due ?? ''}
-              onChange={(event) => change({ due: event.target.value })}
-            />
+            {t.broadcastWhen}
+            <select
+              value={timed ? 'set' : 'now'}
+              onChange={(event) => {
+                setTimed(event.target.value === 'set');
+                setSeen(undefined);
+              }}
+            >
+              <option value="now">{t.whenApproved}</option>
+              <option value="set">{t.whenSet}</option>
+            </select>
           </label>
-        )}
-        <label>
-          {t.broadcastPace}
-          <select
-            value={draft.perMinute}
-            onChange={(event) => change({ perMinute: Number(event.target.value) })}
-          >
-            {[...new Set([...paces, draft.perMinute])]
-              .sort((a, b) => a - b)
-              .map((pace) => (
-                <option key={pace} value={pace}>
-                  {fill(t.perMinute, { count: count(pace) })}
-                </option>
-              ))}
-          </select>
-          <span className="hint">{t.broadcastPaceHelp}</span>
-        </label>
-      </div>
+          {timed && (
+            <label>
+              {t.time}
+              <input
+                type="datetime-local"
+                required
+                value={draft.due ?? ''}
+                onChange={(event) => change({ due: event.target.value })}
+              />
+            </label>
+          )}
+          <label>
+            {t.broadcastPace}
+            <select
+              value={draft.perMinute}
+              onChange={(event) => change({ perMinute: Number(event.target.value) })}
+            >
+              {[...new Set([...paces, draft.perMinute])]
+                .sort((a, b) => a - b)
+                .map((pace) => (
+                  <option key={pace} value={pace}>
+                    {fill(t.perMinute, { count: count(pace) })}
+                  </option>
+                ))}
+            </select>
+            <span className="hint">{t.broadcastPaceHelp}</span>
+          </label>
+        </div>
+      </fieldset>
       {seen && <Rehearsal seen={seen} />}
-      <div className="row">
-        <button className="primary" value="save" disabled={busy}>
-          {t.saveDraft}
-        </button>
-        <button className="quiet" value="check" disabled={busy}>
+      {/* The check comes first, so Enter in a box shows who gets it and saves nothing. */}
+      <div className="foot-bar">
+        <button className={seen ? 'quiet' : 'primary'} value="check" disabled={busy}>
+          <Icon name="eye" size={20} />
           {t.checkFirst}
         </button>
-        <button type="button" className="quiet" onClick={onDone}>
-          {t.cancel}
-        </button>
+        <Save className={seen ? 'primary' : 'quiet'} value="save">
+          {t.saveDraft}
+        </Save>
       </div>
     </form>
   );

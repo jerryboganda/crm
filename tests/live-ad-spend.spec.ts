@@ -145,7 +145,8 @@ for (const [locale, theme, t] of [
     await page.goto('/sales/review');
     await sees(t.whyAds);
     await page.goto('/settings/ad-accounts');
-    await row.locator('summary').click();
+    // The field for the new token opens by itself once Meta refused the old one.
+    await expect(row.getByLabel(t.cvToken)).toBeVisible();
     await row.getByLabel(t.cvToken).fill('another-key-at-meta-entirely');
     await row.getByRole('button', { name: new RegExp(`^${t.adSave}`) }).click();
     await expect(row.getByRole('alert')).toHaveCount(0);

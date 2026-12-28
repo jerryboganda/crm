@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { OfferedPages } from '../../src/meta-pages';
 import type { en } from '../language';
+import { ConnectFrame } from './entry';
 import { channelsOf, channelsPage, loadFacebook, placeAsked } from './meta-window';
 import { fill, useText } from './preferences';
 import { ThreadLoader } from './thread-line';
+import { SearchBox, State } from './toolbar';
 
 type Step = 'loading' | 'ready' | 'waiting' | 'reading' | 'choosing' | 'joining' | 'closed' | 'blocked';
 
@@ -73,32 +75,35 @@ export function PageSignIn({ app, config, version }: { app: string; config: stri
     );
   }
 
+  const steps = [t.linkStepFacebook, ...(renews ? [] : [t.linkStepPage]), t.linkStepDone];
+  const last = steps.length - 1;
+  const at = { reading: 0.5, choosing: 1, joining: last - 0.5 }[step as string] ?? 0;
+  const waiting = step === 'waiting';
+  const stopped = step === 'closed' || step === 'blocked' ? step : undefined;
   return (
-    <main className="entry entry-single stack">
-      <h1>{renews ? t.pageRenewTitle : t.pageTitle}</h1>
-      {step !== 'closed' && step !== 'choosing' && (
+    <ConnectFrame
+      title={renews ? t.pageRenewTitle : t.pageTitle}
+      icon="flag"
+      steps={steps}
+      at={at}
+      stopped={stopped}
+      problem={stopped ? (stopped === 'closed' ? t.pageClosed : t.waBlocked) : problem}
+      waiting={waiting ? t.waWaiting : undefined}
+      busy={step === 'joining' || step === 'reading'}
+    >
+      {!stopped && step !== 'choosing' && (
         <>
           <p>{t.pageIntro}</p>
           <p className="muted">{t.pageInstagram}</p>
         </>
       )}
-      <div role="alert">
-        {problem && <p className="notice warning">{problem}</p>}
-        {step === 'closed' && <p>{t.pageClosed}</p>}
-        {step === 'blocked' && <p className="notice warning">{t.waBlocked}</p>}
-      </div>
       {step === 'loading' && <ThreadLoader label={t.loading} />}
       {step === 'reading' && <ThreadLoader label={t.pageReading} />}
       {step === 'joining' && <ThreadLoader label={t.pageJoining} />}
-      <p role="status" className={step === 'waiting' ? undefined : 'sr-only'}>
-        {step === 'waiting' && t.waWaiting}
-      </p>
       {step === 'choosing' && offered && (
-        <form
-          className="stack"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const page = new FormData(event.currentTarget).get('page');
+        <PageChoice
+          pages={offered.pages}
+          onChoose={(page) => {
             setStep('joining');
             channelsOf(place.current!.workspace, {
               action: 'sign-in-page',
@@ -106,48 +111,82 @@ export function PageSignIn({ app, config, version }: { app: string; config: stri
               page,
             }).then(() => window.location.assign(channelsPage), failed);
           }}
-        >
-          <fieldset className="stack tight choices">
-            <legend>{t.pageChoose}</legend>
-            {offered.pages.map(({ id, name, instagram, state }) => (
-              <label className="choice" key={id}>
-                <input type="radio" name="page" value={id} required disabled={state === 'elsewhere'} />
-                <span>
-                  <bdi>{name}</bdi>
-                  <span className="hint">
-                    {instagram
-                      ? fill(t.pageWithInstagram, { account: `\u2068@${instagram}\u2069` })
-                      : t.pageNoInstagram}
-                  </span>
-                  {state !== 'free' && (
-                    <span className="hint">{state === 'here' ? t.pageHere : t.pageTaken}</span>
-                  )}
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          <div>
-            <button className="primary">{t.pageGo}</button>
-          </div>
-        </form>
+        />
       )}
-      <div className="row">
-        {(step === 'ready' || step === 'waiting') && (
-          <button className="primary" onClick={start}>
-            {step === 'waiting' ? t.waAgain : t.waStart}
-          </button>
-        )}
-        {step === 'blocked' && (
-          <button className="primary" onClick={() => window.location.reload()}>
-            {t.retry}
-          </button>
-        )}
-        {step !== 'joining' && step !== 'reading' && (
-          <a className="button quiet" href={channelsPage}>
-            {t.waBack}
-          </a>
-        )}
-      </div>
-    </main>
+      {(step === 'ready' || waiting) && (
+        <button className={waiting ? 'quiet wide' : 'primary wide'} onClick={start}>
+          {waiting ? t.waAgain : t.waStart}
+        </button>
+      )}
+    </ConnectFrame>
+  );
+}
+
+/** An agency looks after dozens of Pages, so a long list can be searched. */
+const many = 8;
+
+function PageChoice({
+  pages,
+  onChoose,
+}: {
+  pages: OfferedPages['pages'];
+  onChoose: (page: FormDataEntryValue | null) => void;
+}) {
+  const t = useText();
+  const [sought, setSought] = useState('');
+  const plain = (text: string) => text.toLocaleLowerCase();
+  const fits = ({ name, instagram }: OfferedPages['pages'][number]) =>
+    plain(`${name} @${instagram ?? ''}`).includes(plain(sought.trim()));
+  const open = pages.filter(({ state }) => state !== 'elsewhere');
+  const none = !pages.some(fits);
+  return (
+    <form
+      className="stack"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onChoose(new FormData(event.currentTarget).get('page'));
+      }}
+    >
+      {pages.length > many && (
+        <SearchBox label={t.findPage} placeholder={t.findPage} value={sought} onChange={setSought} />
+      )}
+      <fieldset className="stack tight choices">
+        <legend>{t.pageChoose}</legend>
+        {pages.map((page) => {
+          const { id, name, instagram, state } = page;
+          const shown = fits(page);
+          return (
+            // Hidden and not removed, so a Page that was chosen stays chosen while the person looks further.
+            <label className="choice" key={id} hidden={!shown}>
+              <input
+                type="radio"
+                name="page"
+                value={id}
+                required={shown}
+                disabled={state === 'elsewhere'}
+                defaultChecked={open.length === 1 && open[0].id === id}
+              />
+              <span>
+                <bdi>{name}</bdi>
+                <span className="hint">
+                  {instagram
+                    ? fill(t.pageWithInstagram, { account: `\u2068@${instagram}\u2069` })
+                    : t.pageNoInstagram}
+                </span>
+                {state !== 'free' && (
+                  <State tone={state === 'here' ? 'good' : 'off'} icon={state === 'here' ? 'check' : 'lock'}>
+                    {state === 'here' ? t.pageHere : t.pageTaken}
+                  </State>
+                )}
+              </span>
+            </label>
+          );
+        })}
+      </fieldset>
+      {none && <p className="muted">{t.noPageFound}</p>}
+      <button className="primary wide" disabled={none}>
+        {t.pageGo}
+      </button>
+    </form>
   );
 }

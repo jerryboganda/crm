@@ -454,6 +454,12 @@ test('PH-R3, PH-R4 and PH-R5 · every figure opens exactly what it counts', asyn
   }
   const late = await list(ada, shop, 'late', { person: ada.id });
   expect(late.rows.map(({ seconds }) => seconds)).toEqual([1200, 1200]);
+  // The list of everyone who needed a person says which of them are still without an answer.
+  const all = await list(ada, shop, 'waits', { person: ada.id });
+  expect(all.rows.map(({ kind }) => kind).sort()).toEqual([
+    ...['inTime', 'inTime', 'inTime'],
+    ...['late', 'late', 'unanswered'],
+  ]);
   const deals = await list(ada, shop, 'deals', { person: ada.id });
   expect(deals.rows.map(({ amount, refunded }) => amount! - refunded!).sort()).toEqual([3000, 5000]);
   // What is about one person cannot be asked for everyone, and nothing can be asked about somebody else.

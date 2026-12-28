@@ -1,16 +1,21 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { type Both, missingFrom, type Missing, type PagesDetails } from '../../src/pages-fields';
+import { blankPages, type Both, missingFrom, type Missing, type PagesDetails } from '../../src/pages-fields';
 import type { OperatorPages as View } from '../../src/service-pages';
 import type { en } from '../language';
 import type { LegalKind } from '../legal-text';
+import { ConsoleFrame } from './console-frame';
 import { CopyButton } from './copy-field';
+import { Empty, Skeleton } from './empty';
+import { Icon } from './icons';
 import { LegalWords } from './legal';
-import { ConsoleFrame } from './operator';
+import { LoadFault } from './load-fault';
+import { PanelHead } from './panel-head';
 import { fill, useText } from './preferences';
+import { Save } from './save';
 import { useFormats, useSession } from './session';
-import { ThreadLoader } from './thread-line';
+import { Meter, State } from './toolbar';
 
 type Label = keyof typeof en;
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -27,6 +32,8 @@ const pairs: { name: Pair; label: Label; hint?: Label; most: number; rows?: numb
   { name: 'privacyExtra', label: 'pagesPrivacyExtra', hint: 'pagesPrivacyExtraHint', most: 5000, rows: 4 },
   { name: 'termsExtra', label: 'pagesTermsExtra', hint: 'pagesTermsExtraHint', most: 5000, rows: 4 },
 ];
+const all = missingFrom(blankPages).length;
+const company = ['company', 'address', 'law'];
 const previews: [LegalKind, Label][] = [
   ['privacy', 'privacyTitle'],
   ['terms', 'termsTitle'],
@@ -51,21 +58,11 @@ export function OperatorPages() {
   useEffect(() => void load(), [load]);
 
   return (
-    <ConsoleFrame title={t.pagesTitle} back>
-      {failed && (
-        <div role="alert" className="stack tight">
-          <p>{t[failed]}</p>
-          {failed === 'pagesError' && (
-            <button className="quiet" onClick={() => void load()}>
-              {t.retry}
-            </button>
-          )}
-        </div>
-      )}
-      {!seen && !failed && <ThreadLoader label={t.loading} />}
-      {seen && failed !== 'operatorDenied' && (
+    <ConsoleFrame title={t.pagesTitle} note={t.pagesHelp} denied={failed === 'operatorDenied'}>
+      {failed && <LoadFault label={t[failed]} onRetry={() => void load()} />}
+      {!seen && !failed && <Skeleton rows={6} label={t.loading} />}
+      {seen && (
         <>
-          <p className="muted">{t.pagesHelp}</p>
           <Facts
             view={seen}
             save={(details, show) =>
@@ -86,6 +83,7 @@ export function OperatorPages() {
 function Facts({ view, save }: { view: View; save: (details: PagesDetails, show: boolean) => void }) {
   const t = useText();
   const { busy } = useSession();
+  const { count } = useFormats(zone);
   const [draft, setDraft] = useState(view.details);
   const change = (part: Partial<PagesDetails>) => setDraft((now) => ({ ...now, ...part }));
   const missing = missingFrom(draft);
@@ -96,72 +94,74 @@ function Facts({ view, save }: { view: View; save: (details: PagesDetails, show:
     const [name, language] = key.split('.') as [Pair, 'en' | 'ar'];
     return `${t[pairs.find((pair) => pair.name === name)!.label]} (${languages[language]})`;
   };
-  return (
-    <>
-      <section className="section">
-        <h2>{t.pagesFacts}</h2>
-        <p className={view.shown ? 'channel-good' : 'muted'} role="status">
-          {view.shown ? t.pagesShown : t.pagesHidden}
+  const pair = ({ name, label, hint, most, rows }: (typeof pairs)[number]) => (
+    <fieldset key={name} className="stack tight pages-fact">
+      <legend>{t[label] as string}</legend>
+      {hint && (
+        <p className="hint" id={`${name}-hint`}>
+          {t[hint] as string}
         </p>
+      )}
+      <div className="fields">
+        {(['en', 'ar'] as const).map((language) => {
+          const field = {
+            id: `fact-${name}.${language}`,
+            value: draft[name][language],
+            maxLength: most,
+            lang: language,
+            dir: language === 'ar' ? 'rtl' : 'ltr',
+            'aria-describedby': hint && `${name}-hint`,
+            onChange: ({ target }: { target: { value: string } }) =>
+              setDraft((now) => ({ ...now, [name]: { ...now[name], [language]: target.value } })),
+          };
+          return (
+            <label key={language}>
+              {languages[language]}
+              {rows ? <textarea rows={rows} {...field} /> : <input {...field} />}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+  const filled = all - missing.length;
+  return (
+    <div className="pages-frame">
+      <section className="panel stack">
+        <PanelHead icon="edit" title={t.pagesFacts}>
+          <p role="status">
+            <State tone={view.shown ? 'good' : 'off'} icon={view.shown ? 'eye' : 'lock'}>
+              {view.shown ? t.pagesShown : t.pagesHidden}
+            </State>
+          </p>
+        </PanelHead>
+        <div className="stack tight is-progress">
+          <p className="small muted" id="pages-filled">
+            {fill(t.pagesFilled, { done: count(filled), all: count(all) })}
+          </p>
+          <Meter used={filled} limit={all} label={t.pagesFacts} />
+        </div>
         <form
-          className="stack"
+          className="stack pages-form"
           onSubmit={(event) => {
             event.preventDefault();
             save(draft, view.shown || (event.nativeEvent as SubmitEvent).submitter?.id === 'pages-show');
           }}
         >
-          {pairs.map(({ name, label, hint, most, rows }) => (
-            <fieldset key={name} className="stack tight pages-fact">
-              <legend>{t[label]}</legend>
-              {hint && (
-                <p className="hint" id={`${name}-hint`}>
-                  {t[hint]}
-                </p>
-              )}
-              <div className="fields">
-                {(['en', 'ar'] as const).map((language) => {
-                  const field = {
-                    value: draft[name][language],
-                    maxLength: most,
-                    lang: language,
-                    dir: language === 'ar' ? 'rtl' : 'ltr',
-                    'aria-describedby': hint && `${name}-hint`,
-                    onChange: ({ target }: { target: { value: string } }) =>
-                      setDraft((now) => ({ ...now, [name]: { ...now[name], [language]: target.value } })),
-                  };
-                  return (
-                    <label key={language}>
-                      {languages[language]}
-                      {rows ? <textarea rows={rows} {...field} /> : <input {...field} />}
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-          ))}
+          <h3>{t.pagesGroupCompany}</h3>
+          {pairs.filter(({ name }) => company.includes(name)).map(pair)}
+          <h3>{t.pagesGroupContacts}</h3>
           <div className="fields">
             <label>
               {t.pagesEmail}
               <input
+                id="fact-email"
                 type="email"
                 dir="ltr"
                 maxLength={254}
                 autoComplete="off"
                 value={draft.email}
                 onChange={(event) => change({ email: event.target.value })}
-              />
-            </label>
-            <label>
-              {t.pagesBackup}
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={365}
-                value={draft.backupDays ?? ''}
-                onChange={(event) =>
-                  change({ backupDays: event.target.value ? Number(event.target.value) : null })
-                }
               />
             </label>
           </div>
@@ -175,42 +175,68 @@ function Facts({ view, save }: { view: View; save: (details: PagesDetails, show:
             />
             <span className="hint">{t.pagesOfficerHint}</span>
           </label>
+          <h3>{t.pagesGroupData}</h3>
+          <label className="short">
+            {t.pagesBackup}
+            <input
+              id="fact-backupDays"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={365}
+              value={draft.backupDays ?? ''}
+              onChange={(event) =>
+                change({ backupDays: event.target.value ? Number(event.target.value) : null })
+              }
+            />
+          </label>
+          {pairs.filter(({ name }) => !company.includes(name)).map(pair)}
           {missing.length > 0 && (
             <div id="pages-missing">
               <p>{t.pagesMissing}</p>
               <ul className="small">
                 {missing.map((key) => (
-                  <li key={key}>{nameOf(key)}</li>
+                  <li key={key}>
+                    <button
+                      type="button"
+                      className="text"
+                      onClick={() => document.getElementById(`fact-${key}`)?.focus()}
+                    >
+                      {nameOf(key)}
+                    </button>
+                  </li>
                 ))}
               </ul>
             </div>
           )}
-          <div className="row">
-            <button
+          <div className="actions">
+            <Save
               id="pages-show"
-              className="primary"
-              disabled={busy || missing.length > 0}
+              disabled={missing.length > 0}
               aria-describedby={missing.length ? 'pages-missing' : undefined}
             >
               {view.shown ? t.pagesSave : t.pagesShow}
-            </button>
+            </Save>
             {view.shown ? (
-              <button className="danger" type="button" disabled={busy} onClick={() => save(draft, false)}>
+              <button
+                className="danger at-end"
+                type="button"
+                disabled={busy}
+                onClick={() => save(draft, false)}
+              >
                 {t.pagesHide}
               </button>
             ) : (
-              <button className="quiet" disabled={busy}>
-                {t.saveDraft}
-              </button>
+              <Save className="quiet">{t.saveDraft}</Save>
             )}
           </div>
         </form>
       </section>
-      <section className="section">
-        <h2>{t.pagesPreview}</h2>
+      <section className="panel stack pages-preview">
+        <PanelHead icon="eye" title={t.pagesPreview} />
         <p className="muted">{t.pagesPreviewHelp}</p>
         {previews.map(([kind, title]) => (
-          <details key={kind}>
+          <details key={kind} name="pages-preview">
             <summary>{t[title]}</summary>
             <div className="legal-preview stack">
               <LegalWords kind={kind} details={draft} level="h4" />
@@ -218,7 +244,7 @@ function Facts({ view, save }: { view: View; save: (details: PagesDetails, show:
           </details>
         ))}
       </section>
-    </>
+    </div>
   );
 }
 
@@ -234,10 +260,15 @@ function Addresses({ addresses }: { addresses: View['addresses'] }) {
     ['metaAppWebhookToken', addresses.webhookToken],
   ];
   return (
-    <section className="section">
-      <h2>{t.metaAppTitle}</h2>
+    <section className="panel stack">
+      <PanelHead icon="link" title={t.metaAppTitle} />
       <p className="muted">{t.metaAppHelp}</p>
-      {!addresses.webhookToken && <p className="notice warning">{t.metaAppNoSecret}</p>}
+      {!addresses.webhookToken && (
+        <p className="notice warning icon-notice">
+          <Icon name="alert" size={20} />
+          <span>{t.metaAppNoSecret}</span>
+        </p>
+      )}
       <ul className="lines">
         {rows.map(
           ([label, value]) =>
@@ -245,7 +276,9 @@ function Addresses({ addresses }: { addresses: View['addresses'] }) {
               <li className="line line-wraps" key={label}>
                 <span className="stack tight">
                   <strong>{t[label]}</strong>
-                  <code dir="ltr">{value}</code>
+                  <code className="code-address" dir="ltr">
+                    {value}
+                  </code>
                 </span>
                 <CopyButton value={value} name={t[label]} look="quiet" />
               </li>
@@ -260,9 +293,9 @@ function Requests({ requests }: { requests: View['requests'] }) {
   const t = useText();
   const { date, count } = useFormats(zone);
   return (
-    <section className="section">
-      <h2>{t.metaAppRequests}</h2>
-      {!requests.length && <p className="muted">{t.metaAppNoRequests}</p>}
+    <section className="panel stack">
+      <PanelHead icon="trash" title={t.metaAppRequests} />
+      {!requests.length && <Empty title={t.metaAppNoRequests} />}
       <ul className="lines">
         {requests.map(({ code, kind, received_at, held, waiting }) => (
           <li className="line line-wraps" key={code}>

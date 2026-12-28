@@ -1,0 +1,856 @@
+/* The pieces every screen is built from. DESIGN.md says when to use which. */
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+}
+.panel-head > :first-child {
+  min-width: 0;
+}
+/* A drawing on its own ground, in front of a heading or a row. */
+.sign {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--r-control);
+  background: var(--brand-wash);
+  color: var(--brand);
+}
+.sign.is-signal {
+  background: var(--signal-wash);
+  color: var(--signal-text);
+}
+.sign.is-good {
+  background: var(--good-wash);
+  color: var(--good);
+}
+.sign.is-danger {
+  background: var(--danger-wash);
+  color: var(--danger);
+}
+
+.empty {
+  display: grid;
+  gap: var(--s3);
+  justify-items: start;
+  padding: var(--s5);
+  border: 1px dashed var(--edge);
+  border-radius: var(--r-panel);
+}
+.panel .empty {
+  padding: 0;
+  border: 0;
+}
+.empty-mark {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--brand);
+}
+.empty-mark > svg:first-child {
+  width: 7.5rem;
+  height: 3rem;
+  overflow: visible;
+}
+.empty-mark .threadline-run {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: lay var(--move) var(--out) both;
+}
+@keyframes lay {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+.empty-rest {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 3;
+  stroke-dasharray: 2 8;
+  stroke-linecap: round;
+}
+.empty-title {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.empty .muted {
+  max-width: 52ch;
+}
+
+.skeleton {
+  display: grid;
+  gap: var(--s4);
+  padding-block: var(--s2);
+}
+.skeleton > span:not(.sr-only) {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s3);
+}
+.skeleton :is(i, b) {
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--track);
+}
+.skeleton b {
+  width: 70%;
+  height: 0.9rem;
+  border-radius: 6px;
+}
+.skeleton > :nth-child(odd) b {
+  width: 52%;
+}
+
+/* A search box says what it finds in its own line, and its drawing says that it searches. */
+.search {
+  position: relative;
+  display: block;
+}
+.search > .icon {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0.8rem;
+  margin-block: auto;
+  color: var(--muted);
+  pointer-events: none;
+}
+.search > input {
+  padding-inline-start: 2.6rem;
+}
+
+.jump {
+  width: min(38rem, calc(100vw - 2rem));
+  margin-block-start: min(12vh, 7rem);
+}
+.jump .dialog-body {
+  gap: 0;
+  padding: 0;
+}
+/* The field says the same words, so the title only gives the dialog its name. */
+.jump .dialog-body > h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.jump .search > input {
+  min-height: 60px;
+  padding-inline: 3.1rem 1rem;
+  border: 0;
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  font-size: 1.125rem;
+  outline: none;
+}
+.jump .search > .icon {
+  inset-inline-start: 1.1rem;
+}
+.jump-list {
+  max-height: min(26rem, 58vh);
+  padding: var(--s2);
+  overflow-y: auto;
+  border-block-start: 1px solid var(--hairline);
+  overscroll-behavior: contain;
+}
+.jump-list > p {
+  padding: var(--s4);
+}
+.jump-list [role='group'] > span {
+  display: block;
+  padding: var(--s2) var(--s3) var(--s1);
+  color: var(--muted);
+  font-size: var(--meta);
+}
+.jump-list [role='option'] {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 46px;
+  padding: 0.4rem var(--s3);
+  border-radius: var(--r-control);
+  cursor: pointer;
+}
+.jump-list [role='option'] > .icon {
+  color: var(--muted);
+}
+.jump-list [role='option'] > .muted {
+  margin-inline-start: auto;
+  font-size: var(--meta);
+  text-align: end;
+}
+.jump-list [aria-selected='true'] {
+  background: var(--brand-wash);
+}
+.jump-list [aria-selected='true'] > .icon {
+  color: var(--brand);
+}
+/* On the wash of a chosen row a face of the same wash would vanish. */
+.jump-list [aria-selected='true'] .avatar,
+.thread-row[aria-current='true'] .avatar {
+  background: var(--surface);
+}
+.jump .avatar {
+  width: 2rem;
+  height: 2rem;
+  font-size: 0.75rem;
+}
+
+/* An action that opens its form in place: `Fold`. */
+details.fold > summary {
+  width: fit-content;
+  padding: 0.55rem 1rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  font-weight: 600;
+  transition:
+    background-color var(--quick),
+    border-color var(--quick),
+    transform var(--quick) var(--out);
+}
+details.fold > summary::before {
+  content: none;
+}
+details.fold > summary:active {
+  transform: scale(0.97);
+}
+details.fold > summary > .icon {
+  flex: none;
+  transition: transform var(--move) var(--spring);
+}
+details.fold:not(.is-primary) > summary:hover {
+  border-color: var(--brand);
+  color: inherit;
+}
+details.fold:not(.is-primary)[open] > summary {
+  border-color: var(--brand);
+  background: var(--brand-wash);
+}
+/* A plus turns into the cross that closes the form again. */
+details.fold[open] > summary > .icon-plus {
+  transform: rotate(45deg);
+}
+/* A pencil gives way to the cross, which says that the same button closes it. */
+details.fold:not([open]) > summary > .icon-edit + .icon-close,
+details.fold[open] > summary > .icon-edit {
+  display: none;
+}
+details.fold.is-primary:not([open]) > summary {
+  border-color: transparent;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+details.fold.is-primary[open] {
+  padding: var(--s4) var(--s5) var(--s5);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+details.fold.is-primary[open] > summary {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  width: 100%;
+  margin-block-end: var(--s3);
+  padding-inline: 0;
+  border-color: transparent;
+  background: none;
+  font-size: 1.25rem;
+}
+/* Several of them stand on one line. */
+.actions,
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--s2);
+}
+:is(.actions, .toolbar) > details[open] {
+  flex-basis: 100%;
+  order: 9;
+}
+/* The button that was pressed keeps its place, or a second press would land on its neighbour. Only what it opens
+   goes below, over the whole row. */
+@supports selector(::details-content) {
+  :is(.actions, .toolbar, .panel-head, .line-wraps) > details[open] {
+    display: contents;
+  }
+  :is(.actions, .toolbar, .panel-head, .line-wraps) > details[open]::details-content {
+    flex: 1 0 100%;
+    order: 9;
+    min-width: 0;
+  }
+  /* The end of a row can be a row of actions itself, and what they open needs the whole of it. */
+  .line-wraps > .actions:has(> details[open]) {
+    display: contents;
+  }
+  :is(.actions, .toolbar, .panel-head) > details.fold.is-primary[open] > summary {
+    flex-direction: row;
+    justify-content: start;
+    width: fit-content;
+    margin: 0;
+    padding-inline: 1rem;
+    border-color: var(--brand);
+    background: var(--brand-wash);
+    font-size: 0.9375rem;
+  }
+  /* The tools above the reply box. On a phone an open one scrolls in its own box, so it stays whole there. */
+  @media (min-width: 720px) {
+    .composer-tools details[open]:not(details details) {
+      display: contents;
+    }
+    .composer-tools details[open]:not(details details)::details-content {
+      flex: 1 0 100%;
+      order: 9;
+      min-width: 0;
+      padding-block-end: var(--s2);
+    }
+  }
+}
+.toolbar > .search-box {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+/* As high as the search box and the buttons beside it. */
+.toolbar > .switch {
+  padding: 0;
+}
+.toolbar > .at-end {
+  margin-inline-start: auto;
+}
+.search-box > p {
+  margin-block-start: var(--s1);
+}
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+button.filter-chip {
+  gap: var(--s2);
+  padding: 0.35rem 0.6rem 0.35rem 0.9rem;
+  border-color: transparent;
+  background: var(--brand-wash);
+  font-size: var(--label);
+}
+[dir='rtl'] button.filter-chip {
+  padding: 0.35rem 0.9rem 0.35rem 0.6rem;
+}
+button.filter-chip:hover {
+  border-color: var(--brand);
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: fit-content;
+  color: var(--muted);
+  font-size: var(--label);
+  font-weight: 550;
+}
+.state > .icon {
+  flex: none;
+}
+.state.is-good {
+  color: var(--good);
+}
+.state.is-wait {
+  color: var(--signal-text);
+}
+.state.is-bad {
+  color: var(--danger);
+}
+
+.meter {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--track);
+}
+.meter {
+  --on-axis: 1;
+}
+[dir='rtl'] .meter {
+  --on-axis: -1;
+}
+.meter > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+.meter.is-near > i {
+  background: var(--signal-text);
+}
+.meter.is-full > i {
+  background: var(--danger);
+}
+
+.tick {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 30%;
+  background: var(--good-wash);
+  color: var(--good);
+}
+.tick > svg {
+  width: 58%;
+}
+.tick path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: lay var(--move) var(--out) both;
+}
+.copy.is-done > .icon {
+  color: var(--good);
+}
+.primary.copy.is-done > .icon {
+  color: inherit;
+}
+
+.fault {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s3);
+}
+.fault > .icon {
+  color: var(--danger);
+}
+.fault > div {
+  grid-column: 2;
+}
+
+.days {
+  display: grid;
+  gap: var(--s5);
+}
+.days h2 {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  padding-block: var(--s2);
+  background: var(--canvas);
+  color: var(--muted);
+  font-size: var(--label);
+  font-weight: 600;
+}
+.panel .days h2 {
+  background: var(--surface);
+}
+
+/* A form with what it leads to beside it, once its own column has the room. */
+.split-frame {
+  container-type: inline-size;
+}
+.split {
+  display: grid;
+  gap: var(--s5);
+}
+@container (min-width: 46rem) {
+  .split {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+    align-items: start;
+  }
+  .split > :last-child {
+    position: sticky;
+    inset-block-start: var(--s5);
+  }
+}
+.foot-bar {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  padding-block: var(--s3);
+  border-block-start: 1px solid var(--hairline);
+  background: var(--canvas);
+}
+@media (max-width: 719px) {
+  .foot-bar {
+    /* Its lower edge lies just under the upper edge of the navigation, or the form would show between the two. */
+    inset-block-end: calc(3.5rem + max(var(--s1), env(safe-area-inset-bottom)));
+  }
+  html[data-keyboard] .foot-bar {
+    inset-block-end: 0;
+  }
+}
+.choice {
+  display: flex;
+  align-items: start;
+  gap: var(--s3);
+  padding-block: var(--s3);
+  border-block-end: 1px solid var(--hairline);
+}
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: 44px;
+  color: var(--muted);
+  font-weight: 550;
+  text-decoration: none;
+}
+.back-link:hover {
+  color: var(--brand);
+}
+/* A share of a whole beside its figure. The bar moves inside a clipped track, so its round end stays round. */
+.share {
+  --on-axis: 1;
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--track);
+}
+[dir='rtl'] .share {
+  --on-axis: -1;
+}
+.share > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+  transform: translateX(calc((var(--share) - 1) * var(--on-axis) * 100%));
+  transition: transform var(--move) var(--out);
+}
+.share.is-good > i {
+  background: var(--good);
+}
+details.fold.is-text:is([open], :not([open])) > summary {
+  padding-inline: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--brand);
+}
+details.fold.is-text > summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* A chevron on a fold turns down once it is open. */
+details.fold[open] > summary > .icon-chevron,
+[dir='rtl'] details.fold[open] > summary > .icon-chevron {
+  transform: rotate(90deg);
+}
+.fold-body {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+.fold:not(.is-primary) > .fold-body {
+  padding-block-start: var(--s3);
+}
+@media (min-width: 720px) {
+  .fold.is-menu {
+    position: relative;
+  }
+  .fold.is-menu > .fold-body {
+    position: absolute;
+    inset-block-start: calc(100% + 6px);
+    inset-inline-end: 0;
+    z-index: 5;
+    width: 22rem;
+    padding: var(--s4);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-panel);
+    background: var(--surface);
+    box-shadow: var(--lift);
+  }
+  :is(.actions, .toolbar) > details.fold.is-menu[open] {
+    display: block;
+    flex-basis: auto;
+    order: 0;
+  }
+  /* The unfolding clips what hangs outside its box. */
+  .fold.is-menu::details-content {
+    overflow: visible;
+  }
+}
+kbd {
+  display: inline-block;
+  min-width: 1.6rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font: 550 0.75rem/1.5 inherit;
+  text-align: center;
+}
+@media (hover: none), (max-width: 1099px) {
+  kbd:not(dialog kbd) {
+    display: none;
+  }
+}
+/* Nearly done is good news, unlike nearly at a limit. */
+.is-progress .meter.is-near > i {
+  background: var(--brand);
+}
+.is-progress .meter.is-full > i {
+  background: var(--good);
+}
+/* The digits of one number keep their order in Arabic. */
+.rolling > [aria-hidden] {
+  direction: ltr;
+}
+.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.with-icon > .icon {
+  flex: none;
+}
+/* A place to drop a file, which is also the file field itself. */
+.drop {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--s1);
+  min-height: 7rem;
+  padding: var(--s4);
+  border: 1px dashed var(--edge);
+  border-radius: var(--r-control);
+  text-align: center;
+  overflow-wrap: anywhere;
+  transition:
+    background-color var(--quick),
+    border-color var(--quick);
+}
+.drop > .icon {
+  color: var(--brand);
+}
+.drop > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.drop:is(:hover, .is-over) {
+  border-color: var(--brand);
+  background: var(--brand-wash);
+}
+.drop:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* What several areas use. */
+/* A wide table inside a panel scrolls in its own place. Without this it pushes the panel off the page. */
+.panel.stack,
+.panel-part.stack,
+.panel-part.stack > .stack,
+.panel.stack > .stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* An action in the first line of a panel opens its form under that line, inside the same panel. */
+.panel-head > details[open] {
+  flex-basis: 100%;
+}
+.panel-head > .fold.is-primary[open] {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+.panel-head > .fold.is-primary[open] > summary {
+  flex-direction: row;
+  justify-content: start;
+  width: fit-content;
+  margin-block-end: var(--s3);
+  padding-inline: 1rem;
+  border-color: var(--brand);
+  background: var(--brand-wash);
+  font-size: 0.9375rem;
+}
+.standing {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.standing > .icon {
+  flex: none;
+}
+.tap-words {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+}
+/* Facts in pairs, each under its own name. */
+.facts.is-pairs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
+  gap: var(--s3) var(--s4);
+}
+.facts.is-pairs dt {
+  font-size: var(--meta);
+}
+.facts.is-pairs dd {
+  font-size: 0.9375rem;
+}
+.contact-points > .line > span:not(.row) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.contact-points .state {
+  font-size: var(--meta);
+  font-weight: 400;
+}
+.contact-points > .line > .row {
+  flex-wrap: nowrap;
+  gap: 0;
+}
+.contact-points bdi {
+  justify-self: start;
+}
+/* The words to put in are one short list, so its lines stand close. */
+[role='group']:has(> .put-in) {
+  gap: 0 var(--s1);
+}
+/* A kind of file, with what it is good for under its name. */
+.file-choice > span {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+}
+.file-choice > .icon {
+  flex: none;
+  color: var(--muted);
+}
+.file-choice > button {
+  flex: none;
+}
+/* A heading breaks between its words, never inside one, and leaves its width to the figures. */
+.numbers :is(th, .sort) {
+  overflow-wrap: normal;
+}
+.share > i {
+  animation: lay-share 240ms var(--out) backwards;
+}
+@keyframes lay-share {
+  from {
+    transform: translateX(calc(-100% * var(--on-axis)));
+  }
+}
+/* Which period: the choice, then the way to the one before and after it, then what narrows it further. */
+.period-bar,
+.report-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.period-bar > .switch > button,
+.report-bar > .switch > button {
+  min-width: 0;
+}
+.stepper {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border: 1px solid var(--hairline);
+  border-radius: 13px;
+  background: var(--surface);
+}
+.stepper > button {
+  flex: none;
+  width: 48px;
+  min-height: 50px;
+  padding: 0;
+  border-radius: 12px;
+  color: var(--muted);
+}
+.stepper > button:hover {
+  background: var(--brand-wash);
+  color: var(--brand);
+}
+.stepper > p {
+  display: grid;
+  align-content: center;
+  min-width: 9rem;
+  padding-inline: var(--s1);
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  text-align: center;
+}
+.stepper strong {
+  animation: appear var(--quick) var(--out);
+}
+.stepper > label {
+  display: grid;
+  align-content: center;
+}
+.stepper input {
+  min-height: 48px;
+  border: 0;
+  background: none;
+}
+.stepper > :disabled {
+  opacity: 0.35;
+}
+.date-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.date-range > label {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.date-range input {
+  width: 10.5rem;
+  min-height: 50px;
+}
+.date-fault {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--danger);
+  font-size: var(--label);
+}
+@media (max-width: 719px) {
+  :is(.period-bar, .report-bar) > .switch,
+  .stepper,
+  .date-range {
+    flex: 1 1 100%;
+  }
+  .stepper > p {
+    flex: 1;
+    min-width: 0;
+  }
+  .date-range > label {
+    display: grid;
+    flex: 1 1 8rem;
+    gap: var(--s1);
+  }
+  .date-range input {
+    width: 100%;
+  }
+  .stepper > label {
+    flex: 1;
+  }
+}

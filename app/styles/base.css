@@ -42,10 +42,17 @@ h1 {
 [lang='en'] h1 {
   letter-spacing: -0.03em;
 }
+/* Arabic letters go deeper below the line, with dots of their own there. */
+[lang='ar'] h1 {
+  line-height: 1.4;
+}
 h2 {
   font-size: var(--title);
   font-weight: 600;
   line-height: 1.3;
+}
+[lang='ar'] h2 {
+  line-height: 1.45;
 }
 h3 {
   font-size: 1rem;
@@ -55,7 +62,7 @@ strong {
   font-weight: 600;
 }
 a {
-  color: var(--leaf);
+  color: var(--brand);
   text-underline-offset: 0.2em;
 }
 button,
@@ -93,11 +100,13 @@ button,
   transition:
     background-color var(--quick),
     border-color var(--quick),
-    transform var(--quick) var(--out);
+    color var(--quick),
+    transform var(--move) var(--spring);
 }
 button:active:not(:disabled),
 .button:active {
-  transform: translateY(1px);
+  transform: scale(0.97);
+  transition-duration: 60ms;
 }
 button:disabled,
 input:disabled,
@@ -107,11 +116,11 @@ textarea:disabled {
   opacity: 0.55;
 }
 .primary {
-  background: var(--leaf);
-  color: var(--on-leaf);
+  background: var(--brand);
+  color: var(--on-brand);
 }
 .primary:hover:not(:disabled) {
-  background: var(--leaf-strong);
+  background: var(--brand-strong);
 }
 .quiet {
   border-color: var(--edge);
@@ -119,8 +128,8 @@ textarea:disabled {
   color: var(--ink);
 }
 .quiet:hover:not(:disabled) {
-  background: var(--leaf-wash);
-  border-color: var(--leaf);
+  background: var(--brand-wash);
+  border-color: var(--brand);
 }
 .danger {
   border-color: var(--danger);
@@ -133,10 +142,63 @@ textarea:disabled {
 }
 .text {
   padding-inline: var(--s2);
-  color: var(--leaf);
+  color: var(--brand);
 }
 .text:hover:not(:disabled) {
-  background: var(--leaf-wash);
+  background: var(--brand-wash);
+}
+/* A button that is only a drawing. It carries its name for a screen reader and a `title` for the pointer. */
+.icon-button {
+  flex: none;
+  width: 44px;
+  padding: 0;
+  color: var(--muted);
+}
+.icon-button:hover:not(:disabled) {
+  background: var(--brand-wash);
+  color: var(--brand);
+}
+/* A form that saves: a line runs while it works, then the tick draws itself in place of the words. */
+.save {
+  position: relative;
+  overflow: hidden;
+}
+.save > span {
+  transition: opacity var(--quick);
+}
+.save.is-working {
+  opacity: 0.85;
+}
+.save.is-working::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: currentColor;
+  transform-origin: left;
+  animation: stretch 1.6s var(--out) both;
+}
+[dir='rtl'] .save.is-working::after {
+  transform-origin: right;
+}
+.save.is-done {
+  opacity: 1;
+}
+.save.is-done > span {
+  opacity: 0;
+}
+.save > .icon {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  stroke-width: 2.4;
+  stroke-dasharray: 24;
+  animation: tick var(--move) var(--out) both;
+}
+@keyframes tick {
+  from {
+    stroke-dashoffset: 24;
+  }
 }
 input,
 select,
@@ -152,18 +214,128 @@ textarea {
 input:hover:not(:disabled),
 select:hover:not(:disabled),
 textarea:hover:not(:disabled) {
-  border-color: var(--leaf);
+  border-color: var(--brand);
+}
+/* The browser's own parts make these taller than the boxes beside them. */
+input:is([type='date'], [type='time'], [type='datetime-local'], [type='month']) {
+  height: 44px;
 }
 textarea {
   resize: vertical;
 }
-input[type='checkbox'] {
+select:not([multiple], [size]) {
+  appearance: none;
+  padding-inline-end: 2.25rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--chevron, var(--muted)) 50%),
+    linear-gradient(-45deg, transparent 50%, var(--chevron, var(--muted)) 50%);
+  background-position:
+    right 1.1rem center,
+    right 0.8rem center;
+  background-repeat: no-repeat;
+  background-size: 0.3rem 0.3rem;
+}
+[dir='rtl'] select:not([multiple], [size]) {
+  background-position:
+    left 0.8rem center,
+    left 1.1rem center;
+}
+input:is([type='checkbox'], [type='radio']) {
   flex: none;
-  width: 20px;
-  min-height: 20px;
-  height: 20px;
+  display: grid;
+  place-content: center;
+  width: 22px;
+  min-height: 22px;
+  height: 22px;
   margin: 0;
-  accent-color: var(--leaf);
+  padding: 0;
+  appearance: none;
+  border: 1.5px solid var(--edge);
+  border-radius: 7px;
+  background: var(--surface);
+  transition:
+    background-color var(--quick),
+    border-color var(--quick);
+}
+input[type='radio'] {
+  border-radius: 50%;
+}
+/* A group of radios without an answer counts as indeterminate too, and must not look answered. */
+input:is([type='checkbox'], [type='radio']):checked,
+input[type='checkbox']:indeterminate {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+/* The tick is uncovered from its short end to its long one, the way a hand draws it. */
+input[type='checkbox']::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  background: var(--on-brand);
+  clip-path: polygon(0 54%, 0 54%, 14% 40%, 14% 40%, 14% 40%, 0 54%);
+}
+input[type='checkbox']:checked::before {
+  clip-path: polygon(0 54%, 38% 90%, 100% 24%, 86% 11%, 38% 62%, 14% 40%);
+  transition: clip-path var(--move) var(--out);
+}
+input[type='checkbox']:indeterminate::before {
+  clip-path: inset(42% 8%);
+}
+input[type='radio']::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--on-brand);
+  transform: scale(0);
+  transition: transform var(--move) var(--spring);
+}
+input[type='radio']:checked::before {
+  transform: none;
+}
+/* Something that is on or off by itself, as against one of several boxes to tick. */
+.is-switch > input[type='checkbox'] {
+  justify-content: start;
+  width: 42px;
+  height: 26px;
+  min-height: 26px;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--sunken);
+}
+.is-switch > input[type='checkbox']::before {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--edge);
+  clip-path: none;
+  transition: transform var(--move) var(--spring);
+}
+.is-switch > input[type='checkbox']:checked {
+  background: var(--brand);
+}
+.is-switch > input[type='checkbox']:checked::before {
+  background: var(--on-brand);
+  transform: translateX(16px);
+}
+[dir='rtl'] .is-switch > input[type='checkbox']:checked::before {
+  transform: translateX(-16px);
+}
+@media (forced-colors: active) {
+  input:is([type='checkbox'], [type='radio']) {
+    appearance: auto;
+  }
+  select:not([multiple], [size]) {
+    appearance: auto;
+    background-image: none;
+  }
+}
+input[type='search']::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 label {
   display: grid;
@@ -172,6 +344,7 @@ label {
   font-weight: 550;
 }
 label > input,
+label > span > input:not([type='checkbox'], [type='radio']),
 label > select,
 label > textarea {
   font-size: 1rem;
@@ -192,11 +365,15 @@ legend {
   font-weight: 550;
 }
 /* A legend stands outside the gaps of its group. One line of text brings its own space, two do not. */
-legend + .toggle:has(.hint) {
+legend + :is(.toggle, .ticks):has(.hint) {
   margin-block-start: var(--s2);
 }
+/* An explanation belongs to the box above it, so the next box keeps its distance. */
+.ticks:has(.hint) {
+  row-gap: var(--s3);
+}
 :focus-visible {
-  outline: 3px solid light-dark(#b26a00, var(--signal));
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 main:focus {
@@ -221,7 +398,7 @@ details > summary::before {
   width: 0.5rem;
   height: 0.5rem;
   margin-inline: 0.15rem 0.25rem;
-  border: solid var(--leaf);
+  border: solid var(--brand);
   border-width: 0 2px 2px 0;
   transform: rotate(-45deg);
   transition: transform var(--move) var(--out);
@@ -234,7 +411,7 @@ details[open] > summary::before,
   transform: rotate(45deg);
 }
 summary:hover {
-  color: var(--leaf);
+  color: var(--brand);
 }
 dialog,
 [popover] {
@@ -327,11 +504,14 @@ code {
   white-space: nowrap;
 }
 .notice {
-  color: var(--leaf);
+  color: var(--brand);
   font-size: var(--label);
 }
 .notice:empty {
   display: none;
+}
+.good {
+  color: var(--good);
 }
 .notice.warning,
 [role='alert'] > p:first-child {
@@ -341,7 +521,7 @@ code {
   display: inline-block;
   padding: 0.15rem 0.5rem;
   border-radius: var(--r-control);
-  background: var(--leaf-wash);
+  background: var(--brand-wash);
   color: var(--ink);
   font-size: var(--meta);
   font-weight: 550;
@@ -354,6 +534,9 @@ code {
 .stage[data-stage='Awaiting payment'] {
   background: var(--signal-wash);
   color: var(--signal-text);
+}
+[dir='rtl'] .icon.turns {
+  transform: scaleX(-1);
 }
 .icon {
   flex: none;
@@ -382,4 +565,8 @@ code {
   max-width: 100%;
   height: 32px;
   object-fit: contain;
+}
+/* A display rule of a button would show it all the same. */
+[hidden]:not([hidden='until-found']) {
+  display: none !important;
 }

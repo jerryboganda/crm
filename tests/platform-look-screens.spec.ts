@@ -104,7 +104,7 @@ for (const [locale, theme, t] of looks) {
     await expect(onPaper).toBeVisible();
     await expect(onPaper).not.toBeEmpty();
     await expect(page.getByRole('heading', { name: t.overview, level: 1 })).toBeVisible();
-    await expect(page.locator('.page-head')).toContainText('Corner bicycles');
+    await expect(page.locator('main .print-only').first()).toContainText('Corner bicycles');
     for (const part of ['.rail', '.tabs']) await expect(page.locator(part)).toBeHidden();
     await expect(page.getByRole('button', { name: t.printReport })).toBeHidden();
     await expect(page.getByRole('button', { name: t.repOwnDates })).toBeHidden();
@@ -115,7 +115,9 @@ for (const [locale, theme, t] of looks) {
     // A narrowed report says so on paper, where the lists that narrowed it are gone.
     const { staff } = await whole(page.request, (await made.json()).id);
     await page.goto(`/overview?staff=${staff[0].user_id}`);
-    await expect(page.getByText(`${t.repPerson}: ${staff[0].name}`)).toBeVisible();
+    await expect(
+      page.locator('.print-only').filter({ hasText: `${t.repPerson}: ${staff[0].name}` }),
+    ).toBeVisible();
     await expect(page.getByRole('combobox', { name: t.repPerson })).toBeHidden();
     await page.screenshot({ path: info.outputPath(`report-on-paper-${locale}.png`) });
     await context.close();
@@ -150,7 +152,7 @@ for (const [locale, theme, t] of looks) {
       await expect(front.getByRole('main')).toContainText(named[locale]);
       await expect(front.getByRole('contentinfo').getByRole('link', { name: 'help@' })).toBeVisible();
       const leaf = () =>
-        front.evaluate(() => document.documentElement.style.getPropertyValue('--leaf').toLowerCase());
+        front.evaluate(() => document.documentElement.style.getPropertyValue('--brand').toLowerCase());
       expect(await leaf()).not.toBe('');
       await front.goto('/today');
       await expect(front.locator('.wordmark')).toHaveText(named[locale]);

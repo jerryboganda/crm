@@ -152,11 +152,11 @@ test('S1.01 · an owner opens a business from a link, with no email, and brings 
   const off = page.locator('form').filter({ hasText: en.authenticatorTurnOffHelp });
   await off.getByLabel(en.password).fill(password);
   await off.getByLabel(en.mfaCode).fill('000000');
-  await off.getByRole('button').click();
+  await off.getByRole('button', { name: en.authenticatorTurnOff }).click();
   await expect(page.getByText(en.authenticatorRefused)).toBeVisible();
   await off.getByLabel(en.password).fill(password);
   await off.getByLabel(en.mfaCode).fill(await code());
-  await off.getByRole('button').click();
+  await off.getByRole('button', { name: en.authenticatorTurnOff }).click();
   await expect(page.getByText(en.authenticatorOff)).toBeVisible();
   expect((await (await signIn()).json()).twoFactorRedirect).toBeFalsy();
   expect((await otherDevice.request.get('/api/workspace')).ok()).toBeTruthy();
@@ -188,7 +188,7 @@ test('S1.01 · an owner opens a business from a link, with no email, and brings 
     // A setting that could never send anything is not offered.
     await staff.goto('/settings');
     await expect(staff.getByRole('heading', { name: en.preferences })).toBeVisible();
-    await expect(staff.getByText(en.digestTitle)).toHaveCount(0);
+    await expect(staff.getByText(en.digestOn)).toHaveCount(0);
 
     const late = await browser.newContext({ baseURL: origin });
     const latecomer = await late.newPage();
@@ -197,6 +197,12 @@ test('S1.01 · an owner opens a business from a link, with no email, and brings 
     await late.close();
 
     await page.reload();
+    await page
+      .getByRole('listitem')
+      .filter({ hasText: 'Linked agent' })
+      .locator('summary')
+      .filter({ hasText: en.change })
+      .click();
     await page.getByRole('button', { name: `${en.passwordLink}: Linked agent` }).click();
     await page.getByRole('dialog').getByRole('button', { name: en.passwordLink }).click();
     const reset = await page.getByLabel(`${en.linkToShare}: Linked agent`).inputValue();

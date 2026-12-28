@@ -8,13 +8,20 @@ import type { Attendance, AttendanceDay, Correction, OwnShift, ShiftTimes } from
 import { asEvents, summarize } from '../../src/attendance-math.mjs';
 import { instantOf, localOf } from './clock';
 import { useList } from './data';
+import { axisOf, DayLine, type LineSpan } from './day-line';
+import { Empty, Skeleton } from './empty';
+import { Fold } from './fold';
 import { Page } from './frame';
+import { Icon, type IconName } from './icons';
+import { LoadFault } from './load-fault';
 import { Availability } from './notices';
 import { serverNow } from './now';
 import { fill, usePreferences, useText } from './preferences';
+import { Prompt } from './prompt';
 import { useDays } from './reports/frame';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
-import { ThreadLoader } from './thread-line';
+import { State } from './toolbar';
 
 type Shift = AttendanceDay['shifts'][number];
 
@@ -86,10 +93,10 @@ function Taps({ shift }: { shift: OwnShift | null }) {
   const { busy, run, write } = useWorkspace();
   const tap = (action: string) => void run(() => write({ action }));
   const next = !shift
-    ? (['start-shift', t.shiftStart] as const)
+    ? (['start-shift', t.shiftStart, 'play'] as const)
     : shift.onBreakSince
-      ? (['end-break', t.shiftReturn] as const)
-      : (['start-break', t.shiftBreak] as const);
+      ? (['end-break', t.shiftReturn, 'play'] as const)
+      : (['start-break', t.shiftBreak, 'pause'] as const);
   return (
     <div className="shift-taps">
       <button
@@ -97,16 +104,31 @@ function Taps({ shift }: { shift: OwnShift | null }) {
         disabled={busy}
         onClick={() => tap(next[0])}
       >
-        {next[1]}
+        <m.span
+          key={next[0]}
+          className="tap-words"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.14 }}
+        >
+          <Icon name={next[2]} size={20} />
+          {next[1]}
+        </m.span>
       </button>
       {shift && (
         <button className="quiet" disabled={busy} onClick={() => tap('end-shift')}>
-          {t.shiftEnd}
+          <span className="tap-words">
+            <Icon name="stop" size={20} />
+            {t.shiftEnd}
+          </span>
         </button>
       )}
     </div>
   );
 }
+
+const standingIcon = (shift: OwnShift | null): IconName =>
+  !shift ? 'minus' : shift.onBreakSince ? 'pause' : 'clock';
 
 function useStanding(shift: OwnShift | null) {
   const t = useText();
@@ -131,7 +153,10 @@ export function ShiftStrip() {
   return (
     <section className="shift-strip" aria-label={t.shift}>
       <p>
-        <strong>{standing}</strong>
+        <strong className="standing">
+          <Icon name={standingIcon(shift)} size={18} />
+          {standing}
+        </strong>
         {shift && <span className="muted">{fill(t.shiftSoFar, { time: length(worked) })}</span>}
       </p>
       <Taps shift={shift} />
@@ -139,32 +164,36 @@ export function ShiftStrip() {
   );
 }
 
-/** On Today: a shift of one's own that was left open, and what waits for whoever leads the team. */
-export function ShiftPrompts() {
+/** On Today, while a shift of one's own is still open from another day. */
+export function ForgottenPrompt() {
+  const t = useText();
+  const { attendance } = useWorkspace().snapshot;
+  const { dayOf } = useAttendanceFormats();
+  const day = useDays();
+  if (!attendance?.forgotten) return null;
+  return (
+    <Prompt
+      href="/shift"
+      icon="shift"
+      title={fill(t.shiftForgottenYours, { day: day(dayOf(attendance.forgotten)) })}
+    >
+      <span>{t.shiftForgottenYoursHelp}</span>
+    </Prompt>
+  );
+}
+
+/** On Today, what waits for whoever leads the team. */
+export function TeamShiftsPrompt() {
   const t = useText();
   const { active, snapshot } = useWorkspace();
   const { count } = useFormats(active.time_zone);
-  const { dayOf } = useAttendanceFormats();
-  const day = useDays();
-  const { attendance } = snapshot;
-  if (!attendance) return null;
-  const { forgotten, toDecide, leftOpen } = attendance;
+  const { toDecide = 0, leftOpen = 0 } = snapshot.attendance ?? {};
+  if (!toDecide && !leftOpen) return null;
   return (
-    <>
-      {forgotten && (
-        <Link className="setup-prompt" href="/shift">
-          <strong>{fill(t.shiftForgottenYours, { day: day(dayOf(forgotten)) })}</strong>
-          <span>{t.shiftForgottenYoursHelp}</span>
-        </Link>
-      )}
-      {toDecide + leftOpen > 0 && (
-        <Link className="setup-prompt" href="/shift/team">
-          <strong>{t.shiftTeamTitle}</strong>
-          {toDecide > 0 && <span>{`${t.shiftToDecide}: ${count(toDecide)}`}</span>}
-          {leftOpen > 0 && <span>{`${t.shiftLeftOpen}: ${count(leftOpen)}`}</span>}
-        </Link>
-      )}
-    </>
+    <Prompt href="/shift/team" icon="shift" title={t.shiftTeamTitle}>
+      {toDecide > 0 && <span>{`${t.shiftToDecide}: ${count(toDecide)}`}</span>}
+      {leftOpen > 0 && <span>{`${t.shiftLeftOpen}: ${count(leftOpen)}`}</span>}
+    </Prompt>
   );
 }
 
@@ -177,9 +206,11 @@ const tabs = [
 export function ShiftPage({
   title,
   lead = false,
+  back,
   children,
 }: {
   title: string;
+  back?: { href: string; label: string };
   /** Only for those who lead others. */
   lead?: boolean;
   children: ReactNode;
@@ -193,21 +224,29 @@ export function ShiftPage({
   const barred = active.role === 'finance' || active.role === 'support' || (lead && !leads);
   if (!snapshot.attendance || barred)
     return (
-      <section className="panel stack">
-        <h1>{title}</h1>
-        <p>{barred ? t.denied : t.shiftsOff}</p>
-        {!snapshot.attendance && active.role === 'owner' && (
-          <div>
-            <Link className="button quiet" href="/settings/shifts">
-              {t.shiftSettings}
-            </Link>
-          </div>
-        )}
-      </section>
+      <Page title={title}>
+        <Empty
+          icon={barred ? 'lock' : 'shift'}
+          title={active.role === 'finance' ? t.financeToday : barred ? t.denied : t.shiftsOff}
+          action={
+            barred ? (
+              <Link className="button quiet" href="/today">
+                {t.goToday}
+              </Link>
+            ) : (
+              active.role === 'owner' && (
+                <Link className="button quiet" href="/settings/shifts">
+                  {t.shiftSettings}
+                </Link>
+              )
+            )
+          }
+        />
+      </Page>
     );
   const { toDecide } = snapshot.attendance;
   return (
-    <Page title={title} note={t.shiftHelp}>
+    <Page title={title} note={back ? t.shiftPersonNote : lead ? t.shiftTeamNote : t.shiftNote} back={back}>
       {leads && (
         <nav className="tabs" aria-label={t.shift}>
           {tabs.map(({ href, label }) => {
@@ -239,13 +278,6 @@ export function MyShift() {
   return (
     <ShiftPage title={t.shift}>
       <Now />
-      <details>
-        <summary>{t.shiftWhat}</summary>
-        <div className="stack tight shift-words">
-          <p>{t.shiftWhatHelp}</p>
-          <p>{t.shiftWhatNot}</p>
-        </div>
-      </details>
       <MyDays />
     </ShiftPage>
   );
@@ -262,13 +294,23 @@ function Now() {
   return (
     <section className="panel stack shift-now" aria-label={standing}>
       <div className="stack tight">
-        <h2>{standing}</h2>
+        <m.h2
+          key={shift ? (shift.onBreakSince ?? shift.startedAt) : 'off'}
+          className="standing"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.16 }}
+        >
+          <Icon name={standingIcon(shift)} size={20} />
+          {standing}
+        </m.h2>
         {shift ? (
           <p className="figure">{fill(t.shiftSoFar, { time: length(worked) })}</p>
         ) : (
           <p className="muted">{t.shiftOffHelp}</p>
         )}
       </div>
+      {shift && <DayLine spans={[{ ...shift, known: new Date(serverNow()).toISOString(), runs: true }]} />}
       <Taps shift={shift} />
       {shift && !shift.onBreakSince && <Availability />}
     </section>
@@ -284,54 +326,85 @@ export function Days({ list, own = false }: { list: ReturnType<typeof useAttenda
   const day = useDays();
   const { rows, more, busy, failed, retry, showMore } = list;
   return (
-    <>
-      {failed && (
-        <div role="alert" className="stack tight">
-          <p>{t.shiftError}</p>
-          <div>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
-        </div>
-      )}
-      {!rows && !failed && <ThreadLoader label={t.loading} />}
-      {rows?.length === 0 && <p className="muted">{t.shiftNone}</p>}
-      {!!rows?.length && <FiguresHelp />}
-      {rows?.map((row) => (
-        <section className="section" key={row.day} aria-label={day(row.day)}>
-          <h2>{day(row.day)}</h2>
-          {row.shifts.map((shift) => (
-            <OneShift key={shift.id} shift={shift} day={row.day} own={own} />
+    <div className="split-frame">
+      <div className="split">
+        <div className="stack">
+          {failed && <LoadFault label={t.shiftError} onRetry={retry} />}
+          {!rows && !failed && <Skeleton rows={5} label={t.loading} />}
+          {rows?.length === 0 && <Empty icon="shift" title={t.shiftNone} />}
+          {rows?.map((row) => (
+            <section className="panel section shift-day" key={row.day} aria-label={day(row.day)}>
+              <h2>{day(row.day)}</h2>
+              {row.shifts.map((shift) => (
+                <OneShift key={shift.id} shift={shift} day={row.day} own={own} />
+              ))}
+              <Recorded row={row} />
+            </section>
           ))}
-          <Recorded row={row} />
-        </section>
-      ))}
-      {more && (
-        <div>
-          <button className="quiet" disabled={busy} onClick={() => void showMore()}>
-            {t.showMore}
-          </button>
+          {more && (
+            <div>
+              <button className="quiet" disabled={busy} onClick={() => void showMore()}>
+                {t.showMore}
+              </button>
+            </div>
+          )}
         </div>
-      )}
-    </>
+        {(own || !!rows?.length) && (
+          <aside className="stack">
+            {!!rows?.length && <FiguresHelp />}
+            {own && (
+              <Fold look="text" icon="info" label={t.shiftWhat}>
+                <div className="stack tight">
+                  <p>{t.shiftWhatHelp}</p>
+                  <p>{t.shiftWhatNot}</p>
+                </div>
+              </Fold>
+            )}
+          </aside>
+        )}
+      </div>
+    </div>
   );
 }
+
+/** A shift as its line needs it. Its hours count up to the last contact, which is as far as anything is known. */
+export const lineOf = ({ summary, flaggedAt }: Shift): LineSpan => ({
+  ...summary,
+  known: new Date(Date.parse(summary.startedAt) + summary.grossSeconds * 1000).toISOString(),
+  runs: !summary.endedAt && !flaggedAt,
+});
 
 /** Two figures stand beside the hours and change nothing in them, which has to be said once. */
 export function FiguresHelp() {
   const t = useText();
   return (
-    <p className="hint shift-words">
-      <strong>{t.shiftLost}</strong>: {t.shiftLostHelp} <strong>{t.shiftActive}</strong>: {t.shiftActiveHelp}
-    </p>
+    <dl className="hint shift-help">
+      <div>
+        <dt>{t.shiftLost}</dt>
+        <dd>{t.shiftLostHelp}</dd>
+      </div>
+      <div>
+        <dt>{t.shiftActive}</dt>
+        <dd>{t.shiftActiveHelp}</dd>
+      </div>
+      <div>
+        <dt>{t.shiftClock}</dt>
+        <dd>{t.shiftHelp}</dd>
+      </div>
+    </dl>
   );
 }
+
+const roomy = ({ from, until }: { from: number; until: number }) => ({
+  from,
+  until: until + Math.max(until - from, 60_000) / 5,
+});
 
 function OneShift({ shift, day, own }: { shift: Shift; day: string; own: boolean }) {
   const t = useText();
   const { time, span, length } = useAttendanceFormats();
   const [asks, setAsks] = useState(false);
+  const ask = useRef<HTMLButtonElement>(null);
   const { summary, corrections, flaggedAt } = shift;
   const { startedAt, endedAt } = summary;
   const waits = corrections.some(({ state }) => state === 'waiting');
@@ -345,16 +418,27 @@ function OneShift({ shift, day, own }: { shift: Shift; day: string; own: boolean
             : fill(runs ? t.shiftRunning : t.shiftUnfinished, { time: time(startedAt, day) })}
         </strong>
         {own && !runs && !waits && (
-          <button className="quiet" aria-expanded={asks} onClick={() => setAsks(!asks)}>
+          <button ref={ask} className="quiet" aria-expanded={asks} onClick={() => setAsks(!asks)}>
+            <Icon name="edit" size={20} />
             {t.shiftAsk}
           </button>
         )}
       </div>
-      {flaggedAt && !endedAt && <p className="is-late">{t.shiftForgotten}</p>}
+      {flaggedAt && !endedAt && (
+        <p className="is-late standing">
+          <Icon name="alert" size={18} />
+          <span>{t.shiftForgotten}</span>
+        </p>
+      )}
+      {/* An open end needs room on the line, or it would look like one that was recorded. */}
+      <DayLine
+        spans={[lineOf(shift)]}
+        axis={flaggedAt && !endedAt ? roomy(axisOf([lineOf(shift)])) : undefined}
+      />
       <dl className="tally">
         {/* The figure at the top of the page counts on, and two that differ by a minute would look like a mistake. */}
         {!(own && runs) && (
-          <div>
+          <div className="is-main">
             <dt>{t.shiftNet}</dt>
             <dd>{length(summary.netSeconds)}</dd>
           </div>
@@ -377,7 +461,15 @@ function OneShift({ shift, day, own }: { shift: Shift; day: string; own: boolean
           <dd>{length(summary.activeSeconds)}</dd>
         </div>
       </dl>
-      {asks && !waits && <AskCorrection shift={shift} onDone={() => setAsks(false)} />}
+      {asks && !waits && (
+        <AskCorrection
+          shift={shift}
+          onDone={(sent) => {
+            setAsks(false);
+            if (!sent) ask.current?.focus();
+          }}
+        />
+      )}
       {corrections.length > 0 && (
         <ul className="lines">
           {corrections.map((correction) => (
@@ -396,15 +488,15 @@ function Decision({ correction }: { correction: Correction }) {
   const t = useText();
   const { date } = useAttendanceFormats();
   const { state, decider, decided_at, decision_reason } = correction;
-  if (state === 'waiting') return <strong>{t.shiftStillWaiting}</strong>;
+  if (state === 'waiting') return <State tone="wait">{t.shiftStillWaiting}</State>;
   return (
     <>
-      <strong>
+      <State tone={state === 'approved' ? 'good' : 'bad'} icon={state === 'approved' ? 'check' : 'close'}>
         {fill(state === 'approved' ? t.shiftApprovedBy : t.shiftRefusedBy, {
           name: decider ?? '',
           time: date(decided_at!),
         })}
-      </strong>
+      </State>
       <p dir="auto">{decision_reason}</p>
     </>
   );
@@ -416,6 +508,8 @@ export function Compared({ correction, day }: { correction: Correction; day: str
   const { time, span, date, dayOf } = useAttendanceFormats();
   const { locale } = usePreferences();
   const { before, after, person, requested_at, reason } = correction;
+  // On one scale, so what moved is seen before it is read.
+  const axis = axisOf([before, after]);
   const open = (from: string, on: string) => fill(t.shiftNoEnd, { from: time(from, on) });
   const say = ({ startedAt, endedAt, breaks, onBreakSince }: ShiftTimes) => {
     const on = dayOf(startedAt);
@@ -431,9 +525,15 @@ export function Compared({ correction, day }: { correction: Correction; day: str
     <>
       <dl className="facts">
         <dt>{t.shiftBefore}</dt>
-        <dd>{say(before)}</dd>
+        <dd>
+          {say(before)}
+          <DayLine spans={[before]} axis={axis} />
+        </dd>
         <dt>{t.shiftAfter}</dt>
-        <dd>{say(after)}</dd>
+        <dd>
+          {say(after)}
+          <DayLine spans={[after]} axis={axis} />
+        </dd>
       </dl>
       <p dir="auto">{reason}</p>
       <p className="small muted">{fill(t.shiftAskedBy, { name: person, time: date(requested_at) })}</p>
@@ -441,11 +541,31 @@ export function Compared({ correction, day }: { correction: Correction; day: str
   );
 }
 
+/** The recorded times above the ones in the fields, which shows a slip while it is typed. */
+function TwoLines({ before, after }: { before: ShiftTimes; after: ShiftTimes }) {
+  const t = useText();
+  const axis = axisOf([before, after]);
+  return (
+    <div className="two-lines" aria-hidden="true">
+      <span>{t.shiftBefore}</span>
+      <DayLine spans={[before]} axis={axis} />
+      <span>{t.shiftAfter}</span>
+      <DayLine spans={[after]} axis={axis} />
+    </div>
+  );
+}
+
 type Typed = { key: number; from: string; until: string; pressed?: { from: string; until: string | null } };
 
-function AskCorrection({ shift: { id, summary }, onDone }: { shift: Shift; onDone: () => void }) {
+function AskCorrection({
+  shift: { id, summary },
+  onDone,
+}: {
+  shift: Shift;
+  onDone: (sent?: boolean) => void;
+}) {
   const t = useText();
-  const { active, busy, submit, post, refresh, notify } = useWorkspace();
+  const { active, submit, post, refresh, notify } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   const zone = active.time_zone;
   const shown = (at: string | null) => (at ? localOf(at, zone) : '');
@@ -458,6 +578,7 @@ function AskCorrection({ shift: { id, summary }, onDone }: { shift: Shift; onDon
     ].map((pressed, key) => ({ key, from: shown(pressed.from), until: shown(pressed.until), pressed })),
   );
   const next = useRef(breaks.length);
+  const [ends, setEnds] = useState({ from: shown(summary.startedAt), until: shown(summary.endedAt) });
   const known = [
     summary.startedAt,
     summary.endedAt,
@@ -466,11 +587,29 @@ function AskCorrection({ shift: { id, summary }, onDone }: { shift: Shift; onDon
   /** A field shows whole minutes. One that nobody changed keeps its own seconds, or those of a tap in that minute. */
   const meant = (typed: string, own?: string | null) =>
     [own, ...known].find((at) => at && shown(at) === typed) ?? instantOf(typed, zone);
+  /** The times as they stand in the fields, once they make a shift. */
+  const typed = (() => {
+    if (!ends.from || !ends.until || !(ends.from < ends.until)) return null;
+    if (
+      breaks.some(
+        ({ from, until }) => !from || !until || from > until || from < ends.from || until > ends.until,
+      )
+    )
+      return null;
+    return {
+      startedAt: meant(ends.from, summary.startedAt),
+      endedAt: meant(ends.until, summary.endedAt),
+      breaks: breaks.map(({ from, until, pressed }) => ({
+        from: meant(from, pressed?.from),
+        until: meant(until, pressed?.until),
+      })),
+    };
+  })();
   const change = (key: number, part: Partial<Typed>) =>
     setBreaks((held) => held.map((one) => (one.key === key ? { ...one, ...part } : one)));
   return (
     <form
-      className="panel stack"
+      className="stack ask-correction"
       aria-label={t.shiftAsk}
       onSubmit={(event) =>
         submit(event, async (fields) => {
@@ -485,7 +624,7 @@ function AskCorrection({ shift: { id, summary }, onDone }: { shift: Shift; onDon
             })),
             reason: fields.get('reason'),
           });
-          onDone();
+          onDone(true);
           await refresh();
           notify('shiftAsked');
         })
@@ -501,7 +640,8 @@ function AskCorrection({ shift: { id, summary }, onDone }: { shift: Shift; onDon
             dir="ltr"
             required
             autoFocus
-            defaultValue={shown(summary.startedAt)}
+            value={ends.from}
+            onChange={(event) => setEnds({ ...ends, from: event.target.value })}
           />
         </label>
         <label>
@@ -511,7 +651,8 @@ function AskCorrection({ shift: { id, summary }, onDone }: { shift: Shift; onDon
             type="datetime-local"
             dir="ltr"
             required
-            defaultValue={shown(summary.endedAt)}
+            value={ends.until}
+            onChange={(event) => setEnds({ ...ends, until: event.target.value })}
           />
         </label>
       </div>
@@ -562,25 +703,39 @@ function AskCorrection({ shift: { id, summary }, onDone }: { shift: Shift; onDon
               setBreaks((held) => [...held, { key: next.current++, from: day, until: day }]);
             }}
           >
+            <Icon name="plus" size={20} />
             {t.shiftAddBreak}
           </button>
         </div>
       )}
+      {typed && <TwoLines before={summary} after={typed} />}
       <label>
         {t.shiftAskReason}
         <textarea name="reason" dir="auto" rows={2} maxLength={500} required />
       </label>
       <div className="row">
-        <button className="primary" disabled={busy}>
-          {t.shiftAskSend}
-        </button>
-        <button type="button" className="text" onClick={onDone}>
+        <Save>{t.shiftAskSend}</Save>
+        <button type="button" className="text" onClick={() => onDone()}>
           {t.cancel}
         </button>
       </div>
     </form>
   );
 }
+
+const logIcons: Record<AttendanceDay['events'][number]['kind'], IconName> = {
+  signed_in: 'user',
+  signed_out: 'leave',
+  shift_started: 'play',
+  shift_ended: 'stop',
+  shift_flagged: 'alert',
+  break_started: 'pause',
+  break_ended: 'play',
+  busy: 'minus',
+  available: 'check',
+  disconnected: 'plug',
+  connected: 'plug',
+};
 
 /** The whole log of a day, the times the app was in use, and the reports that were saved. Nothing is left out. */
 function Recorded({ row: { day, events, shifts } }: { row: AttendanceDay }) {
@@ -590,12 +745,14 @@ function Recorded({ row: { day, events, shifts } }: { row: AttendanceDay }) {
   const used = shifts.flatMap(({ summary }) => summary.active);
   const reports = shifts.flatMap(({ reports }) => reports);
   return (
-    <details>
-      <summary>{t.shiftKept}</summary>
+    <Fold look="text" icon="history" label={t.shiftKept}>
       <ol className="lines">
         {events.map(({ kind, at }, index) => (
           <li className="line" key={index}>
-            <span>{t[`shiftDid_${kind}`]}</span>
+            <span className="standing">
+              <Icon name={logIcons[kind]} size={18} />
+              {t[`shiftDid_${kind}`]}
+            </span>
             <time dateTime={at}>{time(at, day)}</time>
           </li>
         ))}
@@ -620,6 +777,6 @@ function Recorded({ row: { day, events, shifts } }: { row: AttendanceDay }) {
           </li>
         ))}
       </ol>
-    </details>
+    </Fold>
   );
 }

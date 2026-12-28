@@ -11,6 +11,8 @@ const paid = ['**/platform.spec.ts', '**/billing-screens.spec.ts'];
 // Separate ports and build folders let the three suites run at the same time. The shift does it for a second checkout.
 const shift = Number(process.env.CRM_TEST_PORT_SHIFT ?? 0);
 const at = (number: number) => number + shift;
+/** Each shift builds in folders of its own, so parts of one suite can run side by side in one checkout. */
+const folder = (name: string) => (shift ? `${name}-${shift}` : name);
 const [suitePort, distDir] = production
   ? [3104, '.next-production']
   : mail
@@ -48,7 +50,7 @@ const liveServer = {
   env: {
     ...local,
     APP_ORIGIN: live.origin,
-    CRM_DIST_DIR: '.next-fixture-live',
+    CRM_DIST_DIR: folder('.next-fixture-live'),
     CRM_DATABASE_URL: '',
     CRM_AUTH_DATABASE_URL: '',
     CRM_CHATWOOT_URL: `http://127.0.0.1:${live.chatwootPort}`,
@@ -129,6 +131,7 @@ export default defineConfig({
             env: production
               ? {
                   APP_ORIGIN: 'https://crm.example.test',
+                  // There is one build, made by scripts/test-production.mjs.
                   CRM_DIST_DIR: distDir,
                   CRM_SIGNUP: 'open',
                   AUTH_SECRET: 'local-test-only-fixed-random-looking-31ef8a8b',
@@ -145,7 +148,7 @@ export default defineConfig({
                 }
               : {
                   APP_ORIGIN: origin,
-                  CRM_DIST_DIR: distDir,
+                  CRM_DIST_DIR: folder(distDir),
                   ...local,
                   CRM_DATABASE_URL: process.env.CRM_TEST_DATABASE_URL ?? '',
                   CRM_AUTH_DATABASE_URL: process.env.CRM_TEST_AUTH_DATABASE_URL ?? '',

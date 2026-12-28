@@ -3,8 +3,10 @@
 import type { DealSource } from '../../src/deal-facts';
 import type { ConversationRecord } from '../../src/records';
 import type { NextStep } from '../../src/tasks';
+import { shortDate } from './clock';
+import { Fold } from './fold';
 import { SourceForm, useSourceName, wayKnown } from './heard';
-import { useText } from './preferences';
+import { usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { usePersonName } from './tasks';
 
@@ -29,12 +31,26 @@ export function SourceOf({ source }: { source: DealSource | null }) {
 }
 
 /** What happens next and when, or that nobody planned anything. `listed` where the follow-up itself is shown too. */
-export function NextOf({ next, listed }: { next: NextStep | null; listed?: boolean }) {
+export function NextOf({
+  next,
+  listed,
+  row,
+}: {
+  next: NextStep | null;
+  listed?: boolean;
+  /** In a row of many: a short date, and who does it only when that is not the owner the row already names. */
+  row?: { owner: string | null };
+}) {
   const t = useText();
   const { active } = useWorkspace();
+  const { locale } = usePreferences();
   const { date } = useFormats(active.time_zone);
   if (!next) return <>{t.noFollowup}</>;
-  const time = <time dateTime={next.due}>{date(next.due)}</time>;
+  const time = (
+    <time dateTime={next.due} title={row && date(next.due)}>
+      {row ? shortDate(next.due, active.time_zone, locale) : date(next.due)}
+    </time>
+  );
   if (listed) return time;
   return (
     <>
@@ -45,8 +61,12 @@ export function NextOf({ next, listed }: { next: NextStep | null; listed?: boole
           <bdi>{next.note}</bdi>
         </>
       )}
-      {' · '}
-      <bdi>{next.owner ?? t.nobody}</bdi>
+      {(!row || next.owner !== row.owner) && (
+        <>
+          {' · '}
+          <bdi>{next.owner ?? t.nobody}</bdi>
+        </>
+      )}
     </>
   );
 }
@@ -87,7 +107,7 @@ export function DealFacts({ deal, open, listed }: { deal: Deal; open: boolean; l
 }
 
 /** What staff may put right: the source, and for an owner or a manager also whose it is. */
-export function DealCorrections({ deal, helpers }: { deal: Deal; helpers: string[] }) {
+export function DealCorrections({ deal, helpers, name }: { deal: Deal; helpers: string[]; name: string }) {
   const t = useText();
   const { active, snapshot, busy, submit, write } = useWorkspace();
   const nameOf = usePersonName();
@@ -98,8 +118,7 @@ export function DealCorrections({ deal, helpers }: { deal: Deal; helpers: string
   return (
     <>
       {supervises && others.length > 0 && (
-        <details key={`owner:${deal.owner?.id}`}>
-          <summary>{t.dealGive}</summary>
+        <Fold key={`owner:${deal.owner?.id}`} icon="user" label={t.dealGive} name={name}>
           <form
             className="stack"
             onSubmit={(event) =>
@@ -135,12 +154,16 @@ export function DealCorrections({ deal, helpers }: { deal: Deal; helpers: string
               {t.dealGive}
             </button>
           </form>
-        </details>
+        </Fold>
       )}
-      <details key={`source:${deal.source?.source}:${deal.source?.campaign}`}>
-        <summary>{t.dealSourceFix}</summary>
+      <Fold
+        key={`source:${deal.source?.source}:${deal.source?.campaign}`}
+        icon="edit"
+        label={t.dealSourceFix}
+        name={name}
+      >
         <SourceForm conversation={deal.conversation_id} opportunity={deal.id} />
-      </details>
+      </Fold>
     </>
   );
 }

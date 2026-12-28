@@ -5,10 +5,15 @@ import Link from 'next/link';
 import type { SupportGrant } from '../../src/support';
 import type { en } from '../language';
 import { useRecord } from './data';
+import { Empty, Skeleton } from './empty';
 import { Page } from './frame';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
+import { PanelHead } from './panel-head';
 import { fill, usePreferences, useText } from './preferences';
+import { PromptMark } from './prompt';
 import { useFormats, useWorkspace } from './session';
-import { ThreadLoader } from './thread-line';
+import { State } from './toolbar';
 
 /** Support may look around and nothing else, so screens leave out every control that would be refused. */
 export const useReadOnly = () => useWorkspace().active.role === 'support';
@@ -27,7 +32,10 @@ export function SupportBanner() {
   if (active.role !== 'support' || !grant || !until) return null;
   return (
     <div className="support-banner">
-      <p>{fill(t.supportBanner, { business: active.name, time: date(until) })}</p>
+      <p className="with-icon">
+        <Icon name="shield" size={20} />
+        {fill(t.supportBanner, { business: active.name, time: date(until) })}
+      </p>
       <button
         className="quiet"
         disabled={busy}
@@ -52,6 +60,7 @@ export function SupportPrompt() {
   if (!snapshot.support?.requests) return null;
   return (
     <section className="panel stack tight">
+      <PromptMark icon="help" />
       <h2>{t.supportWaiting}</h2>
       <div>
         <Link className="button quiet" href="/settings/support">
@@ -69,6 +78,7 @@ export function LinkNotices() {
   const { date } = useFormats(active.time_zone);
   return snapshot.linkNotices?.map(({ id, at, person, yours, reason }) => (
     <section className="panel stack tight" key={id}>
+      <PromptMark icon="key" />
       <h2>{yours ? t.linkMadeYours : fill(t.linkMadeFor, { name: person })}</h2>
       <p className="small muted">
         <bdi>{date(at)}</bdi>
@@ -104,6 +114,7 @@ export function LinkNotices() {
   ));
 }
 
+const pastIcons = { declined: 'close', ended: 'check', lapsed: 'clock' } as const;
 const past: Partial<Record<SupportGrant['state'], keyof typeof en>> = {
   declined: 'supportDeclined',
   ended: 'supportEnded',
@@ -126,20 +137,20 @@ export function SupportAccess() {
       }
     });
   const grants = value?.grants ?? [];
-  const open = grants.filter(({ state }) => state === 'waiting' || state === 'live');
+  // A request waits for a person, so it stands before the access that already runs.
+  const open = ['waiting', 'live'].flatMap((wanted) => grants.filter(({ state }) => state === wanted));
   const earlier = grants.filter(({ state }) => past[state]);
   return (
     <Page title={t.supportAccess} note={t.supportAccessHelp}>
-      {error && (
-        <div role="alert" className="stack tight">
-          <p>{t.recordError}</p>
-          <button className="quiet" onClick={retry}>
-            {t.retry}
-          </button>
-        </div>
+      {error && <LoadFault label={t.recordError} onRetry={retry} />}
+      {!value && !error && <Skeleton rows={2} label={t.loading} />}
+      {value && !grants.length && <Empty icon="shield" title={t.supportShut} text={t.supportNone} />}
+      {earlier.length > 0 && !open.length && (
+        <p className="with-icon">
+          <Icon name="lock" size={20} />
+          {t.supportShut}
+        </p>
       )}
-      {!value && !error && <ThreadLoader label={t.loading} />}
-      {value && !grants.length && <p className="muted">{t.supportNone}</p>}
       {open.map((grant) => (
         <m.section
           key={grant.id}
@@ -147,16 +158,23 @@ export function SupportAccess() {
           aria-label={grant.operator_name}
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
         >
-          <h2>
-            {grant.state === 'live'
-              ? fill(t.supportLive, { name: grant.operator_name, time: date(grant.expires_at!) })
-              : t.supportWaiting}
-          </h2>
-          {grant.state === 'waiting' && (
-            <p>{fill(t.supportFor, { name: grant.operator_name, time: hours(grant.hours) })}</p>
-          )}
-          <p dir="auto">{fill(t.supportReason, { reason: grant.reason })}</p>
+          <PanelHead
+            icon="shield"
+            tone={grant.state === 'live' ? 'good' : 'signal'}
+            title={
+              grant.state === 'live'
+                ? fill(t.supportLive, { name: grant.operator_name, time: date(grant.expires_at!) })
+                : t.supportWaiting
+            }
+          />
+          <div className="stack tight">
+            {grant.state === 'waiting' && (
+              <p>{fill(t.supportFor, { name: grant.operator_name, time: hours(grant.hours) })}</p>
+            )}
+            <p dir="auto">{fill(t.supportReason, { reason: grant.reason })}</p>
+          </div>
           {grant.state === 'waiting' ? (
             <div className="row">
               <button className="primary" disabled={busy} onClick={() => decide('approve', grant.id)}>
@@ -168,6 +186,7 @@ export function SupportAccess() {
             </div>
           ) : (
             <>
+              <Opened grant={grant} />
               <div>
                 <button
                   className="danger"
@@ -185,7 +204,6 @@ export function SupportAccess() {
                   {t.supportEnd}
                 </button>
               </div>
-              <Opened grant={grant} />
             </>
           )}
         </m.section>
@@ -196,14 +214,16 @@ export function SupportAccess() {
           <ul className="lines">
             {earlier.map((grant) => (
               <li className="line line-wraps" key={grant.id}>
-                <div className="stack tight">
-                  <span>
-                    <strong>{grant.operator_name}</strong>{' '}
-                    <span className="small muted">
-                      {date(grant.requested_at)} ·{' '}
-                      {fill(t[past[grant.state]!], { time: grant.ended_at ? date(grant.ended_at) : '' })}
-                    </span>
+                <div className="stack tight grows">
+                  <span className="pair-line">
+                    <strong>{grant.operator_name}</strong>
+                    <time className="small muted" dateTime={grant.requested_at}>
+                      {date(grant.requested_at)}
+                    </time>
                   </span>
+                  <State icon={pastIcons[grant.state as keyof typeof pastIcons]}>
+                    {fill(t[past[grant.state]!], { time: grant.ended_at ? date(grant.ended_at) : '' })}
+                  </State>
                   <span className="small" dir="auto">
                     {fill(t.supportReason, { reason: grant.reason })}
                   </span>

@@ -2,8 +2,10 @@
 
 import type { ThreadEvent } from '../../src/trail';
 import type { en } from '../language';
+import { Icon, type IconName } from './icons';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
+import { useClock } from './time-left';
 
 const lines: Record<ThreadEvent['kind'], keyof typeof en> = {
   taken: 'threadTaken',
@@ -17,6 +19,18 @@ const lines: Record<ThreadEvent['kind'], keyof typeof en> = {
   reopened: 'threadReopened',
   dealGiven: 'threadDealGiven',
 };
+const signs: Record<ThreadEvent['kind'], IconName> = {
+  taken: 'user',
+  takenOver: 'user',
+  given: 'user',
+  routed: 'route',
+  returned: 'route',
+  moved: 'route',
+  changed: 'route',
+  closed: 'check',
+  reopened: 'undo',
+  dealGiven: 'tag',
+};
 const openings: Record<NonNullable<ThreadEvent['because']>, keyof typeof en> = {
   customerWrote: 'threadCustomerWrote',
   staffWrote: 'threadStaffWrote',
@@ -28,6 +42,7 @@ export function EventLine({ event }: { event: ThreadEvent }) {
   const t = useText();
   const { active } = useWorkspace();
   const { date } = useFormats(active.time_zone);
+  const { time } = useClock(active.time_zone);
   const line =
     event.because === 'holderAway' && !event.to
       ? 'threadPutBack'
@@ -39,10 +54,12 @@ export function EventLine({ event }: { event: ThreadEvent }) {
   const values = Object.fromEntries(Object.entries(names).map(([gap, name]) => [gap, name ?? '']));
   return (
     <li className="event">
-      {fill(t[line], values)}
+      <Icon name={signs[event.kind]} size={16} /> {fill(t[line], values)}
       {team && event.kind !== 'moved' && ` · ${fill(t.threadTeam, { team })}`}
       {' · '}
-      <time dateTime={event.at}>{date(event.at)}</time>
+      <time dateTime={event.at} title={date(event.at)}>
+        {time(event.at)}
+      </time>
     </li>
   );
 }

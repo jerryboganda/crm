@@ -8,13 +8,19 @@ import type { EvidenceVisit, OrderEvidence, SourceDecision } from '../../../src/
 import type { en } from '../../language';
 import { conversionNames, conversionStates, conversionWhy } from '../conversion-words';
 import { useRecord } from '../data';
+import { Empty } from '../empty';
+import { Fold } from '../fold';
 import { Page } from '../frame';
 import { useSourceName, wayKnown } from '../heard';
+import { Icon, type IconName } from '../icons';
+import { LoadFault } from '../load-fault';
 import { fill, useChannelName, useText } from '../preferences';
 import { conversationLink } from '../queue';
 import { useFormats, useWorkspace } from '../session';
+import { Save } from '../save';
 import { ThreadLoader } from '../thread-line';
 import { proofLabels } from './attribution';
+import { NotForYou } from './frame';
 import { journeyLabels } from '../../../src/reports/words';
 
 type Label = keyof typeof en;
@@ -31,6 +37,13 @@ const choices = {
   unknown: 'jUnknown',
   automatic: 'eviAutomatic',
 } as const satisfies Record<SourceDecision['choice'], Label>;
+const verdictIcons = {
+  ad: 'megaphone',
+  late: 'clock',
+  organic: 'check',
+  other: 'globe',
+  unknown: 'help',
+} as const satisfies Record<OrderEvidence['verdict'], IconName>;
 /** What a person may need to find the advert again, in the order it narrows down. */
 const recorded: [keyof EvidenceVisit, Label][] = [
   ['medium', 'eviMedium'],
@@ -59,13 +72,7 @@ export function Evidence() {
   const { active } = useWorkspace();
   const params = useSearchParams();
   const ref = params.get('order') ?? '';
-  if (active.role !== 'owner' && active.role !== 'manager')
-    return (
-      <section className="panel stack">
-        <h1>{t.overview}</h1>
-        <p>{t.denied}</p>
-      </section>
-    );
+  if (active.role !== 'owner' && active.role !== 'manager') return <NotForYou title={t.overview} />;
   return <Order key={ref} order={ref} list={params.get('list')} />;
 }
 
@@ -84,23 +91,14 @@ function Order({
   const { value, error, retry } = useRecord<OrderEvidence>(
     `/api/attribution?order=${encodeURIComponent(order)}`,
   );
-  const back = (
-    <Link className="line-link" href={list ? `/overview/records?${list}` : '/overview/campaigns'}>
-      {t.recBack}
-    </Link>
-  );
+  const back = { href: list ? `/overview/records?${list}` : '/overview/campaigns', label: t.recBack };
   if (!value)
     return (
-      <Page title={t.eviTitle} actions={back}>
+      <Page title={t.eviTitle} back={back}>
         {error === 'missing' ? (
-          <p>{t.eviGone}</p>
+          <Empty icon="search" title={t.eviGone} />
         ) : error ? (
-          <div role="alert" className="row">
-            <p>{t.repLoadError}</p>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
+          <LoadFault label={t.repLoadError} onRetry={retry} />
         ) : (
           <ThreadLoader label={t.loading} />
         )}
@@ -125,9 +123,12 @@ function Order({
           <bdi>{money(payment.amount - payment.refunded, payment.currency)}</bdi>
         </>
       }
-      actions={back}
+      back={back}
     >
-      <section className="section">
+      <section className="panel verdict-hero">
+        <span className={`sign ${verdict === 'unknown' ? '' : verdict === 'late' ? 'is-signal' : 'is-good'}`}>
+          <Icon name={verdictIcons[verdict]} />
+        </span>
         <h2>{t[proofLabels[verdict]]}</h2>
         {where.length > 0 && (
           <p>
@@ -147,7 +148,7 @@ function Order({
       </section>
       <Steps evidence={value} />
       {decisions.length > 0 && (
-        <section className="section">
+        <section className="panel stack">
           <h2>{t.eviDecisions}</h2>
           <ul className="lines">
             {decisions.map((decision) => (
@@ -195,8 +196,15 @@ function Steps({ evidence }: { evidence: OrderEvidence }) {
   const channelName = useChannelName();
   const { visits, conversation, deal, registrations, offer, payment } = evidence;
   const at = (label: Label, time: string) => fill(t[label], { time: date(time) });
-  const step = (key: string, name: string, title: ReactNode, lines: (string | null)[]) => (
-    <li key={key} className="line">
+  const step = (
+    key: string,
+    name: string,
+    title: ReactNode,
+    lines: (string | null)[],
+    /** Whether it happened. A step that did not leaves its node open. */
+    done = true,
+  ) => (
+    <li key={key} className={done ? 'is-done' : undefined}>
       <span className="stack tight">
         <span className="small muted">{name}</span>
         {title && <strong>{title}</strong>}
@@ -209,13 +217,13 @@ function Steps({ evidence }: { evidence: OrderEvidence }) {
     </li>
   );
   return (
-    <section className="section">
+    <section className="panel stack">
       <h2>{t.eviSteps}</h2>
-      <ol className="lines">
+      <ol className="evi-steps">
         {visits.length ? (
           visits.map((visit) => <Visit key={visit.id} visit={visit} evidence={evidence} />)
         ) : (
-          <li className="line">
+          <li>
             <span className="stack tight">
               <span className="small muted">{t.eviVisit}</span>
               <span>{t.eviNoVisit}</span>
@@ -241,15 +249,24 @@ function Steps({ evidence }: { evidence: OrderEvidence }) {
           deal.qualifiedAt ? at('eviQualified', deal.qualifiedAt) : t.eviNotQualified,
         ])}
         {registrations.map(({ sentAt, usedAt }) =>
-          step(`registration ${sentAt}`, t.eviRegister, null, [
-            at('eviLinkMade', sentAt),
-            usedAt ? at('eviUsed', usedAt) : t.eviUnused,
-          ]),
+          step(
+            `registration ${sentAt}`,
+            t.eviRegister,
+            null,
+            [at('eviLinkMade', sentAt), usedAt ? at('eviUsed', usedAt) : t.eviUnused],
+            !!usedAt,
+          ),
         )}
-        {step('offer', t.eviOffer, <bdi>{payment.item}</bdi>, [
-          offer.sentAt ? at('eviSent', offer.sentAt) : t.eviNotSent,
-          offer.openedAt ? at('eviOpened', offer.openedAt) : t.eviNotOpened,
-        ])}
+        {step(
+          'offer',
+          t.eviOffer,
+          <bdi>{payment.item}</bdi>,
+          [
+            offer.sentAt ? at('eviSent', offer.sentAt) : t.eviNotSent,
+            offer.openedAt ? at('eviOpened', offer.openedAt) : t.eviNotOpened,
+          ],
+          !!offer.sentAt,
+        )}
         {step('payment', t.eviPayment, null, [
           at('eviPaidAt', payment.at),
           payment.by === 'website'
@@ -260,10 +277,16 @@ function Steps({ evidence }: { evidence: OrderEvidence }) {
           payment.reference && `${t.eviReference}: \u2068${payment.reference}\u2069`,
         ])}
         {evidence.reported.map((event) =>
-          step(event.name, t.eviMeta, t[conversionNames[event.name]], [
-            t[conversionStates[event.state]] + (event.test ? ` · ${t.cvTest}` : ''),
-            event.reason && t[conversionWhy[event.reason]],
-          ]),
+          step(
+            event.name,
+            t.eviMeta,
+            t[conversionNames[event.name]],
+            [
+              t[conversionStates[event.state]] + (event.test ? ` · ${t.cvTest}` : ''),
+              event.reason && t[conversionWhy[event.reason]],
+            ],
+            event.state === 'sent',
+          ),
         )}
       </ol>
     </section>
@@ -274,6 +297,7 @@ function Visit({ visit, evidence }: { visit: EvidenceVisit; evidence: OrderEvide
   const t = useText();
   const { active } = useWorkspace();
   const { date } = useFormats(active.time_zone);
+  const sourceName = useSourceName();
   const { id } = visit;
   const marks = [
     id === evidence.first && t.attFirst,
@@ -283,7 +307,7 @@ function Visit({ visit, evidence }: { visit: EvidenceVisit; evidence: OrderEvide
   const details = recorded.flatMap(([name, label]) => (visit[name] ? [[t[label], String(visit[name])]] : []));
   const campaign = visit.joined ?? visit.campaign;
   return (
-    <li className="line line-wraps">
+    <li className={`is-done ${id === evidence.credited ? 'is-credited' : ''}`}>
       <div className="stack tight">
         <span className="small muted">
           {t.eviVisit}
@@ -292,7 +316,7 @@ function Visit({ visit, evidence }: { visit: EvidenceVisit; evidence: OrderEvide
         <strong>
           <bdi>
             {['campaign', 'told', 'unknown'].includes(visit.journey)
-              ? visit.source
+              ? sourceName(visit.source)
               : t[journeyLabels[visit.journey]]}
           </bdi>
           {campaign && (
@@ -311,8 +335,7 @@ function Visit({ visit, evidence }: { visit: EvidenceVisit; evidence: OrderEvide
         {visit.joined_by && <span>{t[joins[visit.joined_by]]}</span>}
         {!visit.conversation && <span className="small muted">{t.eviOtherTeam}</span>}
         {details.length > 0 && (
-          <details>
-            <summary>{t.eviDetails}</summary>
+          <Fold label={t.eviDetails} icon="chevron" look="text">
             <dl className="facts">
               {details.map(([label, text]) => (
                 <div key={label} className="contents">
@@ -323,7 +346,7 @@ function Visit({ visit, evidence }: { visit: EvidenceVisit; evidence: OrderEvide
                 </div>
               ))}
             </dl>
-          </details>
+          </Fold>
         )}
       </div>
     </li>
@@ -333,7 +356,7 @@ function Visit({ visit, evidence }: { visit: EvidenceVisit; evidence: OrderEvide
 /** Sets the source by hand, or gives the word back to what was recorded. */
 function Match({ evidence }: { evidence: OrderEvidence }) {
   const t = useText();
-  const { busy, submit, post, refresh, notify } = useWorkspace();
+  const { submit, post, refresh, notify } = useWorkspace();
   const { value } = useRecord<CampaignNames>('/api/reports/names');
   const family = useSourceName();
   const help = useId();
@@ -343,10 +366,9 @@ function Match({ evidence }: { evidence: OrderEvidence }) {
   const named = campaign === 'new';
   const families = new Set([...platforms, ...(value?.campaigns.map((known) => known.family) ?? []), 'other']);
   return (
-    <details className="section">
-      <summary>{t.eviMatch}</summary>
+    <Fold label={t.eviMatch} icon="edit">
       <form
-        className="stack"
+        className="panel stack"
         onSubmit={(event) =>
           submit(event, async (fields) => {
             await post('/api/attribution', {
@@ -421,11 +443,9 @@ function Match({ evidence }: { evidence: OrderEvidence }) {
           {t.eviReasonHelp}
         </p>
         <div>
-          <button className="primary" disabled={busy}>
-            {t.eviSave}
-          </button>
+          <Save>{t.eviSave}</Save>
         </div>
       </form>
-    </details>
+    </Fold>
   );
 }

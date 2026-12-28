@@ -1,9 +1,12 @@
 'use client';
 
+import { useState } from 'react';
 import type { HandoverReason } from '../../src/ai/handover-reasons';
 import type { ConversationRecord } from '../../src/records';
 import type { en } from '../language';
 import { NotedFacts } from './agent-notes';
+import { Fold } from './fold';
+import { Icon } from './icons';
 import { useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 
@@ -59,17 +62,48 @@ const steps: Partial<Record<HandoverReason, Label>> = {
 export function AgentState({ agent }: { agent: ConversationRecord['agent'] }) {
   const t = useText();
   if (!agent?.answers && !agent?.stopped) return null;
-  return <span className="small muted">{agent.answers ? t.agentAnswers : t.agentPaused}</span>;
+  // Paused means that a person has to write, so it does not stand back like the facts around it.
+  return (
+    <span key={String(agent.answers)} className={`agent-state small${agent.answers ? ' muted' : ''}`}>
+      <Icon name={agent.answers ? 'draft' : 'user'} size={18} />
+      <span>{agent.answers ? t.agentAnswers : t.agentPaused}</span>
+    </span>
+  );
 }
+
+/** The handovers that somebody folded away. A later one in the same chat has another time, so it opens again. */
+const folded = new Set<string>();
 
 /** What the agent knows, right above the reply, until a person has written to the customer. */
 export function HandedOver({ record: { agent, conversation } }: { record: ConversationRecord }) {
+  const handover = agent?.handover;
+  if (!handover?.fresh) return null;
+  const key = `${conversation.id}:${handover.at}`;
+  return <FreshHandover key={key} id={key} chat={conversation.id} handover={handover} />;
+}
+
+function FreshHandover({
+  id,
+  chat,
+  handover,
+}: {
+  id: string;
+  chat: string;
+  handover: NonNullable<Agent['handover']>;
+}) {
   const t = useText();
-  if (!agent?.handover?.fresh) return null;
+  const [open] = useState(() => !folded.has(id));
   return (
-    <details className="notice handover" open>
+    <details
+      className="handover is-fresh"
+      open={open}
+      onToggle={(event) => {
+        if (event.currentTarget.open) folded.delete(id);
+        else folded.add(id);
+      }}
+    >
       <summary>{t.agentHandedOver}</summary>
-      <Summary chat={conversation.id} handover={agent.handover} />
+      <Summary chat={chat} handover={handover} />
     </details>
   );
 }
@@ -86,10 +120,9 @@ export function AgentPart({ record, readOnly }: { record: ConversationRecord; re
       <h3>{t.agentPart}</h3>
       <p>{answers ? t.agentAnswersHelp : t.agentStopped}</p>
       {handover && !handover.fresh && (
-        <details>
-          <summary>{t.agentLastHandover}</summary>
+        <Fold look="text" icon="chevron" label={t.agentLastHandover}>
           <Summary chat={conversation.id} handover={handover} />
-        </details>
+        </Fold>
       )}
       {mayRestart && !readOnly && (
         <>
@@ -104,6 +137,7 @@ export function AgentPart({ record, readOnly }: { record: ConversationRecord; re
               })
             }
           >
+            <Icon name="refresh" size={20} />
             {t.agentRestart}
           </button>
           <p className="hint">{t.agentRestartHelp}</p>
@@ -126,30 +160,33 @@ function Summary({
   const next = steps[reason as HandoverReason];
   const { asked, toSettle } = summary;
   return (
-    <div className="stack tight">
-      <p>
-        {t[reasonWords(reason)]}{' '}
-        <time className="small muted" dateTime={at}>
-          {date(at)}
-        </time>
-      </p>
-      <dl className="handover-facts">
-        <div>
-          <dt>{t.agentNext}</dt>
+    <dl className="handover-facts">
+      <div className="handover-next">
+        <dt>{t.agentNext}</dt>
+        <dd>
+          <bdi>{toSettle || t[next ?? 'nextAnswer']}</bdi>
+        </dd>
+      </div>
+      {asked && (
+        <div className="handover-asked">
+          <dt>{t.agentAsked}</dt>
           <dd>
-            <bdi>{toSettle || t[next ?? 'nextAnswer']}</bdi>
+            <q>
+              <bdi>{asked}</bdi>
+            </q>
           </dd>
         </div>
-        {asked && (
-          <div>
-            <dt>{t.agentAsked}</dt>
-            <dd>
-              <bdi>{asked}</bdi>
-            </dd>
-          </div>
-        )}
-        <NotedFacts chat={chat} notes={summary} />
-      </dl>
-    </div>
+      )}
+      <div>
+        <dt>{t.agentWhyHere}</dt>
+        <dd>
+          {t[reasonWords(reason)]}{' '}
+          <time className="small muted" dateTime={at}>
+            {date(at)}
+          </time>
+        </dd>
+      </div>
+      <NotedFacts chat={chat} notes={summary} />
+    </dl>
   );
 }

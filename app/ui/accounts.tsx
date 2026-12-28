@@ -4,6 +4,8 @@ import { useState } from 'react';
 import type { Contact, ContactRecord } from '../../src/records';
 import { settledStages } from '../stages';
 import { CopyButton } from './copy-field';
+import { Fold } from './fold';
+import { Icon } from './icons';
 import { useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
@@ -47,6 +49,7 @@ export function LinkedAccounts({
         <ul className="lines">
           {accounts.map((account) => (
             <li key={account.id} className="line">
+              <Icon name="link" size={20} />
               <span>
                 <bdi>{account.hint ?? t.customerAccount}</bdi>
                 <br />
@@ -79,8 +82,7 @@ export function LinkedAccounts({
         </ul>
       )}
       {!readOnly && (
-        <details>
-          <summary>{t.findAccount}</summary>
+        <Fold icon="search" label={t.findAccount}>
           <div className="stack">
             {contact.identities.length > 0 && (
               <form
@@ -177,7 +179,7 @@ export function LinkedAccounts({
               </div>
             )}
           </div>
-        </details>
+        </Fold>
       )}
     </section>
   );

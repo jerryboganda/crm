@@ -61,7 +61,7 @@ for (const [locale, theme, t] of [
     await signIn();
     await page.goto('/comments');
     await expect(page.getByText(t.commentsNone)).toBeVisible();
-    await page.getByRole('combobox', { name: t.commentsView, exact: true }).selectOption('all');
+    await button(page.getByRole('group', { name: t.commentsView }), t.commentsAll).click();
     await expect(page.getByText(t.commentsNoneYet)).toBeVisible();
     await screen('empty');
 
@@ -103,7 +103,7 @@ for (const [locale, theme, t] of [
     await expect(said(list, 'hours')).toHaveCount(0);
     await expect(page.locator('.rail .tab-comments .tab-count')).toContainText('1');
     await page.getByRole('combobox', { name: t.commentsPlatform, exact: true }).selectOption('instagram');
-    await expect(page.getByText(t.noMatches)).toBeVisible();
+    await expect(page.getByText(t.commentsNoMatch)).toBeVisible();
     await page.getByRole('combobox', { name: t.commentsPlatform, exact: true }).selectOption('');
     await page.getByRole('combobox', { name: t.commentsWhere, exact: true }).selectOption('ad');
     await said(list, 'Can you fix my brakes?').click();
@@ -229,7 +229,7 @@ for (const [locale, theme, t] of [
 
     // The list cannot load, and says so.
     await page.route('**/api/comments?*', (route) => route.abort());
-    await page.getByRole('combobox', { name: t.commentsView, exact: true }).selectOption('mine');
+    await button(page.getByRole('group', { name: t.commentsView }), t.commentsMine).click();
     await expect(page.getByText(t.queueError)).toBeVisible();
     await page.unroute('**/api/comments?*');
     await button(page.getByRole('alert').filter({ hasText: t.queueError }), t.retry).click();

@@ -8,12 +8,17 @@ import { mostTarget, periodOf, targetPeriods, type TargetPeriod } from '../../sr
 import type { SetTarget, TargetSettings as Settings } from '../../src/targets';
 import type { en } from '../language';
 import { useRecord } from './data';
-import { Page } from './frame';
+import { Empty, Skeleton } from './empty';
+import { Fold } from './fold';
+import { initials, Page } from './frame';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
 import { fill, usePreferences, useText } from './preferences';
 import { useDays } from './reports/frame';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
 import { periodNames } from './targets';
-import { ThreadLoader } from './thread-line';
+import { Segmented } from './toolbar';
 
 const inLine: Record<TargetPeriod, keyof typeof en> = {
   day: 'setTargetPerDay',
@@ -37,13 +42,21 @@ const whomIn = (fields: FormData) => {
   return kind ? { [kind]: id } : {};
 };
 
-function Whom({ settings, whole }: { settings: Settings; whole: string | null }) {
+function Whom({
+  settings,
+  whole,
+  autoFocus,
+}: {
+  settings: Settings;
+  whole: string | null;
+  autoFocus?: boolean;
+}) {
   const t = useText();
   const { people, teams } = settings;
   return (
     <label>
       {t.setTargetFor}
-      <select name="for">
+      <select name="for" autoFocus={autoFocus}>
         {whole && <option value="">{whole}</option>}
         <optgroup label={t.targetPeople}>
           {people.map(({ id, name }) => (
@@ -69,36 +82,71 @@ function Whom({ settings, whole }: { settings: Settings; whole: string | null })
 export function TargetSettings() {
   const t = useText();
   const { value, error, retry } = useRecord<Settings>('/api/targets?view=settings');
+  // Open while there is nothing yet, and it stays open after a save: targets are set one after another.
+  const [open, setOpen] = useState<boolean>();
+  const none = value?.targets.length === 0;
+  const setting = open ?? none;
+  const add = value && !setting && (
+    <button className="primary" autoFocus={open === false} onClick={() => setOpen(true)}>
+      <Icon name="plus" size={20} />
+      {t.setTargetOpen}
+    </button>
+  );
+  const groups = [
+    ['targetBusiness', ({ user_id, team_id }: SetTarget) => !user_id && !team_id],
+    ['targetTeams', ({ team_id }: SetTarget) => !!team_id],
+    ['targetPeople', ({ user_id }: SetTarget) => !!user_id],
+  ] as const;
   return (
     <Page
       title={t.setTargetsTitle}
       note={t.setTargetsHelp}
       actions={
-        <Link className="line-link" href="/sales/targets">
-          {t.targetsLink}
-        </Link>
+        <div className="actions">
+          {!none && add}
+          <Link className="button quiet" href="/sales/targets">
+            {t.targetsLink}
+          </Link>
+        </div>
       }
     >
-      {error && (
-        <div role="alert" className="row">
-          <p>{error === 'missing' ? t.denied : t.targetsLoadError}</p>
-          <button className="quiet" onClick={retry}>
-            {t.retry}
-          </button>
-        </div>
-      )}
-      {!value && !error && <ThreadLoader label={t.loading} />}
+      {error && <LoadFault label={error === 'missing' ? t.denied : t.targetsLoadError} onRetry={retry} />}
+      {!value && !error && <Skeleton label={t.loading} />}
       {value && (
         <>
-          <TargetForm settings={value} done={retry} />
-          {value.targets.length ? (
-            <ul className="lines">
-              {value.targets.map((target) => (
-                <TargetLine key={target.id} target={target} settings={value} done={retry} />
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">{t.setTargetNone}</p>
+          {setting && (
+            <section className="panel stack" aria-label={t.setTargetOpen}>
+              <h2>{t.setTargetOpen}</h2>
+              <TargetForm
+                settings={value}
+                done={() => {
+                  setOpen(true);
+                  retry();
+                }}
+                asked={!!open}
+                onClose={() => setOpen(false)}
+              />
+            </section>
+          )}
+          {none && <Empty icon="chart" title={t.setTargetNone} action={add} />}
+          {!none && (
+            <section className="panel stack" aria-label={t.setTargetsTitle}>
+              {groups.map(([label, belongs]) => {
+                const targets = value.targets.filter(belongs);
+                return (
+                  targets.length > 0 && (
+                    <div className="period-group" key={label}>
+                      <h2>{t[label]}</h2>
+                      <ul className="lines">
+                        {targets.map((target) => (
+                          <TargetLine key={target.id} target={target} settings={value} done={retry} />
+                        ))}
+                      </ul>
+                    </div>
+                  )
+                );
+              })}
+            </section>
           )}
           {value.commission && <Rules settings={value} commission={value.commission} done={retry} />}
         </>
@@ -107,9 +155,20 @@ export function TargetSettings() {
   );
 }
 
-function TargetForm({ settings, done }: { settings: Settings; done: () => void }) {
+function TargetForm({
+  settings,
+  done,
+  asked,
+  onClose,
+}: {
+  settings: Settings;
+  done: () => void;
+  /** Somebody pressed for this form, so it takes the focus. It does not when it stands there from the start. */
+  asked: boolean;
+  onClose: () => void;
+}) {
   const t = useText();
-  const { active, busy, submit } = useWorkspace();
+  const { active, submit } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   const save = useSave(done);
   const [period, setPeriod] = useState<TargetPeriod>('month');
@@ -118,7 +177,7 @@ function TargetForm({ settings, done }: { settings: Settings; done: () => void }
   const digits = currencyDigits(home);
   return (
     <form
-      className="section"
+      className="stack"
       onChange={() => setWrong('')}
       onSubmit={(event) => {
         const form = event.currentTarget;
@@ -150,18 +209,23 @@ function TargetForm({ settings, done }: { settings: Settings; done: () => void }
         });
       }}
     >
-      <div className="fields">
-        <Whom settings={settings} whole={settings.wholeBusiness ? t.targetBusiness : null} />
-        <label>
+      <div className="stack tight">
+        <span className="choice-name" aria-hidden="true">
           {t.setTargetEvery}
-          <select value={period} onChange={(event) => setPeriod(event.target.value as TargetPeriod)}>
-            {targetPeriods.map((name) => (
-              <option key={name} value={name}>
-                {t[periodNames[name]]}
-              </option>
-            ))}
-          </select>
-        </label>
+        </span>
+        <Segmented
+          label={t.setTargetEvery}
+          value={period}
+          options={targetPeriods.map((value) => ({ value, label: t[periodNames[value]] }))}
+          onChange={setPeriod}
+        />
+      </div>
+      <div className="fields">
+        <Whom
+          settings={settings}
+          whole={settings.wholeBusiness ? t.targetBusiness : null}
+          autoFocus={asked}
+        />
         <label>
           {t.setTargetFrom}
           <input
@@ -202,9 +266,10 @@ function TargetForm({ settings, done }: { settings: Settings; done: () => void }
           {wrong}
         </p>
       )}
-      <div>
-        <button className="primary" disabled={busy}>
-          {t.setTargetSave}
+      <div className="row">
+        <Save>{t.setTargetSave}</Save>
+        <button type="button" className="quiet" onClick={onClose}>
+          {t.close}
         </button>
       </div>
     </form>
@@ -225,15 +290,26 @@ function TargetLine({ target, settings, done }: { target: SetTarget; settings: S
   const later = starts_on > settings.today;
   return (
     <li className="line line-wraps">
-      <span className="stack tight">
-        <strong>{words}</strong>
-        <span>
-          {[deals && fill(t.targetDealCount, { count: count(deals) }), value && money(value, currency)]
-            .filter(Boolean)
-            .join(' · ') || t.targetNotSet}
+      <div className="member-who">
+        <span className="avatar" aria-hidden="true">
+          {person ? initials(name) : <Icon name={team ? 'users' : 'building'} size={20} />}
         </span>
-        <span className="small muted">{fill(t.setTargetBy, { day: day(starts_on), name: by })}</span>
-      </span>
+        <div className="stack tight">
+          <span>
+            {/* The heading over the targets of the whole business has named it already. */}
+            <strong>
+              <bdi>{person || team ? name : t[periodNames[period]]}</bdi>
+            </strong>{' '}
+            {(person || team) && <span className="small muted">{t[periodNames[period]]}</span>}
+          </span>
+          <strong className="target-aim">
+            {[deals && fill(t.targetDealCount, { count: count(deals) }), value && money(value, currency)]
+              .filter(Boolean)
+              .join(' · ') || t.targetNotSet}
+          </strong>
+          <span className="small muted">{fill(t.setTargetBy, { day: day(starts_on), name: by })}</span>
+        </div>
+      </div>
       {(deals || value) && (
         <button
           className="quiet"
@@ -284,12 +360,15 @@ function Rules({
   const day = useDays();
   const save = useSave(done);
   const [wrong, setWrong] = useState(false);
+  const [open, setOpen] = useState<boolean>();
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 });
   const { today } = settings;
   return (
-    <section className="section" aria-labelledby="commission">
-      <h2 id="commission">{t.commissionTitle}</h2>
-      <p className="muted">{t.commissionHelp}</p>
+    <section className="panel stack" aria-labelledby="commission">
+      <div>
+        <h2 id="commission">{t.commissionTitle}</h2>
+        <p className="small muted">{t.commissionHelp}</p>
+      </div>
       {closedThrough && <p className="muted">{fill(t.commissionAfter, { day: day(closedThrough) })}</p>}
       {!rules.some(({ through }) => !through) && <p>{t.commissionOff}</p>}
       {rules.length > 0 && (
@@ -340,48 +419,48 @@ function Rules({
           })}
         </ul>
       )}
-      <form
-        className="stack"
-        onChange={() => setWrong(false)}
-        onSubmit={(event) => {
-          const fields = new FormData(event.currentTarget);
-          const rate = basisPoints(String(fields.get('rate')));
-          setWrong(rate === undefined);
-          if (rate === undefined) return event.preventDefault();
-          submit(event, () =>
-            save({ action: 'set-commission', ...whomIn(fields), from: fields.get('from'), rate }),
-          );
-        }}
-      >
-        <div className="fields">
-          <Whom settings={settings} whole={t.commissionEveryone} />
-          <label>
-            {t.setTargetFrom}
-            <input name="from" type="date" required defaultValue={today} />
-          </label>
-          <label>
-            {t.commissionRate}
-            <input
-              name="rate"
-              required
-              inputMode="decimal"
-              autoComplete="off"
-              aria-invalid={wrong}
-              aria-describedby={wrong ? 'rate-wrong' : undefined}
-            />
-          </label>
-        </div>
-        {wrong && (
-          <p id="rate-wrong" className="notice warning" role="alert">
-            {t.commissionRateWrong}
-          </p>
-        )}
-        <div>
-          <button className="quiet" disabled={busy}>
-            {t.commissionSave}
-          </button>
-        </div>
-      </form>
+      <Fold icon="plus" label={t.commissionAdd} open={open ?? rules.length === 0} onToggle={setOpen}>
+        <form
+          className="stack"
+          onChange={() => setWrong(false)}
+          onSubmit={(event) => {
+            const fields = new FormData(event.currentTarget);
+            const rate = basisPoints(String(fields.get('rate')));
+            setWrong(rate === undefined);
+            if (rate === undefined) return event.preventDefault();
+            submit(event, () =>
+              save({ action: 'set-commission', ...whomIn(fields), from: fields.get('from'), rate }),
+            );
+          }}
+        >
+          <div className="fields">
+            <Whom settings={settings} whole={t.commissionEveryone} />
+            <label>
+              {t.setTargetFrom}
+              <input name="from" type="date" required defaultValue={today} />
+            </label>
+            <label>
+              {t.commissionRate}
+              <input
+                name="rate"
+                required
+                inputMode="decimal"
+                autoComplete="off"
+                aria-invalid={wrong}
+                aria-describedby={wrong ? 'rate-wrong' : undefined}
+              />
+            </label>
+          </div>
+          {wrong && (
+            <p id="rate-wrong" className="notice warning" role="alert">
+              {t.commissionRateWrong}
+            </p>
+          )}
+          <div>
+            <Save className="quiet">{t.commissionSave}</Save>
+          </div>
+        </form>
+      </Fold>
     </section>
   );
 }

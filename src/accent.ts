@@ -1,12 +1,12 @@
 type Rgb = [number, number, number];
 const grounds = {
-  light: ['#edf2ec', '#ffffff', '#e3ebe3'],
-  dark: ['#071a16', '#0e2822', '#0a211c'],
+  light: ['#f6f3ec', '#fffdf9', '#ece7dc'],
+  dark: ['#0d0a1c', '#181430', '#120e26'],
 };
 /** The page colours a preview needs when it shows the theme that is not in use. */
 export const pageOf = {
-  light: { '--canvas': grounds.light[0], '--ink': '#0b2a24' },
-  dark: { '--canvas': grounds.dark[0], '--ink': '#e8f3ed' },
+  light: { '--canvas': grounds.light[0], '--ink': '#1a1533' },
+  dark: { '--canvas': grounds.dark[0], '--ink': '#efebfa' },
 };
 /** What a new label starts with, in turn. The person who makes one may choose any other colour. */
 export const labelColours = [
@@ -25,7 +25,7 @@ export const nextColour = (taken: string[]) => {
   return labelColours.reduce((best, colour) => (uses(colour) < uses(best) ? colour : best));
 };
 const wash = { light: 0.14, dark: 0.22 };
-const quietText = { light: '#4a615a', dark: '#a3bdb2' };
+const quietText = { light: '#5a5470', dark: '#aaa3c4' };
 const readable = 4.5;
 
 const parse = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as Rgb;
@@ -78,10 +78,10 @@ export function accentTokens(accent: string) {
     light,
     dark,
     tokens: {
-      '--leaf': `light-dark(${light}, ${dark})`,
-      '--leaf-strong': `light-dark(${shade(light, -0.22)}, ${shade(dark, 0.3)})`,
-      '--on-leaf': 'light-dark(#ffffff, #06201a)',
-      '--leaf-wash': `light-dark(${washOf(light, 'light')}, ${washOf(dark, 'dark')})`,
+      '--brand': `light-dark(${light}, ${dark})`,
+      '--brand-strong': `light-dark(${shade(light, -0.22)}, ${shade(dark, 0.3)})`,
+      '--on-brand': 'light-dark(#ffffff, #170c38)',
+      '--brand-wash': `light-dark(${washOf(light, 'light')}, ${washOf(dark, 'dark')})`,
     } as Record<string, string>,
   };
 }

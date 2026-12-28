@@ -5,8 +5,10 @@ import { useState } from 'react';
 import type { Checklist, CheckStep, StepState } from '../../src/channel-checks';
 import type { ConnectedChannel } from '../../src/channel-settings';
 import type { en } from '../language';
+import { Icon } from './icons';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
+import { State } from './toolbar';
 
 type Label = keyof typeof en;
 /** What a step proves in a sentence, its title, and what to do for it. */
@@ -24,9 +26,7 @@ type Send = (action: object) => Promise<void>;
 export function CheckMark({ list }: { list: Checklist }) {
   const t = useText();
   return (
-    <strong className={list.proven_at ? 'channel-good' : 'channel-pending'}>
-      {list.proven_at ? t.checkProven : t.checkPending}
-    </strong>
+    <State tone={list.proven_at ? 'good' : 'wait'}>{list.proven_at ? t.checkProven : t.checkPending}</State>
   );
 }
 
@@ -36,14 +36,13 @@ export function Unproven({ list, stopped }: { list: Checklist; stopped: boolean 
   const { locale } = usePreferences();
   const { active } = useWorkspace();
   const { date } = useFormats(active.time_zone);
-  if (list.proven_at)
-    return <span className="small muted">{fill(t.checkProvenAt, { time: date(list.proven_at) })}</span>;
+  if (list.proven_at) return fill(t.checkProvenAt, { time: date(list.proven_at) });
   const missing = list.steps.filter(({ state }) => state !== 'passed').map(({ step }) => t[words[step][0]]);
   const steps = new Intl.ListFormat(locale, { type: 'conjunction' }).format(missing);
   return (
-    <span className="small muted">
+    <>
       {fill(t.checkMissing, { steps })} {!stopped && t.checkFree}
-    </span>
+    </>
   );
 }
 
@@ -64,15 +63,23 @@ export function LiveCheck({
   return (
     <details>
       <summary>
-        {fill(t.checkTitle, {
-          account: `\u2068${account}\u2069`,
-          done: count(done),
-          all: count(list.steps.length),
-        })}
+        <span className="check-name">
+          {fill(t.checkTitle, {
+            account: `\u2068${account}\u2069`,
+            done: count(done),
+            all: count(list.steps.length),
+          })}
+        </span>
+        {/* The count beside it says the same in words. */}
+        <span className="check-dots" aria-hidden="true">
+          {list.steps.map(({ step, state }) => (
+            <i key={step} data-state={state} />
+          ))}
+        </span>
       </summary>
-      <div className="stack tight">
-        <p>{t.checkIntro}</p>
-        <ol className="lines">
+      <div className="stack">
+        <p className="muted">{t.checkIntro}</p>
+        <ol className="check-path">
           {list.steps.map((step) => (
             <Step
               key={`${step.step}:${step.at}`}
@@ -94,7 +101,7 @@ export function LiveCheck({
         </ol>
         {list.past.length > 0 && (
           <>
-            <details>
+            <details className="check-past">
               <summary>{fill(t.checkPast, { count: count(list.past.length) })}</summary>
               <ul className="stack tight small">
                 {list.past.map((one) => (
@@ -142,6 +149,7 @@ export function LiveCheck({
                   )
                 }
               >
+                <Icon name="refresh" size={20} />
                 {t.checkRestart}
               </button>
             </div>
@@ -172,19 +180,19 @@ function Step({
     at &&
     fill(state === 'passed' ? t.checkPassed : t.checkFailed, { name: `\u2068${by}\u2069`, time: date(at) });
   return (
-    <li className="line line-wraps">
+    <li data-state={state}>
       <div className="stack tight">
         <p>
           <strong>{t[title]}</strong>
           <br />
-          {fill(t[step === 'phone' && phoneApp ? 'stepPhoneApp' : how], {
-            account: `\u2068${account}\u2069`,
-          })}
+          <span className="muted">
+            {fill(t[step === 'phone' && phoneApp ? 'stepPhoneApp' : how], {
+              account: `\u2068${account}\u2069`,
+            })}
+          </span>
         </p>
         <p className="small">
-          {settled && (
-            <strong className={state === 'passed' ? 'channel-good' : 'channel-bad'}>{settled}</strong>
-          )}
+          {settled && <strong className={state === 'passed' ? 'good' : 'channel-bad'}>{settled}</strong>}
           {written && (
             <>
               {' '}
@@ -224,6 +232,7 @@ function Step({
                 disabled={busy || (step !== 'name' && !proof)}
                 onClick={() => void run(() => onWrite(true, note))}
               >
+                <Icon name="check" size={20} />
                 {t.checkWorked}
               </button>
               <button
@@ -232,6 +241,7 @@ function Step({
                 disabled={busy}
                 onClick={() => void run(() => onWrite(false, note))}
               >
+                <Icon name="close" size={20} />
                 {t.checkBroke}
               </button>
             </div>

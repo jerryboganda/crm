@@ -1,15 +1,17 @@
 'use client';
 
 import type { Order } from '../../src/records';
+import { Fold } from './fold';
 import { useSell } from './order-card';
 import { fill, useText } from './preferences';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
 
 /** Every request to give a paid sale to somebody else, and the form for the next one. */
 export function OrderOwner({ order, conversation }: { order: Order; conversation: string | null }) {
   const t = useText();
-  const { active, busy, snapshot } = useWorkspace();
+  const { active, snapshot } = useWorkspace();
   const { date } = useFormats(active.time_zone);
   const sell = useSell();
   const readOnly = useReadOnly();
@@ -54,8 +56,7 @@ export function OrderOwner({ order, conversation }: { order: Order; conversation
         </ul>
       )}
       {asks && (
-        <details key={order.owners.length}>
-          <summary>{t.ownerAsk}</summary>
+        <Fold key={order.owners.length} label={t.ownerAsk} icon="exchange">
           <form
             className="stack"
             onSubmit={(event) => {
@@ -92,11 +93,11 @@ export function OrderOwner({ order, conversation }: { order: Order; conversation
             <p className="hint" id={`owner:${order.ref}`}>
               {t.ownerAskHelp}
             </p>
-            <button className="primary" disabled={busy}>
-              {t.ownerSend}
-            </button>
+            <div>
+              <Save>{t.ownerSend}</Save>
+            </div>
           </form>
-        </details>
+        </Fold>
       )}
     </>
   );

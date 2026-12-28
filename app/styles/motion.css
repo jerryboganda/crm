@@ -1,5 +1,5 @@
 .threadline-reveal {
-  transition: clip-path 420ms var(--out);
+  transition: clip-path 240ms var(--out);
 }
 .entry-story .threadline-reveal,
 .checkout.is-confirmed .threadline-reveal,
@@ -13,7 +13,7 @@
   }
 }
 .history::before {
-  animation: grow 600ms var(--out) both;
+  animation: grow 240ms var(--out) both;
 }
 @keyframes grow {
   from {
@@ -76,17 +76,43 @@
     opacity: 0;
   }
 }
-details[open] > :not(summary) {
+:root {
+  interpolate-size: allow-keywords;
+}
+details[open]::details-content {
   animation: unfold var(--move) var(--out);
 }
 @keyframes unfold {
   from {
+    height: 0;
+    overflow: clip;
     opacity: 0;
-    transform: translateY(-6px);
+  }
+  to {
+    height: auto;
+    overflow: clip;
   }
 }
-.entry-story > *,
-.entry .panel > * {
+/* A page opens head first, then block by block. What arrives later settles in the same way. */
+.page > * {
+  animation: settle 180ms var(--out) backwards;
+}
+.page > :nth-child(2) {
+  animation-delay: 20ms;
+}
+.page > :nth-child(3) {
+  animation-delay: 40ms;
+}
+.page > :nth-child(n + 4) {
+  animation-delay: 60ms;
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.entry-story > * {
   animation: rise 480ms var(--out) backwards;
 }
 .entry-story > :nth-child(2) {
@@ -117,8 +143,16 @@ details[open] > :not(summary) {
 @keyframes page-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
   }
+}
+/* The new theme opens as a circle, so nothing on the page may move by itself meanwhile. */
+[data-turning] * {
+  view-transition-name: none !important;
+}
+[data-turning]::view-transition-old(root),
+[data-turning]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
 ::view-transition-group(.person) {
   z-index: 6;
@@ -131,6 +165,17 @@ details[open] > :not(summary) {
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    transition-duration: 0s !important;
+  }
+  /* The star does not reach these two. Each has its own rule, so a browser that knows only one still keeps it. */
+  *::details-content {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    transition-duration: 0s !important;
+  }
+  *::backdrop {
     animation-duration: 0s !important;
     animation-delay: 0s !important;
     transition-duration: 0s !important;

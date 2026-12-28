@@ -170,10 +170,13 @@ for (const [locale, theme, t] of languages)
 
     // Catalogue: a counted item that has to be sent, an edit, and a recount.
     await page.goto('/settings/catalogue');
+    await button(t.addProduct).click();
     const add = page.locator('form').filter({ has: page.getByRole('heading', { name: t.addProduct }) });
     await add.getByLabel(t.name, { exact: true }).fill('Oak tray');
     await add.getByLabel(t.sku, { exact: true }).fill('TRAY-1');
     await add.locator('input[name="price"]').fill('40.00');
+    // What few items need waits behind one press.
+    await summary(t.moreAboutItem, add).click();
     await add.getByLabel(t.inclusionsField).fill('Gift box\nCare card');
     await add.getByLabel(t.needsDispatch).check();
     await add.getByLabel(t.countsStock).check();

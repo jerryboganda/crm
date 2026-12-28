@@ -126,7 +126,7 @@ async function read(tx: Parameters<typeof membership>[0], workspace: string): Pr
          join memberships m on m.user_id=c.requested_by) closing,${closingDays} "closingDays",
        json_build_object('people',(select count(*) from contacts where erased_at is null and merged_into is null),'messages',(select count(*) from messages),
          'files',(select count(*) from attachments where ready_at is not null),
-         'channels',(select count(*) from channels where archived_at is null),
+         'channels',(select count(*) from channels where archived_at is null and kind<>'test'),
          'staff',(select count(*) from memberships where revoked_at is null)) holds,
        exists (select 1 from subscriptions where ${live} and source='stripe' and cancel_at is null) subscribed
      from workspaces w left join retention_rules r on r.workspace_id=w.id where w.id=$1`,

@@ -147,7 +147,7 @@ for (const [locale, theme, t] of [
       await expect(plot.locator('.is-near')).toHaveCount(1, { timeout: 1000 });
     }).toPass();
     await expect(page.locator('.reading')).toContainText('1');
-    await page.getByRole('combobox', { name: t.repShow, exact: true }).selectOption('opportunities');
+    await button(t.repOpportunities, page.getByRole('group', { name: t.repShow, exact: true })).click();
     await expect(page.locator('.reading')).toContainText('4');
     await press(summary(t.repAsTable), () => expect(page.getByRole('table').first()).toBeVisible());
     await press(summary(t.repHow), () => sees(t.repHowNet));
@@ -271,6 +271,7 @@ for (const [locale, theme, t] of [
       await press(button(t.filePrepare), () => sees(new RegExp(`^${t.fileReady.split('{')[0]}`)));
       await page.getByRole('radio', { name: new RegExp(`^${t.fileCustomers}`) }).check();
       await page.getByLabel(new RegExp(`^${t.fileFull}`)).check();
+      await button(t.fileCsv).click();
       await press(button(t.filePrepare), () =>
         expect(button(new RegExp(`^${t.fileDownload}: `))).toHaveCount(2),
       );

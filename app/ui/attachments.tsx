@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { load } from './data';
+import { Skeleton } from './empty';
 import { type FileSummary, useDownload, useFileSize, useUpload } from './files';
+import { Icon } from './icons';
+import { Save } from './save';
 import { useText } from './preferences';
 import { useWorkspace } from './session';
 
@@ -42,8 +45,11 @@ export default function Attachments({
   }, [open, conversation, active.id, version]);
 
   return (
-    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>{t.attachments}</summary>
+    <details className="fold is-quiet" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        <Icon name="lock" size={20} />
+        {t.attachments}
+      </summary>
       {open && (
         <>
           {files?.map((file) => (
@@ -68,17 +74,21 @@ export default function Attachments({
                   disabled={busy}
                   onClick={() => void run(() => download(file))}
                 >
+                  <Icon name="download" size={20} />
                   {t.downloadFile}
                 </button>
               </div>
             </div>
           ))}
           {files?.length === 0 && <p className="small muted">{t.noFiles}</p>}
-          {!files && (
-            <p className="small muted" role="status">
-              {failed ? t.unavailable : t.loading}
-            </p>
-          )}
+          {!files &&
+            (failed ? (
+              <p className="small muted" role="status">
+                {t.unavailable}
+              </p>
+            ) : (
+              <Skeleton rows={2} label={t.loading} />
+            ))}
           <form
             className="stack"
             onSubmit={(event) => {
@@ -100,9 +110,9 @@ export default function Attachments({
             </label>
             <p className="small muted">{t.fileLimit}</p>
             <div>
-              <button className="quiet" disabled={busy || !files}>
+              <Save className="quiet" disabled={!files}>
                 {t.addFile}
-              </button>
+              </Save>
             </div>
           </form>
         </>

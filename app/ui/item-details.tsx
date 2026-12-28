@@ -6,6 +6,7 @@ import type { Snapshot } from '../../src/workspace';
 import type { en } from '../language';
 import { FieldInputs, useFieldWords } from './custom-fields';
 import { fill, usePreferences, useText } from './preferences';
+import { Save } from './save';
 import { useWorkspace } from './session';
 import { Several } from './several';
 
@@ -163,7 +164,7 @@ export function detailsFrom(form: FormData, attributes: Attribute[], item?: Prod
 /** Fills in what the website leaves open about an item of its own. */
 export function DetailsForm({ item }: { item: Product }) {
   const t = useText();
-  const { busy, snapshot, submit, write } = useWorkspace();
+  const { snapshot, submit, write } = useWorkspace();
   return (
     <form
       className="stack"
@@ -179,9 +180,7 @@ export function DetailsForm({ item }: { item: Product }) {
     >
       <DetailInputs item={item} />
       <div>
-        <button className="primary" disabled={busy}>
-          {t.saveProfile}
-        </button>
+        <Save>{t.saveProfile}</Save>
       </div>
     </form>
   );

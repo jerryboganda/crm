@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useMemo, useState, type ChangeEvent, type ReactNode } from 'react';
 import type { TableIssue } from '../../src/csv';
 import {
@@ -11,7 +10,9 @@ import {
   type CountedCategory,
 } from '../../src/charges/markets';
 import type { en } from '../language';
+import { Icon } from './icons';
 import { fill, usePreferences, useText } from './preferences';
+import { Prompt } from './prompt';
 import { joinMoney, useFormats, useWorkspace } from './session';
 
 const millionths = 1_000_000;
@@ -43,26 +44,31 @@ export function useChargeWords() {
   }, [t, locale]);
 }
 
-/** On Today, only while there is something to do about WhatsApp costs. */
-export function CostPrompts() {
+/** On Today, while the costs of WhatsApp are close to their limit or have reached it. */
+export function CostPrompt() {
   const t = useText();
   const { spending } = useWorkspace().snapshot;
-  if (!spending) return null;
+  if (!spending?.level) return null;
   return (
-    <>
-      {spending.level > 0 && (
-        <Link className="setup-prompt" href="/settings/costs">
-          <strong>{spending.level === 2 ? t.spendingFull : t.spendingNear}</strong>
-          <span>{spending.level === 2 ? t.spendingFullHelp : t.spendingNearHelp}</span>
-        </Link>
-      )}
-      {spending.invoice && (
-        <Link className="setup-prompt" href={`/settings/invoices?month=${spending.invoice}`}>
-          <strong>{t.spendingInvoice}</strong>
-          <span>{t.spendingInvoiceHelp}</span>
-        </Link>
-      )}
-    </>
+    <Prompt
+      href="/settings/costs"
+      icon="coins"
+      title={spending.level === 2 ? t.spendingFull : t.spendingNear}
+    >
+      <span>{spending.level === 2 ? t.spendingFullHelp : t.spendingNearHelp}</span>
+    </Prompt>
+  );
+}
+
+/** On Today, while the bill of last month still has to be compared. */
+export function InvoicePrompt() {
+  const t = useText();
+  const { spending } = useWorkspace().snapshot;
+  if (!spending?.invoice) return null;
+  return (
+    <Prompt href={`/settings/invoices?month=${spending.invoice}`} icon="card" title={t.spendingInvoice}>
+      <span>{t.spendingInvoiceHelp}</span>
+    </Prompt>
   );
 }
 
@@ -78,8 +84,9 @@ export function MonthChoice({
   const t = useText();
   const { month } = useChargeWords();
   return (
-    <label>
-      {t.costsMonth}
+    <label className="with-filter">
+      <Icon name="calendar" size={20} />
+      <span className="sr-only">{t.costsMonth}</span>
       <select value={value} onChange={(event) => onChange(event.target.value)}>
         {months.map((one) => (
           <option key={one} value={one}>
@@ -267,6 +274,7 @@ export function SheetUpload<Field extends string, Result extends Sheet<Field>>({
         )}
         <div>
           <button className="quiet" disabled={busy || !csv || (columns.length > 0 && !complete)}>
+            <Icon name="eye" size={20} />
             {t.spendCheck}
           </button>
         </div>

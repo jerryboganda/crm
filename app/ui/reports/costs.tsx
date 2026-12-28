@@ -9,10 +9,14 @@ import type { Measure } from '../../../src/reports/records';
 import { costGaps } from '../../../src/reports/words';
 import type { en } from '../../language';
 import { useSourceName } from '../heard';
+import { Empty } from '../empty';
+import { Icon } from '../icons';
+import { LoadFault } from '../load-fault';
 import { NumberTable } from '../number-table';
 import { fill, usePreferences, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import { ThreadLoader } from '../thread-line';
+import { ShareBar } from '../toolbar';
 import { useDays, useFamily, useRecordsLink, useReport, type ReportQuery } from './frame';
 
 type Label = keyof typeof en;
@@ -63,49 +67,61 @@ export function CostSources({ report }: { report: Pick<Report, 'costs' | 'runnin
       : []),
   ];
   return (
-    <section className="section" aria-label={t.costSources}>
+    <section className="cost-sources" aria-label={t.costSources}>
       <h2>{t.costSources}</h2>
       {!report.costs.length && <p className="muted">{t.costNothing}</p>}
       {report.costs.length > 0 && (
-        <ul className="lines">
+        <ul>
           {report.costs.map((state) => (
-            <li key={state.family} className="stack tight rehearsal-row">
+            <li key={state.family} className="stack tight">
               <h3>
                 <bdi>{platform(state.family)}</bdi>
               </h3>
               {state.accounts.map((account) => (
-                <p key={account.id} className={account.failure ? 'notice warning' : undefined}>
-                  <bdi>{account.name}</bdi>
-                  {': '}
-                  {[
-                    account.failure && t[adFailures[account.failure]],
-                    account.ended && t.costEnded,
-                    account.syncedAt
-                      ? fill(t.costRead, { time: date(account.syncedAt) })
-                      : !account.failure && !account.ended && t.costReading,
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
+                <p key={account.id} className={`noted small ${account.failure ? 'is-waiting' : ''}`}>
+                  <Icon name={account.failure ? 'alert' : account.ended ? 'plug' : 'refresh'} size={18} />
+                  <span>
+                    <bdi>{account.name}</bdi>
+                    {': '}
+                    {[
+                      account.failure && t[adFailures[account.failure]],
+                      account.ended && t.costEnded,
+                      account.syncedAt
+                        ? fill(t.costRead, { time: date(account.syncedAt) })
+                        : !account.failure && !account.ended && t.costReading,
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                  </span>
                 </p>
               ))}
               {state.file && (
-                <p>
-                  {state.file.by
-                    ? fill(t.costFileBy, { time: date(state.file.at), name: state.file.by })
-                    : fill(t.costFile, { time: date(state.file.at) })}
+                <p className="noted small">
+                  <Icon name="file" size={18} />
+                  <span>
+                    {state.file.by
+                      ? fill(t.costFileBy, { time: date(state.file.at), name: state.file.by })
+                      : fill(t.costFile, { time: date(state.file.at) })}
+                  </span>
                 </p>
               )}
               {state.missingDays > 0 ? (
-                <div className="notice warning stack tight">
-                  <p>{fill(t.costMissing, { count: count(state.missingDays) })}</p>
-                  <ul className="method">
-                    {spans(state).map((span) => (
-                      <li key={span}>{span}</li>
-                    ))}
-                  </ul>
+                <div className="noted small is-waiting">
+                  <Icon name="calendar" size={18} />
+                  <div>
+                    <p>{fill(t.costMissing, { count: count(state.missingDays) })}</p>
+                    <ul className="method">
+                      {spans(state).map((span) => (
+                        <li key={span}>{span}</li>
+                      ))}
+                    </ul>
+                  </div>
                 </div>
               ) : (
-                <p className="small muted">{t.costWhole}</p>
+                <p className="noted small muted">
+                  <Icon name="check" size={18} />
+                  <span>{t.costWhole}</span>
+                </p>
               )}
               {state.otherZones.length > 0 && (
                 <p className="small">{fill(t.costZones, { zones: state.otherZones.join(', ') })}</p>
@@ -118,6 +134,7 @@ export function CostSources({ report }: { report: Pick<Report, 'costs' | 'runnin
       {owner && (
         <p>
           <Link className="line-link" href="/settings/ad-accounts">
+            <Icon name="plug" size={20} />
             {t.costConnect}
           </Link>
         </p>
@@ -167,6 +184,7 @@ export function FigureTable({
     ) : (
       count(value)
     );
+  const best = Math.max(0, ...rows.map(({ ratio }) => ratio ?? 0));
   const each = (row: FigureRow, value: number | null, none: Label) =>
     value === null ? (
       <span className="muted">{t[row.costGap ? costGaps[row.costGap] : none]}</span>
@@ -175,7 +193,7 @@ export function FigureTable({
     );
   return (
     <NumberTable role="group" aria-label={label}>
-      <table className="numbers is-pinned">
+      <table className="numbers is-pinned is-dense">
         <thead>
           <tr>
             {[
@@ -207,9 +225,12 @@ export function FigureTable({
                     {row.ratio === null ? (
                       <span className="muted">{row.gap && t[costGaps[row.gap]]}</span>
                     ) : (
-                      <strong>
-                        <bdi>{times(row.ratio)}</bdi>
-                      </strong>
+                      <>
+                        <strong>
+                          <bdi dir="ltr">{times(row.ratio)}</bdi>
+                        </strong>
+                        {best > 0 && <ShareBar share={row.ratio / best} />}
+                      </>
                     )}
                   </td>
                   <td>
@@ -246,21 +267,13 @@ export function Adverts({ narrow, level }: { narrow: ReportQuery; level: AdvertL
     narrow.valid ? `/api/reports/adverts?${narrow.query}&level=${level}` : null,
   );
   const report = value?.level === level ? value : undefined;
-  if (failed)
-    return (
-      <div role="alert" className="row">
-        <p>{t.repLoadError}</p>
-        <button className="quiet" onClick={look}>
-          {t.retry}
-        </button>
-      </div>
-    );
+  if (failed) return <LoadFault label={t.repLoadError} onRetry={look} />;
   if (!report) return <ThreadLoader label={t.loading} />;
   const { unplaced, unsplit } = report;
   return (
     <div className="stack" aria-busy={!current}>
       {!report.rows.length ? (
-        <p className="muted">{t.costNoUnits}</p>
+        <Empty icon="megaphone" title={t.costNoUnits} />
       ) : (
         <FigureTable
           label={t[level === 'ad' ? 'costAds' : 'costSets']}

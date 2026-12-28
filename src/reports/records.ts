@@ -147,6 +147,8 @@ export type ReportRecord = {
   refunded: number | null;
   currency: string | null;
   seconds: number | null;
+  /** A new enquiry that needed a person and has had no reply. Left out in every other row. */
+  unanswered?: boolean;
   score: number | null;
   reason: string | null;
   lost: {
@@ -253,7 +255,11 @@ export function reportRecords(
         for (const { conversation, first, reply, working } of await waitsOf(tx, workspace, {
           chats: [...chats.keys()],
         }))
-          if (first && reply) chats.get(conversation)!.seconds = working;
+          if (first) {
+            const row = chats.get(conversation)!;
+            if (reply) row.seconds = working;
+            row.unanswered = !reply;
+          }
       }
       const helpers =
         source === 'task' && most === pageSize

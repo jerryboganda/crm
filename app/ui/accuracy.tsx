@@ -1,16 +1,19 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import type { Calibrations, Tally } from '../../src/ai/calibration';
 import type { en } from '../language';
 import { categoryLabels } from './categories';
 import { useRecord } from './data';
+import { Empty, Skeleton } from './empty';
 import { useFault } from './fault';
 import { Page } from './frame';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
 import { NumberTable } from './number-table';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
-import { ThreadLoader } from './thread-line';
+import { Meter, State } from './toolbar';
 
 type Label = keyof typeof en;
 type Run = Calibrations['runs'][number];
@@ -55,45 +58,44 @@ export function Accuracy() {
     const timer = window.setInterval(retry, 3000);
     return () => window.clearInterval(timer);
   });
+  const again = value?.mayRun && !running && (
+    <button
+      className={!latest || latest.failure ? 'primary' : 'quiet'}
+      disabled={busy}
+      onClick={() =>
+        void run(async () => {
+          await post('/api/ai', { action: 'calibrate' });
+          cache.delete(path);
+          await refresh();
+        })
+      }
+    >
+      {latest && <Icon name="refresh" size={20} />}
+      {latest ? t.accuracyRunAgain : t.accuracyRun}
+    </button>
+  );
 
   return (
     <Page
       title={t.accuracyTitle}
       note={latest ? fill(t.accuracyHelp, { count: count(latest.summary.total) }) : t.accuracyHelpPlain}
     >
-      {error && (
-        <div role="alert" className="stack tight">
-          <p>{t.accuracyLoadError}</p>
-          <div>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
-        </div>
-      )}
-      {!value && !error && <ThreadLoader label={t.loading} />}
+      {error && <LoadFault label={t.accuracyLoadError} onRetry={retry} />}
+      {!value && !error && <Skeleton rows={4} label={t.loading} />}
       {value && (
         <>
-          {latest ? <Verdict run={latest} /> : <p>{t.accuracyNever}</p>}
-          {value.mayRun && !running && (
-            <div className="stack tight">
-              <div>
-                <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      await post('/api/ai', { action: 'calibrate' });
-                      cache.delete(path);
-                      await refresh();
-                    })
-                  }
-                >
-                  {latest ? t.accuracyRunAgain : t.accuracyRun}
-                </button>
-              </div>
-              <p className="hint">{t.accuracyRunHelp}</p>
-            </div>
+          {latest ? (
+            <>
+              <Verdict run={latest} action={again} />
+              {again && <p className="hint">{t.accuracyRunHelp}</p>}
+            </>
+          ) : (
+            <Empty
+              icon="gauge"
+              title={t.accuracyNever}
+              text={value.mayRun ? t.accuracyRunHelp : undefined}
+              action={again || undefined}
+            />
           )}
           {latest?.finished_at && !latest.failure && <Detail run={latest} />}
           {earlier.length > 0 && (
@@ -124,17 +126,21 @@ function Outcome({ run }: { run: Run }) {
   const { active } = useWorkspace();
   const { count } = useFormats(active.time_zone);
   const fault = useFault();
-  if (run.failure) return <span>{fill(t.accuracyBroken, { reason: fault(run.failure) })}</span>;
+  if (run.failure) return <State tone="bad">{fill(t.accuracyBroken, { reason: fault(run.failure) })}</State>;
   if (!run.finished_at)
     return (
-      <span>
+      <State icon="clock">
         {fill(t.accuracyBusy, { done: count(run.summary.answered), total: count(run.summary.total) })}
-      </span>
+      </State>
     );
-  return <strong>{run.summary.passes ? t.accuracyPassed : t.accuracyFailed}</strong>;
+  return (
+    <State tone={run.summary.passes ? 'good' : 'bad'}>
+      {run.summary.passes ? t.accuracyPassed : t.accuracyFailed}
+    </State>
+  );
 }
 
-function Verdict({ run }: { run: Run }) {
+function Verdict({ run, action }: { run: Run; action: ReactNode }) {
   const t = useText();
   const { active } = useWorkspace();
   const { count, date } = useFormats(active.time_zone);
@@ -146,16 +152,18 @@ function Verdict({ run }: { run: Run }) {
         <h2>
           <Outcome run={run} />
         </h2>
-        <p className="small">
+        <p className="small muted">
           <bdi>{run.model}</bdi> · <bdi>{date(run.started_at)}</bdi>
         </p>
         {!run.finished_at && (
-          <progress value={summary.answered} max={summary.total} aria-label={t.accuracyTitle} />
+          <div className="is-progress">
+            <Meter used={summary.answered} limit={summary.total} label={t.accuracyTitle} />
+          </div>
         )}
         {!run.current && <p className="notice warning">{t.accuracyOther}</p>}
         {!run.comparable && <p className="notice warning">{t.accuracyOldSet}</p>}
         {summary.confirmed < summary.total && (
-          <p className="small">
+          <p className="small muted">
             {fill(t.accuracyUnconfirmed, {
               confirmed: count(summary.confirmed),
               total: count(summary.total),
@@ -163,6 +171,7 @@ function Verdict({ run }: { run: Run }) {
           </p>
         )}
       </div>
+      {action}
     </section>
   );
 }
@@ -179,25 +188,38 @@ function Detail({ run: { summary } }: { run: Run }) {
     fill(t.accuracyFalseOf, { count: count(part), total: count(total) });
   return (
     <>
-      <dl className="facts">
-        <dt>{t.accuracyCritical}</dt>
-        <dd>{count(summary.criticalMissed)}</dd>
-        <dt>{t.accuracyFalse}</dt>
-        <dd>{of(summary.questioned, summary.right)}</dd>
-        <dt>{t.accuracyDrafts}</dt>
-        <dd>{of(summary.draftsWrong, summary.drafts)}</dd>
-        <dt>{t.accuracyUnanswered}</dt>
-        <dd>{count(summary.failed)}</dd>
+      {/* The first one decides whether the model may check at all, so it is the one drawn large. */}
+      <dl className="panel lead-figure">
+        <div>
+          <dt>{t.accuracyCritical}</dt>
+          <dd className={summary.criticalMissed ? 'figure is-late' : 'figure'}>
+            {count(summary.criticalMissed)}
+          </dd>
+        </div>
+        <div>
+          <dt>{t.accuracyFalse}</dt>
+          <dd>{of(summary.questioned, summary.right)}</dd>
+        </div>
+        <div>
+          <dt>{t.accuracyDrafts}</dt>
+          <dd>{of(summary.draftsWrong, summary.drafts)}</dd>
+        </div>
+        <div>
+          <dt>{t.accuracyUnanswered}</dt>
+          <dd>{count(summary.failed)}</dd>
+        </div>
         {summary.meanMs !== null && (
-          <>
+          <div>
             <dt>{t.accuracyTime}</dt>
             <dd>{fill(t.accuracySeconds, { count: seconds.format(summary.meanMs / 1000) })}</dd>
-          </>
+          </div>
         )}
       </dl>
-      <Group title={t.accuracyByCategory} rows={summary.groups.category} labels={categoryLabels} />
-      <Group title={t.accuracyByLanguage} rows={summary.groups.language} labels={languages} />
-      <Group title={t.accuracyByMedium} rows={summary.groups.medium} labels={media} />
+      <div className="panel stack">
+        <Group title={t.accuracyByCategory} rows={summary.groups.category} labels={categoryLabels} />
+        <Group title={t.accuracyByLanguage} rows={summary.groups.language} labels={languages} />
+        <Group title={t.accuracyByMedium} rows={summary.groups.medium} labels={media} />
+      </div>
       {summary.wrong.length > 0 && (
         <details>
           <summary>{fill(t.accuracyDiffer, { count: count(summary.wrong.length) })}</summary>

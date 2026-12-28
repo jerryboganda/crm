@@ -6,15 +6,19 @@ import type { StalledReport as Report } from '../../../src/reports/stalled';
 import { ageLabels } from '../../../src/reports/words';
 import type { en } from '../../language';
 import { zoneName } from '../clock';
+import { Empty } from '../empty';
+import { Icon } from '../icons';
 import { NumberTable } from '../number-table';
 import { fill, usePreferences, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import { useStages } from '../use-stages';
 import {
+  Block,
   ReportPage,
   ReportStatus,
   useRecordsLink,
   useReport,
+  shade,
   useReportQuery,
   type ReportQuery,
 } from './frame';
@@ -43,18 +47,19 @@ function Stalled({ narrow }: { narrow: ReportQuery }) {
     <>
       <ReportStatus report={value} failed={failed} retry={look} />
       {value && (
-        <section className="section report" aria-busy={!current}>
-          <h2>{t.repStalledTitle}</h2>
-          <p className="muted">{t.repStalledHelp}</p>
-          {value.rows.length ? (
-            <Standing report={value} query={query} />
-          ) : (
-            <p className="muted">{t.repNoOpenDeals}</p>
-          )}
-          <p className="small muted">
-            {fill(t.repAsOf, { time: date(value.generatedAt), zone: zoneName(value.timeZone, locale) })}
-          </p>
-        </section>
+        <div className="stack report" aria-busy={!current}>
+          <Block title={t.repStalledTitle} note={t.repStalledHelp}>
+            {value.rows.length ? (
+              <Standing report={value} query={query} />
+            ) : (
+              <Empty icon="target" title={t.repNoOpenDeals} />
+            )}
+            <p className="small muted as-of">
+              <Icon name="clock" size={16} />
+              {fill(t.repAsOf, { time: date(value.generatedAt), zone: zoneName(value.timeZone, locale) })}
+            </p>
+          </Block>
+        </div>
       )}
     </>
   );
@@ -85,49 +90,61 @@ function Standing({ report: { rows }, query }: { report: Report; query: URLSearc
       count(0)
     );
   };
+  const most = Math.max(...rows.map(({ deals }) => deals));
+  const idle = sum('idle');
   const line = (stage?: string) => (
     <>
       {ages.map((age) => (
-        <td key={age}>{cell('deals', stage, age)}</td>
+        <td key={age} style={stage ? shade(sum('deals', stage, age), most) : undefined}>
+          {cell('deals', stage, age)}
+        </td>
       ))}
-      <td>{cell('deals', stage)}</td>
-      <td>{cell('idle', stage)}</td>
+      <td className="is-apart">{cell('deals', stage)}</td>
+      <td className={`is-apart ${sum('idle', stage) ? 'is-idle' : ''}`}>{cell('idle', stage)}</td>
     </>
   );
   return (
-    <NumberTable role="group" aria-label={t.repStalledTitle}>
-      <table className="numbers is-pinned is-spaced">
-        <thead>
-          <tr>
-            <th scope="col">{t.repByStage}</th>
-            {ages.map((age) => (
-              <th scope="col" key={age}>
-                {t[ageLabels[age]]}
-              </th>
-            ))}
-            <th scope="col">{t.repAllAges}</th>
-            <th scope="col">{t.repIdle}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {stages.map(({ id, name }) => (
-            <tr key={id}>
-              <th scope="row">
-                <bdi>{name}</bdi>
-              </th>
-              {line(id)}
-            </tr>
-          ))}
-        </tbody>
-        {stages.length > 1 && (
-          <tfoot>
+    <>
+      {idle > 0 && (
+        <Link className="idle-now" href={records('idle')} prefetch={false}>
+          <Icon name="alert" size={20} />
+          {fill(t.repIdleNow, { count: count(idle) })}
+        </Link>
+      )}
+      <NumberTable role="group" aria-label={t.repStalledTitle}>
+        <table className="numbers is-pinned is-spaced is-shaded">
+          <thead>
             <tr>
-              <th scope="row">{t.repAllAges}</th>
-              {line()}
+              <th scope="col">{t.repByStage}</th>
+              {ages.map((age) => (
+                <th scope="col" key={age}>
+                  {t[ageLabels[age]]}
+                </th>
+              ))}
+              <th scope="col">{t.repAllAges}</th>
+              <th scope="col">{t.repIdle}</th>
             </tr>
-          </tfoot>
-        )}
-      </table>
-    </NumberTable>
+          </thead>
+          <tbody>
+            {stages.map(({ id, name }) => (
+              <tr key={id}>
+                <th scope="row">
+                  <bdi>{name}</bdi>
+                </th>
+                {line(id)}
+              </tr>
+            ))}
+          </tbody>
+          {stages.length > 1 && (
+            <tfoot>
+              <tr>
+                <th scope="row">{t.repAllAges}</th>
+                {line()}
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </NumberTable>
+    </>
   );
 }

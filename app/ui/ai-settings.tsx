@@ -10,13 +10,19 @@ import type { LinkedOverview } from '../../src/ai/linked/accounts';
 import type { AiOverview, AiService } from '../../src/ai/settings';
 import type { en } from '../language';
 import { useRecord } from './data';
+import { Skeleton } from './empty';
 import { useFault } from './fault';
+import { Fold } from './fold';
 import { Page } from './frame';
+import { Icon } from './icons';
+import { LoadFault } from './load-fault';
 import { NumberTable } from './number-table';
+import { PanelHead } from './panel-head';
 import { fill, usePreferences, useText } from './preferences';
 import { Refused } from './refused';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
-import { ThreadLoader } from './thread-line';
+import { Meter, State } from './toolbar';
 
 type Label = keyof typeof en;
 type Purpose = AiService['purpose'];
@@ -57,23 +63,26 @@ export function AiHelp() {
   const back = useSignedIn();
   return (
     <Page title={t.aiTitle} note={t.aiHelp}>
-      {error && (
-        <div role="alert" className="stack tight">
-          <p>{t.aiLoadError}</p>
-          <div>
-            <button className="quiet" onClick={retry}>
-              {t.retry}
-            </button>
-          </div>
-        </div>
+      {error && <LoadFault label={t.aiLoadError} onRetry={retry} />}
+      {!value && !error && <Skeleton rows={2} label={t.loading} />}
+      {value && <Standing overview={value} linked={linked.value} />}
+      {linked.error && !linked.value && !error && <LoadFault label={t.aiLoadError} onRetry={linked.retry} />}
+      {linked.value && (
+        <FeatureRouting
+          value={linked.value}
+          provided={{
+            text: !!value?.services.some((one) => one.purpose === 'text'),
+            speech: !!value?.services.some((one) => one.purpose === 'speech'),
+          }}
+        />
       )}
-      {!value && !error && <ThreadLoader label={t.loading} />}
-      {value && (
-        <>
-          <State overview={value} linked={linked.value} />
-          <section className="section" aria-label={t.aiYourProviders}>
-            <div>
-              <h2>{t.aiYourProviders}</h2>
+      {!linked.value && !linked.error && value && <Skeleton rows={6} label={t.loading} />}
+      {/* Both answer one question, where the AI runs, so the link from the top leads here. */}
+      <div id="ai-services" className="stack">
+        {value && (
+          <section className="panel stack" aria-label={t.aiYourProviders}>
+            <div className="stack tight">
+              <PanelHead icon="plug" title={t.aiYourProviders} />
               <p className="muted">{t.aiYourProvidersHelp}</p>
             </div>
             {(['text', 'speech', 'backup'] as const)
@@ -89,33 +98,15 @@ export function AiHelp() {
                 />
               ))}
           </section>
-          {value.services.length > 0 && <Limits overview={value} />}
-          {value.services.length > 0 && value.used && <Spending overview={value} used={value.used} />}
-        </>
-      )}
-      {linked.error && !linked.value && (
-        <section className="section" role="alert">
-          <p>{t.aiLoadError}</p>
-          <div>
-            <button className="quiet" onClick={linked.retry}>
-              {t.retry}
-            </button>
-          </div>
-        </section>
-      )}
-      {linked.value ? (
-        <>
-          <LinkedAccounts value={linked.value} />
-          <FeatureRouting
-            value={linked.value}
-            provided={{
-              text: !!value?.services.some((one) => one.purpose === 'text'),
-              speech: !!value?.services.some((one) => one.purpose === 'speech'),
-            }}
-          />
-        </>
-      ) : (
-        !linked.error && <ThreadLoader label={t.loading} />
+        )}
+        {linked.value && <LinkedAccounts value={linked.value} />}
+      </div>
+      {value && value.services.length > 0 && (
+        <div className="panel stack">
+          {value.used && <Spending overview={value} used={value.used} />}
+          <Limits overview={value} />
+          <SpendingTable overview={value} />
+        </div>
       )}
     </Page>
   );
@@ -154,7 +145,7 @@ const gatedFeatures: FeatureId[] = [
   'transcribe_voice',
 ];
 
-function State({
+function Standing({
   overview: { settings, services, mayEdit },
   linked,
 }: {
@@ -179,14 +170,20 @@ function State({
     <section className="flow-state" data-on={on ? '' : undefined} aria-live="polite">
       <div>
         <h2>{title}</h2>
-        {help && <p className="small">{help}</p>}
+        {help && <p className="muted">{help}</p>}
       </div>
+      {mayEdit && !anyService && (
+        <a className="button quiet" href="#ai-services">
+          {t.aiConnectFirst}
+        </a>
+      )}
       {mayEdit && anyService && (working || settings.paused) && (
         <button
           className={settings.paused ? 'primary' : 'quiet'}
           disabled={busy}
           onClick={() => void run(() => send({ action: 'pause', paused: !settings.paused }))}
         >
+          <Icon name={settings.paused ? 'play' : 'pause'} size={20} />
           {settings.paused ? t.resume : t.pauseAll}
         </button>
       )}
@@ -212,9 +209,17 @@ function ServiceFor({
   const service = overview.services.find((one) => one.purpose === purpose);
   const provider = overview.providers.find(({ id }) => id === service?.provider);
   return (
-    <section className="section" aria-label={t[name]}>
-      <div>
-        <h2>{t[name]}</h2>
+    <section className="panel-part stack" aria-label={t[name]}>
+      <div className="stack tight">
+        <div className="pair-line">
+          <h3>{t[name]}</h3>
+          {service &&
+            (service.last_failure ? (
+              <State tone="bad">{t.needsYou}</State>
+            ) : (
+              <State tone="good">{t.isConnected}</State>
+            ))}
+        </div>
         <p className="muted">{t[help]}</p>
       </div>
       {service && provider ? (
@@ -257,13 +262,14 @@ function ServiceFor({
         </p>
       )}
       {overview.mayEdit && (
-        <details
+        <Fold
           key={signedIn?.signIn ?? service?.connected_at}
+          icon={service ? 'edit' : 'plus'}
           open={!!signedIn || (purpose === 'text' && !service)}
+          label={fill(service ? t.aiChangeNamed : t.aiConnectNamed, { name: t[name] })}
         >
-          <summary>{fill(service ? t.aiChangeNamed : t.aiConnectNamed, { name: t[name] })}</summary>
           <ConnectForm purpose={purpose} overview={overview} signedIn={signedIn} />
-        </details>
+        </Fold>
       )}
     </section>
   );
@@ -437,7 +443,12 @@ function ConnectForm({
         </label>
       )}
       {models !== undefined && (
-        <m.div className="stack" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}>
+        <m.div
+          className="stack"
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+        >
           <label>
             {t.aiModelField}
             {models ? (
@@ -499,15 +510,12 @@ function ConnectForm({
   );
 }
 
-const featureOrder: FeatureId[] = [
-  'draft_reply',
-  'draft_comment',
-  'check_reply',
-  'agent_reply',
-  'agent_test',
-  'calibration',
-  'profile_trial',
-  'transcribe_voice',
+/** By whom they serve, so that an owner finds the one switch and does not read eight. */
+const featureGroups: { name: Label; features: FeatureId[] }[] = [
+  { name: 'aiGroupReplies', features: ['draft_reply', 'draft_comment', 'check_reply'] },
+  { name: 'aiGroupAgent', features: ['agent_reply', 'profile_trial'] },
+  { name: 'aiSpeech', features: ['transcribe_voice'] },
+  { name: 'aiGroupTests', features: ['agent_test', 'calibration'] },
 ];
 const featureLabels: Record<FeatureId, [name: Label, help: Label]> = {
   draft_reply: ['aiFeatDraftReply', 'aiFeatDraftReplyHelp'],
@@ -541,11 +549,11 @@ function useSendLinked() {
 
 function Limits({ overview: { settings, mayEdit } }: { overview: AiOverview }) {
   const t = useText();
-  const { busy, submit } = useWorkspace();
+  const { submit } = useWorkspace();
   const send = useSend();
   return (
-    <section className="section" aria-label={t.aiLimits}>
-      <h2>{t.aiLimits}</h2>
+    <section className="panel-part stack tight" aria-label={t.aiLimits}>
+      <h3>{t.aiLimits}</h3>
       <form
         key={`${settings.textCap}:${settings.speechMinutes}`}
         onSubmit={(event) =>
@@ -586,9 +594,7 @@ function Limits({ overview: { settings, mayEdit } }: { overview: AiOverview }) {
           <p className="hint">{t.aiCapHelp}</p>
           {mayEdit && (
             <div>
-              <button className="primary" disabled={busy}>
-                {t.aiSaveLimits}
-              </button>
+              <Save className="quiet">{t.aiSaveLimits}</Save>
             </div>
           )}
         </fieldset>
@@ -659,15 +665,15 @@ function LinkedAccounts({ value }: { value: LinkedOverview }) {
       : money(Math.round(spent * 100), 'USD');
 
   const connect = (
-    <div className="stack tight">
+    <div className="stack">
       <div className="row">
-        <button type="button" className="primary" disabled={busy || !!pending} onClick={() => void signIn()}>
+        <button type="button" className="quiet" disabled={busy || !!pending} onClick={() => void signIn()}>
           {t.aiLinkSignIn}
         </button>
         <span className="small muted">{t.aiLinkSignInHelp}</span>
       </div>
       <form
-        className="row"
+        className="stack tight"
         autoComplete="off"
         onSubmit={(event) => {
           event.preventDefault();
@@ -695,17 +701,26 @@ function LinkedAccounts({ value }: { value: LinkedOverview }) {
           />
           <span className="hint">{t.aiLinkKeyHelp}</span>
         </label>
-        <button className="quiet" disabled={busy || !key.trim()}>
-          {t.aiLinkKeyButton}
-        </button>
+        <div>
+          <button className="quiet" disabled={busy || !key.trim()}>
+            {t.aiLinkKeyButton}
+          </button>
+        </div>
       </form>
     </div>
   );
 
   return (
-    <section className="section" aria-label={t.aiLinkedTitle}>
-      <div>
-        <h2>{t.aiLinkedTitle}</h2>
+    <section className="panel stack" aria-label={t.aiLinkedTitle}>
+      <div className="stack tight">
+        <PanelHead icon="link" title={t.aiLinkedTitle}>
+          {account?.status === 'active' && (
+            <State tone={account.paused ? 'off' : 'good'}>
+              {t[account.paused ? 'flowOff' : 'isConnected']}
+            </State>
+          )}
+          {account?.status === 'needs_reconnect' && <State tone="bad">{t.needsYou}</State>}
+        </PanelHead>
         <p className="muted">{t.aiLinkedNote}</p>
       </div>
       {pending && (
@@ -740,7 +755,7 @@ function LinkedAccounts({ value }: { value: LinkedOverview }) {
           )}
           {account.paused && <p className="notice warning">{t.aiLinkedPaused}</p>}
           {mayEdit && (
-            <div className="row">
+            <div className="actions">
               {account.status === 'active' && (
                 <button
                   type="button"
@@ -748,6 +763,7 @@ function LinkedAccounts({ value }: { value: LinkedOverview }) {
                   disabled={busy}
                   onClick={() => void run(() => send({ action: 'pause', paused: !account.paused }))}
                 >
+                  <Icon name={account.paused ? 'play' : 'pause'} size={20} />
                   {account.paused ? t.aiLinkedResume : t.aiLinkedPause}
                 </button>
               )}
@@ -758,12 +774,18 @@ function LinkedAccounts({ value }: { value: LinkedOverview }) {
                   disabled={busy}
                   onClick={() => void run(() => send({ action: 'refresh' }))}
                 >
+                  <Icon name="refresh" size={20} />
                   {t.aiLinkedRefresh}
                 </button>
               )}
+              {!pending && (
+                <Fold icon="key" label={t.aiLinkedReplace}>
+                  {connect}
+                </Fold>
+              )}
               <button
                 type="button"
-                className="danger"
+                className="danger at-end"
                 disabled={busy}
                 onClick={() =>
                   void ask({
@@ -779,15 +801,9 @@ function LinkedAccounts({ value }: { value: LinkedOverview }) {
               </button>
             </div>
           )}
-          {mayEdit && !pending && (
-            <details>
-              <summary>{t.aiLinkedReplace}</summary>
-              {connect}
-            </details>
-          )}
         </div>
       ) : (
-        <div className="stack tight">
+        <div className="stack">
           {account?.status === 'disconnected' && <p className="muted">{t.aiLinkedDisconnected}</p>}
           {!account && <p className="muted">{t.aiLinkedNone}</p>}
           {mayEdit && !pending && connect}
@@ -795,19 +811,23 @@ function LinkedAccounts({ value }: { value: LinkedOverview }) {
       )}
       {usage && <p className="small">{fill(t.aiLinkedSpend, { amount })}</p>}
       {meters && (
-        <div className="stack tight">
+        <div className="panel-part stack">
           <h3>{t.aiMeters}</h3>
           {(['rolling', 'weekly', 'monthly'] as const).map((key) => {
             const meter = meters[key];
             if (!meter) return null;
             const name = t[meterNames[key]];
             return (
-              <div key={key}>
-                <p className="small">
-                  <strong>{name}</strong> {count(meter.percent)}%
-                  {meter.resetsAt && <>, {fill(t.aiMeterResets, { time: date(meter.resetsAt) })}</>}
+              <div className="stack tight" key={key}>
+                <p className="pair-line small">
+                  <span>
+                    <strong>{name}</strong> {count(meter.percent)}%
+                  </span>
+                  {meter.resetsAt && (
+                    <span className="muted">{fill(t.aiMeterResets, { time: date(meter.resetsAt) })}</span>
+                  )}
                 </p>
-                <progress value={meter.percent} max={100} aria-label={name} />
+                <Meter used={meter.percent} limit={100} label={name} />
               </div>
             );
           })}
@@ -828,35 +848,53 @@ function FeatureRouting({
   const { busy, run } = useWorkspace();
   const send = useSendLinked();
   return (
-    <section className="section" aria-label={t.aiFeaturesTitle}>
-      <div>
-        <h2>{t.aiFeaturesTitle}</h2>
+    <section className="panel stack" aria-label={t.aiFeaturesTitle}>
+      <div className="stack tight">
+        <PanelHead icon="settings" title={t.aiFeaturesTitle} />
         <p className="muted">{t.aiFeaturesIntro}</p>
-        <Link className="line-link" href="/settings/agent">
-          {t.aiToProfile}
-        </Link>
+        {!value.mayEdit && (
+          <p className="with-icon small">
+            <Icon name="lock" size={18} />
+            {t.aiOwnerOnly}
+          </p>
+        )}
       </div>
-      <ul className="lines features">
-        {featureOrder.map((feature) => (
-          <FeatureItem key={feature} feature={feature} value={value} provided={provided} />
-        ))}
-      </ul>
-      <label className="choice">
-        <input
-          type="checkbox"
-          checked={value.fallback}
-          disabled={!value.mayEdit || busy}
-          onChange={(event) =>
-            void run(async () => {
-              await send({ action: 'fallback', fallback: event.target.checked });
-            })
-          }
-        />
-        <span>
-          {t.aiFallback}
-          <span className="hint">{t.aiFallbackHelp}</span>
-        </span>
-      </label>
+      {featureGroups.map(({ name, features }) => (
+        <div className="panel-part" role="group" aria-label={t[name]} key={name}>
+          <h3>{t[name]}</h3>
+          <ul className="lines features">
+            {features.map((feature) => (
+              <FeatureItem key={feature} feature={feature} value={value} provided={provided} />
+            ))}
+          </ul>
+          {name === 'aiGroupAgent' && (
+            <Link className="line-link" href="/settings/agent">
+              {t.aiToProfile}
+            </Link>
+          )}
+        </div>
+      ))}
+      {/* Without a linked account there is nothing to fall back from. */}
+      {(value.account || value.fallback) && (
+        <div className="panel-part">
+          <label className="is-switch ends-switch">
+            <input
+              type="checkbox"
+              checked={value.fallback}
+              disabled={!value.mayEdit || busy}
+              onChange={(event) =>
+                void run(async () => {
+                  await send({ action: 'fallback', fallback: event.target.checked });
+                })
+              }
+            />
+            <span>
+              {t.aiFallback}
+              <span className="hint">{t.aiFallbackHelp}</span>
+            </span>
+          </label>
+        </div>
+      )}
     </section>
   );
 }
@@ -890,6 +928,8 @@ function FeatureItem({
   const offered = value.models.filter((model) => feature !== 'transcribe_voice' || model.audio);
   const hasModel = row.model !== null && offered.some((model) => model.id === row.model);
   const accountReady = !!value.account && value.account.status === 'active';
+  // With one service only there is nothing to choose, and eight menus would each say the same word.
+  const choosable = !tests.includes(feature) && (!!value.account || row.source !== 'provision');
   const save = (
     changes: Partial<{
       enabled: boolean;
@@ -922,7 +962,7 @@ function FeatureItem({
     });
   return (
     <li className="stack tight">
-      <label className="choice">
+      <label className="is-switch ends-switch">
         <input
           type="checkbox"
           checked={row.enabled}
@@ -934,22 +974,24 @@ function FeatureItem({
           <span className="hint">{t[helpKey]}</span>
         </span>
       </label>
-      {!tests.includes(feature) && (
-        <div className="fields">
-          <label>
-            {t.aiFeatureSource}
-            <select
-              value={row.source}
-              disabled={!value.mayEdit || busy}
-              aria-label={`${t.aiFeatureSource}: ${name}`}
-              onChange={(event) => void save({ source: event.target.value })}
-            >
-              <option value="provision">{t.aiSourceProvision}</option>
-              <option value="opencode" disabled={!accountReady}>
-                {t.aiSourceOpenCode}
-              </option>
-            </select>
-          </label>
+      {(choosable || (feature === 'check_reply' && row.enabled)) && (
+        <div className="feature-how">
+          {choosable && (
+            <label>
+              {t.aiFeatureSource}
+              <select
+                value={row.source}
+                disabled={!value.mayEdit || busy}
+                aria-label={`${t.aiFeatureSource}: ${name}`}
+                onChange={(event) => void save({ source: event.target.value })}
+              >
+                <option value="provision">{t.aiSourceProvision}</option>
+                <option value="opencode" disabled={!accountReady}>
+                  {t.aiSourceOpenCode}
+                </option>
+              </select>
+            </label>
+          )}
           {row.source !== 'provision' && (
             <label>
               {t.aiModelField}
@@ -990,7 +1032,9 @@ function FeatureItem({
         row.reason !== 'aiOff' &&
         (row.source !== 'provision' ||
           (feature === 'transcribe_voice' ? provided.speech : provided.text)) && (
-          <p className="notice warning">{fault(row.reason)}</p>
+          <p>
+            <State tone="bad">{fault(row.reason)}</State>
+          </p>
         )}
       {used && used.calls > 0 && (
         <p className="small muted">
@@ -1002,7 +1046,7 @@ function FeatureItem({
 }
 
 function Spending({
-  overview: { settings, services, spending },
+  overview: { settings, services },
   used,
 }: {
   overview: AiOverview;
@@ -1011,14 +1055,8 @@ function Spending({
   const t = useText();
   const { locale } = usePreferences();
   const { active } = useWorkspace();
-  const { count, money } = useFormats(active.time_zone);
+  const { count } = useFormats(active.time_zone);
   const minutes = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
-  const cost = (value: number | null) =>
-    value === null
-      ? t.aiCostUnknown
-      : value > 0 && value < 0.01
-        ? fill(t.aiCostTiny, { amount: money(1, 'USD') })
-        : money(Math.round(value * 100), 'USD');
   const meters = [
     {
       name: t.aiText,
@@ -1039,21 +1077,39 @@ function Spending({
     },
   ].filter(({ shown }) => shown);
   return (
-    <section className="section" aria-label={t.aiSpending}>
-      <h2>{t.aiSpending}</h2>
+    <section className="stack" aria-label={t.aiSpending}>
+      <PanelHead icon="gauge" title={t.aiSpending} />
       {meters.map(({ name, value, cap, text }) => (
         <div className="stack tight" key={name}>
-          <p className="small">
-            <strong>{name}</strong> {text}
+          <p className="pair-line small">
+            <strong>{name}</strong>
+            <span>{text}</span>
           </p>
-          <progress value={Math.min(value, cap)} max={cap} aria-label={name} />
+          <Meter used={value} limit={cap} label={name} />
         </div>
       ))}
+    </section>
+  );
+}
+
+/** What each use cost, for whoever asks where the tokens went. */
+function SpendingTable({ overview: { spending } }: { overview: AiOverview }) {
+  const t = useText();
+  const { active } = useWorkspace();
+  const { count, money } = useFormats(active.time_zone);
+  const cost = (value: number | null) =>
+    value === null
+      ? t.aiCostUnknown
+      : value > 0 && value < 0.01
+        ? fill(t.aiCostTiny, { amount: money(1, 'USD') })
+        : money(Math.round(value * 100), 'USD');
+  return (
+    <div className="panel-part">
       {spending.length === 0 ? (
         <p className="muted">{t.aiNoUse}</p>
       ) : (
         <NumberTable role="region" aria-label={t.aiSpending}>
-          <table>
+          <table className="numbers">
             <thead>
               <tr>
                 {[t.aiUse, t.aiCost, t.aiTimes, t.aiFailedTimes, t.aiTokens].map((heading) => (
@@ -1077,6 +1133,6 @@ function Spending({
           </table>
         </NumberTable>
       )}
-    </section>
+    </div>
   );
 }

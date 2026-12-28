@@ -1,20 +1,25 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import type { Journey } from '../../../src/reports/filters';
 import type { LossReport as Report, LossRow } from '../../../src/reports/losses';
 import { journeyLabels, lossReasons, lossSplits, lostItems } from '../../../src/reports/words';
+import { Empty } from '../empty';
+import { Icon } from '../icons';
 import { NumberTable } from '../number-table';
 import { fill, useText } from '../preferences';
 import { Rolling } from '../rolling';
 import { useFormats, useWorkspace } from '../session';
 import { useStages } from '../use-stages';
+import { Segmented, ShareBar } from '../toolbar';
 import {
+  Block,
   ReportPage,
   ReportStatus,
   useRecordsLink,
   useReport,
+  shade,
   useReportQuery,
   type ReportQuery,
 } from './frame';
@@ -43,7 +48,7 @@ function Losses({ narrow }: { narrow: ReportQuery }) {
   return (
     <>
       <ReportStatus report={value} failed={failed} retry={look} />
-      {value && !asked && <p className="muted">{t.repNoLosses}</p>}
+      {value && !asked && <Empty icon="target" title={t.repNoLosses} />}
       {value && asked && (
         <div className="stack report" aria-busy={!current}>
           <Reasons report={value} narrow={narrow} />
@@ -80,65 +85,68 @@ function Reasons({ report, narrow }: { report: Report; narrow: ReportQuery }) {
   const most = Math.max(...reasons.map(({ lost }) => lost), 1);
   const [reopened, recovered] = [sum(rows, 'reopened'), sum(rows, 'recovered')];
   return (
-    <section className="section">
-      <h2>{t.lossReasons}</h2>
-      <div className="figures">
-        <div>
-          <span className="muted small">{t.repLostTotal}</span>
-          {rows.length ? (
-            <Link className="figure" href={records('lost')} prefetch={false}>
-              <Rolling value={sum(rows, 'lost')} />
-            </Link>
-          ) : (
-            <span className="figure">
-              <Rolling value={0} />
-            </span>
-          )}
-        </div>
-      </div>
-      {rows.length + reopened + recovered > 0 && (
-        <p className="row">
-          {rows.length > 0 && (
-            <Link className="line-link" href={records('lost')} prefetch={false}>
-              {t.fileAllLost}
-            </Link>
-          )}
+    <Block title={t.lossReasons}>
+      <div className="loss-reasons">
+        <div className="stack">
+          <div className="figures">
+            <div>
+              <span className="muted small">{t.repLostTotal}</span>
+              {rows.length ? (
+                <Link className="figure" href={records('lost')} prefetch={false}>
+                  <Rolling value={sum(rows, 'lost')} />
+                </Link>
+              ) : (
+                <span className="figure">
+                  <Rolling value={0} />
+                </span>
+              )}
+            </div>
+          </div>
           {reopened > 0 && (
             <Link className="line-link" href={records('reopened')} prefetch={false}>
+              <Icon name="undo" size={20} />
               {fill(t.repReopened, { count: count(reopened) })}
             </Link>
           )}
           {recovered > 0 && (
             <Link className="line-link" href={records('recovered')} prefetch={false}>
+              <Icon name="check" size={20} />
               {fill(t.repRecovered, { count: count(recovered) })}
             </Link>
           )}
-        </p>
-      )}
-      <ul className="reason-bars">
-        {reasons.map(({ reason, ...row }) => (
-          <li key={reason} style={{ '--share': row.lost / most } as CSSProperties}>
-            <span>{reasonName(reason)}</span>
-            {row.lost ? (
-              <Link href={records('lost', { reason })} prefetch={false}>
-                {count(row.lost)}
-              </Link>
-            ) : (
-              <span>{count(0)}</span>
-            )}
-            <span className="small muted">
-              {[
-                previous && fill(t.repBefore, { value: count(previous.reasons[reason] ?? 0) }),
-                row.reopened > 0 && fill(t.repReopened, { count: count(row.reopened) }),
-                row.recovered > 0 && fill(t.repRecovered, { count: count(row.recovered) }),
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
+          {rows.length > 0 && (
+            <Link className="button quiet" href={records('lost')} prefetch={false}>
+              <Icon name="eye" size={20} />
+              {t.fileAllLost}
+            </Link>
+          )}
+        </div>
+        <ul className="reason-bars">
+          {reasons.map(({ reason, ...row }) => (
+            <li key={reason}>
+              <span>{reasonName(reason)}</span>
+              {row.lost ? (
+                <Link href={records('lost', { reason })} prefetch={false}>
+                  {count(row.lost)}
+                </Link>
+              ) : (
+                <span>{count(0)}</span>
+              )}
+              <span className="small muted">
+                {[
+                  previous && fill(t.repBefore, { value: count(previous.reasons[reason] ?? 0) }),
+                  row.reopened > 0 && fill(t.repReopened, { count: count(row.reopened) }),
+                  row.recovered > 0 && fill(t.repRecovered, { count: count(row.recovered) }),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+              <ShareBar share={row.lost / most} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Block>
   );
 }
 
@@ -183,20 +191,26 @@ function Split({ rows, narrow }: { rows: LossRow[]; narrow: ReportQuery }) {
   const groups = [...found]
     .map(([key, group]) => ({ key, ...group }))
     .sort((a, b) => sum(b.rows, 'lost') - sum(a.rows, 'lost'));
+  const lostTo = (reason: string, among = rows) =>
+    sum(
+      among.filter((row) => row.reason === reason),
+      'lost',
+    );
+  // The columns stand in the order of the bars above.
   const reasons = [...new Set(rows.map(({ reason }) => reason))].sort(
-    (a, b) => known.indexOf(a) - known.indexOf(b),
+    (a, b) => lostTo(b) - lostTo(a) || known.indexOf(a) - known.indexOf(b),
   );
+  const most = Math.max(...groups.flatMap((group) => reasons.map((reason) => lostTo(reason, group.rows))));
   return (
-    <section className="section">
-      <div className="switch is-fitted" role="group" aria-label={t.repSplitBy}>
-        {(Object.keys(splits) as By[]).map((name) => (
-          <button key={name} aria-pressed={by === name} onClick={() => setBy(name)}>
-            {t[splits[name]]}
-          </button>
-        ))}
-      </div>
+    <Block title={t.repWhereLost}>
+      <Segmented
+        label={t.repSplitBy}
+        value={by}
+        options={(Object.keys(splits) as By[]).map((name) => ({ value: name, label: t[splits[name]] }))}
+        onChange={setBy}
+      />
       <NumberTable role="group" aria-label={t.repSplitBy}>
-        <table className="numbers is-pinned">
+        <table className="numbers is-pinned is-shaded">
           <thead>
             <tr>
               <th scope="col">{t[splits[by]]}</th>
@@ -225,14 +239,8 @@ function Split({ rows, narrow }: { rows: LossRow[]; narrow: ReportQuery }) {
                   </th>
                   <td>{cell(sum(group.rows, 'lost'))}</td>
                   {reasons.map((reason) => (
-                    <td key={reason}>
-                      {cell(
-                        sum(
-                          group.rows.filter((row) => row.reason === reason),
-                          'lost',
-                        ),
-                        reason,
-                      )}
+                    <td key={reason} style={shade(lostTo(reason, group.rows), most)}>
+                      {cell(lostTo(reason, group.rows), reason)}
                     </td>
                   ))}
                 </tr>
@@ -244,6 +252,6 @@ function Split({ rows, narrow }: { rows: LossRow[]; narrow: ReportQuery }) {
       {by === 'item' && rows.some(({ also }) => also.length > 0) && (
         <p className="hint">{t.repSeveralItems}</p>
       )}
-    </section>
+    </Block>
   );
 }

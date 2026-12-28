@@ -3,8 +3,11 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import type { CatalogueIssue, CatalogueMapping, CataloguePreview } from '../../src/catalogue-import';
 import { useFieldWords } from './custom-fields';
+import { Fold } from './fold';
+import { Icon } from './icons';
 import { useItemFacts } from './item-details';
 import { NumberTable } from './number-table';
+import { useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 
 const fields = ['sku', 'name', 'price'] as const;
@@ -109,7 +112,10 @@ export default function CatalogueImport({
   const { attributes } = useWorkspace().snapshot;
   const { name } = useFieldWords();
   const { facts, links } = useItemFacts(attributes);
+  const { importDrop } = useText();
   const [csv, setCsv] = useState('');
+  const [file, setFile] = useState('');
+  const [over, setOver] = useState(false);
   const [columns, setColumns] = useState<string[]>([]);
   const [mapping, setMapping] = useState<CatalogueMapping>(empty);
   const [preview, setPreview] = useState<CataloguePreview>();
@@ -138,6 +144,7 @@ export default function CatalogueImport({
 
   async function readFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
+    setFile(file?.name ?? '');
     setCsv('');
     setColumns([]);
     setMapping(empty);
@@ -225,11 +232,18 @@ export default function CatalogueImport({
   }
 
   return (
-    <details>
-      <summary>{t.title}</summary>
+    <Fold icon="upload" label={t.title} className="opens-panel">
       <form className="stack" onSubmit={formSubmit}>
-        <label>
-          {t.file}
+        <label
+          className={`drop ${over ? 'is-over' : ''}`}
+          onDragEnter={() => setOver(true)}
+          onDragLeave={() => setOver(false)}
+          onDrop={() => setOver(false)}
+        >
+          <Icon name={file ? 'file' : 'upload'} />
+          <strong>{t.file}</strong>
+          <span className="small muted">{file ? <bdi>{file}</bdi> : importDrop}</span>
+          {/* It lies over the whole place, so the browser itself takes a file that is dropped there. */}
           <input
             type="file"
             accept=".csv,text/csv"
@@ -272,9 +286,11 @@ export default function CatalogueImport({
             </div>
           </fieldset>
         )}
-        <button className="quiet" disabled={busy || !csv || (columns.length > 0 && !complete)}>
-          {t.preview}
-        </button>
+        <div>
+          <button className="quiet" disabled={busy || !csv || (columns.length > 0 && !complete)}>
+            {t.preview}
+          </button>
+        </div>
       </form>
       {preview?.status === 'invalid' && (
         <ul className="small" role="status">
@@ -334,9 +350,11 @@ export default function CatalogueImport({
               </tbody>
             </table>
           </NumberTable>
-          <button type="button" className="primary" disabled={busy} onClick={() => void submit('commit')}>
-            {t.commit}
-          </button>
+          <div>
+            <button type="button" className="primary" disabled={busy} onClick={() => void submit('commit')}>
+              {t.commit}
+            </button>
+          </div>
         </>
       )}
       {(busy || status) && (
@@ -344,7 +362,7 @@ export default function CatalogueImport({
           {busy ? t.pending : status}
         </p>
       )}
-    </details>
+    </Fold>
   );
 }
 

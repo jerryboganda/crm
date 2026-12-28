@@ -8,6 +8,7 @@ import { CareBanner } from './care';
 import { Checkout } from './checkout';
 import { useClearRead, useSignOut } from './device';
 import { Icon, type IconName } from './icons';
+import { Jump, useJump } from './jump';
 import { useKeyboardRoom } from './keyboard';
 import { NewNotice } from './notices';
 import { fill, usePreferences, useText } from './preferences';
@@ -23,6 +24,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const { active, snapshot, flags, line, notify } = useWorkspace();
   const path = usePathname();
   const router = useRouter();
+  const jump = useJump();
+  const { slim, setSlim, locale } = usePreferences();
   const [inbox, setInbox] = useState('/inbox');
   useAccent(active.accent);
   useClearRead();
@@ -38,7 +41,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const leads = active.role === 'owner' || active.role === 'manager';
   const { attendance } = snapshot;
   const alerts = snapshot.notices.length + snapshot.linkNotices.length + snapshot.removals.length;
-  const links: { href: string; name: IconName; count?: number }[] = [
+  /** `first` starts a new group. */
+  const links: { href: string; name: RailName; count?: number; first?: boolean }[] = [
     {
       href: '/today',
       name: 'today',
@@ -59,7 +63,7 @@ export function Shell({ children }: { children: ReactNode }) {
           { href: '/cases', name: 'cases', count: snapshot.cases.count },
         ] as const)
       : []),
-    { href: '/sales', name: 'sales' },
+    { href: '/sales', name: 'sales', first: sells },
     ...(attendance
       ? ([
           {
@@ -70,12 +74,25 @@ export function Shell({ children }: { children: ReactNode }) {
         ] as const)
       : []),
     ...(leads ? ([{ href: '/overview', name: 'overview' }] as const) : []),
-    { href: '/settings', name: 'settings' },
+    { href: '/settings', name: 'settings', first: true },
+  ];
+  const pages = [
+    ...links.map(({ href, name }) => ({ href, name: t[name], icon: name })),
+    ...(leads
+      ? ([
+          { href: '/overview/team', name: t.repTeam, icon: 'chart' },
+          { href: '/overview/results', name: t.resTitle, icon: 'target' },
+          { href: '/overview/campaigns', name: t.repCampaigns, icon: 'megaphone' },
+          { href: '/overview/stalled', name: t.repStalled, icon: 'clock' },
+          { href: '/overview/losses', name: t.repLosses, icon: 'chart' },
+          { href: '/review', name: t.reviewTitle, icon: 'star' },
+        ] as const)
+      : []),
   ];
 
   const switcher = (id: string) => (
     <label>
-      {t.workspace}
+      <span>{t.workspace}</span>
       <select
         id={id}
         value={active.id}
@@ -96,6 +113,19 @@ export function Shell({ children }: { children: ReactNode }) {
     </label>
   );
 
+  const section = links.find(
+    ({ name }) =>
+      path.startsWith(`/${name}`) ||
+      (name === 'overview' && path.startsWith('/review')) ||
+      (name === (leads ? 'overview' : 'sales') && path.startsWith('/downloads')),
+  )?.name;
+  /** On a phone these stand under More, which then speaks for them. */
+  const folded = new Set<RailName>([
+    ...(sells ? (['today', 'sales'] as const) : []),
+    ...(['cases', 'comments', 'overview', 'settings'] as const),
+  ]);
+  const waiting = links.filter(({ name, count }) => !!count && folded.has(name));
+
   return (
     <div className="shell">
       <a className="skip" href="#main">
@@ -104,18 +134,22 @@ export function Shell({ children }: { children: ReactNode }) {
       <aside className={`rail ${sells ? 'sells' : ''}`}>
         <Wordmark business={active} named={!!flags.place} />
         {!flags.place && switcher('rail-workspace')}
+        <button className="jump-open" onClick={jump} title={slim ? t.jumpOpen : undefined}>
+          <Icon name="search" size={20} />
+          <span>{t.jumpOpen}</span>
+          <kbd aria-hidden="true">Ctrl K</kbd>
+        </button>
         <nav aria-label={t.mainNavigation}>
-          {links.map(({ href, name, count }) => {
-            const here =
-              path.startsWith(`/${name}`) ||
-              (name === 'overview' && path.startsWith('/review')) ||
-              (name === (leads ? 'overview' : 'sales') && path.startsWith('/downloads'));
+          {links.map(({ href, name, count, first }) => {
+            const here = name === section;
             return (
               <Link
                 key={name}
                 href={href}
                 aria-current={here ? 'page' : undefined}
                 className={`tab tab-${name}`}
+                data-first={first || undefined}
+                title={slim ? t[name] : undefined}
                 onClick={() => notify(undefined)}
               >
                 {here && <m.span layoutId="here" className="tab-here" />}
@@ -123,20 +157,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span>{t[name]}</span>
                 {!!count && (
                   <span className="tab-count">
-                    <span className="sr-only">
-                      {name === 'today'
-                        ? t.alerts
-                        : name === 'tasks'
-                          ? t.tasksDue
-                          : name === 'cases'
-                            ? t.casesMine
-                            : name === 'comments'
-                              ? t.commentsToAnswer
-                              : name === 'shift'
-                                ? t.shiftWaiting
-                                : t.unread}
-                      :{' '}
-                    </span>
+                    <span className="sr-only">{t[counted[name] ?? 'unread']}: </span>
                     <Rolling value={count} />
                   </span>
                 )}
@@ -144,19 +165,42 @@ export function Shell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <button className="tab tab-more" popoverTarget="account">
+        <button
+          className="tab tab-more"
+          popoverTarget="account"
+          aria-current={section && folded.has(section) ? 'true' : undefined}
+        >
+          {section && folded.has(section) && <span className="tab-here" />}
           <Icon name="more" />
           <span>{t.more}</span>
-          {sells && alerts > 0 && (
+          {waiting.length > 0 && (
             <span className="tab-count">
-              <span className="sr-only">{t.alerts}: </span>
-              <Rolling value={alerts} />
+              {/* One number for the eye, and what it is made of for the ear. */}
+              <span className="sr-only">
+                {waiting
+                  .map(({ name, count }) => `${t[name]}: ${new Intl.NumberFormat(locale).format(count!)}`)
+                  .join(', ')}
+              </span>
+              <span aria-hidden="true">
+                <Rolling value={waiting.reduce((sum, { count }) => sum + count!, 0)} />
+              </span>
             </span>
           )}
         </button>
-        <button className="rail-account" popoverTarget="account">
-          {t.account}
-        </button>
+        <div className="rail-foot">
+          <button className="rail-account" popoverTarget="account" aria-label={t.account} title={t.account}>
+            <Icon name="user" />
+            <span aria-hidden="true">{t.accountShort}</span>
+          </button>
+          <button
+            className="icon-button rail-width"
+            aria-label={slim ? t.railWide : t.railNarrow}
+            title={slim ? t.railWide : t.railNarrow}
+            onClick={() => setSlim(!slim)}
+          >
+            <Icon name="rail" size={20} />
+          </button>
+        </div>
       </aside>
       <Account
         switcher={!flags.place && switcher('account-workspace')}
@@ -179,11 +223,35 @@ export function Shell({ children }: { children: ReactNode }) {
       <Suspense>
         <Checkout />
       </Suspense>
+      <Jump pages={pages} />
       <NewNotice key={active.id} open={/^\/inbox\/([^/]+)/.exec(path)?.[1]} />
       <Toast />
     </div>
   );
 }
+
+type RailName = Extract<
+  IconName,
+  | 'today'
+  | 'inbox'
+  | 'tasks'
+  | 'comments'
+  | 'customers'
+  | 'cases'
+  | 'sales'
+  | 'shift'
+  | 'overview'
+  | 'settings'
+>;
+
+/** What the number beside a page counts, for a screen reader. */
+const counted = {
+  today: 'alerts',
+  tasks: 'tasksDue',
+  cases: 'casesMine',
+  comments: 'commentsToAnswer',
+  shift: 'shiftWaiting',
+} as Partial<Record<RailName, 'alerts' | 'tasksDue' | 'casesMine' | 'commentsToAnswer' | 'shiftWaiting'>>;
 
 function Account({
   switcher,
@@ -200,28 +268,49 @@ function Account({
   const { locale, setLocale } = usePreferences();
   const { flags, snapshot, run, busy } = useWorkspace();
   const signOut = useSignOut();
+  const jump = useJump();
   const box = useRef<HTMLDivElement>(null);
   const close = () => box.current?.hidePopover();
   return (
     <div id="account" popover="auto" ref={box} className="account stack" role="group" aria-label={t.account}>
-      <div className="account-extra stack">
-        {switcher}
+      {switcher && <div className="account-switcher">{switcher}</div>}
+      <div className="account-extra">
+        <button
+          className="menu-action"
+          onClick={() => {
+            close();
+            jump();
+          }}
+        >
+          <Icon name="search" size={20} />
+          {t.jumpOpen}
+        </button>
         {sells && (
           <>
             <Link href="/today" className="line-link" onClick={close}>
-              {t.today}
-              {alerts > 0 && ` · ${t.alerts}: ${new Intl.NumberFormat(locale).format(alerts)}`}
+              <Icon name="today" size={20} />
+              <span>
+                {t.today}
+                {alerts > 0 && ` · ${t.alerts}: ${new Intl.NumberFormat(locale).format(alerts)}`}
+              </span>
             </Link>
             <Link href="/sales" className="line-link" onClick={close}>
+              <Icon name="sales" size={20} />
               {t.sales}
             </Link>
             <Link href="/cases" className="line-link" onClick={close}>
-              {t.cases}
+              <Icon name="cases" size={20} />
+              <span>
+                {t.cases}
+                {!!snapshot.cases.count &&
+                  ` · ${t.casesMine}: ${new Intl.NumberFormat(locale).format(snapshot.cases.count)}`}
+              </span>
             </Link>
           </>
         )}
         {snapshot.comments?.on && (
           <Link href="/comments" className="line-link" onClick={close}>
+            <Icon name="comments" size={20} />
             {snapshot.comments.waiting
               ? fill(t.commentsWaiting, {
                   count: new Intl.NumberFormat(locale).format(snapshot.comments.waiting),
@@ -231,31 +320,38 @@ function Account({
         )}
         {leads && (
           <Link href="/overview" className="line-link" onClick={close}>
+            <Icon name="overview" size={20} />
             {t.overview}
           </Link>
         )}
         <Link href="/settings" className="line-link" onClick={close}>
+          <Icon name="settings" size={20} />
           {t.settings}
         </Link>
       </div>
       <Link href="/settings/device" className="line-link" onClick={close}>
+        <Icon name="device" size={20} />
         {t.thisDevice}
       </Link>
       <ThemeChoice />
-      <button className="quiet" onClick={() => setLocale(locale === 'en' ? 'ar' : 'en')}>
+      <button className="menu-action" onClick={() => setLocale(locale === 'en' ? 'ar' : 'en')}>
+        <Icon name="language" size={20} />
         {t.language}
       </button>
       {!flags.place && (
         <Link href="/setup/new" className="line-link" onClick={close}>
+          <Icon name="plus" size={20} />
           {t.newWorkspace}
         </Link>
       )}
       {!flags.place && snapshot.rights.operator && (
         <Link href="/operator" className="line-link" onClick={close}>
+          <Icon name="shield" size={20} />
           {t.operatorConsole}
         </Link>
       )}
-      <button className="text" disabled={busy} onClick={() => void run(signOut)}>
+      <button className="menu-action" disabled={busy} onClick={() => void run(signOut)}>
+        <Icon name="leave" size={20} />
         {t.signOut}
       </button>
       {snapshot.attendance?.shift && <p className="hint">{t.shiftKeepsRunning}</p>}
@@ -273,6 +369,7 @@ function Toast() {
   }, [notice, bad, undo, notify]);
   return (
     <div className={`toast ${notice ? 'is-shown' : ''} ${bad ? 'is-bad' : ''}`}>
+      <Icon key={notice} name={bad ? 'alert' : 'check'} />
       <p role="status">{notice ? fill(t[notice], { name: owner }) : ''}</p>
       {undo && (
         <button className="text" disabled={busy} onClick={undo}>

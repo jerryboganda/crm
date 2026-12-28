@@ -3,7 +3,9 @@
 import { useId, useState } from 'react';
 import type { Integration } from '../../src/integrations';
 import type { en } from '../language';
+import { Icon } from './icons';
 import { fill, useText } from './preferences';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
 
 /** Where prices, orders and payments are kept, for a business that has such a place. */
@@ -37,7 +39,6 @@ export function SiteForm({
         });
       }}
     >
-      <h2>{t.siteTitle}</h2>
       <label>
         {t.shopAddress}
         <input
@@ -70,7 +71,7 @@ export function SiteForm({
       </p>
       {problem && (
         <div role="alert">
-          <p>{t[problem]}</p>
+          <p className="is-late">{t[problem]}</p>
         </div>
       )}
       {site?.endpoint && (
@@ -88,9 +89,9 @@ export function SiteForm({
         </p>
       )}
       <div className="row">
-        <button className="primary" disabled={busy}>
+        <Save className={site?.endpoint ? 'quiet' : 'primary'} working={busy} failed={!!problem}>
           {t.saveSite}
-        </button>
+        </Save>
         {site?.endpoint && (
           <button
             type="button"
@@ -103,6 +104,7 @@ export function SiteForm({
               })
             }
           >
+            <Icon name="refresh" size={20} />
             {t.checkSite}
           </button>
         )}

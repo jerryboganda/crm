@@ -27,12 +27,34 @@ export const sideways = (page: Page) =>
       ),
   );
 
+/** The innermost parts that reach past the edge of the window, named for whoever has to repair them. */
+const beyond = (page: Page) =>
+  page.evaluate(() => {
+    const out = [...document.querySelectorAll<HTMLElement>('body *')].filter((element) => {
+      const { left, right, width } = element.getBoundingClientRect();
+      return width > 0 && (right > document.documentElement.clientWidth + 1 || left < -1);
+    });
+    return out
+      .filter((element) => !out.some((other) => other !== element && element.contains(other)))
+      .slice(0, 5)
+      .map((element) => `${element.parentElement?.className} > ${element.tagName}.${element.className}`)
+      .join(' | ');
+  });
+
+/** A part under a bar that stays in place is no fault, as long as it comes clear once the page is scrolled. */
+async function staysCovered(page: Page, selector: string) {
+  await page.locator(selector).evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  const { violations } = await new AxeBuilder({ page }).include(selector).withRules('target-size').analyze();
+  return violations.length > 0;
+}
+
 /** Checks overflow at eight widths, then target size, contrast and markup on a phone and a wide screen. */
 export async function checkScreen(page: Page, name: string, shot: (file: string) => string) {
   for (const width of [360, 390, 720, 768, 1100, 1280, 1366, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const widest = await page.locator('body').evaluate((body) => body.scrollWidth);
-    expect(widest, `${name} overflows at ${width}px`).toBeLessThanOrEqual(width);
+    const out = widest > width ? await beyond(page) : '';
+    expect(widest, `${name} overflows at ${width}px ${out}`).toBeLessThanOrEqual(width);
     if (width === 360) expect(await sideways(page), `${name} scrolls sideways at 360px`).toEqual([]);
     if (width !== 390 && width !== 1440) continue;
     // Colours are measured once fades have finished and stayed finished. The title streams in after the page,
@@ -60,11 +82,21 @@ export async function checkScreen(page: Page, name: string, shot: (file: string)
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
       .analyze();
+    for (const violation of violations.filter(({ id }) => id === 'target-size')) {
+      const place = await page.evaluate(() => scrollY);
+      const still = [];
+      for (const node of violation.nodes)
+        if (node.target.length > 1 || (await staysCovered(page, String(node.target[0])))) still.push(node);
+      violation.nodes = still;
+      await page.evaluate((top) => scrollTo(0, top), place);
+    }
     expect(
-      violations.map(
-        ({ id, nodes }) =>
-          `${name} ${width}: ${id} ${nodes[0].html.slice(0, 160)} ${nodes[0].failureSummary}`,
-      ),
+      violations
+        .filter(({ nodes }) => nodes.length)
+        .map(
+          ({ id, nodes }) =>
+            `${name} ${width}: ${id} ${nodes[0].html.slice(0, 160)} ${nodes[0].failureSummary}`,
+        ),
     ).toEqual([]);
     await page.screenshot({ path: shot(`${name}-${width}`), fullPage: true });
   }

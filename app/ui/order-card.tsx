@@ -7,10 +7,12 @@ import type { Order } from '../../src/records';
 import type { en } from '../language';
 import { useCheckout } from './checkout';
 import { ClaimState, OrderName } from './claims';
-import { instantOf, localOf } from './clock';
+import { instantOf, localOf, zoneName } from './clock';
 import { CopyButton } from './copy-field';
+import { Fold } from './fold';
+import { Icon, type IconName } from './icons';
 import { OrderOwner } from './order-owner';
-import { fill, useText } from './preferences';
+import { fill, usePreferences, useText } from './preferences';
 import { Refused } from './refused';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
@@ -101,8 +103,19 @@ export function useOrderFacts() {
   };
 }
 
-/** One order: what was sold, how far it got, and the next thing a person can do about it. An erased customer has no chat. */
-export function OrderCard({ order, conversation }: { order: Order; conversation: string | null }) {
+/**
+ * One order: what was sold, how far it got, and the next thing a person can do about it. An erased customer has no chat.
+ * `leads` where this order holds the one main step of its place.
+ */
+export function OrderCard({
+  order,
+  conversation,
+  leads,
+}: {
+  order: Order;
+  conversation: string | null;
+  leads?: boolean;
+}) {
   const t = useText();
   const { active, busy } = useWorkspace();
   const { money } = useFormats(active.time_zone);
@@ -126,17 +139,22 @@ export function OrderCard({ order, conversation }: { order: Order; conversation:
       {order.kind !== 'initial' && (
         <p className="small muted">{order.kind === 'renewal' ? t.kindRenewal : t.kindTopUp}</p>
       )}
-      <p className="small muted">
-        <OrderName order={order} />
-      </p>
-      <div className="row">
-        <CopyButton value={order.ref} text={t.copyOrder} look="quiet" />
-        {order.reference && <CopyButton value={order.reference} text={t.copyReference} look="quiet" />}
+      <div className="order-name">
+        <p className="small muted">
+          <OrderName order={{ ...order, reference: null }} />
+        </p>
+        <CopyButton value={order.ref} text={t.copyOrder} look="icon" />
       </div>
+      {order.reference && (
+        <div className="order-name">
+          <p className="small muted">{fill(t.orderReference, { reference: order.reference })}</p>
+          <CopyButton value={order.reference} text={t.copyReference} look="icon" />
+        </div>
+      )}
       <ul className="small muted">
         {facts.map(({ text, late }) => (
           <li key={text} className={late ? 'is-late' : undefined}>
-            {text}
+            {late && <Icon name="alert" size={16} />} {text}
           </li>
         ))}
         {order.deliver_to && (
@@ -149,37 +167,39 @@ export function OrderCard({ order, conversation }: { order: Order; conversation:
       <div className="row">
         {order.sent_at && (
           <button className="quiet" onClick={() => checkout.open(order.ref)}>
+            <Icon name="eye" size={20} />
             {t.showCheckout}
           </button>
         )}
         {hands && !access && (!order.needs_dispatch || order.dispatched_at) && (
           <button
-            className="quiet"
+            className={leads ? 'primary' : 'quiet'}
             disabled={busy}
             onClick={() => void sell({ action: 'complete-order', ref: order.ref })}
           >
+            <Icon name="box" size={20} />
             {t.markDelivered}
           </button>
         )}
       </div>
-      {hands && access && <AccessForm order={order} />}
+      {hands && access && <AccessForm order={order} leads={leads} />}
       {order.status === 'fulfilled' && access && ours && (
-        <Step key={order.access_until} label={t.accessChangeEnd}>
+        <Step key={order.access_until} icon="calendar" label={t.accessChangeEnd}>
           <AccessForm order={order} />
         </Step>
       )}
       {hands && order.needs_dispatch && !order.dispatched_at && (
-        <Step label={t.markSent}>
+        <Step icon="box" label={t.markSent} leads={leads}>
           <DispatchForm order={order} />
         </Step>
       )}
       {awaiting && order.recorded?.state !== 'waiting' && !readOnly && (
-        <Step label={t.recordPayment}>
+        <Step icon="coins" label={t.recordPayment} leads={leads}>
           <PaymentForm order={order.ref} />
         </Step>
       )}
       {order.manual && reviews && !awaiting && order.refunded < order.amount && (
-        <Step key={order.refunded} label={t.recordRefund}>
+        <Step key={order.refunded} icon="undo" label={t.recordRefund}>
           <RefundForm order={order} />
         </Step>
       )}
@@ -188,17 +208,26 @@ export function OrderCard({ order, conversation }: { order: Order; conversation:
   );
 }
 
-const Step = ({ label, children }: { label: string; children: ReactNode }) => (
-  <details>
-    <summary>{label}</summary>
+const Step = ({
+  label,
+  icon,
+  leads,
+  children,
+}: {
+  label: string;
+  icon: IconName;
+  leads?: boolean;
+  children: ReactNode;
+}) => (
+  <Fold label={label} icon={icon} look={leads ? 'primary' : 'quiet'}>
     {children}
-  </details>
+  </Fold>
 );
 
 const filled = (fields: FormData, name: string) => String(fields.get(name) ?? '').trim() || undefined;
 
 /** Turns access on, or moves the day it ends. A website that gives the access reports both by itself. */
-function AccessForm({ order }: { order: Order }) {
+function AccessForm({ order, leads }: { order: Order; leads?: boolean }) {
   const t = useText();
   const { active, busy } = useWorkspace();
   const sell = useSell();
@@ -231,7 +260,7 @@ function AccessForm({ order }: { order: Order }) {
         </span>
       </label>
       <div>
-        <button className={on ? 'primary' : 'quiet'} disabled={busy}>
+        <button className={on || leads ? 'primary' : 'quiet'} disabled={busy}>
           {on ? t.accessSaveEnd : t.markActive}
         </button>
       </div>
@@ -275,6 +304,7 @@ function DispatchForm({ order }: { order: Order }) {
 /** What is known about a payment that did not come through the website. */
 export function PaymentFields() {
   const t = useText();
+  const { locale } = usePreferences();
   const { active } = useWorkspace();
   const [now] = useState(() => localOf(Date.now(), active.time_zone));
   return (
@@ -298,7 +328,7 @@ export function PaymentFields() {
         <input name="paidAt" type="datetime-local" required defaultValue={now} max={now} />
       </label>
       <p className="small muted">
-        <bdi>{active.time_zone}</bdi>
+        <bdi>{zoneName(active.time_zone, locale)}</bdi>
       </p>
     </>
   );

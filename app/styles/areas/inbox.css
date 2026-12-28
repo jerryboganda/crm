@@ -1,0 +1,950 @@
+/* The inbox: the list, the conversation, the reply and the customer beside it. */
+
+/* The list. Its own width decides, because the same list is wide on a phone and narrow beside a chat. */
+.inbox-list {
+  container: inbox-list / inline-size;
+}
+.inbox-now {
+  gap: 0 var(--s2);
+}
+.inbox-now > h1 {
+  margin-inline-end: auto;
+}
+.inbox-now > .availability {
+  display: contents;
+}
+.inbox-now .duty {
+  flex-basis: 100%;
+  order: 3;
+}
+.inbox-now > :is(a, .caught-up) {
+  flex-basis: 100%;
+  order: 2;
+}
+.inbox-now > .caught-up {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  color: var(--good);
+  font-weight: 550;
+}
+.duty {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+}
+.duty > .icon {
+  flex: none;
+}
+.duty:is(.is-here, .is-away)::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+}
+.duty.is-here::before {
+  border-color: var(--good);
+  background: var(--good);
+}
+.inbox-list > .switch {
+  flex: none;
+}
+.inbox-list > .switch > button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline: var(--s2);
+}
+.inbox-tools {
+  position: relative;
+}
+.inbox-tools > .search-box {
+  padding-inline-end: calc(44px + var(--s2));
+}
+.inbox-tools input {
+  text-overflow: ellipsis;
+}
+/* Closed, it is a button beside the search. Open, its form takes the line below. */
+details.narrow {
+  display: block;
+}
+details.narrow > summary {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: block;
+  width: 44px;
+  height: 44px;
+  overflow: visible;
+  padding: 11px;
+  font-size: 0;
+  line-height: 0;
+}
+.narrow-count {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-end: -4px;
+  min-width: 1.3rem;
+  padding-inline: 0.3rem;
+  border-radius: 0.65rem;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3rem;
+  text-align: center;
+}
+.narrow-form {
+  display: grid;
+  gap: var(--s3);
+  margin-block-start: var(--s3);
+  padding: var(--s4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+.narrow-form > .notice:empty {
+  display: none;
+}
+@container inbox-list (min-width: 24rem) {
+  .narrow-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .narrow-form > :is(form, button, .notice) {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+.rows-part {
+  padding: var(--s3) var(--s3) var(--s1);
+}
+.rows-part:first-child {
+  padding-block-start: var(--s1);
+}
+.rows-part > h2 {
+  color: var(--muted);
+  font-size: var(--label);
+  font-weight: 600;
+}
+.thread-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--s2);
+  padding-block: 0.6rem;
+  border: 1px solid transparent;
+}
+.thread-row > :not(.person, .row-time) {
+  grid-column: 1 / -1;
+}
+.thread-row .avatar {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+.thread-row :is(.detail, .when) {
+  padding-inline-start: calc(2.25rem + var(--s3));
+}
+/* The lines below stand close to the name and beside the picture. */
+.thread-row > .person {
+  align-items: start;
+  margin-block-end: -0.8rem;
+}
+.thread-row > .person > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-time {
+  align-self: start;
+  padding-block-start: 0.15rem;
+  color: var(--muted);
+  font-size: var(--meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.row-time.is-first {
+  color: var(--signal-text);
+  font-weight: 600;
+}
+.thread-row[aria-current],
+.thread-row[aria-current]:hover {
+  border-color: var(--brand);
+  background: var(--brand-wash);
+}
+.thread-row[aria-current] .reason {
+  background: var(--surface);
+}
+.thread-row > .when {
+  justify-content: start;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  padding-block-start: var(--s1);
+}
+.thread-row .row-reasons {
+  padding: 0;
+}
+
+/* Beside the list, before a chat is open. */
+.inbox-empty {
+  display: grid;
+  gap: var(--s5);
+  align-content: start;
+  justify-items: start;
+  padding: clamp(var(--s5), 14vh, 9rem) clamp(var(--s4), 8%, 5rem) var(--s5);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+.inbox-empty > .empty {
+  padding: 0;
+  border: 0;
+}
+.first-up {
+  display: grid;
+  gap: var(--s2);
+  justify-items: start;
+  width: min(34rem, 100%);
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+.first-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  font-size: 1.25rem;
+}
+.first-name > time {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--signal-text);
+  font-size: var(--label);
+  font-weight: 600;
+}
+.first-words {
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: 100%;
+  margin-block-end: var(--s2);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  /* Arabic letters hang lower than the line, and what hangs out is cut. */
+  padding-block-end: 0.25em;
+}
+.key-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  color: var(--muted);
+  font-size: var(--meta);
+}
+.key-line > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.key-names {
+  display: inline-flex;
+  gap: var(--s1);
+}
+@media (hover: none), (max-width: 1099px) {
+  .wide-only {
+    display: none;
+  }
+}
+.keys dl {
+  display: grid;
+  margin: 0;
+}
+.keys dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  min-height: 40px;
+  border-block-end: 1px solid var(--hairline);
+}
+.keys dl.is-off {
+  opacity: 0.55;
+}
+.keys dd {
+  margin: 0;
+}
+
+/* The head of a conversation. */
+.reply-due {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--r-control);
+  background: var(--signal-wash);
+  color: var(--signal-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.thread-acts > .next-one {
+  margin-inline-start: auto;
+}
+/* What is urgent stands first. The order that is read aloud keeps the channel in front. */
+.thread-facts > .reply-due {
+  order: -1;
+}
+/* The words say it all where the line is short. */
+@media (max-width: 719px), (min-width: 1240px) and (max-width: 1599px) {
+  .thread-acts > :is(button, .sheet-open) > .icon,
+  .thread-acts > .contents > .sheet-open > .icon {
+    display: none;
+  }
+}
+/* The customer beside it leaves the chat one line for these, so two well-known drawings go without their words. */
+@media (min-width: 1240px) and (max-width: 1699px) {
+  .thread-acts {
+    gap: var(--s1);
+    width: 100%;
+  }
+  .thread-acts > :is(.next-one, .shut) > .icon {
+    display: block;
+  }
+  .thread-acts > :is(.next-one, .shut) > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* On a phone these are known by their drawing. The way to the customer has its words while nobody has to take the chat. */
+@media (max-width: 719px) {
+  .thread-acts > .sheet-open,
+  .thread-acts > [data-key='follow'] > .sheet-open,
+  .thread-acts:has(> [data-key='take']) .sheet-open {
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+  .thread-acts > .sheet-open > .icon,
+  .thread-acts > [data-key='follow'] > .sheet-open > .icon,
+  .thread-acts:has(> [data-key='take']) .sheet-open > .icon {
+    display: block;
+  }
+  .thread-acts > .sheet-open > span,
+  .thread-acts > [data-key='follow'] > .sheet-open > span,
+  .thread-acts:has(> [data-key='take']) .sheet-open > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* The messages are what the screen is for, so the columns beside them give a little. */
+@media (min-width: 1440px) and (max-width: 1699px) {
+  .content:has(.inbox) {
+    padding-inline: var(--s5);
+  }
+  .inbox {
+    grid-template-columns: 18rem minmax(0, 1fr);
+  }
+  .conversation {
+    grid-template-columns: minmax(0, 1fr) 19rem;
+  }
+}
+@media (min-width: 720px) {
+  .thread-head:not(:has(h2)) {
+    display: none;
+  }
+}
+.sales-only {
+  gap: var(--s5);
+}
+.thread-away {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  padding: var(--s5);
+}
+
+/* The messages. */
+.timeline > .day {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  gap: var(--s3);
+  padding-block: var(--s2) var(--s1);
+  color: var(--muted);
+  font-size: var(--meta);
+  font-weight: 600;
+}
+.timeline > .day::before,
+.timeline > .day::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--hairline);
+}
+.practice-end {
+  align-self: stretch;
+}
+.practice-end > .setup-prompt {
+  flex-wrap: nowrap;
+}
+.message.joins {
+  margin-block-start: calc(4px - var(--s3));
+}
+.message .meta time,
+.event time {
+  font-variant-numeric: tabular-nums;
+}
+.event > .icon {
+  margin-inline-end: 0.15rem;
+  vertical-align: -0.2em;
+}
+.to-newest {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  height: 0;
+}
+.to-newest > button {
+  position: absolute;
+  inset-block-end: var(--s3);
+  inset-inline-end: var(--s4);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: var(--s3);
+  border: 1px solid var(--edge);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--lift);
+  color: var(--ink);
+  font-size: var(--label);
+  font-weight: 600;
+}
+.to-newest > button:hover {
+  border-color: var(--brand);
+}
+@media (max-width: 719px) {
+  html[data-keyboard] .to-newest {
+    display: none;
+  }
+}
+
+/* The reply. */
+/* The place where others are announced takes no room while nobody writes. */
+.composer > [role='status']:empty {
+  position: absolute;
+}
+.composer-send .primary {
+  max-width: 100%;
+}
+.composer-tools {
+  gap: 0 var(--s1);
+}
+.composer-tools > button,
+.composer-tools details > summary {
+  transition: background-color var(--quick);
+}
+.composer-tools > button.quiet,
+.composer-tools > details > summary,
+.reply-tools details:not(details details) > summary {
+  min-height: 44px;
+  padding-inline: var(--s2);
+  border-color: transparent;
+  border-radius: var(--r-control);
+  background: transparent;
+  font-size: var(--label);
+  font-weight: 600;
+}
+/* This one does something at once, so it has the edge of a button and stands apart from those that only open. */
+.composer-tools > button.says-paid {
+  margin-inline-end: var(--s2);
+  padding-inline: var(--s3);
+  border-color: var(--edge);
+}
+.composer-tools > button.quiet:hover,
+.composer-tools > details > summary:hover,
+.reply-tools details:not(details details) > summary:hover {
+  background: var(--sunken);
+}
+.composer-tools details[open]:not(details details) > summary {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  width: fit-content;
+
+  background: var(--brand-wash);
+}
+@media (max-width: 719px) {
+  .composer-tools > button.quiet:not(.says-paid) {
+    padding-inline: 0;
+  }
+  /* Without its drawing it shares one line with the suggestion, and the messages keep the other. */
+  .composer-tools > button.says-paid {
+    margin-inline-end: 0;
+    padding-inline: var(--s2);
+  }
+  .composer-tools > button.says-paid > .icon {
+    display: none;
+  }
+}
+.composer-tools details[open]:not(details details) {
+  padding-block-end: var(--s2);
+}
+@media (max-width: 719px) {
+  .composer-tools details[open]:not(details details) {
+    max-height: 40dvh;
+    /* Room for the ring around a button at the edge. */
+    margin-inline: -5px;
+    padding-inline: 5px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+/* An open list gives way before the box, what is attached and Send, and moves inside its own room. */
+@media (min-width: 720px) {
+  .composer-tools:has(details[open]) {
+    flex: 0 1 auto;
+    min-height: 7rem;
+    max-height: calc(40dvh + 44px);
+    margin: -5px;
+    padding: 5px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+.composer label:has(> textarea) {
+  position: relative;
+}
+.composer .toggle > .icon {
+  color: var(--muted);
+}
+.composer.is-note .toggle > .icon {
+  color: var(--signal-text);
+}
+.composer.is-note .is-switch > input[type='checkbox']:checked {
+  border-color: var(--signal-text);
+  background: var(--signal-text);
+}
+.composer,
+.composer-foot {
+  transition: background-color 180ms;
+}
+.composer-foot > .row {
+  gap: var(--s1) var(--s2);
+}
+/* The space below Send belongs to its bar, so what moves under it does not come out again. */
+.composer:has(> form > .composer-foot) {
+  padding-block-end: 0;
+}
+.composer-foot {
+  margin-block-start: calc(-1 * var(--s2));
+  padding-block: var(--s2) var(--s4);
+}
+@media (max-width: 719px) {
+  .composer-foot {
+    margin-block-start: calc(-1 * var(--s1));
+    padding-block: var(--s1) var(--s2);
+  }
+}
+.composer .toggle {
+  gap: var(--s2);
+}
+.composer .attach,
+.composer-foot > .row > button.quiet {
+  gap: var(--s2);
+}
+.composer .replying {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.attached {
+  min-height: 44px;
+  padding-block: 0;
+  padding-inline-end: 0;
+}
+.attached > .icon {
+  flex: none;
+  color: var(--muted);
+}
+.composer .attached > .small {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* While nothing can be sent, the box gives its room to the reason and to the messages. */
+@media (min-width: 720px) {
+  .composer:has(.hold) label:has(> textarea) {
+    --least: 2.75rem;
+  }
+}
+.take-over {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s2);
+}
+.take-over > .hold {
+  grid-column: 1 / -1;
+}
+.take-over > div:last-child {
+  padding-block-start: 1.6rem;
+}
+.hold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-control);
+  background: var(--sunken);
+  font-size: var(--label);
+}
+.hold > .icon {
+  flex: none;
+  color: var(--signal-text);
+}
+.hold > p {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.mail-copies > summary > .icon {
+  flex: none;
+}
+.composer-send .save > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.composer-send .save .icon {
+  flex: none;
+}
+.send-keys {
+  display: none;
+}
+@media (min-width: 1600px) and (hover: hover) {
+  .composer:focus-within .send-keys {
+    display: block;
+  }
+}
+@media (min-width: 720px) {
+  .composer {
+    padding-block-start: var(--s1);
+  }
+  .composer-send {
+    flex: 1 1 auto;
+  }
+  .composer-send .primary {
+    white-space: nowrap;
+  }
+  .composer .box-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .composer label:has(> textarea) {
+    min-height: var(--least);
+  }
+}
+/* A line has to hold the note, both signs and Send, and these two signs are known everywhere. */
+@media (max-width: 1599px) {
+  .composer .attach,
+  .composer-foot > .row > button.quiet {
+    padding-inline: 11px;
+  }
+  .composer .tool-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* The customer beside the chat. */
+/* Words for a reader only are placed inside what scrolls, or they would make the page itself longer. */
+aside.context,
+.timeline,
+.composer,
+.inbox-scroll {
+  position: relative;
+}
+.context {
+  gap: var(--s4);
+}
+.context-parts {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  padding-block-end: var(--s1);
+  background: var(--canvas);
+}
+aside.context {
+  padding-block-start: 0;
+}
+.sheet .context-parts {
+  inset-block-start: 3.75rem;
+}
+.context-parts > .switch {
+  display: flex;
+  width: 100%;
+}
+.context-parts > .switch > button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline: var(--s2);
+}
+.context-group {
+  display: grid;
+  gap: var(--s4);
+  align-content: start;
+  min-width: 0;
+  padding: var(--s4);
+  scroll-margin-block-start: 3.75rem;
+}
+.sheet .context-group {
+  scroll-margin-block-start: 7.5rem;
+}
+.context-group > * + * {
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+.context-group > p + p,
+.context-group > section + p {
+  padding-block-start: 0;
+  border: 0;
+}
+.sheet-foot {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 2;
+  display: grid;
+  margin-inline: calc(-1 * var(--s4));
+  padding: var(--s3) var(--s4);
+  border-block-start: 1px solid var(--hairline);
+  background: var(--canvas);
+}
+.sheet-foot > button {
+  justify-content: center;
+}
+
+/* One opportunity: where it stands, the next step, then the rest. */
+.context .deal {
+  gap: var(--s3);
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+.context .deal + .deal {
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+.context .deal > .fold.is-primary:not([open]) > summary,
+.context .deals + .fold.is-primary:not([open]) > summary {
+  justify-content: center;
+  width: 100%;
+}
+/* Drawn as words, it stays words while it is open. */
+.context details.fold.is-text[open] > summary {
+  border-color: transparent;
+  background: none;
+}
+.context .fold.is-primary[open] {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+.context .fold.is-primary[open] > summary {
+  margin-block-end: var(--s1);
+  font-size: 1rem;
+}
+.offer.is-ready {
+  gap: var(--s3);
+  padding: var(--s3);
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--brand-wash);
+}
+.offer.is-ready > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+.offer.is-ready > p > .icon {
+  flex: none;
+  color: var(--brand);
+}
+.offer.is-ready > p > bdi {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.deal-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  align-items: end;
+  gap: var(--s2) var(--s3);
+}
+.deal-picks:empty {
+  display: none;
+}
+.deal-more {
+  display: grid;
+  padding-block-start: var(--s2);
+  border-block-start: 1px solid var(--hairline);
+}
+.deal-more > details.fold > summary {
+  width: 100%;
+  padding-inline: var(--s2);
+  border-color: transparent;
+  background: none;
+  font-size: var(--label);
+  font-weight: 500;
+}
+.deal-more > details.fold > summary > .icon {
+  color: var(--muted);
+}
+.deal-more > details.fold:not(.is-primary) > summary:hover {
+  border-color: transparent;
+  background: var(--sunken);
+}
+.deal-more > details.fold[open] > summary {
+  background: var(--brand-wash);
+}
+.deal-more > .fold > .fold-body {
+  padding: var(--s2) var(--s2) var(--s3);
+}
+.order-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  min-width: 0;
+}
+.order-name > p {
+  min-width: 0;
+}
+.order-name > .icon-button {
+  flex: none;
+}
+.context .threadline li {
+  overflow-wrap: normal;
+}
+@media (min-width: 1240px) and (max-width: 1439px) {
+  /* A whole number and its two buttons do not fit side by side here. */
+  .context .contact-points > .line {
+    flex-wrap: wrap;
+  }
+  .context .threadline li {
+    font-size: 0.75rem;
+  }
+  .context-group {
+    padding: var(--s3);
+  }
+  .context-parts > .switch > button {
+    padding-inline: var(--s1);
+  }
+  .composer .hold {
+    flex: none;
+    padding-block: var(--s1);
+  }
+}
+.context .order {
+  padding-block-start: var(--s3);
+  border-block-start: 1px solid var(--hairline);
+}
+.order .is-late > .icon {
+  vertical-align: -0.2em;
+}
+
+/* A tablet held upright has no room for two columns: the list, or the chat with a way back to it. */
+@media (min-width: 720px) and (max-width: 959px) {
+  .inbox {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inbox.has-open > .inbox-list,
+  .inbox:not(.has-open) > .inbox-main {
+    display: none;
+  }
+  .thread-head > .back {
+    display: inline-flex;
+    width: 44px;
+    padding: 0;
+  }
+  .thread-head > .back::before {
+    content: '';
+    width: 0.7rem;
+    height: 0.7rem;
+    border: solid var(--brand);
+    border-width: 0 0 2px 2px;
+    transform: rotate(45deg);
+  }
+  [dir='rtl'] .thread-head > .back::before {
+    transform: rotate(-135deg);
+  }
+}
+@media (min-width: 960px) and (max-width: 1239px) {
+  .inbox {
+    grid-template-columns: 15rem minmax(0, 1fr);
+  }
+}
+/* The list beside a chat on a laptop. Last, so it wins over what is written for a wider one. */
+@container inbox-list (max-width: 16.9rem) {
+  .inbox-list > .switch > button {
+    padding-inline: var(--s1);
+  }
+  .inbox-tools input {
+    padding-inline: 2.4rem var(--s1);
+  }
+  .inbox-tools input::placeholder {
+    font-size: var(--meta);
+  }
+  .inbox-now > :is(a, .caught-up) {
+    flex: 1 1 0;
+  }
+  .inbox-now > .wide-only {
+    order: 3;
+  }
+  .inbox-now .duty {
+    order: 4;
+  }
+  /* The words need the room of the picture here. */
+  .thread-row > .person {
+    margin-block-end: 0;
+  }
+  .thread-row > .person > .avatar {
+    display: none;
+  }
+  .thread-row > :is(.detail, .when) {
+    padding-inline-start: 0;
+  }
+}
+@media (min-width: 720px) {
+  .content:has(.inbox) {
+    padding-block-end: var(--s5);
+  }
+}
+/* The pane frames these words already. */
+.thread-away .empty {
+  padding: 0;
+  border: 0;
+}

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { PlansView } from '../../src/platform/plans';
 import type { en } from '../language';
 import { CurrencyOptions } from './currency-options';
+import { Fold } from './fold';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useSession } from './session';
 
@@ -207,7 +208,7 @@ export function HandPlans({ plans, act }: { plans: PlansView['plans']; act: Act 
   const t = useText();
   const { count, money } = useFormats(zone);
   return (
-    <section className="section">
+    <section className="panel-part stack">
       <h2>{t.handPlans}</h2>
       <p className="muted">{t.handPlansHelp}</p>
       <ul className="lines">
@@ -234,18 +235,26 @@ export function HandPlans({ plans, act }: { plans: PlansView['plans']; act: Act 
                 ].join(' · ')}
               </span>
             </div>
-            <details className="plan-edit">
-              <summary aria-label={`${t.handEdit}: ${plan.name}`}>{t.handEdit}</summary>
+            <Fold icon="edit" className="plan-edit" label={<Named label={t.handEdit} name={plan.name} />}>
               <HandPlanForm plan={plan} act={act} />
-            </details>
+            </Fold>
           </li>
         ))}
       </ul>
-      <details>
-        <summary>{t.handAdd}</summary>
+      <Fold icon="plus" label={t.handAdd}>
         <HandPlanForm key={plans.length} act={act} />
-      </details>
+      </Fold>
     </section>
+  );
+}
+
+/** The words on a button, and for a screen reader also whose button it is. */
+export function Named({ label, name }: { label: string; name: string }) {
+  return (
+    <span>
+      {label}
+      <span className="sr-only">: {name}</span>
+    </span>
   );
 }
 
@@ -354,8 +363,7 @@ export function AgreeForm({ view, act }: { view: PlansView; act: Act }) {
   const plans = view.plans.filter(({ price_id }) => price_id.startsWith('manual:'));
   if (!plans.length || !view.businesses.length) return null;
   return (
-    <details>
-      <summary>{t.handAgree}</summary>
+    <Fold icon="plus" label={t.handAgree}>
       <form
         className="stack"
         onSubmit={(event) => {
@@ -392,7 +400,7 @@ export function AgreeForm({ view, act }: { view: PlansView; act: Act }) {
           </button>
         </div>
       </form>
-    </details>
+    </Fold>
   );
 }
 
@@ -414,6 +422,7 @@ export function HandAccount({
   const runs = client.source === 'manual' && client.status === 'active';
   if (!terms.length) return null;
   const named = (label: string) => `${label}: ${client.name}`;
+  const acts = `account-${client.workspace_id}`;
   const end = (when: 'now' | 'period') =>
     void ask({
       title: when === 'now' ? t.handEndNowAsk : t.handEndAsk,
@@ -425,8 +434,7 @@ export function HandAccount({
   return (
     <>
       {runs && client.period_end && (
-        <details>
-          <summary aria-label={named(t.handRenew)}>{t.handRenew}</summary>
+        <Fold icon="refresh" name={acts} label={<Named label={t.handRenew} name={client.name} />}>
           <form
             className="stack"
             key={client.period_end}
@@ -463,10 +471,9 @@ export function HandAccount({
               </button>
             </div>
           </form>
-        </details>
+        </Fold>
       )}
-      <details>
-        <summary aria-label={named(t.handHistory)}>{t.handHistory}</summary>
+      <Fold icon="history" name={acts} label={<Named label={t.handHistory} name={client.name} />}>
         <ul className="lines">
           {terms.map((term) => (
             <li className="line line-wraps" key={term.id}>
@@ -538,7 +545,7 @@ export function HandAccount({
           ))}
         </ul>
         {runs && (
-          <div className="row">
+          <div className="panel-end">
             {!client.cancel_at && (
               <button
                 className="quiet"
@@ -559,7 +566,7 @@ export function HandAccount({
             </button>
           </div>
         )}
-      </details>
+      </Fold>
     </>
   );
 }

@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { linkParts, mostCopies } from '../../src/email-text';
 import type { ConversationRecord } from '../../src/records';
 import type { Draft } from './composer';
+import { Icon } from './icons';
 import { fill, usePreferences, useText } from './preferences';
 import { useWorkspace } from './session';
 
@@ -132,6 +133,7 @@ export function MailCopies({
       {mail.more && !draft.cc && <p className="notice warning">{t.mailMore}</p>}
       <details className="mail-copies">
         <summary>
+          <Icon name="mail" size={20} />
           <span>{copies.length ? fill(t.mailCopyTo, { names: names(copies) }) : t.mailNoCopies}</span>
         </summary>
         <div className="stack tight">
@@ -141,12 +143,13 @@ export function MailCopies({
                 <li className="attached" key={address}>
                   <bdi dir="ltr">{address}</bdi>
                   <button
-                    className="text"
+                    className="icon-button"
                     type="button"
                     aria-label={fill(t.removeCopy, { address })}
+                    title={fill(t.removeCopy, { address })}
                     onClick={() => draft.copyTo(copies.filter((other) => other !== address))}
                   >
-                    {t.remove}
+                    <Icon name="close" size={20} />
                   </button>
                 </li>
               ))}

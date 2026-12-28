@@ -6,6 +6,8 @@ import { can } from '../../src/permissions';
 import type { Format, ReportKind } from '../../src/reports/files';
 import { useRecord } from './data';
 import { File, formats } from './downloads';
+import { Fold } from './fold';
+import { Icon } from './icons';
 import { usePreferences, useText } from './preferences';
 import { useWorkspace } from './session';
 
@@ -30,34 +32,33 @@ function Formats({ kind, query }: Asked) {
       setMade(id);
     });
   return (
-    <details>
-      <summary>{t.fileExport}</summary>
+    <Fold label={t.fileExport} icon="download" panel="menu" className="export not-printed">
       <div className="stack tight file-choices">
         <p className="hint">{t.fileExportHelp}</p>
         {kind === 'customers' && <p className="hint">{t.fileShortened}</p>}
         <ul className="lines">
-          {formats.map(({ format, label, help }) => (
-            <li key={format} className="line line-wraps">
-              <span className="stack tight">
+          {formats.map(({ format, label, help, icon }) => (
+            <li key={format} className="line file-choice">
+              <Icon name={icon} size={20} />
+              <span>
                 <strong>{t[label]}</strong>
-                <span className="small muted">{t[help]}</span>
+                <span className="hint">{t[help]}</span>
               </span>
-              <div className="row">
-                <button
-                  className="quiet"
-                  disabled={busy}
-                  aria-label={`${t.filePrepare}: ${t[label]}`}
-                  onClick={() => void ask(format)}
-                >
-                  {t.filePrepare}
-                </button>
-              </div>
+              <button
+                type="button"
+                className="quiet"
+                disabled={busy}
+                aria-label={`${t.filePrepare}: ${t[label]}`}
+                onClick={() => void ask(format)}
+              >
+                {t.filePrepare}
+              </button>
             </li>
           ))}
         </ul>
         {made && <Made id={made} onGone={() => setMade(undefined)} />}
       </div>
-    </details>
+    </Fold>
   );
 }
 
@@ -69,9 +70,10 @@ function Made({ id, onGone }: { id: string; onGone: () => void }) {
   return (
     <div role="status">
       {row ? (
-        <ul className="lines">
+        <ul className="lines made-file">
           <File
             row={row}
+            lead
             onChange={() => {
               retry();
               onGone();

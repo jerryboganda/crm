@@ -87,13 +87,13 @@ export const plannedNames: Record<NonNullable<Outcome['planned']>, Label> = {
   task: 'testPlanTask',
   ended: 'testPlanEnded',
 };
-/** What a run cannot do without, with the page where it is made. */
-export const missingParts: Record<string, [Label, string]> = {
-  model: ['testNeedsModel', '/settings/ai'],
-  profile: ['testNeedsProfile', '/settings/agent'],
-  topic: ['testNeedsTopic', '/settings/agent'],
-  product: ['testNeedsProduct', '/settings/catalogue'],
-  answer: ['testNeedsAnswer', '/settings/answers'],
+/** What a run cannot do without, with the page where it is made and what that page is called. */
+export const missingParts: Record<string, [Label, string, Label]> = {
+  model: ['testNeedsModel', '/settings/ai', 'aiTitle'],
+  profile: ['testNeedsProfile', '/settings/agent', 'agentTitle'],
+  topic: ['testNeedsTopic', '/settings/agent', 'topicsTitle'],
+  product: ['testNeedsProduct', '/settings/catalogue', 'catalogue'],
+  answer: ['testNeedsAnswer', '/settings/answers', 'answersTitle'],
 };
 
 export const testsPath = '/api/ai/tests';

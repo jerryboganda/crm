@@ -28,8 +28,8 @@ export async function GET(request: Request) {
     start_url: '/today',
     scope: '/',
     display: 'standalone',
-    background_color: '#edf2ec',
-    theme_color: '#0b2a24',
+    background_color: '#f6f3ec',
+    theme_color: '#1c1438',
     icons:
       look.icon && !here
         ? (['any', 'maskable'] as const).map((purpose) => ({

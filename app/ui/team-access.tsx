@@ -5,10 +5,14 @@ import { type Permission, usualPermissions } from '../../src/permissions';
 import type { Snapshot } from '../../src/workspace';
 import type { en } from '../language';
 import { LinkToShare } from './copy-field';
-import { Page } from './frame';
+import { Fold } from './fold';
+import { initials, Page } from './frame';
+import { Icon } from './icons';
 import { InviteForm, PendingInvitations } from './invitations';
 import { fill, usePreferences, useText } from './preferences';
+import { Save } from './save';
 import { useWorkspace } from './session';
+import { Spoken } from './spoken';
 
 type Person = NonNullable<Snapshot['staff']>[number];
 const roles = ['admin', 'manager', 'agent', 'finance'] as const;
@@ -31,14 +35,23 @@ export function TeamAccess() {
   const { snapshot } = useWorkspace();
   const me = snapshot.staff.find(({ user_id }) => user_id === snapshot.viewer);
   return (
-    <Page title={t.team}>
-      <ul className="lines">
-        {snapshot.staff.map((person) => (
-          <Member key={person.user_id} person={person} />
-        ))}
-      </ul>
-      <PendingInvitations />
-      <InviteForm />
+    <Page title={t.team} note={t.about_team}>
+      <div className="panel">
+        <InviteForm />
+      </div>
+      {snapshot.invitations.length > 0 && (
+        <div className="panel">
+          <PendingInvitations />
+        </div>
+      )}
+      <section className="panel stack tight" aria-labelledby="team-here">
+        <h2 id="team-here">{t.teamHere}</h2>
+        <ul className="lines">
+          {snapshot.staff.map((person) => (
+            <Member key={person.user_id} person={person} />
+          ))}
+        </ul>
+      </section>
       {me && roleOf(me) === 'owner' && snapshot.staff.length > 1 && <HandBusiness />}
     </Page>
   );
@@ -47,105 +60,145 @@ export function TeamAccess() {
 function Member({ person }: { person: Person }) {
   const t = useText();
   const { locale } = usePreferences();
-  const { flags, snapshot, busy, run, write, ask } = useWorkspace();
-  const [link, setLink] = useState('');
+  const { snapshot, busy, run, write, ask } = useWorkspace();
   const [open, setOpen] = useState(false);
   const role = roleOf(person);
   const teams = snapshot.teams.filter(({ members }) => members.includes(person.user_id));
   const sees = person.role === 'manager' && person.scope === 'teams' && t.ownTeams;
-  const inTeams = new Intl.ListFormat(locale, { type: 'conjunction' }).format(teams.map(({ name }) => name));
+  const inWords = new Intl.ListFormat(locale, { type: 'conjunction' });
+  const inTeams = inWords.format(teams.map(({ name }) => name));
+  // The owner and an admin may do all of it, so only the others have something to say here.
+  const may = ['owner', 'admin'].includes(role)
+    ? ''
+    : inWords.format(
+        rights
+          .filter(({ permission }) => person.permissions.includes(permission))
+          .map(({ label }) => t[label]),
+      );
+  const mine = person.user_id === snapshot.viewer;
   return (
-    <li className="line line-wraps">
-      <span className="stack tight">
-        <span>
-          <strong>{person.name}</strong> <span className="muted small">{t[role]}</span>
+    <li className="line line-wraps member">
+      <div className="member-who">
+        <span className="avatar" aria-hidden="true">
+          {initials(person.name)}
         </span>
-        {(sees || inTeams) && (
-          <span className="muted small">
-            <bdi>{[sees, inTeams].filter(Boolean).join(': ')}</bdi>
+        <div className="member-facts">
+          <span>
+            <strong>
+              <bdi>{person.name}</bdi>
+            </strong>{' '}
+            {mine && <span className="muted">({t.itsYou})</span>}
           </span>
-        )}
-      </span>
-      {role !== 'owner' && person.user_id !== snapshot.viewer && (
+          <span className="small">{t[role]}</span>
+          {(sees || inTeams) && (
+            <span className="muted small">
+              <bdi>{[sees, inTeams].filter(Boolean).join(': ')}</bdi>
+            </span>
+          )}
+          {may && (
+            <span className="muted small">
+              {t.staffMayAlso}: {may}
+            </span>
+          )}
+        </div>
+      </div>
+      {role !== 'owner' && !mine && (
         <>
-          <div className="row">
-            {flags.links && (
-              <button
-                className="quiet"
-                disabled={busy}
-                aria-label={`${t.passwordLink}: ${person.name}`}
-                onClick={() =>
-                  void ask({
-                    title: person.name,
-                    detail: t.passwordLinkConfirm,
-                    confirm: t.passwordLink,
-                  }).then((agreed) => {
-                    if (agreed)
-                      void run(async () =>
-                        setLink((await write({ action: 'password-link', member: person.user_id })).url),
-                      );
-                  })
-                }
-              >
-                {t.passwordLink}
-              </button>
-            )}
-            {(flags.emailRecovery || flags.links) && (
-              <button
-                className="quiet"
-                disabled={busy}
-                aria-label={`${t.authenticatorReset}: ${person.name}`}
-                onClick={() =>
-                  void ask({
-                    title: person.name,
-                    detail: flags.links ? t.authenticatorResetByHand : t.authenticatorResetConfirm,
-                    confirm: t.authenticatorReset,
-                  }).then((agreed) => {
-                    if (agreed)
-                      void run(() => write({ action: 'reset-authenticator', member: person.user_id }));
-                  })
-                }
-              >
-                {t.authenticatorReset}
-              </button>
-            )}
-            <button
-              className="danger"
-              disabled={busy}
-              aria-label={`${t.revoke}: ${person.name}`}
-              onClick={() =>
-                void ask({ title: person.name, detail: t.revokeConfirm, confirm: t.revoke }).then(
-                  (agreed) => {
-                    if (agreed) void run(() => write({ action: 'revoke', member: person.user_id }));
-                  },
-                )
-              }
-            >
-              {t.revoke}
-            </button>
-          </div>
-          <details className="line-field" onToggle={(event) => setOpen(event.currentTarget.open)}>
-            <summary aria-label={fill(t.changeItem, { name: person.name })}>{t.change}</summary>
+          <button
+            className="icon-button leaves"
+            disabled={busy}
+            title={t.revoke}
+            aria-label={`${t.revoke}: ${person.name}`}
+            onClick={() =>
+              void ask({ title: person.name, detail: t.revokeConfirm, confirm: t.revoke }).then((agreed) => {
+                if (agreed) void run(() => write({ action: 'revoke', member: person.user_id }));
+              })
+            }
+          >
+            <Icon name="trash" size={20} />
+          </button>
+          <Fold
+            icon="edit"
+            label={<Spoken shown={t.change} full={fill(t.changeItem, { name: person.name })} />}
+            onToggle={setOpen}
+          >
             {open && (
-              <MemberForm
-                // Somebody else may change this person meanwhile, and the form then starts from what is true.
-                key={[role, person.scope, person.permissions, teams.map(({ id }) => id)].join(' ')}
-                person={person}
-                teams={teams.map(({ id }) => id)}
-              />
+              <>
+                <MemberForm
+                  // Somebody else may change this person meanwhile, and the form then starts from what is true.
+                  key={[role, person.scope, person.permissions, teams.map(({ id }) => id)].join(' ')}
+                  person={person}
+                  teams={teams.map(({ id }) => id)}
+                />
+                <LetIn person={person} />
+              </>
             )}
-          </details>
+          </Fold>
         </>
       )}
-      {link && <LinkToShare value={link} name={person.name} hint={t.passwordLinkHint} />}
     </li>
+  );
+}
+
+/** For somebody who forgot the password or lost the phone with the authenticator. */
+function LetIn({ person }: { person: Person }) {
+  const t = useText();
+  const { flags, busy, run, write, ask } = useWorkspace();
+  const [link, setLink] = useState('');
+  if (!flags.links && !flags.emailRecovery) return null;
+  return (
+    <div className="stack tight let-in">
+      <h3>{t.cannotSignIn}</h3>
+      <div className="row">
+        {flags.links && (
+          <button
+            className="quiet"
+            disabled={busy}
+            aria-label={`${t.passwordLink}: ${person.name}`}
+            onClick={() =>
+              void ask({
+                title: person.name,
+                detail: t.passwordLinkConfirm,
+                confirm: t.passwordLink,
+              }).then((agreed) => {
+                if (agreed)
+                  void run(async () =>
+                    setLink((await write({ action: 'password-link', member: person.user_id })).url),
+                  );
+              })
+            }
+          >
+            <Icon name="key" size={20} />
+            {t.passwordLink}
+          </button>
+        )}
+        <button
+          className="quiet"
+          disabled={busy}
+          aria-label={`${t.authenticatorReset}: ${person.name}`}
+          onClick={() =>
+            void ask({
+              title: person.name,
+              detail: flags.links ? t.authenticatorResetByHand : t.authenticatorResetConfirm,
+              confirm: t.authenticatorReset,
+            }).then((agreed) => {
+              if (agreed) void run(() => write({ action: 'reset-authenticator', member: person.user_id }));
+            })
+          }
+        >
+          <Icon name="shield" size={20} />
+          {t.authenticatorReset}
+        </button>
+      </div>
+      {link && <LinkToShare value={link} name={person.name} hint={t.passwordLinkHint} />}
+    </div>
   );
 }
 
 function MemberForm({ person, teams }: { person: Person; teams: string[] }) {
   const t = useText();
   const id = useId();
-  const { snapshot, busy, submit, write } = useWorkspace();
+  const { snapshot, submit, write } = useWorkspace();
   const was = roleOf(person) as Role;
   const [role, setRole] = useState(was);
   const [scope, setScope] = useState(person.scope);
@@ -212,16 +265,18 @@ function MemberForm({ person, teams }: { person: Person; teams: string[] }) {
       {role !== 'finance' && snapshot.teams.length > 0 && (
         <fieldset className="stack tight">
           <legend>{t.teams}</legend>
-          {snapshot.teams.map((team) => (
-            <label className="toggle" key={team.id}>
-              <input
-                type="checkbox"
-                checked={inTeams.includes(team.id)}
-                onChange={() => setInTeams((list) => flip(list, team.id))}
-              />
-              <bdi>{team.name}</bdi>
-            </label>
-          ))}
+          <div className="ticks">
+            {snapshot.teams.map((team) => (
+              <label className="toggle" key={team.id}>
+                <input
+                  type="checkbox"
+                  checked={inTeams.includes(team.id)}
+                  onChange={() => setInTeams((list) => flip(list, team.id))}
+                />
+                <bdi>{team.name}</bdi>
+              </label>
+            ))}
+          </div>
         </fieldset>
       )}
       {limited && !inTeams.length && (
@@ -232,25 +287,25 @@ function MemberForm({ person, teams }: { person: Person; teams: string[] }) {
       {role !== 'admin' && (
         <fieldset className="stack tight">
           <legend>{t.staffMayAlso}</legend>
-          {rights.map(({ permission, label, help }) => (
-            <label className="toggle" key={permission}>
-              <input
-                type="checkbox"
-                checked={may.includes(permission)}
-                onChange={() => setMay((list) => flip(list, permission))}
-              />
-              <span className="stack tight">
-                {t[label]}
-                <span className="hint">{t[help]}</span>
-              </span>
-            </label>
-          ))}
+          <div className="ticks">
+            {rights.map(({ permission, label, help }) => (
+              <label className="toggle" key={permission}>
+                <input
+                  type="checkbox"
+                  checked={may.includes(permission)}
+                  onChange={() => setMay((list) => flip(list, permission))}
+                />
+                <span className="stack tight">
+                  {t[label]}
+                  <span className="hint">{t[help]}</span>
+                </span>
+              </label>
+            ))}
+          </div>
         </fieldset>
       )}
       <div>
-        <button className="primary" disabled={busy}>
-          {t.saveFlow}
-        </button>
+        <Save>{t.saveFlow}</Save>
       </div>
     </form>
   );
@@ -262,10 +317,9 @@ function HandBusiness() {
   const { active, snapshot, busy, submit, write } = useWorkspace();
   const others = snapshot.staff.filter(({ user_id }) => user_id !== snapshot.viewer);
   return (
-    <details>
-      <summary>{t.handBusiness}</summary>
+    <Fold icon="key" label={t.handBusiness} className="hand-over">
       <form
-        className="stack"
+        className="panel stack"
         onSubmit={(event) =>
           submit(event, (fields) =>
             write({
@@ -302,6 +356,6 @@ function HandBusiness() {
           </button>
         </div>
       </form>
-    </details>
+    </Fold>
   );
 }

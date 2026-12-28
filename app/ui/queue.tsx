@@ -2,20 +2,25 @@
 
 import * as m from 'motion/react-m';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { InboxRow, Queue as QueueName, ViewFilters } from '../../src/inbox';
 import type { SavedView } from '../../src/saved-views';
 import type { Reason } from '../../src/urgency';
 import type { en } from '../language';
-import { type ListPlace, useList, usePlace, useScrollMemory } from './data';
+import type { Labels } from '../../src/labels';
+import { type ListPlace, useList, usePlace, useRecord, useScrollMemory } from './data';
+import { Empty, Skeleton } from './empty';
 import { Person } from './frame';
-import { LabelFilter } from './labels';
+import { Icon } from './icons';
+import { LabelFilter, labelsPath } from './labels';
 import { priorityLabels, useLeadReasons } from './lead';
+import { LoadFault } from './load-fault';
 import { fill, useChannelName, usePreferences, useText } from './preferences';
 import { useSeen } from './seen';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
-import { useEachMinute } from './time-left';
+import { useClock, useEachMinute } from './time-left';
+import { FilterChips, SearchBox } from './toolbar';
 import { useStages } from './use-stages';
 
 type Filters = Omit<ViewFilters, 'queue' | 'q'>;
@@ -39,8 +44,14 @@ const reasonLabels: Record<Reason, keyof typeof en> = {
   case: 'whyCase',
   new: 'whyNew',
 };
+/** These have a button of their own above the rows. Any other list is chosen among the filters. */
+export const quickQueues = ['all', 'unanswered', 'mine'] as const;
+const isQuick = (queue: QueueName) => quickQueues.some((name) => name === queue);
 /** These list tasks and offers, which have a date of their own. */
 const dated: QueueName[] = ['due', 'overdue', 'scheduled', 'awaiting'];
+/** The server puts whoever waits first in these, so they fall into two parts. */
+const ranked: QueueName[] = ['all', 'mine', 'unassigned'];
+const longestSearch = 140;
 export const isQueue = (value: string | null): value is QueueName => !!value && value in queueLabels;
 
 export function conversationLink(conversation: string, queue: QueueName = 'all', deal?: string | null) {
@@ -74,6 +85,7 @@ export function InboxQueue({
   const t = useText();
   const { active, cache } = useWorkspace();
   const { date, since } = useFormats(active.time_zone);
+  const { brief } = useClock(active.time_zone);
   const channelName = useChannelName();
   useEachMinute();
   const saved = cache.get('inbox:search') as { typed: string; filters: Filters } | undefined;
@@ -96,36 +108,41 @@ export function InboxQueue({
     return () => window.clearTimeout(timer);
   }, [typed, filters, cache]);
 
+  const clear = () => {
+    setTyped('');
+    setQ('');
+    setFilters({});
+  };
+  const firstWaiting = rows?.find(({ waitingSince }) => waitingSince)?.key;
+  const answered = ranked.includes(queue) && rows ? rows.findIndex(({ waitingSince }) => !waitingSince) : -1;
+  const parted = answered > 0 && rows!.slice(answered).every(({ waitingSince }) => !waitingSince);
+
   return (
     <div className="inbox-scroll stack" ref={pane}>
-      <label>
-        {t.search}
-        <input
-          type="search"
-          maxLength={140}
+      <div className="inbox-tools" data-key="search">
+        <SearchBox
+          label={t.search}
+          placeholder={t.searchShort}
           value={typed}
-          onChange={(event) => setTyped(event.target.value)}
+          onChange={(value) => setTyped(value.slice(0, longestSearch))}
         />
-      </label>
-      <Narrow filters={filters} onChange={setFilters} queue={queue} onQueue={onQueue} />
-      {failed && (
-        <div role="alert" className="stack tight">
-          <p>{t.queueError}</p>
-          <button className="quiet" onClick={retry}>
-            {t.retry}
-          </button>
-        </div>
-      )}
-      {!rows && !failed && (
-        <p className="muted" role="status">
-          {t.queueLoading}
-        </p>
-      )}
+        <Narrow filters={filters} onChange={setFilters} queue={queue} onQueue={onQueue} />
+      </div>
+      <ActiveFilters
+        filters={filters}
+        onChange={setFilters}
+        queue={queue}
+        onQueue={onQueue}
+        empty={rows?.length === 0}
+      />
+      {failed && <LoadFault label={t.queueError} onRetry={retry} />}
+      {!rows && !failed && <Skeleton rows={6} label={t.queueLoading} />}
       {rows && rows.length > 0 && (
         <ul className="rows" aria-label={t[queueLabels[queue]]} ref={shown}>
-          {rows.map((row) => {
+          {rows.flatMap((row, at) => {
             const here = row.conversation === open && (!row.opportunity || !deal || row.opportunity === deal);
-            return (
+            const waits = row.waitingSince && !dated.includes(queue) ? row.waitingSince : null;
+            const item = (
               <m.li layout="position" key={row.key}>
                 <Link
                   className="thread-row"
@@ -138,6 +155,21 @@ export function InboxQueue({
                     name={row.name}
                     travels={row.conversation !== open && !row.opportunity}
                   />
+                  {waits ? (
+                    <time
+                      className={`row-time ${queue === 'late' || row.key === firstWaiting ? 'is-first' : ''}`}
+                      dateTime={waits}
+                      title={date(waits)}
+                    >
+                      <WaitWords time={since(waits)} />
+                    </time>
+                  ) : (
+                    !dated.includes(queue) && (
+                      <time className="row-time" dateTime={row.at} title={date(row.at)}>
+                        {brief(row.at)}
+                      </time>
+                    )
+                  )}
                   <span className="detail">
                     {row.subject && (
                       <span className="row-subject" dir="auto">
@@ -155,17 +187,17 @@ export function InboxQueue({
                       <bdi>{reasons(row.lead)}</bdi>
                     </span>
                   )}
-                  {row.why.length > 0 && (
-                    <span className="row-reasons">
-                      <span className="sr-only">{t.whyHere}: </span>
-                      {row.why.map((reason) => (
-                        <span className="reason" key={reason}>
-                          {t[reasonLabels[reason]]}
-                        </span>
-                      ))}
-                    </span>
-                  )}
                   <span className="when">
+                    {row.why.length > 0 && (
+                      <span className="row-reasons">
+                        <span className="sr-only">{t.whyHere}: </span>
+                        {row.why.map((reason) => (
+                          <span className="reason" key={reason}>
+                            {t[reasonLabels[reason]]}
+                          </span>
+                        ))}
+                      </span>
+                    )}
                     <span>
                       <bdi>{channelName(row.channel)}</bdi>
                       {row.agent && !row.closed && (
@@ -174,13 +206,11 @@ export function InboxQueue({
                           {row.agent === 'answers' ? t.agentAnswers : t.agentPaused}
                         </>
                       )}
-                      {' · '}
-                      {row.waitingSince && !dated.includes(queue) ? (
-                        <time dateTime={row.waitingSince} title={date(row.waitingSince)}>
-                          {fill(t.waitingFor, { time: since(row.waitingSince) })}
-                        </time>
-                      ) : (
-                        <time dateTime={row.at}>{date(row.at)}</time>
+                      {dated.includes(queue) && (
+                        <>
+                          {' · '}
+                          <time dateTime={row.at}>{date(row.at)}</time>
+                        </>
                       )}
                     </span>
                     {row.closed ? (
@@ -192,26 +222,42 @@ export function InboxQueue({
                 </Link>
               </m.li>
             );
+            if (!parted || (at !== 0 && at !== answered)) return item;
+            return [
+              <li className="rows-part" key={at ? 'rest' : 'waiting'}>
+                <h2>{at ? t.groupRest : t.groupWaiting}</h2>
+              </li>,
+              item,
+            ];
           })}
         </ul>
       )}
       {rows?.length === 0 &&
         (narrowed ? (
-          <div className="stack tight">
-            <p className="muted">{t.noMatches}</p>
-            <button
-              className="quiet"
-              onClick={() => {
-                setTyped('');
-                setQ('');
-                setFilters({});
-              }}
-            >
-              {t.clearFilters}
-            </button>
-          </div>
+          <Empty
+            icon="search"
+            title={t.noMatches}
+            action={
+              <button className="quiet" onClick={clear}>
+                {t.clearFilters}
+              </button>
+            }
+          />
+        ) : queue !== 'all' ? (
+          <Empty icon="check" title={t.noItems} />
+        ) : active.role === 'owner' ? (
+          <Empty
+            icon="chat"
+            title={t.empty}
+            text={t.connectLine}
+            action={
+              <Link className="button quiet" href="/settings/channels">
+                {t.channelsTitle}
+              </Link>
+            }
+          />
         ) : (
-          <p className="muted">{queue === 'all' ? t.empty : t.noItems}</p>
+          <Empty icon="chat" title={t.empty} />
         ))}
       {more && (
         <button className="quiet" disabled={busy} onClick={() => void showMore()}>
@@ -220,6 +266,91 @@ export function InboxQueue({
       )}
     </div>
   );
+}
+
+/** The place in the row says that it is a wait, so the eye gets the length and a reader the whole sentence. */
+function WaitWords({ time }: { time: string }) {
+  const [before, after] = useText().waitingFor.split('{time}');
+  return (
+    <>
+      <span className="sr-only">{before}</span>
+      {time}
+      {after}
+    </>
+  );
+}
+
+const kinds: Record<keyof Filters, keyof typeof en> = {
+  owner: 'handledBy',
+  channel: 'channel',
+  stage: 'stage',
+  product: 'offeredItem',
+  label: 'labels',
+  pending: 'pendingOnly',
+  replied: 'answeredOnly',
+};
+const without = (filters: Filters, key: keyof Filters) => {
+  const { [key]: removed, ...rest } = filters;
+  return rest;
+};
+
+/** What narrows the list, each with its own way out. Without them a narrowed list looks like an empty business. */
+function ActiveFilters({
+  filters,
+  onChange,
+  queue,
+  onQueue,
+  empty,
+}: {
+  filters: Filters;
+  onChange: (filters: Filters) => void;
+  queue: QueueName;
+  onQueue: (queue: QueueName) => void;
+  /** Nothing matches. The words below the chips then carry the button that clears them all. */
+  empty: boolean;
+}) {
+  const t = useText();
+  const { snapshot } = useWorkspace();
+  const channelName = useChannelName();
+  const stages = useStages();
+  const names: Record<keyof Filters, (value: string) => string | undefined> = {
+    owner: (id) =>
+      id === 'none' ? t.sharedQueue : snapshot.colleagues.find(({ user_id }) => user_id === id)?.name,
+    channel: channelName,
+    stage: (key) => stages.options(key).find(({ value }) => value === key)?.name,
+    product: (id) => snapshot.products.find((item) => item.id === id)?.name,
+    label: () => undefined,
+    pending: () => t.pendingOnly,
+    replied: () => t.answeredOnly,
+  };
+  const chosen = (Object.keys(filters) as (keyof Filters)[]).filter((key) => filters[key]);
+  const chips = (labelName?: string) => (
+    <FilterChips
+      items={[
+        ...(isQuick(queue)
+          ? []
+          : [{ id: 'queue', name: t[queueLabels[queue]], onRemove: () => onQueue('all') }]),
+        ...chosen.map((key) => ({
+          id: key,
+          // A colleague or an item that is gone has no name here any more, so the filter names its kind.
+          name: (key === 'label' ? labelName : names[key](filters[key]!)) ?? t[kinds[key]],
+          onRemove: () => onChange(without(filters, key)),
+        })),
+      ]}
+    >
+      {chosen.length > 1 && !empty && (
+        <button type="button" className="text" onClick={() => onChange({})}>
+          {t.clearChoices}
+        </button>
+      )}
+    </FilterChips>
+  );
+  // Labels are asked for only when one of them is a filter.
+  return filters.label ? <LabelNamed id={filters.label}>{chips}</LabelNamed> : chips();
+}
+
+function LabelNamed({ id, children }: { id: string; children: (name?: string) => ReactNode }) {
+  return children(useRecord<Labels>(labelsPath).value?.rows.find((label) => label.id === id)?.name);
 }
 
 function Narrow({
@@ -245,7 +376,9 @@ function Narrow({
   const readOnly = useReadOnly();
   const { colleagues: people, viewer, products, channels } = snapshot;
   const stages = useStages();
-  const count = Object.keys(filters).length;
+  const { counts } = snapshot;
+  const number = new Intl.NumberFormat(locale);
+  const count = Object.keys(filters).length + (isQuick(queue) ? 0 : 1);
   const view = views?.find(({ id, filters: kept }) => id === chosen && (!kept.queue || kept.queue === queue));
 
   async function send(action?: object) {
@@ -274,24 +407,43 @@ function Narrow({
   }
 
   const pick = (key: keyof Filters, value: string) => {
-    const { [key]: removed, ...rest } = filters;
+    const rest = without(filters, key);
     setChosen('');
     onChange(value ? { ...rest, [key]: value } : rest);
   };
 
   return (
     <details
+      className="fold is-quiet narrow"
       onToggle={(event) => {
         if (!event.currentTarget.open) return;
         setOpened(true);
         if (!views && !readOnly) void send();
       }}
     >
-      <summary>
+      {/* Beside the search only the drawing has room, and the words stay for whoever listens or points at it. */}
+      <summary title={t.filters}>
+        <Icon name="filter" size={20} />
         {t.filters}
-        {count > 0 && ` (${new Intl.NumberFormat(locale).format(count)})`}
+        {count > 0 && ` (${number.format(count)})`}
+        {count > 0 && (
+          <span className="narrow-count" aria-hidden="true">
+            {number.format(count)}
+          </span>
+        )}
       </summary>
-      <div className="stack">
+      <div className="narrow-form">
+        <label>
+          {t.queue}
+          <select value={queue} onChange={(event) => onQueue(event.target.value as QueueName)}>
+            {(Object.keys(queueLabels) as QueueName[]).map((name) => (
+              <option key={name} value={name}>
+                {t[queueLabels[name]]}
+                {name !== 'all' && name !== 'leads' && counts ? ` (${number.format(counts[name])})` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
         {views && views.length > 0 && (
           <label>
             {t.savedView}

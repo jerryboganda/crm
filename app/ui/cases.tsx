@@ -11,19 +11,30 @@ import { useChoices } from './choices';
 import { orderNumber } from './claims';
 import { localOf } from './clock';
 import { useList } from './data';
+import { Empty, Skeleton } from './empty';
+import { Fold } from './fold';
 import { Page, Person } from './frame';
+import { Icon, type IconName } from './icons';
 import { SalesOnly } from './inbox';
+import { LoadFault } from './load-fault';
+import { serverNow } from './now';
 import { fill, usePreferences, useText } from './preferences';
 import { conversationLink } from './queue';
+import { Save } from './save';
 import { useFormats, useWorkspace } from './session';
 import { useReadOnly } from './support';
 import { usePersonName, WhenFields, whenIn } from './tasks';
-import { ThreadLoader } from './thread-line';
+import { Segmented, State } from './toolbar';
 
 const statuses: Record<CaseStatus, keyof typeof en> = {
   open: 'caseIsOpen',
   waiting: 'caseIsWaiting',
   closed: 'caseIsClosed',
+};
+const looks: Record<CaseStatus, { tone: 'off' | 'wait' | 'good'; icon: IconName }> = {
+  open: { tone: 'off', icon: 'cases' },
+  waiting: { tone: 'wait', icon: 'chat' },
+  closed: { tone: 'good', icon: 'check' },
 };
 const views = {
   mine: { label: 'casesMine', none: 'casesMineNone' },
@@ -119,15 +130,19 @@ export function Cases({
   return (
     <section aria-label={t.cases}>
       <h3>{t.cases}</h3>
-      {held && <p className="small unowned">{t.caseHolds}</p>}
+      {held && (
+        <p className="held small">
+          <Icon name="lock" size={18} />
+          <span>{t.caseHolds}</span>
+        </p>
+      )}
       {open.map((one) => (
         <CaseCard key={one.id} one={one} />
       ))}
       {about && !readOnly && (
-        <details open={opening} onToggle={(event) => setOpening(event.currentTarget.open)}>
-          <summary>{t.caseOpen}</summary>
+        <Fold label={t.caseOpen} icon="plus" open={opening} onToggle={setOpening}>
           {opening && <OpenForm about={about} orders={orders} onOpened={() => setOpening(false)} />}
-        </details>
+        </Fold>
       )}
       {closed.length > 0 && (
         <details>
@@ -143,7 +158,7 @@ export function Cases({
 
 function OpenForm({ about, orders, onOpened }: { about: object; orders: Order[]; onOpened: () => void }) {
   const t = useText();
-  const { snapshot, busy, submit } = useWorkspace();
+  const { snapshot, submit } = useWorkspace();
   const change = useCaseChange();
   return (
     <form
@@ -184,9 +199,7 @@ function OpenForm({ about, orders, onOpened }: { about: object; orders: Order[];
       <OwnerField chosen={snapshot.viewer} />
       <WhenFields label={t.caseWhen} />
       <div>
-        <button className="primary" disabled={busy}>
-          {t.caseOpen}
-        </button>
+        <Save>{t.caseOpen}</Save>
       </div>
     </form>
   );
@@ -200,25 +213,36 @@ function CaseCard({ one, listed }: { one: CustomerCase; listed?: boolean }) {
   const readOnly = useReadOnly();
   const { nameOf } = useCategories();
   const closed = one.status === 'closed';
-  const late = !closed && Date.parse(one.due_at) < Date.now();
+  const late = !closed && Date.parse(one.due_at) < serverNow();
   const last = one.entries.find(({ note }) => note);
   const Heading = listed ? 'h2' : 'h4';
   return (
     <article className="case" aria-label={nameOf(one.category)}>
-      <div className="deal-head">
-        <Heading>{nameOf(one.category)}</Heading>
-        <span className="small">{t[statuses[one.status]]}</span>
-      </div>
-      {listed &&
-        (one.open ? (
-          <Link className="line-link" href={conversationLink(one.conversation, 'all')} prefetch={false}>
+      <div className="case-head">
+        {listed &&
+          (one.open ? (
+            <Link className="line-link" href={conversationLink(one.conversation, 'all')} prefetch={false}>
+              <Person id={one.contact} name={one.customer} travels={false} />
+            </Link>
+          ) : (
             <Person id={one.contact} name={one.customer} travels={false} />
-          </Link>
-        ) : (
-          <Person id={one.contact} name={one.customer} travels={false} />
-        ))}
-      {one.late && <p>{t.whyLate}</p>}
-      {one.agent && <p>{t.whyAgentCase}</p>}
+          ))}
+        <Heading>{nameOf(one.category)}</Heading>
+        <div className="case-states">
+          {closed ? (
+            <State tone="good">{fill(t.caseClosedAt, { time: date(one.closed_at!) })}</State>
+          ) : (
+            <>
+              <State {...looks[one.status]}>{t[statuses[one.status]]}</State>
+              <State tone={late ? 'bad' : 'off'} icon={late ? undefined : 'clock'}>
+                {fill(late ? t.caseWasDue : t.caseDue, { time: date(one.due_at) })}
+              </State>
+            </>
+          )}
+        </div>
+      </div>
+      {one.late && <State tone="bad">{t.whyLate}</State>}
+      {one.agent && <p className="small muted">{t.whyAgentCase}</p>}
       {last?.note && (
         <p className="reply-body" dir="auto">
           {last.note}
@@ -228,12 +252,6 @@ function CaseCard({ one, listed }: { one: CustomerCase; listed?: boolean }) {
         <span className={one.owner || closed ? undefined : 'unowned'}>
           <bdi>{one.owner ?? t.nobody}</bdi>
         </span>
-        {' · '}
-        <span className={late ? 'is-late' : undefined}>
-          {closed
-            ? fill(t.caseClosedAt, { time: date(one.closed_at!) })
-            : fill(late ? t.caseWasDue : t.caseDue, { time: date(one.due_at) })}
-        </span>
         {one.order && (
           <>
             {' · '}
@@ -241,11 +259,16 @@ function CaseCard({ one, listed }: { one: CustomerCase; listed?: boolean }) {
           </>
         )}
       </p>
-      {!readOnly && (closed ? <Reopen one={one} /> : <Steps one={one} />)}
-      <details>
-        <summary>{fill(t.caseHistory, { count: count(one.entries.length) })}</summary>
-        <History entries={one.entries} />
-      </details>
+      <div className="actions">
+        {!readOnly && (closed ? <Reopen one={one} /> : <Steps one={one} />)}
+        <Fold
+          label={fill(t.caseHistory, { count: count(one.entries.length) })}
+          icon="history"
+          name={`case-${one.id}`}
+        >
+          <History entries={one.entries} />
+        </Fold>
+      </div>
     </article>
   );
 }
@@ -254,8 +277,10 @@ function Steps({ one }: { one: CustomerCase }) {
   const t = useText();
   return (
     <>
-      <Closing label={t.caseUpdate}>{(done) => <UpdateForm one={one} onSaved={done} />}</Closing>
-      <NoteForm one={one} status="closed" label={t.caseClose} question={t.caseHow} />
+      <NoteForm one={one} status="closed" label={t.caseClose} question={t.caseHow} icon="check" leads />
+      <Closing one={one} label={t.caseUpdate} icon="edit">
+        {(done) => <UpdateForm one={one} onSaved={done} />}
+      </Closing>
     </>
   );
 }
@@ -263,7 +288,7 @@ function Steps({ one }: { one: CustomerCase }) {
 /** Sends only what was changed here, so what a colleague changed since the form opened stands. */
 function UpdateForm({ one, onSaved }: { one: CustomerCase; onSaved: () => void }) {
   const t = useText();
-  const { active, busy, submit } = useWorkspace();
+  const { active, submit } = useWorkspace();
   const change = useCaseChange();
   const [was] = useState(one);
   const due = localOf(was.due_at, active.time_zone);
@@ -295,23 +320,23 @@ function UpdateForm({ one, onSaved }: { one: CustomerCase; onSaved: () => void }
         {t.caseNew}
         <textarea name="note" rows={3} maxLength={4000} dir="auto" />
       </label>
-      <label>
-        {t.caseStatus}
-        <select name="status" defaultValue={was.status}>
-          <option value="open">{t.caseIsOpen}</option>
-          <option value="waiting">{t.caseIsWaiting}</option>
-        </select>
-      </label>
-      <OwnerField chosen={was.owner_id} name={was.owner} />
-      <label>
-        {t.caseWhen}
-        <input name="due" type="datetime-local" required defaultValue={due} />
-      </label>
-      <CategoryField chosen={was.category} />
+      <div className="pairs">
+        <label>
+          {t.caseStatus}
+          <select name="status" defaultValue={was.status}>
+            <option value="open">{t.caseIsOpen}</option>
+            <option value="waiting">{t.caseIsWaiting}</option>
+          </select>
+        </label>
+        <OwnerField chosen={was.owner_id} name={was.owner} />
+        <label>
+          {t.caseWhen}
+          <input name="due" type="datetime-local" required defaultValue={due} />
+        </label>
+        <CategoryField chosen={was.category} />
+      </div>
       <div>
-        <button className="primary" disabled={busy}>
-          {t.caseSave}
-        </button>
+        <Save>{t.caseSave}</Save>
       </div>
     </form>
   );
@@ -319,25 +344,27 @@ function UpdateForm({ one, onSaved }: { one: CustomerCase; onSaved: () => void }
 
 const Reopen = ({ one }: { one: CustomerCase }) => {
   const t = useText();
-  return <NoteForm one={one} status="open" label={t.caseReopen} question={t.caseWhyAgain} />;
+  return <NoteForm one={one} status="open" label={t.caseReopen} question={t.caseWhyAgain} icon="undo" />;
 };
 
 /** Closing a case says how it ended, and opening it again says why. */
 function NoteForm({
   one,
   status,
-  label,
   question,
+  ...look
 }: {
   one: CustomerCase;
   status: CaseStatus;
-  label: string;
   question: string;
+  label: string;
+  icon: IconName;
+  leads?: boolean;
 }) {
-  const { busy, submit } = useWorkspace();
+  const { submit } = useWorkspace();
   const change = useCaseChange();
   return (
-    <Closing label={label}>
+    <Closing one={one} {...look}>
       {(done) => (
         <form
           className="stack"
@@ -353,9 +380,7 @@ function NoteForm({
             <textarea name="note" rows={2} required maxLength={4000} dir="auto" />
           </label>
           <div>
-            <button className="primary" disabled={busy}>
-              {label}
-            </button>
+            <Save>{look.label}</Save>
           </div>
         </form>
       )}
@@ -363,13 +388,32 @@ function NoteForm({
   );
 }
 
-function Closing({ label, children }: { label: string; children: (done: () => void) => ReactNode }) {
+/** One step of a case. Of the steps of one case only the last opened shows its form. */
+function Closing({
+  one,
+  label,
+  icon,
+  leads,
+  children,
+}: {
+  one: CustomerCase;
+  label: string;
+  icon: IconName;
+  leads?: boolean;
+  children: (done: () => void) => ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   return (
-    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>{label}</summary>
+    <Fold
+      label={label}
+      icon={icon}
+      name={`case-${one.id}`}
+      className={leads ? 'leads' : ''}
+      open={open}
+      onToggle={setOpen}
+    >
       {open && children(() => setOpen(false))}
-    </details>
+    </Fold>
   );
 }
 
@@ -420,44 +464,57 @@ function useReadCases() {
 
 export function CasesPage() {
   const { active } = useWorkspace();
-  return active.role === 'finance' ? <SalesOnly /> : <CaseList />;
+  return active.role === 'finance' ? <SalesOnly page="cases" /> : <CaseList />;
 }
 
 function CaseList() {
   const t = useText();
+  const { snapshot } = useWorkspace();
   const { chosen, choose } = useChoices(['view']);
   const view: View = chosen.view in views ? (chosen.view as View) : 'mine';
   const list = useList<CustomerCase>(`/api/cases?view=${view}`);
   useReadCases();
   return (
     <Page title={t.cases} note={t.casesHelp}>
-      <div className="switch is-fitted" role="group" aria-label={t.view}>
-        {(Object.keys(views) as View[]).map((name) => (
-          <button
-            key={name}
-            aria-pressed={view === name}
-            onClick={() => choose({ view: name === 'mine' ? '' : name })}
-          >
-            {t[views[name].label]}
-          </button>
-        ))}
+      <div className="stack tight">
+        <Segmented
+          label={t.view}
+          value={view}
+          options={(Object.keys(views) as View[]).map((name) => ({
+            value: name,
+            label: t[views[name].label],
+            count: name === 'mine' ? snapshot.cases.count || undefined : undefined,
+          }))}
+          onChange={(name) => choose({ view: name === 'mine' ? '' : name })}
+        />
+        {view === 'mine' && <p className="hint">{t.casesMineHelp}</p>}
       </div>
-      {view === 'mine' && <p className="hint">{t.casesMineHelp}</p>}
-      {list.failed && (
-        <div role="alert" className="row">
-          <p>{t.casesLoadError}</p>
-          <button className="quiet" onClick={list.retry}>
-            {t.retry}
-          </button>
-        </div>
+      {list.failed && <LoadFault label={t.casesLoadError} onRetry={list.retry} />}
+      {!list.rows && !list.failed && <Skeleton rows={3} label={t.loading} />}
+      {list.rows?.length === 0 && (
+        <Empty
+          icon="cases"
+          title={t[views[view].none]}
+          action={
+            view !== 'closed' && (
+              <Link className="button quiet" href="/inbox">
+                {t.openInbox}
+              </Link>
+            )
+          }
+        />
       )}
-      {!list.rows && !list.failed && <ThreadLoader label={t.loading} />}
-      {list.rows?.length === 0 && <p>{t[views[view].none]}</p>}
       {list.rows && (
-        <ul className="reviews">
+        <ul className="case-list">
           <AnimatePresence initial={false}>
             {list.rows.map((one) => (
-              <m.li key={one.id} className="panel" layout="position" exit={{ opacity: 0 }}>
+              <m.li
+                key={one.id}
+                className="panel"
+                layout="position"
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
+              >
                 <CaseCard one={one} listed />
               </m.li>
             ))}

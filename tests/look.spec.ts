@@ -33,7 +33,7 @@ for (const [locale, theme, t] of [
     const leaf = () =>
       page.locator('html').evaluate((root) => {
         const probe = root.appendChild(document.createElement('i'));
-        probe.style.color = 'var(--leaf)';
+        probe.style.color = 'var(--brand)';
         const { color } = getComputedStyle(probe);
         probe.remove();
         return color;

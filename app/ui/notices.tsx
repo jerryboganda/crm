@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { Notice } from '../../src/conversation-actions';
 import { noticeKind } from '../../src/notice-kinds';
+import { Icon } from './icons';
 import { fill, useText } from './preferences';
 import { conversationLink } from './queue';
 import { useFormats, useWorkspace } from './session';
@@ -25,23 +26,42 @@ const placeOf = ({ kind, conversation, message }: Notice) =>
     : (noticeKind(kind).page ?? conversationLink(conversation));
 
 /** These have lists of their own beside this one, which stay until the work is done. */
-const listedElsewhere = ['task', 'reply-due', 'reply-overdue'];
+const listedElsewhere = ['task', 'reply-due', 'reply-overdue', 'unassigned'];
+
+export const useForYou = () =>
+  useWorkspace().snapshot.notices.filter(({ kind }) => !listedElsewhere.includes(kind));
 
 /** What was addressed to this person and not opened yet. */
 export function ForYou() {
   const t = useText();
   const text = useNoticeText();
-  const { active, snapshot, busy, run, post, refresh } = useWorkspace();
+  const { active, busy, run, post, refresh } = useWorkspace();
   const { date } = useFormats(active.time_zone);
-  const notices = snapshot.notices.filter(({ kind }) => !listedElsewhere.includes(kind));
+  const notices = useForYou();
   if (!notices.length) return null;
   return (
     <section className="panel stack tight" aria-label={t.alerts}>
-      <h2>{t.alerts}</h2>
+      <div className="panel-head">
+        <h2>{t.alerts}</h2>
+        {notices.length > 1 && active.role !== 'finance' && (
+          <button
+            className="text"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await post('/api/workspace', { action: 'read-notices' });
+                await refresh();
+              })
+            }
+          >
+            {t.markAllRead}
+          </button>
+        )}
+      </div>
       <ul className="lines">
         <AnimatePresence initial={false}>
           {notices.map((notice) => (
-            <m.li key={notice.id} layout="position" exit={{ opacity: 0 }}>
+            <m.li key={notice.id} layout="position" exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
               <Link className="line" href={placeOf(notice)} prefetch={false}>
                 <span>
                   <strong>
@@ -57,22 +77,6 @@ export function ForYou() {
           ))}
         </AnimatePresence>
       </ul>
-      {notices.length > 1 && active.role !== 'finance' && (
-        <div>
-          <button
-            className="text"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await post('/api/workspace', { action: 'read-notices' });
-                await refresh();
-              })
-            }
-          >
-            {t.markAllRead}
-          </button>
-        </div>
-      )}
     </section>
   );
 }
@@ -111,6 +115,7 @@ export function NewNotice({ open }: { open?: string }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -16 }}
           >
+            <Icon name="bell" />
             <Link href={placeOf(shown)} prefetch={false} onClick={() => setShown(undefined)}>
               <strong>
                 <bdi>{shown.name ?? t.someCustomer}</bdi>
@@ -134,19 +139,25 @@ export function Availability() {
   if (!me) return null;
   // Where shifts are used, nobody is available before one starts or during a break.
   if (me.shift === 'off' || me.shift === 'break')
-    return <p className="small">{me.shift === 'off' ? t.shiftOffNow : t.shiftBreakNow}</p>;
+    return (
+      <p className="small duty">
+        <Icon name="clock" size={16} />
+        <span>{me.shift === 'off' ? t.shiftOffNow : t.shiftBreakNow}</span>
+      </p>
+    );
   // Nobody else could take what a person who works alone passes on.
   if (snapshot.colleagues.length < 2) return null;
   return (
     <div className="availability" role="group" aria-label={t.availability}>
-      <p className="small" role="status">
+      <p className={`small duty ${me.away ? 'is-away' : 'is-here'}`} role="status">
         {me.away ? t.awayNow : t.availableNow}
       </p>
       <button
-        className={me.away ? 'primary' : 'quiet'}
+        className="quiet"
         disabled={busy}
         onClick={() => void run(() => write({ action: 'away', away: !me.away }))}
       >
+        {me.away && <Icon name="check" size={18} />}
         {me.away ? t.comeBack : t.goAway}
       </button>
     </div>

@@ -333,6 +333,12 @@ test('S1.04 · replacing or resetting an authenticator ends sessions and asks fo
     ).toBeTruthy();
     expect((await colleague.request.get('/api/workspace')).ok()).toBeTruthy();
     await page.goto('/settings/team');
+    await page
+      .getByRole('listitem')
+      .filter({ hasText: 'replacing-manager' })
+      .locator('summary')
+      .filter({ hasText: 'Change' })
+      .click();
     await page.getByRole('button', { name: 'Reset authenticator: replacing-manager' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Reset authenticator' }).click();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();

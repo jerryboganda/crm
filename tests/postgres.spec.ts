@@ -185,7 +185,8 @@ test('3.03 · a warning reaches the assigned agent before the manager can reassi
       (await write(request, { action: 'escalation-policy', policy: { ...policy, hours: [] } })).status(),
     ).toBe(400);
     await page.goto('/settings/hours');
-    await page.getByLabel('Holidays (YYYY-MM-DD, one per line)').fill('2026-03-09');
+    await page.getByLabel('Day', { exact: true }).fill('2026-03-09');
+    await page.getByRole('button', { name: 'Add a holiday' }).click();
     // A new business starts with shorter times than this story needs.
     await page.getByLabel('Warn after (working minutes)').fill('5');
     await page.getByLabel('Reply target (working minutes)').fill('10');

@@ -3,7 +3,7 @@
 import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { can } from '../../../src/permissions';
 import type { CampaignNames } from '../../../src/reports/campaigns';
 import type { Journey } from '../../../src/reports/filters';
@@ -11,13 +11,19 @@ import type { Measure } from '../../../src/reports/records';
 import { journeyLabels } from '../../../src/reports/words';
 import type { en } from '../../language';
 import { useChoices } from '../choices';
-import { localOf, zoneName } from '../clock';
+import { dayPlus, localOf, zoneName } from '../clock';
 import { load, useRecord } from '../data';
+import { Empty } from '../empty';
 import { Export } from '../export';
-import { Page } from '../frame';
+import { Fold } from '../fold';
+import { initials, Page } from '../frame';
+import { Icon, type IconName } from '../icons';
+import { LoadFault } from '../load-fault';
+import { DateRange } from '../period';
 import { fill, useChannelName, usePreferences, useText } from '../preferences';
 import { useFormats, useWorkspace } from '../session';
 import { ThreadLoader } from '../thread-line';
+import { FilterChips, Segmented } from '../toolbar';
 import { Wordmark } from '../wordmark';
 
 type Label = keyof typeof en;
@@ -28,13 +34,13 @@ export function useFamily() {
 }
 
 const tabs = [
-  { href: '/overview', label: 'repWhole', file: 'overview' },
-  { href: '/overview/team', label: 'repTeam', file: 'staff' },
-  { href: '/overview/results', label: 'resTitle' },
-  { href: '/overview/campaigns', label: 'repCampaigns', file: 'campaigns' },
-  { href: '/overview/stalled', label: 'repStalled', file: 'stalled' },
-  { href: '/overview/losses', label: 'repLosses', file: 'losses' },
-] as const satisfies { href: string; label: Label; file?: string }[];
+  { href: '/overview', label: 'repWhole', ask: 'repAskWhole', file: 'overview' },
+  { href: '/overview/team', label: 'repTeam', ask: 'repAskTeam', file: 'staff' },
+  { href: '/overview/results', label: 'resTitle', ask: 'repAskResults' },
+  { href: '/overview/campaigns', label: 'repCampaigns', ask: 'repAskCampaigns', file: 'campaigns' },
+  { href: '/overview/stalled', label: 'repStalled', ask: 'repAskStalled', file: 'stalled' },
+  { href: '/overview/losses', label: 'repLosses', ask: 'repAskLosses', file: 'losses' },
+] as const satisfies { href: string; label: Label; ask: Label; file?: string }[];
 
 const narrowing = ['channel', 'team', 'staff', 'product', 'source', 'campaign'] as const;
 const known = ['days', 'from', 'through', 'compare', ...narrowing] as const;
@@ -44,7 +50,6 @@ const presets = [
   [90, 'rep90'],
 ] as const;
 const dayMs = 86_400_000;
-const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
 
 /** The chosen days and filters, for the server and for links that must keep them. */
 export function useReportQuery() {
@@ -53,7 +58,7 @@ export function useReportQuery() {
   const own = chosen.days === 'own';
   const today = localOf(Date.now(), active.time_zone).slice(0, 10);
   const length = presets.find(([days]) => String(days) === chosen.days)?.[0] ?? 7;
-  const from = own ? chosen.from : dayOf(Date.parse(today) - (length - 1) * dayMs);
+  const from = own ? chosen.from : dayPlus(today, 1 - length);
   const through = own ? chosen.through : today;
   const days = (Date.parse(through) - Date.parse(from)) / dayMs + 1;
   const valid = days >= 1 && days <= 366;
@@ -125,36 +130,152 @@ export function useReport<T>(path: string | null) {
   };
 }
 
-/** Moves the row sideways only, so coming back to a page keeps its place. */
-function showTab(tab: HTMLElement | null) {
-  if (!tab?.parentElement) return;
-  const [own, row] = [tab.getBoundingClientRect(), tab.parentElement.getBoundingClientRect()];
-  tab.parentElement.scrollLeft += own.left + own.width / 2 - (row.left + row.width / 2);
-}
-
 /** Every report of the business. The chosen days and filters come along to the next one. */
 export function ReportTabs({ kept = '' }: { kept?: string }) {
   const t = useText();
   const { active } = useWorkspace();
   const path = usePathname();
+  const [open, setOpen] = useState(false);
+  const here = tabs.find(({ href }) => href === path);
   return (
-    <nav className="tabs" aria-label={t.overview}>
+    <nav
+      className={`tabs report-tabs ${open ? 'is-open' : ''}`}
+      aria-label={t.overview}
+      onKeyDown={(event) => event.key === 'Escape' && setOpen(false)}
+    >
+      {/* Eight names do not fit on a phone, so there they unfold under the one that is open. */}
+      <button type="button" className="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>
+          <span className="muted">{t.fileReport}: </span>
+          {here && t[here.label]}
+        </span>
+        <Icon name="chevron" size={20} />
+      </button>
       {tabs.map(({ href, label }) => (
         <Link
           key={href}
           // This one covers a period of its own.
           href={href === '/overview/results' ? href : `${href}${kept}`}
           aria-current={path === href ? 'page' : undefined}
-          // On a phone the row of tabs scrolls, and the open one can start outside it.
-          ref={path === href ? showTab : undefined}
+          onClick={() => setOpen(false)}
         >
           {t[label]}
           {path === href && <m.span layoutId="report-tab" className="tab-line" />}
         </Link>
       ))}
-      <Link href="/sales/targets">{t.targetsLink}</Link>
-      {can(active, 'export_data') && <Link href="/downloads">{t.filesTitle}</Link>}
+      {/* These two leave the reports, so they stand apart from them. */}
+      <Link href="/sales/targets" className="is-out">
+        <Icon name="target" size={18} />
+        {t.targetsLink}
+      </Link>
+      {can(active, 'export_data') && (
+        <Link href="/downloads" className="is-out">
+          <Icon name="download" size={18} />
+          {t.filesTitle}
+        </Link>
+      )}
     </nav>
+  );
+}
+
+/** A page that is not for this person. */
+export function NotForYou({ title }: { title: string }) {
+  const t = useText();
+  return (
+    <section className="panel stack">
+      <h1>{title}</h1>
+      <Empty icon="lock" title={t.denied} />
+    </section>
+  );
+}
+
+/** One question of a report and its answer, on a panel of its own. */
+export function Block({
+  title,
+  label,
+  icon,
+  note,
+  end,
+  className = '',
+  children,
+}: {
+  title?: ReactNode;
+  /** The name of a panel without a heading. */
+  label?: string;
+  icon?: IconName;
+  note?: ReactNode;
+  /** What stands at the end of the heading, such as a choice of what is shown. */
+  end?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className={`panel stack ${className}`} aria-label={label}>
+      {title && (
+        <div className="panel-head">
+          <div className="block-title">
+            <h2>
+              {icon && <Icon name={icon} size={20} />}
+              {title}
+            </h2>
+            {note && <p className="small muted">{note}</p>}
+          </div>
+          {end}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+/** The ground of a cell in a grid of counts: the more, the darker. The number itself always stands in it. */
+export const shade = (value: number, most: number) =>
+  ({ '--share': most ? value / most : 0 }) as CSSProperties;
+
+/** What a list was narrowed to, in one line of names and values. */
+export function Applied({
+  facts,
+  children,
+}: {
+  facts: (readonly [label: string, value: string])[];
+  children?: ReactNode;
+}) {
+  if (!facts.length && !children) return null;
+  return (
+    <div className="applied">
+      {children}
+      {facts.length > 0 && (
+        <dl className="facts">
+          {facts.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>
+                <bdi>{value}</bdi>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+}
+
+/** The first letters of a customer, or a lock for one whose chat the reader may not open. */
+export function Face({ name }: { name: string | null }) {
+  return (
+    <span className="avatar" aria-hidden="true">
+      {name === null ? <Icon name="lock" size={18} /> : initials(name)}
+    </span>
+  );
+}
+
+export function PrintButton() {
+  const t = useText();
+  return (
+    <button type="button" className="quiet not-printed" onClick={() => window.print()}>
+      <Icon name="print" size={20} />
+      {t.printReport}
+    </button>
   );
 }
 
@@ -162,13 +283,7 @@ export function ReportPage({ narrow, children }: { narrow: ReportQuery; children
   const t = useText();
   const { active } = useWorkspace();
   const path = usePathname();
-  if (active.role !== 'owner' && active.role !== 'manager')
-    return (
-      <section className="panel stack">
-        <h1>{t.overview}</h1>
-        <p>{t.denied}</p>
-      </section>
-    );
+  if (active.role !== 'owner' && active.role !== 'manager') return <NotForYou title={t.overview} />;
   const kept = narrow.kept.size ? `?${narrow.kept}` : '';
   const compares = path !== '/overview/team' && path !== '/overview/campaigns';
   const dated = path !== '/overview/stalled';
@@ -180,24 +295,22 @@ export function ReportPage({ narrow, children }: { narrow: ReportQuery; children
   return (
     <Page
       title={t.overview}
-      note={active.name}
+      note={tab && t[tab.ask]}
       actions={
-        <button className="quiet" onClick={() => window.print()}>
-          {t.printReport}
-        </button>
+        <div className="actions">
+          {file && (narrow.valid || !dated) && <Export kind={file} query={query} />}
+          <PrintButton />
+        </div>
       }
     >
       <div className="print-only">
         <Wordmark business={active} />
         {active.logo_id && <span className="small">{t.brand}</span>}
+        {/* Whose figures these are, when the mark above is the service's own. */}
+        {!active.logo_id && <strong>{active.name}</strong>}
       </div>
       <ReportTabs kept={kept} />
       <Narrow narrow={narrow} compares={compares} dated={dated} />
-      {file && (narrow.valid || !dated) && (
-        <div className="not-printed">
-          <Export kind={file} query={query} />
-        </div>
-      )}
       {children}
     </Page>
   );
@@ -289,107 +402,105 @@ function Narrow({
   const { count } = useFormats(active.time_zone);
   const lists = useFilterLists();
   const { chosen, choose, own, from, through, valid } = narrow;
-  const used = narrowing.filter((name) => chosen[name]).length;
   const days = chosen.days || '7';
   // The buttons and lists stay off the paper, which says in words what the figures were narrowed to.
   const picked = lists.flatMap(({ name, label, options }) => {
+    if (!chosen[name]) return [];
+    // An old link may name something that has left the list. It still narrows, so it still has to be seen.
     const found = options.find(([id]) => id === chosen[name]);
-    return found ? [`${t[label]}: ${found[1]}`] : [];
+    return [
+      {
+        id: name,
+        name: found ? `${t[label]}: ${found[1]}` : t[label],
+        onRemove: () => choose({ [name]: '' }),
+      },
+    ];
   });
   return (
     <>
-      {picked.length > 0 && <p className="print-only">{picked.join(' · ')}</p>}
+      {picked.length > 0 && <p className="print-only">{picked.map(({ name }) => name).join(' · ')}</p>}
       <div className="stack tight not-printed">
-        {dated && (
-          <div className="narrow">
-            <div className="switch" role="group" aria-label={t.repPeriod}>
-              {presets.map(([length, label]) => (
-                <button
-                  key={length}
-                  aria-pressed={days === String(length)}
-                  onClick={() => choose({ days: length === 7 ? '' : String(length), from: '', through: '' })}
-                >
-                  {t[label]}
-                </button>
-              ))}
-              <button aria-pressed={own} onClick={() => choose({ days: 'own', from, through })}>
-                {t.repOwnDates}
-              </button>
+        <div className="report-bar">
+          {dated && (
+            <Segmented
+              label={t.repPeriod}
+              value={own ? 'own' : days}
+              options={[
+                ...presets.map(([length, label]) => ({ value: String(length), label: t[label] })),
+                { value: 'own', label: t.repOwnDates },
+              ]}
+              onChange={(next) =>
+                choose(
+                  next === 'own'
+                    ? { days: 'own', from, through }
+                    : { days: next === '7' ? '' : next, from: '', through: '' },
+                )
+              }
+            />
+          )}
+          {dated && own && (
+            <DateRange
+              from={from}
+              through={through}
+              onChange={choose}
+              fault={valid ? undefined : t.repPeriodError}
+            />
+          )}
+          {dated && compares && (
+            <label className="toggle is-switch">
+              <input
+                type="checkbox"
+                checked={!!chosen.compare}
+                onChange={(event) => choose({ compare: event.target.checked ? 'previous' : '' })}
+              />
+              {t.repCompare}
+            </label>
+          )}
+          <Fold
+            icon="filter"
+            className="filters"
+            label={
+              <>
+                <span>{t.repMore}</span>
+                {picked.length > 0 && (
+                  <span className="count" aria-hidden="true">
+                    {count(picked.length)}
+                  </span>
+                )}
+              </>
+            }
+          >
+            <div className="fields">
+              {lists
+                .filter(({ options }) => options.length)
+                .map(({ name, label, all, options }) => (
+                  <label key={name}>
+                    {t[label]}
+                    <select value={chosen[name]} onChange={(event) => choose({ [name]: event.target.value })}>
+                      <option value="">{t[all]}</option>
+                      {chosen[name] && !options.some(([id]) => id === chosen[name]) && (
+                        <option value={chosen[name]}>{t.repGone}</option>
+                      )}
+                      {options.map(([id, text]) => (
+                        <option key={id} value={id}>
+                          {text}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
             </div>
-            {compares && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={!!chosen.compare}
-                  onChange={(event) => choose({ compare: event.target.checked ? 'previous' : '' })}
-                />
-                {t.repCompare}
-              </label>
-            )}
-          </div>
-        )}
-        {dated && own && (
-          <div className="fields">
-            <label>
-              {t.repFrom}
-              <input
-                type="date"
-                value={from}
-                max={through || undefined}
-                aria-describedby={valid ? undefined : 'period-error'}
-                onChange={(event) => choose({ from: event.target.value })}
-              />
-            </label>
-            <label>
-              {t.repThrough}
-              <input
-                type="date"
-                value={through}
-                min={from || undefined}
-                aria-describedby={valid ? undefined : 'period-error'}
-                onChange={(event) => choose({ through: event.target.value })}
-              />
-            </label>
-          </div>
-        )}
-        {dated && !valid && (
-          <p id="period-error" role="alert" className="is-late">
-            {t.repPeriodError}
-          </p>
-        )}
-        <details>
-          <summary>
-            {t.repMore}
-            {used > 0 && ` (${count(used)})`}
-          </summary>
-          <div className="fields">
-            {lists
-              .filter(({ options }) => options.length)
-              .map(({ name, label, all, options }) => (
-                <label key={name}>
-                  {t[label]}
-                  <select value={chosen[name]} onChange={(event) => choose({ [name]: event.target.value })}>
-                    <option value="">{t[all]}</option>
-                    {options.map(([id, text]) => (
-                      <option key={id} value={id}>
-                        {text}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))}
-          </div>
-        </details>
-        {used > 0 && (
-          <div>
-            <button
-              className="text"
-              onClick={() => choose(Object.fromEntries(narrowing.map((name) => [name, ''])))}
-            >
-              {t.clearChoices}
-            </button>
-          </div>
-        )}
+          </Fold>
+        </div>
+        <FilterChips items={picked}>
+          <button
+            type="button"
+            className="text"
+            onClick={() => choose(Object.fromEntries(narrowing.map((name) => [name, ''])))}
+          >
+            {t.clearChoices}
+          </button>
+        </FilterChips>
       </div>
     </>
   );
@@ -426,22 +537,18 @@ export function ReportStatus({
   const day = useDays();
   return (
     <>
-      {failed && (
-        <div role="alert" className="row">
-          <p>{t.repLoadError}</p>
-          <button className="quiet" onClick={retry}>
-            {t.retry}
-          </button>
-        </div>
-      )}
+      {failed && <LoadFault label={t.repLoadError} onRetry={retry} />}
       {!report && !failed && <ThreadLoader label={t.loading} />}
       {report?.from && report.through && (
-        <p className="muted small">
-          {report.from === report.through
-            ? day(report.from)
-            : fill(t.repSpan, { from: day(report.from), through: day(report.through) })}
-          {' · '}
-          {fill(t.repAsOf, { time: date(report.generatedAt), zone: zoneName(report.timeZone, locale) })}
+        <p className="muted small as-of">
+          <Icon name="clock" size={16} />
+          <span>
+            {report.from === report.through
+              ? day(report.from)
+              : fill(t.repSpan, { from: day(report.from), through: day(report.through) })}
+            {' · '}
+            {fill(t.repAsOf, { time: date(report.generatedAt), zone: zoneName(report.timeZone, locale) })}
+          </span>
         </p>
       )}
     </>

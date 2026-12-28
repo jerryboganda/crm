@@ -1,0 +1,920 @@
+/* Settings of the conversations and of the agent, and the agent's cards inside a chat. */
+
+/* The name of a group of rows, quieter than the names in it. */
+.group-name {
+  color: var(--muted);
+  font-size: var(--label);
+}
+.group-name:not(:first-child) {
+  padding-block-start: var(--s3);
+}
+.fault.is-wait > .icon {
+  color: var(--signal-text);
+}
+.fault .button {
+  justify-self: start;
+}
+
+/* Parts that open one under another inside a card, with a line between them. */
+.folds {
+  display: grid;
+  min-width: 0;
+}
+.folds > details {
+  min-width: 0;
+  border-block-start: 1px solid var(--hairline);
+}
+.folds > details > summary {
+  padding-block: var(--s3);
+}
+.folds > details[open] {
+  padding-block-end: var(--s4);
+}
+.folds > details > form + form {
+  margin-block-start: var(--s4);
+}
+.fold-now {
+  display: block;
+  color: var(--muted);
+  font-size: var(--meta);
+  font-weight: 400;
+}
+.row-apart {
+  justify-content: space-between;
+}
+
+/* Channels */
+.kind-name {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-block-end: var(--s3);
+}
+.kind-name > h3,
+.kind-name > div > h3 {
+  font-size: 1.125rem;
+}
+/* The card spaces its own parts. */
+.chat-panel > .kind-name {
+  margin-block-end: 0;
+}
+.channel-line,
+.channel-states {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s4);
+  min-width: 0;
+}
+.channel-line > strong {
+  overflow-wrap: anywhere;
+}
+.channel-foot {
+  margin-block-start: var(--s3);
+  padding-block-start: var(--s3);
+  border-block-start: 1px solid var(--hairline);
+}
+.channel-card > .folds > :first-child {
+  margin-block-start: var(--s2);
+}
+.channel-rows {
+  padding-block: 0;
+}
+.channel-row {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  gap: var(--s3);
+  padding-block: var(--s4) var(--s3);
+}
+.channel-row + .channel-row {
+  border-block-start: 1px solid var(--hairline);
+}
+.channel-row > .icon {
+  color: var(--muted);
+}
+.channel-row p {
+  max-width: 68ch;
+}
+.channel-row .actions > :not(details) {
+  align-self: start;
+}
+.channel-row .fold.is-text:first-child > summary {
+  margin-inline-start: 0;
+}
+/* On a business without any line, this one action is what the page is for. */
+.channel-row.is-first .fold:not(.is-text, [open]):first-child > summary {
+  border-color: transparent;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.code-field {
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  font-size: var(--meta);
+}
+
+/* A live check is a real order of proofs, so it is drawn as the thread. */
+.check-path {
+  --node: 20px;
+  display: grid;
+}
+.check-path > li {
+  position: relative;
+  padding-inline-start: calc(var(--node) + var(--s3));
+  padding-block-end: var(--s4);
+}
+.check-path > li::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 2px;
+  inset-inline-start: 0;
+  box-sizing: border-box;
+  width: var(--node);
+  height: var(--node);
+  border: 3px solid var(--edge);
+  border-radius: 50%;
+  background: var(--surface);
+  transition:
+    background-color var(--move),
+    border-color var(--move);
+}
+.check-path > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset-block: 12px -2px;
+  inset-inline-start: calc(var(--node) / 2 - 1.5px);
+  width: 3px;
+  background: var(--hairline);
+}
+.check-path > li[data-state='passed']::before {
+  border-color: var(--signal);
+  background: var(--signal);
+}
+.check-path > li[data-state='passed']:not(:last-child)::after {
+  background: var(--signal);
+  transform-origin: top;
+  animation: grow 240ms var(--out) both;
+}
+.check-path > li[data-state='failed']::before {
+  border-color: var(--danger);
+}
+.check-name {
+  min-width: 0;
+}
+.check-dots {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.check-dots > i {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--edge);
+  border-radius: 50%;
+}
+.check-dots > [data-state='passed'] {
+  border-color: var(--signal);
+  background: var(--signal);
+}
+.check-dots > [data-state='failed'] {
+  border-color: var(--danger);
+}
+.check-path > li[data-state='ready']::before {
+  border-color: var(--signal);
+}
+/* Seven of them stand on this page, so they stay quieter than the lines they belong to. */
+.channel-row .fold.is-text:not([open], :hover) > summary {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* Answers, links and pictures that somebody approved */
+.approved .lines > li:first-child {
+  padding-block-start: 0;
+}
+.approved .lines > li:last-child {
+  padding-block-end: 0;
+}
+.approved-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s1) var(--s4);
+}
+.approved-head > h3 {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+/* It no longer counts and stays to be looked up. */
+.rehearsal-row[data-over] :is(h2, h3, .reply-body) {
+  color: var(--muted);
+}
+.more-fields {
+  display: grid;
+  justify-items: start;
+  gap: var(--s1);
+}
+.more-fields > div {
+  width: 100%;
+  padding-block-start: var(--s3);
+}
+.more-fields > .hint {
+  max-width: 60ch;
+}
+.is-short {
+  max-width: 16rem;
+}
+.link-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+.link-line > a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  min-height: 44px;
+}
+.link-line .icon {
+  flex: none;
+}
+.library-grid {
+  display: grid;
+  gap: var(--s4);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+}
+.library-grid > li {
+  align-content: start;
+  padding: var(--s4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+.library-grid > li:last-child {
+  border-block-end: 1px solid var(--hairline);
+}
+/* The form needs the room of the whole row. */
+.library-grid > li:has(details[open]) {
+  grid-column: 1 / -1;
+}
+.library-grid .library-picture {
+  display: grid;
+  justify-items: start;
+}
+.library-grid .picture {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  border-radius: var(--r-control);
+  background: var(--sunken);
+}
+.library-items > [hidden] {
+  display: none;
+}
+.picture-drop {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2) var(--s3);
+  min-height: 7rem;
+  padding: var(--s4);
+  border: 2px dashed var(--edge);
+  border-radius: var(--r-control);
+  font-weight: 400;
+  text-align: center;
+  transition:
+    border-color var(--quick),
+    background-color var(--quick);
+}
+.picture-drop > .icon {
+  color: var(--brand);
+}
+.picture-drop > img {
+  max-width: 100%;
+  max-height: 10rem;
+  border-radius: var(--r-control);
+  object-fit: contain;
+}
+.picture-drop > bdi {
+  overflow-wrap: anywhere;
+}
+.picture-drop > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.picture-drop:is(:hover, [data-over]) {
+  border-color: var(--brand);
+  background: var(--brand-wash);
+}
+.picture-drop:focus-within {
+  outline: 3px solid var(--focus, var(--brand));
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .drop-words {
+    display: none;
+  }
+}
+
+/* Saved replies */
+.reply-list .line {
+  padding-block: var(--s4);
+}
+.reply-list .line:first-child {
+  padding-block-start: 0;
+}
+.reply-list .line:last-child {
+  padding-block-end: 0;
+}
+.reply-list .line > :first-child:not(form) {
+  flex: 1;
+}
+.reply-list .reply-body {
+  display: -webkit-box;
+  overflow: visible clip;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.reply-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s3);
+}
+@media (max-width: 40rem) {
+  .reply-list .line {
+    flex-wrap: wrap;
+  }
+  .reply-list .line > :first-child:not(form) {
+    flex: 1 0 100%;
+  }
+}
+.more-fields > button {
+  margin-inline-start: calc(var(--s3) * -1);
+}
+.approved > :is(h2, .panel-head) {
+  margin-block-end: var(--s4);
+}
+.approved .lines > li {
+  padding-block: var(--s4);
+}
+.approved .lines > li:has(> details[open]) {
+  padding-block-end: var(--s5);
+}
+
+/* The agent */
+.chat-panel .foot-bar {
+  background: var(--surface);
+}
+.flow-state > .agent-facts {
+  flex: 1 1 100%;
+}
+.flow-state[data-on] > .agent-facts > li::before {
+  background: var(--brand-wash);
+}
+.agent-facts > li::before {
+  background: var(--surface);
+}
+.flow-state > .agent-facts > [data-reached]::before {
+  background: var(--signal);
+}
+.agent-facts > li {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+}
+.agent-facts a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  font-weight: 600;
+}
+.chat-panel {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+.chat-panel > * {
+  min-width: 0;
+}
+.chat-panel > details {
+  justify-self: stretch;
+}
+.agent-scope {
+  max-width: 28rem;
+}
+.agent-words {
+  gap: var(--s5);
+}
+.agent-words > fieldset > legend {
+  padding-block-end: var(--s3);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.agent-preview {
+  padding: var(--s4);
+  border-radius: var(--r-control);
+  background: var(--sunken);
+}
+.topic {
+  display: grid;
+  gap: var(--s3);
+  padding-block: var(--s4);
+}
+.topic-by {
+  display: flex;
+  gap: var(--s2);
+  color: var(--muted);
+}
+.topic-by > .icon {
+  flex: none;
+}
+
+/* Follow-ups, reminders and broadcasts */
+.flows.panel {
+  padding-block: 0;
+}
+.flows.panel > .flow > .flow-path > li::before {
+  background: var(--surface);
+}
+.flows.panel > .flow > .flow-path > [data-reached]::before,
+.flows.panel > .flow[data-on] > .flow-path > li:last-child::before {
+  background: var(--signal);
+}
+.flow .foot-bar {
+  background: var(--surface);
+}
+/* One row at every width, or the bar and the navigation below it would cover a quarter of a phone. */
+@media (max-width: 40rem) {
+  .flow .foot-bar {
+    flex-wrap: nowrap;
+    gap: var(--s2);
+  }
+  .flow .foot-bar > button {
+    min-width: 0;
+    padding-inline: 0.7rem;
+  }
+  .flow .foot-bar > button > .icon-eye {
+    display: none;
+  }
+}
+.big-line {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.pause-source {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s1) var(--s3);
+}
+.pause-source > .state {
+  grid-column: 2;
+}
+.pause-source > .icon {
+  color: var(--muted);
+}
+/* A reminder in the order of its days. The day it counts from is the ring that stays open. */
+.day-path {
+  --node: 20px;
+  display: grid;
+  font-size: var(--label);
+}
+.day-path > li {
+  position: relative;
+  padding-inline-start: calc(var(--node) + var(--s3));
+  padding-block-end: var(--s4);
+}
+.day-path > li > span {
+  display: block;
+}
+.day-path > li::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  box-sizing: border-box;
+  width: var(--node);
+  height: var(--node);
+  border: 4px solid var(--edge);
+  border-radius: 50%;
+  background: var(--edge);
+  transition:
+    background-color var(--move),
+    border-color var(--move);
+}
+.day-path > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset-block: 8px -8px;
+  inset-inline-start: calc(var(--node) / 2 - 2px);
+  width: 4px;
+  background: var(--hairline);
+  transition: background-color var(--move) var(--out);
+}
+.day-path[data-on] > li::before {
+  border-color: var(--signal);
+  background: var(--signal);
+}
+.day-path[data-on] > li::after {
+  background: var(--signal);
+}
+.day-path > li[data-day]::before {
+  background: var(--surface);
+}
+@media (width >= 48rem) {
+  .day-path[data-short] {
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: var(--s3);
+  }
+  .day-path[data-short] > li {
+    padding-block: 28px 0;
+    padding-inline-start: 0;
+  }
+  .day-path[data-short] > li:not(:last-child)::after {
+    inset-block: 8px auto;
+    inset-inline: 8px calc(-8px - var(--s3));
+    width: auto;
+    height: 4px;
+  }
+}
+.rule-part {
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+.rule-part > legend {
+  float: inline-start;
+  width: 100%;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.rule-part:first-child {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+.fields.step-when {
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  align-items: end;
+}
+/* What a step does is a whole phrase, so on a phone it takes the line. */
+@media (max-width: 40rem) {
+  .fields.step-when > label:last-child {
+    grid-column: 1 / -1;
+  }
+}
+.row.apart > .at-end {
+  margin-inline-start: auto;
+}
+.tally > [data-bad] > dd {
+  color: var(--danger);
+}
+.broadcast-new[hidden] {
+  display: none;
+}
+.both-languages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  gap: var(--s3);
+  align-items: start;
+}
+.both-languages:empty {
+  display: none;
+}
+.flows .tally {
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+}
+.fields.in-pairs {
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+}
+.audience-folds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: var(--s1) var(--s4);
+  align-items: start;
+}
+/* Follow-up history */
+.with-filter {
+  position: relative;
+  display: block;
+}
+.with-filter > .icon {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.with-filter > select {
+  padding-inline-start: 40px;
+}
+.entry-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+}
+.entry-line > time {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: var(--label);
+}
+.entry-words {
+  display: -webkit-box;
+  overflow: visible clip;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.entry-line > .state {
+  align-self: center;
+}
+/* On a phone the name and the time share the first line, so the times stand under each other. */
+@media (max-width: 40rem) {
+  .entry-line:has(> time) > a {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .entry-line:has(> time) > .muted {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
+/* The words keep their own direction and stand at the edge of their entry. The dots of a cut line then hang over the
+   other edge, so only what is below is cut. */
+.reply-body,
+.entry-words {
+  text-align: -webkit-match-parent;
+  text-align: -webkit-match-parent;
+  text-align: match-parent;
+}
+/* Message costs and the invoice */
+.settings .panel-head > h2:has(+ .export) {
+  flex: 0 1 auto;
+}
+/* Its choices hang under the button, so the button stays a box they can hang from. */
+@media (min-width: 720px) {
+  .panel-head > details.export[open] {
+    display: block;
+    flex: none;
+  }
+}
+.cost-figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s4) var(--s6);
+}
+.cost-figures dd:not(.figure, .small) {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.cost-limit > .limit-line {
+  position: relative;
+  display: grid;
+}
+.limit-line > progress {
+  height: 10px;
+  border-radius: 5px;
+}
+.limit-line > progress::-webkit-progress-bar,
+.limit-line > progress::-webkit-progress-value {
+  border-radius: 5px;
+}
+.limit-line > progress::-webkit-progress-bar {
+  background: var(--hairline);
+}
+.cost-limit > .limit-line > progress::-webkit-progress-value {
+  background: var(--brand);
+}
+.cost-limit > .limit-line > progress::-moz-progress-bar {
+  background: var(--brand);
+}
+.cost-limit[data-level='1'] > .limit-line > progress::-webkit-progress-value {
+  background: var(--signal-text);
+}
+.cost-limit[data-level='1'] > .limit-line > progress::-moz-progress-bar {
+  background: var(--signal-text);
+}
+.cost-limit[data-level='2'] > .limit-line > progress::-webkit-progress-value {
+  background: var(--danger);
+}
+.cost-limit[data-level='2'] > .limit-line > progress::-moz-progress-bar {
+  background: var(--danger);
+}
+.limit-line > i {
+  position: absolute;
+  inset-block: -4px;
+  inset-inline-start: var(--warn);
+  width: 2px;
+  background: var(--ink);
+}
+.cost-word {
+  display: flex;
+  gap: var(--s2);
+}
+.cost-word > .icon {
+  flex: none;
+  margin-block-start: 2px;
+  color: var(--signal-text);
+}
+.cost-limit[data-level='2'] > .cost-word > .icon {
+  color: var(--danger);
+}
+.paid-switch {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s3);
+  align-items: start;
+  min-height: 44px;
+  font-weight: 600;
+}
+.paid-switch .hint {
+  display: block;
+}
+.gap-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--s2) var(--s4);
+  align-items: baseline;
+}
+.gap-head > :last-child {
+  grid-column: 1 / -1;
+}
+.bill-sides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s5);
+}
+.bill-sides dd {
+  color: var(--ink);
+  font-weight: 550;
+}
+.invoice-lines {
+  container-type: inline-size;
+}
+.invoice-lines fieldset {
+  width: 100%;
+}
+.bill-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3);
+  align-items: end;
+}
+.bill-grid > button {
+  justify-self: end;
+  grid-column: 1 / -1;
+}
+@container (max-width: 39.99rem) {
+  .bill-grid > label:first-child {
+    grid-column: 1 / -1;
+  }
+}
+/* With room, the lines read as a sheet: the names of the columns stand above the first one only. */
+@container (min-width: 40rem) {
+  .bill-grid {
+    grid-template-columns: 2fr 1.4fr 1fr 1fr 44px;
+  }
+  .bill-grid > button {
+    grid-column: auto;
+    width: 44px;
+    padding-inline: 0;
+  }
+  .invoice-lines fieldset > p {
+    display: none;
+  }
+  .invoice-lines > li:not(:first-child) .bill-grid span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .invoice-lines > li {
+    padding-block: var(--s1);
+    border: 0;
+  }
+}
+/* A short word in a narrow column stays whole. */
+.chat-panel .support-table :is(th, td) {
+  overflow-wrap: normal;
+}
+/* The agent test */
+.test-standing {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s4);
+  align-items: start;
+}
+.test-standing h2 {
+  font-size: 1.375rem;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.test-score .is-bad dd {
+  color: var(--danger);
+}
+.test-part > span {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.test-part .icon {
+  flex: none;
+  color: var(--muted);
+}
+.test-groups {
+  display: grid;
+}
+.test-groups > .fold + .fold {
+  border-block-start: 1px solid var(--hairline);
+}
+.test-judge > .fold > summary,
+.test-judge > button {
+  justify-content: center;
+  min-width: 8rem;
+}
+/* A row that opens in its place: the chevron turns down, and the row takes no ground of its own. */
+/* The agent inside a conversation */
+.agent-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  animation: agent-state-in 160ms var(--out);
+}
+.agent-state:not(.muted) {
+  font-weight: 600;
+}
+.agent-state > .icon {
+  flex: none;
+}
+@keyframes agent-state-in {
+  from {
+    opacity: 0;
+  }
+}
+.handover.is-fresh {
+  max-height: min(36dvh, 17rem);
+  container-type: inline-size;
+  animation: handover-in 200ms var(--out);
+}
+@keyframes handover-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.handover-next > dd {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.handover-asked q {
+  quotes: '“' '”';
+}
+[dir='rtl'] .handover-asked q {
+  quotes: '«' '»';
+}
+@container (min-width: 27rem) {
+  .handover.is-fresh > .handover-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s2) var(--s5);
+  }
+  .handover.is-fresh > .handover-facts > .handover-next {
+    grid-column: 1 / -1;
+  }
+}
+.note-pair {
+  display: grid;
+  gap: var(--s2);
+  justify-items: start;
+  padding-block-end: var(--s3);
+  border-block-end: 1px solid var(--hairline);
+}
+.note-pair > label {
+  width: 100%;
+}
+@media (pointer: coarse) {
+  .note-origin {
+    min-height: 44px;
+  }
+}
+/* What happens then is a sentence, the three before it are a word or a number. */
+@media (min-width: 1100px) {
+  .fields.step-when {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.45fr);
+  }
+}

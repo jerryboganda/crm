@@ -5,6 +5,8 @@ import type { ProofFile } from '../../src/claims';
 import type { ConversationRecord, Order } from '../../src/records';
 import { load } from './data';
 import { type FileSummary, useFileAddress, useUpload } from './files';
+import { Fold } from './fold';
+import { Icon } from './icons';
 import { useSell } from './order-card';
 import { fill, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
@@ -33,12 +35,24 @@ export function OrderName({
   );
 }
 
-export function ProofLink({ file }: { file: ProofFile }) {
+export function ProofLink({ file, large }: { file: ProofFile; large?: boolean }) {
   const t = useText();
   const address = useFileAddress();
+  const words = fill(t.proofOpen, { name: file.name });
+  if (!large)
+    return (
+      <a className="line-link" href={address(file.id)} target="_blank" rel="noreferrer">
+        {words}
+      </a>
+    );
   return (
-    <a className="line-link" href={address(file.id)} target="_blank" rel="noreferrer">
-      {fill(t.proofOpen, { name: file.name })}
+    <a className="proof-large" href={address(file.id)} target="_blank" rel="noreferrer">
+      {file.media_type.startsWith('image/') ? (
+        <img src={address(file.id)} alt="" width={96} height={96} loading="lazy" />
+      ) : (
+        <Icon name="file" size={32} />
+      )}
+      <span>{words}</span>
     </a>
   );
 }
@@ -49,10 +63,11 @@ function SaysPaidButton({ order, label }: { order: Order; label: string }) {
   return (
     <button
       type="button"
-      className="quiet"
+      className="quiet says-paid"
       disabled={busy}
       onClick={() => void sell({ action: 'claim-payment', ref: order.ref }, 'claimSent')}
     >
+      <Icon name="coins" size={20} />
       {label}
     </button>
   );
@@ -70,8 +85,11 @@ export function SaysPaid({ record }: { record: ConversationRecord }) {
   if (!orders.length) return null;
   if (orders.length === 1) return <SaysPaidButton order={orders[0]} label={t.saysPaid} />;
   return (
-    <details key={orders.length}>
-      <summary>{t.saysPaid}</summary>
+    <details className="fold is-quiet" key={orders.length}>
+      <summary>
+        <Icon name="coins" size={20} />
+        {t.saysPaid}
+      </summary>
       <div className="stack tight" role="group" aria-label={t.saysPaidWhich}>
         <p className="hint">{t.saysPaidWhich}</p>
         {orders.map((order) => (
@@ -121,7 +139,7 @@ export function ClaimState({ order, conversation }: { order: Order; conversation
           {fill(t.claimMissed, { by: claim.closed_by ?? t.nobody, reason: claim.reason ?? '' })}
         </p>
       )}
-      {!readOnly && conversation && unclaimed(order) && (
+      {!readOnly && conversation && unclaimed(order) && order.sent_at && (
         <div>
           <SaysPaidButton order={order} label={t.saysPaid} />
         </div>
@@ -161,8 +179,7 @@ function ProofForm({ order, conversation, label }: { order: string; conversation
       notify('saved');
     });
   return (
-    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>{label}</summary>
+    <Fold label={label} icon="attach" onToggle={setOpen}>
       {open && (
         <div className="stack tight">
           <p className="hint">{t.proofHelp}</p>
@@ -217,6 +234,6 @@ function ProofForm({ order, conversation, label }: { order: string; conversation
           </form>
         </div>
       )}
-    </details>
+    </Fold>
   );
 }
