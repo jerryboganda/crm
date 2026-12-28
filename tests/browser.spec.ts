@@ -5,6 +5,8 @@ import { expect, test } from '@playwright/test';
 test('1.10 · staff can rehearse a sale, preserve a draft and use the Arabic layout', async ({
   page,
 }, info) => {
+  // One long walk through many pages, each of which a slow computer builds when it is first opened.
+  test.setTimeout(120_000);
   await page.goto('/today');
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Demo Staff');

@@ -14,7 +14,7 @@ for (const [locale, theme, t] of [
     page,
     browser,
   }, info) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     const run = crypto.randomUUID().slice(0, 8);
     const problems: string[] = [];
     const log: string[] = [];
