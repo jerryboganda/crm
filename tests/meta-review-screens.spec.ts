@@ -12,7 +12,7 @@ import { leaveLinks } from '../src/unsubscribe';
 const postgres = !!process.env.CRM_TEST_OWNER_URL;
 // The service has one set of public pages, so nobody else may touch them meanwhile.
 takesTurns(test);
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'serial', timeout: 90_000 });
 test.use({ actionTimeout: 7000 });
 
 const looks = [
@@ -28,6 +28,8 @@ async function visitor(browser: Browser, info: TestInfo, [locale, theme]: Look, 
   await context.addCookies([{ name: 'crm-locale', value: locale, url: origin }]);
   const page = await context.newPage();
   page.setDefaultTimeout(7000);
+  // The first visit to a page also builds it.
+  page.setDefaultNavigationTimeout(30_000);
   const problems: string[] = [];
   page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
   page.on('pageerror', (error) => problems.push(error.message));

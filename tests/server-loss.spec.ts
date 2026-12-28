@@ -160,9 +160,17 @@ test('5.09, S2.09 · the server is lost and put back from a dump, with no messag
   const unsent = live.server.messages.findIndex(({ content }) => content === 'Written before, never sent');
   if (unsent >= 0) live.server.messages.splice(unsent, 1);
   await asOwner('update outreach set due_at=now(),first_due_at=now() where workspace_id=$1', [at.workspace]);
-  await settleAll(at);
+  // A website that answers late on a busy computer moves the message on, as it should, so its time comes again here.
+  await expect
+    .poll(async () => {
+      await asOwner("update outreach set due_at=now() where workspace_id=$1 and state='scheduled'", [
+        at.workspace,
+      ]);
+      await settleAll(at);
+      return live.sentTimes('Shall I hold the bag?');
+    })
+    .toBe(1);
   expect(live.sentTimes('Written before, sent after')).toBe(1);
-  expect(live.sentTimes('Shall I hold the bag?')).toBe(1);
   await at.deliver((await at.says('I paid just now')).event);
   site.events = [
     {

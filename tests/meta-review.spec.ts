@@ -97,7 +97,13 @@ async function shop(name: string) {
     timeZone: 'UTC',
     template: 'retail',
   })) as { id: string };
-  await work();
+  // Other specs share the queue, so one of them can hold this job for a moment.
+  await expect
+    .poll(async () => {
+      await work();
+      return (await query(workspace, "select 1 from integrations where kind='chatwoot'")).length;
+    })
+    .toBe(1);
   const act = (action: object) => channelSettings(owner.id, workspace, channelAction.parse(action));
   const live = async () => (await channelSettings(owner.id, workspace)).channels;
   const [{ external_id }] = await query<{ external_id: string }>(

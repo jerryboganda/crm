@@ -11,6 +11,7 @@ import { businessData, dataAction } from '../src/closure';
 import { linkParts, readHtml, readPlain, splitQuoted, withoutRe } from '../src/email-text';
 import { mailFailure } from '../src/email';
 import { inboxFilters, listInbox } from '../src/inbox';
+import { follow, type LiveUpdate } from '../src/live';
 import { candidatesFor, sendOutreach } from '../src/outreach';
 import { outreachSettings, outreachSettingsAction } from '../src/outreach-settings';
 import { reportFilters } from '../src/reports/filters';
@@ -545,6 +546,37 @@ test('PH-B05a · a letter that comes back marks the one it was, and no customer 
     returned: true,
     missed: ['partner@example.test'],
   });
+});
+
+test('PH-B05a · an open chat hears at once that a copy came back', async () => {
+  const at = await mailShop('Copy that came back');
+  await at.writes({ subject: 'Order', cc: ['partner@example.test'], text: 'Hello' });
+  const sent = await at.answers('On its way', { cc: ['partner@example.test'] });
+  const { id } = (await at.only()).conversation;
+  const heard: LiveUpdate[] = [];
+  const stop = await follow(
+    at.owner.id,
+    at.workspace,
+    (update) => heard.push(update),
+    () => {},
+    10,
+  );
+  try {
+    await at.writes(
+      {
+        subject: 'Undelivered Mail Returned to Sender',
+        from: 'mailer-daemon@example.test',
+        auto: true,
+        text: '<partner@example.test>: 550 5.1.1 User unknown',
+      },
+      'cc',
+      { id: 77003, name: 'Mail Delivery Subsystem', email: 'mailer-daemon@example.test' },
+    );
+    expect(await live.state(at, sent)).toEqual({ state: 'sent', failure: null });
+    await expect.poll(() => heard.some(({ messages }) => messages.includes(id))).toBe(true);
+  } finally {
+    stop();
+  }
 });
 
 test('PH-B05a · an address from which a copy came back is not offered again until it writes itself', async () => {

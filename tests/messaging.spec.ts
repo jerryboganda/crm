@@ -183,7 +183,13 @@ test('5.09 · a webhook that never arrived is recovered, and older messages do n
   expect(await query(at.workspace, "select subject from jobs where kind='inbox.catch-up'")).toEqual([
     { subject: at.workspace },
   ]);
-  await work();
+  // Other specs share the queue on PostgreSQL, and one of them can hold this job for a moment.
+  await expect
+    .poll(async () => {
+      await work();
+      return (await only(at)).messages.length;
+    })
+    .toBe(46);
   const { messages } = await only(at);
   expect(messages.map(({ text }) => text)).toEqual([
     'Sent long ago',

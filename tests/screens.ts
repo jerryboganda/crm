@@ -78,7 +78,8 @@ export async function checkScreen(page: Page, name: string, shot: (file: string)
       { polling: 50 },
     );
     await page.evaluate(() => delete document.documentElement.dataset.still);
-    expect(await small(page), `${name} has small targets at ${width}px`).toEqual([]);
+    // A notice can still be growing into its place. What stays too small fails all the same.
+    await expect.poll(() => small(page), `${name} has small targets at ${width}px`).toEqual([]);
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
       .analyze();

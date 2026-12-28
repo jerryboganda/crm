@@ -121,5 +121,13 @@ function configuredStore(): Store {
   };
 }
 
+/** The database reads an id in capitals as the same id, while a file store takes it for another name. */
+const inSmallLetters = (store: Store): Store => ({
+  put: (key, bytes, contentType) => store.put(key.toLowerCase(), bytes, contentType),
+  get: (key, expectedBytes) => store.get(key.toLowerCase(), expectedBytes),
+  remove: (key) => store.remove(key.toLowerCase()),
+  list: (folder) => store.list(folder.toLowerCase()),
+});
+
 let store: Store | undefined;
-export const objectStore = () => (store ??= configuredStore());
+export const objectStore = () => (store ??= inSmallLetters(configuredStore()));

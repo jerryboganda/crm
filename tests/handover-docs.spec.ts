@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 import { access, readdir, readFile } from 'node:fs/promises';
 import { providers } from '../src/ai/providers';
@@ -24,10 +25,11 @@ const part = (text: string, heading: string) => {
 
 test('PH-H8 · the handover names every folder and script there is, and who takes over each account', async () => {
   const text = await page('HANDOVER.md');
-  const folders = (await readdir('.', { withFileTypes: true })).filter((entry) => entry.isDirectory());
-  const made =
-    /^(\.git|\.next.*|\.data.*|\.pg-local|\.codegraph|node_modules|playwright-report|test-results)$/;
-  for (const { name } of folders) if (!made.test(name)) expect(text, name).toContain(`\`${name}/\``);
+  // Only what is handed over. Programs leave folders of their own beside it.
+  const kept = execFileSync('git', ['ls-files'], { encoding: 'utf8', maxBuffer: 2 ** 26 }).split('\n');
+  const folders = new Set(kept.filter((file) => file.includes('/')).map((file) => file.split('/')[0]!));
+  expect(folders.size).toBeGreaterThan(8);
+  for (const name of folders) expect(text, name).toContain(`\`${name}/\``);
   for (const name of await readdir('scripts')) expect(text, name).toContain(`\`${name}\``);
   for (const heading of [
     'What is in the repository',
