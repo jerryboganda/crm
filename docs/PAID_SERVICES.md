@@ -31,7 +31,7 @@ Write names and amounts in your own copy, because this repository is public.
 
 **AI services a business can choose:** OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI, Azure OpenAI, NVIDIA, and any address that speaks the OpenAI-compatible way. Some give free use for a trial. Free use can allow the provider to read or train on what it gets, so read [the table of terms](PROVIDERS.md#training-on-customer-chats) first.
 
-**Calls and spoken answers** are only planned. Their providers and public prices stand in [CALL_CENTRE.md](CALL_CENTRE.md).
+**WhatsApp calls** that staff place are charged by Meta to the number's own account. AI never speaks to a customer. Prices stand in [CALL_CENTRE.md](CALL_CENTRE.md).
 
 ## Programs without a bill
 

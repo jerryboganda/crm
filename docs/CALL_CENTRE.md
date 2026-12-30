@@ -1,6 +1,6 @@
-# Calls and spoken answers: a plan
+# Calls and spoken answers
 
-**Nothing on this page is built.** Today the product handles written messages, files and recorded voice notes. A call to a WhatsApp number that stays on its phone rings on that phone, and nothing about it appears here.
+**Staff answer and place WhatsApp calls in the browser. AI never speaks to a customer.** The owner decided on 30 December 2026 that AI sends no audio of any kind, so live AI calls and AI voice notes are not built and will not be. Nothing is recorded.
 
 The public facts and prices were read on 26 December 2026 at the linked pages. They change, some leave out taxes, and none is an offer to you. Read them again before you decide.
 
@@ -12,15 +12,20 @@ The public facts and prices were read on 26 December 2026 at the linked pages. T
 | When | Both at the same time | Both at the same time | Whenever each has time |
 | What a mistake does | A person can put it right at once | It has been said before anybody can check it | It can be checked before it leaves |
 | What it needs from the product | A telephone in the app, records, routing | All of that, and a voice service with strict limits | One step after the written answer |
-| State | Planned | Planned | Planned |
+| State | Built for WhatsApp | Not allowed | Not allowed |
 
 What exists already is the other direction: a voice note from a customer can be turned into words by the business's own AI service, and staff can correct them.
 
-A sensible order is voice notes, then human calls, then live AI calls, because each step uses the one before it.
+The two other columns stay here as a record of what was considered.
 
 ## Human calls
 
-**State: planned.** A customer and a member of staff talk, from the browser or a phone, and the call stands in the conversation.
+**State: built for WhatsApp, and not yet tried with Meta.** A customer and a member of staff talk in the browser, and the call stands in the conversation. An owner switches it on for a number under **Settings, Channels**; [OPERATIONS.md](OPERATIONS.md) says what Meta needs first.
+
+- An incoming call rings the person who has the chat for 20 seconds, then everyone on shift who may read it.
+- A call that nobody takes waits for a reply like a message does, and is shared out the same way.
+- Staff call back from the chat. Meta requires the customer's permission first, and the chat offers to ask for it.
+- Not built: hold and hand over, several numbers per call, ringing a phone while the app is closed, call costs under the monthly limit, and ordinary phone numbers.
 
 ### Interfaces
 
@@ -59,7 +64,7 @@ About 6 to 10 weeks for one developer and a tester, for one provider. This is th
 
 ## Live AI calls
 
-**State: planned.** A program answers the phone, speaks and listens, and hands over to a person.
+**State: not allowed.** The owner's rule of 30 December 2026: AI never sends audio to a customer. What follows is kept only as a record.
 
 ### Interfaces
 
@@ -100,7 +105,7 @@ These come on top of the call itself:
 
 ## AI voice notes
 
-**State: planned.** The customer gets a short recording made from a written answer. It is not a call.
+**State: not allowed.** The owner's rule of 30 December 2026: AI never sends audio to a customer. What follows is kept only as a record.
 
 ### Interfaces
 

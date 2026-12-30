@@ -18,7 +18,7 @@ Prices change, so this page names who charges, for what, and where to read the f
 
 The worker was stopped for a drill at the moment of reading, so its share is an estimate. Building a new version needs up to 4 GB more memory for about ten minutes.
 
-[SUPPLY.md](SUPPLY.md) puts every fee in one table, once, each month or by use, and says who pays it. [PAID_SERVICES.md](PAID_SERVICES.md) names each outside service, with a place for the owner's approval. Calls are only [planned](CALL_CENTRE.md), and their public prices stand there.
+[SUPPLY.md](SUPPLY.md) puts every fee in one table, once, each month or by use, and says who pays it. [PAID_SERVICES.md](PAID_SERVICES.md) names each outside service, with a place for the owner's approval. WhatsApp calls that staff place are charged by Meta; [the call page](CALL_CENTRE.md) says where its prices are.
 
 ## What you pay as the operator
 

@@ -232,7 +232,7 @@
     "title": "Call centre integration (optional future): a written design distinguishing human calls, live AI calls and AI voice notes, interfaces, providers, effort, running cost; how a call links to customer record and rep; untested voice marked planned.",
     "status": "implemented",
     "tests": ["handover-docs.spec.ts"],
-    "note": "docs/CALL_CENTRE.md holds the design with public facts and prices read on 26 December 2026. No call and no spoken answer is built: all of it is marked planned. The effort is an estimate, and no provider was tried."
+    "note": "docs/CALL_CENTRE.md holds the design with public facts and prices read on 26 December 2026. Since 30 December 2026 staff answer and place WhatsApp calls in the browser (calls.spec.ts, against a stand-in for Meta). By the owner's decision AI sends no audio, so live AI calls and AI voice notes are not built."
   },
   {
     "id": "PH-D1",

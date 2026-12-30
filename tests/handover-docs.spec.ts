@@ -77,12 +77,12 @@ test('PH-H1 · the logs of tests, devices and approvals keep to what is known', 
   for (const word of ['TikTok', 'Not sent', 'ads_read']) expect(approvals).toContain(word);
 });
 
-test('PH-B08 · calls and voice notes are described apart, as planned, with a dated source for each figure', async () => {
+test('PH-B08 · calls are described apart from AI voices, which are not allowed, with a source for each figure', async () => {
   const text = await page('CALL_CENTRE.md');
-  expect(text).toContain('Nothing on this page is built');
+  expect(text).toContain('AI never speaks to a customer');
   for (const kind of ['Human calls', 'Live AI calls', 'AI voice notes']) {
     const own = part(text, kind);
-    expect(own).toContain('**State: planned.**');
+    expect(own).toContain(kind === 'Human calls' ? '**State: built for WhatsApp' : '**State: not allowed.**');
     for (const word of ['Interfaces', 'Providers', 'Effort', 'Running cost', 'What has to change'])
       expect(own, `${kind}: ${word}`).toContain(`### ${word}`);
     // A price stands only beside the page it was read on.

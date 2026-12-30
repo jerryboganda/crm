@@ -209,6 +209,18 @@ A business connects its own or a shared mailbox under **Settings, Channels, Conn
 
 For a shared mailbox the person who signs in needs **Full Access** and **Send As** on it. The worker reads new mail about every minute and sends replies through Graph; only mail that arrives after connecting is read. When Microsoft refuses the key, or the rights go, the line shows that it needs a person, and nothing is read or sent until somebody signs in again. The server must reach `login.microsoftonline.com` and `graph.microsoft.com` over HTTPS.
 
+## WhatsApp calls
+
+Staff answer and place WhatsApp calls in the browser. An owner switches it on for one number under **Settings, Channels, Calls**. Before that:
+
+1. The number is on the WhatsApp Cloud API and does not stay in the WhatsApp Business app. Meta asks for a daily messaging limit of at least 2,000.
+2. The Meta app is subscribed to the `calls` webhook field, and its secret is stored with the channel or in `CRM_META_APP_SECRET`.
+3. The service is reachable over HTTPS at its public address, because Meta delivers there.
+
+While calls are on, Meta delivers the number's events to this service first. Calls end here. Everything else is passed to the message server unchanged, and a delivery that the message server does not accept is sent again by Meta. Switching calls off, or removing the channel, points Meta back at the message server.
+
+Sound goes directly between the browser and Meta and is encrypted. Nothing is recorded. Meta does not let numbers of the United States, Canada, Egypt, Vietnam and Nigeria start calls, so no call button is offered for those lines. A browser must be allowed to use the microphone. A phone does not ring while the app is closed.
+
 ## Ad accounts
 
 Each client connects its own ad account under **Settings → Ad accounts**. Nothing has to be set on the server. Before the first client relies on it, try it with a real account:
