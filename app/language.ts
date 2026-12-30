@@ -1677,7 +1677,9 @@ export const en = {
   siteGreeting: 'Greeting in the chat box',
   webCode: 'Add this code to your website, just before the closing body tag.',
   telegramToken: 'Bot token',
-  telegramHelp: 'Create a bot with BotFather in Telegram. It gives you this token.',
+  telegramHelp:
+    'Create a bot with BotFather in Telegram. It gives you this token. Connecting moves the bot here, so anything else that uses it stops receiving its messages. Use a bot that nothing else uses.',
+  telegramTakeOver: 'Move a bot that another system is using now',
   mailAddress: 'Support email address',
   mailIncoming: 'Incoming mail (IMAP)',
   mailOutgoing: 'Outgoing mail (SMTP)',
@@ -1726,6 +1728,8 @@ export const en = {
   channelRefused:
     'The provider refused these details, or the channel is already connected elsewhere. Check them and try again.',
   channelUnknown: 'The provider did not answer. Reload this page before trying again.',
+  botInUse:
+    'Another system receives this bot’s messages now. Use a separate bot, or tick the box to move this one here.',
   channelOwned: 'This number, page or mailbox belongs to another business here.',
   accountOwned: 'This message account belongs to another business here.',
   accessTitle: 'Approval and test account',
@@ -7420,7 +7424,9 @@ export const ar: typeof en = {
   siteGreeting: 'الترحيب في صندوق المحادثة',
   webCode: 'أضف هذا الرمز إلى موقعك قبل وسم body الختامي مباشرة.',
   telegramToken: 'رمز البوت',
-  telegramHelp: 'أنشئ بوتًا عبر BotFather في تيليغرام، وسيعطيك هذا الرمز.',
+  telegramHelp:
+    'أنشئ بوتًا عبر BotFather في تيليغرام، وسيعطيك هذا الرمز. ربط البوت ينقله إلى هنا، فيتوقف أي نظام آخر يستخدمه عن استقبال رسائله. استخدم بوتًا لا يستخدمه شيء آخر.',
+  telegramTakeOver: 'انقل بوتًا يستخدمه نظام آخر الآن',
   mailAddress: 'بريد الدعم الإلكتروني',
   mailIncoming: 'البريد الوارد (IMAP)',
   mailOutgoing: 'البريد الصادر (SMTP)',
@@ -7466,6 +7472,7 @@ export const ar: typeof en = {
   secretsHelp: 'تُرسل هذه البيانات إلى حساب الرسائل ولا تظهر مجددًا.',
   channelRefused: 'رفض المزود هذه البيانات، أو أن القناة مرتبطة في مكان آخر. راجعها ثم حاول مجددًا.',
   channelUnknown: 'لم يرد المزود. أعد تحميل الصفحة قبل المحاولة مجددًا.',
+  botInUse: 'رسائل هذا البوت يستقبلها نظام آخر الآن. استخدم بوتًا منفصلًا، أو علّم المربع لنقله إلى هنا.',
   channelOwned: 'هذا الرقم أو الصفحة أو البريد يخص نشاطًا آخر هنا.',
   accountOwned: 'حساب الرسائل هذا يخص نشاطًا آخر هنا.',
   accessTitle: 'الموافقة وحساب الاختبار',
