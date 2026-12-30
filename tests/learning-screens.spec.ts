@@ -37,7 +37,9 @@ async function newcomer(
     page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
     page.on('pageerror', (error) => problems.push(error.message));
     const post = async (path: string, data: object, workspace = '') => {
-      const answer = await page.request.post(path, { headers: { origin, 'x-workspace': workspace }, data });
+      const headers = { origin, 'x-workspace': workspace };
+      // The server may close a kept connection just as it is used again.
+      const answer = await page.request.post(path, { headers, data, maxRetries: 2 });
       expect(answer.ok(), await answer.text()).toBeTruthy();
       return answer.json();
     };
@@ -242,7 +244,9 @@ for (const look of looks) {
     /** The ring lies around the control and the words do not cover it. */
     async function around(name: string) {
       const control = page.locator(`[data-learn="${name}"]:visible`).first();
-      await expect(ring).toBeVisible();
+      // The page of a chat is built when it is first opened. The light is judged once its control is there.
+      await expect(control, `${name} on ${page.url()}`).toBeVisible({ timeout: 40_000 });
+      await expect(ring, `the light on ${name}`).toBeVisible();
       await expect
         .poll(async () => {
           const [light, part, words] = [
@@ -354,7 +358,7 @@ for (const look of looks) {
     // Four days later.
     await page.route('**/api/workspace', async (route) => {
       if (route.request().method() !== 'GET') return route.fallback();
-      const answer = await route.fetch();
+      const answer = await route.fetch({ timeout: 30_000 });
       const held = await answer.json();
       const then = new Date(Date.now() - 4 * 86_400_000).toISOString();
       for (const one of held.learning.done) one.finished_at = then;
@@ -378,6 +382,7 @@ for (const look of looks) {
     await expect(asks).toBeChecked();
     await asks.click();
     await expect(asks).not.toBeChecked();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     expect(problems).toEqual([]);
   });
 

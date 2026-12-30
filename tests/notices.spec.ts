@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const script = path.resolve('scripts/notices.mjs');
@@ -91,6 +91,12 @@ test('PH-H7 · a changed package, an unknown licence, a new image and a stale te
   finds('other:2');
   await put('deploy/compose.yml', 'services:\n  store:\n    image: store:1\n');
   finds('has no digest');
+  // A stage that builds on an earlier stage of the same file is no image, and a later one is not known yet.
+  await put('deploy/Dockerfile', `FROM store:1@${digest} AS base\nFROM base AS app\n`);
+  expect(run('check', root).said).not.toContain('base has no digest');
+  await put('deploy/Dockerfile', `FROM late AS app\nFROM store:1@${digest} AS late\n`);
+  finds('late has no digest');
+  await rm(path.join(root, 'deploy/Dockerfile'));
   await put('deploy/compose.yml', `services:\n  store:\n    image: store:1@${digest}\n`);
   await put('node_modules/bell/LICENSE', 'Another licence');
   finds('THIRD_PARTY_LICENCES.txt is out of date');

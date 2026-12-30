@@ -66,15 +66,22 @@ const recipes = ['deploy', 'infra', '.github/workflows']
   .flatMap((folder) => readdirSync(at(folder)).map((name) => `${folder}/${name}`))
   .filter((name) => /\.ya?ml$|Dockerfile$/.test(name));
 const used = new Set();
-for (const recipe of recipes)
-  for (const [, reference] of read(recipe).matchAll(/^\s*(?:image:|FROM)\s+(\S+)/gm)) {
-    if (reference.includes('${')) continue; // Built here from the recipe itself.
+for (const recipe of recipes) {
+  const stages = new Set();
+  for (const [, reference, stage] of read(recipe).matchAll(
+    /^\s*(?:image:|FROM)\s+(\S+)(?:[ \t]+AS[ \t]+(\S+))?/gim,
+  )) {
+    const earlier = stages.has(reference);
+    if (stage) stages.add(stage);
+    // Built here, from the recipe itself or on an earlier stage of it.
+    if (earlier || reference.includes('${')) continue;
     const [image, digest] = reference.split('@');
     if (!digest) problems.push(`${recipe}: ${image} has no digest`);
     else if (!images.some((one) => one.image === image && one.digest === digest))
       problems.push(`${recipe}: ${reference} is not in docs/images.json`);
     used.add(reference);
   }
+}
 for (const { image, digest } of images)
   if (!used.has(`${image}@${digest}`)) problems.push(`docs/images.json still has ${image}`);
 
