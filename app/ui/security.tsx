@@ -11,11 +11,13 @@ import { useSession } from './session';
 import { State } from './toolbar';
 
 /** Hidden in the local demo, where accounts have no authenticator at all. */
-export function AuthenticatorSettings({ operator = false }: { operator?: boolean }) {
+export function AuthenticatorSettings() {
   const t = useText();
   const { flags, snapshot, notify, setMfa } = useSession();
   if (!(flags.emailRecovery || flags.links) || !snapshot) return null;
-  const { enrolled } = snapshot.rights;
+  const { enrolled, operator } = snapshot.rights;
+  // Owners, managers and operators have to have one, so they can swap it but not switch it off.
+  const required = operator || snapshot.workspaces.some(({ role }) => role === 'owner' || role === 'manager');
   return (
     <section className="panel stack">
       <div className="panel-head">
@@ -36,18 +38,11 @@ export function AuthenticatorSettings({ operator = false }: { operator?: boolean
         </State>
       )}
       {!enrolled && (
-        <>
-          {operator ? (
-            <p>{t.authenticatorAdviceOperator}</p>
-          ) : (
-            ['owner', 'manager'].includes(snapshot.active?.role ?? '') && <p>{t.authenticatorAdvice}</p>
-          )}
-          <div>
-            <button className="quiet" onClick={() => setMfa('mfaRequired')}>
-              {t.mfaRequired}
-            </button>
-          </div>
-        </>
+        <div>
+          <button className="quiet" onClick={() => setMfa('mfaRequired')}>
+            {t.mfaRequired}
+          </button>
+        </div>
       )}
       {enrolled && (
         <div className="actions">
@@ -58,14 +53,16 @@ export function AuthenticatorSettings({ operator = false }: { operator?: boolean
               onDone={() => setMfa('mfaRequired')}
             />
           </Fold>
-          <Fold label={t.authenticatorTurnOff} icon="lock" name="authenticator">
-            <CodeForm
-              help={t.authenticatorTurnOffHelp}
-              go={t.authenticatorTurnOff}
-              danger
-              onDone={() => notify('saved')}
-            />
-          </Fold>
+          {!required && (
+            <Fold label={t.authenticatorTurnOff} icon="lock" name="authenticator">
+              <CodeForm
+                help={t.authenticatorTurnOffHelp}
+                go={t.authenticatorTurnOff}
+                danger
+                onDone={() => notify('saved')}
+              />
+            </Fold>
+          )}
         </div>
       )}
     </section>

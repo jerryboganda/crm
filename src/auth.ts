@@ -251,14 +251,29 @@ export async function handleAuth(request: Request) {
   return response;
 }
 
+function privileged(person: string) {
+  return scoped(person, '', async (tx) => {
+    const { rows } = await tx.query(
+      `select 1 where is_operator($1) or exists (select 1 from memberships
+       where user_id=$1 and revoked_at is null and role in ('owner','manager'))`,
+      [person],
+    );
+    return rows.length > 0;
+  });
+}
+
 export async function requireUser(request: Request) {
   const session = await (await auth()).api.getSession({ headers: request.headers });
   if (!session || (sendsMail() && !session.user.emailVerified)) throw new ClientError(401, 'signIn');
   await limit('api', session.user.id);
   const enrolled = 'twoFactorEnabled' in session.user && session.user.twoFactorEnabled === true;
   const mfaVerified = enrolled && session.session.mfaVerified === true;
-  // The authenticator is each person's choice. Once it is on, a session that never gave a code opens nothing.
-  if (verifiesAccounts() && enrolled && !mfaVerified) throw new ClientError(403, 'mfaSignIn');
+  // Owners, managers and operators must use an authenticator; for everyone else it is their own choice.
+  // Once it is on, a session that never gave a code opens nothing.
+  if (verifiesAccounts() && !mfaVerified) {
+    if (enrolled) throw new ClientError(403, 'mfaSignIn');
+    if (await privileged(session.user.id)) throw new ClientError(403, 'mfaRequired');
+  }
   const { id, createdAt } = session.session;
   return { ...session.user, sessionId: id, mfaEnrolled: enrolled, signIn: { id, createdAt } };
 }

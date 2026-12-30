@@ -118,10 +118,12 @@ type Enrolment = { address: string; key: string; backupCodes: string[] };
 
 function Authenticator({ step }: { step: MfaStep }) {
   const t = useText();
-  const { submit, post, busy, refresh, setMfa } = useSession();
+  const { snapshot, submit, post, busy, refresh, setMfa } = useSession();
   const signOut = useSignOut();
   const [enrolment, setEnrolment] = useState<Enrolment>();
   const enrolling = step === 'mfaRequired' && !enrolment;
+  // With nothing behind it, the step was asked for by the server. The only way round it is to leave.
+  const forced = step === 'mfaRequired' && !snapshot;
   return (
     <Entry>
       <form
@@ -166,10 +168,21 @@ function Authenticator({ step }: { step: MfaStep }) {
         <Save className="primary wide">
           {step === 'mfaSignIn' ? t.signOut : enrolling ? t.mfaRequired : t.mfaVerify}
         </Save>
-        {step !== 'mfaSignIn' && (
-          <button className="quiet" type="button" disabled={busy} onClick={() => setMfa(undefined)}>
-            {step === 'challenge' ? t.useAnother : t.cancel}
+        {forced ? (
+          <button
+            className="quiet"
+            type="button"
+            disabled={busy}
+            onClick={() => void signOut().then(() => setMfa(undefined))}
+          >
+            {t.signOut}
           </button>
+        ) : (
+          step !== 'mfaSignIn' && (
+            <button className="quiet" type="button" disabled={busy} onClick={() => setMfa(undefined)}>
+              {step === 'challenge' ? t.useAnother : t.cancel}
+            </button>
+          )
         )}
       </form>
     </Entry>

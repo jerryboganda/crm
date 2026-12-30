@@ -48,7 +48,7 @@ export const en = {
   signIn: 'Sign in',
   mfaRequired: 'Set up an authenticator',
   mfaWhy:
-    'Once this is on, you sign in with your password and a code from an app on your phone, such as Google Authenticator. You can turn it off in Settings.',
+    'Your account protects customer records. You sign in with your password and a code from an app on your phone, such as Google Authenticator.',
   mfaSignIn: 'Sign in again with your authenticator',
   mfaCode: 'Authenticator or recovery code',
   mfaKey: 'Enter this setup key in your authenticator app.',
@@ -895,10 +895,6 @@ export const en = {
   authenticatorOn: 'Your sign-in asks for a code from your authenticator.',
   authenticatorOff:
     'Optional. Add a code from an authenticator app to every sign-in, so a stolen password is not enough to get in.',
-  authenticatorAdvice:
-    'We advise it strongly for you. Your account can open every customer, or change who may.',
-  authenticatorAdviceOperator:
-    'We advise it strongly for everyone who runs the service. Your account can reach every business on it.',
   authenticatorTurnOff: 'Turn off authenticator',
   authenticatorTurnOffHelp:
     'After this, your password alone opens your account. Your other sessions are signed out.',
@@ -5841,7 +5837,7 @@ export const ar: typeof en = {
   signIn: 'تسجيل الدخول',
   mfaRequired: 'إعداد تطبيق المصادقة',
   mfaWhy:
-    'بعد تفعيله تسجّل الدخول بكلمة المرور ورمز من تطبيق على هاتفك، مثل Google Authenticator. يمكنك إيقافه من الإعدادات.',
+    'حسابك يحمي بيانات العملاء. تسجّل الدخول بكلمة المرور ورمز من تطبيق على هاتفك، مثل Google Authenticator.',
   mfaSignIn: 'سجّل الدخول مجدداً باستخدام تطبيق المصادقة',
   mfaCode: 'رمز المصادقة أو رمز الاسترداد',
   mfaKey: 'أدخل مفتاح الإعداد هذا في تطبيق المصادقة.',
@@ -6680,8 +6676,6 @@ export const ar: typeof en = {
   authenticatorOn: 'يطلب تسجيل الدخول رمزًا من تطبيق المصادقة.',
   authenticatorOff:
     'اختياري. أضف رمزًا من تطبيق المصادقة إلى كل تسجيل دخول، فلا تكفي كلمة مرور مسروقة للدخول.',
-  authenticatorAdvice: 'ننصحك به بشدة. يستطيع حسابك فتح كل العملاء أو تغيير من يحق له ذلك.',
-  authenticatorAdviceOperator: 'ننصح به بشدة كل من يدير الخدمة. يصل حسابك إلى كل نشاط فيها.',
   authenticatorTurnOff: 'إيقاف تطبيق المصادقة',
   authenticatorTurnOffHelp: 'بعد ذلك تكفي كلمة المرور وحدها لفتح حسابك. تنتهي جلساتك الأخرى.',
   authenticatorReplace: 'استبدال تطبيق المصادقة',

@@ -23,6 +23,7 @@ function operators(...args: string[]) {
 }
 const ownerLink = (email: string) => operators('invite', email).stdout.trim().split('\n').at(-1)!;
 
+const codeFor = (key: string) => createOTP(base32.decode(key)).totp();
 async function enrol(request: APIRequestContext) {
   const answer = await (await send(request, '/api/auth/two-factor/enable', { password })).json();
   const key = new URL(answer.totpURI).searchParams.get('secret')!;
@@ -34,14 +35,14 @@ async function signUp(request: APIRequestContext, email: string, url: string) {
   return send(request, '/api/auth/sign-up/email', data);
 }
 /** An owner with an authenticator and one business, made through the same requests as the screens. */
-async function owner(browser: Browser, name: string, authenticator = true) {
+async function owner(browser: Browser, name: string) {
   const context = await browser.newContext({ baseURL: origin, permissions: ['clipboard-write'] });
   const { request } = context;
   const email = address(name);
   const url = ownerLink(email);
   expect((await signUp(request, email, url)).ok()).toBeTruthy();
   expect((await send(request, '/api/link', { action: 'claim', token: tokenOf(url) })).ok()).toBeTruthy();
-  if (authenticator) await enrol(request);
+  await enrol(request);
   const business = { name: `${name} business`, template: 'blank', currency: 'GBP', locale: 'en' };
   const created = await send(request, '/api/workspace', { action: 'create', ...business });
   expect(created.ok()).toBeTruthy();
@@ -115,52 +116,30 @@ test('S1.01 · an owner opens a business from a link, with no email, and brings 
     await expect(page.getByText(en.noAnswer)).toBeVisible();
   }
   await page.getByRole('button', { name: en.create }).click();
-  await expect(page).toHaveURL(/\/setup$/);
-
-  // The authenticator is offered in the settings. Whoever turns it on is asked for a code from then on.
-  const otherDevice = await browser.newContext({ baseURL: origin });
-  const signIn = () => send(otherDevice.request, '/api/auth/sign-in/email', { email, password });
-  await signIn();
-  expect((await otherDevice.request.get('/api/workspace')).ok()).toBeTruthy();
-  const code = async () => createOTP(base32.decode(key!)).totp();
-  const setUp = page.getByRole('button', { name: en.mfaRequired });
-  await page.goto('/settings');
-  await expect(page.getByText(en.authenticatorOff)).toBeVisible();
-  await setUp.click();
+  // The business makes its owner, and an owner sees nothing before setting up an authenticator.
   await inBoth(page, async (t, locale) => {
     await page.reload();
-    await page.getByRole('button', { name: t.mfaRequired }).click();
     await expect(page.getByText(t.mfaWhy)).toBeVisible();
+    await expect(page.getByRole('button', { name: t.signOut })).toBeVisible();
+    await expect(page.getByRole('button', { name: t.cancel })).toHaveCount(0);
     await checkScreen(page, 'authenticator', shot(locale));
   });
-  await page.getByRole('button', { name: en.cancel }).click();
-  await setUp.click();
   await page.getByLabel(en.password, { exact: true }).fill(password);
-  await setUp.click();
+  await page.getByRole('button', { name: en.mfaRequired }).click();
   const key = await page.getByLabel(en.mfaKey).textContent();
-  await page.getByLabel(en.mfaCode).fill(await code());
+  await page.getByLabel(en.mfaCode).fill(await codeFor(key!));
   await page.getByRole('button', { name: en.mfaVerify }).click();
-  await expect(page.getByText(en.authenticatorOn)).toBeVisible();
-  const stale = await otherDevice.request.get('/api/workspace');
-  expect([stale.status(), (await stale.json()).error]).toEqual([403, 'mfaSignIn']);
-  expect((await (await signIn()).json()).twoFactorRedirect).toBe(true);
-  await inBoth(page, async (t, locale) => {
-    await page.reload();
-    await page.locator('summary').getByText(t.authenticatorTurnOff).click();
-    await checkScreen(page, 'turn-off', shot(locale));
-  });
-  const off = page.locator('form').filter({ hasText: en.authenticatorTurnOffHelp });
-  await off.getByLabel(en.password).fill(password);
-  await off.getByLabel(en.mfaCode).fill('000000');
-  await off.getByRole('button', { name: en.authenticatorTurnOff }).click();
-  await expect(page.getByText(en.authenticatorRefused)).toBeVisible();
-  await off.getByLabel(en.password).fill(password);
-  await off.getByLabel(en.mfaCode).fill(await code());
-  await off.getByRole('button', { name: en.authenticatorTurnOff }).click();
-  await expect(page.getByText(en.authenticatorOff)).toBeVisible();
-  expect((await (await signIn()).json()).twoFactorRedirect).toBeFalsy();
-  expect((await otherDevice.request.get('/api/workspace')).ok()).toBeTruthy();
+  await expect(page).toHaveURL(/\/setup$/);
+
+  // A password alone no longer opens anything, and an owner can swap the authenticator but not switch it off.
+  const otherDevice = await browser.newContext({ baseURL: origin });
+  const signIn = await send(otherDevice.request, '/api/auth/sign-in/email', { email, password });
+  expect((await signIn.json()).twoFactorRedirect).toBe(true);
   await otherDevice.close();
+  await page.goto('/settings');
+  await expect(page.getByText(en.authenticatorOn)).toBeVisible();
+  await expect(page.getByText(en.authenticatorReplace).first()).toBeVisible();
+  await expect(page.getByText(en.authenticatorTurnOff)).toHaveCount(0);
 
   await page.goto('/settings/team');
   const staffEmail = address('linked-agent');
@@ -189,6 +168,33 @@ test('S1.01 · an owner opens a business from a link, with no email, and brings 
     await staff.goto('/settings');
     await expect(staff.getByRole('heading', { name: en.preferences })).toBeVisible();
     await expect(staff.getByText(en.digestOn)).toHaveCount(0);
+
+    // Offered in the settings, asked for from then on, and theirs to switch off.
+    await expect(staff.getByText(en.authenticatorOff)).toBeVisible();
+    const setUp = staff.getByRole('button', { name: en.mfaRequired });
+    await setUp.click();
+    await staff.getByRole('button', { name: en.cancel }).click();
+    await setUp.click();
+    await staff.getByLabel(en.password, { exact: true }).fill(password);
+    await setUp.click();
+    const staffKey = await staff.getByLabel(en.mfaKey).textContent();
+    await staff.getByLabel(en.mfaCode).fill(await codeFor(staffKey!));
+    await staff.getByRole('button', { name: en.mfaVerify }).click();
+    await expect(staff.getByText(en.authenticatorOn)).toBeVisible();
+    await inBoth(staff, async (t, locale) => {
+      await staff.reload();
+      await staff.locator('summary').getByText(t.authenticatorTurnOff).click();
+      await checkScreen(staff, 'turn-off', shot(locale));
+    });
+    const off = staff.locator('form').filter({ hasText: en.authenticatorTurnOffHelp });
+    await off.getByLabel(en.password).fill(password);
+    await off.getByLabel(en.mfaCode).fill('000000');
+    await off.getByRole('button', { name: en.authenticatorTurnOff }).click();
+    await expect(staff.getByText(en.authenticatorRefused)).toBeVisible();
+    await off.getByLabel(en.password).fill(password);
+    await off.getByLabel(en.mfaCode).fill(await codeFor(staffKey!));
+    await off.getByRole('button', { name: en.authenticatorTurnOff }).click();
+    await expect(staff.getByText(en.authenticatorOff)).toBeVisible();
 
     const late = await browser.newContext({ baseURL: origin });
     const latecomer = await late.newPage();
@@ -421,38 +427,51 @@ test('PH-W1 · support makes password links for owners only, and the owner reads
   }
 });
 
-test('PH-H6b · owners, managers and operators are advised to use an authenticator, and nobody has to', async ({
+test('PH-H6b · owners, managers and operators have to use an authenticator, and agents choose', async ({
   browser,
 }, info) => {
   test.setTimeout(150_000);
-  const client = await owner(browser, 'plain', false);
-  const staff = { owner: client.context } as Record<string, typeof client.context>;
+  const client = await owner(browser, 'plain');
+  const manager = await browser.newContext({ baseURL: origin });
+  const agent = await browser.newContext({ baseURL: origin });
   try {
-    for (const role of ['manager', 'agent']) {
-      staff[role] = await browser.newContext({ baseURL: origin });
+    for (const [context, role] of [
+      [manager, 'manager'],
+      [agent, 'agent'],
+    ] as const) {
       const email = address(role);
       const { url } = await client.act({ action: 'invite', role, email });
-      expect((await signUp(staff[role].request, email, url)).ok()).toBeTruthy();
+      expect((await signUp(context.request, email, url)).ok()).toBeTruthy();
       const join = { action: 'join', token: tokenOf(url) };
-      expect((await send(staff[role].request, '/api/workspace', join, client.id)).ok()).toBeTruthy();
+      expect((await send(context.request, '/api/workspace', join, client.id)).ok()).toBeTruthy();
     }
-    for (const [role, context] of Object.entries(staff)) {
-      const page = await context.newPage();
-      await inBoth(page, async (t, locale) => {
-        await page.goto('/settings');
-        await expect(page.getByText(t.authenticatorOff)).toBeVisible();
-        await expect(page.getByText(t.authenticatorAdvice)).toHaveCount(role === 'agent' ? 0 : 1);
-        if (role === 'owner')
-          await checkScreen(page, 'advice', (file) => info.outputPath(`${locale}-${file}.png`));
-      });
-    }
-    expect(operators('add', client.email)).toMatchObject({ status: 0 });
-    const page = await client.context.newPage();
-    await inBoth(page, async (t) => {
-      await page.goto('/operator');
-      await expect(page.getByText(t.authenticatorAdviceOperator)).toBeVisible();
+    expect((await agent.request.get('/api/workspace')).ok()).toBeTruthy();
+    const refused = await manager.request.get('/api/workspace');
+    expect([refused.status(), (await refused.json()).error]).toEqual([403, 'mfaRequired']);
+    const change = await send(
+      manager.request,
+      '/api/workspace',
+      { action: 'invite', role: 'agent' },
+      client.id,
+    );
+    expect(change.status()).toBe(403);
+
+    const page = await manager.newPage();
+    await inBoth(page, async (t, locale) => {
+      await page.goto('/settings');
+      await expect(page.getByRole('heading', { name: t.mfaRequired })).toBeVisible();
+      await expect(page.getByRole('button', { name: t.signOut })).toBeVisible();
+      await checkScreen(page, 'manager-required', (file) => info.outputPath(`${locale}-${file}.png`));
     });
+    await enrol(manager.request);
+    expect((await manager.request.get('/api/workspace')).ok()).toBeTruthy();
+    await page.goto('/settings');
+    await expect(page.getByText(en.authenticatorOn)).toBeVisible();
+    await expect(page.getByText(en.authenticatorTurnOff)).toHaveCount(0);
+
+    expect(operators('add', client.email)).toMatchObject({ status: 0 });
+    expect((await client.request.get('/api/operator')).ok()).toBeTruthy();
   } finally {
-    for (const context of Object.values(staff)) await context.close();
+    await Promise.all([client.context.close(), manager.close(), agent.close()]);
   }
 });
