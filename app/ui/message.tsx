@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import type { ConversationRecord, Delivery } from '../../src/records';
 import type { en } from '../language';
+import { CallFacts } from './calls';
 import { categoryLabels } from './categories';
 import { SentFile } from './files';
 import { MailCameBack, MailFacts, MailMessage, MailText } from './mail';
@@ -52,6 +53,17 @@ export function MessageContent({ message, record }: { message: Message; record: 
   const origin = useOrigin()(message);
   const names = new Intl.ListFormat(locale, { type: 'conjunction' }).format(message.mentions);
   const files = message.files.map((file) => <SentFile file={file} helped={record.ai.voice} key={file.id} />);
+  if (message.call)
+    return (
+      <>
+        <CallFacts call={message.call} />
+        <span className="meta">
+          <time dateTime={message.created_at} title={date(message.created_at)}>
+            {time(message.created_at)}
+          </time>
+        </span>
+      </>
+    );
   return (
     <>
       {direction === 'note' && (

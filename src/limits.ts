@@ -16,6 +16,8 @@ const budgets = {
   import: [60, 600],
   upload: [120, 600],
   connection: [30, 3600],
+  /** Answering, ending and placing calls. */
+  calls: [300, 3600],
   lookup: [60, 600],
   draft: [60, 600],
   pay: [300, 60],

@@ -592,6 +592,24 @@ function Connected({
         )}
         {list && <LiveCheck channel={channel} list={list} send={send} />}
         {channel.kind === 'whatsapp' && <NumberUse channel={channel} />}
+        {channel.kind === 'whatsapp' && (
+          <Fold icon="phone" label={t.calls}>
+            <p className="small muted">{t.callHelp}</p>
+            {channel.calls && <p>{t.callAreOn}</p>}
+            <div>
+              <button
+                type="button"
+                className={channel.calls ? 'quiet' : ''}
+                disabled={busy}
+                onClick={() =>
+                  void run(() => send({ action: 'channel-calls', id: channel.id, on: !channel.calls }))
+                }
+              >
+                {channel.calls ? t.callTurnOff : t.callTurnOn}
+              </button>
+            </div>
+          </Fold>
+        )}
         <details>
           <summary>
             {t.channelDetails}

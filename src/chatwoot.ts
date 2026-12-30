@@ -244,16 +244,29 @@ export class Chatwoot {
   }
 
   /** The chat a letter opens in an inbox that the app fills itself, for a sender the server may know already. */
-  async openChat(account: number, token: string, inbox: number, person: { email: string; name: string }) {
+  async openChat(
+    account: number,
+    token: string,
+    inbox: number,
+    person: { name: string } & ({ email: string } | { phone: string }),
+  ) {
     const base = `/api/v1/accounts/${number.parse(account)}`;
     const source = z.looseObject({ source_id: z.string(), inbox: record });
-    const contact = record.extend({ email: text, contact_inboxes: z.array(source).nullish() });
+    const contact = record.extend({
+      email: text,
+      phone_number: text,
+      contact_inboxes: z.array(source).nullish(),
+    });
+    const address = 'email' in person ? { email: person.email } : { phone_number: person.phone };
+    const [value] = Object.values(address);
     const { payload } = await this.#request(
       z.object({ payload: z.array(contact) }),
-      `${base}/contacts/search?q=${encodeURIComponent(person.email)}`,
+      `${base}/contacts/search?q=${encodeURIComponent(value)}`,
       { token },
     );
-    const known = payload.find(({ email }) => email?.toLowerCase() === person.email);
+    const known = payload.find((one) =>
+      'email' in person ? one.email?.toLowerCase() === person.email : one.phone_number === person.phone,
+    );
     let id = known?.id;
     let sourceId = known?.contact_inboxes?.find((one) => one.inbox.id === inbox)?.source_id;
     if (id === undefined) {
@@ -262,20 +275,24 @@ export class Chatwoot {
           payload: z.object({ contact: record, contact_inbox: z.object({ source_id: z.string() }) }),
         }),
         `${base}/contacts`,
-        { token, body: { inbox_id: inbox, name: person.name.slice(0, 200), email: person.email } },
+        { token, body: { inbox_id: inbox, name: person.name.slice(0, 200), ...address } },
       );
       id = made.payload.contact.id;
       sourceId = made.payload.contact_inbox.source_id;
     } else if (!sourceId)
       ({ source_id: sourceId } = await this.#request(source, `${base}/contacts/${id}/contact_inboxes`, {
         token,
-        body: { inbox_id: inbox, source_id: crypto.randomUUID() },
+        // WhatsApp knows a person by the digits of their number. An inbox of the app takes any name for them.
+        body: {
+          inbox_id: inbox,
+          source_id: 'phone' in person ? person.phone.slice(1) : crypto.randomUUID(),
+        },
       }));
     const chat = await this.#request(record, `${base}/conversations`, {
       token,
       body: { inbox_id: inbox, contact_id: id, source_id: sourceId },
     });
-    return chat.id;
+    return { chat: chat.id, contact: id };
   }
 
   /** What a customer sent, put into an inbox that the app fills itself. `email` is kept as the message's own. */

@@ -8,7 +8,7 @@ import { linkNotices } from './support.ts';
 
 type Change = {
   w: string;
-  k?: 'message' | 'conversation' | 'presence' | 'notice' | 'access' | 'sale' | 'shift';
+  k?: 'message' | 'conversation' | 'presence' | 'notice' | 'access' | 'sale' | 'shift' | 'call';
   /** Null when a sale changed, which a reader of the chat may or may not see. */
   c?: string | null;
   u?: string | null;
@@ -16,6 +16,8 @@ type Change = {
 export type LiveUpdate = {
   /** Conversations whose messages changed. */
   messages: string[];
+  /** A call that this person may hear about rang, was taken or ended. */
+  calls?: boolean;
   presence: string[];
   /** Lists and counts may be out of date. */
   lists: boolean;
@@ -135,7 +137,8 @@ function updateFrom(changes: Change[], { open, waiting }: Sight): LiveUpdate {
   const of = (kind: Change['k']) => [
     ...new Set(changes.filter(({ k, c }) => k === kind && open.has(c!)).map(({ c }) => c!)),
   ];
-  const messages = [...new Set([...of('message'), ...of('conversation')])];
+  const calls = of('call');
+  const messages = [...new Set([...of('message'), ...of('conversation'), ...calls])];
   const wide = changes.some(({ k }) => k === 'notice' || k === 'sale' || k === 'shift');
   return {
     messages,
@@ -143,6 +146,7 @@ function updateFrom(changes: Change[], { open, waiting }: Sight): LiveUpdate {
     // Losing a chat has to reach the person who lost it, so a hand-over is announced without saying which chat.
     lists: messages.length > 0 || wide || changes.some(({ k }) => k === 'conversation'),
     notices: changes.some(({ k }) => k === 'notice'),
+    ...(calls.length > 0 && { calls: true }),
     ...(wide && { all: true }),
     ...(waiting !== undefined && changes.some(recounts) && { waiting }),
   };

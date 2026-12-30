@@ -1,3 +1,4 @@
+import { expireCall } from './calls.ts';
 import { setTimeout as wait } from 'node:timers/promises';
 import { answerFailed, watchAnswer } from './ai/handover.ts';
 import { answerCustomer } from './ai/turn.ts';
@@ -68,6 +69,7 @@ export const handlers: Record<string, Handler> = {
   'ads.sync': syncAds,
   'history.request': askForHistory,
   'history.finish': finishHistory,
+  'call.expire': expireCall,
   'order.check': checkOrder,
   'sales.reconcile': reconcile,
   'outreach.send': (job) => sendOutreach(job),

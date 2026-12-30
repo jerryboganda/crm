@@ -100,6 +100,9 @@ const settled = [
   'mail_accounts',
   'mail_threads',
   'mail_seen',
+  // Where this number's calls are delivered now, and what was called since.
+  'call_lines',
+  'calls',
 ];
 
 export type RestoreOptions = {

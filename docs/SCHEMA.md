@@ -133,6 +133,8 @@ erDiagram
 
 ```mermaid
 erDiagram
+  channels ||--o{ call_lines : has
+  channels ||--o{ calls : has
   channels ||--o{ channel_checks : has
   channels ||--o{ history_imports : has
   channels ||--o{ mail_accounts : has
@@ -141,6 +143,7 @@ erDiagram
   channels ||--o{ number_moves : has
   contacts ||--o{ account_requests : has
   contacts ||--o{ customer_accounts : has
+  conversations ||--o{ calls : has
   integrations ||--o{ account_requests : has
   integrations ||--o{ channels : has
   integrations ||--o{ customer_accounts : has
@@ -168,6 +171,8 @@ erDiagram
 | `mail_accounts` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `channel_id` uuid?, `name` text, `mailbox` text, `tenant` text, `client_id` uuid, `client_secret` text, `refresh_token` text?, `verifier` text?, `delta` text?, `since` timestamptz, `problem` text?, `state_digest` text?, `state_until` timestamptz?, `asked_by` text?, `asked_from` text? |
 | `mail_threads` | One business. Left out of its copy | `workspace_id` uuid, `account_id` uuid, `thread` text, `chat` bigint, `latest` text? |
 | `mail_seen` | One business. Left out of its copy | `workspace_id` uuid, `account_id` uuid, `letter` text |
+| `call_lines` | One business. Left out of its copy | `workspace_id` uuid, `channel_id` uuid, `sealed` text, `state` text, `turned_on_by` text |
+| `calls` | One business. In its copy | `workspace_id` uuid, `id` uuid, `channel_id` uuid, `conversation_id` uuid, `provider_id` text, `direction` text, `state` text, `ring_first` text?, `ring_all_at` timestamptz, `person` text?, `offer` text?, `answer` text?, `created_at` timestamptz, `answered_at` timestamptz?, `ended_at` timestamptz?, `message_id` uuid? |
 | `chatwoot_provisioning` | One business. Left out of its copy | `workspace_id` uuid, `account_id` bigint?, `created_at` timestamptz |
 | `history_imports` | One business. Left out of its copy | `workspace_id` uuid, `id` uuid, `channel_id` uuid, `requested_by` text, `consented_at` timestamptz, `state` text, `progress` integer, `messages` integer, `failure` text?, `sealed` text?, `finished_at` timestamptz? |
 | `customer_accounts` | One business. In its copy | `workspace_id` uuid, `id` uuid, `integration_id` uuid, `contact_id` uuid, `external_id` text, `hint` text?, `method` text, `linked_by` text?, `linked_at` timestamptz, `unlinked_at` timestamptz? |

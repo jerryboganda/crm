@@ -1,3 +1,4 @@
+import { switchCalls } from './calls.ts';
 import { isIP } from 'node:net';
 import { z } from 'zod';
 import { audit, membership, teamOf } from './access.ts';
@@ -154,6 +155,7 @@ export const channelAction = z.discriminatedUnion('action', [
     signature: z.string().trim().max(1000).optional(),
   }),
   z.object({ action: z.literal('remove-channel'), id: uuid }),
+  z.object({ action: z.literal('channel-calls'), id: uuid, on: z.boolean() }),
   z.object({
     action: z.literal('channel-access'),
     kind: z.enum(managedKinds),
@@ -193,6 +195,8 @@ export type ConnectedChannel = {
   move: { approver: string; at: string } | null;
   /** The app is being set up again on a phone, and Meta sends nothing here meanwhile. */
   phone_off: boolean;
+  /** Staff answer this number's WhatsApp calls here. */
+  calls: boolean;
   /** Set for a mailbox at Microsoft 365, which a sign-in there connects. */
   microsoft: { tenant: string; client_id: string; problem: string | null } | null;
   /** The Instagram account that writes through this Page. */
@@ -554,6 +558,9 @@ export async function removeChannel({ workspace_id: workspace, subject: id }: Jo
       : null;
   });
   if (!target) return;
+  // Meta delivers straight to the message server again before that forgets the number. A refusal does not hold up
+  // the removal, which takes the number away altogether.
+  await switchCalls(null, workspace, id, false).catch((error) => console.error('Calls stayed on', error));
   // The person at Meta asked for this, so a server put back from a backup has to do it again.
   if (target.asked) await noteErasure(workspace, id);
   try {
@@ -586,6 +593,9 @@ export async function channelSettings(
       break;
     case 'sign-in-whatsapp':
       await signIn(actor, workspace, action);
+      break;
+    case 'channel-calls':
+      await switchCalls(actor, workspace, action.id, action.on);
       break;
     case 'list-pages':
       offered = await offerPages(actor, workspace, action.code);
@@ -622,6 +632,7 @@ export async function channelSettings(
              h.greeting,h.phone_use,h.phone_off,
              (select json_build_object('tenant',a.tenant,'client_id',a.client_id,'problem',a.problem)
                from mail_accounts a where a.channel_id=h.id) microsoft,
+             exists (select 1 from call_lines l where l.channel_id=h.id and l.state='on') calls,
              case when h.phone_use='moves' then (select json_build_object('approver',m.approver,'at',m.recorded_at) from number_moves m
                where m.channel_id=h.id order by m.recorded_at desc limit 1) end move,h.linked_id,h.linked_name,h.referrals_at is not null referrals,h.checks_from,h.linked_checks_from
            from channels h

@@ -2,6 +2,7 @@
 
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import type { LiveUpdate } from '../../src/live';
+import { callsChanged } from './calls';
 import { watching } from './seen';
 
 export const presenceChanged = 'crm:presence';
@@ -154,6 +155,7 @@ export function useLive({
         const update: LiveUpdate = JSON.parse(data);
         if (update.lists || update.messages.length)
           soon({ all: !!update.all, chats: update.messages.length ? update.messages : null });
+        if (update.calls) window.dispatchEvent(new Event(callsChanged));
         if (update.presence.length)
           window.dispatchEvent(new CustomEvent(presenceChanged, { detail: update.presence }));
         if (update.waiting !== undefined && document.visibilityState === 'hidden') count(update.waiting);

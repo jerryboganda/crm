@@ -107,6 +107,13 @@ type Message = {
   context: MessageContext | null;
   /** What a letter says besides its words. Null on any other message. */
   mail: ShownMail | null;
+  /** Set on the line of a phone call. */
+  call: {
+    direction: 'incoming' | 'outgoing';
+    state: 'ended' | 'missed' | 'declined';
+    seconds: number | null;
+    by: string | null;
+  } | null;
 };
 type Opportunity = {
   id: string;
@@ -502,6 +509,8 @@ export function readConversation(actor: string, workspace: string, id: string, b
           held_by: string | null;
           lead: Lead | null;
           subject: string | null;
+          /** Staff can call this customer from here. */
+          callable: boolean;
           /** The number, Page or account the customer writes to, as they see it. */
           account: string | null;
           surface: 'instagram' | null;
@@ -512,7 +521,9 @@ export function readConversation(actor: string, workspace: string, id: string, b
              (select s.name from memberships s where (s.workspace_id,s.user_id)=(c.workspace_id,c.outreach_held_by)) held_by,
              case when h.kind=any($2::text[]) then coalesce((select max(i.created_at) from messages i
                where i.conversation_id=c.id and i.direction='incoming'),to_timestamp(0))+${replyWindow} end window_until,
-             case when c.surface='instagram' then '@'||h.linked_name else h.address end account,c.surface
+             case when c.surface='instagram' then '@'||h.linked_name else h.address end account,c.surface,
+             coalesce(h.kind='whatsapp' and c.person_key like 'phone:%' and h.address !~ '^\+?(1|20|84|234)'
+               and exists (select 1 from call_lines l where l.channel_id=c.channel_id and l.state='on'),false) callable
            from conversations c ${leadOf}
            left join memberships m on (m.workspace_id,m.user_id)=(c.workspace_id,c.assignee)
            left join teams t on (t.workspace_id,t.id)=(c.workspace_id,c.team_id) and t.archived_at is null
@@ -538,6 +549,10 @@ export function readConversation(actor: string, workspace: string, id: string, b
                  'unclear',t.unclear,'failure',t.failure,'confirmed_by',(select s.name from memberships s
                    where (s.workspace_id,s.user_id)=(t.workspace_id,t.confirmed_by))) from transcripts t where t.attachment_id=f.id)) order by f.created_at,f.id) from attachments f where f.message_id=m.id),'[]'::json) files,
              (select a.score from survey_answers a where a.message_id=m.id) score,
+             (select json_build_object('direction',k.direction,'state',k.state,
+                 'seconds',case when k.answered_at is not null then round(extract(epoch from k.ended_at-k.answered_at))::int end,
+                 'by',(select s.name from memberships s where (s.workspace_id,s.user_id)=(k.workspace_id,k.person)))
+               from calls k where k.message_id=m.id) "call",
              case when m.direction='outgoing' and (m.actor=$3 or $4::boolean) then coalesce((select json_agg(json_build_object(
                  'excerpt',r.excerpt,'correction',r.correction,'category',r.category) order by r.decided_at,r.id) from reviews r
                where r.message_id=m.id and r.state in ('accepted','amended') and not r.silent),'[]'::json) else '[]'::json end corrections
@@ -579,7 +594,8 @@ export function readConversation(actor: string, workspace: string, id: string, b
       ).rows[0];
       const { rows: notes } = await tx.query<{ text: string; at: string; author: string | null }>(
         `select m.text,m.created_at at,(select s.name from memberships s where (s.workspace_id,s.user_id)=(m.workspace_id,m.actor)) author
-         from messages m where m.conversation_id=$1 and m.direction='note' order by m.created_at desc,m.arrival desc limit 1`,
+         from messages m where m.conversation_id=$1 and m.direction='note'
+           and not exists (select 1 from calls k where k.message_id=m.id) order by m.created_at desc,m.arrival desc limit 1`,
         [id],
       );
       const contact = await contactIn(tx, conversation.contact_id);

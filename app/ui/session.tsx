@@ -50,6 +50,7 @@ export type MfaStep = 'mfaRequired' | 'mfaSignIn' | 'challenge';
 const good: Notice[] = [
   'saved',
   'microsoftConnected',
+  'callAsked',
   'positive',
   'verifyEmailNotice',
   'resetLinkNotice',

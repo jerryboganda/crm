@@ -156,13 +156,15 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     id: one.id,
     name: one.name,
     email: one.email,
+    phone_number: one.phone_number,
     contact_inboxes: one.sources.map(({ inbox, source_id }: Row) => ({ source_id, inbox: { id: inbox } })),
   });
   function inContacts(method: string, url: URL, account: number, input: any): [number, unknown] {
     const mine = senders.filter((one) => one.account_id === account);
     if (method === 'GET' && url.pathname.endsWith('/search')) {
       const q = url.searchParams.get('q')!.toLowerCase();
-      return [200, { payload: mine.filter(({ email }) => email.includes(q)).map(contactCard) }];
+      const found = mine.filter((one) => (one.email ?? one.phone_number).includes(q));
+      return [200, { payload: found.map(contactCard) }];
     }
     const more = /\/contacts\/(\d+)\/contact_inboxes$/.exec(url.pathname);
     if (method === 'POST' && more) {
@@ -173,13 +175,15 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     }
     if (method === 'POST' && url.pathname.endsWith('/contacts')) {
       // The server holds one contact for each address.
-      if (mine.some(({ email }) => email === input.email)) return [422, {}];
+      if (mine.some((one) => (one.email ?? one.phone_number) === (input.email ?? input.phone_number)))
+        return [422, {}];
       const source_id = `source-${nextId++}`;
       const one: Row = {
         id: nextId++,
         account_id: account,
         name: input.name,
         email: input.email,
+        phone_number: input.phone_number,
         sources: [{ inbox: input.inbox_id, source_id }],
       };
       senders.push(one);
@@ -197,7 +201,7 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
         id: nextId++,
         account_id: account,
         inbox_id: input.inbox_id,
-        contact: { id: one.id, name: one.name, email: one.email },
+        contact: { id: one.id, name: one.name, email: one.email, phone_number: one.phone_number },
         thread: '',
         updated_at: Date.now(),
       };

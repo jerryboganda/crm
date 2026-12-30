@@ -140,7 +140,7 @@ export const personKey = (contact: WireContact | null) => {
   return phone ? `phone:${phone}` : null;
 };
 
-async function conversationFor(
+export async function conversationFor(
   tx: Transaction,
   workspace: string,
   channel: Channel,

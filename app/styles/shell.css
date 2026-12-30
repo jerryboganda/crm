@@ -480,6 +480,27 @@ main:has(.inbox) > .shift-strip {
 .toast p {
   font-size: var(--label);
 }
+.call-panel {
+  position: fixed;
+  z-index: 25;
+  inset-block-end: var(--s4);
+  inset-inline-end: var(--s4);
+  display: grid;
+  gap: var(--s3);
+  width: min(22rem, calc(100vw - 2rem));
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: var(--s4);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  box-shadow: var(--lift);
+}
+.call > p {
+  display: grid;
+  gap: var(--s1);
+  margin: 0 0 var(--s2);
+}
 .toast .text {
   color: var(--signal);
 }
@@ -682,7 +703,8 @@ main:has(.inbox) > .shift-strip {
   .content {
     padding-bottom: 6rem;
   }
-  .toast {
+  .toast,
+  .call-panel {
     inset-block-end: 5rem;
   }
   .entry-grid {

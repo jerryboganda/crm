@@ -163,6 +163,8 @@ export const tenantTables = [
   'mail_accounts',
   'mail_threads',
   'mail_seen',
+  'call_lines',
+  'calls',
   'history_imports',
   'channel_access',
   'channel_checks',

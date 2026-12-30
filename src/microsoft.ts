@@ -452,10 +452,12 @@ async function bringIn(workspace: string, line: Line, key: string, letter: strin
   });
   const chat = thread
     ? Number(thread.chat)
-    : await server.openChat(line.account, line.token, line.inbox, {
-        email: from,
-        name: mail.from?.emailAddress.name?.trim() || from,
-      });
+    : (
+        await server.openChat(line.account, line.token, line.inbox, {
+          email: from,
+          name: mail.from?.emailAddress.name?.trim() || from,
+        })
+      ).chat;
   let left = mostBytes;
   const files: { name: string; type: string; bytes: Uint8Array }[] = [];
   if (mail.hasAttachments)

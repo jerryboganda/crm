@@ -1,5 +1,6 @@
 'use client';
 
+import { startCall } from './calls';
 import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import Link from 'next/link';
@@ -160,6 +161,12 @@ function OpenConversation({
           </div>
           <div className="thread-acts">
             {!readOnly && <TakeChat record={record} />}
+            {!readOnly && conversation.callable && (
+              <button type="button" onClick={() => startCall(conversation.id)}>
+                <Icon name="phone" size={20} />
+                {t.callStart}
+              </button>
+            )}
             <Sheet label={t.summary} icon="history" fresh>
               {() => <Summary record={record} />}
             </Sheet>

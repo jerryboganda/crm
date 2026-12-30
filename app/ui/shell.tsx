@@ -4,6 +4,7 @@ import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Calls } from './calls';
 import { CareBanner } from './care';
 import { Checkout } from './checkout';
 import { useClearRead, useSignOut } from './device';
@@ -231,6 +232,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <Jump pages={pages} />
       <Spotlight />
       <NewNotice key={active.id} open={/^\/inbox\/([^/]+)/.exec(path)?.[1]} />
+      <Calls key={`calls-${active.id}`} />
       <Toast />
     </div>
   );

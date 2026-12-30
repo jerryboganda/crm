@@ -1,15 +1,15 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { audit } from './access.ts';
-import { Chatwoot } from './chatwoot.ts';
+import { callDelivery, callHook, callSecrets } from './calls.ts';
 import { chatwootPublic, chatwootServer, metaGraph } from './config.ts';
 import { origin, scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 import { channelFields, type Channel } from './inbound.ts';
-import { credentialsFor } from './integrations.ts';
 import { enqueue, type Job, PermanentFailure } from './jobs.ts';
 import { sameText } from './tokens.ts';
 import { open, seal } from './vault.ts';
+import { hookOn, numberOf } from './whatsapp-number.ts';
 
 /** Meta accepts one request, within a day of the number joining. After that the number has to join again. */
 const requestHours = 24;
@@ -52,34 +52,16 @@ export async function requestHistory(tx: Transaction, workspace: string, actor: 
   await enqueue(tx, workspace, 'history.request', id);
 }
 
-const providerConfig = z.object({
-  api_key: z.string().min(1),
-  phone_number_id: z.string().regex(/^\d+$/),
-  business_account_id: z.string().regex(/^\d+$/),
-  webhook_verify_token: z.string().min(1),
-  app_secret: z.string().min(1).nullish(),
-});
-
 async function whatsapp(workspace: string, id: string) {
-  const found = await scoped('', workspace, async (tx) => {
-    const { rows } = await tx.query<{ external_id: string; state: HistoryImport['state'] }>(
-      `select h.external_id,i.state from history_imports i join channels h
-         on (h.workspace_id,h.id)=(i.workspace_id,i.channel_id) where i.id=$1 and h.archived_at is null`,
+  const { rows } = await scoped('', workspace, (tx) =>
+    tx.query<{ channel_id: string; state: HistoryImport['state'] }>(
+      'select channel_id,state from history_imports where id=$1',
       [id],
-    );
-    return rows[0] && { ...rows[0], api: await credentialsFor(tx, workspace, 'chatwoot', 'api') };
-  });
-  if (!found?.api?.secrets[0]) return null;
-  const inboxes = await new Chatwoot(chatwootServer()).inboxes(
-    Number(found.api.external_id),
-    found.api.secrets[0],
+    ),
   );
-  const inbox = inboxes.find((entry) => String(entry.id) === found.external_id);
-  const config = providerConfig.safeParse(inbox?.provider_config);
-  const secret = config.data?.app_secret ?? process.env.CRM_META_APP_SECRET;
-  return config.success && secret && inbox?.phone_number
-    ? { state: found.state, config: config.data, secret, phone: inbox.phone_number }
-    : null;
+  if (!rows[0]) return null;
+  const number = await numberOf(workspace, rows[0].channel_id);
+  return number && { ...number, channel: rows[0].channel_id, state: rows[0].state };
 }
 
 async function graph(path: string, token: string, body: object) {
@@ -98,8 +80,6 @@ async function graph(path: string, token: string, body: object) {
   throw new Error(`Meta answered ${answer.status}`);
 }
 
-const hookOn = (server: string | undefined, phone: string) =>
-  `${server}/webhooks/whatsapp/${encodeURIComponent(phone)}`;
 const fail = (workspace: string, id: string, failure: string) =>
   scoped('', workspace, (tx) =>
     tx.query(
@@ -153,7 +133,8 @@ export async function finishHistory({ workspace_id: workspace, subject: id }: Jo
   const target = await whatsapp(workspace, id);
   if (target)
     await graph(target.config.phone_number_id, target.config.api_key, {
-      webhook_configuration: {
+      // Where staff answer calls, deliveries keep coming here.
+      webhook_configuration: (await callHook(workspace, target.channel)) ?? {
         override_callback_uri: hookOn(chatwootPublic(), target.phone),
         verify_token: target.config.webhook_verify_token,
       },
@@ -180,9 +161,13 @@ async function secretsOf(workspace: string, id: string) {
   };
 }
 
+/** The address is that of a history import, or of a line whose calls are answered here. */
+const holderOf = async (workspace: string, id: string) =>
+  (await secretsOf(workspace, id)) ?? (await callSecrets(workspace, id));
+
 /** Meta asks for this once, to see that the new address answers for the same app. */
 export async function confirmHook(workspace: string, id: string, search: URLSearchParams) {
-  const held = await secretsOf(workspace, id);
+  const held = await holderOf(workspace, id);
   const challenge = search.get('hub.challenge') ?? '';
   if (
     !held ||
@@ -341,18 +326,24 @@ async function store(workspace: string, id: string, body: z.infer<typeof value>)
 }
 
 export async function receiveWhatsapp(workspace: string, id: string, request: Request, raw: Uint8Array) {
-  const held = await secretsOf(workspace, id);
+  const held = await holderOf(workspace, id);
   const signature = request.headers.get('x-hub-signature-256') ?? '';
   const expected = held && `sha256=${createHmac('sha256', held.secret).update(raw).digest('hex')}`;
   if (!held || !expected || !sameText(signature, expected)) throw new ClientError(401, 'unverified');
   const body = envelope.parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw)));
   const changes = body.entry.flatMap((entry) => entry.changes);
-  for (const change of changes)
+  const { rows: imported } = await scoped('', workspace, (tx) =>
+    tx.query<{ channel_id: string }>('select channel_id from history_imports where id=$1', [id]),
+  );
+  const channel = imported[0]?.channel_id ?? id;
+  for (const change of changes) {
     if (change.field === 'history') {
       const found = value.safeParse(change.value);
       if (found.success) await store(workspace, id, found.data);
-    }
-  if (changes.every(({ field }) => field === 'history')) return { status: 'received' };
+    } else await callDelivery(workspace, channel, change.value);
+  }
+  // Calls and past messages end here. Everything else goes on to the message server unchanged.
+  if (changes.every(({ field }) => field === 'history' || field === 'calls')) return { status: 'received' };
   // Meta sends a delivery again until it is accepted, so the message server's own answer decides.
   const passed = await fetch(hookOn(chatwootServer(), held.phone), {
     method: 'POST',
