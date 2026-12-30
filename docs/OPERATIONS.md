@@ -31,7 +31,7 @@ Only `app` and `chat` join the network of the reverse proxy. No container opens 
 
 3. Copy `CRM_CREDENTIAL_KEYS`, `CRM_BACKUP_PASSWORD` and `CRM_BACKUP_SALT` into a password manager. A backup is useless without them.
 4. Fill in the place for backups in `env/keeper.env`. The mail account in `env/app.env` is optional. [Without mail](#without-a-mail-account) people join by link.
-5. Build and start one commit. The build is held to two processor cores.
+5. Build and start one commit. The build is held to four processor cores and 5 GB of memory where systemd runs the containers. The first one downloads everything and takes the longest. Later ones reuse the packages and the compiler's cache: a change of one screen was built in two and a half minutes on 2026-12-30.
 
    ```bash
    ./up.sh production <commit>

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds one commit with a capped builder, so the neighbours keep their processor time, then brings it up.
+# Builds one commit within a limit, so the neighbours keep their processor time, then brings it up.
 # Usage: ./up.sh staging|production <commit>
 set -eu
 cd "$(dirname "$0")"
@@ -12,15 +12,18 @@ if [ "$kind" = staging ]; then
   docker network inspect conversation-sales-edge >/dev/null 2>&1 || docker network create conversation-sales-edge >/dev/null
 fi
 if ! docker image inspect "conversation-sales-keeper:$commit" >/dev/null 2>&1; then
-  docker buildx inspect crm-capped >/dev/null 2>&1 || docker buildx create --name crm-capped --driver docker-container \
-    --driver-opt memory=4g,memory-swap=4g,cpu-quota=200000,cpu-period=100000,cpu-shares=64 >/dev/null
+  # Docker's own builder keeps the packages and layers of the last release and has nothing to pack or load.
+  # Where systemd runs the containers, a slice holds the build to half of eight processors and 5 GB.
+  cap=
+  if [ "$(docker info --format '{{.CgroupDriver}}')" = systemd ] &&
+    systemctl set-property --runtime crmbuild.slice CPUQuota=400% CPUWeight=100 MemoryMax=5G; then
+    cap='--cgroup-parent crmbuild.slice'
+  fi
   for target in app keeper; do
     name=conversation-sales; [ "$target" = app ] || name=conversation-sales-keeper
-    docker buildx build --builder crm-capped --file deploy/Dockerfile --target "$target" --tag "$name:$commit" --load \
+    docker buildx build --builder default $cap --file deploy/Dockerfile --target "$target" --tag "$name:$commit" \
       "$repository#$commit"
   done
-  # The builder holds its cache in a container that would keep running.
-  docker buildx rm crm-capped >/dev/null
 fi
 sed -i "s/^CRM_VERSION=.*/CRM_VERSION=$commit/" env/compose.env
 # On a first installation the keeper waits, or the restart below would cut its first test restore short.

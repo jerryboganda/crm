@@ -17,6 +17,8 @@ export default {
   // Without this a request over 10 MB would be cut short before the upload route sees it.
   experimental: { proxyClientMaxBodySize: '17mb' },
   poweredByHeader: false,
+  // Only the image build sets this. `npm run types` and the build in the test run still check them.
+  typescript: { ignoreBuildErrors: process.env.CRM_TYPES_CHECKED === '1' },
   headers: async () => [
     { source: '/:path*', headers },
     {
