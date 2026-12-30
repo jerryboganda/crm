@@ -117,6 +117,7 @@ test('S1.01 · an owner opens a business from a link, with no email, and brings 
   }
   await page.getByRole('button', { name: en.create }).click();
   // The business makes its owner, and an owner sees nothing before setting up an authenticator.
+  await expect(page).toHaveURL(/\/setup$/);
   await inBoth(page, async (t, locale) => {
     await page.reload();
     await expect(page.getByText(t.mfaWhy)).toBeVisible();
