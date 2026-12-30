@@ -55,6 +55,7 @@ const liveServer = {
     CRM_AUTH_DATABASE_URL: '',
     CRM_CHATWOOT_URL: `http://127.0.0.1:${live.chatwootPort}`,
     CRM_CHATWOOT_PLATFORM_TOKEN: live.platformToken,
+    CRM_TELEGRAM_API: `http://127.0.0.1:${live.chatwootPort}`,
     CRM_WORKER: 'inline',
     CRM_META_APP_ID: '1234567890',
     CRM_META_CONFIG_ID: '9876543210',
