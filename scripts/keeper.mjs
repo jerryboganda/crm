@@ -448,7 +448,9 @@ if (once) {
 const stop = new AbortController();
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => stop.abort());
 console.log(
-  copying ? `Keeper ready. Backups at ${hour}:00 UTC, kept ${keepDays} days.` : 'Keeper ready. Backups are off.',
+  copying
+    ? `Keeper ready. Backups at ${hour}:00 UTC, kept ${keepDays} days.`
+    : 'Keeper ready. Backups are off.',
 );
 while (!stop.signal.aborted) {
   const at = new Date();
