@@ -75,7 +75,7 @@ test('C6 · a shared Microsoft 365 mailbox is signed in to, answered through Gra
     );
   };
 
-  microsoft.deliver(mailbox, {
+  const opening = microsoft.deliver(mailbox, {
     from: { address: 'mona@example.test', name: 'Mona Adel' },
     subject: 'A question about delivery',
     html: '<p>Do you deliver on Friday?</p>',
@@ -111,6 +111,23 @@ test('C6 · a shared Microsoft 365 mailbox is signed in to, answered through Gra
     files: [],
   });
   expect(microsoft.sent).toHaveLength(1);
+
+  // After a letter from somebody in copy, the reply still goes to the customer.
+  microsoft.deliver(mailbox, {
+    from: { address: 'colleague@example.test' },
+    conversationId: opening.conversationId,
+    html: '<p>Adding a note.</p>',
+  });
+  [record] = await read();
+  await act(at.owner, at.workspace, {
+    action: 'reply',
+    conversation: record.conversation.id,
+    text: 'Thank you both.',
+    lastMessage: record.latest,
+    request: crypto.randomUUID(),
+  });
+  await live.work();
+  expect(microsoft.sent[1].to).toEqual(['mona@example.test']);
 
   microsoft.revoke();
   await fetchMail({ workspace_id: at.workspace, subject: account } as never);

@@ -1,4 +1,4 @@
-import { switchCalls } from './calls.ts';
+import { renewCalls, switchCalls } from './calls.ts';
 import { isIP } from 'node:net';
 import { z } from 'zod';
 import { audit, membership, teamOf } from './access.ts';
@@ -593,6 +593,7 @@ export async function channelSettings(
       break;
     case 'sign-in-whatsapp':
       await signIn(actor, workspace, action);
+      await renewCalls(actor, workspace);
       break;
     case 'channel-calls':
       await switchCalls(actor, workspace, action.id, action.on);
@@ -614,6 +615,7 @@ export async function channelSettings(
     case 'connect-email':
     case 'connect-whatsapp':
       await connect(actor, workspace, action);
+      if (action.action === 'connect-whatsapp') await renewCalls(actor, workspace);
       break;
     default:
       change = action;

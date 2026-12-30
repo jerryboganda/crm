@@ -405,7 +405,8 @@ function SignIn({
         await refresh(await take(link));
       } catch (error) {
         await refresh('');
-        onLinkDone();
+        // The invitation is still good once the authenticator is set up.
+        if (!(error instanceof Error && error.message === 'mfaRequired')) onLinkDone();
         throw error;
       }
       onLinkDone();

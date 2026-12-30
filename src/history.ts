@@ -104,7 +104,7 @@ export async function askForHistory({ workspace_id: workspace, subject: id, atte
       tx.query('update history_imports set sealed=$2 where id=$1', [id, sealed]),
     );
     await graph(`${config.business_account_id}/subscribed_apps`, config.api_key, {
-      subscribed_fields: ['messages', 'smb_message_echoes', 'smb_app_state_sync', 'history'],
+      subscribed_fields: ['messages', 'smb_message_echoes', 'smb_app_state_sync', 'history', 'calls'],
     });
     await graph(config.phone_number_id, config.api_key, {
       webhook_configuration: {

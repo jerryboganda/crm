@@ -69,11 +69,13 @@ export async function callSecrets(workspace: string, channel: string) {
     tx.query<{ sealed: string }>('select sealed from call_lines where channel_id=$1', [channel]),
   );
   if (!rows[0]) return null;
-  return JSON.parse(await open(sealedAs(workspace, channel), rows[0].sealed)) as {
-    secret: string;
+  const held = JSON.parse(await open(sealedAs(workspace, channel), rows[0].sealed)) as {
+    /** Only where the line has a secret of its own. The installation's one is read as it is now. */
+    secret?: string;
     verify: string;
     phone: string;
   };
+  return { ...held, secret: held.secret ?? process.env.CRM_META_APP_SECRET ?? '' };
 }
 
 /** The address Meta delivers this line's events to while staff answer its calls here. */
@@ -99,15 +101,16 @@ export async function switchCalls(by: string | null, workspace: string, channel:
   }
   const number = await numberOf(workspace, channel, !by);
   if (!number) throw new ClientError(409, 'callSetup');
-  const { config, secret, phone } = number;
+  const { config, phone } = number;
+  const toMessageServer = {
+    override_callback_uri: hookOn(chatwootPublic(), phone),
+    verify_token: config.webhook_verify_token,
+  };
   if (!on) {
     // Back to the message server first. Only then does this app forget how to pass deliveries on.
-    await meta(config.phone_number_id, config.api_key, {
-      webhook_configuration: {
-        override_callback_uri: hookOn(chatwootPublic(), phone),
-        verify_token: config.webhook_verify_token,
-      },
-    }).catch(refused);
+    await meta(config.phone_number_id, config.api_key, { webhook_configuration: toMessageServer }).catch(
+      refused,
+    );
     await meta(`${config.phone_number_id}/settings`, config.api_key, {
       calling: { status: 'DISABLED' },
     }).catch(refused);
@@ -119,7 +122,11 @@ export async function switchCalls(by: string | null, workspace: string, channel:
   }
   const sealed = await seal(
     sealedAs(workspace, channel),
-    JSON.stringify({ secret, verify: randomBytes(24).toString('hex'), phone }),
+    JSON.stringify({
+      secret: config.app_secret ?? undefined,
+      verify: randomBytes(24).toString('hex'),
+      phone,
+    }),
   );
   // Stored before Meta is asked, because Meta checks the new address at once.
   await scoped(actor, workspace, (tx) =>
@@ -138,15 +145,34 @@ export async function switchCalls(by: string | null, workspace: string, channel:
       webhook_configuration: await callHook(workspace, channel),
     });
   } catch (error) {
-    await scoped(actor, workspace, (tx) =>
-      tx.query("delete from call_lines where channel_id=$1 and state='starting'", [channel]),
+    const { rows: starting } = await scoped(actor, workspace, (tx) =>
+      tx.query("select 1 from call_lines where channel_id=$1 and state='starting'", [channel]),
     );
+    // The new address may have taken hold even so. Deliveries go back before the way to pass them on is forgotten,
+    // and where that fails too, this app goes on passing them on.
+    if (starting.length)
+      await meta(config.phone_number_id, config.api_key, { webhook_configuration: toMessageServer }).then(
+        () =>
+          scoped(actor, workspace, (tx) => tx.query('delete from call_lines where channel_id=$1', [channel])),
+        () => {},
+      );
     refused(error);
   }
   await scoped(actor, workspace, async (tx) => {
     await tx.query("update call_lines set state='on' where channel_id=$1", [channel]);
     await audit(tx, workspace, actor, 'channel.calls-on', channel);
   });
+}
+
+/** A number that was connected again has new keys, and Meta may have forgotten where it delivered. */
+export async function renewCalls(actor: string, workspace: string) {
+  const { rows } = await scoped(actor, workspace, (tx) =>
+    tx.query<{ channel_id: string }>("select channel_id from call_lines where state='on'"),
+  );
+  for (const { channel_id } of rows)
+    await switchCalls(actor, workspace, channel_id, true).catch((error) =>
+      console.error('Calls could not be set up again', error),
+    );
 }
 
 const localeOf = async (tx: Transaction, workspace: string) =>
@@ -561,9 +587,11 @@ export async function actCall(actor: string, workspace: string, action: z.infer<
     case 'call': {
       const { channel, phone, number } = await callableChat(actor, workspace, action.conversation);
       const busy = await scoped(actor, workspace, (tx) =>
-        tx.query('select 1 from calls where conversation_id=$1 and ended_at is null limit 1', [
-          action.conversation,
-        ]),
+        tx.query(
+          // A call whose end never arrived stops counting after a while.
+          "select 1 from calls where conversation_id=$1 and ended_at is null and created_at>now()-interval '4 hours' limit 1",
+          [action.conversation],
+        ),
       );
       if (busy.rows.length) throw new ClientError(409, 'callTaken');
       const { phone_number_id, api_key } = number.config;

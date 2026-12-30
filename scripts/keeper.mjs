@@ -92,8 +92,8 @@ const cloud = {
   RCLONE_CONFIG: '/dev/null',
   RCLONE_CONFIG_SAFE_TYPE: 'crypt',
   RCLONE_CONFIG_SAFE_REMOTE: remote,
-  RCLONE_CONFIG_SAFE_PASSWORD: await hidden(password),
-  RCLONE_CONFIG_SAFE_PASSWORD2: await hidden(salt),
+  RCLONE_CONFIG_SAFE_PASSWORD: password ? await hidden(password) : '',
+  RCLONE_CONFIG_SAFE_PASSWORD2: salt ? await hidden(salt) : '',
   RCLONE_CONFIG_STORE_TYPE: 's3',
   RCLONE_CONFIG_STORE_PROVIDER: 'SeaweedFS',
   RCLONE_CONFIG_STORE_ENDPOINT: process.env.CRM_S3_ENDPOINT ?? '',
@@ -419,14 +419,18 @@ const commands = {
   /** Removes every copy there is, for an owner who turned backups off. Nothing can bring them back. */
   erase: async () => {
     if (copying || name !== '--every-copy') throw new Error('Set CRM_BACKUPS=off and add --every-copy');
-    for (const folder of ['db', 'files', 'chat-files'])
-      await rclone('purge', `safe:${folder}`).catch((error) => {
-        if (!/not found/i.test(error.message)) throw error;
-      });
+    const absent = (error) => {
+      if (!/not found/i.test(error.message)) throw error;
+      return '';
+    };
+    for (const folder of ['db', 'files', 'chat-files']) await rclone('purge', `safe:${folder}`).catch(absent);
     state.newest = null;
     await save();
-    const left = await copies().catch(() => []);
-    if (left.length) throw new Error(`Still there: ${left.join(', ')}`);
+    // The names are ciphered, so the storage itself is asked. Copies made with another password would be left.
+    const left = (await rclone('lsf', '-R', '--files-only', remote).catch(absent))
+      .split('\n')
+      .filter(Boolean);
+    if (left.length) throw new Error(`${left.length} files are still in ${remote}. Remove them there.`);
     console.log('Every backup copy is erased.');
   },
   replace: async () => {

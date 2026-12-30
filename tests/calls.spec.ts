@@ -18,6 +18,8 @@ const offer = 'v=0\r\no=meta 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n';
 
 const asked: { path: string; body: any }[] = [];
 let permission = 'temporary';
+/** Refuses the next request to deliver to this app. */
+let refuses = false;
 let graph: ReturnType<typeof createServer>;
 test.beforeAll(async () => {
   graph = createServer(async (request, response) => {
@@ -26,6 +28,10 @@ test.beforeAll(async () => {
     const raw = Buffer.concat(chunks).toString();
     const body = raw ? JSON.parse(raw) : null;
     asked.push({ path: request.url!, body });
+    if (refuses && body?.webhook_configuration?.override_callback_uri.includes('/api/webhooks/')) {
+      refuses = false;
+      return void response.writeHead(400, { 'content-type': 'application/json' }).end('{}');
+    }
     response
       .writeHead(200, { 'content-type': 'application/json' })
       .end(
@@ -59,6 +65,15 @@ test('A7 · WhatsApp calls ring the staff, are answered, missed and placed, and 
   const settings = (action?: object) =>
     channelSettings(at.owner.id, at.workspace, action && channelAction.parse(action));
   const channel = (await settings()).channels.find(({ kind }) => kind === 'whatsapp')!.id;
+
+  // A switch-on that fails leaves every delivery going to the message server.
+  refuses = true;
+  await expect(settings({ action: 'channel-calls', id: channel, on: true })).rejects.toMatchObject({
+    code: 'callRefused',
+  });
+  expect(asked.at(-1)!.body.webhook_configuration.verify_token).toBe('chatwoot-verify');
+  expect((await settings()).channels.find(({ id }) => id === channel)!.calls).toBe(false);
+  asked.length = 0;
 
   const on = await settings({ action: 'channel-calls', id: channel, on: true });
   expect(on.channels.find(({ id }) => id === channel)!.calls).toBe(true);

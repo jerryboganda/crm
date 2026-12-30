@@ -125,6 +125,7 @@ export async function fakeMicrosoft(rights: string[]) {
     if (rest === '' && method === 'GET') return [200, shown(letter)];
     if (rest === '' && method === 'PATCH') {
       if (body.body) letter.html = body.body.content;
+      if (body.toRecipients) letter.to = body.toRecipients.map((to: any) => to.emailAddress.address);
       if (body.ccRecipients) letter.cc = body.ccRecipients.map((to: any) => to.emailAddress.address);
       if (body.subject) letter.subject = body.subject;
       return [200, shown(letter)];

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { audit } from './access.ts';
 import { accountOf, channelIdOf, recordNew, requireOwner } from './channel-account.ts';
-import { Chatwoot } from './chatwoot.ts';
+import { Chatwoot, ChatwootError } from './chatwoot.ts';
 import { chatwootServer } from './config.ts';
 import { scoped, type Transaction } from './db.ts';
 import { readHtml } from './email-text.ts';
@@ -273,7 +273,7 @@ export async function finishMicrosoft(actor: string, state: string, code: string
     additional_attributes: { crm_mailbox: pending.mailbox },
   });
   const sealedRefresh = await seal(seals(workspace, pending.id, 'refresh'), refresh);
-  return scoped(actor, workspace, async (tx) => {
+  const record = scoped(actor, workspace, async (tx) => {
     const over = await recordNew(tx, workspace, target.integration, inbox, 'channel');
     if (over) {
       await tx.query('delete from mail_accounts where id=$1', [pending.id]);
@@ -287,6 +287,11 @@ export async function finishMicrosoft(actor: string, state: string, code: string
     );
     await audit(tx, workspace, actor, 'channel.connected', String(inbox.id));
     return 'connected';
+  });
+  return record.catch(async (error) => {
+    // Left behind, the inbox would later show up as a mailbox that reads nothing and sends nothing.
+    await server.deleteInbox(target.account, target.token, inbox.id).catch(() => {});
+    throw error;
   });
 }
 
@@ -361,14 +366,29 @@ export async function fetchMail({ workspace_id: workspace, subject: id }: Job) {
       delta = read['@odata.deltaLink'];
     }
     // The newest come first, and each chat should read in the order it happened.
-    for (const letter of found.reverse()) await bringIn(workspace, line, key, letter);
+    for (const letter of found.reverse())
+      await bringIn(workspace, line, key, letter).catch(async (error) => {
+        // A letter that can never be taken in must not hold up every one after it. It stays in the mailbox.
+        const never =
+          error instanceof z.ZodError ||
+          (error instanceof ChatwootError && [400, 413, 422].includes(error.status));
+        if (!never) throw error;
+        console.error('A letter was left in the mailbox:', error.message);
+        await scoped('', workspace, (tx) =>
+          tx.query(
+            'insert into mail_seen (workspace_id,account_id,letter) values ($1,$2,$3) on conflict do nothing',
+            [workspace, line.id, letter],
+          ),
+        );
+      });
   } catch (error) {
     if (error instanceof GraphError && (error.status === 401 || error.status === 403))
       return void (await stop(workspace, line.id, error.status === 401 ? 'signIn' : 'access'));
-    // Where reading had got to is too old for Microsoft. It starts again from the last day.
+    // Where reading had got to is too old for Microsoft. It starts again from the day of connecting, and what was
+    // already taken in is passed over.
     if (error instanceof GraphError && error.status === 410)
       return void (await scoped('', workspace, (tx) =>
-        tx.query("update mail_accounts set delta=null,since=now()-interval '1 day' where id=$1", [id]),
+        tx.query('update mail_accounts set delta=null where id=$1', [id]),
       ));
     throw error;
   }
@@ -579,6 +599,8 @@ async function draft(
       method: 'PATCH',
       body: {
         body: { contentType: 'HTML', content: `${out.html}<br>${made.body?.content ?? ''}` },
+        // The newest letter may come from a colleague in copy or from a mail server. The reply goes to the customer.
+        ...(to && { toRecipients: recipients([to]) }),
         ccRecipients: recipients(out.cc),
         ...(out.subject && { subject: out.subject }),
       },
