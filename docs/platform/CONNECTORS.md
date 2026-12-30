@@ -49,6 +49,34 @@ curl -s https://crm.example.com/api/platform/v1/operations \
 
 The executor cannot change what was approved. A different amount, company or date needs a new proposal and a new approval.
 
+## Program by program
+
+Taken from each maker's documentation on 2026-12-30. **None of these has been connected to a running installation yet**, so finish the checks below before you rely on one. Callback addresses and setting names change; where the program shows a different one, use what it shows.
+
+| Program | Where you add it | Callback address to register |
+| --- | --- | --- |
+| Claude on the web, desktop or phone | Connector settings, custom connector, client ID and secret under the advanced settings | `https://claude.ai/api/mcp/auth_callback` |
+| Claude Code | `claude mcp add --transport http` with `--client-id`, `--client-secret` and `--callback-port` | `http://localhost:<that port>/callback` |
+| Codex (command line and desktop app) | `[mcp_servers.<name>]` in its `config.toml`, with the client ID and secret under `oauth` | the `http://127.0.0.1:<port>/callback/...` address it prints at sign-in |
+| OpenCode | the server's `oauth` block in its configuration | the address it prints at sign-in |
+| Google Antigravity | its MCP server settings, with your own client ID and secret | `https://antigravity.google/oauth-callback` |
+
+A program on your own computer may use any free port: only the rest of a `localhost` or `127.0.0.1` address has to match what you registered. Not established from documentation: Codex on the web, Antigravity without a screen, and which ChatGPT plans allow a custom connector.
+
+### A program that runs on your server
+
+It has no browser to sign in with, so register it as **A server holds its own key**. It can use the REST calls above, or the connector address if the program lets a script supply the request headers (Claude Code calls this `headersHelper`, Codex `http_headers_helper`). The script prints a fresh token each time it is asked:
+
+```bash
+#!/bin/sh
+. /run/secrets/crm-assistant   # sets CLIENT_ID and CLIENT_SECRET
+token=$(curl -sf -u "$CLIENT_ID:$CLIENT_SECRET" -d grant_type=client_credentials \
+  https://crm.example.com/api/platform/oauth/token | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+printf '{"Authorization":"Bearer %s"}\n' "$token"
+```
+
+Give each of the programs its own entry. To let one of them submit approved changes, choose the role **Executor** for it and give it the write right; the others stay drafters or reviewers. Only one assistant in an environment can hold that right.
+
 ## Check it in the real app
 
 Do this on staging for each assistant before you rely on it, and keep the result.
