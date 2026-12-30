@@ -164,7 +164,9 @@ ${table(
     ['Database connections', use.connections.first, use.connections.last, use.connections.most],
     ['Of these at work at one moment', use.active.first, use.active.last, use.active.most],
     ['Of these waiting for a lock', use.locked.first, use.locked.last, use.locked.most],
-    ['Oldest job waiting for a worker, ms', use.queue.first, use.queue.last, use.queue.most],
+    ...(use.queue
+      ? [['Oldest job waiting for a worker, ms', use.queue.first, use.queue.last, use.queue.most]]
+      : []),
   ],
 )}
 
